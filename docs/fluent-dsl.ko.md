@@ -2,18 +2,53 @@
 
 Fluent DSL은 `.duxel.yaml` 파일을 기존 Fluent 2 컨트롤과 Dux 레이아웃을 만드는 C# 호출로 컴파일합니다. 앱은 생성된 화면과 타입이 정해진 상태를 사용합니다. YAML 파서는 빌드에 사용하는 분석기 패키지에 들어 있습니다.
 
-## 예제 앱 실행
+## 미리 보기 패키지 준비
 
-저장소 루트에서 미리 보기 패키지를 로컬 피드에 만듭니다. 예제는 Duxel 0.4.0 플랫폼 패키지와 직접 빌드한 컴파일러 패키지를 참조합니다.
+[.NET 11 SDK](https://dotnet.microsoft.com/en-us/download/dotnet/11.0)를 설치하고 저장소를 받아 루트 디렉터리에서 시작합니다. Vulkan을 사용할 수 있는 그래픽 환경이 필요합니다. Windows·Linux 호스트는 NuGet에서 받고, 미리 보기용 YAML 컴파일러는 로컬 피드에 직접 만듭니다.
 
-```powershell
+**Windows · PowerShell**
+
+~~~powershell
 $feed = Join-Path (Get-Location) 'artifacts/fluent-dsl-feed'
 dotnet pack src/Duxel.FluentDsl.Generator -c Release -o $feed -p:DuxelVersion=0.4.1-fluentdsl.4
 $env:RestoreAdditionalProjectSources = $feed
-dotnet run --file samples/fba/fluent_dsl/app.cs
-```
+~~~
 
-Linux 셸에서는 `feed="$PWD/artifacts/fluent-dsl-feed"`와 `export RestoreAdditionalProjectSources="$feed"`를 사용합니다. 예제를 실행할 때 `dotnet run --file samples/fba/fluent_dsl/app.cs -- /usr/share/fonts/truetype/dejavu/DejaVuSans.ttf`처럼 설치된 글꼴 파일을 넘깁니다.
+**Linux · Bash**
+
+~~~bash
+feed="$PWD/artifacts/fluent-dsl-feed"
+dotnet pack src/Duxel.FluentDsl.Generator -c Release -o "$feed" -p:DuxelVersion=0.4.1-fluentdsl.4
+export RestoreAdditionalProjectSources="$feed"
+~~~
+
+## Quick Note 실행
+
+[YAML 화면](../samples/fba/fluent_dsl_quickstart/QuickNote.duxel.yaml)과 [C# 진입 파일](../samples/fba/fluent_dsl_quickstart/app.cs)을 같은 폴더에 둡니다. 위에서 패키지를 준비한 셸을 그대로 사용합니다.
+
+~~~powershell
+dotnet run --file samples/fba/fluent_dsl_quickstart/app.cs
+dotnet watch --file samples/fba/fluent_dsl_quickstart/app.cs
+~~~
+
+한 번에 한 명령만 실행합니다. Linux에서는 그래픽 세션에서 설치된 글꼴을 함께 지정합니다. [Linux 설치 안내](linux-platform.ko.md)
+
+~~~bash
+dotnet run --file samples/fba/fluent_dsl_quickstart/app.cs -- "$(fc-match -f '%{file}' sans-serif)"
+DOTNET_USE_POLLING_FILE_WATCHER=1 dotnet watch --file samples/fba/fluent_dsl_quickstart/app.cs -- "$(fc-match -f '%{file}' sans-serif)"
+~~~
+
+WSL에서 Windows 드라이브에 둔 저장소는 위 명령처럼 파일 변경을 폴링으로 확인합니다.
+
+[Quick Note Hot Reload 예제](../README.ko.md#dotnet-watch로-실행-중인-화면-바꾸기)를 따라 창을 열어 둔 채 제목과 간격을 바꿔 보세요.
+
+## 화면 6개가 있는 예제 실행
+
+~~~sh
+dotnet run --file samples/fba/fluent_dsl/app.cs
+~~~
+
+Linux에서는 이 명령에도 \`-- "$(fc-match -f '%{file}' sans-serif)"\`를 붙입니다.
 
 [FBA 진입 파일](../samples/fba/fluent_dsl/app.cs)은 `DuxelViewFiles=Views/**/*.duxel.yaml`로 YAML 화면 6개를, `#:include Actions/*.cs`로 C# 동작 파일을 포함합니다. 경로는 진입 파일을 기준으로 적습니다. 개별 YAML 경로를 세미콜론으로 나눠 지정할 수도 있습니다. 패키지는 YAML을 컴파일러와 파일 감시에 전달합니다. 프로젝트 파일을 쓰는 앱에서는 `AdditionalFiles`로 YAML 파일을 지정할 수 있습니다.
 

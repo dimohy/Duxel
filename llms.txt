@@ -1,20 +1,28 @@
 # Duxel
 
-> Duxel is a cross-platform C#/.NET desktop UI library for Windows (Win32) and Linux (X11), with Fluent 2 widgets, retained-mode layouts, and Vulkan rendering. Try it from a .NET 11 file-based app using public NuGet packages.
+> Duxel is a C#/.NET desktop UI library for Windows (Win32) and Linux (X11). It uses Fluent 2 widgets, Dux layouts, and Vulkan. The Fluent 2 YAML preview compiles views and typed bindings into C#.
 
-## Getting started
+Base URL: https://raw.githubusercontent.com/dimohy/Duxel/main/
 
-- [README](https://github.com/dimohy/Duxel): Platform support, Gallery launchers, and runnable app examples.
-- [Korean README](https://github.com/dimohy/Duxel/blob/main/README.ko.md): Korean quick start and desktop examples.
-- [File-based apps](https://github.com/dimohy/Duxel/blob/main/docs/getting-started-fba.md): Windows and Linux host choices and the shared C# example.
-- [Linux and WSLg setup](https://github.com/dimohy/Duxel/blob/main/docs/linux-platform.md): X11, Vulkan, fonts, and Linux Gallery launch.
-- [Runnable Fluent 2 apps](https://github.com/dimohy/Duxel/blob/main/docs/fba-run-samples.md): File-based apps for calculator, notepad, large list, and motion.
-- [Fluent 2 YAML preview](https://github.com/dimohy/Duxel/blob/main/docs/fluent-dsl.md): Compile multiple YAML views with typed state and C# callbacks, and run the samples from the checkout.
-- [Vibe-coding quick start](https://github.com/dimohy/Duxel#start-vibe-coding-with-duxel): Use a Gallery example in a first prompt, then verify the change.
-- [NativeAOT publishing](https://github.com/dimohy/Duxel/blob/main/docs/native-aot.md): Reproduce executable sizes on Windows and Linux.
+Start with the sample that matches the package version you plan to use. The YAML preview guide explains how to build the preview package locally.
 
-## Reference
+## Start here
 
-- [API and source map](https://github.com/dimohy/Duxel/blob/main/docs/duxel-agent-reference.md): Where to confirm signatures and find working examples.
-- [Gallery guide](https://github.com/dimohy/Duxel/blob/main/docs/gallery-navigation.md): How to find, try, and copy Gallery examples.
-- [Version history](https://github.com/dimohy/Duxel/blob/main/docs/version-history.md): Released package names and platform scope.
+- [README](https://raw.githubusercontent.com/dimohy/Duxel/main/README.md): Quick Note in two files, with screenshots from a live YAML edit.
+- [Fluent 2 YAML guide](https://raw.githubusercontent.com/dimohy/Duxel/main/docs/fluent-dsl.md): Local setup, YAML syntax, file-based apps, and Hot Reload.
+- [Quick Note YAML view](https://raw.githubusercontent.com/dimohy/Duxel/main/samples/fba/fluent_dsl_quickstart/QuickNote.duxel.yaml): A text input, typed binding, preview button, and status.
+- [Quick Note C# entry](https://raw.githubusercontent.com/dimohy/Duxel/main/samples/fba/fluent_dsl_quickstart/app.cs): Package references, generated view, and preview callback.
+- [C# file-based app guide](https://raw.githubusercontent.com/dimohy/Duxel/main/docs/getting-started-fba.md): Host packages and a C#-only getting-started example.
+
+## API and repository
+
+- [AI agent guide and API source map](https://raw.githubusercontent.com/dimohy/Duxel/main/docs/duxel-agent-reference.md): How to open the official documents and verify API signatures.
+- [AGENTS.md](https://raw.githubusercontent.com/dimohy/Duxel/main/AGENTS.md): Build and test instructions for coding agents in a clone.
+- [Documentation index](https://raw.githubusercontent.com/dimohy/Duxel/main/docs/README.md): Platform, layout, publishing, and sample guides.
+- [Version history](https://raw.githubusercontent.com/dimohy/Duxel/main/docs/version-history.md): Released versions and changes.
+
+## 한국어
+
+- [README](https://raw.githubusercontent.com/dimohy/Duxel/main/README.ko.md): YAML과 C# 예제 및 Hot Reload 실제 화면.
+- [Fluent 2 YAML 안내](https://raw.githubusercontent.com/dimohy/Duxel/main/docs/fluent-dsl.ko.md): 설치, 문법, 실행 방법.
+- [AI 에이전트 안내와 API 소스 위치](https://raw.githubusercontent.com/dimohy/Duxel/main/docs/duxel-agent-reference.ko.md): 웹에서 문서를 읽는 방법과 저장소 지침.

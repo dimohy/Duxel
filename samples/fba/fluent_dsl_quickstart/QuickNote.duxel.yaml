@@ -1,0 +1,16 @@
+schema: 1
+screen: QuickNote
+using: [Fluent, Dux]
+state:
+  Status: "Enter a note to preview it."
+view:
+  Padding:
+    all: 16
+    child:
+      Column:
+        spacing: 12
+        children:
+          - Text: { text: "Quick note", style: Title2 }
+          - Input: { label: "Note", value: { bind: Note } }
+          - Button: { label: "Preview note", onClick: Preview }
+          - Text: { text: { read: Status } }

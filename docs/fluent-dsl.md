@@ -2,18 +2,53 @@
 
 The Fluent DSL compiles `.duxel.yaml` files into C# calls to the existing Fluent 2 controls and Dux layout widgets. The app uses the generated view and its typed state. The YAML parser is included with the build-time analyzer.
 
-## Run the sample app
+## Prepare the preview package
 
-From the repository root, build the preview package in a local feed. The sample references the versioned Duxel 0.4.0 platform packages and the locally built compiler package.
+Install the [.NET 11 SDK](https://dotnet.microsoft.com/en-us/download/dotnet/11.0), clone Duxel, and open a shell at the repository root. Use a graphical desktop with Vulkan. The Windows and Linux hosts come from NuGet. Build the preview YAML compiler into a local feed.
 
-```powershell
+**Windows · PowerShell**
+
+~~~powershell
 $feed = Join-Path (Get-Location) 'artifacts/fluent-dsl-feed'
 dotnet pack src/Duxel.FluentDsl.Generator -c Release -o $feed -p:DuxelVersion=0.4.1-fluentdsl.4
 $env:RestoreAdditionalProjectSources = $feed
-dotnet run --file samples/fba/fluent_dsl/app.cs
-```
+~~~
 
-In a Linux shell, set `feed="$PWD/artifacts/fluent-dsl-feed"` and `export RestoreAdditionalProjectSources="$feed"`. Pass an installed font file to the sample, for example `dotnet run --file samples/fba/fluent_dsl/app.cs -- /usr/share/fonts/truetype/dejavu/DejaVuSans.ttf`.
+**Linux · Bash**
+
+~~~bash
+feed="$PWD/artifacts/fluent-dsl-feed"
+dotnet pack src/Duxel.FluentDsl.Generator -c Release -o "$feed" -p:DuxelVersion=0.4.1-fluentdsl.4
+export RestoreAdditionalProjectSources="$feed"
+~~~
+
+## Run Quick Note
+
+Keep [the YAML view](../samples/fba/fluent_dsl_quickstart/QuickNote.duxel.yaml) beside [the C# entry file](../samples/fba/fluent_dsl_quickstart/app.cs). Use the same shell as above.
+
+~~~powershell
+dotnet run --file samples/fba/fluent_dsl_quickstart/app.cs
+dotnet watch --file samples/fba/fluent_dsl_quickstart/app.cs
+~~~
+
+Use one command at a time. On Linux, pass an installed font and run in a graphical session. [Linux prerequisites](linux-platform.md)
+
+~~~bash
+dotnet run --file samples/fba/fluent_dsl_quickstart/app.cs -- "$(fc-match -f '%{file}' sans-serif)"
+DOTNET_USE_POLLING_FILE_WATCHER=1 dotnet watch --file samples/fba/fluent_dsl_quickstart/app.cs -- "$(fc-match -f '%{file}' sans-serif)"
+~~~
+
+Use polling for checkouts on Windows-mounted drives in WSL.
+
+Follow the [Quick Note Hot Reload example](../README.md#update-the-running-app-with-dotnet-watch) to edit the heading and spacing with the app open.
+
+## Run the six-screen example
+
+~~~sh
+dotnet run --file samples/fba/fluent_dsl/app.cs
+~~~
+
+On Linux, append \`-- "$(fc-match -f '%{file}' sans-serif)"\` here as well.
 
 The [FBA entry](../samples/fba/fluent_dsl/app.cs) sets `DuxelViewFiles=Views/**/*.duxel.yaml` to include all six screens. Use `#:include Actions/*.cs` for their C# actions. Both paths are relative to the entry file. You can also give `DuxelViewFiles` a semicolon-separated list of individual paths. The package forwards the YAML files to the compiler and watcher. Project-based apps can use `AdditionalFiles`.
 
