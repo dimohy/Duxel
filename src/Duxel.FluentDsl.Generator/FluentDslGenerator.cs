@@ -15,7 +15,7 @@ public sealed class FluentDslGenerator : IIncrementalGenerator
     public void Initialize(IncrementalGeneratorInitializationContext context)
     {
         var parsed = context.AdditionalTextsProvider
-            .Where(file => file.Path.EndsWith(".duxel.yaml", StringComparison.OrdinalIgnoreCase))
+            .Where(file => file.Path.EndsWith(".duxel", StringComparison.OrdinalIgnoreCase))
             .Select(static (file, cancellationToken) => Parse(file, cancellationToken));
         var typography = context.CompilationProvider.Select(static (compilation, _) =>
             compilation.GetTypeByMetadataName("Duxel.Core.Text")?.GetMembers()

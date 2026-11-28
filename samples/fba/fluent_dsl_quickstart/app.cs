@@ -2,9 +2,9 @@
 #:property TargetFramework=net11.0
 #:property PublishAot=false
 #:property DuxelHost=$([System.String]::Copy('$(OS)').Replace('Windows_NT','Windows').Replace('Unix','Linux'))
-#:property DuxelViewFiles=QuickNote.duxel.yaml
+#:property DuxelViewFiles=QuickNote.duxel
 #:package Duxel.$(DuxelHost).App@0.4.0
-#:package Duxel.FluentDsl@0.4.1-fluentdsl.4
+#:package Duxel.FluentDsl@0.4.1-fluentdsl.5
 
 using Duxel.App;
 using Duxel.Generated.Views;

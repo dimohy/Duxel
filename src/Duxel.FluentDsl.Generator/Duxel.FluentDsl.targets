@@ -4,6 +4,6 @@
     <AdditionalFiles Include="$(DuxelViewFiles)" />
   </ItemGroup>
   <ItemGroup>
-    <Watch Include="@(AdditionalFiles->WithMetadataValue('Extension', '.yaml'))" />
+    <Watch Include="@(AdditionalFiles->WithMetadataValue('Extension', '.duxel'))" />
   </ItemGroup>
 </Project>

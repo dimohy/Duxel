@@ -68,7 +68,7 @@ internal static class FluentDslGeneratorTests
             return (updated, driver.GetRunResult());
         }
 
-        var valid = Generate(consumer, new ViewFile("Settings.duxel.yaml", settings), new ViewFile("About.duxel.yaml", about));
+        var valid = Generate(consumer, new ViewFile("Settings.duxel", settings), new ViewFile("About.duxel", about));
         var errors = valid.Compilation.GetDiagnostics().Where(d => d.Severity == DiagnosticSeverity.Error).ToArray();
         check(valid.Result.Diagnostics.Length == 0 && errors.Length == 0 && valid.Result.GeneratedTrees.Length == 3,
             "two Fluent DSL screens compile with typed state, existing widget factories and their shared host: " + string.Join("; ", errors.Select(d => d.ToString())));
@@ -88,10 +88,10 @@ internal static class FluentDslGeneratorTests
                 .Invoke(null, null) is true, "generated per-screen states share two-way bindings and isolate instances");
         }
 
-        var qualified = settings.Replace("using: [Fluent]\n", "", StringComparison.Ordinal);
+        var qualified = settings.ReplaceLineEndings("\n").Replace("using: [Fluent]\n", "", StringComparison.Ordinal);
         foreach (var widget in new[] { "Input", "Switch", "Text", "Button" })
             qualified = qualified.Replace($"- {widget}:", $"- Fluent.{widget}:", StringComparison.Ordinal);
-        var explicitNames = Generate("", new ViewFile("Settings.duxel.yaml", qualified));
+        var explicitNames = Generate("", new ViewFile("Settings.duxel", qualified));
         check(explicitNames.Result.GeneratedTrees.Any(tree => tree.GetText().ToString() == settingsSource),
             "file-local Fluent imports and qualified names generate identical code");
 
@@ -113,7 +113,7 @@ internal static class FluentDslGeneratorTests
                           label: Second
                           value: { bind: Shared }
             """;
-        var paddedResult = Generate("", new ViewFile("Padded.duxel.yaml", padded));
+        var paddedResult = Generate("", new ViewFile("Padded.duxel", padded));
         var paddedSource = paddedResult.Result.GeneratedTrees.Single(tree => tree.GetText().ToString().Contains("class PaddedState"))
             .GetText().ToString();
         check(!paddedResult.Compilation.GetDiagnostics().Any(d => d.Severity == DiagnosticSeverity.Error)
@@ -168,7 +168,7 @@ internal static class FluentDslGeneratorTests
                 }
             }
             """;
-        var showcaseResult = Generate(showcaseConsumer, new ViewFile("Showcase.duxel.yaml", showcase));
+        var showcaseResult = Generate(showcaseConsumer, new ViewFile("Showcase.duxel", showcase));
         var showcaseSource = showcaseResult.Result.GeneratedTrees.Single(tree => tree.GetText().ToString().Contains("class ShowcaseState"))
             .GetText().ToString();
         var showcaseErrors = showcaseResult.Compilation.GetDiagnostics().Where(d => d.Severity == DiagnosticSeverity.Error).ToArray();
@@ -188,8 +188,8 @@ internal static class FluentDslGeneratorTests
             check(loaded.GetType("ShowcaseProbe")!.GetMethod("Run", BindingFlags.Public | BindingFlags.Static)!
                 .Invoke(null, null) is true, "new widget factories instantiate and their state uses the existing binding API");
         }
-        var inferred = Generate("", new ViewFile("Showcase.duxel.yaml",
-            showcase.Replace("  Level: { type: float, initial: 2.5 }\n", "", StringComparison.Ordinal)));
+        var inferred = Generate("", new ViewFile("Showcase.duxel",
+            showcase.ReplaceLineEndings("\n").Replace("  Level: { type: float, initial: 2.5 }\n", "", StringComparison.Ordinal)));
         check(inferred.Result.Diagnostics.Length == 0
             && inferred.Result.GeneratedTrees.Any(tree => tree.GetText().ToString().Contains("UiState<float> Level { get; } = new(0f)")),
             "a slider bind introduces a float state when no initial value is declared");
@@ -212,15 +212,15 @@ internal static class FluentDslGeneratorTests
             ("numeric state conflict", showcase.Replace("{ type: float, initial: 2.5 }", "2", StringComparison.Ordinal), "used as Float"),
         })
         {
-            var negative = Generate("", new ViewFile("Broken.duxel.yaml", sample.Document));
+            var negative = Generate("", new ViewFile("Broken.duxel", sample.Document));
             var diagnostic = negative.Result.Diagnostics.Single();
             var line = diagnostic.Location.GetLineSpan();
             check(diagnostic.Id == "DUXFD001" && diagnostic.GetMessage().Contains(sample.Error, StringComparison.Ordinal)
-                && line.Path == "Broken.duxel.yaml" && line.StartLinePosition.Line >= 0
+                && line.Path == "Broken.duxel" && line.StartLinePosition.Line >= 0
                 && negative.Result.GeneratedTrees.Single().GetText().ToString().StartsWith("#error", StringComparison.Ordinal),
                 "invalid Fluent DSL reports the YAML location for " + sample.Label);
         }
-        var duplicate = Generate("", new ViewFile("First.duxel.yaml", about), new ViewFile("Second.duxel.yaml", about));
+        var duplicate = Generate("", new ViewFile("First.duxel", about), new ViewFile("Second.duxel", about));
         check(duplicate.Result.Diagnostics.Length == 2
             && duplicate.Result.GeneratedTrees.Single().GetText().ToString().StartsWith("#error", StringComparison.Ordinal),
             "duplicate DSL screen names report both files without generating conflicting types");

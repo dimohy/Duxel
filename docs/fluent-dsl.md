@@ -1,6 +1,6 @@
 # Fluent 2 YAML views
 
-The Fluent DSL compiles `.duxel.yaml` files into C# calls to the existing Fluent 2 controls and Dux layout widgets. The app uses the generated view and its typed state. The YAML parser is included with the build-time analyzer.
+Write Fluent DSL views in YAML and save them as `.duxel` files. The compiler turns them into C# calls to the existing Fluent 2 controls and Dux layout widgets. The app uses the generated view and its typed state. The YAML parser is included with the build-time analyzer.
 
 ## Prepare the preview package
 
@@ -10,7 +10,7 @@ Install the [.NET 11 SDK](https://dotnet.microsoft.com/en-us/download/dotnet/11.
 
 ~~~powershell
 $feed = Join-Path (Get-Location) 'artifacts/fluent-dsl-feed'
-dotnet pack src/Duxel.FluentDsl.Generator -c Release -o $feed -p:DuxelVersion=0.4.1-fluentdsl.4
+dotnet pack src/Duxel.FluentDsl.Generator -c Release -o $feed -p:DuxelVersion=0.4.1-fluentdsl.5
 $env:RestoreAdditionalProjectSources = $feed
 ~~~
 
@@ -18,13 +18,13 @@ $env:RestoreAdditionalProjectSources = $feed
 
 ~~~bash
 feed="$PWD/artifacts/fluent-dsl-feed"
-dotnet pack src/Duxel.FluentDsl.Generator -c Release -o "$feed" -p:DuxelVersion=0.4.1-fluentdsl.4
+dotnet pack src/Duxel.FluentDsl.Generator -c Release -o "$feed" -p:DuxelVersion=0.4.1-fluentdsl.5
 export RestoreAdditionalProjectSources="$feed"
 ~~~
 
 ## Run Quick Note
 
-Keep [the YAML view](../samples/fba/fluent_dsl_quickstart/QuickNote.duxel.yaml) beside [the C# entry file](../samples/fba/fluent_dsl_quickstart/app.cs). Use the same shell as above.
+Keep [the YAML view](../samples/fba/fluent_dsl_quickstart/QuickNote.duxel) beside [the C# entry file](../samples/fba/fluent_dsl_quickstart/app.cs). Use the same shell as above.
 
 ~~~powershell
 dotnet run --file samples/fba/fluent_dsl_quickstart/app.cs
@@ -50,18 +50,18 @@ dotnet run --file samples/fba/fluent_dsl/app.cs
 
 On Linux, append \`-- "$(fc-match -f '%{file}' sans-serif)"\` here as well.
 
-The [FBA entry](../samples/fba/fluent_dsl/app.cs) sets `DuxelViewFiles=Views/**/*.duxel.yaml` to include all six screens. Use `#:include Actions/*.cs` for their C# actions. Both paths are relative to the entry file. You can also give `DuxelViewFiles` a semicolon-separated list of individual paths. The package forwards the YAML files to the compiler and watcher. Project-based apps can use `AdditionalFiles`.
+The [FBA entry](../samples/fba/fluent_dsl/app.cs) sets `DuxelViewFiles=Views/**/*.duxel` to include all six screens. Use `#:include Actions/*.cs` for their C# actions. Both paths are relative to the entry file. You can also give `DuxelViewFiles` a semicolon-separated list of individual paths. The package forwards the YAML files to the compiler and watcher. Project-based apps can use `AdditionalFiles`.
 
 The same entry calls `FluentDslHost.Run(options, args)` on both platforms. The generator selects the startup code from the referenced host package. Windows uses the existing `DuxelApp.Run` bootstrap and applies the window minimum size. Linux uses its X11 runner and takes the installed font path from the command line.
 
 | Open | Try | YAML |
 | --- | --- | --- |
-| Settings | Edit the email address, turn notifications on, and select Save. | [NotificationSettings](../samples/fba/fluent_dsl/Views/NotificationSettings.duxel.yaml) |
-| Notes | Write a multiline draft, mark it for follow-up, then review or clear it. | [WorkNotes](../samples/fba/fluent_dsl/Views/WorkNotes.duxel.yaml) |
-| Progress | Move the slider to update the progress bar, then record or reset the value. | [TransferProgress](../samples/fba/fluent_dsl/Views/TransferProgress.duxel.yaml) |
-| Checklist | Mark the requirements and evaluate them to update the status badge. | [ReleaseChecklist](../samples/fba/fluent_dsl/Views/ReleaseChecklist.duxel.yaml) |
-| Tools | Use the four buttons in a two-column grid to change a counter. | [QuickTools](../samples/fba/fluent_dsl/Views/QuickTools.duxel.yaml) |
-| About | Open a second read-only view alongside the interactive samples. | [About](../samples/fba/fluent_dsl/Views/About.duxel.yaml) |
+| Settings | Edit the email address, turn notifications on, and select Save. | [NotificationSettings](../samples/fba/fluent_dsl/Views/NotificationSettings.duxel) |
+| Notes | Write a multiline draft, mark it for follow-up, then review or clear it. | [WorkNotes](../samples/fba/fluent_dsl/Views/WorkNotes.duxel) |
+| Progress | Move the slider to update the progress bar, then record or reset the value. | [TransferProgress](../samples/fba/fluent_dsl/Views/TransferProgress.duxel) |
+| Checklist | Mark the requirements and evaluate them to update the status badge. | [ReleaseChecklist](../samples/fba/fluent_dsl/Views/ReleaseChecklist.duxel) |
+| Tools | Use the four buttons in a two-column grid to change a counter. | [QuickTools](../samples/fba/fluent_dsl/Views/QuickTools.duxel) |
+| About | Open a second read-only view alongside the interactive samples. | [About](../samples/fba/fluent_dsl/Views/About.duxel) |
 
 The app keeps one instance of each screen, so drafts, checkbox values, and other state survive navigation.
 

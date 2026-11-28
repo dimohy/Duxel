@@ -10,9 +10,11 @@ Build **Windows and Linux** desktop apps with **C# / .NET**, **Fluent 2**, and *
 
 **One YAML view and one C# file make a desktop app.** Duxel compiles the layout into Fluent 2 widget calls. The YAML binding creates a typed `Note` state that the C# button handler reads.
 
-![Quick Note on Windows with test in the input and Preview: test below the button](docs/images/fluent-dsl-quick-note.jpg)
+| Before · Quick note | After · Release note |
+| --- | --- |
+| ![Quick Note on Windows with test entered](docs/images/fluent-dsl-quick-note.jpg) | ![Release note after Hot Reload, with the input and preview retained](docs/images/fluent-dsl-quick-note-reload.jpg) |
 
-### [QuickNote.duxel.yaml](samples/fba/fluent_dsl_quickstart/QuickNote.duxel.yaml)
+### [QuickNote.duxel](samples/fba/fluent_dsl_quickstart/QuickNote.duxel)
 
 ~~~yaml
 schema: 1
@@ -40,9 +42,9 @@ view:
 #:property TargetFramework=net11.0
 #:property PublishAot=false
 #:property DuxelHost=$([System.String]::Copy('$(OS)').Replace('Windows_NT','Windows').Replace('Unix','Linux'))
-#:property DuxelViewFiles=QuickNote.duxel.yaml
+#:property DuxelViewFiles=QuickNote.duxel
 #:package Duxel.$(DuxelHost).App@0.4.0
-#:package Duxel.FluentDsl@0.4.1-fluentdsl.4
+#:package Duxel.FluentDsl@0.4.1-fluentdsl.5
 
 using Duxel.App;
 using Duxel.Generated.Views;
@@ -79,8 +81,6 @@ dotnet watch --file samples/fba/fluent_dsl_quickstart/app.cs
 ~~~
 
 The heading and spacing change in the same window. The input and its preview keep their values.
-
-![The same Windows window after Hot Reload, now titled Release note with the test input and preview retained](docs/images/fluent-dsl-quick-note-reload.jpg)
 
 [Setup, YAML syntax, and the six-screen example](docs/fluent-dsl.md)
 
