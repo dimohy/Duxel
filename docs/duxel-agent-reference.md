@@ -10,7 +10,7 @@ You can give your agent this prompt along with the index link.
 
 ## Work in a repository checkout
 
-Read [\`AGENTS.md\`](../AGENTS.md) for the repository's build and test commands. Check the package version in the app, then verify API signatures in the matching source or sample. For the YAML preview, start with the [Quick Note entry file](../samples/fba/fluent_dsl_quickstart/app.cs) and its [YAML view](../samples/fba/fluent_dsl_quickstart/QuickNote.duxel.yaml).
+Read [\`AGENTS.md\`](../AGENTS.md) for the repository's build and test commands. Check the package version in the app, then verify API signatures in the matching source or sample. For the YAML preview, start with the [Quick Note entry file](../samples/fba/fluent_dsl_quickstart/app.cs) and its [YAML view](../samples/fba/fluent_dsl_quickstart/QuickNote.duxel).
 
 For example, use the [v0.4.0 source](https://github.com/dimohy/Duxel/tree/v0.4.0) when the app references the v0.4.0 hosts.
 

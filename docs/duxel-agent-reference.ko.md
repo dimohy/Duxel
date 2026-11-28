@@ -10,7 +10,7 @@
 
 ## 저장소에서 작업하기
 
-[\`AGENTS.md\`](../AGENTS.md)에서 빌드와 테스트 방법을 확인하세요. 앱에서 참조하는 패키지 버전을 확인한 뒤 해당 버전의 소스나 예제에서 API 시그니처를 확인합니다. YAML 미리 보기는 [Quick Note 진입 파일](../samples/fba/fluent_dsl_quickstart/app.cs)과 [YAML 화면](../samples/fba/fluent_dsl_quickstart/QuickNote.duxel.yaml)에서 시작할 수 있습니다.
+[\`AGENTS.md\`](../AGENTS.md)에서 빌드와 테스트 방법을 확인하세요. 앱에서 참조하는 패키지 버전을 확인한 뒤 해당 버전의 소스나 예제에서 API 시그니처를 확인합니다. YAML 미리 보기는 [Quick Note 진입 파일](../samples/fba/fluent_dsl_quickstart/app.cs)과 [YAML 화면](../samples/fba/fluent_dsl_quickstart/QuickNote.duxel)에서 시작할 수 있습니다.
 
 예를 들어 앱에서 0.4.0 호스트를 참조한다면 [v0.4.0 소스](https://github.com/dimohy/Duxel/tree/v0.4.0)를 확인하세요.
 

@@ -1,6 +1,6 @@
 # Fluent 2 YAML 화면
 
-Fluent DSL은 `.duxel.yaml` 파일을 기존 Fluent 2 컨트롤과 Dux 레이아웃을 만드는 C# 호출로 컴파일합니다. 앱은 생성된 화면과 타입이 정해진 상태를 사용합니다. YAML 파서는 빌드에 사용하는 분석기 패키지에 들어 있습니다.
+Fluent DSL 화면은 YAML 문법으로 작성하고 `.duxel` 파일로 저장합니다. 컴파일러는 이 파일을 기존 Fluent 2 컨트롤과 Dux 레이아웃을 만드는 C# 호출로 컴파일합니다. 앱은 생성된 화면과 타입이 정해진 상태를 사용합니다. YAML 파서는 빌드에 사용하는 분석기 패키지에 들어 있습니다.
 
 ## 미리 보기 패키지 준비
 
@@ -10,7 +10,7 @@ Fluent DSL은 `.duxel.yaml` 파일을 기존 Fluent 2 컨트롤과 Dux 레이아
 
 ~~~powershell
 $feed = Join-Path (Get-Location) 'artifacts/fluent-dsl-feed'
-dotnet pack src/Duxel.FluentDsl.Generator -c Release -o $feed -p:DuxelVersion=0.4.1-fluentdsl.4
+dotnet pack src/Duxel.FluentDsl.Generator -c Release -o $feed -p:DuxelVersion=0.4.1-fluentdsl.5
 $env:RestoreAdditionalProjectSources = $feed
 ~~~
 
@@ -18,13 +18,13 @@ $env:RestoreAdditionalProjectSources = $feed
 
 ~~~bash
 feed="$PWD/artifacts/fluent-dsl-feed"
-dotnet pack src/Duxel.FluentDsl.Generator -c Release -o "$feed" -p:DuxelVersion=0.4.1-fluentdsl.4
+dotnet pack src/Duxel.FluentDsl.Generator -c Release -o "$feed" -p:DuxelVersion=0.4.1-fluentdsl.5
 export RestoreAdditionalProjectSources="$feed"
 ~~~
 
 ## Quick Note 실행
 
-[YAML 화면](../samples/fba/fluent_dsl_quickstart/QuickNote.duxel.yaml)과 [C# 진입 파일](../samples/fba/fluent_dsl_quickstart/app.cs)을 같은 폴더에 둡니다. 위에서 패키지를 준비한 셸을 그대로 사용합니다.
+[YAML 화면](../samples/fba/fluent_dsl_quickstart/QuickNote.duxel)과 [C# 진입 파일](../samples/fba/fluent_dsl_quickstart/app.cs)을 같은 폴더에 둡니다. 위에서 패키지를 준비한 셸을 그대로 사용합니다.
 
 ~~~powershell
 dotnet run --file samples/fba/fluent_dsl_quickstart/app.cs
@@ -50,18 +50,18 @@ dotnet run --file samples/fba/fluent_dsl/app.cs
 
 Linux에서는 이 명령에도 \`-- "$(fc-match -f '%{file}' sans-serif)"\`를 붙입니다.
 
-[FBA 진입 파일](../samples/fba/fluent_dsl/app.cs)은 `DuxelViewFiles=Views/**/*.duxel.yaml`로 YAML 화면 6개를, `#:include Actions/*.cs`로 C# 동작 파일을 포함합니다. 경로는 진입 파일을 기준으로 적습니다. 개별 YAML 경로를 세미콜론으로 나눠 지정할 수도 있습니다. 패키지는 YAML을 컴파일러와 파일 감시에 전달합니다. 프로젝트 파일을 쓰는 앱에서는 `AdditionalFiles`로 YAML 파일을 지정할 수 있습니다.
+[FBA 진입 파일](../samples/fba/fluent_dsl/app.cs)은 `DuxelViewFiles=Views/**/*.duxel`로 YAML 화면 6개를, `#:include Actions/*.cs`로 C# 동작 파일을 포함합니다. 경로는 진입 파일을 기준으로 적습니다. 개별 YAML 경로를 세미콜론으로 나눠 지정할 수도 있습니다. 패키지는 YAML을 컴파일러와 파일 감시에 전달합니다. 프로젝트 파일을 쓰는 앱에서는 `AdditionalFiles`로 YAML 파일을 지정할 수 있습니다.
 
 Windows와 Linux에서 같은 진입 파일의 `FluentDslHost.Run(options, args)`를 호출합니다. 생성기가 참조된 호스트 패키지에 맞춰 시작 코드를 만듭니다. Windows는 기존 `DuxelApp.Run` 경로와 창 최소 크기 설정을 사용합니다. Linux는 X11 호스트를 실행하고 명령줄에서 설치된 글꼴의 경로를 받습니다.
 
 | 메뉴 | 해 볼 동작 | YAML |
 | --- | --- | --- |
-| Settings | 이메일 주소를 편집하고 알림을 켠 뒤 저장합니다. | [NotificationSettings](../samples/fba/fluent_dsl/Views/NotificationSettings.duxel.yaml) |
-| Notes | 여러 줄로 초안을 쓰고 후속 작업으로 표시한 뒤 검토하거나 지웁니다. | [WorkNotes](../samples/fba/fluent_dsl/Views/WorkNotes.duxel.yaml) |
-| Progress | 슬라이더로 진행률을 바꾸고 그 값을 기록하거나 초기화합니다. | [TransferProgress](../samples/fba/fluent_dsl/Views/TransferProgress.duxel.yaml) |
-| Checklist | 릴리스 조건을 체크한 뒤 평가하면 배지에 현재 상태가 표시됩니다. | [ReleaseChecklist](../samples/fba/fluent_dsl/Views/ReleaseChecklist.duxel.yaml) |
-| Tools | 두 열로 배치한 단추 네 개로 카운터 값을 바꿉니다. | [QuickTools](../samples/fba/fluent_dsl/Views/QuickTools.duxel.yaml) |
-| About | 읽기 전용으로 구성한 화면을 엽니다. | [About](../samples/fba/fluent_dsl/Views/About.duxel.yaml) |
+| Settings | 이메일 주소를 편집하고 알림을 켠 뒤 저장합니다. | [NotificationSettings](../samples/fba/fluent_dsl/Views/NotificationSettings.duxel) |
+| Notes | 여러 줄로 초안을 쓰고 후속 작업으로 표시한 뒤 검토하거나 지웁니다. | [WorkNotes](../samples/fba/fluent_dsl/Views/WorkNotes.duxel) |
+| Progress | 슬라이더로 진행률을 바꾸고 그 값을 기록하거나 초기화합니다. | [TransferProgress](../samples/fba/fluent_dsl/Views/TransferProgress.duxel) |
+| Checklist | 릴리스 조건을 체크한 뒤 평가하면 배지에 현재 상태가 표시됩니다. | [ReleaseChecklist](../samples/fba/fluent_dsl/Views/ReleaseChecklist.duxel) |
+| Tools | 두 열로 배치한 단추 네 개로 카운터 값을 바꿉니다. | [QuickTools](../samples/fba/fluent_dsl/Views/QuickTools.duxel) |
+| About | 읽기 전용으로 구성한 화면을 엽니다. | [About](../samples/fba/fluent_dsl/Views/About.duxel) |
 
 앱은 각 화면의 인스턴스를 하나씩 유지하므로 다른 메뉴로 갔다가 돌아와도 초안이나 체크 상태가 남습니다.
 

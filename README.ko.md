@@ -10,9 +10,11 @@
 
 **YAML 화면 하나와 C# 파일 하나로 데스크톱 앱을 만듭니다.** Duxel은 빌드할 때 화면을 Fluent 2 위젯 호출로 바꿉니다. YAML의 바인딩으로 타입이 정해진 `Note` 상태가 생기고, C# 버튼 동작에서 그 값을 읽습니다.
 
-![Windows에서 test를 입력한 Quick Note와 버튼 아래의 Preview: test](docs/images/fluent-dsl-quick-note.jpg)
+| 변경 전 · Quick note | 변경 후 · Release note |
+| --- | --- |
+| ![test를 입력한 Windows의 Quick Note 화면](docs/images/fluent-dsl-quick-note.jpg) | ![Hot Reload 뒤에도 입력값과 미리 보기가 남아 있는 Release note 화면](docs/images/fluent-dsl-quick-note-reload.jpg) |
 
-### [QuickNote.duxel.yaml](samples/fba/fluent_dsl_quickstart/QuickNote.duxel.yaml)
+### [QuickNote.duxel](samples/fba/fluent_dsl_quickstart/QuickNote.duxel)
 
 ~~~yaml
 schema: 1
@@ -40,9 +42,9 @@ view:
 #:property TargetFramework=net11.0
 #:property PublishAot=false
 #:property DuxelHost=$([System.String]::Copy('$(OS)').Replace('Windows_NT','Windows').Replace('Unix','Linux'))
-#:property DuxelViewFiles=QuickNote.duxel.yaml
+#:property DuxelViewFiles=QuickNote.duxel
 #:package Duxel.$(DuxelHost).App@0.4.0
-#:package Duxel.FluentDsl@0.4.1-fluentdsl.4
+#:package Duxel.FluentDsl@0.4.1-fluentdsl.5
 
 using Duxel.App;
 using Duxel.Generated.Views;
@@ -79,8 +81,6 @@ dotnet watch --file samples/fba/fluent_dsl_quickstart/app.cs
 ~~~
 
 같은 창에서 제목이 바뀌고 간격이 넓어집니다. 입력한 글과 미리 보기에 표시한 값은 그대로 남습니다.
-
-![Hot Reload 뒤 Release note 제목으로 바뀌고 test 입력과 미리 보기가 남아 있는 같은 Windows 창](docs/images/fluent-dsl-quick-note-reload.jpg)
 
 [설치, YAML 문법, 화면 6개가 있는 예제](docs/fluent-dsl.ko.md)
 
