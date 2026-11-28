@@ -2,9 +2,91 @@
 
 # Duxel · Cross-platform C# desktop UI for Windows and Linux
 
-Build fast native desktop apps for **Windows and Linux** with a shared **C# / .NET** UI, **Fluent 2** controls, and a **Vulkan** renderer. Duxel is designed for **AI-assisted development and vibe coding**. Pick a working control in the Gallery, share its C# example with your coding assistant, and iterate in a file-based app (FBA). The same widget and state code runs with either platform host.
+Build **Windows and Linux** desktop apps with **C# / .NET**, **Fluent 2**, and **Vulkan**. Duxel supports both YAML views and C# widgets, with the same UI and state code on either platform.
 
 [한국어](README.ko.md) · [Documentation](docs/README.md) · [Examples](docs/fba-run-samples.md) · [Release history](docs/version-history.md)
+
+## Fluent 2 YAML quickstart
+
+**One YAML view and one C# file make a desktop app.** Duxel compiles the layout into Fluent 2 widget calls. The YAML binding creates a typed `Note` state that the C# button handler reads.
+
+![Quick Note on Windows with test in the input and Preview: test below the button](docs/images/fluent-dsl-quick-note.jpg)
+
+### [QuickNote.duxel.yaml](samples/fba/fluent_dsl_quickstart/QuickNote.duxel.yaml)
+
+~~~yaml
+schema: 1
+screen: QuickNote
+using: [Fluent, Dux]
+state:
+  Status: "Enter a note to preview it."
+view:
+  Padding:
+    all: 16
+    child:
+      Column:
+        spacing: 12
+        children:
+          - Text: { text: "Quick note", style: Title2 }
+          - Input: { label: "Note", value: { bind: Note } }
+          - Button: { label: "Preview note", onClick: Preview }
+          - Text: { text: { read: Status } }
+~~~
+
+### [app.cs](samples/fba/fluent_dsl_quickstart/app.cs)
+
+~~~csharp
+#!/usr/bin/env dotnet
+#:property TargetFramework=net11.0
+#:property PublishAot=false
+#:property DuxelHost=$([System.String]::Copy('$(OS)').Replace('Windows_NT','Windows').Replace('Unix','Linux'))
+#:property DuxelViewFiles=QuickNote.duxel.yaml
+#:package Duxel.$(DuxelHost).App@0.4.0
+#:package Duxel.FluentDsl@0.4.1-fluentdsl.4
+
+using Duxel.App;
+using Duxel.Generated.Views;
+
+using var note = QuickNoteView.Create(
+    onPreview: state => state.Status.Value = string.IsNullOrWhiteSpace(state.Note.Value)
+        ? "Enter a note first."
+        : $"Preview: {state.Note.Value.Trim()}",
+    requestFrame: DuxelApp.RequestFrame);
+
+var options = DuxelApp.Options(note.View, title: "Duxel Quick Note", width: 440, height: 260);
+FluentDslHost.Run(options, args);
+~~~
+
+From the checkout, [prepare the local preview package](docs/fluent-dsl.md#prepare-the-preview-package), then run the app. See the same guide for the [Linux commands](docs/fluent-dsl.md#run-quick-note).
+
+~~~sh
+dotnet run --file samples/fba/fluent_dsl_quickstart/app.cs
+~~~
+
+### Update the running app with dotnet watch
+
+Start the watcher, type `test` in the app, and click **Preview note**. While the window is open, make these two YAML edits and save.
+
+~~~sh
+dotnet watch --file samples/fba/fluent_dsl_quickstart/app.cs
+~~~
+
+~~~diff
+-        spacing: 12
++        spacing: 20
+-          - Text: { text: "Quick note", style: Title2 }
++          - Text: { text: "Release note", style: Title2 }
+~~~
+
+The heading and spacing change in the same window. The input and its preview keep their values.
+
+![The same Windows window after Hot Reload, now titled Release note with the test input and preview retained](docs/images/fluent-dsl-quick-note-reload.jpg)
+
+[Setup, YAML syntax, and the six-screen example](docs/fluent-dsl.md)
+
+## For AI agents
+
+Give a web-enabled agent the [Duxel documentation index (`llms.txt`)](https://raw.githubusercontent.com/dimohy/Duxel/main/llms.txt). It links directly to the raw guides and runnable source. Agents working in a checkout can read [`AGENTS.md`](AGENTS.md) for repository instructions. [AI agent guide and API source map](docs/duxel-agent-reference.md)
 
 ## Try Duxel Gallery 0.4.0
 
@@ -32,29 +114,6 @@ curl -fsSLO https://raw.githubusercontent.com/dimohy/Duxel/v0.4.0/samples/fba/du
 
 From this repository, the library and both Gallery projects build for .NET **8, 9, 10, and 11**. See the [Gallery guide](docs/gallery-navigation.md) to select a runtime when running from source. The download commands above use the published 0.4.0 launchers.
 
-## Start vibe coding with Duxel
-
-1. Open **Gallery → Fluent controls → Input and selection → Switch** and try the widget. Copy the C# shown under the example.
-2. Open the repository checkout in your AI coding assistant and find [`gallery_controls.cs`](samples/fba/gallery_controls.cs). Run the file once. You should see a switch, a Count button, and a count that changes only while the switch is on.
-3. Paste the Gallery code and give your assistant a small change with a result you can check.
-
-> Open `gallery_controls.cs`. Using the attached Gallery Switch example, add a **Reset count** button that sets the count to zero without changing whether counting is enabled. Reuse the existing `UiState<int>` and Fluent controls. Keep the Windows and Linux host setup and package version. Run the app and check that Count increases by one when enabled and Reset returns it to zero.
-
-**Windows** · PowerShell 7
-
-~~~powershell
-dotnet run --file samples/fba/gallery_controls.cs
-~~~
-
-**Linux** · Bash with a desktop session and Fontconfig
-
-~~~bash
-dotnet run --file samples/fba/gallery_controls.cs -- "$(fc-match -f '%{file}' sans-serif)"
-~~~
-
-Run the same edited file on Windows and Linux. Check the switch, both buttons, and the displayed count on each. Use the [API and source map](docs/duxel-agent-reference.md) to give the assistant exact widget signatures.
-
-
 ## Run a Fluent 2 desktop app
 
 The Calculator, Notepad, Large List, and Motion Canvas use the same C# source on Windows and Linux. The run guide includes each sample's dependencies and commands. [Run the examples](docs/fba-run-samples.md)
@@ -68,12 +127,6 @@ The Calculator, Notepad, Large List, and Motion Canvas use the same C# source on
 
 ![The inventory sample showing 12 row widgets for 100,000 items](docs/images/duxel-0.4.0-inventory.png)
 
-## Try the Fluent 2 YAML preview
-
-Build a six-screen file-based app with separate YAML views and C# actions. The source generator turns the views into Duxel widget calls and typed state at build time. Build the preview analyzer from this checkout, then try the four examples in the [Fluent 2 YAML guide](docs/fluent-dsl.md).
-
-![Windows sample showing the completed release checklist and its Ready badge](docs/images/fluent-dsl-checklist.jpg)
-
 ## Publish a small NativeAOT app
 
 A minimal Fluent 2 app published to **4.85 MB on Windows x64** targeting .NET 11 and **4.98 MB on Linux x64** targeting .NET 10 with the opt-in compact build. The [NativeAOT guide](docs/native-aot.md) shows the baseline, exact byte counts, and reproducible commands.
@@ -83,4 +136,4 @@ A minimal Fluent 2 app published to **4.85 MB on Windows x64** targeting .NET 11
 - Lay out Fluent 2 controls with `Dux`, style them with `Fluent`, and bind their values with `UiState<T>`.
 - Reference the Windows or Linux host in a project or via `#:package` in a file-based app. The source projects target .NET 8, 9, 10, and 11. The published 0.4.0 host packages target .NET 8, 9, and 10, and the launchers above use the .NET 11 SDK.
 
-[Start a C# app](docs/getting-started-fba.md) · [API and source map](docs/duxel-agent-reference.md) · [LLM-friendly documentation index](llms.txt)
+[Start a C# app](docs/getting-started-fba.md)
