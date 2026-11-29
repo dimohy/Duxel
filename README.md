@@ -23,23 +23,25 @@ using: [Fluent, Dux]
 state:
   Status: "Enter a note to preview it."
 view:
-  Padding:
-    all: 16
+  ScrollView:
     child:
-      Column:
-        spacing: 12
-        children:
-          - Text: { text: "Quick note", style: Title2 }
-          - Input: { label: "Note", value: { bind: Note } }
-          - Button: { label: "Preview note", onClick: Preview }
-          - Text: { text: { read: Status } }
+      Padding:
+        all: 16
+        child:
+          Column:
+            spacing: 12
+            children:
+              - Text: { text: "Quick note", style: Title2 }
+              - Input: { label: "Note", value: { bind: Note } }
+              - Button: { label: "Preview note", onClick: Preview }
+              - Text: { text: { read: Status } }
 ~~~
 
 ### [app.cs](samples/fba/fluent_dsl_quickstart/app.cs)
 
 ~~~csharp
 #!/usr/bin/env dotnet
-#:package Duxel.FluentDsl@0.4.1-fluentdsl.7
+#:package Duxel.FluentDsl@0.4.1-fluentdsl.8
 
 using Duxel.App;
 using Duxel.Generated.Views;
@@ -68,10 +70,10 @@ dotnet watch --file samples/fba/fluent_dsl_quickstart/app.cs
 ~~~
 
 ~~~diff
--        spacing: 12
-+        spacing: 20
--          - Text: { text: "Quick note", style: Title2 }
-+          - Text: { text: "Release note", style: Title2 }
+-            spacing: 12
++            spacing: 20
+-              - Text: { text: "Quick note", style: Title2 }
++              - Text: { text: "Release note", style: Title2 }
 ~~~
 
 The heading and spacing change in the same window. The input and its preview keep their values.
