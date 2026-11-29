@@ -1,10 +1,6 @@
 #!/usr/bin/env dotnet
-#:property TargetFramework=net11.0
-#:property PublishAot=false
-#:property DuxelHost=$([System.String]::Copy('$(OS)').Replace('Windows_NT','Windows').Replace('Unix','Linux'))
 #:property DuxelViewFiles=Views/**/*.duxel
-#:package Duxel.$(DuxelHost).App@0.4.0
-#:package Duxel.FluentDsl@0.4.1-fluentdsl.5
+#:package Duxel.FluentDsl@0.4.1-fluentdsl.7
 #:include Actions/*.cs
 
 using Duxel.App;

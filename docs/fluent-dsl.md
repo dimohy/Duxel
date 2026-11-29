@@ -4,13 +4,13 @@ Write Fluent DSL views in YAML and save them as `.duxel` files. The compiler tur
 
 ## Prepare the preview package
 
-Install the [.NET 11 SDK](https://dotnet.microsoft.com/en-us/download/dotnet/11.0), clone Duxel, and open a shell at the repository root. Use a graphical desktop with Vulkan. The Windows and Linux hosts come from NuGet. Build the preview YAML compiler into a local feed.
+Install the [.NET 11 SDK](https://dotnet.microsoft.com/en-us/download/dotnet/11.0), clone Duxel, and open a shell at the repository root. Use a graphical desktop with Vulkan. Build the Fluent DSL preview into a local feed. The package pulls in both desktop hosts from NuGet.
 
 **Windows · PowerShell**
 
 ~~~powershell
 $feed = Join-Path (Get-Location) 'artifacts/fluent-dsl-feed'
-dotnet pack src/Duxel.FluentDsl.Generator -c Release -o $feed -p:DuxelVersion=0.4.1-fluentdsl.5
+dotnet pack src/Duxel.FluentDsl.Generator -c Release -o $feed -p:DuxelVersion=0.4.1-fluentdsl.7
 $env:RestoreAdditionalProjectSources = $feed
 ~~~
 
@@ -18,13 +18,13 @@ $env:RestoreAdditionalProjectSources = $feed
 
 ~~~bash
 feed="$PWD/artifacts/fluent-dsl-feed"
-dotnet pack src/Duxel.FluentDsl.Generator -c Release -o "$feed" -p:DuxelVersion=0.4.1-fluentdsl.5
+dotnet pack src/Duxel.FluentDsl.Generator -c Release -o "$feed" -p:DuxelVersion=0.4.1-fluentdsl.7
 export RestoreAdditionalProjectSources="$feed"
 ~~~
 
 ## Run Quick Note
 
-Keep [the YAML view](../samples/fba/fluent_dsl_quickstart/QuickNote.duxel) beside [the C# entry file](../samples/fba/fluent_dsl_quickstart/app.cs). Use the same shell as above.
+Keep [the YAML view](../samples/fba/fluent_dsl_quickstart/QuickNote.duxel) beside [the C# entry file](../samples/fba/fluent_dsl_quickstart/app.cs). The package adds the `.duxel` files next to the entry file to the build and watcher. Use the same shell as above.
 
 ~~~powershell
 dotnet run --file samples/fba/fluent_dsl_quickstart/app.cs
@@ -48,11 +48,13 @@ Follow the [Quick Note Hot Reload example](../README.md#update-the-running-app-w
 dotnet run --file samples/fba/fluent_dsl/app.cs
 ~~~
 
-On Linux, append \`-- "$(fc-match -f '%{file}' sans-serif)"\` here as well.
+On Linux, append `-- "$(fc-match -f '%{file}' sans-serif)"` here as well.
 
 The [FBA entry](../samples/fba/fluent_dsl/app.cs) sets `DuxelViewFiles=Views/**/*.duxel` to include all six screens. Use `#:include Actions/*.cs` for their C# actions. Both paths are relative to the entry file. You can also give `DuxelViewFiles` a semicolon-separated list of individual paths. The package forwards the YAML files to the compiler and watcher. Project-based apps can use `AdditionalFiles`.
 
-The same entry calls `FluentDslHost.Run(options, args)` on both platforms. The generator selects the startup code from the referenced host package. Windows uses the existing `DuxelApp.Run` bootstrap and applies the window minimum size. Linux uses its X11 runner and takes the installed font path from the command line.
+The same entry calls `FluentDslHost.Run(options, args)` on both platforms. During the build, the package selects the desktop host for the current operating system or the explicit runtime identifier. On Linux it takes the installed font path from the command line.
+
+The example pins one verified Fluent DSL preview version. The package accepts Windows and Linux hosts from 0.4.0 up to, but excluding, 0.5.0.
 
 | Open | Try | YAML |
 | --- | --- | --- |

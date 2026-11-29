@@ -1,10 +1,5 @@
 #!/usr/bin/env dotnet
-#:property TargetFramework=net11.0
-#:property PublishAot=false
-#:property DuxelHost=$([System.String]::Copy('$(OS)').Replace('Windows_NT','Windows').Replace('Unix','Linux'))
-#:property DuxelViewFiles=QuickNote.duxel
-#:package Duxel.$(DuxelHost).App@0.4.0
-#:package Duxel.FluentDsl@0.4.1-fluentdsl.5
+#:package Duxel.FluentDsl@0.4.1-fluentdsl.7
 
 using Duxel.App;
 using Duxel.Generated.Views;
@@ -15,5 +10,4 @@ using var note = QuickNoteView.Create(
         : $"Preview: {state.Note.Value.Trim()}",
     requestFrame: DuxelApp.RequestFrame);
 
-var options = DuxelApp.Options(note.View, title: "Duxel Quick Note", width: 440, height: 260);
-FluentDslHost.Run(options, args);
+FluentDslHost.Run(DuxelApp.Options(note.View, title: "Duxel Quick Note", width: 440, height: 260), args);

@@ -39,12 +39,7 @@ view:
 
 ~~~csharp
 #!/usr/bin/env dotnet
-#:property TargetFramework=net11.0
-#:property PublishAot=false
-#:property DuxelHost=$([System.String]::Copy('$(OS)').Replace('Windows_NT','Windows').Replace('Unix','Linux'))
-#:property DuxelViewFiles=QuickNote.duxel
-#:package Duxel.$(DuxelHost).App@0.4.0
-#:package Duxel.FluentDsl@0.4.1-fluentdsl.5
+#:package Duxel.FluentDsl@0.4.1-fluentdsl.7
 
 using Duxel.App;
 using Duxel.Generated.Views;
@@ -55,11 +50,10 @@ using var note = QuickNoteView.Create(
         : $"Preview: {state.Note.Value.Trim()}",
     requestFrame: DuxelApp.RequestFrame);
 
-var options = DuxelApp.Options(note.View, title: "Duxel Quick Note", width: 440, height: 260);
-FluentDslHost.Run(options, args);
+FluentDslHost.Run(DuxelApp.Options(note.View, title: "Duxel Quick Note", width: 440, height: 260), args);
 ~~~
 
-From the checkout, [prepare the local preview package](docs/fluent-dsl.md#prepare-the-preview-package), then run the app. See the same guide for the [Linux commands](docs/fluent-dsl.md#run-quick-note).
+The package finds the `.duxel` view next to `app.cs` and selects the platform host. From the checkout, [prepare the local preview package](docs/fluent-dsl.md#prepare-the-preview-package), then run the app. See the same guide for the [Linux commands](docs/fluent-dsl.md#run-quick-note).
 
 ~~~sh
 dotnet run --file samples/fba/fluent_dsl_quickstart/app.cs
