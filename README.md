@@ -55,7 +55,7 @@ using var note = QuickNoteView.Create(
 FluentDslHost.Run(DuxelApp.Options(note.View, title: "Duxel Quick Note", width: 440, height: 260), args);
 ~~~
 
-The package finds the `.duxel` view next to `app.cs` and selects the platform host. From the checkout, [prepare the local preview package](docs/fluent-dsl.md#prepare-the-preview-package), then run the app. See the same guide for the [Linux commands](docs/fluent-dsl.md#run-quick-note).
+With the .NET 11 SDK installed, run the app from the repository root. The [NuGet preview](https://www.nuget.org/packages/Duxel.FluentDsl/0.4.1-fluentdsl.8) finds the `.duxel` view next to `app.cs` and selects the platform host. See the [Linux commands](docs/fluent-dsl.md#run-quick-note) for font setup.
 
 ~~~sh
 dotnet run --file samples/fba/fluent_dsl_quickstart/app.cs

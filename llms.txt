@@ -9,7 +9,7 @@ Start with the sample that matches the package version you plan to use. The YAML
 ## Start here
 
 - [README](https://raw.githubusercontent.com/dimohy/Duxel/main/README.md): Quick Note in two files, with screenshots from a live YAML edit.
-- [Fluent 2 YAML guide](https://raw.githubusercontent.com/dimohy/Duxel/main/docs/fluent-dsl.md): Local setup, YAML syntax, file-based apps, and Hot Reload.
+- [Fluent 2 YAML guide](https://raw.githubusercontent.com/dimohy/Duxel/main/docs/fluent-dsl.md): NuGet setup, YAML syntax, file-based apps, and Hot Reload.
 - [Quick Note YAML view](https://raw.githubusercontent.com/dimohy/Duxel/main/samples/fba/fluent_dsl_quickstart/QuickNote.duxel): A text input, typed binding, preview button, and status.
 - [Quick Note C# entry](https://raw.githubusercontent.com/dimohy/Duxel/main/samples/fba/fluent_dsl_quickstart/app.cs): Package references, generated view, and preview callback.
 - [C# file-based app guide](https://raw.githubusercontent.com/dimohy/Duxel/main/docs/getting-started-fba.md): Host packages and a C#-only getting-started example.
