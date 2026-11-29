@@ -55,7 +55,7 @@ using var note = QuickNoteView.Create(
 FluentDslHost.Run(DuxelApp.Options(note.View, title: "Duxel Quick Note", width: 440, height: 260), args);
 ~~~
 
-패키지가 `app.cs` 옆의 `.duxel` 파일을 찾고 운영체제에 맞는 호스트를 선택합니다. 저장소를 받은 뒤 [미리 보기 패키지를 준비](docs/fluent-dsl.ko.md#미리-보기-패키지-준비)하고 루트에서 앱을 실행합니다. [Linux 실행 명령](docs/fluent-dsl.ko.md#quick-note-실행)도 안내에 있습니다.
+.NET 11 SDK를 설치하고 저장소 루트에서 앱을 실행합니다. [NuGet 미리 보기 패키지](https://www.nuget.org/packages/Duxel.FluentDsl/0.4.1-fluentdsl.8)가 `app.cs` 옆의 `.duxel` 파일을 찾고 운영체제에 맞는 호스트를 선택합니다. Linux에서 글꼴을 지정하는 방법은 [실행 안내](docs/fluent-dsl.ko.md#quick-note-실행)를 참고하세요.
 
 ~~~sh
 dotnet run --file samples/fba/fluent_dsl_quickstart/app.cs

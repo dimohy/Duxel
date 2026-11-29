@@ -2,29 +2,9 @@
 
 Fluent DSL 화면은 YAML 문법으로 작성하고 `.duxel` 파일로 저장합니다. 컴파일러는 이 파일을 기존 Fluent 2 컨트롤과 Dux 레이아웃을 만드는 C# 호출로 컴파일합니다. 앱은 생성된 화면과 타입이 정해진 상태를 사용합니다. YAML 파서는 빌드에 사용하는 분석기 패키지에 들어 있습니다.
 
-## 미리 보기 패키지 준비
-
-[.NET 11 SDK](https://dotnet.microsoft.com/en-us/download/dotnet/11.0)를 설치하고 저장소를 받아 루트 디렉터리에서 시작합니다. Vulkan을 사용할 수 있는 그래픽 환경이 필요합니다. Fluent DSL 미리 보기 패키지를 로컬 피드에 만듭니다. 이 패키지가 NuGet에서 Windows와 Linux 호스트를 함께 가져옵니다.
-
-**Windows · PowerShell**
-
-~~~powershell
-$feed = Join-Path (Get-Location) 'artifacts/fluent-dsl-feed'
-dotnet pack src/Duxel.FluentDsl.Generator -c Release -o $feed -p:DuxelVersion=0.4.1-fluentdsl.8
-$env:RestoreAdditionalProjectSources = $feed
-~~~
-
-**Linux · Bash**
-
-~~~bash
-feed="$PWD/artifacts/fluent-dsl-feed"
-dotnet pack src/Duxel.FluentDsl.Generator -c Release -o "$feed" -p:DuxelVersion=0.4.1-fluentdsl.8
-export RestoreAdditionalProjectSources="$feed"
-~~~
-
 ## Quick Note 실행
 
-[YAML 화면](../samples/fba/fluent_dsl_quickstart/QuickNote.duxel)과 [C# 진입 파일](../samples/fba/fluent_dsl_quickstart/app.cs)을 같은 폴더에 둡니다. 패키지가 같은 폴더의 `.duxel` 파일을 찾아 빌드와 파일 감시에 등록합니다. 위에서 패키지를 준비한 셸을 그대로 사용합니다.
+[.NET 11 SDK](https://dotnet.microsoft.com/en-us/download/dotnet/11.0)와 Vulkan을 쓸 수 있는 그래픽 환경이 필요합니다. 저장소를 받은 뒤 루트에서 아래 명령을 실행합니다. [YAML 화면](../samples/fba/fluent_dsl_quickstart/QuickNote.duxel)과 [C# 진입 파일](../samples/fba/fluent_dsl_quickstart/app.cs)은 같은 폴더에 둡니다. `#:package` 지시문은 [Duxel.FluentDsl과 필요한 데스크톱 호스트를 NuGet에서 가져옵니다](https://www.nuget.org/packages/Duxel.FluentDsl/0.4.1-fluentdsl.8). 패키지는 같은 폴더의 `.duxel` 파일을 찾아 빌드와 파일 감시에 등록합니다.
 
 ~~~powershell
 dotnet run --file samples/fba/fluent_dsl_quickstart/app.cs

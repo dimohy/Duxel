@@ -2,29 +2,9 @@
 
 Write Fluent DSL views in YAML and save them as `.duxel` files. The compiler turns them into C# calls to the existing Fluent 2 controls and Dux layout widgets. The app uses the generated view and its typed state. The YAML parser is included with the build-time analyzer.
 
-## Prepare the preview package
-
-Install the [.NET 11 SDK](https://dotnet.microsoft.com/en-us/download/dotnet/11.0), clone Duxel, and open a shell at the repository root. Use a graphical desktop with Vulkan. Build the Fluent DSL preview into a local feed. The package pulls in both desktop hosts from NuGet.
-
-**Windows · PowerShell**
-
-~~~powershell
-$feed = Join-Path (Get-Location) 'artifacts/fluent-dsl-feed'
-dotnet pack src/Duxel.FluentDsl.Generator -c Release -o $feed -p:DuxelVersion=0.4.1-fluentdsl.8
-$env:RestoreAdditionalProjectSources = $feed
-~~~
-
-**Linux · Bash**
-
-~~~bash
-feed="$PWD/artifacts/fluent-dsl-feed"
-dotnet pack src/Duxel.FluentDsl.Generator -c Release -o "$feed" -p:DuxelVersion=0.4.1-fluentdsl.8
-export RestoreAdditionalProjectSources="$feed"
-~~~
-
 ## Run Quick Note
 
-Keep [the YAML view](../samples/fba/fluent_dsl_quickstart/QuickNote.duxel) beside [the C# entry file](../samples/fba/fluent_dsl_quickstart/app.cs). The package adds the `.duxel` files next to the entry file to the build and watcher. Use the same shell as above.
+Install the [.NET 11 SDK](https://dotnet.microsoft.com/en-us/download/dotnet/11.0) and use a graphical desktop with Vulkan. Clone Duxel and run these commands from the repository root. Keep [the YAML view](../samples/fba/fluent_dsl_quickstart/QuickNote.duxel) beside [the C# entry file](../samples/fba/fluent_dsl_quickstart/app.cs). The `#:package` directive restores [Duxel.FluentDsl and its desktop host dependencies from NuGet](https://www.nuget.org/packages/Duxel.FluentDsl/0.4.1-fluentdsl.8). The package adds the adjacent `.duxel` files to the build and watcher.
 
 ~~~powershell
 dotnet run --file samples/fba/fluent_dsl_quickstart/app.cs
