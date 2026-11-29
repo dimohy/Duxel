@@ -39,12 +39,7 @@ view:
 
 ~~~csharp
 #!/usr/bin/env dotnet
-#:property TargetFramework=net11.0
-#:property PublishAot=false
-#:property DuxelHost=$([System.String]::Copy('$(OS)').Replace('Windows_NT','Windows').Replace('Unix','Linux'))
-#:property DuxelViewFiles=QuickNote.duxel
-#:package Duxel.$(DuxelHost).App@0.4.0
-#:package Duxel.FluentDsl@0.4.1-fluentdsl.5
+#:package Duxel.FluentDsl@0.4.1-fluentdsl.7
 
 using Duxel.App;
 using Duxel.Generated.Views;
@@ -55,11 +50,10 @@ using var note = QuickNoteView.Create(
         : $"Preview: {state.Note.Value.Trim()}",
     requestFrame: DuxelApp.RequestFrame);
 
-var options = DuxelApp.Options(note.View, title: "Duxel Quick Note", width: 440, height: 260);
-FluentDslHost.Run(options, args);
+FluentDslHost.Run(DuxelApp.Options(note.View, title: "Duxel Quick Note", width: 440, height: 260), args);
 ~~~
 
-저장소를 받은 뒤 [미리 보기 패키지를 준비](docs/fluent-dsl.ko.md#미리-보기-패키지-준비)하고 루트에서 앱을 실행합니다. [Linux 실행 명령](docs/fluent-dsl.ko.md#quick-note-실행)도 안내에 있습니다.
+패키지가 `app.cs` 옆의 `.duxel` 파일을 찾고 운영체제에 맞는 호스트를 선택합니다. 저장소를 받은 뒤 [미리 보기 패키지를 준비](docs/fluent-dsl.ko.md#미리-보기-패키지-준비)하고 루트에서 앱을 실행합니다. [Linux 실행 명령](docs/fluent-dsl.ko.md#quick-note-실행)도 안내에 있습니다.
 
 ~~~sh
 dotnet run --file samples/fba/fluent_dsl_quickstart/app.cs

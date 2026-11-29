@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<package>
+  <metadata>
+    <id>Duxel.FluentDsl</id>
+    <version>$version$</version>
+    <authors>dimohy</authors>
+    <description>Compile .duxel views into Fluent 2 widgets and run Duxel apps on Windows and Linux.</description>
+    <license type="expression">MIT</license>
+    <readme>README.md</readme>
+    <repository type="git" url="https://github.com/dimohy/Duxel" />
+    <developmentDependency>true</developmentDependency>
+    <dependencies>
+      <dependency id="Duxel.Windows.App" version="[0.4.0,0.5.0)" />
+      <dependency id="Duxel.Linux.App" version="[0.4.0,0.5.0)" />
+    </dependencies>
+  </metadata>
+  <files>
+    <file src="$analyzer$" target="analyzers/dotnet/cs" />
+    <file src="$yaml$" target="analyzers/dotnet/cs" />
+    <file src="Duxel.FluentDsl.targets" target="buildTransitive" />
+    <file src="YamlDotNet.LICENSE.txt" target="licenses/YamlDotNet/LICENSE.txt" />
+    <file src="../../docs/fluent-dsl.md" target="README.md" />
+  </files>
+</package>

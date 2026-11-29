@@ -4,13 +4,13 @@ Fluent DSL 화면은 YAML 문법으로 작성하고 `.duxel` 파일로 저장합
 
 ## 미리 보기 패키지 준비
 
-[.NET 11 SDK](https://dotnet.microsoft.com/en-us/download/dotnet/11.0)를 설치하고 저장소를 받아 루트 디렉터리에서 시작합니다. Vulkan을 사용할 수 있는 그래픽 환경이 필요합니다. Windows·Linux 호스트는 NuGet에서 받고, 미리 보기용 YAML 컴파일러는 로컬 피드에 직접 만듭니다.
+[.NET 11 SDK](https://dotnet.microsoft.com/en-us/download/dotnet/11.0)를 설치하고 저장소를 받아 루트 디렉터리에서 시작합니다. Vulkan을 사용할 수 있는 그래픽 환경이 필요합니다. Fluent DSL 미리 보기 패키지를 로컬 피드에 만듭니다. 이 패키지가 NuGet에서 Windows와 Linux 호스트를 함께 가져옵니다.
 
 **Windows · PowerShell**
 
 ~~~powershell
 $feed = Join-Path (Get-Location) 'artifacts/fluent-dsl-feed'
-dotnet pack src/Duxel.FluentDsl.Generator -c Release -o $feed -p:DuxelVersion=0.4.1-fluentdsl.5
+dotnet pack src/Duxel.FluentDsl.Generator -c Release -o $feed -p:DuxelVersion=0.4.1-fluentdsl.7
 $env:RestoreAdditionalProjectSources = $feed
 ~~~
 
@@ -18,13 +18,13 @@ $env:RestoreAdditionalProjectSources = $feed
 
 ~~~bash
 feed="$PWD/artifacts/fluent-dsl-feed"
-dotnet pack src/Duxel.FluentDsl.Generator -c Release -o "$feed" -p:DuxelVersion=0.4.1-fluentdsl.5
+dotnet pack src/Duxel.FluentDsl.Generator -c Release -o "$feed" -p:DuxelVersion=0.4.1-fluentdsl.7
 export RestoreAdditionalProjectSources="$feed"
 ~~~
 
 ## Quick Note 실행
 
-[YAML 화면](../samples/fba/fluent_dsl_quickstart/QuickNote.duxel)과 [C# 진입 파일](../samples/fba/fluent_dsl_quickstart/app.cs)을 같은 폴더에 둡니다. 위에서 패키지를 준비한 셸을 그대로 사용합니다.
+[YAML 화면](../samples/fba/fluent_dsl_quickstart/QuickNote.duxel)과 [C# 진입 파일](../samples/fba/fluent_dsl_quickstart/app.cs)을 같은 폴더에 둡니다. 패키지가 같은 폴더의 `.duxel` 파일을 찾아 빌드와 파일 감시에 등록합니다. 위에서 패키지를 준비한 셸을 그대로 사용합니다.
 
 ~~~powershell
 dotnet run --file samples/fba/fluent_dsl_quickstart/app.cs
@@ -48,11 +48,13 @@ WSL에서 Windows 드라이브에 둔 저장소는 위 명령처럼 파일 변�
 dotnet run --file samples/fba/fluent_dsl/app.cs
 ~~~
 
-Linux에서는 이 명령에도 \`-- "$(fc-match -f '%{file}' sans-serif)"\`를 붙입니다.
+Linux에서는 이 명령에도 `-- "$(fc-match -f '%{file}' sans-serif)"`를 붙입니다.
 
 [FBA 진입 파일](../samples/fba/fluent_dsl/app.cs)은 `DuxelViewFiles=Views/**/*.duxel`로 YAML 화면 6개를, `#:include Actions/*.cs`로 C# 동작 파일을 포함합니다. 경로는 진입 파일을 기준으로 적습니다. 개별 YAML 경로를 세미콜론으로 나눠 지정할 수도 있습니다. 패키지는 YAML을 컴파일러와 파일 감시에 전달합니다. 프로젝트 파일을 쓰는 앱에서는 `AdditionalFiles`로 YAML 파일을 지정할 수 있습니다.
 
-Windows와 Linux에서 같은 진입 파일의 `FluentDslHost.Run(options, args)`를 호출합니다. 생성기가 참조된 호스트 패키지에 맞춰 시작 코드를 만듭니다. Windows는 기존 `DuxelApp.Run` 경로와 창 최소 크기 설정을 사용합니다. Linux는 X11 호스트를 실행하고 명령줄에서 설치된 글꼴의 경로를 받습니다.
+Windows와 Linux에서 같은 진입 파일의 `FluentDslHost.Run(options, args)`를 호출합니다. 빌드할 때 패키지가 운영체제에 맞는 호스트를 선택합니다. 런타임 식별자를 지정하면 해당 대상을 따릅니다. Linux에서는 명령줄로 설치된 글꼴을 받습니다.
+
+예제는 검증한 Fluent DSL 미리 보기 버전 하나를 지정합니다. 이 패키지가 지원하는 호스트 버전은 0.4.0 이상 0.5.0 미만입니다.
 
 | 메뉴 | 해 볼 동작 | YAML |
 | --- | --- | --- |
