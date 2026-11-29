@@ -10,7 +10,7 @@ Install the [.NET 11 SDK](https://dotnet.microsoft.com/en-us/download/dotnet/11.
 
 ~~~powershell
 $feed = Join-Path (Get-Location) 'artifacts/fluent-dsl-feed'
-dotnet pack src/Duxel.FluentDsl.Generator -c Release -o $feed -p:DuxelVersion=0.4.1-fluentdsl.7
+dotnet pack src/Duxel.FluentDsl.Generator -c Release -o $feed -p:DuxelVersion=0.4.1-fluentdsl.8
 $env:RestoreAdditionalProjectSources = $feed
 ~~~
 
@@ -18,7 +18,7 @@ $env:RestoreAdditionalProjectSources = $feed
 
 ~~~bash
 feed="$PWD/artifacts/fluent-dsl-feed"
-dotnet pack src/Duxel.FluentDsl.Generator -c Release -o "$feed" -p:DuxelVersion=0.4.1-fluentdsl.7
+dotnet pack src/Duxel.FluentDsl.Generator -c Release -o "$feed" -p:DuxelVersion=0.4.1-fluentdsl.8
 export RestoreAdditionalProjectSources="$feed"
 ~~~
 
@@ -108,6 +108,7 @@ view:
 | `Dux.Wrap` | `children`, optional `spacing` and `runSpacing` |
 | `Dux.UniformGrid` | `columns` (positive integer), `children`, optional `spacing` on both axes and `rowHeight` |
 | `Dux.SizedBox` | `child`, optional `width` and `height` |
+| `Dux.ScrollView` | `child`, scrolls vertically when the content exceeds the viewport |
 | `Fluent.Text` | `text` (literal or `read`), optional typography `style` |
 | `Fluent.Input`, `Fluent.Textarea` | `label`, `value` (string binding), optional `maxLength` and `width`; Textarea also accepts `height` |
 | `Fluent.Switch`, `Fluent.Checkbox` | `label`, `value` (bool binding) |

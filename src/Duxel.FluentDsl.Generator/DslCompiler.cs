@@ -18,7 +18,7 @@ internal sealed class DslCompiler(IReadOnlyCollection<string> typography)
 {
     private static readonly string[] Widgets =
         [
-            "Dux.Column", "Dux.Row", "Dux.Padding", "Dux.Wrap", "Dux.UniformGrid", "Dux.SizedBox",
+            "Dux.Column", "Dux.Row", "Dux.Padding", "Dux.Wrap", "Dux.UniformGrid", "Dux.SizedBox", "Dux.ScrollView",
             "Fluent.Text", "Fluent.Input", "Fluent.Textarea", "Fluent.Switch", "Fluent.Checkbox", "Fluent.Button",
             "Fluent.Slider", "Fluent.ProgressBar", "Fluent.Badge", "Fluent.Divider", "Fluent.Card"
         ];
@@ -137,6 +137,9 @@ internal sealed class DslCompiler(IReadOnlyCollection<string> typography)
                 properties.Allow("width", "height", "child");
                 return Factory(name, $"{Child(properties)}, {Number(properties.Optional("width"), "null")}, "
                     + Number(properties.Optional("height"), "null"));
+            case "Dux.ScrollView":
+                properties.Allow("child");
+                return Factory(name, Child(properties));
             case "Fluent.Text":
                 properties.Allow("style", "text");
                 var style = properties.Optional("style")?.Scalar();

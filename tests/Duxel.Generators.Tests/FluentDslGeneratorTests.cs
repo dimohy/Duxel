@@ -220,6 +220,22 @@ internal static class FluentDslGeneratorTests
                 && negative.Result.GeneratedTrees.Single().GetText().ToString().StartsWith("#error", StringComparison.Ordinal),
                 "invalid Fluent DSL reports the YAML location for " + sample.Label);
         }
+        var scroll = Generate("", new ViewFile("Scroll.duxel", """
+            schema: 1
+            screen: Scroll
+            using: [Fluent, Dux]
+            view:
+              ScrollView:
+                child:
+                  Column:
+                    children:
+                      - Text: { text: "A note" }
+            """));
+        check(scroll.Result.Diagnostics.Length == 0
+            && !scroll.Compilation.GetDiagnostics().Any(d => d.Severity == DiagnosticSeverity.Error)
+            && scroll.Result.GeneratedTrees.Any(tree => tree.GetText().ToString().Contains("Dux.ScrollView(")),
+            "a DSL scroll view compiles into the existing vertical scrolling factory");
+
         var duplicate = Generate("", new ViewFile("First.duxel", about), new ViewFile("Second.duxel", about));
         check(duplicate.Result.Diagnostics.Length == 2
             && duplicate.Result.GeneratedTrees.Single().GetText().ToString().StartsWith("#error", StringComparison.Ordinal),

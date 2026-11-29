@@ -10,7 +10,7 @@ Fluent DSL 화면은 YAML 문법으로 작성하고 `.duxel` 파일로 저장합
 
 ~~~powershell
 $feed = Join-Path (Get-Location) 'artifacts/fluent-dsl-feed'
-dotnet pack src/Duxel.FluentDsl.Generator -c Release -o $feed -p:DuxelVersion=0.4.1-fluentdsl.7
+dotnet pack src/Duxel.FluentDsl.Generator -c Release -o $feed -p:DuxelVersion=0.4.1-fluentdsl.8
 $env:RestoreAdditionalProjectSources = $feed
 ~~~
 
@@ -18,7 +18,7 @@ $env:RestoreAdditionalProjectSources = $feed
 
 ~~~bash
 feed="$PWD/artifacts/fluent-dsl-feed"
-dotnet pack src/Duxel.FluentDsl.Generator -c Release -o "$feed" -p:DuxelVersion=0.4.1-fluentdsl.7
+dotnet pack src/Duxel.FluentDsl.Generator -c Release -o "$feed" -p:DuxelVersion=0.4.1-fluentdsl.8
 export RestoreAdditionalProjectSources="$feed"
 ~~~
 
@@ -108,6 +108,7 @@ view:
 | `Dux.Wrap` | `children`, 선택 속성 `spacing`과 `runSpacing` |
 | `Dux.UniformGrid` | `columns`(양의 정수), `children`, 선택 속성 `spacing`(가로·세로 간격)과 `rowHeight` |
 | `Dux.SizedBox` | `child`, 선택 속성 `width`와 `height` |
+| `Dux.ScrollView` | `child`, 창 높이에 맞춰 세로로 스크롤 |
 | `Fluent.Text` | `text`(문자열 또는 `read`), 선택 속성 `style`(글자 스타일) |
 | `Fluent.Input`, `Fluent.Textarea` | `label`, `value`(문자열 바인딩), 선택 속성 `maxLength`와 `width`. Textarea에서는 `height`도 지정할 수 있습니다. |
 | `Fluent.Switch`, `Fluent.Checkbox` | `label`, `value`(bool 바인딩) |
