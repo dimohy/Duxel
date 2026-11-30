@@ -4,7 +4,7 @@ Fluent DSL 화면은 YAML 문법으로 작성하고 `.duxel` 파일로 저장합
 
 ## Quick Note 실행
 
-[.NET 11 SDK](https://dotnet.microsoft.com/en-us/download/dotnet/11.0)와 Vulkan을 쓸 수 있는 그래픽 환경이 필요합니다. 저장소를 받은 뒤 루트에서 아래 명령을 실행합니다. [YAML 화면](../samples/fba/fluent_dsl_quickstart/QuickNote.duxel)과 [C# 진입 파일](../samples/fba/fluent_dsl_quickstart/app.cs)은 같은 폴더에 둡니다. `#:package` 지시문은 [Duxel.FluentDsl과 필요한 데스크톱 호스트를 NuGet에서 가져옵니다](https://www.nuget.org/packages/Duxel.FluentDsl/0.4.1-fluentdsl.8). 패키지는 같은 폴더의 `.duxel` 파일을 찾아 빌드와 파일 감시에 등록합니다.
+[.NET 11 SDK](https://dotnet.microsoft.com/en-us/download/dotnet/11.0)와 Vulkan을 쓸 수 있는 그래픽 환경이 필요합니다. 저장소를 받은 뒤 루트에서 아래 명령을 실행합니다. [YAML 화면](../samples/fba/fluent_dsl_quickstart/QuickNote.duxel)과 [C# 진입 파일](../samples/fba/fluent_dsl_quickstart/app.cs)은 같은 폴더에 둡니다. `#:package` 지시문으로 [NuGet의 Duxel.FluentDsl](https://www.nuget.org/packages/Duxel.FluentDsl)을 참조합니다. 패키지는 같은 폴더의 `.duxel` 파일을 빌드와 파일 감시에 등록하고, 소스 생성기는 화면을 C#으로 변환합니다.
 
 ~~~powershell
 dotnet run --file samples/fba/fluent_dsl_quickstart/app.cs
@@ -21,6 +21,22 @@ DOTNET_USE_POLLING_FILE_WATCHER=1 dotnet watch --file samples/fba/fluent_dsl_qui
 WSL에서 Windows 드라이브에 둔 저장소는 위 명령처럼 파일 변경을 폴링으로 확인합니다.
 
 [Quick Note Hot Reload 예제](../README.ko.md#dotnet-watch로-실행-중인-화면-바꾸기)를 따라 창을 열어 둔 채 제목과 간격을 바꿔 보세요.
+
+## 최신 패키지 사용
+
+직접 만든 `app.cs`에서 아래처럼 지정하면 NuGet이 미리 보기를 포함해 가장 높은 버전을 선택합니다.
+
+~~~csharp
+#:package Duxel.FluentDsl@*-*
+~~~
+
+안정 버전만 쓰려면 `@*`를 지정합니다. 미리 보기만 공개된 동안에는 `@*-*`를 사용하세요. 저장소 예제는 같은 동작을 재현할 수 있도록 검증한 버전을 고정합니다. [NuGet 버전 선택 규칙](https://learn.microsoft.com/en-us/nuget/concepts/dependency-resolution#floating-versions)
+
+SDK는 기존 복원 결과를 재사용할 수 있습니다. 새 버전을 확인하려면 `app.cs`가 있는 폴더에서 아래 명령을 실행한 뒤 앱을 다시 시작하세요.
+
+~~~sh
+dotnet restore app.cs --force-evaluate --no-http-cache
+~~~
 
 ## 화면 6개가 있는 예제 실행
 

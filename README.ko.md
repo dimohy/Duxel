@@ -55,11 +55,13 @@ using var note = QuickNoteView.Create(
 FluentDslHost.Run(DuxelApp.Options(note.View, title: "Duxel Quick Note", width: 440, height: 260), args);
 ~~~
 
-.NET 11 SDK를 설치하고 저장소 루트에서 앱을 실행합니다. [NuGet 미리 보기 패키지](https://www.nuget.org/packages/Duxel.FluentDsl/0.4.1-fluentdsl.8)가 `app.cs` 옆의 `.duxel` 파일을 찾고 운영체제에 맞는 호스트를 선택합니다. Linux에서 글꼴을 지정하는 방법은 [실행 안내](docs/fluent-dsl.ko.md#quick-note-실행)를 참고하세요.
+.NET 11 SDK를 설치하고 저장소 루트에서 앱을 실행합니다. [NuGet 패키지](https://www.nuget.org/packages/Duxel.FluentDsl)가 `app.cs` 옆의 `.duxel` 파일을 찾고 운영체제에 맞는 호스트를 선택합니다. Linux에서 글꼴을 지정하는 방법은 [실행 안내](docs/fluent-dsl.ko.md#quick-note-실행)를 참고하세요.
 
 ~~~sh
 dotnet run --file samples/fba/fluent_dsl_quickstart/app.cs
 ~~~
+
+직접 만든 앱에서 미리 보기를 포함한 최신 버전을 쓰려면 `#:package Duxel.FluentDsl@*-*`를 넣으세요. [새 버전 가져오기](docs/fluent-dsl.ko.md#최신-패키지-사용)
 
 ### dotnet watch로 실행 중인 화면 바꾸기
 
