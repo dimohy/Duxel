@@ -4,7 +4,7 @@ Write Fluent DSL views in YAML and save them as `.duxel` files. The compiler tur
 
 ## Run Quick Note
 
-Install the [.NET 11 SDK](https://dotnet.microsoft.com/en-us/download/dotnet/11.0) and use a graphical desktop with Vulkan. Clone Duxel and run these commands from the repository root. Keep [the YAML view](../samples/fba/fluent_dsl_quickstart/QuickNote.duxel) beside [the C# entry file](../samples/fba/fluent_dsl_quickstart/app.cs). The `#:package` directive restores [Duxel.FluentDsl and its desktop host dependencies from NuGet](https://www.nuget.org/packages/Duxel.FluentDsl/0.4.1-fluentdsl.8). The package adds the adjacent `.duxel` files to the build and watcher.
+Install the [.NET 11 SDK](https://dotnet.microsoft.com/en-us/download/dotnet/11.0) and use a graphical desktop with Vulkan. Clone Duxel and run these commands from the repository root. Keep [the YAML view](../samples/fba/fluent_dsl_quickstart/QuickNote.duxel) beside [the C# entry file](../samples/fba/fluent_dsl_quickstart/app.cs). The `#:package` directive references [Duxel.FluentDsl on NuGet](https://www.nuget.org/packages/Duxel.FluentDsl). The package adds the adjacent `.duxel` files to the build and watcher. Its source generator compiles the views into C#.
 
 ~~~powershell
 dotnet run --file samples/fba/fluent_dsl_quickstart/app.cs
@@ -21,6 +21,22 @@ DOTNET_USE_POLLING_FILE_WATCHER=1 dotnet watch --file samples/fba/fluent_dsl_qui
 Use polling for checkouts on Windows-mounted drives in WSL.
 
 Follow the [Quick Note Hot Reload example](../README.md#update-the-running-app-with-dotnet-watch) to edit the heading and spacing with the app open.
+
+## Use the latest package
+
+In your own `app.cs`, use a floating version to get the latest package, including previews.
+
+~~~csharp
+#:package Duxel.FluentDsl@*-*
+~~~
+
+Use `@*` when you want stable releases only. If only previews are available, use `@*-*`. The repository samples pin a tested version so you can reproduce the examples. [NuGet floating versions](https://learn.microsoft.com/en-us/nuget/concepts/dependency-resolution#floating-versions)
+
+The SDK can reuse an earlier restore. To check for a newer package, run this command from the folder that contains `app.cs`, then start the app again.
+
+~~~sh
+dotnet restore app.cs --force-evaluate --no-http-cache
+~~~
 
 ## Run the six-screen example
 
