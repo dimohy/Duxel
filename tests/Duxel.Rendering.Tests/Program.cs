@@ -149,6 +149,15 @@ if(args.Length>1&&args[1]=="--resize-input-only")
     File.WriteAllText(Path.Combine(output,"result.json"),JsonSerializer.Serialize(new {passed=checks.Count,checks}));
     return;
 }
+if (args.Length > 1 && args[1] == "--event-loop-only")
+{
+    EventLoopTests.Run(Check, output);
+    File.WriteAllText(Path.Combine(output, "result.json"), JsonSerializer.Serialize(new
+    {
+        scope = "event-loop-only", framework = RuntimeInformation.FrameworkDescription, passed = checks.Count, checks
+    }, new JsonSerializerOptions { WriteIndented = true }));
+    return;
+}
 if(args.Length>1&&args[1]=="--directtext-layout-only")
 {
     DirectTextLayoutTests.Run(Check);
