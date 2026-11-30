@@ -7,7 +7,7 @@ internal static class EventLoopTests
 {
     internal static void Run(Action<bool, string> check, string output)
     {
-        var defaults = new DuxelAppOptions();
+        var defaults = DuxelApp.Options(new LoopScreen(new()));
         check(defaults.Window.VSync && defaults.Frame.EnableIdleFrameSkip && defaults.Frame.UseEventDrivenPlatformLoop,
             "standard application defaults enable VSync and wait for render work");
         var unsupportedRejected = false;
