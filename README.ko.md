@@ -63,6 +63,47 @@ dotnet run --file samples/fba/fluent_dsl_quickstart/app.cs
 
 직접 만든 앱에서 미리 보기를 포함한 최신 버전을 쓰려면 `#:package Duxel.FluentDsl@*-*`를 넣으세요. [새 버전 가져오기](docs/fluent-dsl.ko.md#최신-패키지-사용)
 
+### GitHub에서 Quick Note 실행
+
+.NET 11 SDK를 설치하고 Vulkan을 쓸 수 있는 데스크톱에서 운영체제에 맞는 명령을 터미널에 붙여 넣으세요. GitHub의 같은 커밋에서 `app.cs`와 `QuickNote.duxel`을 새 임시 폴더에 내려받아 Quick Note를 엽니다.
+
+<details>
+<summary>Windows · PowerShell</summary>
+
+~~~powershell
+& {
+    $ErrorActionPreference = 'Stop'
+    $commit = (Invoke-RestMethod 'https://api.github.com/repos/dimohy/Duxel/commits/main').sha
+    $source = "https://raw.githubusercontent.com/dimohy/Duxel/$commit/samples/fba/fluent_dsl_quickstart"
+    $folder = Join-Path ([IO.Path]::GetTempPath()) "duxel-quick-note-$([guid]::NewGuid())"
+    New-Item -ItemType Directory -Path $folder | Out-Null
+    foreach ($file in 'app.cs', 'QuickNote.duxel') {
+        Invoke-WebRequest "$source/$file" -UseBasicParsing -OutFile (Join-Path $folder $file)
+    }
+    dotnet run --file (Join-Path $folder 'app.cs')
+}
+~~~
+
+</details>
+
+<details>
+<summary>Linux · Bash</summary>
+
+~~~bash
+(
+    set -e
+    commit=$(curl -fsSL -H 'Accept: application/vnd.github.sha' \
+        https://api.github.com/repos/dimohy/Duxel/commits/main)
+    source="https://raw.githubusercontent.com/dimohy/Duxel/$commit/samples/fba/fluent_dsl_quickstart"
+    folder=$(mktemp -d "${TMPDIR:-/tmp}/duxel-quick-note.XXXXXXXX")
+    curl -fsSL "$source/app.cs" -o "$folder/app.cs"
+    curl -fsSL "$source/QuickNote.duxel" -o "$folder/QuickNote.duxel"
+    dotnet run --file "$folder/app.cs" -- "$(fc-match -f '%{file}' sans-serif)"
+)
+~~~
+
+</details>
+
 ### dotnet watch로 실행 중인 화면 바꾸기
 
 아래 명령으로 앱을 켠 뒤 `test`를 입력하고 **Preview note**를 누릅니다. 창을 열어 둔 채로 YAML의 두 줄을 아래처럼 바꾸고 저장합니다.

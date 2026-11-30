@@ -63,6 +63,47 @@ dotnet run --file samples/fba/fluent_dsl_quickstart/app.cs
 
 To follow the latest version in your own app, including previews, use `#:package Duxel.FluentDsl@*-*`. [How to refresh the package](docs/fluent-dsl.md#use-the-latest-package)
 
+### Run Quick Note from GitHub
+
+With the .NET 11 SDK installed, paste the commands for your platform into a terminal on a desktop with Vulkan. They download `app.cs` and `QuickNote.duxel` from the same GitHub commit into a new temporary folder and open Quick Note.
+
+<details>
+<summary>Windows · PowerShell</summary>
+
+~~~powershell
+& {
+    $ErrorActionPreference = 'Stop'
+    $commit = (Invoke-RestMethod 'https://api.github.com/repos/dimohy/Duxel/commits/main').sha
+    $source = "https://raw.githubusercontent.com/dimohy/Duxel/$commit/samples/fba/fluent_dsl_quickstart"
+    $folder = Join-Path ([IO.Path]::GetTempPath()) "duxel-quick-note-$([guid]::NewGuid())"
+    New-Item -ItemType Directory -Path $folder | Out-Null
+    foreach ($file in 'app.cs', 'QuickNote.duxel') {
+        Invoke-WebRequest "$source/$file" -UseBasicParsing -OutFile (Join-Path $folder $file)
+    }
+    dotnet run --file (Join-Path $folder 'app.cs')
+}
+~~~
+
+</details>
+
+<details>
+<summary>Linux · Bash</summary>
+
+~~~bash
+(
+    set -e
+    commit=$(curl -fsSL -H 'Accept: application/vnd.github.sha' \
+        https://api.github.com/repos/dimohy/Duxel/commits/main)
+    source="https://raw.githubusercontent.com/dimohy/Duxel/$commit/samples/fba/fluent_dsl_quickstart"
+    folder=$(mktemp -d "${TMPDIR:-/tmp}/duxel-quick-note.XXXXXXXX")
+    curl -fsSL "$source/app.cs" -o "$folder/app.cs"
+    curl -fsSL "$source/QuickNote.duxel" -o "$folder/QuickNote.duxel"
+    dotnet run --file "$folder/app.cs" -- "$(fc-match -f '%{file}' sans-serif)"
+)
+~~~
+
+</details>
+
 ### Update the running app with dotnet watch
 
 Start the watcher, type `test` in the app, and click **Preview note**. While the window is open, make these two YAML edits and save.
