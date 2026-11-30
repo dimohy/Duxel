@@ -65,8 +65,9 @@ public sealed partial class DuxelAppSession
         var fontOptions = options.Font;
         var frameOptions = options.Frame;
         var platformEventWake = platform as IPlatformEventWakeBackend;
-        if (frameOptions.UseEventDrivenPlatformLoop && platformEventWake is null)
+        if (frameOptions.RequiresPlatformEventWake && platformEventWake is null)
             throw new NotSupportedException("An event-driven platform loop requires IPlatformEventWakeBackend.");
+        var useEventDrivenPlatformLoop = platformEventWake is not null && frameOptions.UseEventDrivenPlatformLoop;
         var effectiveDesign = DuxelApp.ResolveEffectiveDesign(options, platform);
         var theme = effectiveDesign.Theme;
         var platformThemeProvider = platform as IPlatformThemeProvider;
@@ -902,7 +903,7 @@ public sealed partial class DuxelAppSession
                     break;
                 }
 
-                if (frameOptions.UseEventDrivenPlatformLoop
+                if (useEventDrivenPlatformLoop
                     || (frameOptions.EnableIdleFrameSkip && Volatile.Read(ref renderThreadWaiting) == 1))
                 {
                     var waitTimeoutMs = autoExitSeconds > 0d ? 16 : 0;

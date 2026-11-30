@@ -57,16 +57,20 @@ internal static class FluentDslGeneratorTests
             }
             """;
 
-        (Compilation Compilation, GeneratorDriverRunResult Result) Generate(string source, params AdditionalText[] files)
+        (Compilation Compilation, GeneratorDriverRunResult Result) GenerateWithOptions(string source,
+            CSharpParseOptions parseOptions, params AdditionalText[] files)
         {
-            var syntax = CSharpSyntaxTree.ParseText(source, options);
+            var syntax = CSharpSyntaxTree.ParseText(source, parseOptions);
             var compilation = CSharpCompilation.Create("FluentDslConsumer" + Guid.NewGuid().ToString("N"),
                 [syntax], references, new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
             GeneratorDriver driver = CSharpGeneratorDriver.Create(
-                [new FluentDslGenerator().AsSourceGenerator()], files, options);
+                [new FluentDslGenerator().AsSourceGenerator()], files, parseOptions);
             driver = driver.RunGeneratorsAndUpdateCompilation(compilation, out var updated, out _);
             return (updated, driver.GetRunResult());
         }
+
+        (Compilation Compilation, GeneratorDriverRunResult Result) Generate(string source, params AdditionalText[] files)
+            => GenerateWithOptions(source, options, files);
 
         var valid = Generate(consumer, new ViewFile("Settings.duxel", settings), new ViewFile("About.duxel", about));
         var errors = valid.Compilation.GetDiagnostics().Where(d => d.Severity == DiagnosticSeverity.Error).ToArray();
@@ -86,6 +90,40 @@ internal static class FluentDslGeneratorTests
             var loaded = AssemblyLoadContext.Default.LoadFromStream(stream);
             check(loaded.GetType("Probe")!.GetMethod("Run", BindingFlags.Public | BindingFlags.Static)!
                 .Invoke(null, null) is true, "generated per-screen states share two-way bindings and isolate instances");
+        }
+
+        const string debugConsumer = """
+            using Duxel.Generated.Views;
+
+            public static class Probe
+            {
+                public static bool Run()
+                {
+                    // Hot Reload can supply a new field to an object whose constructor has already run.
+                    var state = (SettingsState)System.Runtime.CompilerServices.RuntimeHelpers.GetUninitializedObject(typeof(SettingsState));
+                    var status = state.Status;
+                    if (status.Value != "Ready" || state.Enabled.Value)
+                        return false;
+                    state.Status.Value = "kept";
+                    return ReferenceEquals(status, state.Status) && state.Status.Value == "kept";
+                }
+            }
+            """;
+        var debug = GenerateWithOptions(debugConsumer, options.WithPreprocessorSymbols("DEBUG"),
+            new ViewFile("Settings.duxel", settings));
+        using (var stream = new MemoryStream())
+        {
+            var emit = debug.Compilation.Emit(stream);
+            var initialized = false;
+            if (emit.Success)
+            {
+                stream.Position = 0;
+                var loaded = AssemblyLoadContext.Default.LoadFromStream(stream);
+                initialized = loaded.GetType("Probe")!.GetMethod("Run", BindingFlags.Public | BindingFlags.Static)!
+                    .Invoke(null, null) is true;
+            }
+            check(initialized, "debug state initializes new fields without rerunning the constructor and retains live values: "
+                + string.Join("; ", emit.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error)));
         }
 
         var qualified = settings.ReplaceLineEndings("\n").Replace("using: [Fluent]\n", "", StringComparison.Ordinal);
@@ -114,12 +152,13 @@ internal static class FluentDslGeneratorTests
                           value: { bind: Shared }
             """;
         var paddedResult = Generate("", new ViewFile("Padded.duxel", padded));
-        var paddedSource = paddedResult.Result.GeneratedTrees.Single(tree => tree.GetText().ToString().Contains("class PaddedState"))
-            .GetText().ToString();
+        var paddedTree = paddedResult.Result.GeneratedTrees.Single(tree => tree.GetText().ToString().Contains("class PaddedState"));
+        var paddedSource = paddedTree.GetText().ToString();
         check(!paddedResult.Compilation.GetDiagnostics().Any(d => d.Severity == DiagnosticSeverity.Error)
             && paddedSource.Contains("Dux.Padding(") && paddedSource.Contains("Dux.Row(")
             && paddedSource.Split("state.Shared.Binding").Length == 3
-            && paddedSource.Split("UiState<string> Shared").Length == 2,
+            && paddedTree.GetRoot().DescendantNodes().OfType<Microsoft.CodeAnalysis.CSharp.Syntax.PropertyDeclarationSyntax>()
+                .Count(property => property.Identifier.ValueText == "Shared") == 1,
             "Dux layout imports compose with Fluent controls and repeated binds reuse one generated state");
 
         const string showcase = """
@@ -244,10 +283,12 @@ internal static class FluentDslGeneratorTests
         const string windowsHost = "namespace Duxel.Windows.App { public static class DuxelWindowsApp {} }";
         const string linuxHost = "namespace Duxel.Linux.App { public static class DuxelLinuxApp {} }";
         var windowsStartup = Generate(windowsHost).Result.GeneratedTrees.Single().GetText().ToString();
-        check(windowsStartup.Contains("DuxelApp.Run(options)") && !windowsStartup.Contains("DuxelLinuxApp"),
-            "a Windows host reference reuses the existing DuxelApp runner bootstrap");
+        check(windowsStartup.Contains("DuxelApp.Run(options with") && windowsStartup.Contains("UseEventDrivenPlatformLoop = true")
+            && !windowsStartup.Contains("DuxelLinuxApp"),
+            "a Windows host reference reuses the existing runner with an event-driven loop");
         var linuxStartup = Generate(linuxHost).Result.GeneratedTrees.Single().GetText().ToString();
         check(linuxStartup.Contains("DuxelLinuxApp.Run(options with") && linuxStartup.Contains("PrimaryFontPath = font")
+            && linuxStartup.Contains("UseEventDrivenPlatformLoop = true")
             && !linuxStartup.Contains("DuxelWindowsApp"),
             "a Linux host reference selects the typed X11 runner with its font options");
         check(Generate(windowsHost + "\n" + linuxHost).Result.GeneratedTrees.Length == 0,

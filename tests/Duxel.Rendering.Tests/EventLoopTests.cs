@@ -7,6 +7,9 @@ internal static class EventLoopTests
 {
     internal static void Run(Action<bool, string> check, string output)
     {
+        var defaults = new DuxelAppOptions();
+        check(defaults.Window.VSync && defaults.Frame.EnableIdleFrameSkip && defaults.Frame.UseEventDrivenPlatformLoop,
+            "standard application defaults enable VSync and wait for render work");
         var unsupportedRejected = false;
         try
         {
@@ -122,7 +125,7 @@ internal static class EventLoopTests
                 Window = new() { Width = 320, Height = 240, TitleBarMode = DuxelTitleBarMode.System, VSync = false },
                 Renderer = new() { MsaaSamples = 1, TextRendering = DuxelTextRenderingMode.Atlas },
                 Font = new() { FastStartup = false, Oversample = 1, AtlasWidth = 256, AtlasHeight = 256 },
-                Frame = new() { EnableRenderPipeline = true, UseEventDrivenPlatformLoop = true },
+                Frame = new() { EnableRenderPipeline = true },
                 Debug = new() { Log = logs.Add },
             }, observed);
         }

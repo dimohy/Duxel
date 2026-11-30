@@ -11,7 +11,10 @@ internal static class DslEmitter
         public static class FluentDslHost
         {
             public static void Run(global::Duxel.App.DuxelAppOptions options, string[] args)
-                => global::Duxel.App.DuxelApp.Run(options);
+                => global::Duxel.App.DuxelApp.Run(options with
+                {
+                    Frame = options.Frame with { UseEventDrivenPlatformLoop = true }
+                });
         }
         """;
 
@@ -51,8 +54,27 @@ internal static class DslEmitter
         builder.AppendLine();
         builder.AppendLine($"public sealed class {state}");
         builder.AppendLine("{");
+        if (screen.States.Count != 0)
+        {
+            // An existing object does not run its constructor when Hot Reload adds or replaces a field.
+            var fieldPrefix = "__duxelState_";
+            while (screen.States.Any(item => item.Name.StartsWith(fieldPrefix, StringComparison.Ordinal)))
+                fieldPrefix = "_" + fieldPrefix;
+
+            builder.AppendLine("#if DEBUG");
+            foreach (var item in screen.States)
+            {
+                var type = $"global::Duxel.Core.UiState<{item.TypeName}>";
+                var field = fieldPrefix + item.Name;
+                builder.AppendLine($"    private {type}? {field};");
+                builder.AppendLine($"    public {type} {item.Name} => global::System.Threading.LazyInitializer.EnsureInitialized(ref {field}, static () => new({item.Initial}));");
+            }
+            builder.AppendLine("#else");
+        }
         foreach (var item in screen.States)
             builder.AppendLine($"    public global::Duxel.Core.UiState<{item.TypeName}> {item.Name} {{ get; }} = new({item.Initial});");
+        if (screen.States.Count != 0)
+            builder.AppendLine("#endif");
         builder.AppendLine("}");
         builder.AppendLine();
         builder.AppendLine($"public sealed class {view} : global::System.IDisposable");
