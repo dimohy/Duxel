@@ -522,11 +522,15 @@ public sealed record class DuxelFrameOptions
     {
         get; init;
     }
-    /// <summary>Wait for platform events while UI/render threads run. Requires IPlatformEventWakeBackend.</summary>
+    private bool? _useEventDrivenPlatformLoop;
+
+    /// <summary>Wait for platform events while UI/render threads run. Enabled by default on backends that support event wakeups.</summary>
     public bool UseEventDrivenPlatformLoop
     {
-        get; init;
+        get => _useEventDrivenPlatformLoop ?? true;
+        init => _useEventDrivenPlatformLoop = value;
     }
+    internal bool RequiresPlatformEventWake => _useEventDrivenPlatformLoop == true;
     public float LineHeightScale { get; init; } = 1.2f;
     public bool PixelSnap { get; init; } = true;
     public bool UseBaseline { get; init; } = true;

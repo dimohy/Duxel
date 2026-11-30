@@ -3,7 +3,9 @@ param(
     [string]$Source = "nuget.org",
     [string]$PackageDirectory = "nupkgs",
     [switch]$Pack,
-    [switch]$NoSkipDuplicate
+    [switch]$NoSkipDuplicate,
+    [ValidateSet("Runtime", "FluentDsl")][string]$PackageSet = "Runtime",
+    [switch]$PackOnly
 )
 
 $ErrorActionPreference = "Stop"
@@ -48,14 +50,20 @@ function Get-PackageVersion {
     return $version.Trim()
 }
 
-Import-DotEnv (Join-Path $repoRoot ".env")
-
 if ([string]::IsNullOrWhiteSpace($Version)) {
+    if ($PackageSet -eq "FluentDsl") {
+        throw "Specify -Version for the independently versioned Duxel.FluentDsl package."
+    }
     $Version = Get-PackageVersion
 }
-
-if ([string]::IsNullOrWhiteSpace($env:NUGET_API_KEY)) {
-    throw "NUGET_API_KEY is missing. Add it to .env or set it in the current environment."
+if ($Version -notmatch '^\d+\.\d+\.\d+(?:[-+][\w.-]+)?$') {
+    throw "Invalid NuGet package version: $Version"
+}
+if (-not $PackOnly) {
+    Import-DotEnv (Join-Path $repoRoot ".env")
+    if ([string]::IsNullOrWhiteSpace($env:NUGET_API_KEY)) {
+        throw "NUGET_API_KEY is missing. Add it to .env or set it in the current environment."
+    }
 }
 
 $projects = [ordered]@{
@@ -65,9 +73,14 @@ $projects = [ordered]@{
     'Duxel.Gallery' = 'samples/Duxel.Gallery/Duxel.Gallery.csproj'
     'Duxel.Gallery.Linux' = 'samples/Duxel.Gallery.Linux/Duxel.Gallery.Linux.csproj'
 }
-$output = Join-Path $repoRoot $PackageDirectory
+if ($PackageSet -eq "FluentDsl") {
+    $projects = [ordered]@{
+        'Duxel.FluentDsl' = 'src/Duxel.FluentDsl.Generator/Duxel.FluentDsl.Generator.csproj'
+    }
+}
+$output = [IO.Path]::GetFullPath($PackageDirectory, $repoRoot)
 
-if ($Pack) {
+if ($Pack -or $PackOnly) {
     foreach ($project in $projects.GetEnumerator()) {
         $packArgs = @('pack', (Join-Path $repoRoot $project.Value), '-c', 'Release', '-o', $output,
             '--disable-build-servers', '-warnaserror', "-p:DuxelVersion=$Version")
@@ -81,6 +94,10 @@ foreach ($package in $packages) {
     if (-not (Test-Path -LiteralPath $package)) {
         throw "Package not found: $package"
     }
+}
+
+if ($PackOnly) {
+    return
 }
 
 foreach ($package in $packages) {

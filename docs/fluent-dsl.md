@@ -22,6 +22,16 @@ Use polling for checkouts on Windows-mounted drives in WSL.
 
 Follow the [Quick Note Hot Reload example](../README.md#update-the-running-app-with-dotnet-watch) to edit the heading and spacing with the app open.
 
+### What changes while the app runs
+
+| Edit | What to expect |
+| --- | --- |
+| Change a label or spacing, or fix a YAML error | A YAML error reports `DUXFD001` at the offending line. Correct it and save to apply the edit. The running view keeps its input and preview. |
+| Change a binding's type | Stop `dotnet watch`, update the state declaration and the control that binds to it, then start the app again. The new process uses the YAML initial values. |
+| Add a `.duxel` screen | Add the file next to the entry file or under its configured `DuxelViewFiles` path. Restart `dotnet watch` to discover the new generated view. |
+
+The first public preview, `0.4.1-fluentdsl.8`, can close the app if you change a binding's type while it is running. Stop the watcher before changing the type on that version.
+
 ## Use the latest package
 
 In your own `app.cs`, use a floating version to get the latest package, including previews.
@@ -128,6 +138,16 @@ settings.State.Email.Value = "user@example.com";
 
 Mount `settings.View` in the app. The generated `onSave` callback receives the same state the widgets edit. App logic can live in another C# file in the same compilation.
 
-## Refresh a running development app
+## Frame updates
 
-Run the sample with `dotnet watch --file samples/fba/fluent_dsl/app.cs` in Debug. Text and layout changes can update the existing window while keeping the same state. Pass the session's `RequestFrame` to wake an event-driven app when a view changes. An invalid YAML edit reports a build error and the app keeps its last working view. Changes to generated types or callback signatures may require a restart.
+Ordinary apps keep VSync enabled and draw when input, a resize, a view update, or an animation deadline requires it. Pass the session's `RequestFrame` to wake the app when a view changes outside an input event.
+
+## Validate a candidate package
+
+From the repository root, use PowerShell 7 to build both examples against a freshly packed Fluent DSL candidate. Use a new output directory for each run so package caches start empty.
+
+```powershell
+./scripts/Test-FluentDslPackage.ps1 -CandidateVersion 0.0.0-ci.1 -OutputDirectory ./artifacts/fluent-dsl-candidate
+```
+
+Omit `-CandidateVersion` to verify the public versions referenced by the examples. Add `-Run` on a desktop with Vulkan to open both apps and confirm they start.

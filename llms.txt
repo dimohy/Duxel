@@ -4,11 +4,12 @@
 
 Base URL: https://raw.githubusercontent.com/dimohy/Duxel/main/
 
-Start with the sample that matches the package version you plan to use. The YAML preview guide explains how to build the preview package locally.
+Quick Note uses the public Duxel.FluentDsl preview on NuGet. Follow the README to download the C# entry file and the .duxel view from the same GitHub commit and run them with the .NET 11 SDK.
 
 ## Start here
 
-- [README](https://raw.githubusercontent.com/dimohy/Duxel/main/README.md): Quick Note in two files, with screenshots from a live YAML edit.
+- [README](https://raw.githubusercontent.com/dimohy/Duxel/main/README.md): Quick Note in two files, Windows and Linux commands to run it from GitHub, and Hot Reload screenshots.
+- [Duxel.FluentDsl on NuGet](https://www.nuget.org/packages/Duxel.FluentDsl): Public Fluent 2 DSL package and available versions.
 - [Fluent 2 YAML guide](https://raw.githubusercontent.com/dimohy/Duxel/main/docs/fluent-dsl.md): NuGet setup, YAML syntax, file-based apps, and Hot Reload.
 - [Quick Note YAML view](https://raw.githubusercontent.com/dimohy/Duxel/main/samples/fba/fluent_dsl_quickstart/QuickNote.duxel): A text input, typed binding, preview button, and status.
 - [Quick Note C# entry](https://raw.githubusercontent.com/dimohy/Duxel/main/samples/fba/fluent_dsl_quickstart/app.cs): Package references, generated view, and preview callback.
@@ -23,6 +24,6 @@ Start with the sample that matches the package version you plan to use. The YAML
 
 ## 한국어
 
-- [README](https://raw.githubusercontent.com/dimohy/Duxel/main/README.ko.md): YAML과 C# 예제 및 Hot Reload 실제 화면.
+- [README](https://raw.githubusercontent.com/dimohy/Duxel/main/README.ko.md): GitHub에서 Quick Note를 실행하는 명령과 Hot Reload 화면.
 - [Fluent 2 YAML 안내](https://raw.githubusercontent.com/dimohy/Duxel/main/docs/fluent-dsl.ko.md): 설치, 문법, 실행 방법.
 - [AI 에이전트 안내와 API 소스 위치](https://raw.githubusercontent.com/dimohy/Duxel/main/docs/duxel-agent-reference.ko.md): 웹에서 문서를 읽는 방법과 저장소 지침.

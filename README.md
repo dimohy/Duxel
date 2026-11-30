@@ -26,7 +26,7 @@ view:
   ScrollView:
     child:
       Padding:
-        all: 16
+        all: 8
         child:
           Column:
             spacing: 12
