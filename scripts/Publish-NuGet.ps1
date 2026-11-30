@@ -4,7 +4,7 @@ param(
     [string]$PackageDirectory = "nupkgs",
     [switch]$Pack,
     [switch]$NoSkipDuplicate,
-    [ValidateSet("Runtime", "FluentDsl")][string]$PackageSet = "Runtime",
+    [ValidateSet("Runtime", "Hosts", "FluentDsl")][string]$PackageSet = "Runtime",
     [switch]$PackOnly
 )
 
@@ -70,8 +70,10 @@ $projects = [ordered]@{
     'Duxel.App' = 'src/Duxel.App/Duxel.App.csproj'
     'Duxel.Windows.App' = 'src/Duxel.Windows.App/Duxel.Windows.App.csproj'
     'Duxel.Linux.App' = 'src/Duxel.Linux.App/Duxel.Linux.App.csproj'
-    'Duxel.Gallery' = 'samples/Duxel.Gallery/Duxel.Gallery.csproj'
-    'Duxel.Gallery.Linux' = 'samples/Duxel.Gallery.Linux/Duxel.Gallery.Linux.csproj'
+}
+if ($PackageSet -eq "Runtime") {
+    $projects['Duxel.Gallery'] = 'samples/Duxel.Gallery/Duxel.Gallery.csproj'
+    $projects['Duxel.Gallery.Linux'] = 'samples/Duxel.Gallery.Linux/Duxel.Gallery.Linux.csproj'
 }
 if ($PackageSet -eq "FluentDsl") {
     $projects = [ordered]@{
@@ -79,11 +81,12 @@ if ($PackageSet -eq "FluentDsl") {
     }
 }
 $output = [IO.Path]::GetFullPath($PackageDirectory, $repoRoot)
+$versionProperty = if ($PackageSet -eq "FluentDsl") { "DuxelFluentDslVersion" } else { "DuxelVersion" }
 
 if ($Pack -or $PackOnly) {
     foreach ($project in $projects.GetEnumerator()) {
         $packArgs = @('pack', (Join-Path $repoRoot $project.Value), '-c', 'Release', '-o', $output,
-            '--disable-build-servers', '-warnaserror', "-p:DuxelVersion=$Version")
+            '--disable-build-servers', '-warnaserror', "-p:$versionProperty=$Version")
         & dotnet @packArgs
         if ($LASTEXITCODE -ne 0) { throw "Could not pack $($project.Key)." }
     }

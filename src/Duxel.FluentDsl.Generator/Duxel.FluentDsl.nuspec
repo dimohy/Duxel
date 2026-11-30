@@ -10,8 +10,8 @@
     <repository type="git" url="https://github.com/dimohy/Duxel" commit="$commit$" />
     <developmentDependency>true</developmentDependency>
     <dependencies>
-      <dependency id="Duxel.Windows.App" version="[0.4.0,0.5.0)" />
-      <dependency id="Duxel.Linux.App" version="[0.4.0,0.5.0)" />
+      <dependency id="Duxel.Windows.App" version="[$runtimeVersion$,0.5.0)" />
+      <dependency id="Duxel.Linux.App" version="[$runtimeVersion$,0.5.0)" />
     </dependencies>
   </metadata>
   <files>

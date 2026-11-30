@@ -6,8 +6,9 @@
     <LangVersion>latest</LangVersion>
     <EnforceExtendedAnalyzerRules>true</EnforceExtendedAnalyzerRules>
     <PublishAot>false</PublishAot>
-    <Version>$(DuxelVersion)</Version>
-    <NuspecProperties>version=$(DuxelVersion)</NuspecProperties>
+    <DuxelFluentDslVersion Condition="'$(DuxelFluentDslVersion)' == ''">$(DuxelVersion)</DuxelFluentDslVersion>
+    <Version>$(DuxelFluentDslVersion)</Version>
+    <NuspecProperties>version=$(DuxelFluentDslVersion);runtimeVersion=$(DuxelVersion)</NuspecProperties>
     <NuspecFile>Duxel.FluentDsl.nuspec</NuspecFile>
     <NuspecBasePath>$(MSBuildProjectDirectory)</NuspecBasePath>
   </PropertyGroup>

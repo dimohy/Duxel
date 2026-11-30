@@ -60,7 +60,7 @@ Linux에서는 이 명령에도 `-- "$(fc-match -f '%{file}' sans-serif)"`를 �
 
 Windows와 Linux에서 같은 진입 파일의 `FluentDslHost.Run(options, args)`를 호출합니다. 빌드할 때 패키지가 운영체제에 맞는 호스트를 선택합니다. 런타임 식별자를 지정하면 해당 대상을 따릅니다. Linux에서는 명령줄로 설치된 글꼴을 받습니다.
 
-예제는 검증한 Fluent DSL 미리 보기 버전 하나를 지정합니다. 이 패키지가 지원하는 호스트 버전은 0.4.0 이상 0.5.0 미만입니다.
+예제는 검증한 Fluent DSL 미리 보기 버전을 지정합니다. `0.4.1-fluentdsl.9`부터는 Windows와 Linux 호스트 모두 0.4.1 이상 0.5.0 미만이 필요합니다. 두 호스트는 공통 실행 엔진인 Duxel.App을 씁니다. 0.4.1에서는 Windows 앱이 유휴 상태에 들어가기 전에 마지막 창 크기를 화면에 반영합니다.
 
 | 메뉴 | 해 볼 동작 | YAML |
 | --- | --- | --- |
@@ -151,3 +151,5 @@ settings.State.Email.Value = "user@example.com";
 ```
 
 `-CandidateVersion`을 생략하면 예제가 참조하는 공개 패키지를 검사합니다. Vulkan을 사용할 수 있는 데스크톱에서 `-Run`을 붙이면 앱 두 개를 직접 띄워 시작 동작도 확인합니다.
+
+아직 공개하지 않은 호스트를 검사하려면 공통 실행 엔진, 두 호스트, Fluent DSL 패키지를 같은 폴더에 만듭니다. Fluent DSL 버전과 함께 그 폴더를 `-CandidateFeed`로 지정합니다.

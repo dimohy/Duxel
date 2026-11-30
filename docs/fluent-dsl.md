@@ -60,7 +60,7 @@ The [FBA entry](../samples/fba/fluent_dsl/app.cs) sets `DuxelViewFiles=Views/**/
 
 The same entry calls `FluentDslHost.Run(options, args)` on both platforms. During the build, the package selects the desktop host for the current operating system or the explicit runtime identifier. On Linux it takes the installed font path from the command line.
 
-The example pins one verified Fluent DSL preview version. The package accepts Windows and Linux hosts from 0.4.0 up to, but excluding, 0.5.0.
+The example pins a verified Fluent DSL preview. Starting with `0.4.1-fluentdsl.9`, the package requires Windows and Linux hosts from 0.4.1 up to, but excluding, 0.5.0. Both hosts use the shared Duxel.App runtime. Version 0.4.1 includes the Windows fix that presents the final resize before the app goes idle.
 
 | Open | Try | YAML |
 | --- | --- | --- |
@@ -151,3 +151,5 @@ From the repository root, use PowerShell 7 to build both examples against a fres
 ```
 
 Omit `-CandidateVersion` to verify the public versions referenced by the examples. Add `-Run` on a desktop with Vulkan to open both apps and confirm they start.
+
+To test an unpublished host update, pack the shared runtime and both hosts into the same directory as the Fluent DSL package. Pass that directory as `-CandidateFeed` along with the Fluent DSL version.

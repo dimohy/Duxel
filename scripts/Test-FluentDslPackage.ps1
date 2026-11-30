@@ -1,6 +1,7 @@
 param(
     [Parameter(Mandatory)][string]$OutputDirectory,
     [string]$CandidateVersion,
+    [string]$CandidateFeed,
     [switch]$Run
 )
 
@@ -8,6 +9,12 @@ $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $true
 $repoRoot = Split-Path -Parent $PSScriptRoot
 $output = [IO.Path]::GetFullPath($OutputDirectory)
+if ($CandidateFeed -and -not $CandidateVersion) {
+    throw 'Specify -CandidateVersion to test packages from -CandidateFeed.'
+}
+if ($CandidateFeed) {
+    $CandidateFeed = (Resolve-Path -LiteralPath $CandidateFeed).Path
+}
 if (Test-Path -LiteralPath $output) {
     throw "Use a new output directory so the package cache starts empty: $output"
 }
@@ -37,10 +44,16 @@ foreach ($name in $environment.Keys) {
 
 Push-Location $repoRoot
 try {
+    $runtimeProject = Join-Path $repoRoot 'src/Duxel.App/Duxel.App.csproj'
+    $runtimeVersion = (& dotnet msbuild $runtimeProject -nologo -getProperty:DuxelVersion).Trim()
+    $runtimeSource = if ($CandidateFeed) { $CandidateFeed } else { $publicSource }
     if ($CandidateVersion) {
-        $expectedSource = Join-Path $output 'candidate-feed'
-        & (Join-Path $PSScriptRoot 'Publish-NuGet.ps1') -PackageSet FluentDsl -Version $CandidateVersion `
-            -PackOnly -PackageDirectory $expectedSource
+        $expectedSource = $CandidateFeed
+        if (-not $expectedSource) {
+            $expectedSource = Join-Path $output 'candidate-feed'
+            & (Join-Path $PSScriptRoot 'Publish-NuGet.ps1') -PackageSet FluentDsl -Version $CandidateVersion `
+                -PackOnly -PackageDirectory $expectedSource
+        }
         $localFeed = $config.CreateElement('add')
         $localFeed.SetAttribute('key', 'candidate')
         $localFeed.SetAttribute('value', $expectedSource)
@@ -83,16 +96,29 @@ try {
         }
 
         & dotnet restore $app --configfile $configPath --no-http-cache
-        $metadataPath = Join-Path $env:NUGET_PACKAGES "duxel.fluentdsl/$version/.nupkg.metadata"
-        $metadata = Get-Content -LiteralPath $metadataPath -Raw | ConvertFrom-Json
-        if ($metadata.source -ne $expectedSource) {
-            throw "Duxel.FluentDsl $version came from '$($metadata.source)' instead of '$expectedSource'."
+        $assetsFile = Get-ChildItem -LiteralPath $env:ArtifactsPath -Filter project.assets.json -Recurse -File
+        $assets = Get-Content -LiteralPath $assetsFile.FullName -Raw | ConvertFrom-Json -AsHashtable
+        $expectedPackages = @{
+            "duxel.fluentdsl/$version" = $expectedSource
+            "duxel.app/$runtimeVersion" = $runtimeSource
+            "duxel.windows.app/$runtimeVersion" = $runtimeSource
+            "duxel.linux.app/$runtimeVersion" = $runtimeSource
+        }
+        foreach ($package in $expectedPackages.Keys) {
+            if ($package -notin $assets.libraries.Keys) {
+                throw "$sample did not restore $package."
+            }
+            $metadataPath = Join-Path $env:NUGET_PACKAGES "$package/.nupkg.metadata"
+            $metadata = Get-Content -LiteralPath $metadataPath -Raw | ConvertFrom-Json
+            if ($metadata.source -ne $expectedPackages[$package]) {
+                throw "$package came from '$($metadata.source)' instead of '$($expectedPackages[$package])'."
+            }
         }
         & dotnet build $app --no-restore
         if ($Run) {
             & dotnet run --file $app --no-build @appArguments
         }
-        Write-Output "Verified $sample with Duxel.FluentDsl $version from $expectedSource."
+        Write-Output "Verified $sample with Duxel.FluentDsl $version and Duxel runtime $runtimeVersion."
     }
 } finally {
     Pop-Location
