@@ -110,35 +110,39 @@ internal sealed class DslCompiler(IReadOnlyCollection<string> typography)
             throw new DslError(widget.Start, "A widget must have exactly one widget name.");
         var entry = widget.Items.Values.Single();
         var name = ResolveWidget(entry.Key);
-        var properties = entry.Value.Map();
+        var properties = name switch
+        {
+            "Dux.Column" or "Dux.Row" => ReadChildren(entry.Value, "spacing"),
+            "Dux.Wrap" => ReadChildren(entry.Value, "spacing", "runSpacing"),
+            "Dux.UniformGrid" => ReadChildren(entry.Value, "columns", "spacing", "rowHeight"),
+            "Dux.Padding" => ReadChild(entry.Value.Map(), "all"),
+            "Dux.SizedBox" => ReadChild(entry.Value.Map(), "width", "height"),
+            "Dux.ScrollView" => ReadChild(entry.Value.Map()),
+            "Fluent.Card" => ReadChild(entry.Value.Map(), "title"),
+            _ => entry.Value.Map()
+        };
         switch (name)
         {
             case "Dux.Column":
             case "Dux.Row":
-                properties.Allow("spacing", "children");
                 var spacing = Number(properties.Optional("spacing"), "0f");
                 return Factory(name, $"new global::Duxel.Core.UiFlexOptions(Spacing : {spacing}), {Children(properties)}");
             case "Dux.Padding":
-                properties.Allow("all", "child");
                 var padding = Number(properties.Required("all"), "0f");
                 return Factory(name, $"{Child(properties)}, new global::Duxel.Core.UiEdgeInsets({padding})");
             case "Dux.Wrap":
-                properties.Allow("spacing", "runSpacing", "children");
                 return Factory(name, $"new global::Duxel.Core.UiWrapOptions("
                     + $"{Number(properties.Optional("spacing"), "0f")}, {Number(properties.Optional("runSpacing"), "0f")}), {Children(properties)}");
             case "Dux.UniformGrid":
-                properties.Allow("columns", "spacing", "rowHeight", "children");
                 var columns = PositiveInteger(properties.Required("columns"), "columns");
                 var gap = Number(properties.Optional("spacing"), "0f");
                 var height = Number(properties.Optional("rowHeight"), "null");
                 return Factory(name, $"new global::Duxel.Core.UiUniformGridOptions({columns}, {gap}, {gap}, "
                     + $"MainAxisExtent : {height}), {Children(properties)}");
             case "Dux.SizedBox":
-                properties.Allow("width", "height", "child");
                 return Factory(name, $"{Child(properties)}, {Number(properties.Optional("width"), "null")}, "
                     + Number(properties.Optional("height"), "null"));
             case "Dux.ScrollView":
-                properties.Allow("child");
                 return Factory(name, Child(properties));
             case "Fluent.Text":
                 properties.Allow("style", "text");
@@ -188,11 +192,64 @@ internal sealed class DslCompiler(IReadOnlyCollection<string> typography)
                 properties.Allow("text");
                 return Factory(name, properties.Optional("text") is { } caption ? Text(caption) : Literal(""));
             case "Fluent.Card":
-                properties.Allow("title", "child");
                 return Factory(name, $"{Literal(properties.Required("title").Scalar().Text)}, {Child(properties)}");
             default:
                 throw new InvalidOperationException($"The widget '{name}' has no compiler rule.");
         }
+    }
+
+    private static DslMap ReadChild(DslMap body, params string[] options)
+    {
+        if (body.Optional("child") is not null)
+        {
+            body.Allow(options.Concat(new[] { "child" }).ToArray());
+            return body;
+        }
+
+        var properties = new Dictionary<string, DslEntry>(StringComparer.Ordinal);
+        DslEntry? child = null;
+        foreach (var entry in body.Items.Values)
+        {
+            if (options.Contains(entry.Key.Text))
+                properties.Add(entry.Key.Text, entry);
+            else if (child is null)
+                child = entry;
+            else
+                throw new DslError(entry.Key.Start, "Expected one child widget. Use a layout such as Column to hold multiple widgets.");
+        }
+
+        if (child is not null)
+        {
+            var widget = new DslMap(new Dictionary<string, DslEntry>(StringComparer.Ordinal)
+            {
+                [child.Key.Text] = child
+            }, child.Key.Start);
+            properties.Add("child", new(new("child", true, child.Key.Start), widget));
+        }
+        return new(properties, body.Start);
+    }
+
+    private static DslMap ReadChildren(DslNode body, params string[] options)
+    {
+        if (body is not DslList list)
+        {
+            var map = body.Map();
+            map.Allow(options.Concat(new[] { "children" }).ToArray());
+            return map;
+        }
+
+        var properties = new Dictionary<string, DslEntry>(StringComparer.Ordinal);
+        var children = list;
+        if (list.Items.FirstOrDefault() is DslMap first && first.Items.Keys.Any(options.Contains))
+        {
+            first.Allow(options);
+            foreach (var property in first.Items)
+                properties.Add(property.Key, property.Value);
+            children = new(list.Items.Skip(1).ToArray(), list.Start);
+        }
+
+        properties.Add("children", new(new("children", true, list.Start), children));
+        return new(properties, list.Start);
     }
 
     private string ResolveWidget(DslValue node)

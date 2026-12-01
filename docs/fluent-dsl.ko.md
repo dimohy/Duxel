@@ -93,19 +93,15 @@ state:
   Status: 준비
 view:
   Dux.Column:
-    spacing: 12
-    children:
-      - Input:
-          label: 이메일
-          value: { bind: Email }
-      - Button:
-          label: 저장
-          onClick: Save
-      - Text:
-          text: { read: Status }
+    - spacing: 12
+    - Input: { label: 이메일, value: { bind: Email } }
+    - Button: { label: 저장, onClick: Save }
+    - Text: { text: { read: Status } }
 ```
 
 `using: [Fluent, Dux]`를 쓰면 해당 파일에서 `Input`이나 `Column`처럼 짧은 이름을 쓸 수 있습니다. `Fluent.Input`처럼 전체 이름을 적어도 됩니다. 여러 그룹에 같은 이름이 있으면 전체 이름으로 위젯을 지정합니다.
+
+Fluent DSL `0.4.1-fluentdsl.9`부터는 `Padding`처럼 자식을 하나 받는 컨테이너 바로 아래에 위젯을 적을 수 있습니다. `Column`처럼 여러 자식을 받으면 화면에 놓을 순서대로 위젯을 나열합니다. 컨테이너 속성이 있으면 목록의 첫 항목에 적습니다. 예를 들어 `UniformGrid`의 첫 항목을 `- { columns: 2, spacing: 8 }`로 쓰면 됩니다. 기존 `child`, `children` 문법도 쓸 수 있습니다. 컨테이너 하나에는 한 가지 문법만 사용하세요.
 
 | 위젯 | YAML 속성 |
 | --- | --- |
