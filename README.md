@@ -120,6 +120,22 @@ The heading and spacing change in the same window. The input and its preview kee
 
 [Setup, YAML syntax, and the six-screen example](docs/fluent-dsl.md)
 
+## Why Duxel?
+
+Choose Duxel when you want to share a C# and Fluent 2 UI across Windows and Linux, start with a file-based app, or combine widgets and custom Vulkan drawing in one window. WPF has mature Windows XAML tooling. Avalonia offers cross-platform XAML and also targets macOS, mobile, and the browser. [Framework comparison and sources](docs/desktop-comparison.md)
+
+In a small Windows x64 window test, Duxel NativeAOT showed the first visible marker in **566 ms**, down **26%** from **766 ms** with the same Duxel app published in managed mode. The self-contained deployment shrank from **98.05 MB to one 12.70 MB executable**.
+
+| .NET 11 self-contained build | Median to first visible marker | Total deployment |
+| --- | ---: | ---: |
+| Duxel 0.4.1 · NativeAOT | **566 ms** | **12.70 MB** |
+| Duxel 0.4.1 · managed | 766 ms | 98.05 MB |
+| WPF · managed | 406 ms | 152.29 MB |
+| Avalonia 12.2.0 · NativeAOT | 306 ms | 29.67 MB |
+| Avalonia 12.2.0 · managed | 608 ms | 114.61 MB |
+
+Avalonia NativeAOT started fastest on this workload. Duxel NativeAOT had the smallest deployment. The table uses 15 warm launches per build and excludes debug symbols from size. For a minimal Fluent 2 app, Duxel’s opt-in compact source build measured **4.85 MB on Windows x64** and **4.98 MB on Linux x64**. [Measurement and code](docs/desktop-comparison.md#windows-x64-startup-and-deployment) · [Compact NativeAOT build](docs/native-aot.md)
+
 ## For AI agents
 
 Give a web-enabled agent the [Duxel documentation index (`llms.txt`)](https://raw.githubusercontent.com/dimohy/Duxel/main/llms.txt). It links directly to the raw guides and runnable source. Agents working in a checkout can read [`AGENTS.md`](AGENTS.md) for repository instructions. [AI agent guide and API source map](docs/duxel-agent-reference.md)

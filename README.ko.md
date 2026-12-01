@@ -120,6 +120,22 @@ dotnet watch --file samples/fba/fluent_dsl_quickstart/app.cs
 
 [설치, YAML 문법, 화면 6개가 있는 예제](docs/fluent-dsl.ko.md)
 
+## 왜 Duxel인가?
+
+Windows와 Linux에서 같은 C#과 Fluent 2 UI를 쓰고 싶거나, 파일 기반 앱으로 작은 도구를 빠르게 만들고 싶다면 Duxel이 잘 맞습니다. 한 창에서 위젯과 Vulkan으로 직접 그린 화면을 함께 쓸 수 있습니다. WPF는 Windows XAML 개발 도구가 잘 갖춰져 있고, Avalonia는 여러 플랫폼에서 XAML을 쓰면서 macOS·모바일·웹까지 지원합니다. [프레임워크 비교와 출처](docs/desktop-comparison.ko.md)
+
+작은 Windows x64 창을 띄우는 실험에서 Duxel NativeAOT의 첫 화면 표식은 **566 ms**에 보였습니다. 같은 Duxel 앱을 관리 코드로 게시했을 때의 **766 ms**보다 **26% 짧았고**, 자체 포함 배포 크기는 **98.05 MB에서 실행 파일 하나인 12.70 MB**로 줄었습니다.
+
+| .NET 11 자체 포함 게시 | 화면 표식이 보일 때까지 걸린 시간의 중앙값 | 전체 배포 크기 |
+| --- | ---: | ---: |
+| Duxel 0.4.1 · NativeAOT | **566 ms** | **12.70 MB** |
+| Duxel 0.4.1 · 관리 코드 | 766 ms | 98.05 MB |
+| WPF · 관리 코드 | 406 ms | 152.29 MB |
+| Avalonia 12.2.0 · NativeAOT | 306 ms | 29.67 MB |
+| Avalonia 12.2.0 · 관리 코드 | 608 ms | 114.61 MB |
+
+이 실험에서는 Avalonia NativeAOT가 가장 빨리 시작했고, Duxel NativeAOT의 배포 크기가 가장 작았습니다. 게시 구성마다 예열 뒤 15번씩 실행했고, 크기는 디버그 심볼을 제외한 값입니다. 별도의 최소 Fluent 2 앱에 용량 절약 옵션을 켠 소스 빌드는 **Windows x64 4.85 MB**, **Linux x64 4.98 MB**였습니다. [측정 방법과 코드](docs/desktop-comparison.ko.md#windows-x64-시작-시간과-배포-크기) · [NativeAOT 용량 줄이기](docs/native-aot.ko.md)
+
 ## AI 에이전트에 Duxel 알려 주기
 
 웹을 읽을 수 있는 에이전트에게 [Duxel 문서 색인 `llms.txt`](https://raw.githubusercontent.com/dimohy/Duxel/main/llms.txt)를 전달하세요. 색인에서 가이드와 실행 예제의 원문을 바로 열 수 있습니다. 저장소를 열고 수정하는 에이전트는 [`AGENTS.md`](AGENTS.md)에서 빌드와 테스트 방법을 확인합니다. [AI 에이전트 안내와 API 소스 위치](docs/duxel-agent-reference.ko.md)

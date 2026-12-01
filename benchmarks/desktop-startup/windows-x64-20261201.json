@@ -1,0 +1,843 @@
+{
+  "summary": {
+    "duxel-jit": {
+      "trials": 15,
+      "p50_ms": 765.797,
+      "p90_ms": 799.553,
+      "min_ms": 739.726,
+      "max_ms": 872.627,
+      "executable_bytes": 73728,
+      "publish_bytes": 98054618,
+      "publish_files": 206
+    },
+    "duxel-aot": {
+      "trials": 15,
+      "p50_ms": 566.023,
+      "p90_ms": 634.338,
+      "min_ms": 547.419,
+      "max_ms": 636.263,
+      "executable_bytes": 12701696,
+      "publish_bytes": 12701696,
+      "publish_files": 1
+    },
+    "avalonia-jit": {
+      "trials": 15,
+      "p50_ms": 607.638,
+      "p90_ms": 659.57,
+      "min_ms": 589.85,
+      "max_ms": 666.613,
+      "executable_bytes": 73728,
+      "publish_bytes": 114610427,
+      "publish_files": 227
+    },
+    "avalonia-aot": {
+      "trials": 15,
+      "p50_ms": 306.236,
+      "p90_ms": 316.082,
+      "min_ms": 263.535,
+      "max_ms": 317.017,
+      "executable_bytes": 10831872,
+      "publish_bytes": 29670952,
+      "publish_files": 4
+    },
+    "wpf-jit": {
+      "trials": 15,
+      "p50_ms": 406.243,
+      "p90_ms": 416.446,
+      "min_ms": 343.952,
+      "max_ms": 425.354,
+      "executable_bytes": 73728,
+      "publish_bytes": 152288180,
+      "publish_files": 408
+    }
+  },
+  "rounds": [
+    {
+      "warmup": true,
+      "samples": {
+        "avalonia-aot": {
+          "milliseconds": 309.378,
+          "markerRgb": [
+            32,
+            208,
+            96
+          ]
+        },
+        "avalonia-jit": {
+          "milliseconds": 601.658,
+          "markerRgb": [
+            32,
+            208,
+            96
+          ]
+        },
+        "duxel-jit": {
+          "milliseconds": 780.042,
+          "markerRgb": [
+            30,
+            144,
+            71
+          ]
+        },
+        "wpf-jit": {
+          "milliseconds": 362.695,
+          "markerRgb": [
+            29,
+            126,
+            64
+          ]
+        },
+        "duxel-aot": {
+          "milliseconds": 567.12,
+          "markerRgb": [
+            29,
+            126,
+            64
+          ]
+        }
+      }
+    },
+    {
+      "warmup": true,
+      "samples": {
+        "wpf-jit": {
+          "milliseconds": 347.606,
+          "markerRgb": [
+            30,
+            137,
+            69
+          ]
+        },
+        "duxel-jit": {
+          "milliseconds": 769.082,
+          "markerRgb": [
+            29,
+            142,
+            70
+          ]
+        },
+        "avalonia-aot": {
+          "milliseconds": 304.354,
+          "markerRgb": [
+            32,
+            208,
+            96
+          ]
+        },
+        "duxel-aot": {
+          "milliseconds": 577.476,
+          "markerRgb": [
+            29,
+            127,
+            64
+          ]
+        },
+        "avalonia-jit": {
+          "milliseconds": 640.309,
+          "markerRgb": [
+            32,
+            208,
+            96
+          ]
+        }
+      }
+    },
+    {
+      "warmup": false,
+      "samples": {
+        "avalonia-aot": {
+          "milliseconds": 300.739,
+          "markerRgb": [
+            32,
+            208,
+            96
+          ]
+        },
+        "wpf-jit": {
+          "milliseconds": 351.382,
+          "markerRgb": [
+            29,
+            136,
+            68
+          ]
+        },
+        "duxel-aot": {
+          "milliseconds": 561.154,
+          "markerRgb": [
+            29,
+            129,
+            66
+          ]
+        },
+        "avalonia-jit": {
+          "milliseconds": 622.639,
+          "markerRgb": [
+            32,
+            208,
+            96
+          ]
+        },
+        "duxel-jit": {
+          "milliseconds": 781.953,
+          "markerRgb": [
+            29,
+            132,
+            66
+          ]
+        }
+      }
+    },
+    {
+      "warmup": false,
+      "samples": {
+        "duxel-jit": {
+          "milliseconds": 799.553,
+          "markerRgb": [
+            29,
+            130,
+            66
+          ]
+        },
+        "wpf-jit": {
+          "milliseconds": 425.354,
+          "markerRgb": [
+            32,
+            208,
+            96
+          ]
+        },
+        "avalonia-jit": {
+          "milliseconds": 603.038,
+          "markerRgb": [
+            32,
+            208,
+            96
+          ]
+        },
+        "avalonia-aot": {
+          "milliseconds": 310.242,
+          "markerRgb": [
+            32,
+            208,
+            96
+          ]
+        },
+        "duxel-aot": {
+          "milliseconds": 563.924,
+          "markerRgb": [
+            29,
+            128,
+            65
+          ]
+        }
+      }
+    },
+    {
+      "warmup": false,
+      "samples": {
+        "duxel-jit": {
+          "milliseconds": 739.726,
+          "markerRgb": [
+            29,
+            127,
+            64
+          ]
+        },
+        "avalonia-aot": {
+          "milliseconds": 317.017,
+          "markerRgb": [
+            32,
+            208,
+            96
+          ]
+        },
+        "wpf-jit": {
+          "milliseconds": 413.677,
+          "markerRgb": [
+            32,
+            208,
+            96
+          ]
+        },
+        "avalonia-jit": {
+          "milliseconds": 636.955,
+          "markerRgb": [
+            32,
+            208,
+            96
+          ]
+        },
+        "duxel-aot": {
+          "milliseconds": 566.023,
+          "markerRgb": [
+            29,
+            130,
+            66
+          ]
+        }
+      }
+    },
+    {
+      "warmup": false,
+      "samples": {
+        "avalonia-jit": {
+          "milliseconds": 598.939,
+          "markerRgb": [
+            32,
+            208,
+            96
+          ]
+        },
+        "avalonia-aot": {
+          "milliseconds": 305.872,
+          "markerRgb": [
+            32,
+            208,
+            96
+          ]
+        },
+        "wpf-jit": {
+          "milliseconds": 413.152,
+          "markerRgb": [
+            32,
+            208,
+            96
+          ]
+        },
+        "duxel-jit": {
+          "milliseconds": 755.599,
+          "markerRgb": [
+            29,
+            127,
+            64
+          ]
+        },
+        "duxel-aot": {
+          "milliseconds": 553.201,
+          "markerRgb": [
+            29,
+            130,
+            66
+          ]
+        }
+      }
+    },
+    {
+      "warmup": false,
+      "samples": {
+        "wpf-jit": {
+          "milliseconds": 358.151,
+          "markerRgb": [
+            30,
+            137,
+            69
+          ]
+        },
+        "avalonia-aot": {
+          "milliseconds": 311.849,
+          "markerRgb": [
+            32,
+            208,
+            96
+          ]
+        },
+        "avalonia-jit": {
+          "milliseconds": 610.493,
+          "markerRgb": [
+            32,
+            208,
+            96
+          ]
+        },
+        "duxel-jit": {
+          "milliseconds": 765.797,
+          "markerRgb": [
+            29,
+            130,
+            66
+          ]
+        },
+        "duxel-aot": {
+          "milliseconds": 549.255,
+          "markerRgb": [
+            29,
+            142,
+            70
+          ]
+        }
+      }
+    },
+    {
+      "warmup": false,
+      "samples": {
+        "duxel-aot": {
+          "milliseconds": 579.99,
+          "markerRgb": [
+            29,
+            136,
+            68
+          ]
+        },
+        "wpf-jit": {
+          "milliseconds": 413.513,
+          "markerRgb": [
+            32,
+            208,
+            96
+          ]
+        },
+        "duxel-jit": {
+          "milliseconds": 752.458,
+          "markerRgb": [
+            29,
+            130,
+            66
+          ]
+        },
+        "avalonia-aot": {
+          "milliseconds": 305.338,
+          "markerRgb": [
+            32,
+            208,
+            96
+          ]
+        },
+        "avalonia-jit": {
+          "milliseconds": 589.85,
+          "markerRgb": [
+            32,
+            208,
+            96
+          ]
+        }
+      }
+    },
+    {
+      "warmup": false,
+      "samples": {
+        "avalonia-jit": {
+          "milliseconds": 607.638,
+          "markerRgb": [
+            32,
+            208,
+            96
+          ]
+        },
+        "wpf-jit": {
+          "milliseconds": 416.446,
+          "markerRgb": [
+            32,
+            208,
+            96
+          ]
+        },
+        "duxel-aot": {
+          "milliseconds": 628.835,
+          "markerRgb": [
+            32,
+            208,
+            96
+          ]
+        },
+        "duxel-jit": {
+          "milliseconds": 782.37,
+          "markerRgb": [
+            29,
+            131,
+            66
+          ]
+        },
+        "avalonia-aot": {
+          "milliseconds": 316.082,
+          "markerRgb": [
+            32,
+            208,
+            96
+          ]
+        }
+      }
+    },
+    {
+      "warmup": false,
+      "samples": {
+        "duxel-aot": {
+          "milliseconds": 565.032,
+          "markerRgb": [
+            29,
+            127,
+            64
+          ]
+        },
+        "wpf-jit": {
+          "milliseconds": 343.952,
+          "markerRgb": [
+            30,
+            137,
+            69
+          ]
+        },
+        "avalonia-aot": {
+          "milliseconds": 303.945,
+          "markerRgb": [
+            32,
+            208,
+            96
+          ]
+        },
+        "avalonia-jit": {
+          "milliseconds": 593.964,
+          "markerRgb": [
+            32,
+            208,
+            96
+          ]
+        },
+        "duxel-jit": {
+          "milliseconds": 754.885,
+          "markerRgb": [
+            29,
+            129,
+            66
+          ]
+        }
+      }
+    },
+    {
+      "warmup": false,
+      "samples": {
+        "wpf-jit": {
+          "milliseconds": 405.659,
+          "markerRgb": [
+            32,
+            208,
+            96
+          ]
+        },
+        "duxel-jit": {
+          "milliseconds": 763.1,
+          "markerRgb": [
+            29,
+            130,
+            66
+          ]
+        },
+        "duxel-aot": {
+          "milliseconds": 636.263,
+          "markerRgb": [
+            32,
+            208,
+            96
+          ]
+        },
+        "avalonia-jit": {
+          "milliseconds": 659.57,
+          "markerRgb": [
+            32,
+            208,
+            96
+          ]
+        },
+        "avalonia-aot": {
+          "milliseconds": 314.944,
+          "markerRgb": [
+            32,
+            208,
+            96
+          ]
+        }
+      }
+    },
+    {
+      "warmup": false,
+      "samples": {
+        "wpf-jit": {
+          "milliseconds": 358.725,
+          "markerRgb": [
+            29,
+            131,
+            66
+          ]
+        },
+        "avalonia-jit": {
+          "milliseconds": 639.504,
+          "markerRgb": [
+            32,
+            208,
+            96
+          ]
+        },
+        "duxel-aot": {
+          "milliseconds": 592.965,
+          "markerRgb": [
+            29,
+            126,
+            64
+          ]
+        },
+        "duxel-jit": {
+          "milliseconds": 777.186,
+          "markerRgb": [
+            29,
+            141,
+            70
+          ]
+        },
+        "avalonia-aot": {
+          "milliseconds": 302.065,
+          "markerRgb": [
+            32,
+            208,
+            96
+          ]
+        }
+      }
+    },
+    {
+      "warmup": false,
+      "samples": {
+        "avalonia-jit": {
+          "milliseconds": 606.949,
+          "markerRgb": [
+            32,
+            208,
+            96
+          ]
+        },
+        "duxel-aot": {
+          "milliseconds": 613.732,
+          "markerRgb": [
+            29,
+            130,
+            66
+          ]
+        },
+        "wpf-jit": {
+          "milliseconds": 406.243,
+          "markerRgb": [
+            32,
+            208,
+            96
+          ]
+        },
+        "avalonia-aot": {
+          "milliseconds": 310.491,
+          "markerRgb": [
+            32,
+            208,
+            96
+          ]
+        },
+        "duxel-jit": {
+          "milliseconds": 766.356,
+          "markerRgb": [
+            30,
+            139,
+            69
+          ]
+        }
+      }
+    },
+    {
+      "warmup": false,
+      "samples": {
+        "avalonia-aot": {
+          "milliseconds": 314.624,
+          "markerRgb": [
+            32,
+            208,
+            96
+          ]
+        },
+        "avalonia-jit": {
+          "milliseconds": 594.326,
+          "markerRgb": [
+            32,
+            208,
+            96
+          ]
+        },
+        "duxel-aot": {
+          "milliseconds": 634.338,
+          "markerRgb": [
+            32,
+            208,
+            96
+          ]
+        },
+        "wpf-jit": {
+          "milliseconds": 413.695,
+          "markerRgb": [
+            32,
+            208,
+            96
+          ]
+        },
+        "duxel-jit": {
+          "milliseconds": 760.694,
+          "markerRgb": [
+            29,
+            131,
+            66
+          ]
+        }
+      }
+    },
+    {
+      "warmup": false,
+      "samples": {
+        "duxel-jit": {
+          "milliseconds": 749.232,
+          "markerRgb": [
+            29,
+            128,
+            65
+          ]
+        },
+        "wpf-jit": {
+          "milliseconds": 415.775,
+          "markerRgb": [
+            32,
+            208,
+            96
+          ]
+        },
+        "avalonia-aot": {
+          "milliseconds": 306.236,
+          "markerRgb": [
+            32,
+            208,
+            96
+          ]
+        },
+        "duxel-aot": {
+          "milliseconds": 568.024,
+          "markerRgb": [
+            29,
+            127,
+            64
+          ]
+        },
+        "avalonia-jit": {
+          "milliseconds": 593.878,
+          "markerRgb": [
+            32,
+            208,
+            96
+          ]
+        }
+      }
+    },
+    {
+      "warmup": false,
+      "samples": {
+        "avalonia-aot": {
+          "milliseconds": 263.535,
+          "markerRgb": [
+            31,
+            133,
+            68
+          ]
+        },
+        "avalonia-jit": {
+          "milliseconds": 650.075,
+          "markerRgb": [
+            32,
+            208,
+            96
+          ]
+        },
+        "duxel-jit": {
+          "milliseconds": 872.627,
+          "markerRgb": [
+            30,
+            128,
+            65
+          ]
+        },
+        "wpf-jit": {
+          "milliseconds": 372.804,
+          "markerRgb": [
+            31,
+            141,
+            71
+          ]
+        },
+        "duxel-aot": {
+          "milliseconds": 550.667,
+          "markerRgb": [
+            30,
+            129,
+            66
+          ]
+        }
+      }
+    },
+    {
+      "warmup": false,
+      "samples": {
+        "duxel-jit": {
+          "milliseconds": 773.281,
+          "markerRgb": [
+            31,
+            127,
+            66
+          ]
+        },
+        "wpf-jit": {
+          "milliseconds": 372.53,
+          "markerRgb": [
+            30,
+            129,
+            66
+          ]
+        },
+        "avalonia-jit": {
+          "milliseconds": 666.613,
+          "markerRgb": [
+            32,
+            208,
+            96
+          ]
+        },
+        "avalonia-aot": {
+          "milliseconds": 271.105,
+          "markerRgb": [
+            30,
+            132,
+            67
+          ]
+        },
+        "duxel-aot": {
+          "milliseconds": 547.419,
+          "markerRgb": [
+            30,
+            126,
+            65
+          ]
+        }
+      }
+    }
+  ],
+  "failed_rounds": [
+    {
+      "case": "avalonia-jit",
+      "reason": "AvaloniaProbe.exe: visible HWND=723728; marker was not observed",
+      "completed": [
+        "duxel-jit",
+        "avalonia-aot",
+        "duxel-aot",
+        "wpf-jit"
+      ]
+    },
+    {
+      "case": "avalonia-jit",
+      "reason": "AvaloniaProbe.exe: visible HWND=14156710; marker was not observed",
+      "completed": [
+        "wpf-jit",
+        "duxel-jit",
+        "duxel-aot",
+        "avalonia-aot"
+      ]
+    }
+  ]
+}

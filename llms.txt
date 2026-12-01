@@ -14,6 +14,7 @@ Quick Note uses the public Duxel.FluentDsl preview on NuGet. Follow the README t
 - [Quick Note YAML view](https://raw.githubusercontent.com/dimohy/Duxel/main/samples/fba/fluent_dsl_quickstart/QuickNote.duxel): A text input, typed binding, preview button, and status.
 - [Quick Note C# entry](https://raw.githubusercontent.com/dimohy/Duxel/main/samples/fba/fluent_dsl_quickstart/app.cs): Package references, generated view, and preview callback.
 - [C# file-based app guide](https://raw.githubusercontent.com/dimohy/Duxel/main/docs/getting-started-fba.md): Host packages and a C#-only getting-started example.
+- [Desktop framework comparison](https://raw.githubusercontent.com/dimohy/Duxel/main/docs/desktop-comparison.md): Duxel, WPF, and Avalonia trade-offs, measured Windows startup, and self-contained deployment sizes.
 
 ## API and repository
 
