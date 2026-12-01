@@ -10,5 +10,6 @@
 | [Fluent 2 YAML 화면](fluent-dsl.ko.md) | 여러 YAML 화면과 C# 동작을 파일 기반 앱 하나로 빌드합니다. |
 | [Linux와 WSLg](linux-platform.ko.md) | 시스템 의존성을 설치하고 Linux Gallery FBA를 실행합니다. |
 | [NativeAOT 게시](native-aot.ko.md) | 작은 Fluent 2 앱을 게시하고 x64 실행 파일 크기를 비교합니다. |
+| [Duxel·WPF·Avalonia 비교](desktop-comparison.ko.md) | 프레임워크 선택 기준과 Windows 시작 시간·자체 포함 배포 크기 실측값을 확인합니다. |
 | [API와 소스 위치](duxel-agent-reference.ko.md) | API의 현재 구현과 실제로 실행하는 예제를 찾아봅니다. |
 | [버전 이력](version-history.ko.md) | 0.4.0에 포함된 기능과 패키지를 확인합니다. |

@@ -10,5 +10,6 @@
 | [Fluent 2 YAML views](fluent-dsl.md) | Build multiple YAML screens into one file-based app with typed state and C# actions. |
 | [Linux and WSLg](linux-platform.md) | Install system prerequisites and run the Linux Gallery FBA. |
 | [NativeAOT publishing](native-aot.md) | Publish a minimal Fluent 2 app and compare x64 executable sizes. |
+| [Duxel, WPF, and Avalonia](desktop-comparison.md) | Compare framework choices, measured Windows startup, and self-contained deployment size. |
 | [API and source map](duxel-agent-reference.md) | Locate the current implementation and runnable uses of each API. |
 | [Version history](version-history.md) | Identify what shipped in Duxel 0.4.0. |
