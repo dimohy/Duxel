@@ -24,17 +24,14 @@ state:
   Status: "Enter a note to preview it."
 view:
   ScrollView:
-    child:
-      Padding:
-        all: 8
-        child:
-          Column:
-            spacing: 12
-            children:
-              - Text: { text: "Quick note", style: Title2 }
-              - Input: { label: "Note", value: { bind: Note } }
-              - Button: { label: "Preview note", onClick: Preview }
-              - Text: { text: { read: Status } }
+    Padding:
+      all: 8
+      Column:
+        - spacing: 12
+        - Text: { text: "Quick note", style: Title2 }
+        - Input: { label: "Note", value: { bind: Note } }
+        - Button: { label: "Preview note", onClick: Preview }
+        - Text: { text: { read: Status } }
 ~~~
 
 ### [app.cs](samples/fba/fluent_dsl_quickstart/app.cs)
@@ -113,10 +110,10 @@ dotnet watch --file samples/fba/fluent_dsl_quickstart/app.cs
 ~~~
 
 ~~~diff
--            spacing: 12
-+            spacing: 20
--              - Text: { text: "Quick note", style: Title2 }
-+              - Text: { text: "Release note", style: Title2 }
+-        - spacing: 12
++        - spacing: 20
+-        - Text: { text: "Quick note", style: Title2 }
++        - Text: { text: "Release note", style: Title2 }
 ~~~
 
 The heading and spacing change in the same window. The input and its preview keep their values.

@@ -93,19 +93,15 @@ state:
   Status: Ready
 view:
   Dux.Column:
-    spacing: 12
-    children:
-      - Input:
-          label: Email address
-          value: { bind: Email }
-      - Button:
-          label: Save
-          onClick: Save
-      - Text:
-          text: { read: Status }
+    - spacing: 12
+    - Input: { label: Email address, value: { bind: Email } }
+    - Button: { label: Save, onClick: Save }
+    - Text: { text: { read: Status } }
 ```
 
 `using: [Fluent, Dux]` lets you use names such as `Input` and `Column` within that file. You can also write qualified names such as `Fluent.Input`. Use a qualified name when imports make a short name ambiguous.
+
+Starting with Fluent DSL `0.4.1-fluentdsl.9`, write a single child directly under containers such as `Padding`. For containers such as `Column`, list the widgets in display order. When the container has options, put them in the first list item, such as `- { columns: 2, spacing: 8 }` for `UniformGrid`. The explicit `child` and `children` mapping forms still work. Use one form per container.
 
 | Widget | YAML properties |
 | --- | --- |

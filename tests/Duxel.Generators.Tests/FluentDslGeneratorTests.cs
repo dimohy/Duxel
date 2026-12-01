@@ -138,18 +138,20 @@ internal static class FluentDslGeneratorTests
             screen: Padded
             using: [Fluent, Dux]
             view:
-              Padding:
-                all: 8
+              ScrollView:
                 child:
-                  Row:
-                    spacing: 6
-                    children:
-                      - Input:
-                          label: First
-                          value: { bind: Shared }
-                      - Input:
-                          label: Second
-                          value: { bind: Shared }
+                  Padding:
+                    all: 8
+                    child:
+                      Row:
+                        spacing: 6
+                        children:
+                          - Input:
+                              label: First
+                              value: { bind: Shared }
+                          - Input:
+                              label: Second
+                              value: { bind: Shared }
             """;
         var paddedResult = Generate("", new ViewFile("Padded.duxel", padded));
         var paddedTree = paddedResult.Result.GeneratedTrees.Single(tree => tree.GetText().ToString().Contains("class PaddedState"));
@@ -160,6 +162,25 @@ internal static class FluentDslGeneratorTests
             && paddedTree.GetRoot().DescendantNodes().OfType<Microsoft.CodeAnalysis.CSharp.Syntax.PropertyDeclarationSyntax>()
                 .Count(property => property.Identifier.ValueText == "Shared") == 1,
             "Dux layout imports compose with Fluent controls and repeated binds reuse one generated state");
+
+        const string compactPadded = """
+            schema: 1
+            screen: Padded
+            using: [Fluent, Dux]
+            view:
+              ScrollView:
+                Padding:
+                  all: 8
+                  Row:
+                    - spacing: 6
+                    - Input: { label: First, value: { bind: Shared } }
+                    - Input: { label: Second, value: { bind: Shared } }
+            """;
+        var compactResult = Generate("", new ViewFile("Padded.duxel", compactPadded));
+        check(compactResult.Result.Diagnostics.Length == 0
+            && !compactResult.Compilation.GetDiagnostics().Any(d => d.Severity == DiagnosticSeverity.Error)
+            && compactResult.Result.GeneratedTrees.Any(tree => tree.GetText().ToString() == paddedSource),
+            "implicit nested children and sequence options preserve layout order and repeated bindings");
 
         const string showcase = """
             schema: 1
@@ -249,6 +270,10 @@ internal static class FluentDslGeneratorTests
             ("progress height", showcase.Replace("height: 4", "height: 0", StringComparison.Ordinal), "'height' must be a positive number"),
             ("float state", showcase.Replace("initial: 2.5", "initial: 1e500", StringComparison.Ordinal), "Expected a finite number"),
             ("numeric state conflict", showcase.Replace("{ type: float, initial: 2.5 }", "2", StringComparison.Ordinal), "used as Float"),
+            ("too many single children", compactPadded.Replace("    Padding:", "    Text: { text: First }\n    Padding:", StringComparison.Ordinal), "Expected one child widget"),
+            ("mixed single child syntax", compactPadded.Replace("    Padding:", "    child: { Text: { text: First } }\n    Padding:", StringComparison.Ordinal), "Unknown property 'Padding'"),
+            ("misspelled sequence option", compactPadded.Replace("- spacing: 6", "- { spacing: 6, spcing: 2 }", StringComparison.Ordinal), "Unknown property 'spcing'"),
+            ("sequence option after the widgets", compactPadded.Replace("- spacing: 6", "- Text: { text: First }\n        - spacing: 6", StringComparison.Ordinal), "Unknown widget 'spacing'"),
         })
         {
             var negative = Generate("", new ViewFile("Broken.duxel", sample.Document));
