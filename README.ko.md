@@ -124,6 +124,14 @@ dotnet watch --file samples/fba/fluent_dsl_quickstart/app.cs
 
 Windows와 Linux에서 같은 C#과 Fluent 2 UI를 쓰고 싶거나, 파일 기반 앱으로 작은 도구를 빠르게 만들고 싶다면 Duxel이 잘 맞습니다. 한 창에서 위젯과 Vulkan으로 직접 그린 화면을 함께 쓸 수 있습니다. WPF는 Windows XAML 개발 도구가 잘 갖춰져 있고, Avalonia는 여러 플랫폼에서 XAML을 쓰면서 macOS·모바일·웹까지 지원합니다. [프레임워크 비교와 출처](docs/desktop-comparison.ko.md)
 
+### 고속 Vulkan 렌더링
+
+Duxel은 Vulkan으로 한 창에서 위젯과 움직이는 2D 화면을 그립니다. GeForce RTX 5070 Ti Laptop GPU를 사용한 Windows x64 실험에서는 **움직이는 다각형 5,000개**를 GPU에서 시뮬레이션하고 1920 × 1080 프레임버퍼에 그렸습니다. VSync를 끈 세 번의 실행에서 **초당 3,697~3,778회** UI 프레임을 시작했습니다. 프레임 시작 간격은 세 실행의 P95 중앙값이 **0.42 ms**였습니다. 이 수치는 해당 작업의 앱 처리량입니다. 모니터 주사율은 별도의 지표입니다. [렌더링 실측과 재현 방법](docs/desktop-comparison.ko.md#vulkan-렌더링-실험)
+
+![움직이는 다각형 5,000개와 GPU 시뮬레이션이 표시된 Duxel 렌더링 테스트](docs/images/duxel-polygon-render-benchmark.jpg)
+
+### 시작 시간과 배포 크기
+
 작은 Windows x64 창을 띄우는 실험에서 Duxel NativeAOT의 첫 화면 표식은 **566 ms**에 보였습니다. 같은 Duxel 앱을 관리 코드로 게시했을 때의 **766 ms**보다 **26% 짧았고**, 자체 포함 배포 크기는 **98.05 MB에서 실행 파일 하나인 12.70 MB**로 줄었습니다.
 
 | .NET 11 자체 포함 게시 | 화면 표식이 보일 때까지 걸린 시간의 중앙값 | 전체 배포 크기 |

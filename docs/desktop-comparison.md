@@ -58,3 +58,36 @@ python "$bench/measure.py" "$out" "$out/results.json"
 ~~~
 
 The timer starts before each process launch and stops when the square is visible on the desktop in that process's window. The harness brings its own window to the top without activating it. It uses two warm-up rounds and 15 recorded launches per build with a fixed, shuffled order, then closes each window. Keep the desktop unlocked and leave the windows uncovered. P50 is the median and P90 uses the nearest rank. The benchmark uses warm OS caches. If a marker fails to appear within 15 seconds, the harness records the timeout and repeats the full round. Two incomplete rounds were excluded because the harness could not see the marker in the Avalonia managed window. Uncompressed deployment size is the sum of published files with debug-symbol PDBs excluded. The executable column lists the app's own file separately.
+
+## Vulkan rendering benchmark
+
+This benchmark measures continuous work after startup. The [polygon test](../samples/fba/Duxel_perf_test_fba.cs) runs parallel collision simulation and draws **5,000 moving polygons** alongside a widget panel. All three runs used the public Duxel Windows host **0.4.1**, .NET SDK **11.0.100**, Release NativeAOT, and `OptimizationPreference=Speed`. The visible window used a **1920 × 1080 framebuffer**, VSync off, Render profile, and MSAA 1×. Hardware was an Intel Core Ultra 9 275HX and an NVIDIA GeForce RTX 5070 Ti Laptop GPU on Windows 11 x64. Each run used one second of warm-up and six seconds of recorded motion.
+
+| Visible run | Average UI frame starts/s | P95 interval (ms) | Average GPU time (ms) |
+| --- | ---: | ---: | ---: |
+| 1 | 3,778 | 0.40 | 0.151 |
+| 2 | 3,769 | 0.42 | 0.152 |
+| 3 | 3,697 | 0.46 | 0.153 |
+
+The benchmark measures the time between UI frame starts. P95 is the interval within which 95% of the recorded intervals fall. The GPU column measures simulation and drawing on the GPU; the CPU and GPU overlap. With VSync off the renderer used Vulkan Immediate mode. The FPS counter in the [screenshot from run 2](images/duxel-polygon-render-benchmark.jpg) is a rolling reading. The table summarizes each six-second run. This workload illustrates throughput for a 2D animation with widgets. Monitor refresh, input-to-screen latency, and game workloads require separate measurements. [Run data and screenshot hash](../benchmarks/desktop-rendering/windows-x64-20261201.json) · [Khronos Vulkan presentation modes](https://docs.vulkan.org/refpages/latest/refpages/source/VkPresentModeKHR.html)
+
+To reproduce from the repository root in PowerShell 7, use a visible Windows desktop and the SDK and C++ requirements above. The benchmark build pins the same Windows host package and target framework as the measured binary.
+
+~~~powershell
+$out = Join-Path $PWD 'artifacts/polygon-visible'
+if (Test-Path $out) { throw 'Choose a fresh output directory.' }
+New-Item -ItemType Directory -Path $out | Out-Null
+$sample = Get-Content ./samples/fba/Duxel_perf_test_fba.cs -Raw
+$sample = $sample.Replace('#:property TargetFramework=net10.0', '#:property TargetFramework=net11.0-windows')
+$sample = $sample.Replace('#:package Duxel.$(platform).App@*-*', '#:package Duxel.Windows.App@0.4.1')
+$app = Join-Path $out 'Duxel_perf_test_fba.cs'
+Set-Content -LiteralPath $app -Value $sample
+dotnet publish $app -c Release -r win-x64 -p:PublishAot=true -p:OptimizationPreference=Speed `
+  "-p:ArtifactsPath=$out/build" -o "$out/publish"
+if ($LASTEXITCODE) { throw 'Benchmark publish failed.' }
+./scripts/measure-polygon-performance.ps1 -Executable "$out/publish/Duxel_perf_test_fba.exe" `
+  -OutDir "$out/measure" -Runs 3 -Count 5000 -Size 6 -Seconds 6 -Simulation gpu `
+  -Cases render-cache -ShowWindow
+~~~
+
+Keep the test window uncovered. The runner verifies frame counts and percentiles against the recorded intervals. [Polygon benchmark design and earlier runs](polygon-performance.md)

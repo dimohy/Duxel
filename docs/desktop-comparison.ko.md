@@ -37,3 +37,17 @@ Duxel은 Windows와 Linux에서 C#을 공유하는 작은 유틸리티나 도구
 화면이 보이는 Windows x64 환경에서 Python 3.10 이상, [global.json](../global.json)이 지정한 .NET 11 SDK, Duxel용 Vulkan 드라이버, NativeAOT용 Visual Studio C++ 데스크톱 개발 워크로드를 준비합니다. PowerShell 7로 저장소 루트에서 [영문 문서의 게시·실행 명령](desktop-comparison.md#reproduce-the-measurement)을 실행하세요. [Microsoft Native AOT 준비 사항](https://learn.microsoft.com/ko-kr/dotnet/core/deploying/native-aot/#prerequisites)
 
 프로세스를 실행하기 직전부터 해당 창의 사각형이 화면에 보일 때까지 잽니다. 측정 도구는 키보드 포커스를 바꾸지 않고 테스트 창을 위로 올립니다. 두 차례 예열한 뒤 게시 구성별로 15번씩 측정합니다. 고정된 난수 시드로 각 라운드의 순서를 섞고 실행마다 창을 닫습니다. 화면 잠금을 해제하고 측정 창을 가리지 마세요. P50은 중앙값, P90은 오름차순으로 정렬했을 때 90% 지점의 값을 뜻합니다. 예열한 운영체제 캐시를 사용합니다. 15초 안에 표식이 보이지 않으면 시간 초과를 기록하고 해당 라운드 전체를 다시 실행합니다. 이번 실험에서 측정 도구가 Avalonia 관리 코드 창의 표식을 찾지 못한 두 라운드는 집계에서 뺐습니다. 배포 크기는 디버그 심볼 PDB를 제외한 파일 용량의 합이며, 실행 파일 크기는 별도로 표시했습니다.
+
+## Vulkan 렌더링 실험
+
+앱이 시작한 뒤 화면을 연속으로 갱신하는 작업을 측정했습니다. [다각형 테스트](../samples/fba/Duxel_perf_test_fba.cs)는 충돌을 GPU에서 병렬로 계산하면서 **움직이는 다각형 5,000개**와 조작 위젯을 한 창에 그립니다. 공개 Duxel Windows 호스트 **0.4.1**을 .NET SDK **11.0.100**에서 Release NativeAOT와 `OptimizationPreference=Speed`로 게시했습니다. Windows 11 x64, Intel Core Ultra 9 275HX, NVIDIA GeForce RTX 5070 Ti Laptop GPU에서 창을 띄웠습니다. 프레임버퍼는 **1920 × 1080**, 설정은 VSync 끔, Render 프로필, MSAA 1×입니다. 각 실행에서 1초 예열한 뒤 6초씩 기록했습니다.
+
+| 실행 | 초당 UI 프레임 시작 횟수 평균 | 시작 간격 P95(ms) | 평균 GPU 시간(ms) |
+| --- | ---: | ---: | ---: |
+| 1 | 3,778 | 0.40 | 0.151 |
+| 2 | 3,769 | 0.42 | 0.152 |
+| 3 | 3,697 | 0.46 | 0.153 |
+
+P95는 기록한 프레임 시작 간격의 95%가 이 값 이내였다는 뜻입니다. GPU 시간에는 시뮬레이션과 그리기가 들어가며, CPU와 GPU는 작업을 겹쳐 처리합니다. VSync를 끈 상태에서 Vulkan Immediate 모드를 사용했습니다. [두 번째 실행의 화면](images/duxel-polygon-render-benchmark.jpg)에 보이는 FPS는 짧은 구간을 계속 갱신한 값이고, 표는 실행별 6초 전체를 집계한 값입니다. 이 실험은 위젯과 함께 그리는 2D 애니메이션을 다룹니다. 모니터 주사율, 입력이 화면에 보이기까지 걸리는 시간, 게임 장면은 각각 별도로 측정해야 합니다. [실행별 측정값과 스크린샷 해시](../benchmarks/desktop-rendering/windows-x64-20261201.json) · [Khronos Vulkan 표시 모드 문서](https://docs.vulkan.org/refpages/latest/refpages/source/VkPresentModeKHR.html)
+
+재현하려면 화면을 띄울 수 있는 Windows에서 [게시·실행 명령](desktop-comparison.md#vulkan-rendering-benchmark)을 실행하세요. 테스트 창을 가리지 않은 상태에서 측정합니다. 측정 도구는 기록한 프레임 간격으로 프레임 수와 백분위를 다시 계산해 확인합니다. [다각형 테스트 설계와 이전 측정](polygon-performance.ko.md)
