@@ -124,6 +124,14 @@ The heading and spacing change in the same window. The input and its preview kee
 
 Choose Duxel when you want to share a C# and Fluent 2 UI across Windows and Linux, start with a file-based app, or combine widgets and custom Vulkan drawing in one window. WPF has mature Windows XAML tooling. Avalonia offers cross-platform XAML and also targets macOS, mobile, and the browser. [Framework comparison and sources](docs/desktop-comparison.md)
 
+### Fast Vulkan rendering
+
+Duxel uses Vulkan to draw widgets and animated 2D scenes in the same window. In a Windows x64 benchmark on a GeForce RTX 5070 Ti Laptop GPU, the app simulated and drew **5,000 moving polygons** at 1920 × 1080. With VSync off, the three runs averaged **3,697–3,778 UI frame starts per second**. The median of their 95th-percentile frame-start intervals was **0.42 ms**. These figures describe app-loop throughput for this workload. The monitor refresh rate is a separate metric. [Rendering benchmark and reproduction](docs/desktop-comparison.md#vulkan-rendering-benchmark)
+
+![Duxel rendering benchmark with 5,000 moving polygons and GPU simulation](docs/images/duxel-polygon-render-benchmark.jpg)
+
+### Startup and deployment
+
 In a small Windows x64 window test, Duxel NativeAOT showed the first visible marker in **566 ms**, down **26%** from **766 ms** with the same Duxel app published in managed mode. The self-contained deployment shrank from **98.05 MB to one 12.70 MB executable**.
 
 | .NET 11 self-contained build | Median to first visible marker | Total deployment |

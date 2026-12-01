@@ -12,7 +12,8 @@ param(
     [ValidateRange(1,2147483647)][int]$ProfileEvery = 1000000,
     [ValidateRange(1,8)][int]$CollisionIterations = 2,
     [switch]$DisableRenderPipeline,
-    [string[]]$Cases = @('render-cache', 'render-uncached', 'display-cache')
+    [string[]]$Cases = @('render-cache', 'render-uncached', 'display-cache'),
+    [switch]$ShowWindow
 )
 $ErrorActionPreference = 'Stop'
 function Test-PolygonFrameStatistics($Result, [double[]]$Frames) {
@@ -79,7 +80,8 @@ try {
             $env:DUXEL_PERF_DYNAMIC_CANVAS = if ($case -eq 'render-direct') { '0' } else { '1' }
             $env:DUXEL_PERF_PAUSED = if ($case -eq 'render-paused') { '1' } else { '0' }
             $env:DUXEL_VK_PROFILE_OUT = "$stem.gpu.log"
-            $launch = @{ FilePath=$Executable; WorkingDirectory=(Split-Path -Parent $Executable); WindowStyle='Hidden'; PassThru=$true; RedirectStandardOutput="$stem.stdout.log"; RedirectStandardError="$stem.stderr.log" }
+            $windowStyle = if ($ShowWindow) { 'Normal' } else { 'Hidden' }
+            $launch = @{ FilePath=$Executable; WorkingDirectory=(Split-Path -Parent $Executable); WindowStyle=$windowStyle; PassThru=$true; RedirectStandardOutput="$stem.stdout.log"; RedirectStandardError="$stem.stderr.log" }
             $process = Start-Process @launch
             $windowHandleObserved = $false
             $resources = [Collections.Generic.List[object]]::new()

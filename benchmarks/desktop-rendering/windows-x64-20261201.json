@@ -1,0 +1,66 @@
+{
+  "date": "2026-12-01",
+  "package": "Duxel.Windows.App 0.4.1",
+  "sdk": "11.0.100",
+  "deployment": "win-x64, Release, NativeAOT, OptimizationPreference=Speed",
+  "environment": {
+    "os": "Windows 11 Pro x64 build 26300",
+    "cpu": "Intel Core Ultra 9 275HX",
+    "vulkanDevice": "NVIDIA GeForce RTX 5070 Ti Laptop GPU"
+  },
+  "workload": {
+    "polygons": 5000,
+    "polygonSize": 6,
+    "framebuffer": [
+      1920,
+      1080
+    ],
+    "simulation": "gpu-jacobi",
+    "collisionIterations": 2,
+    "profile": "render",
+    "msaa": 1,
+    "vsync": false,
+    "presentMode": "ImmediateKhr",
+    "warmupSeconds": 1,
+    "measurementSeconds": 6,
+    "windowVisible": true
+  },
+  "measurement": "UI frame-start intervals",
+  "executableSha256": "624357991045ea9c98449e4994af4ac996c2dae381e0e25de1eedc179faedae3",
+  "runs": [
+    {
+      "run": 1,
+      "samples": 22667,
+      "avgFps": 3777.7269887392276,
+      "medianFrameMs": 0.2440999960526824,
+      "p95FrameMs": 0.39814000483602296,
+      "p99FrameMs": 0.5851019732654096,
+      "gpuUs": 151.3189097807385
+    },
+    {
+      "run": 2,
+      "samples": 22616,
+      "avgFps": 3769.2791183282184,
+      "medianFrameMs": 0.24090000079013407,
+      "p95FrameMs": 0.41805001092143357,
+      "p99FrameMs": 0.601084978552535,
+      "gpuUs": 151.67220940926867
+    },
+    {
+      "run": 3,
+      "samples": 22185,
+      "avgFps": 3697.3735493594436,
+      "medianFrameMs": 0.23970000620465726,
+      "p95FrameMs": 0.46302000409923466,
+      "p99FrameMs": 0.6311639747582376,
+      "gpuUs": 152.8498614379085
+    }
+  ],
+  "medianRunAverageFps": 3769.2791183282184,
+  "medianRunP95Ms": 0.41805001092143357,
+  "screenshot": {
+    "run": 2,
+    "path": "docs/images/duxel-polygon-render-benchmark.jpg",
+    "sha256": "a6fd16c74b2daea8eee3ea6b3ba42510ba1fda88368c9552a5e88c2615b8945e"
+  }
+}
