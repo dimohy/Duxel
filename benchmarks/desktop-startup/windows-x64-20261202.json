@@ -1,0 +1,676 @@
+{
+  "summary": {
+    "duxel-jit": {
+      "trials": 15,
+      "p50_ms": 428.458,
+      "p90_ms": 452.455,
+      "min_ms": 405.407,
+      "max_ms": 464.36,
+      "executable_bytes": 73728,
+      "publish_bytes": 103538336,
+      "publish_files": 210
+    },
+    "duxel-aot": {
+      "trials": 15,
+      "p50_ms": 257.166,
+      "p90_ms": 284.306,
+      "min_ms": 239.087,
+      "max_ms": 308.823,
+      "executable_bytes": 12736000,
+      "publish_bytes": 18209423,
+      "publish_files": 5
+    },
+    "avalonia-jit": {
+      "trials": 15,
+      "p50_ms": 640.154,
+      "p90_ms": 683.043,
+      "min_ms": 607.758,
+      "max_ms": 780.991,
+      "executable_bytes": 73728,
+      "publish_bytes": 118864265,
+      "publish_files": 248
+    },
+    "avalonia-aot": {
+      "trials": 15,
+      "p50_ms": 278.054,
+      "p90_ms": 313.828,
+      "min_ms": 261.555,
+      "max_ms": 323.839,
+      "executable_bytes": 10862080,
+      "publish_bytes": 34074935,
+      "publish_files": 25
+    }
+  },
+  "rounds": [
+    {
+      "warmup": true,
+      "samples": {
+        "avalonia-aot": {
+          "milliseconds": 283.694,
+          "markerRgb": [
+            29,
+            126,
+            64
+          ]
+        },
+        "avalonia-jit": {
+          "milliseconds": 642.904,
+          "markerRgb": [
+            32,
+            208,
+            96
+          ]
+        },
+        "duxel-jit": {
+          "milliseconds": 463.198,
+          "markerRgb": [
+            32,
+            208,
+            96
+          ]
+        },
+        "duxel-aot": {
+          "milliseconds": 258.838,
+          "markerRgb": [
+            32,
+            208,
+            96
+          ]
+        }
+      }
+    },
+    {
+      "warmup": true,
+      "samples": {
+        "duxel-aot": {
+          "milliseconds": 232.787,
+          "markerRgb": [
+            32,
+            208,
+            96
+          ]
+        },
+        "duxel-jit": {
+          "milliseconds": 418.631,
+          "markerRgb": [
+            32,
+            208,
+            96
+          ]
+        },
+        "avalonia-aot": {
+          "milliseconds": 268.907,
+          "markerRgb": [
+            28,
+            130,
+            65
+          ]
+        },
+        "avalonia-jit": {
+          "milliseconds": 619.019,
+          "markerRgb": [
+            32,
+            208,
+            96
+          ]
+        }
+      }
+    },
+    {
+      "warmup": false,
+      "samples": {
+        "duxel-jit": {
+          "milliseconds": 424.468,
+          "markerRgb": [
+            32,
+            208,
+            96
+          ]
+        },
+        "avalonia-aot": {
+          "milliseconds": 264.807,
+          "markerRgb": [
+            29,
+            127,
+            64
+          ]
+        },
+        "avalonia-jit": {
+          "milliseconds": 780.991,
+          "markerRgb": [
+            32,
+            208,
+            96
+          ]
+        },
+        "duxel-aot": {
+          "milliseconds": 266.774,
+          "markerRgb": [
+            32,
+            208,
+            96
+          ]
+        }
+      }
+    },
+    {
+      "warmup": false,
+      "samples": {
+        "avalonia-jit": {
+          "milliseconds": 640.154,
+          "markerRgb": [
+            32,
+            208,
+            96
+          ]
+        },
+        "duxel-jit": {
+          "milliseconds": 410.952,
+          "markerRgb": [
+            32,
+            208,
+            96
+          ]
+        },
+        "duxel-aot": {
+          "milliseconds": 244.731,
+          "markerRgb": [
+            32,
+            208,
+            96
+          ]
+        },
+        "avalonia-aot": {
+          "milliseconds": 274.586,
+          "markerRgb": [
+            29,
+            136,
+            68
+          ]
+        }
+      }
+    },
+    {
+      "warmup": false,
+      "samples": {
+        "duxel-jit": {
+          "milliseconds": 405.407,
+          "markerRgb": [
+            32,
+            208,
+            96
+          ]
+        },
+        "duxel-aot": {
+          "milliseconds": 239.087,
+          "markerRgb": [
+            32,
+            208,
+            96
+          ]
+        },
+        "avalonia-jit": {
+          "milliseconds": 634.404,
+          "markerRgb": [
+            32,
+            208,
+            96
+          ]
+        },
+        "avalonia-aot": {
+          "milliseconds": 293.022,
+          "markerRgb": [
+            29,
+            151,
+            74
+          ]
+        }
+      }
+    },
+    {
+      "warmup": false,
+      "samples": {
+        "avalonia-aot": {
+          "milliseconds": 272.542,
+          "markerRgb": [
+            28,
+            129,
+            65
+          ]
+        },
+        "duxel-aot": {
+          "milliseconds": 257.557,
+          "markerRgb": [
+            32,
+            208,
+            96
+          ]
+        },
+        "duxel-jit": {
+          "milliseconds": 425.628,
+          "markerRgb": [
+            32,
+            208,
+            96
+          ]
+        },
+        "avalonia-jit": {
+          "milliseconds": 616.739,
+          "markerRgb": [
+            30,
+            182,
+            85
+          ]
+        }
+      }
+    },
+    {
+      "warmup": false,
+      "samples": {
+        "avalonia-aot": {
+          "milliseconds": 278.331,
+          "markerRgb": [
+            29,
+            136,
+            68
+          ]
+        },
+        "avalonia-jit": {
+          "milliseconds": 637.786,
+          "markerRgb": [
+            32,
+            208,
+            96
+          ]
+        },
+        "duxel-aot": {
+          "milliseconds": 268.021,
+          "markerRgb": [
+            32,
+            208,
+            96
+          ]
+        },
+        "duxel-jit": {
+          "milliseconds": 422.25,
+          "markerRgb": [
+            32,
+            208,
+            96
+          ]
+        }
+      }
+    },
+    {
+      "warmup": false,
+      "samples": {
+        "duxel-jit": {
+          "milliseconds": 436.427,
+          "markerRgb": [
+            32,
+            208,
+            96
+          ]
+        },
+        "avalonia-jit": {
+          "milliseconds": 631.106,
+          "markerRgb": [
+            32,
+            208,
+            96
+          ]
+        },
+        "duxel-aot": {
+          "milliseconds": 308.823,
+          "markerRgb": [
+            32,
+            208,
+            96
+          ]
+        },
+        "avalonia-aot": {
+          "milliseconds": 323.839,
+          "markerRgb": [
+            29,
+            139,
+            69
+          ]
+        }
+      }
+    },
+    {
+      "warmup": false,
+      "samples": {
+        "duxel-aot": {
+          "milliseconds": 284.306,
+          "markerRgb": [
+            32,
+            208,
+            96
+          ]
+        },
+        "avalonia-jit": {
+          "milliseconds": 668.136,
+          "markerRgb": [
+            32,
+            208,
+            96
+          ]
+        },
+        "duxel-jit": {
+          "milliseconds": 452.455,
+          "markerRgb": [
+            32,
+            208,
+            96
+          ]
+        },
+        "avalonia-aot": {
+          "milliseconds": 286.457,
+          "markerRgb": [
+            29,
+            136,
+            68
+          ]
+        }
+      }
+    },
+    {
+      "warmup": false,
+      "samples": {
+        "avalonia-aot": {
+          "milliseconds": 278.054,
+          "markerRgb": [
+            29,
+            143,
+            70
+          ]
+        },
+        "avalonia-jit": {
+          "milliseconds": 676.739,
+          "markerRgb": [
+            32,
+            208,
+            96
+          ]
+        },
+        "duxel-aot": {
+          "milliseconds": 254.684,
+          "markerRgb": [
+            32,
+            208,
+            96
+          ]
+        },
+        "duxel-jit": {
+          "milliseconds": 429.428,
+          "markerRgb": [
+            32,
+            208,
+            96
+          ]
+        }
+      }
+    },
+    {
+      "warmup": false,
+      "samples": {
+        "duxel-jit": {
+          "milliseconds": 422.603,
+          "markerRgb": [
+            32,
+            208,
+            96
+          ]
+        },
+        "duxel-aot": {
+          "milliseconds": 251.612,
+          "markerRgb": [
+            32,
+            208,
+            96
+          ]
+        },
+        "avalonia-jit": {
+          "milliseconds": 679.991,
+          "markerRgb": [
+            32,
+            208,
+            96
+          ]
+        },
+        "avalonia-aot": {
+          "milliseconds": 313.828,
+          "markerRgb": [
+            29,
+            126,
+            64
+          ]
+        }
+      }
+    },
+    {
+      "warmup": false,
+      "samples": {
+        "duxel-jit": {
+          "milliseconds": 406.704,
+          "markerRgb": [
+            32,
+            208,
+            96
+          ]
+        },
+        "avalonia-jit": {
+          "milliseconds": 607.758,
+          "markerRgb": [
+            32,
+            208,
+            96
+          ]
+        },
+        "avalonia-aot": {
+          "milliseconds": 271.427,
+          "markerRgb": [
+            29,
+            135,
+            68
+          ]
+        },
+        "duxel-aot": {
+          "milliseconds": 248.99,
+          "markerRgb": [
+            32,
+            208,
+            96
+          ]
+        }
+      }
+    },
+    {
+      "warmup": false,
+      "samples": {
+        "avalonia-aot": {
+          "milliseconds": 273.433,
+          "markerRgb": [
+            30,
+            151,
+            74
+          ]
+        },
+        "avalonia-jit": {
+          "milliseconds": 636.21,
+          "markerRgb": [
+            32,
+            208,
+            96
+          ]
+        },
+        "duxel-aot": {
+          "milliseconds": 252.868,
+          "markerRgb": [
+            32,
+            208,
+            96
+          ]
+        },
+        "duxel-jit": {
+          "milliseconds": 429.751,
+          "markerRgb": [
+            32,
+            208,
+            96
+          ]
+        }
+      }
+    },
+    {
+      "warmup": false,
+      "samples": {
+        "avalonia-aot": {
+          "milliseconds": 269.84,
+          "markerRgb": [
+            29,
+            141,
+            70
+          ]
+        },
+        "avalonia-jit": {
+          "milliseconds": 637.259,
+          "markerRgb": [
+            32,
+            208,
+            96
+          ]
+        },
+        "duxel-jit": {
+          "milliseconds": 445.615,
+          "markerRgb": [
+            32,
+            208,
+            96
+          ]
+        },
+        "duxel-aot": {
+          "milliseconds": 266.187,
+          "markerRgb": [
+            32,
+            208,
+            96
+          ]
+        }
+      }
+    },
+    {
+      "warmup": false,
+      "samples": {
+        "duxel-aot": {
+          "milliseconds": 257.166,
+          "markerRgb": [
+            32,
+            208,
+            96
+          ]
+        },
+        "duxel-jit": {
+          "milliseconds": 429.842,
+          "markerRgb": [
+            32,
+            208,
+            96
+          ]
+        },
+        "avalonia-aot": {
+          "milliseconds": 309.963,
+          "markerRgb": [
+            29,
+            128,
+            65
+          ]
+        },
+        "avalonia-jit": {
+          "milliseconds": 668.088,
+          "markerRgb": [
+            32,
+            208,
+            96
+          ]
+        }
+      }
+    },
+    {
+      "warmup": false,
+      "samples": {
+        "duxel-aot": {
+          "milliseconds": 264.536,
+          "markerRgb": [
+            32,
+            208,
+            96
+          ]
+        },
+        "duxel-jit": {
+          "milliseconds": 428.458,
+          "markerRgb": [
+            32,
+            208,
+            96
+          ]
+        },
+        "avalonia-jit": {
+          "milliseconds": 683.043,
+          "markerRgb": [
+            32,
+            208,
+            96
+          ]
+        },
+        "avalonia-aot": {
+          "milliseconds": 287.207,
+          "markerRgb": [
+            29,
+            136,
+            68
+          ]
+        }
+      }
+    },
+    {
+      "warmup": false,
+      "samples": {
+        "duxel-jit": {
+          "milliseconds": 464.36,
+          "markerRgb": [
+            32,
+            208,
+            96
+          ]
+        },
+        "avalonia-jit": {
+          "milliseconds": 642.715,
+          "markerRgb": [
+            32,
+            208,
+            96
+          ]
+        },
+        "duxel-aot": {
+          "milliseconds": 247.194,
+          "markerRgb": [
+            32,
+            208,
+            96
+          ]
+        },
+        "avalonia-aot": {
+          "milliseconds": 261.555,
+          "markerRgb": [
+            29,
+            127,
+            64
+          ]
+        }
+      }
+    }
+  ],
+  "failed_rounds": []
+}

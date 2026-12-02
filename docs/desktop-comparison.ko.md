@@ -14,6 +14,19 @@ Duxel은 Windows와 Linux에서 C#을 공유하는 작은 유틸리티나 도구
 
 [Duxel YAML 가이드](fluent-dsl.ko.md) · [Duxel Linux 가이드](linux-platform.ko.md) · [WPF 개요](https://learn.microsoft.com/en-us/dotnet/desktop/wpf/overview) · [Microsoft 트리밍 호환성 문서](https://learn.microsoft.com/en-us/dotnet/core/deploying/trimming/incompatibilities#wpf) · [Avalonia 지원 플랫폼](https://docs.avaloniaui.net/docs/supported-platforms) · [Avalonia 컴파일된 바인딩](https://docs.avaloniaui.net/docs/data-binding/compiled-bindings) · [Avalonia Native AOT](https://docs.avaloniaui.net/docs/deployment/native-aot)
 
+## 0.4.2의 Windows 시작 시간
+
+Windows 호스트는 창과 UI를 준비하는 동안 Vulkan을 초기화합니다. 드라이버가 장치를 만드는 동안 파이프라인 캐시를 읽고, 스왑체인을 준비하면서 그래픽 파이프라인을 만듭니다. 기본 Win32 설정을 쓰는 창은 첫 프레임을 그린 뒤 표시할 때만 DWM 애니메이션을 생략하고, 이후에는 시스템 전환 효과를 복원합니다.
+
+| 런타임을 포함한 배포 방식 | Duxel 0.4.2 P50 / P90 (ms) | Avalonia 소스 빌드 P50 / P90 (ms) |
+| --- | ---: | ---: |
+| NativeAOT | 257.166 / 284.306 | 278.054 / 313.828 |
+| 관리 코드 | 428.458 / 452.455 | 640.154 / 683.043 |
+
+2026년 12월 2일에 두 앱을 .NET SDK 11.0.100으로 빌드했습니다. Windows x64 Release 실행 파일을 Windows 11 Pro(빌드 26300) PC 한 대에서 실행했습니다. Avalonia는 [커밋 `7d52259`](https://github.com/AvaloniaUI/Avalonia/commit/7d522597d46cbb692e7615a364d0f3e3676d74ae)을 빌드했습니다. 측정 도구는 360 × 180 창에 그린 표식 주변을 GDI BitBlt 한 번으로 캡처했습니다. 두 번 예열한 뒤 배포 방식별로 15회 기록했으며, 시간 초과는 없었습니다. 운영체제 캐시가 예열된 상태의 결과입니다. [측정 원본](../benchmarks/desktop-startup/windows-x64-20261202.json)
+
+같은 조건으로 재현하려면 [영문 가이드의 게시 명령](desktop-comparison.md#reproduce-the-measurement)에서 WPF를 제외하고 실행합니다. Duxel에는 `-p:DuxelProbeUseProject=true`를, Avalonia에는 위 커밋을 체크아웃한 경로를 `-p:AvaloniaSourceRoot=<절대경로>`로 전달합니다. 측정 도구에는 `--cases duxel-jit duxel-aot avalonia-jit avalonia-aot`를 전달합니다. 12월 1일 표는 GetPixel로 각 좌표를 따로 읽은 결과입니다. 두 표는 각각의 측정 조건에서 해석해야 합니다.
+
 ## Windows x64 시작 시간과 배포 크기
 
 2026년 12월 1일에 Windows 11 Pro(빌드 26300), Intel Core Ultra 9 275HX, 240 Hz 화면에서 측정했습니다. 모두 .NET SDK 11.0.100으로 Release, `win-x64`, 자체 포함으로 게시했습니다. 1 MB는 1,000,000바이트입니다. [실행별 시간과 배포 크기 원본](../benchmarks/desktop-startup/windows-x64-20261201.json)

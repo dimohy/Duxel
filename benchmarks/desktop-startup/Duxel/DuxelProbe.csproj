@@ -4,6 +4,8 @@
     <TargetFramework>net11.0-windows</TargetFramework>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="Duxel.Windows.App" Version="0.4.1" />
+    <PackageReference Include="Duxel.Windows.App" Version="$(DuxelVersion)" Condition="'$(DuxelProbeUseProject)' != 'true'" />
+    <ProjectReference Include="../../../src/Duxel.Windows.App/Duxel.Windows.App.csproj" Condition="'$(DuxelProbeUseProject)' == 'true'" />
+    <ProjectReference Include="../../../src/Duxel.Core/Duxel.Core.csproj" Condition="'$(DuxelProbeUseProject)' == 'true'" />
   </ItemGroup>
 </Project>

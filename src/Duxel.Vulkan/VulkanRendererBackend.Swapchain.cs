@@ -21,21 +21,43 @@ public sealed unsafe partial class VulkanRendererBackend
     private Extent2D _swapchainExtent;
     private bool _swapchainRecreationPending;
 
-    private void CreateSwapchainResources()
+    private void CreateSwapchainResources(Task<byte[]?>? cachedPipeline = null)
     {
-        CreateSwapchain(_recreationOldSwapchain);
-        _options.DiagnosticsLog?.Invoke("VulkanInit[Swapchain]");
-        _recreationOldSwapchain = default;
-        _framesInFlight = ResolveFrameResourceCount(_swapchainImages.Length, _options.MaxFramesInFlight);
-        CreateImageViews();
+        Task? pipelineStartup = null;
+        try
+        {
+            // Dynamic rendering needs the surface format, but no swapchain images.
+            // Keep the WSI calls on their existing thread while the pipeline is created.
+            CreateSwapchain(_recreationOldSwapchain, cachedPipeline is null ? null : format =>
+                pipelineStartup = Task.Run(() => CreateInitialPipeline(cachedPipeline, format)));
+            _options.DiagnosticsLog?.Invoke("VulkanInit[Swapchain]");
+            _recreationOldSwapchain = default;
+            _framesInFlight = ResolveFrameResourceCount(_swapchainImages.Length, _options.MaxFramesInFlight);
+            CreateImageViews();
+            if (pipelineStartup is null)
+                CreateInitialPipeline(cachedPipeline, _swapchainFormat);
+            pipelineStartup?.GetAwaiter().GetResult();
+            _options.DiagnosticsLog?.Invoke("VulkanInit[GraphicsPipeline]");
+            CreateMsaaColorImage();
+            CreateSyncObjects();
+        }
+        catch
+        {
+            if (pipelineStartup is not null)
+            {
+                Task.WhenAny(pipelineStartup).GetAwaiter().GetResult();
+                _ = pipelineStartup.Exception;
+            }
+            throw;
+        }
+    }
+
+    private void CreateInitialPipeline(Task<byte[]?>? cachedPipeline, Format format)
+    {
         CreatePipelineLayouts();
         CreateDescriptorPool();
-        CreatePipelineCache();
-        CreateGraphicsPipeline();
-        _options.DiagnosticsLog?.Invoke("VulkanInit[GraphicsPipeline]");
-        SavePipelineCache();
-        CreateMsaaColorImage();
-        CreateSyncObjects();
+        CreatePipelineCache(cachedPipeline);
+        CreateGraphicsPipeline(targetFormat: format);
     }
 
     private long BeginResizeProfileTiming() => _profilingEnabled ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
@@ -125,18 +147,22 @@ public sealed unsafe partial class VulkanRendererBackend
         }
     }
 
-    private unsafe void CreateSwapchain(SwapchainKHR oldSwapchain)
+    private unsafe void CreateSwapchain(SwapchainKHR oldSwapchain, Action<Format>? onFormatSelected = null)
     {
+        var initLog = oldSwapchain.Handle == 0 ? _options.DiagnosticsLog : null;
         var capabilities = new SurfaceCapabilitiesKHR();
         ObserveValidationWait("surface-capabilities");
         Check(_khrSurface.GetPhysicalDeviceSurfaceCapabilities(_physicalDevice, _surface, &capabilities));
         ObserveValidationWait("surface-capabilities-complete");
+        initLog?.Invoke("VulkanInit[SurfaceCapabilities]");
 
         uint formatCount = 0;
         ObserveValidationWait("surface-formats");
         Check(_khrSurface.GetPhysicalDeviceSurfaceFormats(_physicalDevice, _surface, &formatCount, null));
         var formats = stackalloc SurfaceFormatKHR[(int)formatCount];
         Check(_khrSurface.GetPhysicalDeviceSurfaceFormats(_physicalDevice, _surface, &formatCount, formats));
+        var chosenFormat = ChooseSurfaceFormat(formats, formatCount);
+        onFormatSelected?.Invoke(chosenFormat.Format);
 
         uint presentModeCount = 0;
         ObserveValidationWait("present-modes");
@@ -144,7 +170,6 @@ public sealed unsafe partial class VulkanRendererBackend
         var presentModes = stackalloc PresentModeKHR[(int)presentModeCount];
         Check(_khrSurface.GetPhysicalDeviceSurfacePresentModes(_physicalDevice, _surface, &presentModeCount, presentModes));
 
-        var chosenFormat = ChooseSurfaceFormat(formats, formatCount);
         var presentMode = ChoosePresentMode(presentModes, presentModeCount);
         var extent = ChoosePresentationCapacity(ChooseExtent(capabilities), presentMode, out var oneToOne);
         var scalingInfo = new SwapchainPresentScalingCreateInfoEXT
@@ -203,6 +228,7 @@ public sealed unsafe partial class VulkanRendererBackend
 
         var newSwapchain = default(SwapchainKHR);
         ObserveValidationWait("create-swapchain");
+        initLog?.Invoke("VulkanInit[SwapchainCreateBegin]");
         Check(_khrSwapchain.CreateSwapchain(_device, &createInfo, null, &newSwapchain));
         uint imageCount = 0;
         Image[] images;
@@ -223,6 +249,7 @@ public sealed unsafe partial class VulkanRendererBackend
         }
 
         _swapchain = newSwapchain;
+        _waitForMailboxRefresh = false;
         _activePresentMode = presentMode;
         _swapchainImages = images;
         ResetDamageImages(images.Length);
@@ -507,8 +534,10 @@ public sealed unsafe partial class VulkanRendererBackend
             return PresentModeKHR.FifoKhr;
         }
 
-        // VSync enabled uses a FIFO queue rather than dropping queued frames in mailbox mode.
-        return PresentModeKHR.FifoKhr;
+        // Windows can pace MAILBOX explicitly on the window's output. Other
+        // backends use the native backpressure provided by FIFO.
+        return hasMailbox && !_mailboxPacingUnavailable && _platform is IPlatformVerticalBlankWaiter
+            ? PresentModeKHR.MailboxKhr : PresentModeKHR.FifoKhr;
     }
 
     private Extent2D ChooseExtent(SurfaceCapabilitiesKHR capabilities)

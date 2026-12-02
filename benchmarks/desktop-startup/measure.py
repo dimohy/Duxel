@@ -30,8 +30,26 @@ user.GetDC.restype = w.HDC
 user.ReleaseDC.argtypes = [w.HWND, w.HDC]
 user.PostMessageW.argtypes = [w.HWND, w.UINT, w.WPARAM, w.LPARAM]
 user.SetWindowPos.argtypes = [w.HWND, w.HWND, c.c_int, c.c_int, c.c_int, c.c_int, w.UINT]
-gdi.GetPixel.argtypes = [w.HDC, c.c_int, c.c_int]
-gdi.GetPixel.restype = w.DWORD
+class BitmapInfoHeader(c.Structure):
+    _fields_ = [
+        ("size", w.DWORD), ("width", w.LONG), ("height", w.LONG),
+        ("planes", w.WORD), ("bit_count", w.WORD), ("compression", w.DWORD),
+        ("image_size", w.DWORD), ("x_pixels_per_meter", w.LONG),
+        ("y_pixels_per_meter", w.LONG), ("colors_used", w.DWORD),
+        ("colors_important", w.DWORD),
+    ]
+
+
+gdi.CreateCompatibleDC.argtypes = [w.HDC]
+gdi.CreateCompatibleDC.restype = w.HDC
+gdi.CreateDIBSection.argtypes = [w.HDC, c.POINTER(BitmapInfoHeader), w.UINT, c.POINTER(c.c_void_p), w.HANDLE, w.DWORD]
+gdi.CreateDIBSection.restype = w.HBITMAP
+gdi.SelectObject.argtypes = [w.HDC, w.HGDIOBJ]
+gdi.SelectObject.restype = w.HGDIOBJ
+gdi.BitBlt.argtypes = [w.HDC, c.c_int, c.c_int, c.c_int, c.c_int, w.HDC, c.c_int, c.c_int, w.DWORD]
+gdi.GdiFlush.argtypes = []
+gdi.DeleteObject.argtypes = [w.HGDIOBJ]
+gdi.DeleteDC.argtypes = [w.HDC]
 
 CASES = {
     "duxel-jit": "DuxelProbe.exe",
@@ -62,24 +80,74 @@ def find_window(pid):
     return found
 
 
-def marker_on_screen(window, desktop):
+class DesktopCapture:
+    def __init__(self, desktop):
+        self.desktop = desktop
+        self.dc = gdi.CreateCompatibleDC(desktop)
+        if not self.dc:
+            raise c.WinError(c.get_last_error())
+        self.bitmap = self.previous = None
+        self.size = None
+
+    def _release_bitmap(self):
+        if self.bitmap:
+            gdi.SelectObject(self.dc, self.previous)
+            gdi.DeleteObject(self.bitmap)
+            self.bitmap = None
+            self.size = None
+
+    def close(self):
+        self._release_bitmap()
+        gdi.DeleteDC(self.dc)
+
+    def capture(self, width, height, x, y):
+        if self.size != (width, height):
+            self._release_bitmap()
+            header = BitmapInfoHeader(c.sizeof(BitmapInfoHeader), width, -height, 1, 32)
+            bits = c.c_void_p()
+            bitmap = gdi.CreateDIBSection(self.desktop, c.byref(header), 0, c.byref(bits), None, 0)
+            if not bitmap:
+                raise c.WinError(c.get_last_error())
+            previous = gdi.SelectObject(self.dc, bitmap)
+            if not previous:
+                gdi.DeleteObject(bitmap)
+                raise c.WinError(c.get_last_error())
+            self.bitmap, self.previous = bitmap, previous
+            self.pixels = c.cast(bits, c.POINTER(c.c_uint32))
+            self.size = width, height
+
+        if not gdi.BitBlt(self.dc, 0, 0, width, height, self.desktop, x, y, 0x00CC0020):
+            return None
+        gdi.GdiFlush()
+        return self.pixels
+
+
+def marker_on_screen(window, capture):
     scale = user.GetDpiForWindow(window) / 96
     origin = w.POINT()
     if not scale or not user.ClientToScreen(window, c.byref(origin)):
         return None
 
-    for y in (38, 48, 58, 68, 78, 88):
-        for x in (38, 48, 58, 68):
-            point = w.POINT(origin.x + round(x * scale), origin.y + round(y * scale))
-            pixel = gdi.GetPixel(desktop, point.x, point.y)
-            red, green, blue = pixel & 255, (pixel >> 8) & 255, (pixel >> 16) & 255
+    offsets_x = [round(x * scale) for x in (38, 48, 58, 68)]
+    offsets_y = [round(y * scale) for y in (38, 48, 58, 68, 78, 88)]
+    left, top = offsets_x[0], offsets_y[0]
+    width, height = offsets_x[-1] - left + 1, offsets_y[-1] - top + 1
+    pixels = capture.capture(width, height, origin.x + left, origin.y + top)
+    if pixels is None:
+        return None
+
+    for y in offsets_y:
+        for x in offsets_x:
+            point = w.POINT(origin.x + x, origin.y + y)
+            pixel = pixels[(y - top) * width + x - left]
+            red, green, blue = (pixel >> 16) & 255, (pixel >> 8) & 255, pixel & 255
             if green > 125 and green - red > 80 and green - blue > 55:
                 if user.GetAncestor(user.WindowFromPoint(point), 2) == window:
                     return [red, green, blue]
     return None
 
 
-def launch(executable, desktop):
+def launch(executable, capture):
     start = time.perf_counter()
     process = subprocess.Popen([executable], cwd=executable.parent)
     window = None
@@ -91,7 +159,7 @@ def launch(executable, desktop):
                 window = find_window(process.pid)
                 if window and not user.SetWindowPos(window, c.c_void_p(-1), 0, 0, 0, 0, 0x13):
                     raise c.WinError(c.get_last_error())
-            if window and (rgb := marker_on_screen(window, desktop)):
+            if window and (rgb := marker_on_screen(window, capture)):
                 elapsed = (time.perf_counter() - start) * 1000
                 if not user.PostMessageW(window, 0x0010, 0, 0) or process.wait(timeout=10):
                     raise RuntimeError(f"{executable} did not close cleanly")
@@ -106,8 +174,9 @@ def launch(executable, desktop):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("root", type=Path, help="root of the five case directories")
+    parser.add_argument("root", type=Path, help="root of the selected case directories")
     parser.add_argument("output", type=Path)
+    parser.add_argument("--cases", nargs="+", choices=CASES, default=list(CASES))
     parser.add_argument("--trials", type=int, default=15)
     parser.add_argument("--warmups", type=int, default=2)
     args = parser.parse_args()
@@ -116,7 +185,7 @@ def main():
 
     cases = {
         name: args.root.resolve() / name / "publish" / filename
-        for name, filename in CASES.items()
+        for name, filename in CASES.items() if name in args.cases
     }
     for file in cases.values():
         if not file.is_file():
@@ -130,13 +199,15 @@ def main():
     randomizer = random.Random(20261201)
     rounds = []
     failed_rounds = []
+    capture = None
     try:
+        capture = DesktopCapture(desktop)
         while len(rounds) < args.warmups + args.trials:
             randomizer.shuffle(order)
             samples = {}
             try:
                 for name in order:
-                    samples[name] = launch(cases[name], desktop)
+                    samples[name] = launch(cases[name], capture)
                     time.sleep(0.15)
             except TimeoutError as error:
                 failed_rounds.append({"case": name, "reason": str(error), "completed": list(samples)})
@@ -147,6 +218,8 @@ def main():
             rounds.append({"warmup": len(rounds) < args.warmups, "samples": samples})
             print(f"Completed round {len(rounds)}/{args.warmups + args.trials}", flush=True)
     finally:
+        if capture is not None:
+            capture.close()
         user.ReleaseDC(None, desktop)
 
     summary = {}

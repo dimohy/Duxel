@@ -38,19 +38,22 @@ internal static class AppStartupRetryTests
         };
         try
         {
-            var rendererError = new InvalidOperationException("Injected startup Vulkan failure.");
-            ExpectFailure(options with
+            foreach (var stage in new[] { "VulkanInit[Surface]", "VulkanInit[SwapchainCreateBegin]" })
             {
-                Debug = new()
+                var rendererError = new InvalidOperationException($"Injected startup failure at {stage}.");
+                ExpectFailure(options with
                 {
-                    LogStartupTimings = true,
-                    Log = line =>
+                    Debug = new()
                     {
-                        if (line.StartsWith("VulkanInit[Surface]", StringComparison.Ordinal))
-                            throw rendererError;
+                        LogStartupTimings = true,
+                        Log = line =>
+                        {
+                            if (line.StartsWith(stage, StringComparison.Ordinal))
+                                throw rendererError;
+                        }
                     }
-                }
-            }, rendererError);
+                }, rendererError);
+            }
 
             var clipboardError = new InvalidOperationException("Injected clipboard factory failure.");
             ExpectFailure(options with
@@ -82,11 +85,11 @@ internal static class AppStartupRetryTests
                 Debug = new() { LogStartupTimings = true, Log = CloseAfterFirstFrame }
             }, session);
             verifyWindowClosed?.Invoke(lastWindow);
-            if (!presented || windows != 4 || session.IsExitRequested
+            if (!presented || windows != 5 || session.IsExitRequested
                 || !ReferenceEquals(UiFontAtlasBuilder.DiagnosticsLog, originalDiagnostics))
                 throw new InvalidOperationException("The same session did not present and close cleanly on retry.");
 
-            Console.WriteLine("The same session presented a Vulkan frame and closed after three injected failures.");
+            Console.WriteLine("The same session presented a Vulkan frame and closed after four injected failures.");
         }
         finally
         {

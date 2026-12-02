@@ -20,13 +20,16 @@ internal unsafe sealed class KhrSurface(Vk vk, Instance instance)
 
     public static bool TryCreate(Vk vk, Instance instance, out KhrSurface extension)
     {
-        if (!vk.IsInstanceExtensionPresent("VK_KHR_surface"))
+        var surface = new KhrSurface(vk, instance);
+        if (surface._destroySurface == null || surface._getSurfaceCapabilities == null
+            || surface._getSurfaceFormats == null || surface._getSurfacePresentModes == null
+            || surface._getSurfaceSupport == null)
         {
             extension = null!;
             return false;
         }
 
-        extension = new KhrSurface(vk, instance);
+        extension = surface;
         return true;
     }
 
@@ -55,15 +58,18 @@ internal unsafe sealed class KhrSwapchain(Vk vk, Device device)
     private readonly delegate* unmanaged<Queue, PresentInfoKHR*, Result> _queuePresent =
         (delegate* unmanaged<Queue, PresentInfoKHR*, Result>)vk.GetDeviceProcAddr(device, "vkQueuePresentKHR");
 
-    public static bool TryCreate(Vk vk, Instance instance, Device device, out KhrSwapchain extension)
+    public static bool TryCreate(Vk vk, Device device, out KhrSwapchain extension)
     {
-        if (!vk.IsDeviceExtensionPresent(instance, "VK_KHR_swapchain"))
+        var swapchain = new KhrSwapchain(vk, device);
+        if (swapchain._createSwapchain == null || swapchain._destroySwapchain == null
+            || swapchain._acquireNextImage == null || swapchain._getSwapchainImages == null
+            || swapchain._queuePresent == null)
         {
             extension = null!;
             return false;
         }
 
-        extension = new KhrSwapchain(vk, device);
+        extension = swapchain;
         return true;
     }
 
@@ -81,15 +87,16 @@ internal unsafe sealed class KhrDynamicRendering(Vk vk, Device device)
     private readonly delegate* unmanaged<CommandBuffer, void> _cmdEndRendering =
         (delegate* unmanaged<CommandBuffer, void>)vk.GetDeviceProcAddr(device, "vkCmdEndRenderingKHR");
 
-    public static bool TryCreate(Vk vk, Instance instance, Device device, out KhrDynamicRendering extension)
+    public static bool TryCreate(Vk vk, Device device, out KhrDynamicRendering extension)
     {
-        if (!vk.IsDeviceExtensionPresent(instance, "VK_KHR_dynamic_rendering"))
+        var rendering = new KhrDynamicRendering(vk, device);
+        if (rendering._cmdBeginRendering == null || rendering._cmdEndRendering == null)
         {
             extension = null!;
             return false;
         }
 
-        extension = new KhrDynamicRendering(vk, device);
+        extension = rendering;
         return true;
     }
 

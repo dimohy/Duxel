@@ -205,7 +205,7 @@ public sealed unsafe partial class VulkanRendererBackend
 
     private readonly record struct ProjectedGlyphStages(ShaderModule Vertex, ShaderModule Fragment);
 
-    private unsafe void CreateGraphicsPipeline(bool createDepthVariants = false, bool compiledLayers = false, bool sharedBasis = false, bool sharedCamera = false, bool circleCutout = false, bool backdropComposite = false, bool projectedCapture = false, ProjectedGlyphStages? glyphStages = null, Pipeline* glyphPipeline = null)
+    private unsafe void CreateGraphicsPipeline(bool createDepthVariants = false, bool compiledLayers = false, bool sharedBasis = false, bool sharedCamera = false, bool circleCutout = false, bool backdropComposite = false, bool projectedCapture = false, ProjectedGlyphStages? glyphStages = null, Pipeline* glyphPipeline = null, Format? targetFormat = null)
     {
         if (!createDepthVariants && !circleCutout && !backdropComposite && !projectedCapture && glyphStages is null)
         {
@@ -400,7 +400,7 @@ public sealed unsafe partial class VulkanRendererBackend
 
             // Dynamic rendering: the pipeline declares attachment formats directly
             // instead of referencing a render pass object.
-            var swapchainFormat = _swapchainFormat;
+            var swapchainFormat = targetFormat ?? _swapchainFormat;
             var pipelineRenderingInfo = new PipelineRenderingCreateInfo
             {
                 SType = StructureType.PipelineRenderingCreateInfo,
@@ -507,14 +507,16 @@ public sealed unsafe partial class VulkanRendererBackend
         }
     }
 
-    private unsafe void CreatePipelineCache()
+    private unsafe void CreatePipelineCache(Task<byte[]?>? cachedPipeline)
     {
         if (_pipelineCache.Handle is not 0)
         {
             return;
         }
 
-        var data = TryLoadPipelineCacheData();
+        var data = cachedPipeline is null
+            ? TryLoadPipelineCacheData()
+            : cachedPipeline.GetAwaiter().GetResult();
 
         fixed (byte* dataPtr = data)
         {
@@ -552,7 +554,7 @@ public sealed unsafe partial class VulkanRendererBackend
             Check(_vk.GetPipelineCacheData(_device, _pipelineCache, &size, dataPtr));
         }
 
-        var hash = ComputeHash(data);
+        var hash = System.IO.Hashing.XxHash3.HashToUInt64(data);
         if (_pipelineCacheSize == size && _pipelineCacheHash == hash)
         {
             LogPipelineCache("PipelineCache[Unchanged]");
@@ -605,7 +607,7 @@ public sealed unsafe partial class VulkanRendererBackend
             }
 
             _pipelineCacheSize = (nuint)data.Length;
-            _pipelineCacheHash = ComputeHash(data);
+            _pipelineCacheHash = System.IO.Hashing.XxHash3.HashToUInt64(data);
             LogPipelineCache("PipelineCache[Hit]");
             return data;
         }
@@ -693,20 +695,6 @@ public sealed unsafe partial class VulkanRendererBackend
     {
         _options.DiagnosticsLog?.Invoke(message);
         Trace.WriteLine($"[Duxel.Vulkan] {message}");
-    }
-
-    private static ulong ComputeHash(ReadOnlySpan<byte> data)
-    {
-        const ulong offset = 14695981039346656037UL;
-        const ulong prime = 1099511628211UL;
-        ulong hash = offset;
-        for (var i = 0; i < data.Length; i++)
-        {
-            hash ^= data[i];
-            hash *= prime;
-        }
-
-        return hash;
     }
 
     private void DestroyPipelineCache()

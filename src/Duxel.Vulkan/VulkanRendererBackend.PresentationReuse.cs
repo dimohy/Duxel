@@ -37,7 +37,7 @@ public sealed unsafe partial class VulkanRendererBackend
 
     private bool TryReusePresentation(UiDrawData data, long? invalidationSequence, long allocatedBefore)
     {
-        // Keep FIFO presentation as the Windows frame loop's pacing point when V-Sync is enabled.
+        // Native presentation paces the Windows frame loop when VSync is enabled.
         if (_options.EnableVSync && _platform is IWin32PlatformBackend)
             return false;
         if (!_presentationReuseEnabled || invalidationSequence is not { } sequence || !_presentedDamageValid || !_damageEnabled

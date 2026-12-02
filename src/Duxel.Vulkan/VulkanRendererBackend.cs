@@ -7,6 +7,11 @@ public sealed unsafe partial class VulkanRendererBackend : IRendererBackend
     private readonly Vk _vk = Vk.GetApi();
 
     public VulkanRendererBackend(IPlatformBackend platform, VulkanRendererOptions options)
+        : this(platform, options, null)
+    {
+    }
+
+    internal VulkanRendererBackend(IPlatformBackend platform, VulkanRendererOptions options, VulkanInstanceStartup? startup)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(options.MaxFramesInFlight);
         _options = options;
@@ -19,28 +24,38 @@ public sealed unsafe partial class VulkanRendererBackend : IRendererBackend
         _minImageCount = Math.Max(2, options.MinImageCount);
         _pipelineCachePath = string.Empty;
 
+        Task<byte[]?>? cachedPipeline = null;
         try
         {
             options.DiagnosticsLog?.Invoke("VulkanInit[Begin]");
-            CreateInstance();
+            (_instance, _maintenanceInstanceEnabled) = startup?.Take()
+                ?? CreateInstance(_vk, _surfaceSource.RequiredInstanceExtensions);
             options.DiagnosticsLog?.Invoke("VulkanInit[Instance]");
             LoadInstanceExtensions();
             CreateSurface();
             options.DiagnosticsLog?.Invoke("VulkanInit[Surface]");
             PickPhysicalDevice();
             options.DiagnosticsLog?.Invoke("VulkanInit[PhysicalDevice]");
+            // The device key is now known. Read the cache while the driver creates the device.
+            if (_platform is IWin32PlatformBackend)
+                cachedPipeline = Task.Run(TryLoadPipelineCacheData);
             ResolveDevicePolicySettings();
             ConfigureMsaaSampleCount();
             CreateDevice();
             options.DiagnosticsLog?.Invoke("VulkanInit[Device]");
             LoadDeviceExtensions();
             options.DiagnosticsLog?.Invoke("VulkanInit[DeviceEntryPoints]");
-            CreateSwapchainResources();
+            CreateSwapchainResources(cachedPipeline);
             options.DiagnosticsLog?.Invoke("VulkanInit[Ready]");
         }
         catch
         {
-            if (_swapchain.Handle is not 0)
+            if (cachedPipeline is not null)
+            {
+                Task.WhenAny(cachedPipeline).GetAwaiter().GetResult();
+                _ = cachedPipeline.Exception;
+            }
+            if (_device.Handle is not 0)
             {
                 DestroySwapchainDependentResources(final: true);
                 DestroyDeviceResources();
