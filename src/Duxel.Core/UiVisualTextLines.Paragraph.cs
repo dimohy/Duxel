@@ -403,12 +403,12 @@ public sealed partial class UiImmediateContext
         }
     }
 
-    private DirectTextCacheEntry UseParagraphRaster(in DirectTextCacheKey key, DirectTextCacheEntry entry)
+    private DirectTextCacheEntry UseParagraphRaster(in DirectTextCacheKey key, DirectTextCacheEntry entry, bool codeRun = false)
     {
         entry = TouchDirectTextEntry(entry);
         StoreDirectTextEntry(key, entry);
         _directTextPaintedKeys.Add(key);
-        return EnsureDirectTextTexture(key, entry);
+        return EnsureDirectTextTexture(key, entry, codeRun);
     }
 
     private void PaintNativeStyledParagraphLine(UiVisualTextLines visual, int line, UiVector2 origin, UiColor color, UiRect clip,
@@ -470,7 +470,7 @@ public sealed partial class UiImmediateContext
             }
             TrackLayerTextDependency(key);
             _capturingPaintGroup?.PendingTextKeys.Add(key);
-            entry = UseParagraphRaster(key, entry);
+            entry = UseParagraphRaster(key, entry, codeRun: source is UiCodeDocument);
             if (entry.TextureId is { } texture && entry.Width > 0 && entry.Height > 0)
             {
                 var placement = new UiVector2(run.Origin.X - entry.ParagraphOrigin.X, run.Origin.Y - entry.ParagraphOrigin.Y);

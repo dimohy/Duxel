@@ -2,6 +2,7 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.Globalization;
 using System.Runtime.InteropServices;
+using System.Security.Cryptography;
 using Duxel.Core;
 using Duxel.Gallery;
 
@@ -475,11 +476,11 @@ internal static class SvgGalleryFrameBenchmark
         }
     }
 
-    internal static void MeasureArcScroll(string output, int samples)
+    internal static void MeasureArcScroll(string output, int samples, bool capturePixels, bool linear)
     {
         Directory.CreateDirectory(output);
         using var tree = new UiAccessibilityTree();
-        using var fixture = new PresentationReuseTests.Fixture(3, true, PresentationTestPlatform.Create(1280, 900), msaaSamples: samples);
+        using var fixture = new PresentationReuseTests.Fixture(3, true, PresentationTestPlatform.Create(1280, 900), msaaSamples: samples, fontLinearSampling: linear);
         fixture.Context.SetDesign(UiCompiledDesign.Windows11);
         fixture.Context.SetAccessibilityTree(tree);
         using var gallery = new ObserverScreen(ObserverServices.CreateWindows())
@@ -487,6 +488,7 @@ internal static class SvgGalleryFrameBenchmark
         gallery.SvgPage.ConfigureArcPreview();
         var pointer = new UiInputState(new(840, 620), false, false, false, false, false, false,
             0, 0, [], [], default, default);
+        using var hashes = capturePixels ? new StreamWriter(Path.Combine(output, "scroll-pixels.tsv")) : null;
         using var log = new StreamWriter(Path.Combine(output, "arc.tsv"));
         log.WriteLine("phase\tframe\tui_ms\trenderer_ms\tallocated\tcode_visible\tvector_requests\treused\trepair_width\trepair_height\trepair_x\trepair_y");
         for (var frame = 0; frame < 10; frame++)
@@ -515,7 +517,12 @@ internal static class SvgGalleryFrameBenchmark
             using var draw = fixture.Build(gallery.Render, input);
             var composed = Stopwatch.GetTimestamp();
             var allocated = GC.GetAllocatedBytesForCurrentThread() - bytes;
-            if (!fixture.RenderSubmit(draw))
+            if (hashes is not null && phase == "scroll" && frame < 120)
+            {
+                var pixels = fixture.Render(draw);
+                hashes.WriteLine($"{frame}\t{Convert.ToHexString(SHA256.HashData(pixels))}");
+            }
+            else if (!fixture.RenderSubmit(draw))
                 throw new InvalidOperationException("The renderer rejected the arc scroll frame.");
             var submitted = Stopwatch.GetTimestamp();
             var metrics = fixture.Renderer.LastFrameMetrics;

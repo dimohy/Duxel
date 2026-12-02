@@ -142,6 +142,7 @@ internal static class LinuxInlineParagraphCacheTests
         var dark = ContainsColor(new(86, 156, 214)) && ContainsColor(new(206, 145, 120));
         var light = ContainsColor(new(0, 0, 180)) && ContainsColor(new(163, 21, 21));
         Require(dark || light, "Vulkan code view keeps separate keyword and string colors");
+        Console.WriteLine($"code-view-pixels={Convert.ToHexString(SHA256.HashData(pixels))}");
     }
 
     private static void VerifyCoverageTextureLifecycle(PresentationReuseTests.Fixture compact, PresentationReuseTests.Fixture rgba)
