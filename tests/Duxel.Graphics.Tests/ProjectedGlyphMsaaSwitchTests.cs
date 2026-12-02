@@ -20,7 +20,7 @@ internal static class ProjectedGlyphMsaaSwitchTests
         {
             Window = new() { Width = 440, Height = 320, Resizable = false, VSync = false },
             Renderer = new() { MsaaSamples = 1, MaxFramesInFlight = 3 },
-            Frame = new() { EnableRenderPipeline = queued },
+            Frame = new() { EnableRenderPipeline = queued, PrepareFirstFrameDuringStartup = true },
             Font = new() { FastStartup = false },
             Screen = new SampleSwitchScreen(session),
         }, session);

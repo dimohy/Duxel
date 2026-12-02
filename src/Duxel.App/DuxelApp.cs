@@ -517,6 +517,9 @@ public sealed record class DuxelFontOptions
 
 public sealed record class DuxelFrameOptions
 {
+    /// <summary>Allow the first screen callback to run during background Vulkan startup, before renderer creation has succeeded.</summary>
+    public bool PrepareFirstFrameDuringStartup { get; init; }
+
     /// <summary>Overlap UI production and rendering with one queued frame. Callback frames remain serialized.</summary>
     public bool EnableRenderPipeline
     {

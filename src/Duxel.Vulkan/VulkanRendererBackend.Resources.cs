@@ -359,16 +359,14 @@ public sealed unsafe partial class VulkanRendererBackend
 
     private bool TryFindMemoryType(uint typeFilter, MemoryPropertyFlags properties, out uint index)
     {
-        _vk.GetPhysicalDeviceMemoryProperties(_physicalDevice, out var memProperties);
-
-        for (var i = 0; i < memProperties.MemoryTypeCount; i++)
+        for (var i = 0; i < _memoryProperties.MemoryTypeCount; i++)
         {
             if ((typeFilter & (1u << i)) == 0)
             {
                 continue;
             }
 
-            if ((memProperties.GetMemoryType((int)i).PropertyFlags & properties) == properties)
+            if ((_memoryProperties.GetMemoryType((int)i).PropertyFlags & properties) == properties)
             {
                 index = (uint)i;
                 return true;

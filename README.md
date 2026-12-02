@@ -132,6 +132,10 @@ Duxel uses Vulkan to draw widgets and animated 2D scenes in the same window. In 
 
 ### Windows startup
 
+In the current source build, the Gallery enables `DuxelFrameOptions.PrepareFirstFrameDuringStartup` to build its first UI while Vulkan starts in the background. Apps can opt in when their screen callback can run before graphics initialization succeeds. Early preparation uses the full font atlas and waits for the device when projected glyphs need its sample limits.
+
+On a Windows x64 PC with an RTX 5070 Ti Laptop GPU, the median time from process launch to the Gallery navigation text appearing on the desktop fell from 1,001 ms in 0.4.3 to 738 ms (P90 from 1,019 to 780 ms). Both Release builds ran under .NET 11 with two warm-ups and 15 interleaved runs each. A separate API trace counted 109 physical-device memory property queries before the first presentation in 0.4.3 and one in the source build.
+
 Duxel 0.4.2 overlaps Vulkan initialization with window and UI preparation, then reveals the window as soon as its first frame is ready. It also reduces repeated work when loading Vulkan extensions and the pipeline cache.
 
 | Self-contained build | Duxel 0.4.2 P50 / P90 | Avalonia source P50 / P90 |
