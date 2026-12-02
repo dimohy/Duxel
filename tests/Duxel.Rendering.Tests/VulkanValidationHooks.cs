@@ -138,8 +138,8 @@ public sealed unsafe partial class VulkanRendererBackend
         foreach (var image in _damageImages)
             foreach (var command in image.Commands)
                 readers[command] = readers.GetValueOrDefault(command) + 1;
-        foreach (var command in _damageLatest)
-            readers[command] = readers.GetValueOrDefault(command) + 1;
+        if (_damageLatest.Count != 0 && !_damageImages.Any(image => ReferenceEquals(image.Commands, _damageLatest)))
+            return false;
         foreach (var pair in readers)
             if (pair.Key.Readers != pair.Value)
                 return false;
@@ -314,7 +314,7 @@ public sealed unsafe partial class VulkanRendererBackend
         foreach (var node in nodes)
         {
             bytes += node.Geometry.Length + node.Indices.Length;
-            var readers = _damageLatest.Count(candidate => ReferenceEquals(candidate, node));
+            var readers = 0;
             foreach (var image in _damageImages)
                 readers += image.Commands.Count(candidate => ReferenceEquals(candidate, node));
             valid &= node.Readers == readers && (_damageFree.Contains(node) == (readers == 0));

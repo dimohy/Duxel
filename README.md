@@ -205,4 +205,6 @@ Duxel selects the highest Vulkan API version that the loader and a suitable GPU 
 
 On Vulkan 1.4, set `DUXEL_VK_HOST_IMAGE_COPY=1` to upload one new texture of at least 512 KiB directly from CPU memory with `vkCopyMemoryToImage` before the first frame. The default uses staging. Direct upload requires a driver that supports host copies into the shader-read layout and reports optimal GPU access for the image format. Smaller uploads, region updates, and pixels that need alpha premultiplication use staging. This reduces the data copied through the staging buffer. In two Gallery comparisons on an RTX 5070 Ti Laptop GPU, direct upload saved 4 MiB of staging copies without improving median startup time.
 
+During scrolling, the renderer tracks the contents of each swapchain image. When the acquired image already contains the required pixels, Duxel can present it without starting a color render pass. On an RTX 5070 Ti Laptop GPU, the median CPU time spent planning a repaint during the Gallery SVG arc scroll dropped from 106.5 to 92.7 µs at 1280 × 900 with 4× MSAA.
+
 A compatible device needs a graphics queue that can present, swapchain support, buffer device addresses and the renderer's descriptor indexing features. If a device is rejected, the startup error lists its missing requirements.

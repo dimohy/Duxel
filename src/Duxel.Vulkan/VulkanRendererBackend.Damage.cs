@@ -40,7 +40,8 @@ public sealed unsafe partial class VulkanRendererBackend
     private readonly ConditionalWeakTable<UiPooledList<UiDrawCommand>, RetainedDamageLayer> _retainedDamageLayers = new();
     private readonly bool _sparseDamageEnabled = Environment.GetEnvironmentVariable("DUXEL_VK_SPARSE_DAMAGE") != "0";
     private DamageImage[] _damageImages = [];
-    private readonly List<DamageCommand> _damageLatest = [];
+    // The last repaired image owns this history, including for the shared MSAA attachment.
+    private List<DamageCommand> _damageLatest = [];
     private readonly List<DamageCommand> _damageCurrent = [];
     private readonly Stack<DamageCommand> _damageFree = [];
     private ulong _damageEpoch;
@@ -104,7 +105,7 @@ public sealed unsafe partial class VulkanRendererBackend
         _damageImages = new DamageImage[count];
         for (var i = 0; i < count; i++)
             _damageImages[i] = new();
-        _damageLatest.Clear();
+        _damageLatest = [];
         _damageCurrent.Clear();
         _damageFree.Clear();
         _damageMsaaInitialized = false;
@@ -363,7 +364,6 @@ public sealed unsafe partial class VulkanRendererBackend
         _damageEpoch++;
         _damageCameras.Clear();
         _presentedDamageValid = false;
-        ReleaseDamageCommands(_damageLatest);
         _damageCurrent.Clear();
         foreach (var old in _damageImages)
             ReleaseDamageCommands(old.Commands);
@@ -399,7 +399,7 @@ public sealed unsafe partial class VulkanRendererBackend
             CompareDamageCommands(image.Commands, _damageCurrent, ref dirty);
             // The shared multisample attachment and this resolved image may hold
             // different historical frames. Repair the union before partial resolve.
-            if (_msaaSampleCount != SampleCountFlags.Count1Bit)
+            if (_msaaSampleCount != SampleCountFlags.Count1Bit && !ReferenceEquals(image.Commands, _damageLatest))
                 CompareDamageCommands(_damageLatest, _damageCurrent, ref dirty);
         }
         OverrideValidationDamage(ref dirty, in full);
@@ -413,12 +413,11 @@ public sealed unsafe partial class VulkanRendererBackend
         _damagePartial = dirty != full;
         // Acquire new readers before releasing old ones: unchanged nodes may be shared.
         foreach (var command in _damageCurrent)
-            command.Readers += 2;
+            command.Readers++;
         ReleaseDamageCommands(image.Commands);
         image.Commands.AddRange(_damageCurrent);
         image.Epoch = _damageEpoch;
-        ReleaseDamageCommands(_damageLatest);
-        _damageLatest.AddRange(_damageCurrent);
+        _damageLatest = image.Commands;
         // A shrinking scene must not keep the largest historical spare pool.
         TrimDamageSnapshotPool();
     }
@@ -479,24 +478,17 @@ public sealed unsafe partial class VulkanRendererBackend
             Math.Max(dirty.Y + dirty.Height, bounds.Y + bounds.Height) - y);
     }
 
-    private static bool EquivalentDamageCommand(UiDrawCommand before, UiDrawCommand after, bool streamed)
+    private static bool EquivalentDamageCommand(in UiDrawCommand before, in UiDrawCommand after, bool streamed)
     {
-        if (before == after)
-            return true;
-        if (!streamed)
-            return false;
-        // Compare referenced geometry independently of its position in a streamed buffer.
-        before = before with
+        // Only streamed buffer offsets can move without changing what is drawn.
+        if (!streamed || (before.IndexOffset == after.IndexOffset && before.VertexOffset == after.VertexOffset))
+            return before.Equals(after);
+        var aligned = before with
         {
-            IndexOffset = 0,
-            VertexOffset = before.Kind == UiDrawCommandKind.Triangles ? 0 : before.VertexOffset
+            IndexOffset = after.IndexOffset,
+            VertexOffset = before.Kind == UiDrawCommandKind.Triangles ? after.VertexOffset : before.VertexOffset
         };
-        after = after with
-        {
-            IndexOffset = 0,
-            VertexOffset = after.Kind == UiDrawCommandKind.Triangles ? 0 : after.VertexOffset
-        };
-        return before == after;
+        return aligned.Equals(after);
     }
 
     private static bool EquivalentDamageIndices(ReadOnlySpan<byte> before, uint beforeOrigin, ReadOnlySpan<byte> after, uint afterOrigin)

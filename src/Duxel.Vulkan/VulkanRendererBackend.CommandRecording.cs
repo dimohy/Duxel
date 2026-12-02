@@ -46,7 +46,9 @@ public sealed unsafe partial class VulkanRendererBackend
         var contentArea = _damageArea;
         var contentEmpty = _damageEmpty;
         var contentPartial = _damagePartial;
-        if (!contentEmpty || !_repaintDiagnosticRedraw)
+        // A matching acquired image already contains the resolved pixels. A render
+        // pass here would only load and resolve one unchanged pixel.
+        if (!contentEmpty)
             RecordRepairArea();
         foreach (var strip in _repaintBorderRepairs)
         {
@@ -73,19 +75,16 @@ public sealed unsafe partial class VulkanRendererBackend
         void RecordRepairArea()
         {
             BeginRenderArea(commandBuffer, imageIndex, usesDepth);
-            if (!_damageEmpty)
+            if (!commandState.Pipeline.HasViewport)
             {
-                if (!commandState.Pipeline.HasViewport)
-                {
-                    BindGlobalBindlessTextureSet(commandBuffer);
-                    _vk.CmdBindPipeline(commandBuffer, PipelineBindPoint.Graphics, GetUnmaskedPipeline(0));
-                }
-                // The same widget clip can produce different scissors in adjacent repairs.
-                commandState.Scissor.HasComputedScissor = false;
-                commandState.Pipeline.HasDepthScope = false;
-                RecordCommandDrawLists(drawData, imageIndex, staticBindings, in commandFrameContext, ref commandState);
-                RecordRepaintHighlight(commandBuffer);
+                BindGlobalBindlessTextureSet(commandBuffer);
+                _vk.CmdBindPipeline(commandBuffer, PipelineBindPoint.Graphics, GetUnmaskedPipeline(0));
             }
+            // The same widget clip can produce different scissors in adjacent repairs.
+            commandState.Scissor.HasComputedScissor = false;
+            commandState.Pipeline.HasDepthScope = false;
+            RecordCommandDrawLists(drawData, imageIndex, staticBindings, in commandFrameContext, ref commandState);
+            RecordRepaintHighlight(commandBuffer);
             EndRendering(commandBuffer);
         }
     }
@@ -170,7 +169,7 @@ public sealed unsafe partial class VulkanRendererBackend
             ResolveMode = usesMsaa ? ResolveModeFlags.AverageBit : ResolveModeFlags.None,
             ResolveImageView = usesMsaa ? _swapchainImageViews[imageIndex] : default,
             ResolveImageLayout = usesMsaa ? ImageLayout.ColorAttachmentOptimal : ImageLayout.Undefined,
-            LoadOp = _damageEmpty ? AttachmentLoadOp.Load : AttachmentLoadOp.Clear,
+            LoadOp = AttachmentLoadOp.Clear,
             StoreOp = usesMsaa && !_damageEnabled ? AttachmentStoreOp.DontCare : AttachmentStoreOp.Store,
             ClearValue = clearValue,
         };
