@@ -1,5 +1,5 @@
 #!/usr/bin/env dotnet
-#:package Duxel.FluentDsl@0.4.2-fluentdsl.1
+#:package Duxel.FluentDsl@0.4.3-fluentdsl.1
 
 using Duxel.App;
 using Duxel.Generated.Views;

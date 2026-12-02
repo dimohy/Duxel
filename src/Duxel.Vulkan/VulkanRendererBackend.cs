@@ -28,7 +28,7 @@ public sealed unsafe partial class VulkanRendererBackend : IRendererBackend
         try
         {
             options.DiagnosticsLog?.Invoke("VulkanInit[Begin]");
-            (_instance, _maintenanceInstanceEnabled) = startup?.Take()
+            (_instance, _maintenanceInstanceEnabled, _instanceApiVersion) = startup?.Take()
                 ?? CreateInstance(_vk, _surfaceSource.RequiredInstanceExtensions);
             options.DiagnosticsLog?.Invoke("VulkanInit[Instance]");
             LoadInstanceExtensions();
@@ -136,6 +136,8 @@ public sealed unsafe partial class VulkanRendererBackend : IRendererBackend
         DestroyGeometryBuffers();
         DestroyPaintGroups();
         DestroyTextureResources();
+        _legacyRenderPasses?.Destroy();
+        _legacyRenderPasses = null;
         DestroyStagingBuffer();
         DestroyPipelineCache();
 

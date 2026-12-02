@@ -399,7 +399,7 @@ public sealed unsafe partial class VulkanRendererBackend
 
         if (resource.View.Handle is not 0)
         {
-            _vk.DestroyImageView(_device, resource.View, null);
+            DestroyRenderTargetView(resource.View);
         }
 
         if (resource.Image.Handle is not 0)

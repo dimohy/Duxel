@@ -38,7 +38,7 @@ view:
 
 ~~~csharp
 #!/usr/bin/env dotnet
-#:package Duxel.FluentDsl@0.4.2-fluentdsl.1
+#:package Duxel.FluentDsl@0.4.3-fluentdsl.1
 
 using Duxel.App;
 using Duxel.Generated.Views;
@@ -145,7 +145,7 @@ Duxel 0.4.2는 창과 UI를 준비하는 동안 Vulkan을 함께 초기화하고
 
 웹을 읽을 수 있는 에이전트에게 [Duxel 문서 색인 `llms.txt`](https://raw.githubusercontent.com/dimohy/Duxel/main/llms.txt)를 전달하세요. 색인에서 가이드와 실행 예제의 원문을 바로 열 수 있습니다. 저장소를 열고 수정하는 에이전트는 [`AGENTS.md`](AGENTS.md)에서 빌드와 테스트 방법을 확인합니다. [AI 에이전트 안내와 API 소스 위치](docs/duxel-agent-reference.ko.md)
 
-## Duxel Gallery 0.4.2 실행하기
+## Duxel Gallery 0.4.3 실행하기
 
 [.NET 11 SDK](https://dotnet.microsoft.com/en-us/download/dotnet/11.0)와 Vulkan을 사용할 수 있는 그래픽 환경이 필요합니다. Gallery에서 컨트롤, 레이아웃, 이미지, SVG, Markdown을 직접 써 보고 C# 코드를 복사할 수 있습니다.
 
@@ -154,7 +154,7 @@ Duxel 0.4.2는 창과 UI를 준비하는 동안 Vulkan을 함께 초기화하고
 PowerShell 7에서 Gallery를 파일 기반 앱으로 실행합니다.
 
 ~~~powershell
-curl.exe -fsSLO https://raw.githubusercontent.com/dimohy/Duxel/v0.4.2/samples/fba/duxel_gallery.cs && dotnet run --file duxel_gallery.cs
+curl.exe -fsSLO https://raw.githubusercontent.com/dimohy/Duxel/v0.4.3/samples/fba/duxel_gallery.cs && dotnet run --file duxel_gallery.cs
 ~~~
 
 ### Linux에서 시작하기
@@ -162,14 +162,14 @@ curl.exe -fsSLO https://raw.githubusercontent.com/dimohy/Duxel/v0.4.2/samples/fb
 Linux의 Bash에서 실행합니다. X11/Xwayland와 Vulkan이 준비된 WSLg에서도 실행할 수 있습니다. [Linux 설치 안내](docs/linux-platform.ko.md)
 
 ~~~bash
-curl -fsSLO https://raw.githubusercontent.com/dimohy/Duxel/v0.4.2/samples/fba/duxel_gallery_linux.cs && dotnet run --file duxel_gallery_linux.cs
+curl -fsSLO https://raw.githubusercontent.com/dimohy/Duxel/v0.4.3/samples/fba/duxel_gallery_linux.cs && dotnet run --file duxel_gallery_linux.cs
 ~~~
 
 | Windows | Linux · Ubuntu 24.04, WSLg |
 | --- | --- |
 | ![Windows Gallery의 SizedBox 예제와 C# 코드](docs/images/duxel-0.4.0-gallery.png) | ![Ubuntu 24.04 WSLg에서 실행한 Linux Gallery 개요](docs/images/duxel-0.4.0-gallery-linux.png) |
 
-이 저장소의 라이브러리와 두 Gallery 프로젝트는 **.NET 8·9·10·11**을 대상으로 빌드합니다. 원하는 런타임을 골라 실행하는 방법은 [Gallery 사용법](docs/gallery-navigation.ko.md)에 있습니다. 위 다운로드 명령은 0.4.2 파일 기반 앱을 사용합니다.
+이 저장소의 라이브러리와 두 Gallery 프로젝트는 **.NET 8·9·10·11**을 대상으로 빌드합니다. 원하는 런타임을 골라 실행하는 방법은 [Gallery 사용법](docs/gallery-navigation.ko.md)에 있습니다. 위 다운로드 명령은 0.4.3 파일 기반 앱을 사용합니다.
 
 ## Fluent 2 앱 예제
 
@@ -191,6 +191,12 @@ Fluent 2 텍스트 컨트롤 하나를 띄우는 최소 앱을 용량 절약 옵
 ## 앱 만들기
 
 - `Dux`로 배치하고 `Fluent`로 컨트롤을 만듭니다. `UiState<T>`를 연결하면 컨트롤끼리 값을 공유할 수 있습니다.
-- Windows 또는 Linux 호스트를 프로젝트에서 참조하거나 파일 기반 앱에서 `#:package`로 지정합니다. 이 저장소는 .NET 8·9·10·11을 대상으로 빌드합니다. 0.4.2 호스트 패키지도 같은 네 버전을 지원합니다. 위 Gallery 실행 명령에는 .NET 11 SDK가 필요합니다.
+- Windows 또는 Linux 호스트를 프로젝트에서 참조하거나 파일 기반 앱에서 `#:package`로 지정합니다. 이 저장소는 .NET 8·9·10·11을 대상으로 빌드합니다. 0.4.3 호스트 패키지도 같은 네 버전을 지원합니다. 위 Gallery 실행 명령에는 .NET 11 SDK가 필요합니다.
 
 [C# 앱 시작하기](docs/getting-started-fba.ko.md)
+
+### 0.4.3의 Vulkan 지원
+
+Duxel은 Vulkan 로더와 사용 가능한 GPU가 함께 지원하는 가장 높은 API 버전을 선택하며, 최대 1.4까지 사용합니다. 1.3 이상에서는 Vulkan 코어 API로 동적 렌더링을 사용합니다. 1.4의 `maintenance5`를 지원하면 기본 그래픽 셰이더 코드도 파이프라인을 만들 때 직접 전달합니다. 1.2에서는 `VK_KHR_dynamic_rendering` 확장을 사용할 수 있으면 쓰고, 그 외에는 Vulkan 1.2의 렌더 패스 API로 그립니다.
+
+실행하려면 화면에 출력할 수 있는 그래픽 큐와 스왑체인, 버퍼 장치 주소, 렌더러에 필요한 디스크립터 인덱싱 기능을 지원해야 합니다. 시작 단계에서 GPU를 사용할 수 없으면 오류에 충족하지 못한 조건이 표시됩니다.

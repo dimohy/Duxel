@@ -8,6 +8,15 @@ public sealed unsafe partial class Vk
     public const uint False = 0;
     public const uint QueueFamilyIgnored = ~0u;
     public static Version32 Version12 => new(1, 2, 0);
+    internal static Version32 Version13 => new(1, 3, 0);
+    internal static Version32 Version14 => new(1, 4, 0);
+
+    internal uint GetSupportedInstanceVersion()
+    {
+        var enumerateVersion = (delegate* unmanaged<uint*, Result>)GetInstanceProcAddr(default, "vkEnumerateInstanceVersion");
+        uint version = 0;
+        return enumerateVersion != null && enumerateVersion(&version) == Result.Success ? version : 0;
+    }
 
     public static Vk GetApi() => new();
 
