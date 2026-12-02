@@ -41,6 +41,38 @@ internal static class SharedParagraphTextureTests
         using (var data = Frame(ui => b = ui.ProbeSharedMask("e", 2, 1, 3, new Owner(reference))))
             check(b != a && data.TextureUpdates.Any(update => update.TextureId == b && update.Kind == UiTextureUpdateKind.Create),
                 "recreating the pixels uses a fresh texture ID");
+        // The default CodeView page must release pooled inputs, fall back when full,
+        // and retire only after its last run goes away.
+        if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("DUXEL_DIRECT_TEXT_PAGE")))
+        {
+            var large = new byte[1000 * 500 * 4];
+            var small = new Owner(reference);
+            using (var data = Frame(ui =>
+            {
+                a = ui.ProbeSharedMask("code1", 1000, 500, 0, new Owner(large), codeRun: true);
+                b = ui.ProbeSharedMask("code2", 2, 1, 0, small, codeRun: true);
+                c = ui.ProbeSharedMask("overflow", 1000, 500, 0, new Owner(large), codeRun: true);
+            }))
+            {
+                check(a == b && a != c, "two runs share a bounded page and overflow uses its own texture");
+                var tile = data.TextureUpdates.Single(u => u.TextureId == b && u.Kind == UiTextureUpdateKind.Update);
+                check(small.Disposed && tile.RegionWidth == 4 && tile.RegionHeight == 3
+                    && tile.RgbaPixels.Span.Slice(20, 8).SequenceEqual(reference),
+                    "padded upload retains its own copy after the raster owner is released");
+            }
+            using (var data = Frame(ui => ui.ProbeRemoveSharedMask("code1")))
+                check(!data.TextureUpdates.Any(u => u.TextureId == a && u.Kind == UiTextureUpdateKind.Destroy),
+                    "retiring one run keeps the shared code page alive");
+            using (var data = Frame(ui =>
+            {
+                ui.ProbeRemoveSharedMask("code2");
+                d = ui.ProbeSharedMask("code3", 2, 1, 0, new Owner(reference), codeRun: true);
+            }))
+                check(d != a && data.TextureUpdates.Count(u => u.TextureId == a && u.Kind == UiTextureUpdateKind.Destroy) == 1
+                    && data.TextureUpdates.Any(u => u.TextureId == d && u.Kind == UiTextureUpdateKind.Create),
+                    "an empty code page is released and a replacement gets a fresh texture ID");
+        }
+
     }
 
     private sealed class Owner(byte[] source) : System.Buffers.IMemoryOwner<byte>

@@ -96,7 +96,8 @@ public sealed partial class UiImmediateContext
     private bool _useShortDirectTextCache;
     private const int DirectTextAtlasPageSize = 1024;
     private const int DirectTextAtlasPadding = 1;
-    private static readonly bool DirectTextAtlasPagesEnabled = IsDirectTextAtlasPageEnabled();
+    private const int CodeTextAtlasHeight = 512;
+    private static readonly bool? DirectTextAtlasOverride = ReadDirectTextAtlasOverride();
     private readonly List<DirectTextAtlasPage> _directTextAtlasPages = [];
 
     private readonly UiDrawListBuilder _baseBuilder;
@@ -246,30 +247,29 @@ public sealed partial class UiImmediateContext
         public UiTextureId TextureId { get; } = textureId;
         public int Width { get; } = width;
         public int Height { get; } = height;
-        public byte[] Pixels { get; } = new byte[width * height * 4];
+        private byte[]? _pixels;
+        public byte[] Pixels => _pixels ??= new byte[Width * Height * 4];
         public int CursorX;
         public int CursorY;
         public int RowHeight;
         public int LiveEntryCount;
         public bool TextureCreated;
-        public bool NeedsFullUpload;
 
         public void Reset()
         {
-            Array.Clear(Pixels);
+            if (_pixels is not null) Array.Clear(_pixels);
             CursorX = 0;
             CursorY = 0;
             RowHeight = 0;
-            NeedsFullUpload = TextureCreated;
         }
     }
 
-    private static bool IsDirectTextAtlasPageEnabled()
+    private static bool? ReadDirectTextAtlasOverride()
     {
         var raw = Environment.GetEnvironmentVariable("DUXEL_DIRECT_TEXT_PAGE");
         if (string.IsNullOrWhiteSpace(raw))
         {
-            return false;
+            return null;
         }
 
         var value = raw.Trim();
@@ -1023,7 +1023,15 @@ public sealed partial class UiImmediateContext
                 page.LiveEntryCount--;
                 if (page.LiveEntryCount == 0)
                 {
-                    page.Reset();
+                    if (DirectTextAtlasOverride is null)
+                    {
+                        QueueTextureUpdate(new(UiTextureUpdateKind.Destroy, page.TextureId, entry.TextureFormat,
+                            page.Width, page.Height, ReadOnlyMemory<byte>.Empty));
+                        // A later upload starts a new image lifetime, even in the same frame.
+                        _directTextAtlasPages[entry.AtlasPageIndex] = new(AllocateOwnedTextureId(), page.Width, page.Height);
+                    }
+                    else
+                        page.Reset();
                 }
             }
 
@@ -1054,45 +1062,39 @@ public sealed partial class UiImmediateContext
             return false;
         }
 
-        if (page.CursorX + width > page.Width)
-        {
-            page.CursorX = 0;
-            page.CursorY += page.RowHeight + DirectTextAtlasPadding;
-            page.RowHeight = 0;
-        }
-
-        if (page.CursorY + height > page.Height)
-        {
+        var newRow = page.CursorX + width > page.Width;
+        x = newRow ? 0 : page.CursorX;
+        y = newRow ? page.CursorY + page.RowHeight + DirectTextAtlasPadding : page.CursorY;
+        if (y + height > page.Height)
             return false;
-        }
 
-        x = page.CursorX;
-        y = page.CursorY;
-        page.CursorX += width + DirectTextAtlasPadding;
-        page.RowHeight = Math.Max(page.RowHeight, height);
+        page.CursorX = x + width + DirectTextAtlasPadding;
+        page.CursorY = y;
+        page.RowHeight = newRow ? height : Math.Max(page.RowHeight, height);
         return true;
     }
 
-    private DirectTextAtlasPage CreateDirectTextAtlasPage()
+    private DirectTextAtlasPage CreateDirectTextAtlasPage(int width, int height)
     {
-        var page = new DirectTextAtlasPage(AllocateOwnedTextureId(), DirectTextAtlasPageSize, DirectTextAtlasPageSize);
+        var page = new DirectTextAtlasPage(AllocateOwnedTextureId(), width, height);
         _directTextAtlasPages.Add(page);
         return page;
     }
 
-    private bool TryPlaceDirectTextInAtlas(DirectTextCacheEntry entry, out DirectTextCacheEntry placed)
+    private bool TryPlaceDirectTextInAtlas(DirectTextCacheEntry entry, bool codeRun, out DirectTextCacheEntry placed)
     {
         placed = entry;
-        if (!DirectTextAtlasPagesEnabled || entry.TextureFormat != UiTextureFormat.Rgba8Unorm)
+        if (!(DirectTextAtlasOverride ?? codeRun) || entry.TextureFormat != UiTextureFormat.Rgba8Unorm)
         {
             return false;
         }
 
+        var pageHeight = DirectTextAtlasOverride == true ? DirectTextAtlasPageSize : CodeTextAtlasHeight;
         if (entry.PendingPixels.IsEmpty
             || entry.Width <= 0
             || entry.Height <= 0
             || entry.Width + DirectTextAtlasPadding * 2 > DirectTextAtlasPageSize
-            || entry.Height + DirectTextAtlasPadding * 2 > DirectTextAtlasPageSize)
+            || entry.Height + DirectTextAtlasPadding * 2 > pageHeight)
         {
             return false;
         }
@@ -1116,7 +1118,11 @@ public sealed partial class UiImmediateContext
 
         if (page is null)
         {
-            page = CreateDirectTextAtlasPage();
+            // Churning documents can keep some old cells alive. Bound the default page
+            // allocation and let the ordinary texture cache own any overflow.
+            if (DirectTextAtlasOverride is null && _directTextAtlasPages.Count != 0)
+                return false;
+            page = CreateDirectTextAtlasPage(DirectTextAtlasPageSize, pageHeight);
             pageIndex = _directTextAtlasPages.Count - 1;
             if (!TryAllocateDirectTextAtlasRegion(page, atlasRegionWidth, atlasRegionHeight, out x, out y))
             {
@@ -1126,18 +1132,11 @@ public sealed partial class UiImmediateContext
 
         var innerX = x + DirectTextAtlasPadding;
         var innerY = y + DirectTextAtlasPadding;
-        CopyDirectTextBitmapToAtlas(
-            entry.PendingPixels.Span,
-            entry.Width,
-            entry.Height,
-            page.Pixels,
-            page.Width,
-            innerX,
-            innerY,
-            DirectTextAtlasPadding);
-
+        // The queued upload owns its padded texels; future page writes cannot change it.
+        var uploadRegion = new byte[atlasRegionWidth * atlasRegionHeight * 4];
+        CopyDirectTextBitmapToAtlas(entry.PendingPixels.Span, entry.Width, entry.Height, uploadRegion,
+            atlasRegionWidth, DirectTextAtlasPadding, DirectTextAtlasPadding, DirectTextAtlasPadding);
         var updateKind = page.TextureCreated ? UiTextureUpdateKind.Update : UiTextureUpdateKind.Create;
-        var uploadRegion = CreateDirectTextAtlasUploadRegion(page.Pixels, page.Width, x, y, atlasRegionWidth, atlasRegionHeight);
         QueueTextureUpdate(new UiTextureUpdate(
             updateKind,
             page.TextureId,
@@ -1150,7 +1149,6 @@ public sealed partial class UiImmediateContext
             atlasRegionWidth,
             atlasRegionHeight));
         page.TextureCreated = true;
-        page.NeedsFullUpload = false;
 
         page.LiveEntryCount++;
         placed = entry with
@@ -1354,14 +1352,14 @@ public sealed partial class UiImmediateContext
         }
     }
 
-    private DirectTextCacheEntry EnsureDirectTextTexture(DirectTextCacheKey key, DirectTextCacheEntry entry)
+    private DirectTextCacheEntry EnsureDirectTextTexture(DirectTextCacheKey key, DirectTextCacheEntry entry, bool codeRun = false)
     {
         if (entry.TextureId is not null || entry.Width <= 0 || entry.Height <= 0 || entry.PendingPixels.IsEmpty)
         {
             return entry;
         }
 
-        if (TryPlaceDirectTextInAtlas(entry, out var atlasEntry))
+        if (TryPlaceDirectTextInAtlas(entry, codeRun, out var atlasEntry))
         {
             StoreDirectTextEntry(key, atlasEntry);
             return atlasEntry;
@@ -1403,6 +1401,7 @@ public sealed partial class UiImmediateContext
 
     internal void ReleaseDirectTextPixelOwners()
     {
+        _directTextAtlasPages.Clear();
         _shapedGlyphAtlas = null;
         _shapedGlyphColumnHeights = null;
         _shapedGlyphs?.Clear();
@@ -1541,7 +1540,7 @@ public sealed partial class UiImmediateContext
             return true;
         }
         entry = EnsureDirectTextPixels(renderKey, entry, fontSize);
-        entry = EnsureDirectTextTexture(renderKey, entry);
+        entry = EnsureDirectTextTexture(renderKey, entry, codeRun: _retainCodeLineNumbers);
 
         if (entry.TextureId is { } texId && entry.Width > 0 && entry.Height > 0)
         {

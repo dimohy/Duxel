@@ -3,13 +3,13 @@ namespace Duxel.Core;
 public sealed partial class UiImmediateContext
 {
     internal UiTextureId ProbeSharedMask(string name, int width, int height, float x,
-        System.Buffers.IMemoryOwner<byte> owner)
+        System.Buffers.IMemoryOwner<byte> owner, bool codeRun = false)
     {
         var key = ProbeSharedMaskKey(name);
         var input = new DirectTextCacheEntry(null, width, height, 0, 0, 0, _state.FrameCount,
             owner.Memory, PixelOwner : owner, OriginX : x);
         StoreDirectTextEntry(key, input);
-        var entry = EnsureDirectTextTexture(key, input);
+        var entry = EnsureDirectTextTexture(key, input, codeRun);
         if (entry.OriginX != x)
             throw new InvalidOperationException("Sharing changed the entry's paint location.");
         return entry.TextureId!.Value;
