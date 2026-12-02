@@ -37,7 +37,7 @@ internal static class AppStartupRetryTests
                     windows++;
                 }
             },
-            Frame = new() { UseEventDrivenPlatformLoop = true }
+            Frame = new() { UseEventDrivenPlatformLoop = true, PrepareFirstFrameDuringStartup = true }
         };
         try
         {
@@ -86,9 +86,23 @@ internal static class AppStartupRetryTests
             renderingMode = null;
             apiVersion = null;
             shaderDelivery = null;
+            using var firstUiBuilt = new ManualResetEventSlim();
+            var checkOverlap = OperatingSystem.IsWindows()
+                && string.IsNullOrEmpty(Environment.GetEnvironmentVariable("DUXEL_VK_PROJECTED_GLYPHS"));
             run(options with
             {
-                Debug = new() { LogStartupTimings = true, Log = CloseAfterFirstFrame }
+                Screen = new ProbeScreen(firstUiBuilt.Set),
+                Debug = new()
+                {
+                    LogStartupTimings = true,
+                    Log = line =>
+                    {
+                        if (checkOverlap && line.StartsWith("VulkanInit[Surface]", StringComparison.Ordinal)
+                            && !firstUiBuilt.Wait(TimeSpan.FromSeconds(10)))
+                            throw new TimeoutException("The first UI did not build during background Vulkan initialization.");
+                        CloseAfterFirstFrame(line);
+                    }
+                }
             }, session);
             verifyWindowClosed?.Invoke(lastWindow);
             if (!presented || windows != 5 || session.IsExitRequested
@@ -150,8 +164,12 @@ internal static class AppStartupRetryTests
         return line.StartsWith(prefix, StringComparison.Ordinal) ? line[prefix.Length..].Split(' ', 2)[0] : null;
     }
 
-    private sealed class ProbeScreen : UiScreen
+    private sealed class ProbeScreen(Action? afterRender = null) : UiScreen
     {
-        public override void Render(UiImmediateContext ui) => ui.Text("Startup retry");
+        public override void Render(UiImmediateContext ui)
+        {
+            ui.Text("Startup retry");
+            afterRender?.Invoke();
+        }
     }
 }

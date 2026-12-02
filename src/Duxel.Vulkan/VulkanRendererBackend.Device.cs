@@ -23,6 +23,7 @@ public sealed unsafe partial class VulkanRendererBackend
     private Instance _instance;
     private SurfaceKHR _surface;
     private PhysicalDevice _physicalDevice;
+    private PhysicalDeviceMemoryProperties _memoryProperties;
     private Device _device;
     private Queue _graphicsQueue;
     private Queue _transferQueue;
@@ -205,6 +206,7 @@ public sealed unsafe partial class VulkanRendererBackend
     {
         var properties = selection.Properties;
         _physicalDevice = selection.Device;
+        _vk.GetPhysicalDeviceMemoryProperties(_physicalDevice, out _memoryProperties);
         _renderingMode = selection.Mode;
         _deviceApiVersion = selection.ApiVersion;
         _inlineGraphicsShaders = selection.InlineGraphicsShaders;

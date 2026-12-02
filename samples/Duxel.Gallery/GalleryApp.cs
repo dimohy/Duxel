@@ -38,6 +38,7 @@ public static class GalleryApp
                 },
                 Frame = options.Frame with
                 {
+                    PrepareFirstFrameDuringStartup = true,
                     EnableIdleFrameSkip = true,
                     UseEventDrivenPlatformLoop = true,
                     IsAnimationActiveProvider = () => !(screen?.UpdateOnlyOnChange ?? verificationObserver!.UpdateOnlyOnChange)

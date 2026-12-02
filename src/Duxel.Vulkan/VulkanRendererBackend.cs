@@ -7,14 +7,15 @@ public sealed unsafe partial class VulkanRendererBackend : IRendererBackend
     private readonly Vk _vk = Vk.GetApi();
 
     public VulkanRendererBackend(IPlatformBackend platform, VulkanRendererOptions options)
-        : this(platform, options, null)
+        : this(platform, options, null, ReadProjectedGlyphsRequested())
     {
     }
 
-    internal VulkanRendererBackend(IPlatformBackend platform, VulkanRendererOptions options, VulkanInstanceStartup? startup)
+    internal VulkanRendererBackend(IPlatformBackend platform, VulkanRendererOptions options, VulkanInstanceStartup? startup, bool projectedGlyphsRequested)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(options.MaxFramesInFlight);
         _options = options;
+        _projectedGlyphsRequested = projectedGlyphsRequested;
         _fontTextureIdValue = options.FontTextureId.Value is 0 ? 1 : options.FontTextureId.Value;
         _whiteTextureIdValue = options.WhiteTextureId.Value is 0 ? 2 : options.WhiteTextureId.Value;
         _platform = platform;

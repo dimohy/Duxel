@@ -368,7 +368,14 @@ public sealed partial class DuxelAppSession
             var lastRenderedBlinkState = true;
             var lastSubmitTimeMs = 0f;
             long idleWaitTicks = 0;
-            VulkanRendererBackend renderer;
+            VulkanRendererBackend? readyRenderer = null;
+
+            void FinishRendererStartup()
+            {
+                readyRenderer = rendererStartup.GetRenderer();
+                readyRenderer.SetClearColor(theme.WindowBg);
+                EmitStartupTiming("StartupClear");
+            }
 
             void WaitForRenderWork(int timeout = Timeout.Infinite)
             {
@@ -379,6 +386,8 @@ public sealed partial class DuxelAppSession
 
             void RenderFrame(DuxelRenderWork work)
             {
+                // Published to the submission thread by renderQueue.Submit.
+                var renderer = readyRenderer!;
                 renderer.SetVSync(work.VSync);
                 renderer.SetMsaaSamples(work.MsaaSamples);
                 renderer.SetClearColor(work.ClearColor);
@@ -418,9 +427,8 @@ public sealed partial class DuxelAppSession
 
             try
             {
-                renderer = rendererStartup.GetRenderer();
-                renderer.SetClearColor(theme.WindowBg);
-                EmitStartupTiming("StartupClear");
+                if (!frameOptions.PrepareFirstFrameDuringStartup || !rendererStartup.CanPrepareFirstFrame(fullAtlasTask))
+                    FinishRendererStartup();
                 using var renderQueue = frameOptions.EnableRenderPipeline
                     ? new DuxelRenderQueue(RenderFrame, () =>
                     {
@@ -434,6 +442,9 @@ public sealed partial class DuxelAppSession
                 while (!Volatile.Read(ref stopRequested) && !IsExitRequested && RenderNextFrame())
                 {
                 }
+
+                if (readyRenderer is null)
+                    rendererStartup.GetRenderer(); // Propagate startup failure even if the app exited before submission.
 
                 bool RenderNextFrame()
                 {
@@ -497,6 +508,8 @@ public sealed partial class DuxelAppSession
                     }
                     if (windowSize.Width <= 0 || windowSize.Height <= 0 || framebufferSize.Width <= 0 || framebufferSize.Height <= 0)
                     {
+                        if (readyRenderer is null)
+                            FinishRendererStartup();
                         uiContext.ProcessHiddenHostVisibility(hostVisibility);
                         Volatile.Write(ref renderThreadWaiting, 1);
                         WaitForRenderWork();
@@ -768,13 +781,13 @@ public sealed partial class DuxelAppSession
                     var t1 = Stopwatch.GetTimestamp();
                     var renderAllocatedStart = sampleAllocations ? GC.GetAllocatedBytesForCurrentThread() : 0;
                     var frameMsaaSamples = uiContext.State.MsaaSamples;
-                    var useProjectedGlyphText = renderer.CanUseProjectedGlyphText(frameMsaaSamples);
+                    var useProjectedGlyphText = readyRenderer?.CanUseProjectedGlyphText(frameMsaaSamples) ?? false;
                     uiContext.UseProjectedGlyphText = useProjectedGlyphText;
                     uiContext.Render();
                     var requestedSamples = uiContext.State.MsaaSamples;
                     if (requestedSamples != frameMsaaSamples)
                     {
-                        if (renderer.CanUseProjectedGlyphText(requestedSamples) == useProjectedGlyphText)
+                        if ((readyRenderer?.CanUseProjectedGlyphText(requestedSamples) ?? false) == useProjectedGlyphText)
                             frameMsaaSamples = requestedSamples;
                         else
                             RequestFrame(); // Keep this frame's glyph commands compatible with its render settings.
@@ -820,6 +833,8 @@ public sealed partial class DuxelAppSession
                     try
                     {
                         DuxelApp.EmitTrace(options.Debug, ref frameCounter, drawData, fps);
+                        if (readyRenderer is null)
+                            FinishRendererStartup();
                         var work = new DuxelRenderWork(drawData, uiContext.State.VSync,
                             frameMsaaSamples, uiContext.GetStyle().WindowBg, interactiveResizeSequence,
                             ++appProfilingFrameCounter, t0, t1, t2, fps, allocationSample);
@@ -998,6 +1013,7 @@ public sealed partial class DuxelAppSession
         private readonly IPlatformBackend _platform;
         private readonly Task<VulkanRendererBackend>? _pending;
         private readonly VulkanRendererBackend? _renderer;
+        private readonly bool _projectedGlyphsRequested = VulkanRendererBackend.ReadProjectedGlyphsRequested();
         private long _readyTimestamp;
 
         public RendererStartup(IPlatformBackend platform, VulkanRendererOptions options, VulkanInstanceStartup? instanceStartup)
@@ -1013,9 +1029,20 @@ public sealed partial class DuxelAppSession
 
         private VulkanRendererBackend CreateRenderer(VulkanRendererOptions options, VulkanInstanceStartup? instanceStartup)
         {
-            var renderer = new VulkanRendererBackend(_platform, options, instanceStartup);
+            var renderer = new VulkanRendererBackend(_platform, options, instanceStartup, _projectedGlyphsRequested);
             Volatile.Write(ref _readyTimestamp, Stopwatch.GetTimestamp());
             return renderer;
+        }
+
+        public bool CanPrepareFirstFrame(Task<UiFontAtlas>? fullAtlas)
+        {
+            if (_pending is null || _projectedGlyphsRequested || _pending.IsCompleted)
+                return false;
+            // Start early only with full-quality text. If Vulkan wins the race, use the
+            // normal first-frame atlas decision. Projected glyphs need actual device limits.
+            if (fullAtlas is { IsCompleted: false })
+                Task.WhenAny(fullAtlas, _pending).GetAwaiter().GetResult();
+            return !_pending.IsCompleted;
         }
 
         public VulkanRendererBackend GetRenderer() => _renderer ?? _pending!.GetAwaiter().GetResult();

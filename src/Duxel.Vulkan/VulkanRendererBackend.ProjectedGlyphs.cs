@@ -26,7 +26,8 @@ public sealed unsafe partial class VulkanRendererBackend
     private long _projectedGlyphDraws, _projectedGlyphUploads, _projectedGlyphEvictions;
     private long _projectedGlyphBatches, _projectedGlyphBatchedRuns;
     private long _projectedGlyphAcrossPlanes, _projectedGlyphAcrossPlaneRuns;
-    private readonly bool _projectedGlyphsRequested = ParseBooleanEnvironmentFlag("DUXEL_VK_PROJECTED_GLYPHS");
+    private readonly bool _projectedGlyphsRequested;
+    internal static bool ReadProjectedGlyphsRequested() => ParseBooleanEnvironmentFlag("DUXEL_VK_PROJECTED_GLYPHS");
     private readonly bool _projectedGlyphBatchingEnabled = !TryParseBooleanEnvironmentFlag("DUXEL_VK_PROJECTED_GLYPH_BATCHING", out var batching) || batching;
     private readonly bool _projectedGlyphPlaneBatchingEnabled = ParseBooleanEnvironmentFlag("DUXEL_VK_PROJECTED_GLYPH_PLANE_BATCHING");
     private bool SupportsProjectedGlyphSamples => SupportsProjectedGlyphSampleCount(_msaaSampleCount);
