@@ -475,11 +475,11 @@ internal static class SvgGalleryFrameBenchmark
         }
     }
 
-    internal static void MeasureArcScroll(string output)
+    internal static void MeasureArcScroll(string output, int samples)
     {
         Directory.CreateDirectory(output);
         using var tree = new UiAccessibilityTree();
-        using var fixture = new PresentationReuseTests.Fixture(3, true, PresentationTestPlatform.Create(1280, 900));
+        using var fixture = new PresentationReuseTests.Fixture(3, true, PresentationTestPlatform.Create(1280, 900), msaaSamples: samples);
         fixture.Context.SetDesign(UiCompiledDesign.Windows11);
         fixture.Context.SetAccessibilityTree(tree);
         using var gallery = new ObserverScreen(ObserverServices.CreateWindows())

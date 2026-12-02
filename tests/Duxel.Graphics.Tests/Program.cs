@@ -43,9 +43,9 @@ if (args is [var svgPointerOutput, "gallery-svg-pointer", var svgPointerMode, ..
     return;
 }
 
-if (args is [var svgArcOutput, "gallery-svg-arc-scroll"])
+if (args is [var svgArcOutput, "gallery-svg-arc-scroll", .. var arcSampleOptions] && arcSampleOptions is [] or ["msaa4"])
 {
-    SvgGalleryFrameBenchmark.MeasureArcScroll(svgArcOutput);
+    SvgGalleryFrameBenchmark.MeasureArcScroll(svgArcOutput, arcSampleOptions.Length == 0 ? 1 : 4);
     return;
 }
 
