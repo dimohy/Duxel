@@ -5,6 +5,7 @@ public enum Result : int
     Success = 0,
     NotReady = 1,
     Timeout = 2,
+    ErrorExtensionNotPresent = -7,
     SuboptimalKhr = 1000001003,
     ErrorOutOfDateKhr = -1000001004,
     ErrorSurfaceLostKhr = -1000000000,

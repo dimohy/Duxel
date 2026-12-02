@@ -309,13 +309,23 @@ public static class DuxelWindowsApp
                 : options.ClipboardFactory,
         };
 
-        using var platform = CreatePlatformBackend(resolvedOptions, session);
-        session.RunCore(resolvedOptions, platform);
+        if (resolvedOptions.Window.WindowCreated is null)
+        {
+            session.RunWithPlatform(resolvedOptions, WindowsPlatformBackend.VulkanExtensions,
+                () => CreatePlatformBackend(resolvedOptions, session));
+        }
+        else
+        {
+            // Preserve initialization order when the caller configures the native window.
+            using var platform = CreatePlatformBackend(resolvedOptions, session);
+            session.RunCore(resolvedOptions, platform);
+        }
     }
 
     private static WindowsPlatformBackend CreatePlatformBackend(DuxelAppOptions options, DuxelAppSession session)
     {
         var window = options.Window;
+        var chromeTheme = ResolveChromeTheme(options);
         return new WindowsPlatformBackend(new WindowsPlatformBackendOptions(
             window.Width,
             window.Height,
@@ -336,9 +346,9 @@ public static class DuxelWindowsApp
             window.UseDuxelTitleBar,
             window.DuxelTitleBarHeight,
             UsesPlatformDefaultTheme(options),
-            ResolveChromeCaptionColor(options),
-            ResolveChromeTextColor(options),
-            ResolveChromeBorderColor(options),
+            chromeTheme.TitleBgActive,
+            chromeTheme.WindowTitleText,
+            chromeTheme.Border,
             window.Tray,
             options.KeyRepeatSettingsProvider ?? new WindowsKeyRepeatSettingsProvider(),
             session.RequestFrame
@@ -363,24 +373,6 @@ public static class DuxelWindowsApp
             : options.Theme;
         return options.RespectSystemForcedColors && WindowsSystemTheme.GetForcedColors() is { } palette
             ? palette.Apply(theme) : theme;
-    }
-
-    private static UiColor ResolveChromeCaptionColor(DuxelAppOptions options)
-    {
-        var theme = ResolveChromeTheme(options);
-        return theme.TitleBgActive;
-    }
-
-    private static UiColor ResolveChromeTextColor(DuxelAppOptions options)
-    {
-        var theme = ResolveChromeTheme(options);
-        return theme.WindowTitleText;
-    }
-
-    private static UiColor ResolveChromeBorderColor(DuxelAppOptions options)
-    {
-        var theme = ResolveChromeTheme(options);
-        return theme.Border;
     }
 
     private static bool IsDefaultTheme(UiTheme theme)

@@ -38,7 +38,7 @@ view:
 
 ~~~csharp
 #!/usr/bin/env dotnet
-#:package Duxel.FluentDsl@0.4.1-fluentdsl.9
+#:package Duxel.FluentDsl@0.4.2-fluentdsl.1
 
 using Duxel.App;
 using Duxel.Generated.Views;
@@ -130,25 +130,22 @@ Duxel은 Vulkan으로 한 창에서 위젯과 움직이는 2D 화면을 그립�
 
 ![움직이는 다각형 5,000개와 GPU 시뮬레이션이 표시된 Duxel 렌더링 테스트](docs/images/duxel-polygon-render-benchmark.jpg)
 
-### 시작 시간과 배포 크기
+### Windows 시작 시간
 
-작은 Windows x64 창을 띄우는 실험에서 Duxel NativeAOT의 첫 화면 표식은 **566 ms**에 보였습니다. 같은 Duxel 앱을 관리 코드로 게시했을 때의 **766 ms**보다 **26% 짧았고**, 자체 포함 배포 크기는 **98.05 MB에서 실행 파일 하나인 12.70 MB**로 줄었습니다.
+Duxel 0.4.2는 창과 UI를 준비하는 동안 Vulkan을 함께 초기화하고, 첫 프레임을 그리면 바로 창을 표시합니다. Vulkan 확장 기능과 파이프라인 캐시를 불러올 때 중복 작업도 줄였습니다.
 
-| .NET 11 자체 포함 게시 | 화면 표식이 보일 때까지 걸린 시간의 중앙값 | 전체 배포 크기 |
+| 런타임을 포함한 배포 방식 | Duxel 0.4.2 P50 / P90 | Avalonia 소스 빌드 P50 / P90 |
 | --- | ---: | ---: |
-| Duxel 0.4.1 · NativeAOT | **566 ms** | **12.70 MB** |
-| Duxel 0.4.1 · 관리 코드 | 766 ms | 98.05 MB |
-| WPF · 관리 코드 | 406 ms | 152.29 MB |
-| Avalonia 12.2.0 · NativeAOT | 306 ms | 29.67 MB |
-| Avalonia 12.2.0 · 관리 코드 | 608 ms | 114.61 MB |
+| NativeAOT | **257 / 284 ms** | 278 / 314 ms |
+| 관리 코드 | **428 / 452 ms** | 640 / 683 ms |
 
-이 실험에서는 Avalonia NativeAOT가 가장 빨리 시작했고, Duxel NativeAOT의 배포 크기가 가장 작았습니다. 게시 구성마다 예열 뒤 15번씩 실행했고, 크기는 디버그 심볼을 제외한 값입니다. 별도의 최소 Fluent 2 앱에 용량 절약 옵션을 켠 소스 빌드는 **Windows x64 4.85 MB**, **Linux x64 4.98 MB**였습니다. [측정 방법과 코드](docs/desktop-comparison.ko.md#windows-x64-시작-시간과-배포-크기) · [NativeAOT 용량 줄이기](docs/native-aot.ko.md)
+첫 화면이 표시되기까지 걸린 시간의 중앙값은 Duxel이 Avalonia보다 **NativeAOT에서 7.5%, 관리 코드에서 33.1% 짧았습니다.** Windows x64 PC 한 대에서 .NET SDK 11.0.100으로 빌드한 두 앱을 비교했습니다. 두 앱은 360 × 180 창에 같은 표식을 그렸으며, 배포 방식마다 두 번 예열한 뒤 15회 측정했습니다. [측정 방법, 원본 기록과 이전 배포 크기](docs/desktop-comparison.ko.md#042의-windows-시작-시간) · [NativeAOT 용량 줄이기](docs/native-aot.ko.md)
 
 ## AI 에이전트에 Duxel 알려 주기
 
 웹을 읽을 수 있는 에이전트에게 [Duxel 문서 색인 `llms.txt`](https://raw.githubusercontent.com/dimohy/Duxel/main/llms.txt)를 전달하세요. 색인에서 가이드와 실행 예제의 원문을 바로 열 수 있습니다. 저장소를 열고 수정하는 에이전트는 [`AGENTS.md`](AGENTS.md)에서 빌드와 테스트 방법을 확인합니다. [AI 에이전트 안내와 API 소스 위치](docs/duxel-agent-reference.ko.md)
 
-## Duxel Gallery 0.4.0 실행하기
+## Duxel Gallery 0.4.2 실행하기
 
 [.NET 11 SDK](https://dotnet.microsoft.com/en-us/download/dotnet/11.0)와 Vulkan을 사용할 수 있는 그래픽 환경이 필요합니다. Gallery에서 컨트롤, 레이아웃, 이미지, SVG, Markdown을 직접 써 보고 C# 코드를 복사할 수 있습니다.
 
@@ -157,7 +154,7 @@ Duxel은 Vulkan으로 한 창에서 위젯과 움직이는 2D 화면을 그립�
 PowerShell 7에서 Gallery를 파일 기반 앱으로 실행합니다.
 
 ~~~powershell
-curl.exe -fsSLO https://raw.githubusercontent.com/dimohy/Duxel/v0.4.0/samples/fba/duxel_gallery.cs && dotnet run --file duxel_gallery.cs
+curl.exe -fsSLO https://raw.githubusercontent.com/dimohy/Duxel/v0.4.2/samples/fba/duxel_gallery.cs && dotnet run --file duxel_gallery.cs
 ~~~
 
 ### Linux에서 시작하기
@@ -165,14 +162,14 @@ curl.exe -fsSLO https://raw.githubusercontent.com/dimohy/Duxel/v0.4.0/samples/fb
 Linux의 Bash에서 실행합니다. X11/Xwayland와 Vulkan이 준비된 WSLg에서도 실행할 수 있습니다. [Linux 설치 안내](docs/linux-platform.ko.md)
 
 ~~~bash
-curl -fsSLO https://raw.githubusercontent.com/dimohy/Duxel/v0.4.0/samples/fba/duxel_gallery_linux.cs && dotnet run --file duxel_gallery_linux.cs
+curl -fsSLO https://raw.githubusercontent.com/dimohy/Duxel/v0.4.2/samples/fba/duxel_gallery_linux.cs && dotnet run --file duxel_gallery_linux.cs
 ~~~
 
 | Windows | Linux · Ubuntu 24.04, WSLg |
 | --- | --- |
 | ![Windows Gallery의 SizedBox 예제와 C# 코드](docs/images/duxel-0.4.0-gallery.png) | ![Ubuntu 24.04 WSLg에서 실행한 Linux Gallery 개요](docs/images/duxel-0.4.0-gallery-linux.png) |
 
-이 저장소의 라이브러리와 두 Gallery 프로젝트는 **.NET 8·9·10·11**을 대상으로 빌드합니다. 원하는 런타임을 골라 실행하는 방법은 [Gallery 사용법](docs/gallery-navigation.ko.md)에 있습니다. 위 다운로드 명령은 공개 0.4.0 실행 파일을 사용합니다.
+이 저장소의 라이브러리와 두 Gallery 프로젝트는 **.NET 8·9·10·11**을 대상으로 빌드합니다. 원하는 런타임을 골라 실행하는 방법은 [Gallery 사용법](docs/gallery-navigation.ko.md)에 있습니다. 위 다운로드 명령은 0.4.2 파일 기반 앱을 사용합니다.
 
 ## Fluent 2 앱 예제
 
@@ -194,6 +191,6 @@ Fluent 2 텍스트 컨트롤 하나를 띄우는 최소 앱을 용량 절약 옵
 ## 앱 만들기
 
 - `Dux`로 배치하고 `Fluent`로 컨트롤을 만듭니다. `UiState<T>`를 연결하면 컨트롤끼리 값을 공유할 수 있습니다.
-- Windows 또는 Linux 호스트를 프로젝트에서 참조하거나 파일 기반 앱에서 `#:package`로 지정합니다. 이 저장소는 .NET 8·9·10·11을 대상으로 빌드합니다. 공개 0.4.0 호스트 패키지는 .NET 8·9·10을 대상으로 하며, 위 Gallery 실행 명령에는 .NET 11 SDK가 필요합니다.
+- Windows 또는 Linux 호스트를 프로젝트에서 참조하거나 파일 기반 앱에서 `#:package`로 지정합니다. 이 저장소는 .NET 8·9·10·11을 대상으로 빌드합니다. 0.4.2 호스트 패키지도 같은 네 버전을 지원합니다. 위 Gallery 실행 명령에는 .NET 11 SDK가 필요합니다.
 
 [C# 앱 시작하기](docs/getting-started-fba.ko.md)

@@ -38,7 +38,7 @@ view:
 
 ~~~csharp
 #!/usr/bin/env dotnet
-#:package Duxel.FluentDsl@0.4.1-fluentdsl.9
+#:package Duxel.FluentDsl@0.4.2-fluentdsl.1
 
 using Duxel.App;
 using Duxel.Generated.Views;
@@ -130,25 +130,22 @@ Duxel uses Vulkan to draw widgets and animated 2D scenes in the same window. In 
 
 ![Duxel rendering benchmark with 5,000 moving polygons and GPU simulation](docs/images/duxel-polygon-render-benchmark.jpg)
 
-### Startup and deployment
+### Windows startup
 
-In a small Windows x64 window test, Duxel NativeAOT showed the first visible marker in **566 ms**, down **26%** from **766 ms** with the same Duxel app published in managed mode. The self-contained deployment shrank from **98.05 MB to one 12.70 MB executable**.
+Duxel 0.4.2 overlaps Vulkan initialization with window and UI preparation, then reveals the window as soon as its first frame is ready. It also reduces repeated work when loading Vulkan extensions and the pipeline cache.
 
-| .NET 11 self-contained build | Median to first visible marker | Total deployment |
+| Self-contained build | Duxel 0.4.2 P50 / P90 | Avalonia source P50 / P90 |
 | --- | ---: | ---: |
-| Duxel 0.4.1 · NativeAOT | **566 ms** | **12.70 MB** |
-| Duxel 0.4.1 · managed | 766 ms | 98.05 MB |
-| WPF · managed | 406 ms | 152.29 MB |
-| Avalonia 12.2.0 · NativeAOT | 306 ms | 29.67 MB |
-| Avalonia 12.2.0 · managed | 608 ms | 114.61 MB |
+| NativeAOT | **257 / 284 ms** | 278 / 314 ms |
+| Managed | **428 / 452 ms** | 640 / 683 ms |
 
-Avalonia NativeAOT started fastest on this workload. Duxel NativeAOT had the smallest deployment. The table uses 15 warm launches per build and excludes debug symbols from size. For a minimal Fluent 2 app, Duxel’s opt-in compact source build measured **4.85 MB on Windows x64** and **4.98 MB on Linux x64**. [Measurement and code](docs/desktop-comparison.md#windows-x64-startup-and-deployment) · [Compact NativeAOT build](docs/native-aot.md)
+Duxel's median time to the first visible frame was **7.5% lower with NativeAOT** and **33.1% lower with managed code** in this test. Both apps displayed the same marker in a 360 × 180 window. The test used 15 launches per build after two warm-ups on one Windows x64 PC with .NET SDK 11.0.100. [Method, raw results, and earlier deployment sizes](docs/desktop-comparison.md#windows-startup-in-042) · [Compact NativeAOT build](docs/native-aot.md)
 
 ## For AI agents
 
 Give a web-enabled agent the [Duxel documentation index (`llms.txt`)](https://raw.githubusercontent.com/dimohy/Duxel/main/llms.txt). It links directly to the raw guides and runnable source. Agents working in a checkout can read [`AGENTS.md`](AGENTS.md) for repository instructions. [AI agent guide and API source map](docs/duxel-agent-reference.md)
 
-## Try Duxel Gallery 0.4.0
+## Try Duxel Gallery 0.4.2
 
 Install the [.NET 11 SDK](https://dotnet.microsoft.com/en-us/download/dotnet/11.0) and use a graphical desktop with Vulkan. The Gallery shows working controls, layout, images, SVG, and Markdown with C# examples you can copy.
 
@@ -157,7 +154,7 @@ Install the [.NET 11 SDK](https://dotnet.microsoft.com/en-us/download/dotnet/11.
 Open PowerShell 7 and run the Gallery as a file-based app.
 
 ~~~powershell
-curl.exe -fsSLO https://raw.githubusercontent.com/dimohy/Duxel/v0.4.0/samples/fba/duxel_gallery.cs && dotnet run --file duxel_gallery.cs
+curl.exe -fsSLO https://raw.githubusercontent.com/dimohy/Duxel/v0.4.2/samples/fba/duxel_gallery.cs && dotnet run --file duxel_gallery.cs
 ~~~
 
 ### Start a Linux app
@@ -165,14 +162,14 @@ curl.exe -fsSLO https://raw.githubusercontent.com/dimohy/Duxel/v0.4.0/samples/fb
 Use Bash on Linux or WSLg with X11/Xwayland and Vulkan. [Linux setup](docs/linux-platform.md)
 
 ~~~bash
-curl -fsSLO https://raw.githubusercontent.com/dimohy/Duxel/v0.4.0/samples/fba/duxel_gallery_linux.cs && dotnet run --file duxel_gallery_linux.cs
+curl -fsSLO https://raw.githubusercontent.com/dimohy/Duxel/v0.4.2/samples/fba/duxel_gallery_linux.cs && dotnet run --file duxel_gallery_linux.cs
 ~~~
 
 | Windows | Linux · Ubuntu 24.04 on WSLg |
 | --- | --- |
 | ![Windows Duxel Gallery showing the SizedBox demo and C# source](docs/images/duxel-0.4.0-gallery.png) | ![Linux Duxel Gallery showing the overview in Ubuntu 24.04 on WSLg](docs/images/duxel-0.4.0-gallery-linux.png) |
 
-From this repository, the library and both Gallery projects build for .NET **8, 9, 10, and 11**. See the [Gallery guide](docs/gallery-navigation.md) to select a runtime when running from source. The download commands above use the published 0.4.0 launchers.
+From this repository, the library and both Gallery projects build for .NET **8, 9, 10, and 11**. See the [Gallery guide](docs/gallery-navigation.md) to select a runtime when running from source. The download commands above use the published 0.4.2 launchers.
 
 ## Run a Fluent 2 desktop app
 
@@ -194,6 +191,6 @@ A minimal Fluent 2 app published to **4.85 MB on Windows x64** targeting .NET 11
 ## Build with Duxel
 
 - Lay out Fluent 2 controls with `Dux`, style them with `Fluent`, and bind their values with `UiState<T>`.
-- Reference the Windows or Linux host in a project or via `#:package` in a file-based app. The source projects target .NET 8, 9, 10, and 11. The published 0.4.0 host packages target .NET 8, 9, and 10, and the launchers above use the .NET 11 SDK.
+- Reference the Windows or Linux host in a project or via `#:package` in a file-based app. The source projects target .NET 8, 9, 10, and 11. The 0.4.2 host packages target the same four .NET versions. The launchers above use the .NET 11 SDK.
 
 [Start a C# app](docs/getting-started-fba.md)

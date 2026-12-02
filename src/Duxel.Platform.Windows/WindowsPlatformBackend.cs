@@ -75,6 +75,7 @@ public sealed partial class WindowsPlatformBackend : IPlatformBackend, IWin32Pla
     private const int DwmwaTextColor = 36;
     private const int DwmwaUseImmersiveDarkMode = 20;
     private const int DwmwaAllowNcPaint = 4;
+    private const int DwmwaTransitionsForceDisabled = 3;
     private const int DwmWindowCornerPreferenceRound = 2;
     private const uint ImageIcon = 1;
     private const uint LrLoadFromFile = 0x0010;
@@ -216,7 +217,7 @@ public sealed partial class WindowsPlatformBackend : IPlatformBackend, IWin32Pla
     private const int IdcHand = 32649;
     private const int IdcNo = 32648;
 
-    private static readonly IReadOnlyList<string> VulkanExtensions = ["VK_KHR_surface", "VK_KHR_win32_surface"];
+    internal static readonly IReadOnlyList<string> VulkanExtensions = ["VK_KHR_surface", "VK_KHR_win32_surface"];
 
     private readonly nint _instanceHandle;
     private readonly nint _windowHandle;
@@ -226,6 +227,7 @@ public sealed partial class WindowsPlatformBackend : IPlatformBackend, IWin32Pla
     private readonly Stopwatch _stopwatch;
     private readonly WindowsInputBackend _inputBackend;
     private readonly WindowsVulkanSurfaceSource _vulkanSurface;
+    private readonly bool _ownsFirstShowTransition;
     private readonly Dictionary<UiMouseCursor, nint> _cursorHandles;
     private readonly Action? _frameInvalidated;
     private int _minTrackWidth;
@@ -296,6 +298,7 @@ public sealed partial class WindowsPlatformBackend : IPlatformBackend, IWin32Pla
 
     private WindowsPlatformBackend(WindowsPlatformBackendOptions options, bool clientSizeInPhysicalPixels)
     {
+        _ownsFirstShowTransition = options.WindowCreated is null;
         ArgumentNullException.ThrowIfNull(options.KeyRepeatSettingsProvider);
         UiFontAtlasBuilder.ConfigurePlatformGlyphRasterizerFactory(static () => WindowsDirectWriteGlyphRasterizer.Instance);
         LogGlyphRasterizerWiring("GlyphRasterizerPolicy=DWrite(default)");
@@ -700,6 +703,7 @@ public sealed partial class WindowsPlatformBackend : IPlatformBackend, IWin32Pla
 
         _disposed = true;
         CancelInteractiveResizeWait();
+        CloseVerticalBlankOutput();
         _imeHandler.Dispose();
         _trayIcon?.Dispose();
 
@@ -1005,6 +1009,31 @@ public sealed partial class WindowsPlatformBackend : IPlatformBackend, IWin32Pla
         }
     }
 
+    private void ShowFirstFrame(nint hwnd)
+    {
+        // The renderer has already presented the first frame. Reveal it directly
+        // and restore normal system transitions after this composition update.
+        // A caller that customized the HWND retains control of its DWM attributes.
+        var disabled = 1;
+        var restore = _ownsFirstShowTransition
+            && DwmSetWindowAttribute(hwnd, DwmwaTransitionsForceDisabled, ref disabled, sizeof(int)) == 0;
+        try
+        {
+            _ = ShowWindow(hwnd, SwShow);
+            _ = UpdateWindow(hwnd);
+            if (restore)
+                _ = DwmFlush();
+        }
+        finally
+        {
+            if (restore)
+            {
+                disabled = 0;
+                _ = DwmSetWindowAttribute(hwnd, DwmwaTransitionsForceDisabled, ref disabled, sizeof(int));
+            }
+        }
+    }
+
     private static int ToColorRef(UiColor color) => unchecked((int)(color.Rgba & 0x00FFFFFFu));
 
     private static bool IsDarkColor(UiColor color)
@@ -1288,10 +1317,7 @@ public sealed partial class WindowsPlatformBackend : IPlatformBackend, IWin32Pla
         if (message == WmShowFirstFrame)
         {
             if (Interlocked.Exchange(ref _windowShown, 1) is 0)
-            {
-                _ = ShowWindow(hwnd, SwShow);
-                _ = UpdateWindow(hwnd);
-            }
+                ShowFirstFrame(hwnd);
             return 0;
         }
 
@@ -2353,6 +2379,8 @@ public sealed partial class WindowsPlatformBackend : IPlatformBackend, IWin32Pla
 
     private sealed class WindowsVulkanSurfaceSource(nint instanceHandle, nint windowHandle) : IVulkanSurfaceSource
     {
+        public bool SupportsBackgroundInitialization => true;
+
         public IReadOnlyList<string> RequiredInstanceExtensions => VulkanExtensions;
 
         public nuint CreateSurface(nuint instanceHandleValue)

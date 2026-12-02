@@ -4,6 +4,7 @@
     <TargetFramework>net11.0-windows</TargetFramework>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="Avalonia.Desktop" Version="12.2.0" />
+    <PackageReference Include="Avalonia.Desktop" Version="12.2.0" Condition="'$(AvaloniaSourceRoot)' == ''" />
+    <ProjectReference Include="$(AvaloniaSourceRoot)/src/Avalonia.Desktop/Avalonia.Desktop.csproj" Condition="'$(AvaloniaSourceRoot)' != ''" />
   </ItemGroup>
 </Project>

@@ -14,6 +14,19 @@ Duxel is a fit for small utilities, tools, and custom desktop UI that share C# c
 
 [Duxel YAML guide](fluent-dsl.md) · [Duxel Linux guide](linux-platform.md) · [WPF overview](https://learn.microsoft.com/en-us/dotnet/desktop/wpf/overview) · [Microsoft trimming compatibility](https://learn.microsoft.com/en-us/dotnet/core/deploying/trimming/incompatibilities#wpf) · [Avalonia platform support](https://docs.avaloniaui.net/docs/supported-platforms) · [Avalonia compiled bindings](https://docs.avaloniaui.net/docs/data-binding/compiled-bindings) · [Avalonia Native AOT](https://docs.avaloniaui.net/docs/deployment/native-aot)
 
+## Windows startup in 0.4.2
+
+The Windows host starts Vulkan while preparing the native window and UI. It reads the pipeline cache while the driver creates the device and overlaps pipeline creation with swapchain setup. After presenting the first frame, a window using the default Win32 setup skips its initial DWM show animation and restores normal system transitions.
+
+| Self-contained build | Duxel 0.4.2 P50 / P90 (ms) | Avalonia source P50 / P90 (ms) |
+| --- | ---: | ---: |
+| NativeAOT | 257.166 / 284.306 | 278.054 / 313.828 |
+| Managed | 428.458 / 452.455 | 640.154 / 683.043 |
+
+On December 2, 2026, both probes were built from source in Release with .NET SDK 11.0.100 for Windows x64 and run on one Windows 11 Pro (build 26300) PC. The Avalonia build uses [commit `7d52259`](https://github.com/AvaloniaUI/Avalonia/commit/7d522597d46cbb692e7615a364d0f3e3676d74ae). The harness sampled the 360 × 180 window's visible marker area with one GDI BitBlt per poll. It recorded 15 launches per build after two warm-up rounds, with no timeouts. Results reflect warm OS caches. [Raw runs](../benchmarks/desktop-startup/windows-x64-20261202.json)
+
+To reproduce the source comparison, use the publish settings below and omit the WPF case. Pass `-p:DuxelProbeUseProject=true` for the Duxel probe and `-p:AvaloniaSourceRoot=<absolute-checkout-path>` for the Avalonia probe. Check out the Avalonia commit above, then pass `--cases duxel-jit duxel-aot avalonia-jit avalonia-aot` to the harness. The December 1 table used separate GetPixel calls per poll. Read the two tables as separate measurements.
+
 ## Windows x64 startup and deployment
 
 Measured on December 1, 2026, using Windows 11 Pro (build 26300), Intel Core Ultra 9 275HX, and a 240 Hz display. All configurations use the .NET 11.0.100 SDK, Release mode, the `win-x64` runtime identifier, and self-contained publishing. One decimal MB equals 1,000,000 bytes. [Recorded runs and sizes](../benchmarks/desktop-startup/windows-x64-20261201.json)
@@ -50,7 +63,7 @@ $cases = [ordered]@{
 foreach ($name in $cases.Keys) {
     $project, $aot = $cases[$name]
     dotnet publish (Join-Path $bench $project) -c Release -r win-x64 --self-contained true `
-      "-p:PublishAot=$aot" -p:DebugType=None -p:DebugSymbols=false -p:PublishReadyToRun=false `
+      "-p:PublishAot=$aot" -p:DuxelVersion=0.4.1 -p:DebugType=None -p:DebugSymbols=false -p:PublishReadyToRun=false `
       "-p:ArtifactsPath=$out/$name/objroot" -o "$out/$name/publish"
     if ($LASTEXITCODE) { throw "Publish failed for $name." }
 }

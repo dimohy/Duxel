@@ -50,24 +50,13 @@ public sealed unsafe partial class VulkanRendererBackend
         };
     }
 
-    private unsafe void CreateInstance()
+    internal static (Instance Handle, bool MaintenanceEnabled) CreateInstance(Vk vk, IReadOnlyList<string> surfaceExtensions)
     {
-        var requiredExtensions = _surfaceSource.RequiredInstanceExtensions;
-        var extensionList = new List<string>(requiredExtensions.Count);
-        for (var i = 0; i < requiredExtensions.Count; i++)
-        {
-            extensionList.Add(requiredExtensions[i]);
-        }
-
-        _maintenanceInstanceEnabled=_vk.IsInstanceExtensionPresent("VK_EXT_surface_maintenance1")
-            &&_vk.IsInstanceExtensionPresent("VK_KHR_get_surface_capabilities2");
-        if(_maintenanceInstanceEnabled)
-        {
-            foreach(var extension in new[]{"VK_KHR_get_surface_capabilities2","VK_EXT_surface_maintenance1"})
-                if(!extensionList.Contains(extension))extensionList.Add(extension);
-        }
-        var extensions = extensionList.ToArray();
-
+        const string capabilitiesExtension = "VK_KHR_get_surface_capabilities2";
+        const string maintenanceExtension = "VK_EXT_surface_maintenance1";
+        var requiredExtensions = surfaceExtensions.Distinct(StringComparer.Ordinal).ToArray();
+        var preferredExtensions = requiredExtensions
+            .Union([capabilitiesExtension, maintenanceExtension], StringComparer.Ordinal).ToArray();
         var appInfo = new ApplicationInfo
         {
             SType = StructureType.ApplicationInfo,
@@ -78,26 +67,43 @@ public sealed unsafe partial class VulkanRendererBackend
             ApplicationVersion = new Version32(1, 0, 0),
         };
 
-        var extensionPtr = VulkanMarshaling.StringArrayToPtr(extensions);
-
         try
         {
-            var createInfo = new InstanceCreateInfo
-            {
-                SType = StructureType.InstanceCreateInfo,
-                PApplicationInfo = &appInfo,
-                EnabledExtensionCount = (uint)extensions.Length,
-                PpEnabledExtensionNames = (byte**)extensionPtr,
-            };
-
-            Instance instance;
-            Check(_vk.CreateInstance(&createInfo, null, &instance));
-            _instance = instance;
+            // Instance creation also validates extensions. Avoid loading the Vulkan ICDs
+            // to enumerate global extensions before asking the loader to create the instance.
+            var result = TryCreateInstance(vk, &appInfo, preferredExtensions, out var instance);
+            var maintenanceEnabled = result == Result.Success;
+            if (result == Result.ErrorExtensionNotPresent && preferredExtensions.Length > requiredExtensions.Length)
+                result = TryCreateInstance(vk, &appInfo, requiredExtensions, out instance);
+            Check(result);
+            return (instance, maintenanceEnabled);
         }
         finally
         {
             VulkanMarshaling.Free((nint)appInfo.PApplicationName);
             VulkanMarshaling.Free((nint)appInfo.PEngineName);
+        }
+    }
+
+    private static Result TryCreateInstance(Vk vk, ApplicationInfo* appInfo, string[] extensions, out Instance instance)
+    {
+        var extensionPtr = VulkanMarshaling.StringArrayToPtr(extensions);
+        try
+        {
+            var createInfo = new InstanceCreateInfo
+            {
+                SType = StructureType.InstanceCreateInfo,
+                PApplicationInfo = appInfo,
+                EnabledExtensionCount = (uint)extensions.Length,
+                PpEnabledExtensionNames = (byte**)extensionPtr,
+            };
+            Instance handle = default;
+            var result = vk.CreateInstance(&createInfo, null, &handle);
+            instance = handle;
+            return result;
+        }
+        finally
+        {
             VulkanMarshaling.FreeStringArray(extensionPtr, extensions.Length);
         }
     }
@@ -410,12 +416,12 @@ public sealed unsafe partial class VulkanRendererBackend
 
     private void LoadDeviceExtensions()
     {
-        if (!KhrSwapchain.TryCreate(_vk, _instance, _device, out _khrSwapchain))
+        if (!KhrSwapchain.TryCreate(_vk, _device, out _khrSwapchain))
         {
             throw new InvalidOperationException("Failed to load VK_KHR_swapchain extension.");
         }
 
-        if (!KhrDynamicRendering.TryCreate(_vk, _instance, _device, out _khrDynamicRendering))
+        if (!KhrDynamicRendering.TryCreate(_vk, _device, out _khrDynamicRendering))
         {
             throw new InvalidOperationException("Failed to load VK_KHR_dynamic_rendering extension.");
         }

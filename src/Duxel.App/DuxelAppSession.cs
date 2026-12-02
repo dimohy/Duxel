@@ -38,6 +38,17 @@ public sealed partial class DuxelAppSession
     }
 
     public void RunCore(DuxelAppOptions options, IPlatformBackend platform)
+        => RunCore(options, platform, null);
+
+    internal void RunWithPlatform(DuxelAppOptions options, IReadOnlyList<string> surfaceExtensions,
+        Func<IPlatformBackend> createPlatform)
+    {
+        using var instanceStartup = new VulkanInstanceStartup(surfaceExtensions);
+        using var platform = createPlatform();
+        RunCore(options, platform, instanceStartup);
+    }
+
+    private void RunCore(DuxelAppOptions options, IPlatformBackend platform, VulkanInstanceStartup? instanceStartup)
     {
         ArgumentNullException.ThrowIfNull(options);
         ArgumentNullException.ThrowIfNull(platform);
@@ -47,7 +58,7 @@ public sealed partial class DuxelAppSession
         var previousFontAtlasDiagnosticsLog = UiFontAtlasBuilder.DiagnosticsLog;
         try
         {
-            RunSession(options, platform);
+            RunSession(options, platform, instanceStartup);
         }
         finally
         {
@@ -58,7 +69,7 @@ public sealed partial class DuxelAppSession
         }
     }
 
-    private void RunSession(DuxelAppOptions options, IPlatformBackend platform)
+    private void RunSession(DuxelAppOptions options, IPlatformBackend platform, VulkanInstanceStartup? instanceStartup)
     {
         var window = options.Window;
         var rendererOptions = options.Renderer;
@@ -133,7 +144,7 @@ public sealed partial class DuxelAppSession
                 _ => 4,
             };
         EmitStartupTiming("RendererBegin");
-        using var renderer = new VulkanRendererBackend(platform, new VulkanRendererOptions(
+        using var rendererStartup = new RendererStartup(platform, new VulkanRendererOptions(
             rendererOptions.MinImageCount,
             window.VSync,
             requestedMsaaSamples,
@@ -142,13 +153,10 @@ public sealed partial class DuxelAppSession
             options.WhiteTextureId,
             rendererDiagnosticsLog,
             rendererOptions.MaxFramesInFlight
-        ));
-        renderer.SetClearColor(theme.WindowBg);
-        EmitStartupTiming("StartupClear");
+        ), instanceStartup);
 
         var renderedFrameNumber = 0;
         long lastPresentedResizeSequence = 0;
-        var appStartTimestamp = Stopwatch.GetTimestamp();
         var autoExitSeconds = DuxelApp.ParseAutoExitSeconds(Environment.GetEnvironmentVariable("DUXEL_SAMPLE_AUTO_EXIT_SECONDS"));
 
         var glyphBuilder = new UiFontGlyphRangesBuilder();
@@ -360,6 +368,7 @@ public sealed partial class DuxelAppSession
             var lastRenderedBlinkState = true;
             var lastSubmitTimeMs = 0f;
             long idleWaitTicks = 0;
+            VulkanRendererBackend renderer;
 
             void WaitForRenderWork(int timeout = Timeout.Infinite)
             {
@@ -409,6 +418,9 @@ public sealed partial class DuxelAppSession
 
             try
             {
+                renderer = rendererStartup.GetRenderer();
+                renderer.SetClearColor(theme.WindowBg);
+                EmitStartupTiming("StartupClear");
                 using var renderQueue = frameOptions.EnableRenderPipeline
                     ? new DuxelRenderQueue(RenderFrame, () =>
                     {
@@ -896,7 +908,8 @@ public sealed partial class DuxelAppSession
                     break;
                 }
 
-                if (autoExitSeconds > 0d && Stopwatch.GetElapsedTime(appStartTimestamp).TotalSeconds >= autoExitSeconds)
+                if (autoExitSeconds > 0d && rendererStartup.ReadyTimestamp is > 0 and var ready
+                    && Stopwatch.GetElapsedTime(ready).TotalSeconds >= autoExitSeconds)
                 {
                     Volatile.Write(ref stopRequested, true);
                     frameWakeSignal.Set();
@@ -977,6 +990,52 @@ public sealed partial class DuxelAppSession
         {
             context.Dispose();
             afterDispose?.Invoke();
+        }
+    }
+
+    private sealed class RendererStartup : IDisposable
+    {
+        private readonly IPlatformBackend _platform;
+        private readonly Task<VulkanRendererBackend>? _pending;
+        private readonly VulkanRendererBackend? _renderer;
+        private long _readyTimestamp;
+
+        public RendererStartup(IPlatformBackend platform, VulkanRendererOptions options, VulkanInstanceStartup? instanceStartup)
+        {
+            _platform = platform;
+            if (platform.VulkanSurface?.SupportsBackgroundInitialization is true)
+                _pending = Task.Run(() => CreateRenderer(options, instanceStartup));
+            else
+                _renderer = CreateRenderer(options, instanceStartup);
+        }
+
+        public long ReadyTimestamp => Volatile.Read(ref _readyTimestamp);
+
+        private VulkanRendererBackend CreateRenderer(VulkanRendererOptions options, VulkanInstanceStartup? instanceStartup)
+        {
+            var renderer = new VulkanRendererBackend(_platform, options, instanceStartup);
+            Volatile.Write(ref _readyTimestamp, Stopwatch.GetTimestamp());
+            return renderer;
+        }
+
+        public VulkanRendererBackend GetRenderer() => _renderer ?? _pending!.GetAwaiter().GetResult();
+
+        public void Dispose()
+        {
+            if (_pending is null)
+            {
+                _renderer?.Dispose();
+                return;
+            }
+
+            // The window thread also owns shutdown when app initialization fails
+            // before the event loop starts. Win32 WSI can be sending it a message.
+            while (!_pending.IsCompleted)
+                _platform.WaitEvents(1);
+            if (_pending.IsCompletedSuccessfully)
+                _pending.Result.Dispose();
+            else
+                _ = _pending.Exception; // RenderThread owns propagation once it starts.
         }
     }
 

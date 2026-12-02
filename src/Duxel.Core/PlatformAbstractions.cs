@@ -63,6 +63,9 @@ public interface IInputBackend
 
 public interface IVulkanSurfaceSource
 {
+    /// <summary>Whether the surface and its initial swapchain can be created off the window thread.</summary>
+    bool SupportsBackgroundInitialization => false;
+
     IReadOnlyList<string> RequiredInstanceExtensions
     {
         get;
@@ -179,6 +182,12 @@ public interface IWin32PlatformBackend
     {
         get;
     }
+}
+
+/// <summary>Waits for the next refresh of the display presenting this window.</summary>
+public interface IPlatformVerticalBlankWaiter
+{
+    bool TryWaitForVerticalBlank();
 }
 
 public interface IWindowIconProvider

@@ -1,6 +1,6 @@
 #:property TargetFramework=net11.0
 #:property PublishAot=false
 #:property SelfContained=false
-#:package Duxel.Gallery.Linux@0.4.0
+#:package Duxel.Gallery.Linux@0.4.2
 
 Duxel.Gallery.GalleryLinuxApp.Run(args);
