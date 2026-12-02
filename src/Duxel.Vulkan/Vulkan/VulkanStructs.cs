@@ -974,6 +974,14 @@ public unsafe struct PhysicalDeviceDynamicRenderingFeatures
 }
 
 [StructLayout(LayoutKind.Sequential)]
+internal unsafe struct PhysicalDeviceMaintenance5Features
+{
+    public StructureType SType;
+    public void* PNext;
+    public uint Maintenance5;
+}
+
+[StructLayout(LayoutKind.Sequential)]
 public unsafe struct RenderingAttachmentInfo
 {
     public StructureType SType;

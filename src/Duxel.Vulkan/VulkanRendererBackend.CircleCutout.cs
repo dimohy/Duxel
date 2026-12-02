@@ -15,7 +15,7 @@ public sealed unsafe partial class VulkanRendererBackend
 
     private Pipeline GetUnmaskedPipeline(int mode) => mode switch
     {
-        0 => _graphicsPipeline,
+        0 => _legacyPassHasDepth ? GetFlatPipelineWithDepth() : _graphicsPipeline,
         1 => _depthReadPipeline,
         2 => _depthWritePipeline,
         3 => _compiledDepthReadPipeline,
@@ -49,6 +49,10 @@ public sealed unsafe partial class VulkanRendererBackend
             if (_projectedCapturePipelines[index].Handle == 0)
                 CreateGraphicsPipeline(circleCutout: cutout, projectedCapture: true);
             pipeline = _projectedCapturePipelines[index];
+        }
+        else if (_legacyPassHasDepth && mode == 0 && (cutout || backdrop))
+        {
+            pipeline = GetFlatPipelineWithDepth(cutout, backdrop);
         }
         else if (backdrop)
         {

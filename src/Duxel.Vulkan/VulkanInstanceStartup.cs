@@ -5,11 +5,11 @@ namespace Duxel.Vulkan;
 internal sealed unsafe class VulkanInstanceStartup(IReadOnlyList<string> surfaceExtensions) : IDisposable
 {
     private readonly Vk _vk = Vk.GetApi();
-    private readonly Task<(Instance Handle, bool MaintenanceEnabled)> _pending =
+    private readonly Task<(Instance Handle, bool MaintenanceEnabled, uint ApiVersion)> _pending =
         Task.Run(() => VulkanRendererBackend.CreateInstance(Vk.GetApi(), surfaceExtensions));
     private bool _taken;
 
-    public (Instance Handle, bool MaintenanceEnabled) Take()
+    public (Instance Handle, bool MaintenanceEnabled, uint ApiVersion) Take()
     {
         var instance = _pending.GetAwaiter().GetResult();
         _taken = true;

@@ -8,7 +8,7 @@ With the .NET 11 SDK, X11 or Xwayland, and a working Vulkan driver, save this fi
 #:property TargetFramework=net11.0
 #:property PublishAot=false
 #:property SelfContained=false
-#:package Duxel.Gallery.Linux@0.4.2
+#:package Duxel.Gallery.Linux@0.4.3
 
 Duxel.Gallery.GalleryLinuxApp.Run(args);
 ```

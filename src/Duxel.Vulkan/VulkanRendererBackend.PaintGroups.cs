@@ -75,7 +75,7 @@ public sealed unsafe partial class VulkanRendererBackend
             entry.View?.Dispose();
             entry.Lease.Dispose();
             if (entry.MsaaView.Handle != 0)
-                _vk.DestroyImageView(_device, entry.MsaaView, null);
+                DestroyRenderTargetView(entry.MsaaView);
             if (entry.Msaa.Handle != 0)
                 _vk.DestroyImage(_device, entry.Msaa, null);
             if (entry.MsaaMemory.Handle != 0)
@@ -371,7 +371,7 @@ public sealed unsafe partial class VulkanRendererBackend
                         ColorAttachmentCount = 1,
                         PColorAttachments = &attachment
                     };
-                    _khrDynamicRendering.CmdBeginRendering(commandBuffer, &rendering);
+                    BeginRendering(commandBuffer, &rendering, rendering.RenderArea.Extent);
                     BindGlobalBindlessTextureSet(commandBuffer);
                     _vk.CmdBindPipeline(commandBuffer, PipelineBindPoint.Graphics, _graphicsPipeline);
                     var scaleX = 2f / content.Bounds.Width;
@@ -386,7 +386,7 @@ public sealed unsafe partial class VulkanRendererBackend
                     RecordCommandDrawLists(entry.View!, imageIndex, entry.Bindings, in context, ref state, allowCompiled: false);
                     _framePaintGroupDrawCalls += state.DrawDispatch.DrawCallCount;
                     _framePaintGroupPasses++;
-                    _khrDynamicRendering.CmdEndRendering(commandBuffer);
+                    EndRendering(commandBuffer);
                     barrier = PaintGroupBarrier(target.Image, ImageLayout.ColorAttachmentOptimal, ImageLayout.ShaderReadOnlyOptimal,
                         AccessFlags.ColorAttachmentWriteBit, AccessFlags.ShaderReadBit);
                     _vk.CmdPipelineBarrier(commandBuffer, PipelineStageFlags.ColorAttachmentOutputBit,

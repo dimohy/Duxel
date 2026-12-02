@@ -57,6 +57,20 @@ public sealed unsafe partial class VulkanRendererBackend
         return (_textImageMemoryPages.Count, ranges, bytes, _idleTextTextures.Count, pending);
     }
 
+    static partial void LimitValidationInstanceVersion(ref uint version)
+    {
+        var limit = Environment.GetEnvironmentVariable("DUXEL_TEST_VULKAN_API") switch
+        {
+            "1.2" => (uint)Vk.Version12,
+            "1.3" => Vk.Version13,
+            _ => version,
+        };
+        version = Math.Min(version, limit);
+    }
+
+    partial void DisableValidationDynamicRendering(ref bool enabled)
+        => enabled &= Environment.GetEnvironmentVariable("DUXEL_TEST_DISABLE_DYNAMIC_RENDERING") != "1";
+
     partial void SelectValidationDualSourceBlend(ref bool enabled)
         => enabled &= Environment.GetEnvironmentVariable("DUXEL_TEST_DISABLE_DUAL_SOURCE_BLEND") != "1";
 
@@ -139,7 +153,8 @@ public sealed unsafe partial class VulkanRendererBackend
 
     partial void SelectValidationPresentationReuse(ref bool allowed)
     {
-        if (ValidationFullRepaint)
+        // Fault injection must reach the acquire or present operation.
+        if (ValidationFullRepaint || ValidationAcquireNotReadyAttempts > 0 || ValidationRejectNextPresentation)
             allowed = false;
         if (_validationBytes != 0 && (!ValidationReuseReadback || _validationPresentedPixels is null
             || _validationPresentedPixels.Length != _validationBytes

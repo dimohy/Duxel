@@ -468,7 +468,7 @@ public sealed unsafe partial class VulkanRendererBackend
         _msaaColorExtent=default;
         if (_msaaColorImageView.Handle is not 0)
         {
-            _vk.DestroyImageView(_device, _msaaColorImageView, null);
+            DestroyRenderTargetView(_msaaColorImageView);
             _msaaColorImageView = default;
         }
 

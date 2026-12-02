@@ -80,16 +80,16 @@ internal unsafe sealed class KhrSwapchain(Vk vk, Device device)
     public Result QueuePresent(Queue queue, PresentInfoKHR* presentInfo) => _queuePresent(queue, presentInfo);
 }
 
-internal unsafe sealed class KhrDynamicRendering(Vk vk, Device device)
+internal unsafe sealed class VulkanDynamicRendering(Vk vk, Device device, bool core)
 {
     private readonly delegate* unmanaged<CommandBuffer, RenderingInfo*, void> _cmdBeginRendering =
-        (delegate* unmanaged<CommandBuffer, RenderingInfo*, void>)vk.GetDeviceProcAddr(device, "vkCmdBeginRenderingKHR");
+        (delegate* unmanaged<CommandBuffer, RenderingInfo*, void>)vk.GetDeviceProcAddr(device, core ? "vkCmdBeginRendering" : "vkCmdBeginRenderingKHR");
     private readonly delegate* unmanaged<CommandBuffer, void> _cmdEndRendering =
-        (delegate* unmanaged<CommandBuffer, void>)vk.GetDeviceProcAddr(device, "vkCmdEndRenderingKHR");
+        (delegate* unmanaged<CommandBuffer, void>)vk.GetDeviceProcAddr(device, core ? "vkCmdEndRendering" : "vkCmdEndRenderingKHR");
 
-    public static bool TryCreate(Vk vk, Device device, out KhrDynamicRendering extension)
+    public static bool TryCreate(Vk vk, Device device, bool core, out VulkanDynamicRendering extension)
     {
-        var rendering = new KhrDynamicRendering(vk, device);
+        var rendering = new VulkanDynamicRendering(vk, device, core);
         if (rendering._cmdBeginRendering == null || rendering._cmdEndRendering == null)
         {
             extension = null!;

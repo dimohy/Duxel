@@ -1,5 +1,11 @@
 # Duxel version history
 
+## 0.4.3
+
+- Duxel negotiates the highest Vulkan API version supported by the loader and a suitable GPU, up to 1.4. It uses core dynamic rendering from 1.3 and can pass default graphics shaders directly to pipeline creation through core `maintenance5` on 1.4.
+- Vulkan 1.2 devices can use the dynamic rendering extension when available or the core render-pass API otherwise.
+- Fluent DSL preview `0.4.3-fluentdsl.1` uses the 0.4.3 Windows and Linux hosts or later versions below 0.5.0.
+
 ## 0.4.0
 
 - Duxel Gallery for Windows and Linux has platform-specific NuGet launchers and browsable Fluent 2, graphics, layout, and document examples.

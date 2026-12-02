@@ -8,7 +8,8 @@ if ((!glyphReplay && !outlineProbe && args.Length is not (7 or 8)) || !int.TryPa
         or "host-pixels" or "tree-gpu" or "tree-label-gpu" or "container-pixels" or "virtual-list-pixels" or "virtual-list-host-pixels"
         or "virtual-list-rtl-pixels" or "virtual-grid-pixels" or "virtual-grid-host-pixels" or "clip-host-pixels"
         or "projected-clip-bench" or "projected-image-clip-bench" or "early-init-cleanup" or "svg-replacement-pressure"
-        or "radio-parent-pixels" or "viewport-clipping" or "glyph-camera-gpu" or "glyph-residency-gpu" or "text-image-memory"))
+        or "radio-parent-pixels" or "viewport-clipping" or "glyph-camera-gpu" or "glyph-residency-gpu" or "text-image-memory"
+        or "resize-pixels"))
     throw new ArgumentException("Specify a fresh output directory, frame slots1/3, Latin regular/bold, Korean regular/bold and monospace font paths.");
 if (Directory.Exists(args[0]))
     throw new IOException("Linux GPU validation requires a fresh output directory.");
@@ -83,6 +84,8 @@ try
         PresentationReuseTests.Run(args[0], slots, captureHostPixels: true);
     else if (args.Length == 8 && args[7] == "early-init-cleanup")
         VulkanEarlyInitTests.Run(args[0], slots);
+    else if (args.Length == 8 && args[7] == "resize-pixels")
+        LinuxResizeRenderingTests.Run(args[0], slots);
     else if (args.Length == 8 && args[7] == "viewport-clipping")
     {
         Directory.CreateDirectory(args[0]);

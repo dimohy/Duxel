@@ -13,6 +13,9 @@ internal static class AppStartupRetryTests
         var windows = 0;
         nint lastWindow = 0;
         var presented = false;
+        string? renderingMode = null;
+        string? apiVersion = null;
+        string? shaderDelivery = null;
         var options = DuxelApp.Options(new ProbeScreen(), "Duxel startup retry fixture", 320, 240, vsync: false) with
         {
             Font = new()
@@ -80,6 +83,9 @@ internal static class AppStartupRetryTests
                 throw new InvalidOperationException("The shutdown failure was not preceded by a Vulkan presentation.");
 
             presented = false;
+            renderingMode = null;
+            apiVersion = null;
+            shaderDelivery = null;
             run(options with
             {
                 Debug = new() { LogStartupTimings = true, Log = CloseAfterFirstFrame }
@@ -89,7 +95,10 @@ internal static class AppStartupRetryTests
                 || !ReferenceEquals(UiFontAtlasBuilder.DiagnosticsLog, originalDiagnostics))
                 throw new InvalidOperationException("The same session did not present and close cleanly on retry.");
 
-            Console.WriteLine("The same session presented a Vulkan frame and closed after four injected failures.");
+            AssertStartupValue("DUXEL_TEST_EXPECT_RENDERING_MODE", renderingMode);
+            AssertStartupValue("DUXEL_TEST_EXPECT_VULKAN_API", apiVersion);
+            AssertStartupValue("DUXEL_TEST_EXPECT_SHADER_DELIVERY", shaderDelivery);
+            Console.WriteLine($"The same session presented a Vulkan frame ({apiVersion}, {renderingMode}, {shaderDelivery}) and closed after four injected failures.");
         }
         finally
         {
@@ -116,6 +125,9 @@ internal static class AppStartupRetryTests
 
         void CloseAfterFirstFrame(string line)
         {
+            renderingMode = ReadStartupValue(line, "RenderingMode") ?? renderingMode;
+            apiVersion = ReadStartupValue(line, "ApiVersion") ?? apiVersion;
+            shaderDelivery = ReadStartupValue(line, "ShaderDelivery") ?? shaderDelivery;
             if (line.StartsWith("RenderThreadException:", StringComparison.Ordinal))
                 Console.Error.WriteLine(line);
             if (!line.StartsWith("StartupTiming[FirstFramePresented]", StringComparison.Ordinal))
@@ -123,6 +135,19 @@ internal static class AppStartupRetryTests
             presented = true;
             session.Exit();
         }
+    }
+
+    private static void AssertStartupValue(string variable, string? actual)
+    {
+        var expected = Environment.GetEnvironmentVariable(variable);
+        if (expected is not null && actual != expected)
+            throw new InvalidOperationException($"Expected {variable}={expected}, observed {actual ?? "(unknown)"}.");
+    }
+
+    private static string? ReadStartupValue(string line, string name)
+    {
+        var prefix = $"VulkanInit[{name}] ";
+        return line.StartsWith(prefix, StringComparison.Ordinal) ? line[prefix.Length..].Split(' ', 2)[0] : null;
     }
 
     private sealed class ProbeScreen : UiScreen

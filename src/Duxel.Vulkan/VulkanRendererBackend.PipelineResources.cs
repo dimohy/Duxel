@@ -42,6 +42,8 @@ public sealed unsafe partial class VulkanRendererBackend
     private Pipeline _graphicsPipeline;
     private ShaderModule _vertexShaderModule;
     private ShaderModule _fragmentShaderModule;
+    private byte[]? _inlineVertexShader;
+    private byte[]? _inlineFragmentShader;
     private ShaderModule _depthMask4VertexShaderModule;
     private ShaderModule _depthMask4FragmentShaderModule;
     private PipelineCache _pipelineCache;
@@ -205,16 +207,17 @@ public sealed unsafe partial class VulkanRendererBackend
 
     private readonly record struct ProjectedGlyphStages(ShaderModule Vertex, ShaderModule Fragment);
 
-    private unsafe void CreateGraphicsPipeline(bool createDepthVariants = false, bool compiledLayers = false, bool sharedBasis = false, bool sharedCamera = false, bool circleCutout = false, bool backdropComposite = false, bool projectedCapture = false, ProjectedGlyphStages? glyphStages = null, Pipeline* glyphPipeline = null, Format? targetFormat = null)
+    private unsafe void CreateGraphicsPipeline(bool createDepthVariants = false, bool compiledLayers = false, bool sharedBasis = false, bool sharedCamera = false, bool circleCutout = false, bool backdropComposite = false, bool projectedCapture = false, ProjectedGlyphStages? glyphStages = null, Pipeline* glyphPipeline = null, Format? targetFormat = null, bool flatWithDepth = false)
     {
-        if (!createDepthVariants && !circleCutout && !backdropComposite && !projectedCapture && glyphStages is null)
+        if (_inlineGraphicsShaders)
         {
-            _vertexShaderModule = CreateShaderModule(_viewportClipPlanesEnabled
-                ? LoadEmbeddedShader("Duxel.Vulkan.Shaders.imgui_viewport_clip.vert.spv")
-                : VertexShaderSpirv);
-            _fragmentShaderModule = CreateShaderModule(_dualSourceBlendEnabled
-                ? FragmentShaderSpirv
-                : LoadFragmentShader(ResolveBlendFragmentResource("Duxel.Vulkan.Shaders.imgui.frag.spv")));
+            _inlineVertexShader ??= LoadDefaultVertexShader();
+            _inlineFragmentShader ??= LoadDefaultFragmentShader();
+        }
+        else if (!flatWithDepth && !createDepthVariants && !circleCutout && !backdropComposite && !projectedCapture && glyphStages is null)
+        {
+            _vertexShaderModule = CreateShaderModule(LoadDefaultVertexShader());
+            _fragmentShaderModule = CreateShaderModule(LoadDefaultFragmentShader());
         }
 
         if (circleCutout && _circleCutoutVertexShaderModule.Handle == 0)
@@ -230,6 +233,8 @@ public sealed unsafe partial class VulkanRendererBackend
             _backdropFragmentShaderModule = CreateShaderModule(LoadFragmentShader(ResolveBlendFragmentResource("Duxel.Vulkan.Shaders.imgui_backdrop.frag.spv")));
             _backdropCutoutFragmentShaderModule = CreateShaderModule(LoadFragmentShader(ResolveBlendFragmentResource("Duxel.Vulkan.Shaders.imgui_backdrop_cutout.frag.spv")));
         }
+        var inlineVertex = !circleCutout && glyphStages is null ? _inlineVertexShader : null;
+        var inlineFragment = !circleCutout && !backdropComposite && glyphStages is null ? _inlineFragmentShader : null;
         var entryPoint = VulkanMarshaling.StringToPtr("main");
 
         try
@@ -412,7 +417,7 @@ public sealed unsafe partial class VulkanRendererBackend
             var pipelineInfo = new GraphicsPipelineCreateInfo
             {
                 SType = StructureType.GraphicsPipelineCreateInfo,
-                PNext = &pipelineRenderingInfo,
+                PNext = _legacyRenderPasses is null ? &pipelineRenderingInfo : null,
                 StageCount = 2,
                 PStages = stages,
                 PVertexInputState = &vertexInputInfo,
@@ -424,7 +429,8 @@ public sealed unsafe partial class VulkanRendererBackend
                 PColorBlendState = &colorBlending,
                 PDynamicState = &dynamicState,
                 Layout = _pipelineLayout,
-                RenderPass = default,
+                RenderPass = _legacyRenderPasses?.GetPipelinePass(swapchainFormat, _msaaSampleCount,
+                    createDepthVariants || glyphStages.HasValue || flatWithDepth) ?? default,
                 Subpass = 0,
             };
 
@@ -456,7 +462,7 @@ public sealed unsafe partial class VulkanRendererBackend
                 ref var readPipeline = ref (backdropComposite ? ref _backdropPipelines[maskModeBase + 1 + (circleCutout ? 9 : 0)] : ref (circleCutout ? ref _circleCutoutPipelines[maskModeBase + 1] : ref (sharedCamera ? ref _sharedCameraDepthReadPipeline : ref (sharedBasis ? ref _sharedBasisDepthReadPipeline : ref (compiledLayers ? ref _compiledDepthReadPipeline : ref _depthReadPipeline)))));
                 fixed (Pipeline* pipeline = &readPipeline)
                 {
-                    Check(_vk.CreateGraphicsPipelines(_device, _pipelineCache, 1, &pipelineInfo, null, pipeline));
+                    CreateGraphicsPipelineWithShaders(&pipelineInfo, pipeline, inlineVertex, inlineFragment);
                 }
 
                 depthStencil.DepthWriteEnable = true;
@@ -473,7 +479,7 @@ public sealed unsafe partial class VulkanRendererBackend
                 ref var writePipeline = ref (backdropComposite ? ref _backdropPipelines[maskModeBase + 2 + (circleCutout ? 9 : 0)] : ref (circleCutout ? ref _circleCutoutPipelines[maskModeBase + 2] : ref (sharedCamera ? ref _sharedCameraDepthWritePipeline : ref (sharedBasis ? ref _sharedBasisDepthWritePipeline : ref (compiledLayers ? ref _compiledDepthWritePipeline : ref _depthWritePipeline)))));
                 fixed (Pipeline* pipeline = &writePipeline)
                 {
-                    Check(_vk.CreateGraphicsPipelines(_device, _pipelineCache, 1, &pipelineInfo, null, pipeline));
+                    CreateGraphicsPipelineWithShaders(&pipelineInfo, pipeline, inlineVertex, inlineFragment);
                 }
                 if (opaqueCoverage && CanUseDepthMask4 && !circleCutout && !backdropComposite)
                 {
@@ -494,10 +500,14 @@ public sealed unsafe partial class VulkanRendererBackend
             }
             else
             {
-                ref var flatPipeline = ref (projectedCapture ? ref _projectedCapturePipelines[circleCutout ? 1 : 0] : ref (backdropComposite ? ref _backdropPipelines[0 + (circleCutout ? 9 : 0)] : ref (circleCutout ? ref _circleCutoutPipelines[0] : ref _graphicsPipeline)));
+                ref var flatPipeline = ref (flatWithDepth
+                    ? ref _legacyFlatPipelinesWithDepth[LegacyFlatPipelineIndex(circleCutout, backdropComposite)]
+                    : ref (projectedCapture ? ref _projectedCapturePipelines[circleCutout ? 1 : 0]
+                        : ref (backdropComposite ? ref _backdropPipelines[circleCutout ? 9 : 0]
+                            : ref (circleCutout ? ref _circleCutoutPipelines[0] : ref _graphicsPipeline))));
                 fixed (Pipeline* pipeline = &flatPipeline)
                 {
-                    Check(_vk.CreateGraphicsPipelines(_device, _pipelineCache, 1, &pipelineInfo, null, pipeline));
+                    CreateGraphicsPipelineWithShaders(&pipelineInfo, pipeline, inlineVertex, inlineFragment);
                 }
             }
         }
@@ -506,6 +516,46 @@ public sealed unsafe partial class VulkanRendererBackend
             VulkanMarshaling.Free((nint)entryPoint);
         }
     }
+
+    private void CreateGraphicsPipelineWithShaders(GraphicsPipelineCreateInfo* pipelineInfo, Pipeline* pipeline,
+        byte[]? vertexShader, byte[]? fragmentShader)
+    {
+        if (vertexShader is null && fragmentShader is null)
+        {
+            Check(_vk.CreateGraphicsPipelines(_device, _pipelineCache, 1, pipelineInfo, null, pipeline));
+            return;
+        }
+
+        var stages = stackalloc PipelineShaderStageCreateInfo[2] { pipelineInfo->PStages[0], pipelineInfo->PStages[1] };
+        var createInfo = *pipelineInfo;
+        createInfo.PStages = stages;
+        fixed (byte* vertexCode = vertexShader, fragmentCode = fragmentShader)
+        {
+            var vertexModule = CreateShaderCodeInfo(vertexCode, vertexShader?.Length ?? 0);
+            var fragmentModule = CreateShaderCodeInfo(fragmentCode, fragmentShader?.Length ?? 0);
+            if (vertexCode != null)
+                stages[0].PNext = &vertexModule;
+            if (fragmentCode != null)
+                stages[1].PNext = &fragmentModule;
+
+            Check(_vk.CreateGraphicsPipelines(_device, _pipelineCache, 1, &createInfo, null, pipeline));
+        }
+    }
+
+    private byte[] LoadDefaultVertexShader() => _viewportClipPlanesEnabled
+        ? LoadEmbeddedShader("Duxel.Vulkan.Shaders.imgui_viewport_clip.vert.spv")
+        : VertexShaderSpirv;
+
+    private byte[] LoadDefaultFragmentShader() => _dualSourceBlendEnabled
+        ? FragmentShaderSpirv
+        : LoadFragmentShader(ResolveBlendFragmentResource("Duxel.Vulkan.Shaders.imgui.frag.spv"));
+
+    private static ShaderModuleCreateInfo CreateShaderCodeInfo(byte* code, int length) => new()
+    {
+        SType = StructureType.ShaderModuleCreateInfo,
+        CodeSize = (nuint)length,
+        PCode = (uint*)code,
+    };
 
     private unsafe void CreatePipelineCache(Task<byte[]?>? cachedPipeline)
     {

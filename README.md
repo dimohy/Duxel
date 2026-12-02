@@ -38,7 +38,7 @@ view:
 
 ~~~csharp
 #!/usr/bin/env dotnet
-#:package Duxel.FluentDsl@0.4.2-fluentdsl.1
+#:package Duxel.FluentDsl@0.4.3-fluentdsl.1
 
 using Duxel.App;
 using Duxel.Generated.Views;
@@ -145,7 +145,7 @@ Duxel's median time to the first visible frame was **7.5% lower with NativeAOT**
 
 Give a web-enabled agent the [Duxel documentation index (`llms.txt`)](https://raw.githubusercontent.com/dimohy/Duxel/main/llms.txt). It links directly to the raw guides and runnable source. Agents working in a checkout can read [`AGENTS.md`](AGENTS.md) for repository instructions. [AI agent guide and API source map](docs/duxel-agent-reference.md)
 
-## Try Duxel Gallery 0.4.2
+## Try Duxel Gallery 0.4.3
 
 Install the [.NET 11 SDK](https://dotnet.microsoft.com/en-us/download/dotnet/11.0) and use a graphical desktop with Vulkan. The Gallery shows working controls, layout, images, SVG, and Markdown with C# examples you can copy.
 
@@ -154,7 +154,7 @@ Install the [.NET 11 SDK](https://dotnet.microsoft.com/en-us/download/dotnet/11.
 Open PowerShell 7 and run the Gallery as a file-based app.
 
 ~~~powershell
-curl.exe -fsSLO https://raw.githubusercontent.com/dimohy/Duxel/v0.4.2/samples/fba/duxel_gallery.cs && dotnet run --file duxel_gallery.cs
+curl.exe -fsSLO https://raw.githubusercontent.com/dimohy/Duxel/v0.4.3/samples/fba/duxel_gallery.cs && dotnet run --file duxel_gallery.cs
 ~~~
 
 ### Start a Linux app
@@ -162,14 +162,14 @@ curl.exe -fsSLO https://raw.githubusercontent.com/dimohy/Duxel/v0.4.2/samples/fb
 Use Bash on Linux or WSLg with X11/Xwayland and Vulkan. [Linux setup](docs/linux-platform.md)
 
 ~~~bash
-curl -fsSLO https://raw.githubusercontent.com/dimohy/Duxel/v0.4.2/samples/fba/duxel_gallery_linux.cs && dotnet run --file duxel_gallery_linux.cs
+curl -fsSLO https://raw.githubusercontent.com/dimohy/Duxel/v0.4.3/samples/fba/duxel_gallery_linux.cs && dotnet run --file duxel_gallery_linux.cs
 ~~~
 
 | Windows | Linux · Ubuntu 24.04 on WSLg |
 | --- | --- |
 | ![Windows Duxel Gallery showing the SizedBox demo and C# source](docs/images/duxel-0.4.0-gallery.png) | ![Linux Duxel Gallery showing the overview in Ubuntu 24.04 on WSLg](docs/images/duxel-0.4.0-gallery-linux.png) |
 
-From this repository, the library and both Gallery projects build for .NET **8, 9, 10, and 11**. See the [Gallery guide](docs/gallery-navigation.md) to select a runtime when running from source. The download commands above use the published 0.4.2 launchers.
+From this repository, the library and both Gallery projects build for .NET **8, 9, 10, and 11**. See the [Gallery guide](docs/gallery-navigation.md) to select a runtime when running from source. The download commands above use the published 0.4.3 launchers.
 
 ## Run a Fluent 2 desktop app
 
@@ -191,6 +191,12 @@ A minimal Fluent 2 app published to **4.85 MB on Windows x64** targeting .NET 11
 ## Build with Duxel
 
 - Lay out Fluent 2 controls with `Dux`, style them with `Fluent`, and bind their values with `UiState<T>`.
-- Reference the Windows or Linux host in a project or via `#:package` in a file-based app. The source projects target .NET 8, 9, 10, and 11. The 0.4.2 host packages target the same four .NET versions. The launchers above use the .NET 11 SDK.
+- Reference the Windows or Linux host in a project or via `#:package` in a file-based app. The source projects target .NET 8, 9, 10, and 11. The 0.4.3 host packages target the same four .NET versions. The launchers above use the .NET 11 SDK.
 
 [Start a C# app](docs/getting-started-fba.md)
+
+### Vulkan support in 0.4.3
+
+Duxel selects the highest Vulkan API version that the loader and a suitable GPU both support, up to Vulkan 1.4. It uses core dynamic rendering on 1.3 and newer. On 1.4, it can also supply the default graphics shaders directly at pipeline creation through core `maintenance5`. On 1.2, Duxel uses `VK_KHR_dynamic_rendering` when available and the Vulkan 1.2 render-pass API otherwise.
+
+A compatible device needs a graphics queue that can present, swapchain support, buffer device addresses and the renderer's descriptor indexing features. If a device is rejected, the startup error lists its missing requirements.

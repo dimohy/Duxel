@@ -348,7 +348,7 @@ public sealed unsafe partial class VulkanRendererBackend
         for (var i = 0; i < _depthLayerImages.Length; i++)
         {
             if (_depthLayerViews[i].Handle is not 0)
-                _vk.DestroyImageView(_device, _depthLayerViews[i], null);
+                DestroyRenderTargetView(_depthLayerViews[i]);
             if (_depthLayerImages[i].Handle is not 0)
                 _vk.DestroyImage(_device, _depthLayerImages[i], null);
             if (_depthLayerMemory[i].Handle is not 0)

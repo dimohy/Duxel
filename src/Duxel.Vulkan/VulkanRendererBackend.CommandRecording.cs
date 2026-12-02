@@ -78,7 +78,7 @@ public sealed unsafe partial class VulkanRendererBackend
                 if (!commandState.Pipeline.HasViewport)
                 {
                     BindGlobalBindlessTextureSet(commandBuffer);
-                    _vk.CmdBindPipeline(commandBuffer, PipelineBindPoint.Graphics, _graphicsPipeline);
+                    _vk.CmdBindPipeline(commandBuffer, PipelineBindPoint.Graphics, GetUnmaskedPipeline(0));
                 }
                 // The same widget clip can produce different scissors in adjacent repairs.
                 commandState.Scissor.HasComputedScissor = false;
@@ -86,7 +86,7 @@ public sealed unsafe partial class VulkanRendererBackend
                 RecordCommandDrawLists(drawData, imageIndex, staticBindings, in commandFrameContext, ref commandState);
                 RecordRepaintHighlight(commandBuffer);
             }
-            _khrDynamicRendering.CmdEndRendering(commandBuffer);
+            EndRendering(commandBuffer);
         }
     }
 
@@ -186,7 +186,7 @@ public sealed unsafe partial class VulkanRendererBackend
             PDepthAttachment = usesDepth ? &depthAttachment : null,
         };
 
-        _khrDynamicRendering.CmdBeginRendering(commandBuffer, &renderingInfo);
+        BeginRendering(commandBuffer, &renderingInfo, _swapchainExtent);
     }
 
     private void EndCommandRenderPassFrame(

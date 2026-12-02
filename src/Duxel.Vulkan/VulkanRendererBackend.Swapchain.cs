@@ -26,7 +26,7 @@ public sealed unsafe partial class VulkanRendererBackend
         Task? pipelineStartup = null;
         try
         {
-            // Dynamic rendering needs the surface format, but no swapchain images.
+            // Pipeline creation needs the surface format before the swapchain images.
             // Keep the WSI calls on their existing thread while the pipeline is created.
             CreateSwapchain(_recreationOldSwapchain, cachedPipeline is null ? null : format =>
                 pipelineStartup = Task.Run(() => CreateInitialPipeline(cachedPipeline, format)));
@@ -58,6 +58,7 @@ public sealed unsafe partial class VulkanRendererBackend
         CreateDescriptorPool();
         CreatePipelineCache(cachedPipeline);
         CreateGraphicsPipeline(targetFormat: format);
+        _options.DiagnosticsLog?.Invoke($"VulkanInit[ShaderDelivery] {(_inlineGraphicsShaders ? "Inline" : "Modules")}");
     }
 
     private long BeginResizeProfileTiming() => _profilingEnabled ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
@@ -347,6 +348,14 @@ public sealed unsafe partial class VulkanRendererBackend
 
     private void DestroyGraphicsPipelineResources()
     {
+        for (var index = 0; index < _legacyFlatPipelinesWithDepth.Length; index++)
+        {
+            if (_legacyFlatPipelinesWithDepth[index].Handle == 0)
+                continue;
+
+            _vk.DestroyPipeline(_device, _legacyFlatPipelinesWithDepth[index], null);
+            _legacyFlatPipelinesWithDepth[index] = default;
+        }
         if (_projectedGlyphPipeline.Handle != 0)
         {
             _vk.DestroyPipeline(_device, _projectedGlyphPipeline, null);
@@ -474,7 +483,7 @@ public sealed unsafe partial class VulkanRendererBackend
         foreach (var imageView in imageViews)
         {
             if (imageView.Handle is not 0)
-                _vk.DestroyImageView(_device, imageView, null);
+                DestroyRenderTargetView(imageView);
         }
     }
 

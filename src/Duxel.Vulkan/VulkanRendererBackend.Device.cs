@@ -7,18 +7,19 @@ namespace Duxel.Vulkan;
 
 public sealed unsafe partial class VulkanRendererBackend
 {
-    private static readonly string[] BaseDeviceExtensions =
-    [
-        "VK_KHR_swapchain",
-        "VK_KHR_dynamic_rendering",
-        "VK_KHR_depth_stencil_resolve",
-        "VK_KHR_create_renderpass2",
-    ];
+    private const string SwapchainExtension = "VK_KHR_swapchain";
+    private const string DynamicRenderingExtension = "VK_KHR_dynamic_rendering";
+
+    private enum RenderingMode { Legacy, Extension, Core }
+    private RenderingMode _renderingMode;
+    private uint _instanceApiVersion;
+    private uint _deviceApiVersion;
+    private bool _inlineGraphicsShaders;
 
     private readonly IVulkanSurfaceSource _surfaceSource;
     private KhrSurface _khrSurface = null!;
     private KhrSwapchain _khrSwapchain = null!;
-    private KhrDynamicRendering _khrDynamicRendering = null!;
+    private VulkanDynamicRendering? _dynamicRendering;
     private Instance _instance;
     private SurfaceKHR _surface;
     private PhysicalDevice _physicalDevice;
@@ -50,8 +51,14 @@ public sealed unsafe partial class VulkanRendererBackend
         };
     }
 
-    internal static (Instance Handle, bool MaintenanceEnabled) CreateInstance(Vk vk, IReadOnlyList<string> surfaceExtensions)
+    internal static (Instance Handle, bool MaintenanceEnabled, uint ApiVersion) CreateInstance(Vk vk, IReadOnlyList<string> surfaceExtensions)
     {
+        var availableVersion = vk.GetSupportedInstanceVersion();
+        if (availableVersion < Vk.Version12)
+            throw new InvalidOperationException("Duxel requires a Vulkan 1.2 or later loader.");
+
+        uint apiVersion = Math.Min(availableVersion & ~0xfffu, (uint)Vk.Version14);
+        LimitValidationInstanceVersion(ref apiVersion);
         const string capabilitiesExtension = "VK_KHR_get_surface_capabilities2";
         const string maintenanceExtension = "VK_EXT_surface_maintenance1";
         var requiredExtensions = surfaceExtensions.Distinct(StringComparer.Ordinal).ToArray();
@@ -60,7 +67,7 @@ public sealed unsafe partial class VulkanRendererBackend
         var appInfo = new ApplicationInfo
         {
             SType = StructureType.ApplicationInfo,
-            ApiVersion = Vk.Version12,
+            ApiVersion = apiVersion,
             PApplicationName = VulkanMarshaling.StringToPtr("Duxel"),
             PEngineName = VulkanMarshaling.StringToPtr("Duxel"),
             EngineVersion = new Version32(1, 0, 0),
@@ -76,7 +83,7 @@ public sealed unsafe partial class VulkanRendererBackend
             if (result == Result.ErrorExtensionNotPresent && preferredExtensions.Length > requiredExtensions.Length)
                 result = TryCreateInstance(vk, &appInfo, requiredExtensions, out instance);
             Check(result);
-            return (instance, maintenanceEnabled);
+            return (instance, maintenanceEnabled, apiVersion);
         }
         finally
         {
@@ -136,50 +143,84 @@ public sealed unsafe partial class VulkanRendererBackend
         Check(_vk.EnumeratePhysicalDevices(_instance, &deviceCount, devices));
 
         var rejected = new List<string>();
+        PhysicalDeviceSelection? preferred = null;
         for (var i = 0; i < deviceCount; i++)
         {
             var device = devices[i];
             _vk.GetPhysicalDeviceProperties(device, out var properties);
-            if (TryFindGraphicsQueue(device, out var queueFamily, out var graphicsQueueTimestampValidBits))
+            if (properties.ApiVersion < Vk.Version12)
             {
-                var missingExtensions = BaseDeviceExtensions.Where(extension => !_vk.IsDeviceExtensionPresent(device, extension)).ToArray();
-                if (missingExtensions.Length != 0)
-                {
-                    rejected.Add($"{GetPhysicalDeviceName(properties)} is missing device extensions ({string.Join(", ", missingExtensions)}).");
-                    continue;
-                }
-                var missingFeatures = FindMissingGpuDrivenRendererFeatures(device);
-                if (missingFeatures is not null)
-                {
-                    rejected.Add($"{GetPhysicalDeviceName(properties)} is missing required features ({string.Join(", ", missingFeatures)}).");
-                    continue;
-                }
+                rejected.Add($"{GetPhysicalDeviceName(properties)} does not provide Vulkan 1.2.");
+                continue;
+            }
+            if (!TryFindGraphicsQueue(device, out var queueFamily, out var timestampValidBits))
+            {
+                rejected.Add($"{GetPhysicalDeviceName(properties)} has no graphics queue that can present to the surface.");
+                continue;
+            }
+            if (!_vk.IsDeviceExtensionPresent(device, SwapchainExtension))
+            {
+                rejected.Add($"{GetPhysicalDeviceName(properties)} is missing the {SwapchainExtension} device extension.");
+                continue;
+            }
 
-                _physicalDevice = device;
-                _graphicsQueueFamily = queueFamily;
-                _dedicatedTransferQueueFamily = FindDedicatedTransferQueueFamily(device, queueFamily);
-                _standardSampleLocations = properties.Limits.StandardSampleLocations != 0;
-                SelectValidationStandardSampleLocations(ref _standardSampleLocations);
-                _maxImageDimension2D=properties.Limits.MaxImageDimension2D;
-                _viewportLimits = new(
-                    properties.Limits.MaxViewportWidth, properties.Limits.MaxViewportHeight,
-                    properties.Limits.MinViewportCoordinate, properties.Limits.MaxViewportCoordinate);
-                _devicePolicy = CreateDevicePolicy(
-                    properties,
-                    GetDriverId(device, properties.ApiVersion),
-                    graphicsQueueTimestampValidBits,
-                    _graphicsQueueFamily,
-                    _dedicatedTransferQueueFamily);
-                _transferQueueFamily = _devicePolicy.UseGraphicsQueueForUploads
-                    ? _graphicsQueueFamily
-                    : _dedicatedTransferQueueFamily;
-                _pipelineCachePath = CreatePipelineCachePath(_devicePolicy);
+            var apiVersion = Math.Min(_instanceApiVersion, properties.ApiVersion & ~0xfffu);
+            var core = apiVersion >= Vk.Version13;
+            var extension = !core && _vk.IsDeviceExtensionPresent(device, DynamicRenderingExtension);
+            var missingFeatures = FindMissingGpuDrivenRendererFeatures(device, core || extension, apiVersion >= Vk.Version14,
+                out var renderingFeatures);
+            if (missingFeatures is not null)
+            {
+                rejected.Add($"{GetPhysicalDeviceName(properties)} is missing required features ({string.Join(", ", missingFeatures)}).");
+                continue;
+            }
+
+            var mode = renderingFeatures.Dynamic ? (core ? RenderingMode.Core : RenderingMode.Extension) : RenderingMode.Legacy;
+            var selection = new PhysicalDeviceSelection(device, properties, queueFamily, timestampValidBits,
+                apiVersion, mode, renderingFeatures.Maintenance5);
+            if (apiVersion == _instanceApiVersion && mode == RenderingMode.Core)
+            {
+                SelectPhysicalDevice(selection);
                 return;
             }
-            rejected.Add($"{GetPhysicalDeviceName(properties)} has no graphics queue that can present to the surface.");
+            // Keep the loader's order for devices offering the same API and mode.
+            if (preferred is null || apiVersion > preferred.Value.ApiVersion
+                || (apiVersion == preferred.Value.ApiVersion && (int)mode > (int)preferred.Value.Mode))
+                preferred = selection;
+        }
+
+        if (preferred is { } compatible)
+        {
+            SelectPhysicalDevice(compatible);
+            return;
         }
 
         throw new InvalidOperationException("No suitable Vulkan physical device found. " + string.Join(" ", rejected));
+    }
+
+    private readonly record struct PhysicalDeviceSelection(PhysicalDevice Device, PhysicalDeviceProperties Properties,
+        uint QueueFamily, uint TimestampValidBits, uint ApiVersion, RenderingMode Mode, bool InlineGraphicsShaders);
+
+    private void SelectPhysicalDevice(PhysicalDeviceSelection selection)
+    {
+        var properties = selection.Properties;
+        _physicalDevice = selection.Device;
+        _renderingMode = selection.Mode;
+        _deviceApiVersion = selection.ApiVersion;
+        _inlineGraphicsShaders = selection.InlineGraphicsShaders;
+        _graphicsQueueFamily = selection.QueueFamily;
+        _dedicatedTransferQueueFamily = FindDedicatedTransferQueueFamily(selection.Device, selection.QueueFamily);
+        _standardSampleLocations = properties.Limits.StandardSampleLocations != 0;
+        SelectValidationStandardSampleLocations(ref _standardSampleLocations);
+        _maxImageDimension2D = properties.Limits.MaxImageDimension2D;
+        _viewportLimits = new(
+            properties.Limits.MaxViewportWidth, properties.Limits.MaxViewportHeight,
+            properties.Limits.MinViewportCoordinate, properties.Limits.MaxViewportCoordinate);
+        _devicePolicy = CreateDevicePolicy(properties, GetDriverId(selection.Device, properties.ApiVersion),
+            selection.TimestampValidBits, _graphicsQueueFamily, _dedicatedTransferQueueFamily);
+        _transferQueueFamily = _devicePolicy.UseGraphicsQueueForUploads
+            ? _graphicsQueueFamily : _dedicatedTransferQueueFamily;
+        _pipelineCachePath = CreatePipelineCachePath(_devicePolicy);
     }
 
     private DriverId GetDriverId(PhysicalDevice device, uint apiVersion)
@@ -288,8 +329,12 @@ public sealed unsafe partial class VulkanRendererBackend
 
         _swapchainMaintenanceEnabled=ResolveSwapchainMaintenanceSupport();
         SelectValidationSwapchainMaintenance(ref _swapchainMaintenanceEnabled);
-        var extensions=_swapchainMaintenanceEnabled?BaseDeviceExtensions.Concat(new[]{"VK_EXT_swapchain_maintenance1"}).ToArray():BaseDeviceExtensions;
-        var extensionPtr = VulkanMarshaling.StringArrayToPtr(extensions);
+        var extensions = new List<string> { SwapchainExtension };
+        if (_renderingMode == RenderingMode.Extension)
+            extensions.Add(DynamicRenderingExtension);
+        if (_swapchainMaintenanceEnabled)
+            extensions.Add("VK_EXT_swapchain_maintenance1");
+        var extensionPtr = VulkanMarshaling.StringArrayToPtr(extensions.ToArray());
 
         try
         {
@@ -310,17 +355,29 @@ public sealed unsafe partial class VulkanRendererBackend
             {
                 SType=StructureType.PhysicalDeviceSwapchainMaintenance1FeaturesEXT,SwapchainMaintenance1=1,
             };
+            var maintenance5Features = new PhysicalDeviceMaintenance5Features
+            {
+                SType = StructureType.PhysicalDeviceMaintenance5Features,
+                PNext = _swapchainMaintenanceEnabled ? &maintenanceFeatures : null,
+                Maintenance5 = 1,
+            };
+            void* optionalFeatures = _swapchainMaintenanceEnabled ? &maintenanceFeatures : null;
+            if (_inlineGraphicsShaders)
+                optionalFeatures = &maintenance5Features;
+
             var dynamicRenderingFeatures = new PhysicalDeviceDynamicRenderingFeatures
             {
                 SType = StructureType.PhysicalDeviceDynamicRenderingFeatures,
-                PNext=_swapchainMaintenanceEnabled?&maintenanceFeatures:null,
+                PNext = optionalFeatures,
                 DynamicRendering = 1,
             };
 
             var bufferDeviceAddressFeatures = new PhysicalDeviceBufferDeviceAddressFeatures
             {
                 SType = StructureType.PhysicalDeviceBufferDeviceAddressFeatures,
-                PNext = &dynamicRenderingFeatures,
+                PNext = _renderingMode != RenderingMode.Legacy
+                    ? (void*)&dynamicRenderingFeatures
+                    : optionalFeatures,
                 BufferDeviceAddress = 1,
             };
 
@@ -340,7 +397,7 @@ public sealed unsafe partial class VulkanRendererBackend
                 PNext = &descriptorIndexingFeatures,
                 QueueCreateInfoCount = queueCreateInfoCount,
                 PQueueCreateInfos = queueCreateInfos,
-                EnabledExtensionCount = (uint)extensions.Length,
+                EnabledExtensionCount = (uint)extensions.Count,
                 PpEnabledExtensionNames = (byte**)extensionPtr,
                 PEnabledFeatures = &enabledFeatures,
             };
@@ -355,7 +412,7 @@ public sealed unsafe partial class VulkanRendererBackend
         }
         finally
         {
-            VulkanMarshaling.FreeStringArray(extensionPtr, extensions.Length);
+            VulkanMarshaling.FreeStringArray(extensionPtr, extensions.Count);
         }
     }
 
@@ -374,16 +431,26 @@ public sealed unsafe partial class VulkanRendererBackend
     partial void SelectValidationViewportClipPlanes(ref bool enabled);
     partial void SelectValidationStandardSampleLocations(ref bool enabled);
 
-    private List<string>? FindMissingGpuDrivenRendererFeatures(PhysicalDevice device)
+    static partial void LimitValidationInstanceVersion(ref uint version);
+    partial void DisableValidationDynamicRendering(ref bool enabled);
+
+    private List<string>? FindMissingGpuDrivenRendererFeatures(
+        PhysicalDevice device, bool canQueryDynamicRendering, bool canQueryMaintenance5,
+        out (bool Dynamic, bool Maintenance5) renderingFeatures)
     {
+        var maintenance5Features = new PhysicalDeviceMaintenance5Features
+        {
+            SType = StructureType.PhysicalDeviceMaintenance5Features,
+        };
         var dynamicRenderingFeatures = new PhysicalDeviceDynamicRenderingFeatures
         {
             SType = StructureType.PhysicalDeviceDynamicRenderingFeatures,
+            PNext = canQueryMaintenance5 ? &maintenance5Features : null,
         };
         var bufferDeviceAddressFeatures = new PhysicalDeviceBufferDeviceAddressFeatures
         {
             SType = StructureType.PhysicalDeviceBufferDeviceAddressFeatures,
-            PNext = &dynamicRenderingFeatures,
+            PNext = canQueryDynamicRendering ? (void*)&dynamicRenderingFeatures : null,
         };
         var descriptorIndexingFeatures = new PhysicalDeviceDescriptorIndexingFeatures
         {
@@ -404,7 +471,9 @@ public sealed unsafe partial class VulkanRendererBackend
         Require(descriptorIndexingFeatures.DescriptorBindingPartiallyBound, "descriptorBindingPartiallyBound");
         Require(descriptorIndexingFeatures.RuntimeDescriptorArray, "runtimeDescriptorArray");
         Require(bufferDeviceAddressFeatures.BufferDeviceAddress, "bufferDeviceAddress");
-        Require(dynamicRenderingFeatures.DynamicRendering, "dynamicRendering");
+        var dynamicRendering = dynamicRenderingFeatures.DynamicRendering != 0;
+        DisableValidationDynamicRendering(ref dynamicRendering);
+        renderingFeatures = (dynamicRendering, maintenance5Features.Maintenance5 != 0);
         return missing;
 
         void Require(uint supported, string name)
@@ -421,10 +490,16 @@ public sealed unsafe partial class VulkanRendererBackend
             throw new InvalidOperationException("Failed to load VK_KHR_swapchain extension.");
         }
 
-        if (!KhrDynamicRendering.TryCreate(_vk, _device, out _khrDynamicRendering))
+        if (_renderingMode != RenderingMode.Legacy
+            && !VulkanDynamicRendering.TryCreate(_vk, _device, _renderingMode == RenderingMode.Core, out _dynamicRendering))
         {
-            throw new InvalidOperationException("Failed to load VK_KHR_dynamic_rendering extension.");
+            throw new InvalidOperationException($"Failed to load Vulkan dynamic rendering commands ({_renderingMode}).");
         }
+
+        if (_renderingMode == RenderingMode.Legacy)
+            _legacyRenderPasses = new LegacyRenderPasses(_device);
+        _options.DiagnosticsLog?.Invoke($"VulkanInit[ApiVersion] {_deviceApiVersion >> 22}.{(_deviceApiVersion >> 12) & 0x3ff}");
+        _options.DiagnosticsLog?.Invoke($"VulkanInit[RenderingMode] {_renderingMode}");
     }
 
     private enum VulkanGpuVendor

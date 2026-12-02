@@ -106,12 +106,12 @@ public sealed unsafe partial class VulkanRendererBackend
     private void DestroyRetiredRenderTargets(RetiredRenderTargets retired)
     {
         DestroyImageViews(retired.SwapchainViews);
-        if(retired.MsaaView.Handle!=0)_vk.DestroyImageView(_device,retired.MsaaView,null);
+        if(retired.MsaaView.Handle!=0)DestroyRenderTargetView(retired.MsaaView);
         if(retired.MsaaImage.Handle!=0)_vk.DestroyImage(_device,retired.MsaaImage,null);
         if(retired.MsaaMemory.Handle!=0)_vk.FreeMemory(_device,retired.MsaaMemory,null);
         for(var i=0;i<retired.DepthImages.Length;i++)
         {
-            if(retired.DepthViews[i].Handle!=0)_vk.DestroyImageView(_device,retired.DepthViews[i],null);
+            if(retired.DepthViews[i].Handle!=0)DestroyRenderTargetView(retired.DepthViews[i]);
             if(retired.DepthImages[i].Handle!=0)_vk.DestroyImage(_device,retired.DepthImages[i],null);
             if(retired.DepthMemory[i].Handle!=0)_vk.FreeMemory(_device,retired.DepthMemory[i],null);
         }
