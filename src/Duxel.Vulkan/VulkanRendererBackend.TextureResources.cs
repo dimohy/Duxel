@@ -23,7 +23,8 @@ public sealed unsafe partial class VulkanRendererBackend
             return;
         }
 
-        ReserveTextureUploadStaging(updates);
+        var hostUploadIndex = FindStartupHostUpload(updates);
+        ReserveTextureUploadStaging(updates, hostUploadIndex);
         BeginUploadBatch();
         try
         {
@@ -83,7 +84,7 @@ public sealed unsafe partial class VulkanRendererBackend
                             {
                                 DestroyTexture(update.TextureId);
                                 lastHasExisting = false;
-                                CreateOrUpdateTexture(update, true);
+                                CreateOrUpdateTexture(update, true, i == hostUploadIndex);
                                 _textures.TryGetValue(update.TextureId, out lastExisting);
                                 lastHasExisting = true;
                             }
@@ -95,7 +96,7 @@ public sealed unsafe partial class VulkanRendererBackend
                         }
                         else
                         {
-                            CreateOrUpdateTexture(update, true);
+                            CreateOrUpdateTexture(update, true, i == hostUploadIndex);
                             _textures.TryGetValue(update.TextureId, out lastExisting);
                             lastHasExisting = true;
                         }
@@ -153,18 +154,21 @@ public sealed unsafe partial class VulkanRendererBackend
         }
     }
 
-    private void ReserveTextureUploadStaging(ReadOnlySpan<UiTextureUpdate> updates)
+    private void ReserveTextureUploadStaging(ReadOnlySpan<UiTextureUpdate> updates, int hostUploadIndex)
     {
         // Small uploads must share staging space to avoid submitting and waiting
         // each time a burst of glyph textures fills the buffer.
-        const nuint reservationLimit = 512 * 1024;
+        nuint reservationLimit = hostUploadIndex >= 0 ? 2u * 1024 * 1024 : 512u * 1024;
         if (!_uploadBatchingEnabled || _uploadBatchDepth != 0 || updates.Length < 2
             || _stagingBufferSize >= reservationLimit)
             return;
 
         nuint size = 0;
-        foreach (ref readonly var update in updates)
+        for (var i = 0; i < updates.Length; i++)
         {
+            if (i == hostUploadIndex)
+                continue;
+            ref readonly var update = ref updates[i];
             if (update.Kind is not (UiTextureUpdateKind.Create or UiTextureUpdateKind.Update))
                 continue;
             var bytes = (nuint)update.RgbaPixels.Length;
@@ -183,7 +187,7 @@ public sealed unsafe partial class VulkanRendererBackend
             EnsureStagingBuffer(size);
     }
 
-    private void CreateOrUpdateTexture(UiTextureUpdate update, bool isCreate)
+    private void CreateOrUpdateTexture(UiTextureUpdate update, bool isCreate, bool preferHostTransfer = false)
     {
         ValidateTextureUpdateRegion(update);
 
@@ -194,9 +198,12 @@ public sealed unsafe partial class VulkanRendererBackend
                 throw new InvalidOperationException("Texture already exists.");
             }
 
-            var resource = AcquireTextureResource(update, out var layout);
+            var resource = AcquireTextureResource(update, preferHostTransfer, out var layout, out var hostTransfer);
             _textures.Add(update.TextureId, resource);
-            UploadTextureData(resource.Image, update, layout);
+            if (hostTransfer)
+                UploadNewTextureFromHost(resource.Image, update);
+            else
+                UploadTextureData(resource.Image, update, layout);
             RecordOpaqueMaterialTexture(in update);
             return;
         }
@@ -276,7 +283,7 @@ public sealed unsafe partial class VulkanRendererBackend
         }
     }
 
-    private TextureResource AcquireTextureResource(UiTextureUpdate update, out ImageLayout uploadLayout)
+    private TextureResource AcquireTextureResource(UiTextureUpdate update, bool preferHostTransfer, out ImageLayout uploadLayout, out bool hostTransfer)
     {
         var format = ToVkFormat(update.Format);
         var isFontTexture = IsFontTextureId(update.TextureId);
@@ -284,21 +291,26 @@ public sealed unsafe partial class VulkanRendererBackend
         if (reusableText && update.CoversEntireTexture && TryReuseTextTexture(update.Width, update.Height, format, out var recycled))
         {
             uploadLayout = ImageLayout.ShaderReadOnlyOptimal;
+            hostTransfer = false;
             return recycled;
         }
         uploadLayout = ImageLayout.Undefined;
+        var usage = ImageUsageFlags.SampledBit | ImageUsageFlags.TransferDstBit;
+        if (preferHostTransfer)
+            usage |= ImageUsageFlags.HostTransferBit;
         var allocationBytes = CreateBoundImage(
             update.Width,
             update.Height,
             format,
             ImageTiling.Optimal,
-            ImageUsageFlags.SampledBit | ImageUsageFlags.TransferDstBit,
+            usage,
             MemoryPropertyFlags.DeviceLocalBit,
             SampleCountFlags.Count1Bit,
             reusableText,
             out var image,
             out var memory,
-            out var textMemory
+            out var textMemory,
+            out hostTransfer
         );
 
         var view = default(ImageView);
@@ -674,10 +686,12 @@ public sealed unsafe partial class VulkanRendererBackend
         }
     }
 
+    private static bool RequiresPremultiplication(in UiTextureUpdate update, bool isColorImage) => update.Format != UiTextureFormat.R8CoverageUnorm
+        && isColorImage && !update.PreserveColorChannels;
+
     private void CopyTexturePixels(in UiTextureUpdate update, Span<byte> destination)
     {
-        if (update.Format != UiTextureFormat.R8CoverageUnorm
-            && _colorImageTextures.Contains(update.TextureId) && !update.PreserveColorChannels)
+        if (RequiresPremultiplication(update, _colorImageTextures.Contains(update.TextureId)))
             UiRgba8.Premultiply(update.RgbaPixels.Span, destination);
         else
             update.RgbaPixels.Span.CopyTo(destination);

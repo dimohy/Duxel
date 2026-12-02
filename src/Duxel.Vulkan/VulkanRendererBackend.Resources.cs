@@ -246,12 +246,12 @@ public sealed unsafe partial class VulkanRendererBackend
         SampleCountFlags samples = SampleCountFlags.Count1Bit
     )
         => CreateBoundImage(width, height, format, tiling, usage, properties,
-            samples, false, out image, out memory, out _);
+            samples, false, out image, out memory, out _, out _);
 
     private ulong CreateBoundImage(
         int width, int height, Format format, ImageTiling tiling, ImageUsageFlags usage,
         MemoryPropertyFlags properties, SampleCountFlags samples, bool shareTextMemory,
-        out Image image, out DeviceMemory memory, out StaticMemorySlice slice)
+        out Image image, out DeviceMemory memory, out StaticMemorySlice slice, out bool hostTransfer)
     {
         var queueFamilies = stackalloc uint[2];
         uint queueFamilyIndexCount = 0;
@@ -286,12 +286,20 @@ public sealed unsafe partial class VulkanRendererBackend
 
         var localImage = default(Image);
         Check(_vk.CreateImage(_device, imageInfo, null, &localImage));
+        hostTransfer = (usage & ImageUsageFlags.HostTransferBit) != 0;
+        _vk.GetImageMemoryRequirements(_device, localImage, out var requirements);
+        if (hostTransfer && !TryFindMemoryType(requirements.MemoryTypeBits, properties, out _))
+        {
+            // HOST_TRANSFER can change the compatible memory types. Keep device-local sampling.
+            _vk.DestroyImage(_device, localImage, null);
+            return CreateBoundImage(width, height, format, tiling, usage & ~ImageUsageFlags.HostTransferBit,
+                properties, samples, shareTextMemory, out image, out memory, out slice, out hostTransfer);
+        }
         image = localImage;
         memory = default;
         slice = default;
         try
         {
-            _vk.GetImageMemoryRequirements(_device, image, out var requirements);
             var type = FindMemoryType(requirements.MemoryTypeBits, properties);
             if (shareTextMemory && requirements.Size <= TextImageMemoryPageBytes)
             {

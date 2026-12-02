@@ -144,6 +144,12 @@ if (args is ["startup-retry", var retryPrimaryFont, var retrySecondaryFont])
     return;
 }
 
+if (args is ["startup-texture-upload"])
+{
+    StartupTextureUploadTests.Run();
+    return;
+}
+
 if (args is [var glyphReplayOutput, "glyph-texture-replay", var glyphInput, var glyphWidth, var glyphHeight])
 {
     GlyphTextureReplayTests.Run(glyphReplayOutput, 3, glyphInput, glyphWidth, glyphHeight);
