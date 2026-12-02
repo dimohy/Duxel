@@ -178,7 +178,7 @@ public sealed unsafe partial class VulkanRendererBackend
 
             var mode = renderingFeatures.Dynamic ? (core ? RenderingMode.Core : RenderingMode.Extension) : RenderingMode.Legacy;
             var selection = new PhysicalDeviceSelection(device, properties, queueFamily, timestampValidBits,
-                apiVersion, mode, renderingFeatures.Maintenance5);
+                apiVersion, mode, renderingFeatures.Maintenance5, renderingFeatures.HostImageCopy);
             if (apiVersion == _instanceApiVersion && mode == RenderingMode.Core)
             {
                 SelectPhysicalDevice(selection);
@@ -200,7 +200,7 @@ public sealed unsafe partial class VulkanRendererBackend
     }
 
     private readonly record struct PhysicalDeviceSelection(PhysicalDevice Device, PhysicalDeviceProperties Properties,
-        uint QueueFamily, uint TimestampValidBits, uint ApiVersion, RenderingMode Mode, bool InlineGraphicsShaders);
+        uint QueueFamily, uint TimestampValidBits, uint ApiVersion, RenderingMode Mode, bool InlineGraphicsShaders, bool HostImageCopy);
 
     private void SelectPhysicalDevice(PhysicalDeviceSelection selection)
     {
@@ -210,6 +210,7 @@ public sealed unsafe partial class VulkanRendererBackend
         _renderingMode = selection.Mode;
         _deviceApiVersion = selection.ApiVersion;
         _inlineGraphicsShaders = selection.InlineGraphicsShaders;
+        _hostImageCopyEnabled = selection.HostImageCopy;
         _graphicsQueueFamily = selection.QueueFamily;
         _dedicatedTransferQueueFamily = FindDedicatedTransferQueueFamily(selection.Device, selection.QueueFamily);
         _standardSampleLocations = properties.Limits.StandardSampleLocations != 0;
@@ -367,6 +368,15 @@ public sealed unsafe partial class VulkanRendererBackend
             if (_inlineGraphicsShaders)
                 optionalFeatures = &maintenance5Features;
 
+            var hostCopy = new PhysicalDeviceHostImageCopyFeatures
+            {
+                SType = StructureType.PhysicalDeviceHostImageCopyFeatures,
+                PNext = optionalFeatures,
+                HostImageCopy = 1,
+            };
+            if (_hostImageCopyEnabled)
+                optionalFeatures = &hostCopy;
+
             var dynamicRenderingFeatures = new PhysicalDeviceDynamicRenderingFeatures
             {
                 SType = StructureType.PhysicalDeviceDynamicRenderingFeatures,
@@ -437,17 +447,19 @@ public sealed unsafe partial class VulkanRendererBackend
     partial void DisableValidationDynamicRendering(ref bool enabled);
 
     private List<string>? FindMissingGpuDrivenRendererFeatures(
-        PhysicalDevice device, bool canQueryDynamicRendering, bool canQueryMaintenance5,
-        out (bool Dynamic, bool Maintenance5) renderingFeatures)
+        PhysicalDevice device, bool canQueryDynamicRendering, bool core14,
+        out (bool Dynamic, bool Maintenance5, bool HostImageCopy) renderingFeatures)
     {
+        var hostCopy = new PhysicalDeviceHostImageCopyFeatures { SType = StructureType.PhysicalDeviceHostImageCopyFeatures };
         var maintenance5Features = new PhysicalDeviceMaintenance5Features
         {
             SType = StructureType.PhysicalDeviceMaintenance5Features,
+            PNext = core14 && Environment.GetEnvironmentVariable("DUXEL_VK_HOST_IMAGE_COPY") == "1" ? &hostCopy : null,
         };
         var dynamicRenderingFeatures = new PhysicalDeviceDynamicRenderingFeatures
         {
             SType = StructureType.PhysicalDeviceDynamicRenderingFeatures,
-            PNext = canQueryMaintenance5 ? &maintenance5Features : null,
+            PNext = core14 ? &maintenance5Features : null,
         };
         var bufferDeviceAddressFeatures = new PhysicalDeviceBufferDeviceAddressFeatures
         {
@@ -475,7 +487,7 @@ public sealed unsafe partial class VulkanRendererBackend
         Require(bufferDeviceAddressFeatures.BufferDeviceAddress, "bufferDeviceAddress");
         var dynamicRendering = dynamicRenderingFeatures.DynamicRendering != 0;
         DisableValidationDynamicRendering(ref dynamicRendering);
-        renderingFeatures = (dynamicRendering, maintenance5Features.Maintenance5 != 0);
+        renderingFeatures = (dynamicRendering, maintenance5Features.Maintenance5 != 0, hostCopy.HostImageCopy != 0);
         return missing;
 
         void Require(uint supported, string name)

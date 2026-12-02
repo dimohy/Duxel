@@ -6,6 +6,7 @@ public enum Result : int
     NotReady = 1,
     Timeout = 2,
     ErrorExtensionNotPresent = -7,
+    ErrorFormatNotSupported = -11,
     SuboptimalKhr = 1000001003,
     ErrorOutOfDateKhr = -1000001004,
     ErrorSurfaceLostKhr = -1000000000,
@@ -76,6 +77,14 @@ public enum StructureType : int
     RenderingAttachmentInfo = 1000044001,
     PipelineRenderingCreateInfo = 1000044002,
     PhysicalDeviceDynamicRenderingFeatures = 1000044003,
+    PhysicalDeviceHostImageCopyFeatures = 1000270000,
+    PhysicalDeviceHostImageCopyProperties = 1000270001,
+    MemoryToImageCopy = 1000270002,
+    CopyMemoryToImageInfo = 1000270005,
+    HostImageLayoutTransitionInfo = 1000270006,
+    HostImageCopyDevicePerformanceQuery = 1000270009,
+    ImageFormatProperties2 = 1000059003,
+    PhysicalDeviceImageFormatInfo2 = 1000059004,
     PhysicalDeviceMaintenance5Features = 1000470000,
     PhysicalDeviceFeatures2 = 1000059000,
     PhysicalDeviceProperties2 = 1000059001,
@@ -211,6 +220,7 @@ public enum ImageAspectFlags : uint
 [Flags]
 public enum ImageUsageFlags : uint
 {
+    HostTransferBit = 0x00400000,
     TransferSrcBit = 0x00000001,
     TransferDstBit = 0x00000002,
     SampledBit = 0x00000004,
