@@ -5,6 +5,7 @@ param(
     [Parameter(ParameterSetName = 'LiveHolidayVerification')]
     [switch]$VerifyLiveHolidays,
     [string]$VerificationOutput,
+    [string]$SourceRoot,
     [ValidateSet('net8.0-windows', 'net9.0-windows', 'net10.0-windows', 'net11.0-windows')]
     [string]$TargetFramework = 'net11.0-windows',
     [switch]$NoRestore
@@ -17,30 +18,80 @@ if ($VerificationOutput) {
     $VerificationOutput = [IO.Path]::GetFullPath($VerificationOutput)
     if (Test-Path -LiteralPath $VerificationOutput) { throw 'Use a fresh verification output directory.' }
 }
-$project = Join-Path $PSScriptRoot 'samples/Duxel.Gallery/Duxel.Gallery.csproj'
-$cacheRoot = Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'Duxel/Gallery'
+function Find-LatestGallerySource {
+    param([string]$LauncherRoot)
+
+    $launcherDrive = [IO.Path]::GetPathRoot($LauncherRoot)
+    $galleryInputs = @('samples/Duxel.Gallery', 'samples/Duxel.Scenes', 'src', 'Directory.Build.props', 'Directory.Build.targets', 'global.json')
+    $worktrees = & git -C $LauncherRoot worktree list --porcelain
+    if ($LASTEXITCODE -ne 0) { throw 'Cannot list the Duxel worktrees.' }
+    $candidates = foreach ($line in $worktrees) {
+        if ($line.StartsWith('worktree ')) {
+            $root = [IO.Path]::GetFullPath($line.Substring(9))
+        }
+        if (!$line.StartsWith('branch refs/heads/') -or [IO.Path]::GetPathRoot($root) -ne $launcherDrive -or
+            !(Test-Path -LiteralPath (Join-Path $root 'samples/Duxel.Gallery/Duxel.Gallery.csproj') -PathType Leaf)) { continue }
+
+        $stamp = & git -C $root log -1 --format=%ct HEAD -- @galleryInputs
+        if ($LASTEXITCODE -ne 0 -or !$stamp) { throw "Cannot determine the latest Gallery commit in $root" }
+        $updated = [DateTimeOffset]::FromUnixTimeSeconds([long]$stamp).UtcDateTime
+        $changed = & git -C $root -c core.quotePath=false -c core.safecrlf=false diff --name-only --no-renames HEAD -- @galleryInputs
+        if ($LASTEXITCODE -ne 0) { throw "Cannot check local Gallery changes in $root" }
+        $untracked = & git -C $root -c core.quotePath=false ls-files --others --exclude-standard -- @galleryInputs
+        if ($LASTEXITCODE -ne 0) { throw "Cannot check new Gallery sources in $root" }
+        foreach ($file in @($changed | Where-Object { $_ }) + @($untracked | Where-Object { $_ })) {
+            $item = Get-Item -LiteralPath (Join-Path $root $file) -ErrorAction SilentlyContinue
+            if ($item -and $item.LastWriteTimeUtc -gt $updated) { $updated = $item.LastWriteTimeUtc }
+        }
+        [pscustomobject]@{ Root = $root; Updated = $updated; Current = ($root -eq $LauncherRoot) }
+    }
+    $latest = $candidates | Sort-Object Updated, Current -Descending | Select-Object -First 1
+    if (!$latest) { throw 'No active Gallery worktree found on the launcher drive. Specify -SourceRoot.' }
+    $latest.Root
+}
+
+if (!$PSBoundParameters.ContainsKey('SourceRoot')) {
+    $SourceRoot = Find-LatestGallerySource $PSScriptRoot
+}
+if ([string]::IsNullOrWhiteSpace($SourceRoot)) { throw 'Gallery source path is empty.' }
+$source = (Resolve-Path -LiteralPath ([IO.Path]::GetFullPath($SourceRoot, $PSScriptRoot))).ProviderPath
+if ([IO.Path]::GetPathRoot($source) -ne [IO.Path]::GetPathRoot($PSScriptRoot)) {
+    throw "Gallery source must use the launcher drive: $source"
+}
+$project = Join-Path $source 'samples/Duxel.Gallery/Duxel.Gallery.csproj'
+$targets = Join-Path $source 'samples/Duxel.Gallery/LocalSource.targets'
+$buildScript = Join-Path $source 'scripts/InvokeGalleryBuild.ps1'
+foreach ($requiredPath in @($project, $targets, $buildScript)) {
+    if (!(Test-Path -LiteralPath $requiredPath -PathType Leaf)) {
+        throw "Gallery source is missing $requiredPath"
+    }
+}
+Write-Host "Gallery source : $source"
+$revision = & git -C $source rev-parse --short HEAD
+if ($LASTEXITCODE -ne 0) { throw "Cannot identify the Gallery source revision in $source" }
+Write-Host "Gallery source commit : $revision"
+$cacheRoot = Join-Path $source 'artifacts/gallery-launcher'
 $artifacts = Join-Path $cacheRoot 'source-build'
 $buildOutput = Join-Path $artifacts "gallery/$TargetFramework"
 $buildArgs = @(
-    'build', $project, '--configuration', 'Release', '--framework', $TargetFramework, '--output', $buildOutput,
-    '-m:1', '-nr:false', '-warnaserror', '-v:minimal'
+    'build', $project, '--configuration', 'Release', '--output', $buildOutput,
+    "-p:DirectoryBuildTargetsPath=$targets", "-p:DuxelSourceTargetFramework=$TargetFramework", '-p:UseArtifactsOutput=true',
+    "-p:ArtifactsPath=$artifacts", '-m:1', '-nr:false', '-warnaserror', '-v:minimal'
 )
 if ($NoRestore) { $buildArgs += '--no-restore' }
-& (Join-Path $PSScriptRoot 'scripts/InvokeGalleryBuild.ps1') -Arguments $buildArgs -WorkingDirectory $PSScriptRoot
+& $buildScript -Arguments $buildArgs -WorkingDirectory $source
 $runId = [DateTime]::UtcNow.ToString('yyyyMMdd-HHmmss-fff') + '-' + [Guid]::NewGuid().ToString('N').Substring(0, 8)
 $runs = Join-Path $cacheRoot 'runs'
 New-Item -ItemType Directory -Path $runs -Force | Out-Null
 $runtime = Join-Path $runs $runId
-if (Test-Path -LiteralPath $runtime) { throw 'Gallery runtime directory already exists.' }
-Copy-Item -LiteralPath $buildOutput -Destination $runtime -Recurse
 $executable = Join-Path $runtime 'Duxel.Gallery.exe'
-$logs = Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) ('Duxel/Gallery/logs/' + $runId)
+$logs = Join-Path $cacheRoot ('logs/' + $runId)
 New-Item -ItemType Directory -Path $logs | Out-Null
 $stdoutPath = Join-Path $logs 'stdout.log'
 $stderrPath = Join-Path $logs 'stderr.log'
 $start = [Diagnostics.ProcessStartInfo]::new()
 $start.FileName = $executable
-$start.WorkingDirectory = $PSScriptRoot
+$start.WorkingDirectory = $source
 $start.UseShellExecute = $false
 $start.RedirectStandardOutput = $true
 $start.RedirectStandardError = $true
@@ -53,12 +104,19 @@ if ($verificationMode) {
     $start.ArgumentList.Add($verificationMode)
     $start.ArgumentList.Add($VerificationOutput)
 }
-$stdout = [IO.File]::Open($stdoutPath, [IO.FileMode]::CreateNew, [IO.FileAccess]::Write, [IO.FileShare]::Read)
-$stderr = [IO.File]::Open($stderrPath, [IO.FileMode]::CreateNew, [IO.FileAccess]::Write, [IO.FileShare]::Read)
+# Each live window needs its own DLLs so another build can replace its output.
+$runtimeDirectory = New-Item -ItemType Directory -Path $runtime
+$stdout = $null
+$stderr = $null
 $process = [Diagnostics.Process]::new()
+$started = $false
 try {
+    Get-ChildItem -LiteralPath $buildOutput -Force | Copy-Item -Destination $runtime -Recurse
+    $stdout = [IO.File]::Open($stdoutPath, [IO.FileMode]::CreateNew, [IO.FileAccess]::Write, [IO.FileShare]::Read)
+    $stderr = [IO.File]::Open($stderrPath, [IO.FileMode]::CreateNew, [IO.FileAccess]::Write, [IO.FileShare]::Read)
     $process.StartInfo = $start
-    if (-not $process.Start()) { throw 'Duxel Gallery process did not start.' }
+    $started = $process.Start()
+    if (-not $started) { throw 'Duxel Gallery process did not start.' }
     Write-Host "Gallery runtime : $runtime"
     Write-Host "Gallery logs : $logs"
     $stdoutCopy = $process.StandardOutput.BaseStream.CopyToAsync($stdout)
@@ -69,9 +127,13 @@ try {
     $exitCode = $process.ExitCode
 }
 finally {
-    $stdout.Dispose()
-    $stderr.Dispose()
+    if ($stdout) { $stdout.Dispose() }
+    if ($stderr) { $stderr.Dispose() }
+    $canRemoveRuntime = -not $started -or $process.HasExited
     $process.Dispose()
+    if ($canRemoveRuntime -and $runtimeDirectory.Parent.FullName -eq [IO.Path]::GetFullPath($runs)) {
+        Remove-Item -LiteralPath $runtimeDirectory.FullName -Recurse -Force
+    }
 }
 if ($exitCode -ne 0) {
     $errorDetails = (Get-Content -LiteralPath $stderrPath -Tail 20 -Encoding utf8) -join [Environment]::NewLine
