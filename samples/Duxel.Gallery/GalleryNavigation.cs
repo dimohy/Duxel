@@ -26,7 +26,7 @@ internal sealed record GalleryDestination(string Key, string Label, string Page,
 internal sealed class GalleryNavigation : IDisposable
 {
     // Increase once for each fix or feature delivered in the Gallery.
-    private const int GalleryRevision = 95;
+    private const int GalleryRevision = 96;
     internal static string DisplayVersion { get; } = FormatVersion();
 
     private static string FormatVersion()
@@ -148,7 +148,7 @@ internal sealed class GalleryNavigation : IDisposable
              new("가상 목록", "Virtual list", "가상 목록"), new("가상 그리드", "Virtual grid", "가상 그리드"),
              new("팝업 입력", "Pop-up input", "팝업 입력")],
             preferredPage: true, kind: GalleryDestinationKind.Duxel);
-        string[] tools = ["갱신 관찰", "측정 재사용", "렌더링", "기존 API"];
+        string[] tools = ["갱신 관찰", "측정 재사용", "렌더링", "Moonlake", "기존 API"];
         AddHeader("section-integration", "System integration");
         AddSection("Files and folders", "Operating system file and folder selection", settings,
             [new("파일 대화 상자", "File dialogs", "파일 대화 상자")],
@@ -160,7 +160,7 @@ internal sealed class GalleryNavigation : IDisposable
         AddHeader("section-development", "Development tools");
         AddSection("Rendering and diagnostics", "Drawing, caching, and repaint regions", settings,
             [new("갱신 관찰", "Repaint observer", "갱신 관찰"), new("측정 재사용", "Measurement reuse", "측정 재사용"),
-             new("렌더링", "Rendering", "렌더링"),
+             new("렌더링", "Rendering", "렌더링"), new("Moonlake", "Moonlake", "Moonlake"),
              new("기존 API", "Legacy API", "기존 API")], preferredPage: true, kind: GalleryDestinationKind.Diagnostics);
         if (_routes.Values.Select(static route => route.Page).Distinct(StringComparer.Ordinal).Count() != _routes.Count)
             throw new InvalidOperationException("Each Gallery destination must have its own example page.");

@@ -1651,3 +1651,11 @@ Status bar	상태 표시줄	ステータス バー	状态栏
 File	파일	ファイル	文件
 Edit	편집	編集	编辑
 Clear	지우기	クリア	清除
+Moonlake	Moonlake	Moonlake	Moonlake
+A moonlit lake composed with eight camera layers.	여덟 개의 카메라 레이어로 그린 달빛 호수입니다.	8 つのカメラレイヤーで描く月夜の湖です。	用八个摄像机图层绘制月夜的湖泊。
+Moonlake preview	Moonlake 미리 보기	Moonlake プレビュー	Moonlake 预览
+Play animation	애니메이션 재생	アニメーションを再生	播放动画
+APIs used	사용한 API	使用した API	使用的 API
+UiParallaxCamera.Layer moves the distant hills and nearby trees at different speeds.	UiParallaxCamera.Layer로 먼 산과 가까운 나무의 이동 속도를 다르게 설정합니다.	UiParallaxCamera.Layer で遠くの山と手前の木々を異なる速度で動かします。	UiParallaxCamera.Layer 让远山与近处的树以不同速度移动。
+BeginLayer and ContentVersion reuse the landscape geometry. AddSprites draws the moving reflections in order.	BeginLayer와 ContentVersion으로 풍경 도형을 재사용합니다. AddSprites는 움직이는 달빛 반사를 입력 순서대로 그립니다.	BeginLayer と ContentVersion で風景の図形を再利用し、AddSprites で揺れる月明かりを順番に描きます。	BeginLayer 和 ContentVersion 复用风景几何数据。AddSprites 按输入顺序绘制晃动的倒影。
+AddCircleFilled draws fireflies. RequestFrameAt schedules the next animation frame.	AddCircleFilled로 반딧불을 그리고 RequestFrameAt으로 다음 프레임을 예약합니다.	AddCircleFilled で蛍を描き、RequestFrameAt で次のフレームを予約します。	AddCircleFilled 绘制萤火虫，RequestFrameAt 安排下一帧。

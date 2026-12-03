@@ -21,6 +21,7 @@
     <PackageReadmeFile>README.md</PackageReadmeFile>
   </PropertyGroup>
   <ItemGroup>
+    <ProjectReference Include="../Duxel.Scenes/Duxel.Scenes.csproj" PrivateAssets="all" />
     <ProjectReference Include="../../src/Duxel.Windows.App/Duxel.Windows.App.csproj" />
     <ProjectReference Include="../../src/Duxel.Core/Duxel.Core.csproj" PrivateAssets="all" />
     <ProjectReference Include="../../src/Duxel.Svg/Duxel.Svg.csproj" PrivateAssets="all" />
@@ -47,6 +48,7 @@
   </ItemGroup>
   <ItemGroup>
     <EmbeddedResource Include="Assets/Localization/GalleryLocalization.tsv" LogicalName="GalleryLocalization.tsv" />
+    <EmbeddedResource Include="../../samples/Duxel.Scenes/MoonlakeScene.cs;../../src/Duxel.Core/UiParallaxCamera.cs;../../src/Duxel.Core/UiDrawListBuilder.Sprites.cs" LogicalName="GallerySource.%(Filename)%(Extension)" />
     <EmbeddedResource Include="../../src/Duxel.Core/Assets/FluentIcons/*.json" LogicalName="GalleryIcons.%(Filename)%(Extension)" />
     <EmbeddedResource Include="./*.cs" LogicalName="GallerySource.%(Filename)%(Extension)" />
   </ItemGroup>

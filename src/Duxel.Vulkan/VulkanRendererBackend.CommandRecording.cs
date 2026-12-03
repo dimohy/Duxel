@@ -23,7 +23,6 @@ public sealed unsafe partial class VulkanRendererBackend
         out CommandRecordStats recordStats)
     {
         var usesDepth = _frameUsesDepthLayers;
-        _hasNormalizedPlaneCamera = false;
         PrepareCompiledLayerGroups(drawData, staticBindings);
         BeginCommandBufferRecording(commandBuffer);
         RecordPendingTextureShaderReadTransitions(commandBuffer);
@@ -521,16 +520,9 @@ public sealed unsafe partial class VulkanRendererBackend
             }
             else
                 layerView = GetLayerViewportTransform(null, in frameContext);
+            // Outside dynamic lists occupy no space in the packed frame stream.
             if (visibility == LayerVisibility.Outside)
-            {
-                if (!hasStaticBinding)
-                {
-                    globalVertexOffset += (uint)drawListVertexCount;
-                    globalIndexOffset += (uint)drawListIndexCount;
-                    globalPrimitiveOffset += (uint)(drawListRectPrimitiveCount + drawListCirclePrimitiveCount);
-                }
                 continue;
-            }
             var deferGlyphs = allowCompiled && !_damagePartial && _projectedGlyphPlaneBatchingEnabled
                 && TryPrepareProjectedGlyphPlane(drawList, in layerView, in frameContext, ref state);
             if (!deferGlyphs)

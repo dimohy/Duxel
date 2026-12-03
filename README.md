@@ -209,4 +209,29 @@ During scrolling, the renderer tracks the contents of each swapchain image. When
 
 CodeView packs syntax-highlighted text and line numbers into a shared texture, so consecutive runs can draw together in their original order. The default page is 1024 × 512 RGBA (2 MiB). Runs that do not fit use separate textures, and the renderer releases the page when its last cached run expires. In a 1280 × 900 Gallery SVG scroll on an RTX 5070 Ti Laptop GPU with 4× MSAA, the median Vulkan draw count fell from 324 to 6 per frame. The median time spent in the renderer fell from 1.321 ms to 0.834 ms across 768 scroll frames per build.
 
+### Game rendering and camera layers
+
+[Moonlake](samples/Duxel.Moonlake) is a runnable Windows sample that composes a night landscape from eight layers. One animated camera drives the parallax. The sky, ridges, shore, water and foreground reuse geometry until the viewport changes. Water reflections and fireflies change every frame. Run it from the repository:
+
+```powershell
+dotnet run --project samples/Duxel.Moonlake -c Release
+```
+
+In Gallery, open **Development tools → Rendering and diagnostics → Moonlake** to play or pause the scene, read the API notes and switch between the exact C# files used by the build.
+
+To embed the scene elsewhere, reference the [Duxel.Scenes project](samples/Duxel.Scenes/Duxel.Scenes.csproj) and keep one `MoonlakeScene` per view. The host supplies the drawing area and time:
+
+```csharp
+private readonly Duxel.Scenes.MoonlakeScene _lake = new();
+
+// In the host's render callback:
+_lake.Draw(ui, new UiRect(20, 40, 640, 360), (float)ui.GetTime());
+```
+
+For your own artwork, [UiParallaxCamera](src/Duxel.Core/UiParallaxCamera.cs) is part of Core. Create it with the drawing area and a displacement in logical pixels. Pass `camera.Layer(scrollFactor, depth)` as the layer's `Scene3D`. A factor of zero anchors the background and one follows the full displacement. Set `Clip` when the host scrolls. The [scene source](samples/Duxel.Scenes/MoonlakeScene.cs) demonstrates transparent layers drawn back to front.
+
+For 2D sprites that share a texture, pass a span of `UiSprite` to `UiDrawListBuilder.AddSprites`. It preserves the input order, tint, UVs and current clip while writing a batch of quads. With 3D layers, Vulkan omits fully off-camera dynamic geometry from the streamed buffers. Partially visible geometry still draws, and static geometry stays resident when the camera moves away.
+
+When permanently removing a scene from a long-lived view, call `_lake.Remove(ui)` to release its retained layers.
+
 A compatible device needs a graphics queue that can present, swapchain support, buffer device addresses and the renderer's descriptor indexing features. If a device is rejected, the startup error lists its missing requirements.

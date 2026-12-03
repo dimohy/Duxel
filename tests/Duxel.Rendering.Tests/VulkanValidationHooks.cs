@@ -553,6 +553,20 @@ public sealed unsafe partial class VulkanRendererBackend
             _vk.FreeMemory(_device, readMemory, null);
         }
     }
+    internal ulong ValidationDynamicBufferCapacity
+    {
+        get
+        {
+            ulong bytes = 0;
+            foreach (var frame in _frames)
+            {
+                var buffers = frame.RenderBuffers;
+                bytes += (ulong)(buffers.VertexSize + buffers.IndexSize + buffers.PrimitiveSize);
+            }
+            return bytes;
+        }
+    }
+
     internal (ulong StagingBytes, ulong DynamicBytes, int Creates, int Updates, int Hits) ValidationUploads
         => (_profileUploadStagingBytes, _profileDynamicGeometryUploadBytes,
             _profileStaticGeometryCreateCount + _profileStaticGeometryReplaceCount,

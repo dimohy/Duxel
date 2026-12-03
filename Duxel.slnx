@@ -1,5 +1,7 @@
 <Solution>
   <Folder Name="/samples/">
+    <Project Path="samples/Duxel.Scenes/Duxel.Scenes.csproj" />
+    <Project Path="samples/Duxel.Moonlake/Duxel.Moonlake.csproj" />
     <Project Path="samples/Duxel.Gallery/Duxel.Gallery.csproj" />
     <Project Path="samples/Duxel.Gallery.Linux/Duxel.Gallery.Linux.csproj" />
   </Folder>

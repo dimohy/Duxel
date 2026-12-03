@@ -17,6 +17,8 @@
     <None Update="Fixtures/VectorSceneShader/**" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>
+    <ProjectReference Include="../../samples/Duxel.Scenes/Duxel.Scenes.csproj" />
+    <Compile Include="../../samples/Duxel.Gallery/MoonlakePage.cs" Link="Observer/MoonlakePage.cs" />
     <Compile Include="../../samples/Duxel.Gallery/DrawerPage.cs" Link="Observer/DrawerPage.cs" />
     <Compile Include="../../samples/Duxel.Gallery/ActivityIndicatorPage.cs" Link="Observer/ActivityIndicatorPage.cs" />
     <Compile Include="../../samples/Duxel.Gallery/HeadsUpDisplayPage.cs" Link="Observer/HeadsUpDisplayPage.cs" />
@@ -170,6 +172,7 @@
     <Compile Include="../../samples/Duxel.Gallery/LocalizationPage.cs" Link="Observer/LocalizationPage.cs" />
     <Compile Include="../../samples/Duxel.Gallery/GalleryText.cs" Link="Observer/GalleryText.cs" />
     <EmbeddedResource Include="../../samples/Duxel.Gallery/Assets/Localization/GalleryLocalization.tsv" LogicalName="GalleryLocalization.tsv" />
+    <EmbeddedResource Include="../../samples/Duxel.Scenes/MoonlakeScene.cs;../../src/Duxel.Core/UiParallaxCamera.cs;../../src/Duxel.Core/UiDrawListBuilder.Sprites.cs" LogicalName="GallerySource.%(Filename)%(Extension)" />
     <EmbeddedResource Include="../../src/Duxel.Core/Assets/FluentIcons/*.json" LogicalName="GalleryIcons.%(Filename)%(Extension)" />
     <Compile Include="../../samples/Duxel.Gallery/IconCatalogPage.cs" Link="Observer/IconCatalogPage.cs" />
     <Compile Include="../../samples/Duxel.Gallery/MotionPreview.cs" Link="Observer/MotionPreview.cs" />

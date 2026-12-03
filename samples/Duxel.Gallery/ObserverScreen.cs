@@ -60,6 +60,7 @@ internal sealed partial class ObserverScreen : UiScreen, IDisposable
     internal string NavigationLabelForPage(string page) => _navigation.LabelForPage(page);
     private readonly ControlsPage _controls = new();
     internal VirtualPage VirtualPage { get; } = new();
+    internal MoonlakePage MoonlakePage { get; } = new();
     internal RenderingPage RenderingPage { get; } = new();
     internal SvgPage SvgPage
     {
@@ -257,6 +258,7 @@ internal sealed partial class ObserverScreen : UiScreen, IDisposable
             new DataGridPage(),
             new FileDialogsPage(fileDialogSession),
             RenderingPage,
+            MoonlakePage,
             SvgPage,
             WidgetLayoutPage,
             AvatarPage,

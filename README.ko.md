@@ -209,4 +209,29 @@ Duxel은 Vulkan 로더와 사용 가능한 GPU가 함께 지원하는 가장 높
 
 CodeView는 구문 강조 텍스트와 줄 번호를 한 텍스처에 담습니다. 같은 클리핑 영역의 텍스트를 원래 순서대로 묶어 그릴 수 있습니다. 기본 텍스처는 1024 × 512 RGBA(2 MiB)이며, 공간이 부족하면 개별 텍스처를 사용합니다. 마지막 텍스트 조각이 캐시에서 빠지면 공유 텍스처도 해제합니다. RTX 5070 Ti Laptop GPU에서 1280 × 900, 4× MSAA로 Gallery의 SVG 예제를 스크롤했을 때 프레임당 Vulkan 드로 호출 중앙값은 324회에서 6회로 줄었습니다. 빌드별로 768프레임을 측정한 렌더러 시간 중앙값은 1.321ms에서 0.834ms로 줄었습니다.
 
+### 게임 렌더링과 카메라 레이어
+
+[Moonlake](samples/Duxel.Moonlake)는 여덟 레이어로 밤 호수를 그리는 Windows 샘플입니다. 카메라 하나가 움직이면 먼 산은 천천히, 가까운 숲은 빠르게 흐릅니다. 하늘·산·물가·수면·전경의 도형은 화면 크기가 바뀔 때 다시 만들고, 달빛 반사와 반딧불은 매 프레임 갱신합니다. 저장소에서 다음 명령으로 실행할 수 있습니다.
+
+```powershell
+dotnet run --project samples/Duxel.Moonlake -c Release
+```
+
+Gallery의 **개발 도구 → 렌더링과 진단 → Moonlake**에서 재생과 일시 정지를 할 수 있습니다. 장면 아래에서 사용한 API의 역할을 확인하고, 파일 이름을 선택하면 빌드에 사용한 C# 원문을 볼 수 있습니다.
+
+다른 앱에는 [Duxel.Scenes 프로젝트](samples/Duxel.Scenes/Duxel.Scenes.csproj)를 참조하고 뷰마다 `MoonlakeScene` 하나를 두면 됩니다. 호스트는 장면을 표시할 영역과 시간만 전달합니다.
+
+```csharp
+private readonly Duxel.Scenes.MoonlakeScene _lake = new();
+
+// 호스트의 렌더 콜백에서 호출합니다.
+_lake.Draw(ui, new UiRect(20, 40, 640, 360), (float)ui.GetTime());
+```
+
+직접 만든 배경과 캐릭터에는 Core의 [UiParallaxCamera](src/Duxel.Core/UiParallaxCamera.cs)를 쓸 수 있습니다. 표시 영역과 논리 픽셀 단위 이동량으로 카메라를 만들고, 레이어의 `Scene3D`에 `camera.Layer(이동계수, 깊이)`를 전달합니다. 이동계수 0은 배경을 고정하고, 1은 카메라 이동량을 그대로 적용합니다. 스크롤 영역에 넣을 때는 `Clip`에 실제로 보이는 범위를 지정합니다. [장면 소스](samples/Duxel.Scenes/MoonlakeScene.cs)에서 반투명 레이어를 뒤에서 앞으로 그리는 순서를 확인할 수 있습니다.
+
+같은 텍스처를 사용하는 2D 스프라이트는 `UiSprite` 목록을 `UiDrawListBuilder.AddSprites`에 전달해 한 번에 그릴 수 있습니다. 입력 순서와 색상, UV, 클리핑 영역을 유지합니다. 3D 레이어가 카메라 밖에 완전히 있으면 Vulkan은 그 레이어의 동적 도형을 GPU의 정점·인덱스·도형 버퍼에 복사하는 과정도 생략합니다. 일부가 보이는 도형은 계속 그리고, 정적 도형은 카메라 밖에서도 GPU에 보관합니다.
+
+뷰에서 장면을 영구히 제거할 때는 `_lake.Remove(ui)`로 보관 중인 레이어를 해제할 수 있습니다.
+
 실행하려면 화면에 출력할 수 있는 그래픽 큐와 스왑체인, 버퍼 장치 주소, 렌더러에 필요한 디스크립터 인덱싱 기능을 지원해야 합니다. 시작 단계에서 GPU를 사용할 수 없으면 오류에 충족하지 못한 조건이 표시됩니다.
