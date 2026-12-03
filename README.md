@@ -221,6 +221,8 @@ Run the same eight-gate race from above with `dotnet run --project samples/Duxel
 
 In Gallery, **Rendering APIs → Rendering experiments** groups related calls by what you can try. Time `AddImage` and `AddSprites` on the same input, inspect retained layers, pick objects through a pan-and-zoom camera, compare easing curves, or advance a GPU particle simulation. Each experiment includes a live preview, API notes and its C# source. **Clipping, masks and projection** demonstrates masked drawing and paint groups.
 
+The preview grows with the window. Drag the camera scene to pan and scroll down to zoom out around the pointer. Drag a disc in the layer experiment or click a track to redirect all three lights in the motion experiment.
+
 For a pannable scene, use [`UiCamera2D`](src/Duxel.Core/UiCamera2D.cs) from `Duxel.Core`. The [camera and picking example](samples/Duxel.Gallery/CameraPickingPage.cs) uses the same transform for drawing, pointer input and culling.
 
 In Gallery, open **System integration → Combined examples → Moonlake · combined** to play or pause the scene, read the API notes and switch between the exact C# files used by the build.

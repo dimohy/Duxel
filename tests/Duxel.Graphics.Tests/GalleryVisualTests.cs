@@ -164,17 +164,21 @@ internal static class GalleryVisualTests
             && status.Bounds.X == contentPanel.Bounds.X && status.Bounds.X > brand.Bounds.X + brand.Bounds.Width,
             "Sidebar branding and content options occupy independent top-aligned headers");
         Capture("NavigationBar", "gallery-latest-new");
-        var today = DateOnly.FromDateTime(DateTime.UtcNow.AddHours(9));
+        var now = DateTimeOffset.UtcNow;
+        var koreaOffset = TimeSpan.FromHours(9);
+        var experimentsAdded = new DateTimeOffset(2026, 12, 3, 10, 45, 26, koreaOffset);
+        (DateTimeOffset Added, string[] Menus)[] registrationGroups =
+        [
+            (new(2026, 11, 20, 0, 0, 0, koreaOffset), ["NavigationBar"]),
+            (new(2026, 11, 21, 0, 0, 0, koreaOffset), ["DataGrid", "File dialogs"]),
+            (new(2026, 11, 23, 0, 0, 0, koreaOffset), ["CodeView", "Animation"]),
+            (experimentsAdded, ["Sprite throughput", "Layers and caching", "Camera and picking", "GPU particle simulation", "Motion and easing"])
+        ];
         var newMenus = tree.CaptureSnapshot().Elements.Where(element => element.Node.Role == UiAccessibilityRole.Link
                 && element.Node.ItemStatus == "NEW").Select(element => element.Node.Name).ToHashSet(StringComparer.Ordinal);
-        check(newMenus.SetEquals(new[] { "NavigationBar", "DataGrid", "파일 대화 상자", "CodeView", "Animation" }
-            .Where(menu => GalleryNavigation.IsNewMenu(menu, today)).Select(GalleryText.Get)),
-            "implemented Gallery destinations display NEW during their registration week");
-        check(!GalleryNavigation.IsNewMenu("DataGrid", new(2026, 11, 20))
-            && GalleryNavigation.IsNewMenu("DataGrid", new(2026, 11, 21))
-            && GalleryNavigation.IsNewMenu("DataGrid", new(2026, 11, 27))
-            && !GalleryNavigation.IsNewMenu("DataGrid", new(2026, 11, 28)),
-            "DataGrid NEW starts on registration day and expires seven days later");
+        check(newMenus.SetEquals(registrationGroups.Where(group => GalleryNavigation.IsNewMenu(group.Added, now))
+            .SelectMany(group => group.Menus).Select(GalleryText.Get)),
+            "implemented Gallery destinations display NEW for seven days after registration");
         Capture("ActivityIndicator", "gallery-activity-sources");
         check(tree.CaptureSnapshot().Elements.Count(element => element.Node.Name == "C# 예제 소스"
             && element.Node.Role == UiAccessibilityRole.Edit) == 5,

@@ -445,7 +445,10 @@ internal sealed partial class ObserverScreen : UiScreen, IDisposable
         const float iconX = 14, iconSize = 22, titleX = 46, rightGap = 12;
         var viewport = ui.GetMainViewport();
         var bar = new UiRect(0, 0, viewport.Size.X, TitleBarHeight);
-        var titleClip = new UiRect(0, 0, caption.X, TitleBarHeight);
+        // Native caption coordinates can reflect a new window size one frame before the UI layout does.
+        var layoutRight = ui.GetCursorScreenPos().X + ui.GetContentRegionAvail().X;
+        var captionLeft = Math.Clamp(caption.X, 0, MathF.Max(0, MathF.Min(viewport.Size.X, layoutRight) - caption.Width));
+        var titleClip = new UiRect(0, 0, captionLeft, TitleBarHeight);
         var draw = ui.GetBackgroundDrawList();
         draw.AddRectFilled(bar, ui.GetColorU32(UiStyleColor.TitleBgActive), ui.WhiteTextureId, bar);
         draw.AddRectFilled(new(0, TitleBarHeight - 1, bar.Width, 1), ui.GetColorU32(UiStyleColor.Border), ui.WhiteTextureId, bar);
@@ -456,17 +459,17 @@ internal sealed partial class ObserverScreen : UiScreen, IDisposable
             draw.AddImage(icon.TextureId, new(iconX, iconY), new(iconX + iconSize, iconY + iconSize),
                 new(0, 0), new(1, 1), new(0xffffffff), titleClip);
         }
-        var titleSize = title.MeasureConstrained(ui, new(0, MathF.Max(0, caption.X - titleX), 0, TitleBarHeight));
+        var titleSize = title.MeasureConstrained(ui, new(0, MathF.Max(0, captionLeft - titleX), 0, TitleBarHeight));
         ui.SetCursorScreenPos(new(titleX, (TitleBarHeight - titleSize.Y) * .5f));
         ui.PushClipRect(titleClip, true);
         try { title.Render(ui); }
         finally { ui.PopClipRect(); }
 
-        var controlsRight = caption.X - rightGap;
+        var controlsRight = captionLeft - rightGap;
         var available = MathF.Max(0, controlsRight - titleX - titleSize.X - 32);
         var controlsSize = _options.MeasureConstrained(ui, new(0, float.PositiveInfinity, 0, float.PositiveInfinity));
         var fits = controlsSize.X <= available && controlsSize.Y <= TitleBarHeight - 4;
-        var controlsLeft = fits ? controlsRight - controlsSize.X : caption.X;
+        var controlsLeft = fits ? controlsRight - controlsSize.X : captionLeft;
         if (fits)
         {
             ui.SetCursorScreenPos(new(controlsLeft, (TitleBarHeight - controlsSize.Y) * .5f));

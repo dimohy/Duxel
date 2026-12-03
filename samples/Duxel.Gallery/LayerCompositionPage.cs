@@ -5,13 +5,15 @@ namespace Duxel.Gallery;
 internal sealed class LayerCompositionPage : RenderLabPage
 {
     public override string Title => "Layers and caching";
-    public override string Description => "Overlap two translucent discs. Reverse their order, hide the front layer or repaint the same scene to inspect geometry reuse.";
+    public override string Description => "Drag either disc to change the overlap. Reverse the stacking order or redraw to see which geometry the cache reuses.";
     protected override string ApiSource => "UiImmediateContext.Layers";
-    protected override string ApiNotes => "BeginLayer and EndLayer compose in submission order. ContentVersion keeps geometry until its revision changes; null rebuilds it each frame. UiLayerOptions.Opacity changes the composite without changing the artwork.";
+    protected override string ApiNotes => "BeginLayer and EndLayer compose in submission order. ContentVersion reuses geometry. UiLayerOptions.Translation moves a cached disc during a drag, and Opacity adjusts its opacity without rebuilding it.";
     private bool _reverse, _hideFront, _retain = true, _dim;
     private long _version;
     private int _builds, _redraws, _artwork;
     private UiRect _previous;
+    private UiVector2 _amberOffset, _jadeOffset, _dragStart, _offsetAtPress;
+    private bool? _dragAmber;
     protected override UiWidget[] Controls() =>
         [Switch("Reverse order", () => _reverse, v => _reverse = v),
          Switch("Hide front layer", () => _hideFront, v => _hideFront = v),
@@ -21,23 +23,54 @@ internal sealed class LayerCompositionPage : RenderLabPage
 
     protected override void Draw(UiImmediateContext ui, UiRect area)
     {
+        float radius = Math.Clamp(area.Height * .33f, 48, 130);
+        var middle = new UiVector2(area.X + area.Width * .5f, area.Y + area.Height * .5f);
+        UiVector2 Origin(bool amber) => new(middle.X + (amber ? .52f : -.52f) * radius, middle.Y);
+        int visibleCount = _hideFront ? 1 : 2;
+        var mouse = ui.GetMousePos();
+        if (PressedScene(ui, area))
+        {
+            for (int z = visibleCount - 1; z >= 0; z--)
+            {
+                bool amber = (z == 0) == _reverse;
+                var origin = Origin(amber);
+                var offset = amber ? _amberOffset : _jadeOffset;
+                float dx = mouse.X - origin.X - offset.X, dy = mouse.Y - origin.Y - offset.Y;
+                if (dx * dx + dy * dy > radius * radius) continue;
+                _dragAmber = amber;
+                _dragStart = mouse;
+                _offsetAtPress = offset;
+                break;
+            }
+        }
+        if (_dragAmber is { } dragAmber && (ui.IsMouseDown(0) || ui.IsMouseReleased(0)))
+        {
+            var origin = Origin(dragAmber);
+            var offset = new UiVector2(
+                Math.Clamp(_offsetAtPress.X + mouse.X - _dragStart.X, area.X - origin.X, area.X + area.Width - origin.X),
+                Math.Clamp(_offsetAtPress.Y + mouse.Y - _dragStart.Y, area.Y - origin.Y, area.Y + area.Height - origin.Y));
+            if (dragAmber) _amberOffset = offset; else _jadeOffset = offset;
+        }
+        if (!ui.IsMouseDown(0)) _dragAmber = null;
+        if (!ui.IsPresentationPass) return;
+
         if (_previous != area) { _previous = area; _version++; }
         int start = _builds;
-        for (int z = 0; z < (_hideFront ? 1 : 2); z++)
+        for (int z = 0; z < visibleCount; z++)
         {
             bool amber = (z == 0) == _reverse;
             if (ui.BeginLayer(amber ? "render-lab/amber" : "render-lab/jade",
-                new UiLayerOptions(false, _dim ? .35f : .84f, default) { ContentVersion = _retain ? _version : null }))
+                new UiLayerOptions(false, _dim ? .35f : .84f, amber ? _amberOffset : _jadeOffset) { ContentVersion = _retain ? _version : null }))
             {
                 _builds++;
                 var draw = ui.GetWindowDrawList();
-                var center = new UiVector2(area.X + area.Width * .5f + (amber ? 31 : -31), area.Y + area.Height * .5f);
+                var center = Origin(amber);
                 var color = amber ? new UiColor(255, 186, 104) : new UiColor(65, 218, 194);
-                draw.AddCircleFilled(center, 60, color, ui.WhiteTextureId);
+                draw.AddCircleFilled(center, radius, color, ui.WhiteTextureId);
                 for (int i = 0; i < 5; i++)
                 {
                     float phase = i * MathF.Tau / 5 + _artwork * .4f;
-                    draw.AddCircleFilled(new(center.X + MathF.Cos(phase) * 39, center.Y + MathF.Sin(phase) * 39), 4, new UiColor(255, 250, 224), ui.WhiteTextureId);
+                    draw.AddCircleFilled(new(center.X + MathF.Cos(phase) * radius * .65f, center.Y + MathF.Sin(phase) * radius * .65f), 4, new UiColor(255, 250, 224), ui.WhiteTextureId);
                 }
             }
             ui.EndLayer();

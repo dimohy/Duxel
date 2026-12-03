@@ -5,7 +5,7 @@ namespace Duxel.Gallery;
 internal sealed class ParticleSimulationPage : RenderLabPage
 {
     public override string Title => "GPU particle simulation";
-    public override string Description => "Advance a swarm by one step, run it continuously or add particles to the same simulation.";
+    public override string Description => "Click the swarm to play or pause. Step through the simulation or add particles with the controls.";
     protected override string ApiNotes => "UiGpuParticleSystem owns the seeds. Append preserves existing particles. AddGpuParticles submits a UiGpuParticleFrame with bounds and a time step; Vulkan updates the positions without copying them back to the CPU.";
     protected override string ApiSource => "UiGpuParticles";
     private UiGpuParticleSystem? _system;
@@ -32,6 +32,13 @@ internal sealed class ParticleSimulationPage : RenderLabPage
     protected override void Draw(UiImmediateContext ui, UiRect area)
     {
         if (area.Width < 10 || area.Height < 10) return;
+        if (PressedScene(ui, area))
+        {
+            _playing = !_playing;
+            _previous = null;
+        }
+        if (!ui.IsPresentationPass) return;
+
         int previousCount = _system?.Count ?? 0;
         if (previousCount < _count)
         {

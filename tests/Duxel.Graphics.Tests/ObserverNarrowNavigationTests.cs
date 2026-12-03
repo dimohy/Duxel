@@ -57,7 +57,13 @@ internal static class ObserverNarrowNavigationTests
         OpenNavigation();
         var required = Fluent.RequiredComponentNames.ToArray().ToDictionary(static name => name, StringComparer.Ordinal);
         var missing = Fluent.MissingComponentNames.ToArray().ToHashSet(StringComparer.Ordinal);
-        var today = DateOnly.FromDateTime(DateTime.UtcNow.AddHours(9));
+        var now = DateTimeOffset.UtcNow;
+        var added = new DateTimeOffset(2026, 12, 3, 10, 45, 26, TimeSpan.FromHours(9));
+        check(!GalleryNavigation.IsNewMenu(added, added.AddTicks(-1))
+            && GalleryNavigation.IsNewMenu(added, added)
+            && GalleryNavigation.IsNewMenu(added, added.AddDays(7).AddTicks(-1))
+            && !GalleryNavigation.IsNewMenu(added, added.AddDays(7))
+            && !GalleryNavigation.IsNewMenu(null, added), "NEW badge lasts seven days from registration");
         var navigation = tree.CaptureSnapshot().Elements;
         var componentTabs = navigation.Where(element => element.Node.Role == UiAccessibilityRole.Link && required.ContainsKey(element.Node.Name)).ToArray();
         check(componentTabs.Length == required.Count && componentTabs.Select(static element => element.Node.Name).Distinct(StringComparer.Ordinal).Count() == required.Count,
@@ -65,10 +71,23 @@ internal static class ObserverNarrowNavigationTests
         check(componentTabs.All(element =>
         {
             var component = required[element.Node.Name];
+            DateTimeOffset? registered = component switch
+            {
+                "NavigationBar" => new(2026, 11, 20, 0, 0, 0, TimeSpan.FromHours(9)),
+                "DataGrid" => new(2026, 11, 21, 0, 0, 0, TimeSpan.FromHours(9)),
+                _ => null
+            };
             var badge = missing.Contains(component) ? GalleryText.Get("Planned")
-                : GalleryNavigation.IsNewMenu(component, today) ? GalleryText.Get("NEW") : null;
+                : GalleryNavigation.IsNewMenu(registered, now) ? GalleryText.Get("NEW") : null;
             return element.Node.Hint == badge;
         }), "gallery pending and NEW badges expose distinct status without changing component names or disabling navigation");
+        string[] experiments = ["Sprite throughput", "Layers and caching", "Camera and picking", "GPU particle simulation", "Motion and easing"];
+        var expectedNewBadge = GalleryNavigation.IsNewMenu(added, now) ? GalleryText.Get("NEW") : null;
+        check(experiments.All(experiment => Find(GalleryText.Get(experiment), UiAccessibilityRole.Link)?.Node.Hint == expectedNewBadge
+            && Find(GalleryText.Get(experiment), UiAccessibilityRole.Link) is not null),
+            "each rendering experiment shows its registration badge within the NEW window");
+        check(Find(GalleryText.Get("Rendering"), UiAccessibilityRole.Link) is { Node.Hint: null },
+            "moving an existing destination does not reset its registration");
         foreach (var group in componentTabs.GroupBy(static element => element.Node.ParentId))
         {
             var names = group.Select(element => required[element.Node.Name]).ToArray();

@@ -234,6 +234,16 @@ public sealed partial class UiImmediateContext
     public UiVector2 GetMousePos() => _mousePosition;
     public float GetMouseWheel() => _mouseWheel;
 
+    /// <summary>Claims the vertical wheel over a visible input region so an enclosing scroll view can handle other wheel events.</summary>
+    public float ConsumeMouseWheel(UiRect bounds)
+    {
+        if (!IsControlEnabled || _mouseWheel == 0 || !IsScrollHoverable(bounds, CurrentClipRect))
+            return 0;
+        var delta = _mouseWheel;
+        _mouseWheel = 0;
+        return delta;
+    }
+
     public UiVector2 GetMousePosOnOpeningCurrentPopup()
     {
         if (_popupStack.Count == 0)

@@ -6,7 +6,7 @@ namespace Duxel.Gallery;
 internal sealed class SpriteTimingPage : RenderLabPage
 {
     public override string Title => "Sprite throughput";
-    public override string Description => "Compare two ways to draw the same star field. Change the load and run the comparison again.";
+    public override string Description => "Click the star field to time both drawing methods again. Use the buttons to change the number of sprites.";
     protected override string ApiNotes => "AddImage appends one quad per call. AddSprites accepts an ordered span with the same texture and clip. The timer covers CPU draw-list construction only; sprite preparation, Vulkan submission and display waits are excluded.";
     protected override string ApiSource => "UiDrawListBuilder.Sprites";
     private UiSprite[]? _stars;
@@ -25,6 +25,9 @@ internal sealed class SpriteTimingPage : RenderLabPage
 
     protected override void Draw(UiImmediateContext ui, UiRect area)
     {
+        if (PressedScene(ui, area)) Restart();
+        if (!ui.IsPresentationPass) return;
+
         if (_stars?.Length != _count || _previous != area)
         {
             _stars = new UiSprite[_count];

@@ -26,7 +26,7 @@ internal sealed record GalleryDestination(string Key, string Label, string Page,
 internal sealed class GalleryNavigation : IDisposable
 {
     // Increase once for each fix or feature delivered in the Gallery.
-    private const int GalleryRevision = 98;
+    private const int GalleryRevision = 101;
     internal static string DisplayVersion { get; } = FormatVersion();
 
     private static string FormatVersion()
@@ -36,15 +36,8 @@ internal sealed class GalleryNavigation : IDisposable
         return FormattableString.Invariant($"{version.Major}.{version.Minor}.{GalleryRevision}");
     }
 
-    private static readonly Dictionary<string, DateOnly> MenuRegistrationDates = new(StringComparer.Ordinal)
-    {
-        ["NavigationBar"] = new(2026, 11, 20),
-        ["CodeView"] = new(2026, 11, 23),
-        ["Animation"] = new(2026, 11, 23),
-        ["DataGrid"] = new(2026, 11, 21),
-        ["파일 대화 상자"] = new(2026, 11, 21)
-    };
-    private sealed record Route(string Key, string Label, string Page);
+    private sealed record Route(string Key, string Label, string Page, DateTimeOffset? RegisteredAt = null);
+    private static readonly TimeSpan NewMenuDuration = TimeSpan.FromDays(7);
     private readonly UiSizedBox _root;
     private readonly SvgStore? _logoStore;
     private readonly UiBinding<string?> _selection;
@@ -56,8 +49,15 @@ internal sealed class GalleryNavigation : IDisposable
 
     internal IReadOnlyList<GalleryDestination> Destinations => _destinations;
 
-    internal static bool IsNewMenu(string key, DateOnly today) =>
-        MenuRegistrationDates.TryGetValue(key, out var registered) && today.DayNumber - registered.DayNumber is >= 0 and < 7;
+    internal static bool IsNewMenu(DateTimeOffset? registeredAt, DateTimeOffset now) =>
+        registeredAt is { } added && now >= added && now - added < NewMenuDuration;
+
+    private static DateTimeOffset? FluentMenuRegisteredAt(string component) => component switch
+    {
+        "NavigationBar" => new(2026, 11, 20, 0, 0, 0, TimeSpan.FromHours(9)),
+        "DataGrid" => new(2026, 11, 21, 0, 0, 0, TimeSpan.FromHours(9)),
+        _ => null
+    };
 
     internal GalleryNavigation(IEnumerable<string> pages, string[] planned, UiBinding<string?> selection, bool showBrand,
         IEnumerable<string> layoutComponents)
@@ -68,7 +68,7 @@ internal sealed class GalleryNavigation : IDisposable
         if (available.Count != registered.Length)
             throw new InvalidOperationException("Gallery destinations must have unique page titles.");
         var pending = planned.ToHashSet(StringComparer.Ordinal);
-        var today = DateOnly.FromDateTime(DateTime.UtcNow.AddHours(9));
+        var now = DateTimeOffset.UtcNow;
         var home = UiMenuIcon.Create<HomeTabIcon, HomeTabFilledIcon>();
         var settings = UiMenuIcon.Create<SettingsTabIcon, SettingsTabFilledIcon>();
         var navigation = UiMenuIcon.Create<GalleryNavigationIcon, GalleryNavigationIcon>();
@@ -106,11 +106,13 @@ internal sealed class GalleryNavigation : IDisposable
             var badge = new UiNavBadge(GalleryText.Get("Planned"), new(UiBadgeSize.Small, Appearance: UiBadgeAppearance.Tint, Color: UiBadgeColor.Severe));
             var newBadge = new UiNavBadge(GalleryText.Get("NEW"), new(UiBadgeSize.Small, Appearance : UiBadgeAppearance.Tint, Color : UiBadgeColor.Success));
             sections.Add(new("group-" + sections.Count, GalleryText.Get(label), entries.Select(route => new UiNavItem(route.Key, route.Label,
-                Badge: pending.Contains(route.Page) ? badge : IsNewMenu(route.Key, today) ? newBadge : null)).ToArray(), icon, GalleryText.Get(description)));
+                Badge: pending.Contains(route.Page) ? badge : IsNewMenu(route.RegisteredAt, now) ? newBadge : null)).ToArray(), icon, GalleryText.Get(description)));
             foreach (var route in entries)
             {
                 if (!available.Contains(route.Page))
                     throw new InvalidOperationException("Gallery component route has no example page : " + route.Page);
+                if (route.RegisteredAt is not null && pending.Contains(route.Page))
+                    throw new InvalidOperationException("A planned route cannot have a menu registration time.");
                 _routes.Add(route.Key, route);
                 _destinations.Add(new(route.Key, route.Label, route.Page, section, GalleryText.Get(label), pending.Contains(route.Page)));
                 _pageKinds.Add(route.Page, kind);
@@ -123,12 +125,13 @@ internal sealed class GalleryNavigation : IDisposable
         AddSection("Get started", "Introduction and examples", home,
             [new("개요", "Overview", "개요"), new("관찰 범위", "Feature index", "관찰 범위")], preferredPage: true, kind: GalleryDestinationKind.Overview);
         AddHeader("section-rendering-api", "Rendering APIs");
+        var renderingRegisteredAt = new DateTimeOffset(2026, 12, 3, 10, 45, 26, TimeSpan.FromHours(9));
         AddSection("Rendering experiments", "Compare drawing speed, layers, cameras and motion", media,
-            [new("Sprite throughput", "Sprite throughput", "Sprite throughput"),
-             new("Layers and caching", "Layers and caching", "Layers and caching"),
-             new("Camera and picking", "Camera and picking", "Camera and picking"),
-             new("GPU particle simulation", "GPU particle simulation", "GPU particle simulation"),
-             new("Motion and easing", "Motion and easing", "Motion and easing")],
+            [new("Sprite throughput", "Sprite throughput", "Sprite throughput", renderingRegisteredAt),
+             new("Layers and caching", "Layers and caching", "Layers and caching", renderingRegisteredAt),
+             new("Camera and picking", "Camera and picking", "Camera and picking", renderingRegisteredAt),
+             new("GPU particle simulation", "GPU particle simulation", "GPU particle simulation", renderingRegisteredAt),
+             new("Motion and easing", "Motion and easing", "Motion and easing", renderingRegisteredAt)],
             preferredPage: true, kind: GalleryDestinationKind.Duxel);
         AddSection("Clipping, masks and projection", "Inspect coverage, grouping and compositing", media,
             [new("렌더링", "Rendering", "렌더링")],
@@ -137,7 +140,7 @@ internal sealed class GalleryNavigation : IDisposable
         foreach (var group in groups)
             AddSection(group.Label, group.Description, group.Icon, group.Components.Order(StringComparer.Ordinal).Select(component =>
                 new Route(component, component, available.Contains(component) ? component
-                    : component is "TabList" or "Menu" ? "컨테이너" : componentPages[component])));
+                    : component is "TabList" or "Menu" ? "컨테이너" : componentPages[component], FluentMenuRegisteredAt(component))));
         AddHeader("section-duxel", "Duxel widgets");
         AddSection("Layout widgets", "Layout, transforms, virtualization, and input", content,
             layoutComponents.Select(static name => new Route(name, name, name)),
@@ -149,11 +152,11 @@ internal sealed class GalleryNavigation : IDisposable
              new("공휴일 제공자", GalleryText.Get("Holiday provider"), "공휴일 제공자")],
             preferredPage: true, kind: GalleryDestinationKind.Duxel, labelsLocalized: true);
         AddSection("Documents and graphics", "Duxel document and vector widgets", media,
-            [new("CodeView", "CodeView", "CodeView"), new("SVG", "SVG", "SVG"), new("Markdown", "Markdown", "Markdown"),
+            [new("CodeView", "CodeView", "CodeView", new(2026, 11, 23, 0, 0, 0, TimeSpan.FromHours(9))), new("SVG", "SVG", "SVG"), new("Markdown", "Markdown", "Markdown"),
              new("Localization", "Localization", "Localization")],
             preferredPage: true, kind: GalleryDestinationKind.Duxel);
         AddSection("Motion", "Transitions and reduced motion", media,
-            [new("Animation", "Animation", "Animation")], preferredPage: true, kind: GalleryDestinationKind.Duxel);
+            [new("Animation", "Animation", "Animation", new(2026, 11, 23, 0, 0, 0, TimeSpan.FromHours(9)))], preferredPage: true, kind: GalleryDestinationKind.Duxel);
         AddSection("Layout and input", "Layout, transforms, virtualization, and input", content,
             [new("컨테이너", "Layout examples", "컨테이너"), new("위젯 배치", "Widget transforms", "위젯 배치"),
              new("가상 목록", "Virtual list", "가상 목록"), new("가상 그리드", "Virtual grid", "가상 그리드"),
@@ -162,7 +165,7 @@ internal sealed class GalleryNavigation : IDisposable
         string[] tools = ["갱신 관찰", "측정 재사용", "기존 API"];
         AddHeader("section-integration", "System integration");
         AddSection("Files and folders", "Operating system file and folder selection", settings,
-            [new("파일 대화 상자", "File dialogs", "파일 대화 상자")],
+            [new("파일 대화 상자", "File dialogs", "파일 대화 상자", new(2026, 11, 21, 0, 0, 0, TimeSpan.FromHours(9)))],
             preferredPage: true, kind: GalleryDestinationKind.Integration);
         var combined = available.Except(_pageKeys.Keys, StringComparer.Ordinal).Except(tools, StringComparer.Ordinal)
             .Order(StringComparer.Ordinal).Select(page => new Route(page, GalleryText.Format("{0} · combined", GalleryText.PageTitle(page)), page)).ToArray();
@@ -176,8 +179,6 @@ internal sealed class GalleryNavigation : IDisposable
             throw new InvalidOperationException("Each Gallery destination must have its own example page.");
         if (!available.SetEquals(_pageKeys.Keys))
             throw new InvalidOperationException("Every persistent gallery page must have a navigation route.");
-        if (MenuRegistrationDates.Keys.Any(key => !_routes.ContainsKey(key) || pending.Contains(_routes[key].Page)))
-            throw new InvalidOperationException("Menu registration dates must refer to implemented destinations.");
         _navigation = Fluent.Nav(GalleryText.Get("Gallery navigation"), selection, sections.ToArray());
         var scroll = Dux.ScrollView(_navigation);
         scroll.AccessibleName = GalleryText.Get("Gallery navigation");
