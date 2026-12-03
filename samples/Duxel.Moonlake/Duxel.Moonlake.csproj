@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Duxel.Scenes/Duxel.Scenes.csproj" />
+    <ProjectReference Include="../../src/Duxel.Core/Duxel.Core.csproj" />
+    <ProjectReference Include="../../src/Duxel.App/Duxel.App.csproj" />
+    <ProjectReference Include="../../src/Duxel.Windows.App/Duxel.Windows.App.csproj" />
+  </ItemGroup>
+</Project>

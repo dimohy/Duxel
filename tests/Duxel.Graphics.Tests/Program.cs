@@ -7,6 +7,24 @@ using Duxel.Vulkan;
 
 Console.OutputEncoding = new System.Text.UTF8Encoding(false);
 
+if (args is [var moonlakeGalleryOutput, "moonlake-gallery"])
+{
+    GameCameraTests.CheckGallery(moonlakeGalleryOutput);
+    return;
+}
+
+if (args is [var sceneOutput, "moonlake"])
+{
+    GameCameraTests.CheckComposition(sceneOutput);
+    return;
+}
+
+if (args is [var outputDirectory, "game-camera", var scene])
+{
+    GameCameraTests.Run(outputDirectory, scene);
+    return;
+}
+
 if (args is [var glyphMsaaOutput, "projected-glyph-msaa-switch", "sync" or "queued"])
 {
     ProjectedGlyphMsaaSwitchTests.Run(glyphMsaaOutput, queued: args[2] == "queued");

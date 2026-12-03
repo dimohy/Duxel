@@ -8,18 +8,20 @@ namespace Duxel.Vulkan;
 
 public sealed unsafe partial class VulkanRendererBackend
 {
-    private const int DefaultVertexBufferCapacity = 5_000;
-    private const int DefaultIndexBufferCapacity = 10_000;
-    private const int DefaultPrimitiveInstanceBufferCapacity = 5_000;
-    private const int VertexBufferGrowthPadding = 5_000;
-    private const int IndexBufferGrowthPadding = 10_000;
-    private const int PrimitiveInstanceBufferGrowthPadding = 5_000;
+    // Small layers do not need thousands of primitive slots. Grow from actual
+    // demand, with headroom for incremental animation and a cap on unused space.
+    private static nuint StreamBufferCapacity(nuint required, nuint previous, nuint maxPadding)
+    {
+        const nuint minimum = 4096;
+        var growth = Math.Min(previous / 2, maxPadding);
+        return Math.Max(minimum, Math.Max(required, previous + growth));
+    }
 
     private void EnsureVertexBufferCapacity(int frame, int vertexCount)
     {
         var frameData = _frames[frame];
         var renderBuffers = frameData.RenderBuffers;
-        var requiredSize = (nuint)(vertexCount * sizeof(UiVertex));
+        var requiredSize = (nuint)vertexCount * (nuint)sizeof(UiVertex);
         if (renderBuffers.VertexBuffer.Handle is not 0 && renderBuffers.VertexSize >= requiredSize)
         {
             return;
@@ -39,16 +41,7 @@ public sealed unsafe partial class VulkanRendererBackend
             renderBuffers.VertexAddress = 0;
         }
 
-        var newSize = requiredSize;
-        if (renderBuffers.VertexSize == 0)
-        {
-            newSize = Math.Max(newSize, (nuint)(DefaultVertexBufferCapacity * sizeof(UiVertex)));
-        }
-        else
-        {
-            var padded = requiredSize + (nuint)(VertexBufferGrowthPadding * sizeof(UiVertex));
-            newSize = Math.Max(newSize, padded);
-        }
+        var newSize = StreamBufferCapacity(requiredSize, renderBuffers.VertexSize, (nuint)(5_000 * sizeof(UiVertex)));
 
         CreateBuffer(
             newSize,
@@ -72,7 +65,7 @@ public sealed unsafe partial class VulkanRendererBackend
     {
         var frameData = _frames[frame];
         var renderBuffers = frameData.RenderBuffers;
-        var requiredSize = (nuint)(indexCount * sizeof(uint));
+        var requiredSize = (nuint)indexCount * sizeof(uint);
         if (renderBuffers.IndexBuffer.Handle is not 0 && renderBuffers.IndexSize >= requiredSize)
         {
             return;
@@ -91,16 +84,7 @@ public sealed unsafe partial class VulkanRendererBackend
             renderBuffers.IndexMemory = default;
         }
 
-        var newSize = requiredSize;
-        if (renderBuffers.IndexSize == 0)
-        {
-            newSize = Math.Max(newSize, (nuint)(DefaultIndexBufferCapacity * sizeof(uint)));
-        }
-        else
-        {
-            var padded = requiredSize + (nuint)(IndexBufferGrowthPadding * sizeof(uint));
-            newSize = Math.Max(newSize, padded);
-        }
+        var newSize = StreamBufferCapacity(requiredSize, renderBuffers.IndexSize, (nuint)(10_000 * sizeof(uint)));
 
         CreateBuffer(
             newSize,
@@ -127,7 +111,7 @@ public sealed unsafe partial class VulkanRendererBackend
 
         var frameData = _frames[frame];
         var renderBuffers = frameData.RenderBuffers;
-        var requiredSize = (nuint)(primitiveCount * sizeof(PrimitiveInstance));
+        var requiredSize = (nuint)primitiveCount * (nuint)sizeof(PrimitiveInstance);
         if (renderBuffers.PrimitiveBuffer.Handle is not 0 && renderBuffers.PrimitiveSize >= requiredSize)
         {
             return;
@@ -147,16 +131,7 @@ public sealed unsafe partial class VulkanRendererBackend
             renderBuffers.PrimitiveAddress = 0;
         }
 
-        var newSize = requiredSize;
-        if (renderBuffers.PrimitiveSize is 0)
-        {
-            newSize = Math.Max(newSize, (nuint)(DefaultPrimitiveInstanceBufferCapacity * sizeof(PrimitiveInstance)));
-        }
-        else
-        {
-            var padded = requiredSize + (nuint)(PrimitiveInstanceBufferGrowthPadding * sizeof(PrimitiveInstance));
-            newSize = Math.Max(newSize, padded);
-        }
+        var newSize = StreamBufferCapacity(requiredSize, renderBuffers.PrimitiveSize, (nuint)(5_000 * sizeof(PrimitiveInstance)));
 
         CreateBuffer(
             newSize,
@@ -274,7 +249,11 @@ public sealed unsafe partial class VulkanRendererBackend
         // Include damage planning in this phase before any streamed upload or capacity growth.
         PrepareFrameDamage(drawData, imageIndex);
         PrepareRepaintHighlight(drawData, imageIndex);
-        var geometryCounts = PrepareStaticGeometryForFrame(drawData, _frameStaticBindings);
+        var classifyLayers = _frameUsesDepthLayers && (!_damageEmpty || _repaintDiagnosticRedraw);
+        _hasNormalizedPlaneCamera = false;
+        PrepareLayerVisibilityFrame(classifyLayers ? drawData.DrawLists.Count : 0);
+        var camera = classifyLayers ? CreateCommandFrameContext(default, drawData, default) : default;
+        var geometryCounts = PrepareStaticGeometryForFrame(drawData, _frameStaticBindings, classifyLayers, in camera);
 
         if (_damageEmpty && !_repaintDiagnosticRedraw)
         {

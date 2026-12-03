@@ -483,7 +483,9 @@ public sealed unsafe partial class VulkanRendererBackend
 
     private FrameGeometryCounts PrepareStaticGeometryForFrame(
         UiDrawData drawData,
-        StaticGeometryFrameBindings staticBindings)
+        StaticGeometryFrameBindings staticBindings,
+        bool classifyLayers,
+        in CommandFrameContext camera)
     {
         var dynamicVertexCount = 0;
         var dynamicIndexCount = 0;
@@ -514,6 +516,12 @@ public sealed unsafe partial class VulkanRendererBackend
                 {
                     continue;
                 }
+
+                // Retained geometry above stays resident. Stream only lists that the
+                // recording pass can draw, using the same per-frame visibility entry.
+                if (classifyLayers && drawList.Scene3D is { } scene && !IsScreenAlignedScene(scene)
+                    && GetCachedLayerVisibility(listIndex, drawList, in camera).Visibility == LayerVisibility.Outside)
+                    continue;
 
                 _dynamicDrawListIndices.Add(listIndex);
                 dynamicVertexCount += vertexCount;

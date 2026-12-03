@@ -122,7 +122,6 @@ public sealed unsafe partial class VulkanRendererBackend
         _frameSharedCameraDraws = 0;
         _frameCompiledDescriptorBuilds = _frameCompiledCommandVisits = 0;
         var repairsColor = !_damageEmpty || _repaintDiagnosticRedraw;
-        PrepareLayerVisibilityFrame(repairsColor && _frameUsesDepthLayers ? data.DrawLists.Count : 0);
         if (!repairsColor)
             return;
         if (!_compiledLayersEnabled || !_frameUsesDepthLayers)

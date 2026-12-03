@@ -232,7 +232,7 @@ internal static class GalleryPageSource
         return source;
     }
 
-    private static string ReadRaw(string file)
+    internal static string ReadRaw(string file)
     {
         using var stream = typeof(GalleryPageSource).Assembly.GetManifestResourceStream("GallerySource." + file + ".cs")
             ?? throw new InvalidOperationException("Gallery source resource is missing : " + file);
