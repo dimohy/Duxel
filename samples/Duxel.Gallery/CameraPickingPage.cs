@@ -6,7 +6,7 @@ internal sealed class CameraPickingPage : RenderLabPage
 {
     public override string Title => "Camera and picking";
     public override string Description => GalleryText.Get("Drag to pan in any direction. Wheel down to zoom out or up to zoom in around the pointer. Click a beacon to select it.");
-    protected override string ApiNotes => GalleryText.Get("PanByScreenDelta moves the scene, and WithZoomAt keeps the world point under the pointer fixed. ConsumeMouseWheel claims wheel input inside the scene. WorldToScreen draws each beacon, ScreenToWorld locates clicks, and GetVisibleWorld gives the bounds for culling.");
+    protected override string ApiNotes => GalleryText.Get("PanByScreenDelta moves the camera and WithZoomAt zooms around the pointer. ScreenToWorld locates clicks and GetVisibleWorld limits the beacon range. TryReplayLayer reuses the geometry, with WorldToScreen translating it during a pan.");
     protected override string ApiSource => nameof(UiCamera2D);
     private const int Columns = 41, Rows = 9;
     private const float SpacingX = 46, SpacingY = 36, Radius = 10;
@@ -15,6 +15,10 @@ internal sealed class CameraPickingPage : RenderLabPage
     private bool _dragged;
     private bool _cull = true;
     private int _selected = -1;
+    private (BeaconRange Range, float Zoom, int Selected) _geometryKey;
+    private (int Submitted, float Zoom, int Selected) _lastStatus;
+    private long _geometryVersion;
+    internal int GeometryBuilds { get; private set; }
     protected override UiWidget[] Controls() =>
         [Button(GalleryText.Get("Pan left"), () => _center = _center with { X = _center.X - 120 }), Button(GalleryText.Get("Pan right"), () => _center = _center with { X = _center.X + 120 }),
          Button(GalleryText.Get("Zoom in"), () => _zoom = MathF.Min(4, _zoom * 2)), Button(GalleryText.Get("Zoom out"), () => _zoom = MathF.Max(.25f, _zoom / 2)),
@@ -71,21 +75,66 @@ internal sealed class CameraPickingPage : RenderLabPage
         if (pick) _selected = PickBeacon(pointer);
         if (!ui.IsPresentationPass) return;
 
-        int submitted = 0;
-
-        for (int i = 0; i < Columns * Rows; i++)
+        var range = _cull ? VisibleBeacons(visible) : new BeaconRange(0, Columns, 0, Rows);
+        var key = (range, _zoom, _selected);
+        if (key != _geometryKey)
         {
-            var world = BeaconPosition(i);
-            if (_cull && (world.X + Radius < visible.X || world.X - Radius > visible.X + visible.Width ||
-                world.Y + Radius < visible.Y || world.Y - Radius > visible.Y + visible.Height)) continue;
-            var screen = camera.WorldToScreen(world);
-            var color = i == _selected ? new UiColor(255, 215, 115) :
-                i % 7 == 0 ? new UiColor(224, 148, 124) : new UiColor(65, 163, 179);
-            draw.AddCircleFilled(screen, Radius * _zoom, color, ui.WhiteTextureId);
-            draw.AddCircleFilled(screen, Radius * _zoom * .35f, new UiColor(245, 249, 219), ui.WhiteTextureId);
-            submitted++;
+            _geometryKey = key;
+            _geometryVersion++;
         }
-        Status = GalleryText.Format("Zoom {0}× · submitted {1}/{2} · selected {3}", _zoom, submitted, Columns * Rows,
-            _selected < 0 ? "—" : _selected.ToString());
+        const string layer = "render-lab/beacons";
+        var options = new UiLayerOptions(false, 1, camera.WorldToScreen(default))
+        {
+            ContentVersion = _geometryVersion,
+            FontAtlasIndependent = true
+        };
+        if (range.Count != 0 && !ui.TryReplayLayer(layer, options))
+        {
+            if (ui.BeginLayer(layer, options))
+            {
+                GeometryBuilds++;
+                draw = ui.GetWindowDrawList();
+                float radius = Radius * _zoom;
+                for (int row = range.Top; row < range.Bottom; row++)
+                for (int column = range.Left; column < range.Right; column++)
+                {
+                    int i = row * Columns + column;
+                    var world = BeaconPosition(i);
+                    var local = new UiVector2(world.X * _zoom, world.Y * _zoom);
+                    var color = i == _selected ? new UiColor(255, 215, 115) :
+                        i % 7 == 0 ? new UiColor(224, 148, 124) : new UiColor(65, 163, 179);
+                    draw.AddCircleFilled(local, radius, color, ui.WhiteTextureId);
+                    draw.AddCircleFilled(local, radius * .35f, new UiColor(245, 249, 219), ui.WhiteTextureId);
+                }
+            }
+            ui.EndLayer();
+        }
+
+        var status = (range.Count, _zoom, _selected);
+        if (status != _lastStatus)
+        {
+            _lastStatus = status;
+            Status = GalleryText.Format("Zoom {0}× · submitted {1}/{2} · selected {3}", _zoom, range.Count, Columns * Rows,
+                _selected < 0 ? "—" : _selected.ToString());
+        }
+    }
+
+    private static BeaconRange VisibleBeacons(UiRect view)
+    {
+        if (view.Width <= 0 || view.Height <= 0)
+            return default;
+
+        static int First(float start, float spacing, int count) =>
+            (int)Math.Clamp(MathF.Ceiling((start - Radius) / spacing + count / 2), 0, count);
+        static int End(float end, float spacing, int count) =>
+            (int)Math.Clamp(MathF.Floor((end + Radius) / spacing + count / 2) + 1, 0, count);
+
+        return new(First(view.X, SpacingX, Columns), End(view.X + view.Width, SpacingX, Columns),
+            First(view.Y, SpacingY, Rows), End(view.Y + view.Height, SpacingY, Rows));
+    }
+
+    private readonly record struct BeaconRange(int Left, int Right, int Top, int Bottom)
+    {
+        internal int Count => (Right - Left) * (Bottom - Top);
     }
 }

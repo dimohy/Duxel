@@ -13,7 +13,8 @@ public readonly record struct UiInlineTextRun(string Text, UiInlineTextWeight We
 public class UiInlineText : UiControlWidget
 {
     private readonly UiInlineTextSource _source;
-    private readonly UiVisualTextVariants _layouts = new();
+    // Nested scroll and flex containers may measure a probe width at each level.
+    private readonly UiVisualTextVariants _layouts = new(capacity: 4);
     private bool _wrap;
     private UiColor? _color;
     private UiItemHorizontalAlign _horizontalAlignment;

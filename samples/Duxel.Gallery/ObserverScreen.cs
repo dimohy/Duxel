@@ -131,7 +131,7 @@ internal sealed partial class ObserverScreen : UiScreen, IDisposable
     }
     private UiFpsCounter? _fps;
     private string _performance = "FPS 측정 중";
-    private bool _updateOnlyOnChange = true;
+    private bool _updateOnlyOnChange = Environment.GetEnvironmentVariable("DUXEL_GALLERY_CONTINUOUS") != "1";
     internal bool UpdateOnlyOnChange => _updateOnlyOnChange;
     internal string PerformanceText => _performance;
 

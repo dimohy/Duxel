@@ -1,8 +1,7 @@
 function Find-LatestGallerySource {
-    param([string]$LauncherRoot)
+    param([string]$LauncherRoot, [string[]]$GalleryInputs)
 
     $launcherDrive = [IO.Path]::GetPathRoot($LauncherRoot)
-    $galleryInputs = @('samples/Duxel.Gallery', 'samples/Duxel.Gallery.Linux', 'samples/Duxel.Scenes', 'src', 'Directory.Build.props', 'Directory.Build.targets', 'global.json')
     $worktrees = & git -C $LauncherRoot worktree list --porcelain
     if ($LASTEXITCODE -ne 0) { throw 'Cannot list the Duxel worktrees.' }
     $candidates = foreach ($line in $worktrees) {
@@ -37,8 +36,9 @@ function Find-LatestGallerySource {
 function Resolve-GallerySource {
     param([string]$LauncherRoot, [string]$SourceRoot)
 
+    $galleryInputs = @('samples/Duxel.Gallery', 'samples/Duxel.Gallery.Linux', 'samples/Duxel.Scenes', 'src', 'Directory.Build.props', 'Directory.Build.targets', 'global.json')
     if (!$PSBoundParameters.ContainsKey('SourceRoot')) {
-        $SourceRoot = Find-LatestGallerySource $LauncherRoot
+        $SourceRoot = Find-LatestGallerySource $LauncherRoot $galleryInputs
     }
     if ([string]::IsNullOrWhiteSpace($SourceRoot)) { throw 'Gallery source path is empty.' }
     $source = (Resolve-Path -LiteralPath ([IO.Path]::GetFullPath($SourceRoot, $LauncherRoot))).ProviderPath
@@ -47,5 +47,10 @@ function Resolve-GallerySource {
     }
     $revision = & git -C $source rev-parse --short HEAD
     if ($LASTEXITCODE -ne 0) { throw "Cannot identify the Gallery source revision in $source" }
+    $inputs = & git -C $source status --porcelain --untracked-files=all -- @galleryInputs
+    if ($LASTEXITCODE -ne 0) { throw "Cannot check local Gallery changes in $source" }
+    if ($inputs | Where-Object { $_ -notmatch '(?:/|\\)packages\.lock\.json"?$' } | Select-Object -First 1) {
+        $revision += ' (includes uncommitted Gallery inputs)'
+    }
     [pscustomobject]@{ Path = $source; Revision = $revision }
 }

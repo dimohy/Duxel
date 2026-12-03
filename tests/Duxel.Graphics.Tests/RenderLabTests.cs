@@ -96,9 +96,18 @@ internal static class RenderLabTests
         Frame();
         Check(before != layers.Observation, "streamed geometry rebuilds on another frame");
 
-        var picking = Open("Camera and picking");
+        var picking = (CameraPickingPage)Open("Camera and picking");
         area = Canvas(picking.Title);
         var mouse = Pointer(area);
+        var stableGeometry = picking.GeometryBuilds;
+        var startPixels = Region(Frame(), area);
+        Frame(mouse with { LeftMouseDown = true, LeftMousePressed = true });
+        var shortDrag = mouse with { MousePosition = new(mouse.MousePosition.X + 8, mouse.MousePosition.Y) };
+        Frame(shortDrag with { LeftMouseDown = true });
+        var movedPixels = Region(Frame(shortDrag with { LeftMouseReleased = true }), area);
+        Check(picking.GeometryBuilds == stableGeometry && !startPixels.AsSpan().SequenceEqual(movedPixels),
+            "camera pan moves retained beacon geometry without rebuilding a stable visible range");
+        Act("Reset camera");
         Frame(mouse with { LeftMouseDown = true, LeftMousePressed = true });
         Frame(mouse with { LeftMouseReleased = true });
         Check(picking.Observation.EndsWith("184", StringComparison.Ordinal), "pointer picks center beacon");

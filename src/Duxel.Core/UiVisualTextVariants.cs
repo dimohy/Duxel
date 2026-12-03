@@ -1,34 +1,78 @@
 namespace Duxel.Core;
 
-/// <summary>Keeps the two bounded width variants used by scrollbar probing and committed layout.</summary>
+/// <summary>Keeps a bounded set of recent measurement and paint widths.</summary>
 internal sealed class UiVisualTextVariants
 {
-    private UiVisualTextLines _first = new();
-    private UiVisualTextLines? _second;
-    private float _firstWidth = float.NaN, _secondWidth = float.NaN;
-    internal int Builds => _first.Builds + (_second?.Builds ?? 0);
-    internal UiVisualTextLines Latest => _first;
+    private readonly record struct Variant(float? Width, UiVisualTextLines Lines);
+    private readonly List<Variant> _variants;
+    private readonly int _capacity;
+
+    internal UiVisualTextVariants(int capacity = 2)
+    {
+        _capacity = capacity;
+        _variants = new(capacity) { new(null, new()) };
+    }
+
+    internal int Builds
+    {
+        get
+        {
+            int builds = 0;
+            foreach (var variant in _variants)
+                builds += variant.Lines.Builds;
+            return builds;
+        }
+    }
+
+    internal UiVisualTextLines Latest => _variants[^1].Lines;
+
     internal UiVisualTextLines ForWidth(float width)
     {
-        if (width == _firstWidth) return _first;
-        if (float.IsNaN(_firstWidth))
+        int unused = -1;
+        for (int i = _variants.Count - 1; i >= 0; i--)
         {
-            _firstWidth = width;
-            return _first;
+            var variant = _variants[i];
+            if (variant.Width == width)
+                return Use(i, variant);
+            if (unused < 0 && !variant.Width.HasValue)
+                unused = i;
         }
-        (_first, _second) = (_second ?? new(), _first);
-        (_firstWidth, _secondWidth) = (_secondWidth, _firstWidth);
-        if (width != _firstWidth)
+
+        if (unused >= 0)
+            return Use(unused, _variants[unused] with { Width = width });
+        if (_variants.Count == _capacity)
         {
-            _first.Clear();
-            _firstWidth = width;
+            var oldest = _variants[0].Lines;
+            oldest.Clear();
+            return Use(0, new(width, oldest));
         }
-        return _first;
+
+        var lines = new UiVisualTextLines();
+        _variants.Add(new(width, lines));
+        return lines;
     }
+
+    private UiVisualTextLines Use(int index, Variant variant)
+    {
+        if (index == _variants.Count - 1)
+        {
+            _variants[index] = variant;
+        }
+        else
+        {
+            _variants.RemoveAt(index);
+            _variants.Add(variant);
+        }
+        return variant.Lines;
+    }
+
     internal void Clear()
     {
-        _first.Clear();
-        _second?.Clear();
-        _firstWidth = _secondWidth = float.NaN;
+        for (int i = 0; i < _variants.Count; i++)
+        {
+            var variant = _variants[i];
+            variant.Lines.Clear();
+            _variants[i] = variant with { Width = null };
+        }
     }
 }

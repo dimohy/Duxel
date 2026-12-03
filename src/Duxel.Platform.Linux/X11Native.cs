@@ -95,6 +95,8 @@ internal static unsafe partial class X11Native
     [LibraryImport(Library)] internal static partial int XCloseDisplay(nint display);
     [LibraryImport(Library)] internal static partial nuint XDefaultRootWindow(nint display);
     [LibraryImport(Library)] internal static partial int XDefaultScreen(nint display);
+    [LibraryImport(Library)] internal static partial int XQueryPointer(nint display, nuint window, out nuint root, out nuint child,
+        out int rootX, out int rootY, out int windowX, out int windowY, out uint mask);
     [LibraryImport(Library)] internal static partial int XDisplayWidth(nint display, int screen);
     [LibraryImport(Library)] internal static partial int XDisplayHeight(nint display, int screen);
     [LibraryImport(Library)] internal static partial int XConnectionNumber(nint display);

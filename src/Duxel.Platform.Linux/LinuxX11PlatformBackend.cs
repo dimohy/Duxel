@@ -79,9 +79,9 @@ public sealed unsafe partial class LinuxX11PlatformBackend : IPlatformBackend, I
             var screen = X11Native.XDefaultScreen(_display);
             InitializeDesktopSettings(screen);
             _size = new(checked((int)MathF.Round(_options.Width * ContentScale)), checked((int)MathF.Round(_options.Height * ContentScale)));
-            var x = _options.CenterOnScreen ? (X11Native.XDisplayWidth(_display, screen) - _size.Width) / 2 : 0;
-            var y = _options.CenterOnScreen ? (X11Native.XDisplayHeight(_display, screen) - _size.Height) / 2 : 0;
-            _window = X11Native.XCreateSimpleWindow(_display, X11Native.XDefaultRootWindow(_display), x, y,
+            var root = X11Native.XDefaultRootWindow(_display);
+            var (x, y) = _options.CenterOnScreen ? GetInitialWindowPosition(screen, root) : (0, 0);
+            _window = X11Native.XCreateSimpleWindow(_display, root, x, y,
                 (uint)_size.Width, (uint)_size.Height, 0, 0, 0);
             if (_window == 0)
                 throw new InvalidOperationException("XCreateSimpleWindow failed.");
@@ -394,6 +394,11 @@ public sealed unsafe partial class LinuxX11PlatformBackend : IPlatformBackend, I
             if (_window != 0)
                 X11Native.XDestroyWindow(_display, _window);
             X11Native.XCloseDisplay(_display);
+        }
+        if (_randrLibrary != 0)
+        {
+            NativeLibrary.Free(_randrLibrary);
+            _randrLibrary = 0;
         }
         _inputContext = _inputMethod = _display = 0;
         _window = 0;
