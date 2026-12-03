@@ -5,8 +5,8 @@ namespace Duxel.Gallery;
 internal sealed class ParticleSimulationPage : RenderLabPage
 {
     public override string Title => "GPU particle simulation";
-    public override string Description => "Click the swarm to play or pause. Step through the simulation or add particles with the controls.";
-    protected override string ApiNotes => "UiGpuParticleSystem owns the seeds. Append preserves existing particles. AddGpuParticles submits a UiGpuParticleFrame with bounds and a time step; Vulkan updates the positions without copying them back to the CPU.";
+    public override string Description => GalleryText.Get("Click the swarm to play or pause. Step through the simulation or add particles with the controls.");
+    protected override string ApiNotes => GalleryText.Get("UiGpuParticleSystem owns the seeds. Append preserves existing particles. AddGpuParticles submits a UiGpuParticleFrame with bounds and a time step; Vulkan updates the positions without copying them back to the CPU.");
     protected override string ApiSource => "UiGpuParticles";
     private UiGpuParticleSystem? _system;
     private bool _playing;
@@ -14,10 +14,10 @@ internal sealed class ParticleSimulationPage : RenderLabPage
     private double? _previous;
 
     protected override UiWidget[] Controls() =>
-        [Switch("Run simulation", () => _playing, value => { _playing = value; _previous = null; }),
-         Button("Single step", () => { _playing = false; _steps++; }),
-         Button("Add 64 particles", () => _count = Math.Min(512, _count + 64)),
-         Button("Reset simulation", Reset)];
+        [Switch(GalleryText.Get("Run simulation"), () => _playing, value => { _playing = value; _previous = null; }),
+         Button(GalleryText.Get("Single step"), () => { _playing = false; _steps++; }),
+         Button(GalleryText.Get("Add 64 particles"), () => _count = Math.Min(512, _count + 64)),
+         Button(GalleryText.Get("Reset simulation"), Reset)];
 
     private void Reset()
     {

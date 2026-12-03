@@ -36,9 +36,9 @@ internal abstract class RenderLabPage : IObserverPage, IObserverNaturalPage, IGa
     public IReadOnlyList<IGallerySample> Samples => _samples ??= [Sample];
     UiWidget IObserverNaturalPage.MeasureRoot => Sample;
 
-    protected static UiFluentButton Button(string label, Action action) => Fluent.Button(GalleryText.Get(label), action);
+    protected static UiFluentButton Button(string label, Action action) => Fluent.Button(label, action);
     protected static UiWidget Switch(string label, Func<bool> read, Action<bool> write) =>
-        Fluent.Switch(GalleryText.Get(label), new UiBinding<bool>(read, write));
+        Fluent.Switch(label, new UiBinding<bool>(read, write));
 
     private GallerySample<UiWidget> CreateSample()
     {
@@ -51,7 +51,7 @@ internal abstract class RenderLabPage : IObserverPage, IObserverNaturalPage, IGa
             Dux.Wrap(new(Spacing: 8, RunSpacing: 6), Controls()),
             _previewBox,
             Fluent.Subtitle2(GalleryText.Get("APIs used")),
-            new UiInlineText([new(GalleryText.Get(ApiNotes))]),
+            new UiInlineText([new(ApiNotes)]),
             Fluent.Subtitle2(GalleryText.Get("C# source"))
         };
         if (ApiSource is { } api)

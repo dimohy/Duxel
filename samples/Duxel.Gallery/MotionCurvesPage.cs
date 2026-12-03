@@ -5,14 +5,14 @@ namespace Duxel.Gallery;
 internal sealed class MotionCurvesPage : RenderLabPage
 {
     public override string Title => "Motion and easing";
-    public override string Description => "Click anywhere on a track to set a new destination for all three lights. Compare how each reaches the pointer.";
+    public override string Description => GalleryText.Get("Click anywhere on a track to set a new destination for all three lights. Compare how each reaches the pointer.");
     protected override string ApiSource => "UiImmediateContext.Animation";
-    protected override string ApiNotes => "AnimateFloat interpolates toward a target using UiAnimationEasing. Each track has its own ID. The same value controls position, radius and opacity; the animation schedules frames until it settles.";
+    protected override string ApiNotes => GalleryText.Get("AnimateFloat interpolates toward a target using UiAnimationEasing. Each track has its own ID. The same value controls position, radius and opacity; the animation schedules frames until it settles.");
     private float _target;
     private bool _pulse = true;
     protected override UiWidget[] Controls() =>
-        [Button("Reverse direction", () => _target = _target < .5f ? 1 : 0),
-         Switch("Animate size and opacity", () => _pulse, v => _pulse = v)];
+        [Button(GalleryText.Get("Reverse direction"), () => _target = _target < .5f ? 1 : 0),
+         Switch(GalleryText.Get("Animate size and opacity"), () => _pulse, v => _pulse = v)];
 
     protected override void Draw(UiImmediateContext ui, UiRect area)
     {

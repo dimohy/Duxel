@@ -6,8 +6,8 @@ namespace Duxel.Gallery;
 internal sealed class SpriteTimingPage : RenderLabPage
 {
     public override string Title => "Sprite throughput";
-    public override string Description => "Click the star field to time both drawing methods again. Use the buttons to change the number of sprites.";
-    protected override string ApiNotes => "AddImage appends one quad per call. AddSprites accepts an ordered span with the same texture and clip. The timer covers CPU draw-list construction only; sprite preparation, Vulkan submission and display waits are excluded.";
+    public override string Description => GalleryText.Get("Click the star field to time both drawing methods again. Use the buttons to change the number of sprites.");
+    protected override string ApiNotes => GalleryText.Get("AddImage appends one quad per call. AddSprites accepts an ordered span with the same texture and clip. The timer covers CPU draw-list construction only; sprite preparation, Vulkan submission and display waits are excluded.");
     protected override string ApiSource => "UiDrawListBuilder.Sprites";
     private UiSprite[]? _stars;
     private UiRect _previous;
@@ -18,7 +18,7 @@ internal sealed class SpriteTimingPage : RenderLabPage
     internal int SamplePairs => Math.Clamp((_frame - 4) / 2, 0, Pairs);
 
     protected override UiWidget[] Controls() =>
-        [Button("512 sprites", () => SetCount(512)), Button("4,096 sprites", () => SetCount(4096)), Button("Run comparison", Restart)];
+        [Button(GalleryText.Get("512 sprites"), () => SetCount(512)), Button(GalleryText.Get("4,096 sprites"), () => SetCount(4096)), Button(GalleryText.Get("Run comparison"), Restart)];
 
     private void SetCount(int count) { _count = count; Restart(); }
     private void Restart() { _frame = 0; _individualTicks = _batchTicks = 0; }

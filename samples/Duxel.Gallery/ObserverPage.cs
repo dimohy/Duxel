@@ -60,13 +60,28 @@ internal sealed class LegacyPage : IObserverPage, IGallerySourcePage
         _visible.Add(block);
         ui.RenderNaturalHeight(block.Code);
     }
-    internal sealed class SourceBlock(ImmediateSampleSection section) : IGallerySample, IDisposable
+    internal sealed class SourceBlock : IGallerySample, IDisposable
     {
-        internal string Title => section.Title;
-        internal UiCodeView Code { get; } = GallerySample.InlineCode(section.Source);
+        private readonly ImmediateSampleSection _section;
+        private string _original;
+        internal SourceBlock(ImmediateSampleSection section)
+        {
+            _section = section;
+            _original = section.Source;
+            Code = GallerySample.InlineCode(_original);
+        }
+
+        internal string Title => _section.Title;
+        internal UiCodeView Code { get; }
         public string Source => Code.Code;
         public UiCodeViewMetrics Metrics => Code.Metrics;
-        public void SynchronizeSource() => Code.Code = section.Source;
+        public void SynchronizeSource()
+        {
+            var source = _section.Source;
+            if (source == _original) return;
+            _original = source;
+            Code.Code = GallerySample.LocalizeSource(source);
+        }
         public void Dispose() => Code.Dispose();
     }
     public void Dispose()
