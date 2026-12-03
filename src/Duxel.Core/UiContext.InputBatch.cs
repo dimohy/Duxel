@@ -6,7 +6,7 @@ namespace Duxel.Core;
 public sealed partial class UiState
 {
     internal (string Owner, UiRect? Bounds)? PointerMoveCoalescing { get; set; }
-    internal string? SliderPointerMoveCoalescing { get; set; }
+    internal string? AbsolutePointerMoveOwner { get; set; }
     internal (float Wheel, double Remaining, bool Horizontal)? WheelCoalescing { get; set; }
     internal (string CodeId, UiRect Bounds)? DocumentWheelRegion { get; set; }
 }
@@ -28,7 +28,7 @@ public sealed partial class UiContext
             ValidateInputMetadata(inputs[i]);
         var initialIndex = 0;
         var absoluteDragOwner = _state.PreciseScrollbarDrag is { CoalesceMoves: true } drag
-            ? drag.Id : _state.SliderPointerMoveCoalescing;
+            ? drag.Id : _state.AbsolutePointerMoveOwner;
         if (inputs.Count > 1 && absoluteDragOwner is not null && _state.ActiveId == absoluteDragOwner
             && _state.PreviousPopupBlockingRects.Count == 0
             && _queuedMousePos is null && _queuedMouseDown is null && _queuedRightMouseDown is null
@@ -36,7 +36,7 @@ public sealed partial class UiContext
             && _queuedKeyEvents.Count == 0 && _queuedCharEvents.Count == 0
             && IsCapturedMove(inputs[0], _inputState, null))
         {
-            // An already captured scrollbar or opted-in slider uses the latest absolute position.
+            // An already captured absolute drag uses the latest pointer position.
             // Only skip a whole batch of motion; mixed batches retain their usual ordering.
             var next = 1;
             while (next < inputs.Count && IsCapturedMove(inputs[next], inputs[next - 1], null))

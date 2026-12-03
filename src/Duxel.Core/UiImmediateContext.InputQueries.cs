@@ -234,6 +234,21 @@ public sealed partial class UiImmediateContext
     public UiVector2 GetMousePos() => _mousePosition;
     public float GetMouseWheel() => _mouseWheel;
 
+    /// <summary>Tracks a left pointer press in the clipped region until release.
+    /// Enable coalescing after a drag starts when its result only depends on the latest pointer position.</summary>
+    public (bool Pressed, bool Held, bool Released) CaptureLeftPointer(string id, UiRect bounds, bool coalesceMoves = false)
+    {
+        var owner = ResolveId(id);
+        bool owned = _state.ActiveId == owner;
+        bool pressed = ButtonBehavior<PressActivation>(id, bounds, out _, out var held);
+        if (held && coalesceMoves)
+        {
+            _state.PointerMoveCoalescing = (owner, null);
+            _state.AbsolutePointerMoveOwner = owner;
+        }
+        return (pressed, held, (owned || pressed) && _leftMouseReleased);
+    }
+
     /// <summary>Claims the vertical wheel over a visible input region so an enclosing scroll view can handle other wheel events.</summary>
     public float ConsumeMouseWheel(UiRect bounds)
     {

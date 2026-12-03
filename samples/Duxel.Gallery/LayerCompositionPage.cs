@@ -28,7 +28,8 @@ internal sealed class LayerCompositionPage : RenderLabPage
         UiVector2 Origin(bool amber) => new(middle.X + (amber ? .52f : -.52f) * radius, middle.Y);
         int visibleCount = _hideFront ? 1 : 2;
         var mouse = ui.GetMousePos();
-        if (PressedScene(ui, area))
+        var gesture = ui.CaptureLeftPointer("layer-scene", area, coalesceMoves: _dragAmber.HasValue);
+        if (gesture.Pressed)
         {
             for (int z = visibleCount - 1; z >= 0; z--)
             {
@@ -43,7 +44,7 @@ internal sealed class LayerCompositionPage : RenderLabPage
                 break;
             }
         }
-        if (_dragAmber is { } dragAmber && (ui.IsMouseDown(0) || ui.IsMouseReleased(0)))
+        if (_dragAmber is { } dragAmber && (gesture.Held || gesture.Released))
         {
             var origin = Origin(dragAmber);
             var offset = new UiVector2(
@@ -51,7 +52,7 @@ internal sealed class LayerCompositionPage : RenderLabPage
                 Math.Clamp(_offsetAtPress.Y + mouse.Y - _dragStart.Y, area.Y - origin.Y, area.Y + area.Height - origin.Y));
             if (dragAmber) _amberOffset = offset; else _jadeOffset = offset;
         }
-        if (!ui.IsMouseDown(0)) _dragAmber = null;
+        if (!gesture.Held) _dragAmber = null;
         if (!ui.IsPresentationPass) return;
 
         if (_previous != area) { _previous = area; _version++; }
