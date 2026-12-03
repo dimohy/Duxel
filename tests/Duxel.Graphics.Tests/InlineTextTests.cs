@@ -85,6 +85,22 @@ internal static class InlineTextTests
         check(text.LayoutBuilds == narrowBuilds + 1,
             "Warm scrollbar width probes reuse both native layouts across frames");
 
+        float[] widths = [90, 180, 240, 400];
+        var heights = new float[widths.Length];
+        Frame(ui =>
+        {
+            for (int i = 0; i < widths.Length; i++)
+                heights[i] = text.Measure(ui, new(widths[i], 300)).Y;
+        });
+        var probeBuilds = text.LayoutBuilds;
+        for (int frame = 0; frame < 4; frame++)
+            Frame(ui =>
+            {
+                for (int i = 0; i < widths.Length; i++)
+                    check(text.Measure(ui, new(widths[i], 300)).Y == heights[i], "Nested width probes preserve their line breaks");
+            });
+        check(text.LayoutBuilds == probeBuilds, "Nested scroll and flex constraints reuse four warm inline layouts");
+
         Frame(text.Render);
         check(tree.CaptureSnapshot().Elements.Single().Node.Id == firstNode.Id,
             "Inline content changes preserve passive identity within the same parent scope");

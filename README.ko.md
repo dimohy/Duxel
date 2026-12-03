@@ -175,7 +175,9 @@ curl -fsSLO https://raw.githubusercontent.com/dimohy/Duxel/v0.4.3/samples/fba/du
 
 이 저장소의 라이브러리와 두 Gallery 프로젝트는 **.NET 8·9·10·11**을 대상으로 빌드합니다. 원하는 런타임을 골라 실행하는 방법은 [Gallery 사용법](docs/gallery-navigation.ko.md)에 있습니다. 위 다운로드 명령은 0.4.3 파일 기반 앱을 사용합니다.
 
-Windows 개발 환경에서는 `./run-gallery.ps1`로 Windows 창을, `./run-gallery-linux.ps1`로 WSLg의 Ubuntu 창을 엽니다. 두 실행기 모두 프로젝트 드라이브에서 가장 최근 갤러리 소스를 찾아 빌드하고, 선택한 작업 트리의 경로와 커밋을 출력합니다. 특정 작업 트리를 확인하려면 `-SourceRoot`로 지정합니다.
+Windows 개발 환경에서는 `./run-gallery.ps1`로 Windows 창을, `./run-gallery-linux.ps1`로 WSLg의 Ubuntu 창을 엽니다. 두 실행기 모두 프로젝트 드라이브에서 가장 최근 갤러리 소스를 찾아 빌드합니다. 선택한 작업 트리의 경로와 커밋을 출력하고, 커밋하지 않은 소스도 빌드에 들어가면 함께 표시합니다. 특정 작업 트리를 확인하려면 `-SourceRoot`로 지정합니다.
+
+연속 렌더링 성능을 재려면 `DUXEL_GALLERY_CONTINUOUS=1`을 설정해 이벤트 대기 모드를 끈 상태로 시작합니다. 갤러리 도구 모음에서도 이 모드를 끌 수 있습니다. 화면 내용이 같은 프레임까지 매번 Vulkan에 표시를 요청하는 비용을 재려면 `DUXEL_VK_PRESENT_REUSE=0`을 함께 설정합니다.
 
 ## Fluent 2 앱 예제
 
@@ -203,7 +205,7 @@ Fluent 2 텍스트 컨트롤 하나를 띄우는 최소 앱을 용량 절약 옵
 
 ### 0.4.3의 Vulkan 지원
 
-Duxel은 Vulkan 로더와 사용 가능한 GPU가 함께 지원하는 가장 높은 API 버전을 선택하며, 최대 1.4까지 사용합니다. 1.3 이상에서는 Vulkan 코어 API로 동적 렌더링을 사용합니다. 1.4의 `maintenance5`를 지원하면 기본 그래픽 셰이더 코드도 파이프라인을 만들 때 직접 전달합니다. 1.2에서는 `VK_KHR_dynamic_rendering` 확장을 사용할 수 있으면 쓰고, 그 외에는 Vulkan 1.2의 렌더 패스 API로 그립니다.
+Duxel은 호환되는 GPU를 CPU 기반 Vulkan 드라이버보다 우선합니다. 선택한 장치와 Vulkan 로더가 함께 지원하는 가장 높은 API 버전을 최대 1.4까지 사용합니다. 1.3 이상에서는 Vulkan 코어 API로 동적 렌더링을 사용합니다. 1.4의 `maintenance5`를 지원하면 기본 그래픽 셰이더 코드도 파이프라인을 만들 때 직접 전달합니다. 1.2에서는 `VK_KHR_dynamic_rendering` 확장을 사용할 수 있으면 쓰고, 그 외에는 Vulkan 1.2의 렌더 패스 API로 그립니다.
 
 기본값은 스테이징 업로드입니다. Vulkan 1.4에서 `DUXEL_VK_HOST_IMAGE_COPY=1`을 설정하면 첫 프레임을 그리기 전에 512 KiB 이상인 새 텍스처 하나를 `vkCopyMemoryToImage`로 CPU 메모리에서 이미지로 직접 복사할 수 있습니다. 드라이버가 셰이더 읽기 레이아웃으로 직접 복사를 지원하고 해당 이미지 포맷에서 GPU가 최적으로 접근할 수 있다고 보고할 때 적용합니다. 작은 텍스처, 부분 갱신, 알파 사전 곱셈이 필요한 픽셀은 스테이징 버퍼를 거칩니다. RTX 5070 Ti Laptop GPU에서 Gallery로 두 차례 비교한 결과, 직접 복사를 켜면 스테이징 버퍼로 복사하는 데이터가 4 MiB 줄었고 시작 시간 중앙값은 단축되지 않았습니다.
 

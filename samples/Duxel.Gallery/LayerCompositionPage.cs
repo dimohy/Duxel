@@ -11,6 +11,7 @@ internal sealed class LayerCompositionPage : RenderLabPage
     private bool _reverse, _hideFront, _retain = true, _dim;
     private long _version;
     private int _builds, _redraws, _artwork;
+    private (int Layers, int Built, int Total, int Redraws) _lastStatus;
     private UiRect _previous;
     private UiVector2 _amberOffset, _jadeOffset, _dragStart, _offsetAtPress;
     private bool? _dragAmber;
@@ -60,8 +61,14 @@ internal sealed class LayerCompositionPage : RenderLabPage
         for (int z = 0; z < visibleCount; z++)
         {
             bool amber = (z == 0) == _reverse;
-            if (ui.BeginLayer(amber ? "render-lab/amber" : "render-lab/jade",
-                new UiLayerOptions(false, _dim ? .35f : .84f, amber ? _amberOffset : _jadeOffset) { ContentVersion = _retain ? _version : null }))
+            var id = amber ? "render-lab/amber" : "render-lab/jade";
+            var options = new UiLayerOptions(false, _dim ? .35f : .84f, amber ? _amberOffset : _jadeOffset)
+            {
+                ContentVersion = _retain ? _version : null,
+                FontAtlasIndependent = true
+            };
+            if (_retain && ui.TryReplayLayer(id, options)) continue;
+            if (ui.BeginLayer(id, options))
             {
                 _builds++;
                 var draw = ui.GetWindowDrawList();
@@ -76,6 +83,12 @@ internal sealed class LayerCompositionPage : RenderLabPage
             }
             ui.EndLayer();
         }
-        Status = GalleryText.Format("Visible layers {0} · built this frame {1} · total builds {2} · redraws {3}", _hideFront ? 1 : 2, _builds - start, _builds, _redraws);
+        int built = _builds - start;
+        var status = (visibleCount, built, _builds, _redraws);
+        if (status != _lastStatus)
+        {
+            _lastStatus = status;
+            Status = GalleryText.Format("Visible layers {0} · built this frame {1} · total builds {2} · redraws {3}", visibleCount, built, _builds, _redraws);
+        }
     }
 }

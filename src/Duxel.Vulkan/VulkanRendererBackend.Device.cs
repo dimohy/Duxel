@@ -179,14 +179,15 @@ public sealed unsafe partial class VulkanRendererBackend
             var mode = renderingFeatures.Dynamic ? (core ? RenderingMode.Core : RenderingMode.Extension) : RenderingMode.Legacy;
             var selection = new PhysicalDeviceSelection(device, properties, queueFamily, timestampValidBits,
                 apiVersion, mode, renderingFeatures.Maintenance5, renderingFeatures.HostImageCopy);
-            if (apiVersion == _instanceApiVersion && mode == RenderingMode.Core)
+            bool software = properties.DeviceType == PhysicalDeviceType.Cpu;
+            // An implementation's API version does not make CPU rendering faster than an available GPU.
+            if (!software && apiVersion == _instanceApiVersion && mode == RenderingMode.Core)
             {
                 SelectPhysicalDevice(selection);
                 return;
             }
-            // Keep the loader's order for devices offering the same API and mode.
-            if (preferred is null || apiVersion > preferred.Value.ApiVersion
-                || (apiVersion == preferred.Value.ApiVersion && (int)mode > (int)preferred.Value.Mode))
+
+            if (preferred is null || PreferPhysicalDevice(selection, preferred.Value))
                 preferred = selection;
         }
 
@@ -202,9 +203,22 @@ public sealed unsafe partial class VulkanRendererBackend
     private readonly record struct PhysicalDeviceSelection(PhysicalDevice Device, PhysicalDeviceProperties Properties,
         uint QueueFamily, uint TimestampValidBits, uint ApiVersion, RenderingMode Mode, bool InlineGraphicsShaders, bool HostImageCopy);
 
+    private static bool PreferPhysicalDevice(PhysicalDeviceSelection candidate, PhysicalDeviceSelection current)
+    {
+        bool candidateSoftware = candidate.Properties.DeviceType == PhysicalDeviceType.Cpu;
+        bool currentSoftware = current.Properties.DeviceType == PhysicalDeviceType.Cpu;
+        if (candidateSoftware != currentSoftware)
+            return !candidateSoftware;
+
+        // Keep the loader's order when devices offer the same API and mode.
+        return candidate.ApiVersion > current.ApiVersion
+            || (candidate.ApiVersion == current.ApiVersion && (int)candidate.Mode > (int)current.Mode);
+    }
+
     private void SelectPhysicalDevice(PhysicalDeviceSelection selection)
     {
         var properties = selection.Properties;
+        _options.DiagnosticsLog?.Invoke($"VulkanInit[Adapter] {GetPhysicalDeviceName(properties)} ({properties.DeviceType})");
         _physicalDevice = selection.Device;
         _vk.GetPhysicalDeviceMemoryProperties(_physicalDevice, out _memoryProperties);
         _renderingMode = selection.Mode;

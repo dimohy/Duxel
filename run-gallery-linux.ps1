@@ -92,10 +92,14 @@ if (-not $PSBoundParameters.ContainsKey('PublishedExecutable')) {
     )
 }
 
-$launchPrefix = @()
+$launchEnvironment = @()
+if ($env:DUXEL_GALLERY_CONTINUOUS -eq '1') { $launchEnvironment += 'DUXEL_GALLERY_CONTINUOUS=1' }
+if ($env:DUXEL_VK_PRESENT_REUSE -eq '0') { $launchEnvironment += 'DUXEL_VK_PRESENT_REUSE=0' }
 if ($PSBoundParameters.ContainsKey('SoftwareRasterThreads')) {
-    $launchPrefix += @('env', "LP_NUM_THREADS=$SoftwareRasterThreads")
+    $launchEnvironment += "LP_NUM_THREADS=$SoftwareRasterThreads"
 }
+$launchPrefix = @()
+if ($launchEnvironment.Count) { $launchPrefix = @('env') + $launchEnvironment }
 if ($PrivateAccessibilityBus) { $launchPrefix += @('dbus-run-session', '--') }
 $galleryArgs = @($Fonts | Where-Object { $_ }) + $SampleArguments
 
