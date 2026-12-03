@@ -1,5 +1,7 @@
 # Duxel repository guide
 
+- Develop on `main` in the repository root. Use that checkout for the Windows and Linux Gallery source launchers.
+
 - Start with [README.md](README.md) or [README.ko.md](README.ko.md) for platform support and runnable examples. [docs/README.md](docs/README.md) links the public guides.
 - For Fluent 2 YAML, start with the [YAML guide](docs/fluent-dsl.md) and [Quick Note](samples/fba/fluent_dsl_quickstart). The public [llms.txt](llms.txt) lists the raw documentation for agents using the web.
 - Consult the [API and source map](docs/duxel-agent-reference.md), then verify the current signature in source. Use [Gallery examples](samples/Duxel.Gallery) and [file-based apps](samples/fba) as working references.
