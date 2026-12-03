@@ -122,6 +122,20 @@ internal static class RenderLabTests
         Frame(mouse with { MousePosition = new(area.X + 10, area.Y + area.Height + 12), MouseWheel = 1 });
         Frame();
         Act("Reset camera");
+        Frame(mouse with { LeftMouseDown = true, LeftMousePressed = true });
+        Frame(mouse with { LeftMouseDown = true, MousePosition = new(mouse.MousePosition.X + 8, mouse.MousePosition.Y) });
+        Frame(mouse with { LeftMouseDown = true, MousePosition = new(mouse.MousePosition.X + 10, mouse.MousePosition.Y) });
+        var moves = Enumerable.Range(1, 80)
+            .Select(i => mouse with { LeftMouseDown = true, MousePosition = new(mouse.MousePosition.X + 10 + i, mouse.MousePosition.Y) })
+            .ToArray();
+        using (var batch = fixture.Build(Draw, null, orderedInputs: moves))
+            fixture.RenderSubmit(batch);
+        Check(fixture.Context.InputProcessingMetrics is { RequestedSteps: 80, CompletedSteps: 1, BuiltDrawings: 1 },
+            "captured camera drag lays out once for 80 consecutive moves");
+        Frame(dragged with { LeftMouseReleased = true });
+        ClickScene(mouse);
+        Check(picking.Observation.EndsWith("100", StringComparison.Ordinal), "coalesced drag keeps final release and selection coordinates");
+        Act("Reset camera");
         Act("Zoom in"); Act("Pan right");
         var culled = Region(Frame(), area);
         Act("Cull offscreen objects", UiAccessibilityAction.Toggle);

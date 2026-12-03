@@ -52,7 +52,7 @@ public sealed partial class UiImmediateContext
             if (options.CoalescePointerMoves && _lastItemId is { } captureId)
             {
                 _state.PointerMoveCoalescing = (captureId, null);
-                _state.SliderPointerMoveCoalescing = captureId;
+                _state.AbsolutePointerMoveOwner = captureId;
             }
         }
         if(control.Focused)

@@ -10,9 +10,9 @@ internal sealed class CameraPickingPage : RenderLabPage
     protected override string ApiSource => nameof(UiCamera2D);
     private const int Columns = 41, Rows = 9;
     private const float SpacingX = 46, SpacingY = 36, Radius = 10;
-    private UiVector2 _center, _press, _previous;
+    private UiVector2 _center, _press, _centerAtPress;
     private float _zoom = 1;
-    private bool _tracking, _dragged;
+    private bool _dragged;
     private bool _cull = true;
     private int _selected = -1;
     protected override UiWidget[] Controls() =>
@@ -38,27 +38,29 @@ internal sealed class CameraPickingPage : RenderLabPage
     {
         var camera = new UiCamera2D(area, _center, _zoom);
         var mouse = ui.GetMousePos();
-        if (ui.IsMouseClicked(0))
+        var gesture = ui.CaptureLeftPointer("camera-scene", area, coalesceMoves: _dragged);
+        if (gesture.Pressed)
         {
-            _tracking = OverScene(ui, area);
             _dragged = false;
-            _press = _previous = mouse;
+            _press = mouse;
+            _centerAtPress = _center;
         }
-        if (_tracking)
+        if (gesture.Held || gesture.Released)
         {
-            if (MathF.Abs(mouse.X - _press.X) >= 4 || MathF.Abs(mouse.Y - _press.Y) >= 4)
-                _dragged = true;
+            float dx = mouse.X - _press.X, dy = mouse.Y - _press.Y;
+            _dragged |= MathF.Abs(dx) >= 4 || MathF.Abs(dy) >= 4;
             if (_dragged)
-            {
-                camera = camera.PanByScreenDelta(new(mouse.X - _previous.X, mouse.Y - _previous.Y));
-                _previous = mouse;
-            }
+                camera = new UiCamera2D(area, _centerAtPress, _zoom).PanByScreenDelta(new(dx, dy));
         }
-        bool releasedClick = _tracking && !_dragged && ui.IsMouseReleased(0);
-        if (!ui.IsMouseDown(0)) _tracking = false;
+        bool releasedClick = gesture.Released && !_dragged;
+        if (!gesture.Held) _dragged = false;
         var wheel = ui.ConsumeMouseWheel(area);
         if (wheel != 0)
+        {
             camera = camera.WithZoomAt(mouse, Math.Clamp(camera.Zoom * MathF.Pow(1.25f, wheel), .25f, 4));
+            _press = mouse;
+            _centerAtPress = camera.Center;
+        }
         _center = camera.Center;
         _zoom = camera.Zoom;
         var draw = ui.GetWindowDrawList();
