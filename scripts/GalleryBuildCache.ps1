@@ -29,16 +29,28 @@ function Get-GallerySourceBuildKey {
     $inputs = @(Get-GallerySourceInputs)
     $entries = @(& git -C $Source ls-files -z --cached --others --exclude-standard -- @inputs)
     if ($LASTEXITCODE -ne 0) { throw "Cannot read Gallery build inputs in $Source" }
-    # MSBuild still picks up ignored C# files and assets through its globs.
-    $components = @('src', 'samples/Duxel.Gallery', 'samples/Duxel.Gallery.Linux', 'samples/Duxel.Scenes')
-    $ignoredInputs = @($components | ForEach-Object { ":(glob)$_/**/*.cs" }) + @(
-        ':(glob)samples/Duxel.Gallery/Assets/**', ':(glob)samples/Duxel.Gallery.Linux/Assets/**',
-        ':(glob)tests/Duxel.Svg.Managed.Tests/Fixtures/Browser/**',
-        ':(exclude,glob)**/obj/**', ':(exclude,glob)**/bin/**', ':(exclude,glob)**/artifacts/**')
-    $ignored = @(& git -C $Source ls-files -z --others --ignored --exclude-standard -- @ignoredInputs)
-    if ($LASTEXITCODE -ne 0) { throw "Cannot read ignored Gallery build inputs in $Source" }
-    $files = @(foreach ($entry in (($entries -join "`n") + ($ignored -join "`n")).Split([char]0, [StringSplitOptions]::RemoveEmptyEntries)) {
+    $files = @(foreach ($entry in ($entries -join "`n").Split([char]0, [StringSplitOptions]::RemoveEmptyEntries)) {
         [IO.Path]::GetFullPath($entry, $Source)
+    })
+
+    # Run ignored-file queries inside the input directories. Git otherwise walks unrelated ignored trees.
+    $ignoredPatterns = @{
+        'src' = @(':(glob)**/*.cs')
+        'samples/Duxel.Gallery' = @(':(glob)**/*.cs', ':(glob)Assets/**')
+        'samples/Duxel.Gallery.Linux' = @(':(glob)**/*.cs', ':(glob)Assets/**')
+        'samples/Duxel.Scenes' = @(':(glob)**/*.cs')
+        'tests/Duxel.Svg.Managed.Tests/Fixtures/Browser' = @('.')
+    }
+    $ignoredExclusions = @(':(exclude,glob)**/obj/**', ':(exclude,glob)**/bin/**', ':(exclude,glob)**/artifacts/**')
+    $files += @(foreach ($inputDirectory in $ignoredPatterns.GetEnumerator()) {
+        $path = Join-Path $Source $inputDirectory.Key
+        if (!(Test-Path -LiteralPath $path -PathType Container)) { continue }
+        $patterns = $inputDirectory.Value
+        $ignored = @(& git -C $path ls-files -z --full-name --others --ignored --exclude-standard -- @patterns @ignoredExclusions)
+        if ($LASTEXITCODE -ne 0) { throw "Cannot read ignored Gallery build inputs in $path" }
+        foreach ($entry in ($ignored -join "`n").Split([char]0, [StringSplitOptions]::RemoveEmptyEntries)) {
+            [IO.Path]::GetFullPath($entry, $Source)
+        }
     })
     # Repository-wide configuration can also come from outside the worktree.
     for ($parent = [IO.DirectoryInfo]::new($Source); $parent; $parent = $parent.Parent) {
@@ -76,7 +88,7 @@ function Remove-GalleryBuildDirectory {
 
 function Copy-GalleryCachedBuild {
     param([string]$MutexPath, [string]$Output, [string]$Executable, [scriptblock]$GetInputKey,
-          [scriptblock]$Build, [scriptblock]$CopyRuntime)
+          [scriptblock]$Build, [scriptblock]$CopyRuntime, [string]$DisplayName = 'Gallery')
 
     $mutexKey = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData(
         [Text.Encoding]::UTF8.GetBytes($MutexPath.ToUpperInvariant())))
@@ -94,14 +106,14 @@ function Copy-GalleryCachedBuild {
             $record[1] -ceq (Get-GalleryOutputKey $Output)) {
             $verifiedInputKey = & $GetInputKey
             if ($verifiedInputKey -ceq $inputKey) {
-                Write-Host 'Gallery build : up to date (reused)'
                 & $CopyRuntime $Output
+                Write-Host "$DisplayName - reusing build"
                 return
             }
             $inputKey = $verifiedInputKey
         }
 
-        Write-Host 'Gallery build : building updated inputs'
+        Write-Host "$DisplayName - building"
         $parent = Split-Path -Parent $Output
         $null = [IO.Directory]::CreateDirectory($parent)
         for ($attempt = 0; $attempt -lt 2; $attempt++) {

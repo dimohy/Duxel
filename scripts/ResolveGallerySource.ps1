@@ -21,7 +21,7 @@ function Resolve-GallerySource {
     $inputs = & git -C $source status --porcelain --untracked-files=all -- @galleryInputs
     if ($LASTEXITCODE -ne 0) { throw "Cannot check local Gallery changes in $source" }
     if ($inputs | Where-Object { $_ -notmatch '(?:/|\\)packages\.lock\.json"?$' } | Select-Object -First 1) {
-        $revision += ' (includes uncommitted Gallery inputs)'
+        $revision += ' + local edits'
     }
     [pscustomobject]@{ Path = $source; Revision = $revision }
 }

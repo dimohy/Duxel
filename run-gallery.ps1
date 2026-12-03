@@ -24,8 +24,7 @@ $sourceOptions = @{ LauncherRoot = $PSScriptRoot }
 if ($PSBoundParameters.ContainsKey('SourceRoot')) { $sourceOptions.SourceRoot = $SourceRoot }
 $selection = Resolve-GallerySource @sourceOptions
 $source = $selection.Path
-Write-Host "Gallery source : $source"
-Write-Host "Gallery source commit : $($selection.Revision)"
+Write-Verbose "Gallery source: $source"
 $project = Join-Path $source 'samples/Duxel.Gallery/Duxel.Gallery.csproj'
 $buildScript = Join-Path $source 'scripts/InvokeGalleryBuild.ps1'
 foreach ($requiredPath in @($project, $buildScript)) {
@@ -39,7 +38,7 @@ $buildOutput = Join-Path $artifacts "gallery/$TargetFramework"
 $buildArgs = @(
     'build', $project, '--configuration', 'Release', '--framework', $TargetFramework, '--no-incremental',
     '-p:UseArtifactsOutput=true',
-    "-p:ArtifactsPath=$artifacts", '-m:1', '-nr:false', '-warnaserror', '-v:minimal'
+    "-p:ArtifactsPath=$artifacts", '-m:1', '-nr:false', '-warnaserror', '-tl:off', '-v:minimal'
 )
 if ($NoRestore) { $buildArgs += '--no-restore' }
 $dotnet = (Get-Command dotnet -CommandType Application).Source
@@ -83,7 +82,7 @@ $stderr = $null
 $process = [Diagnostics.Process]::new()
 $started = $false
 try {
-    Copy-GalleryCachedBuild -MutexPath $artifacts -Output $buildOutput -Executable 'Duxel.Gallery.exe' -GetInputKey {
+    Copy-GalleryCachedBuild -MutexPath $artifacts -Output $buildOutput -Executable 'Duxel.Gallery.exe' -DisplayName "Gallery $($selection.Revision)" -GetInputKey {
         Get-GallerySourceBuildKey -Source $source -Settings $buildSettings -ExtraFiles @($buildScript)
     } -Build {
         param($stage)
@@ -97,8 +96,8 @@ try {
     $process.StartInfo = $start
     $started = $process.Start()
     if (-not $started) { throw 'Duxel Gallery process did not start.' }
-    Write-Host "Gallery runtime : $runtime"
-    Write-Host "Gallery logs : $logs"
+    Write-Verbose "Gallery runtime: $runtime"
+    Write-Verbose "Gallery logs: $logs"
     $stdoutCopy = $process.StandardOutput.BaseStream.CopyToAsync($stdout)
     $stderrCopy = $process.StandardError.BaseStream.CopyToAsync($stderr)
     $process.WaitForExit()
