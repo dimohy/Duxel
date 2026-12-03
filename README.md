@@ -219,6 +219,10 @@ dotnet run --project samples/Duxel.Moonlake -c Release
 
 Run the same eight-gate race from above with `dotnet run --project samples/Duxel.Moonlake -c Release -- --2d`, or use `--3d` to follow the boat with a perspective camera. Move the pointer horizontally to steer. Both views share [MoonlakeRegatta](samples/Duxel.Scenes/MoonlakeRegatta.cs). Its `Play(ui, bounds, elapsedSeconds, view)` method handles input, simulation and drawing. The water uses `AddFilledRects` to submit 48 ripples together. Gate geometry stays resident while its camera transform changes.
 
+In Gallery, **Rendering APIs → Rendering experiments** groups related calls by what you can try. Time `AddImage` and `AddSprites` on the same input, inspect retained layers, pick objects through a pan-and-zoom camera, compare easing curves, or advance a GPU particle simulation. Each experiment includes a live preview, API notes and its C# source. **Clipping, masks and projection** demonstrates masked drawing and paint groups.
+
+For a pannable scene, use [`UiCamera2D`](src/Duxel.Core/UiCamera2D.cs) from `Duxel.Core`. The [camera and picking example](samples/Duxel.Gallery/CameraPickingPage.cs) uses the same transform for drawing, pointer input and culling.
+
 In Gallery, open **System integration → Combined examples → Moonlake · combined** to play or pause the scene, read the API notes and switch between the exact C# files used by the build.
 
 To embed the scene elsewhere, reference the [Duxel.Scenes project](samples/Duxel.Scenes/Duxel.Scenes.csproj) and keep one `MoonlakeScene` per view. The host supplies the drawing area and time:

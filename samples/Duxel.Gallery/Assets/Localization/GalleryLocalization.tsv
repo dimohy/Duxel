@@ -1664,3 +1664,50 @@ Lake panorama	호수 풍경	湖の風景	湖景
 3D regatta	3D 보트 경주	3D ボートレース	3D 赛艇
 Steer with the pointer and sail between the eight pairs of buoys. Select a race to restart.	포인터를 좌우로 움직여 부표 사이를 통과하세요. 여덟 곳을 지나면 경주가 끝납니다. 경주 버튼을 다시 누르면 처음부터 시작합니다.	ポインターを左右に動かし、8 組のブイの間を通ります。レースを選び直すと再スタートします。	左右移动指针，驶过八对浮标。再次选择比赛即可重新开始。
 MoonlakeRegatta.Play reads the pointer, scores each crossing and draws the course. UiLayer3D projects the gates in chase view.	MoonlakeRegatta.Play가 포인터 위치를 읽어 부표 통과 여부를 판정하고 코스를 그립니다. 3D 모드에서는 UiLayer3D로 부표에 원근감을 줍니다.	MoonlakeRegatta.Play はポインター入力と通過判定を処理してコースを描き、追跡視点では UiLayer3D でゲートを投影します。	MoonlakeRegatta.Play 读取指针位置、判定得分并绘制赛道。追踪视角通过 UiLayer3D 投影浮标。
+Rendering APIs	렌더링 API	描画 API	渲染 API
+Rendering experiments	렌더링 실험	描画の実験	渲染实验
+Compare drawing speed, layers, cameras and motion	그리기·레이어·카메라·모션 비교	描画・レイヤー・カメラ・動きの比較	比较绘制、图层、相机和动画
+Sprite throughput	스프라이트 속도 비교	スプライトの速度比較	精灵绘制速度
+Layers and caching	레이어 합성과 캐시	レイヤー合成とキャッシュ	图层合成与缓存
+Camera and picking	카메라와 객체 선택	カメラとオブジェクト選択	相机与对象拾取
+Motion and easing	모션과 가감속	動きとイージング	运动与缓动
+Compare two ways to draw the same star field. Change the load and run the comparison again.	같은 별밭을 두 가지 방식으로 그립니다. 별의 수를 바꾸고 두 방식의 시간을 비교해 보세요.	同じ星空を2通りの方法で描きます。星の数を変えて時間を比較してください。	用两种方式绘制同一片星空。改变星星数量后再次比较耗时。
+AddImage appends one quad per call. AddSprites accepts an ordered span with the same texture and clip. The timer covers CPU draw-list construction only; sprite preparation, Vulkan submission and display waits are excluded.	AddImage는 호출할 때마다 사각형 하나를 추가합니다. AddSprites는 같은 텍스처와 클립을 쓰는 스프라이트를 주어진 순서대로 한 번에 추가합니다. 표시한 값은 CPU가 그리기 목록을 만드는 시간입니다. 별의 위치 계산, Vulkan 제출, 화면 표시 대기는 측정에서 제외합니다.	AddImage は呼び出しごとに四角形を1つ追加します。AddSprites は同じテクスチャとクリップを使うスプライトを順にまとめて追加します。時間は CPU の描画リスト作成のみで、星の準備や Vulkan への送信、表示待ちは含みません。	AddImage 每次添加一个四边形。AddSprites 将纹理和裁剪区域相同的一组精灵按顺序一起添加。仅计量 CPU 构建绘制列表的耗时，不包括准备、Vulkan 提交和显示等待。
+512 sprites	별 512개	星512個	512 个精灵
+4,096 sprites	별 4,096개	星4,096個	4,096 个精灵
+Run comparison	다시 측정	再計測	重新测量
+{0} sprites · mean of 30 runs · AddImage {1:F1} µs · AddSprites {2:F1} µs	별 {0}개 · 각 30회 평균 · AddImage {1:F1} µs · AddSprites {2:F1} µs	星{0}個 · 各30回の平均 · AddImage {1:F1} µs · AddSprites {2:F1} µs	{0} 个精灵 · 各 30 次均值 · AddImage {1:F1} µs · AddSprites {2:F1} µs
+{0} sprites · sampling {1}/30	별 {0}개 · 두 방식 측정 중 {1}/30	星{0}個 · 測定中 {1}/30	{0} 个精灵 · 采样中 {1}/30
+Overlap two translucent discs. Reverse their order, hide the front layer or repaint the same scene to inspect geometry reuse.	두 반투명 원의 순서를 바꾸거나 앞쪽 원을 숨겨 보세요. 같은 장면을 다시 그리면 캐시 설정에 따라 도형을 몇 번 만들었는지도 볼 수 있습니다.	半透明の円を重ね、順序や手前の表示を変えてみてください。再描画時の作成回数でキャッシュの効果を確認できます。	交换两个半透明圆的顺序或隐藏前层。重绘相同场景，通过构建次数观察缓存效果。
+BeginLayer and EndLayer compose in submission order. ContentVersion keeps geometry until its revision changes; null rebuilds it each frame. UiLayerOptions.Opacity changes the composite without changing the artwork.	BeginLayer와 EndLayer로 묶은 레이어는 제출한 순서로 겹칩니다. ContentVersion이 같으면 기존 도형을 쓰고, null이면 매 프레임 다시 만듭니다. UiLayerOptions.Opacity로 도형을 바꾸지 않고 레이어의 투명도를 조절합니다.	BeginLayer と EndLayer で囲んだレイヤーは送信順に重なります。ContentVersion が同じなら図形を再利用し、null なら毎フレーム作成します。UiLayerOptions.Opacity は図形を変えずに透明度を調整します。	BeginLayer 和 EndLayer 包围的图层按提交顺序合成。ContentVersion 不变则复用几何，null 则逐帧重建。UiLayerOptions.Opacity 可单独调整图层透明度。
+Hide front layer	앞 레이어 숨기기	手前を非表示	隐藏前层
+Retain geometry	도형 재사용	図形を再利用	复用几何
+Dim layers	레이어 흐리게	レイヤーを薄く	降低图层不透明度
+Change artwork	도형 내용 변경	図形を変更	更改图形
+Redraw	다시 그리기	再描画	重绘
+Visible layers {0} · built this frame {1} · total builds {2} · redraws {3}	표시 레이어 {0}개 · 이번 프레임 생성 {1}회 · 누적 생성 {2}회 · 다시 그리기 {3}회	表示{0}層 · 今回の構築{1}回 · 累計{2}回 · 再描画操作{3}回	可见图层 {0} · 本帧构建 {1} · 累计构建 {2} · 手动重绘 {3}
+Pan and zoom across a field of beacons. Click a beacon to select it. Compare the submitted count with culling on and off.	카메라를 옮기고 확대해서 표식을 클릭해 보세요. 화면 밖 객체를 제외할 때와 모두 그릴 때의 제출 개수를 비교할 수 있습니다.	カメラを移動・拡大し、目印をクリックして選択してください。画面外の除外を切り替え、送信数を比較できます。	平移或缩放相机，点击标记进行选择。切换视野剔除，比较提交的对象数。
+UiCamera2D.WorldToScreen positions each beacon. ScreenToWorld maps a click back into the world. GetVisibleWorld intersects the camera with the host clip so offscreen objects can be skipped before drawing.	UiCamera2D.WorldToScreen은 월드 좌표를 화면 좌표로 바꾸고, ScreenToWorld는 클릭 지점을 월드 좌표로 되돌립니다. GetVisibleWorld는 카메라와 상위 화면에 실제로 보이는 영역을 구해, 그리기 전에 화면 밖 객체를 제외할 수 있습니다.	UiCamera2D.WorldToScreen は目印を画面座標に、ScreenToWorld はクリック位置をワールド座標に変換します。GetVisibleWorld は表示領域と親クリップの共通部分を返すため、描画前に画面外を除外できます。	UiCamera2D.WorldToScreen 将标记投影到屏幕。ScreenToWorld 将点击位置映射回世界坐标。GetVisibleWorld 求视口和父级裁剪区的交集，可在绘制前剔除屏外对象。
+Pan left	왼쪽으로 이동	左へ移動	向左平移
+Pan right	오른쪽으로 이동	右へ移動	向右平移
+Zoom in	확대	拡大	放大
+Zoom out	축소	縮小	缩小
+Cull offscreen objects	화면 밖 객체 제외	画面外を除外	剔除屏外对象
+Reset camera	카메라 초기화	カメラをリセット	重置相机
+Zoom {0}× · submitted {1}/{2} · selected {3}	배율 {0}× · 그리기 제출 {1}/{2}개 · 선택한 표식 {3}	倍率 {0}× · 送信 {1}/{2} · 選択 {3}	倍率 {0}× · 提交 {1}/{2} · 选中 {3}
+Send three lights across the tracks. Reverse them mid-flight to compare linear, sine and cubic easing.	세 불빛을 동시에 출발시켜 보세요. 움직이는 도중 방향을 바꾸면 세 곡선의 가속과 감속 차이가 드러납니다.	3つの光を同時に動かし、途中で向きを反転して3種類のイージングを比較してください。	让三束光同时运动，在途中反向，比较线性、正弦和三次缓动的差异。
+AnimateFloat interpolates toward a target using UiAnimationEasing. Each track has its own ID. The same value controls position, radius and opacity; the animation schedules frames until it settles.	AnimateFloat는 UiAnimationEasing에 따라 현재 값에서 목표 값까지 이동합니다. 트랙마다 다른 ID를 쓰고, 같은 보간 값으로 위치·크기·투명도를 함께 바꿉니다. 목표에 닿을 때까지 다음 프레임을 요청합니다.	AnimateFloat は UiAnimationEasing に従い目標値まで補間します。各トラックの ID は独立しています。同じ値で位置、半径、透明度を制御し、到達するまで次のフレームを要求します。	AnimateFloat 按 UiAnimationEasing 向目标插值。每条轨道有独立 ID，用同一数值控制位置、半径与透明度，并在到达前持续请求帧。
+Reverse direction	진행 방향 바꾸기	向きを反転	反向运动
+Animate size and opacity	크기·투명도 함께 변화	大きさと透明度も変化	同时改变大小和透明度
+Top to bottom · Linear / InOutSine / OutCubic	위에서부터 Linear / InOutSine / OutCubic	上から Linear / InOutSine / OutCubic	从上到下 Linear / InOutSine / OutCubic
+GPU particle simulation	GPU 입자 시뮬레이션	GPU 粒子シミュレーション	GPU 粒子模拟
+Advance a swarm by one step, run it continuously or add particles to the same simulation.	입자를 한 단계씩 움직이거나 연속으로 재생해 보세요. 움직이던 입자를 유지하면서 새 입자를 추가할 수도 있습니다.	粒子を1ステップ進めるか連続再生し、同じシミュレーションに粒子を追加できます。	逐步或连续运行粒子模拟，也可以保留已有粒子并加入新粒子。
+UiGpuParticleSystem owns the seeds. Append preserves existing particles. AddGpuParticles submits a UiGpuParticleFrame with bounds and a time step; Vulkan updates the positions without copying them back to the CPU.	UiGpuParticleSystem에 초기 상태를 넣고 Append로 기존 입자를 유지하며 새 입자를 추가합니다. AddGpuParticles에 영역과 시간 간격을 담은 UiGpuParticleFrame을 전달하면 Vulkan이 GPU에서 위치를 갱신합니다.	UiGpuParticleSystem が初期状態を保持し、Append は既存の粒子を維持して追加します。AddGpuParticles に領域と時間刻みを渡すと Vulkan が GPU 上で位置を更新します。	UiGpuParticleSystem 保存初始状态，Append 保留已有粒子。AddGpuParticles 提交包含区域和步长的 UiGpuParticleFrame，由 Vulkan 在 GPU 上更新位置。
+Run simulation	연속 재생	連続再生	连续运行
+Single step	한 단계 진행	1ステップ進める	单步运行
+Add 64 particles	입자 64개 추가	粒子を64個追加	添加 64 个粒子
+Reset simulation	시뮬레이션 초기화	シミュレーションをリセット	重置模拟
+Particles {0}/512 · step {1:F1} ms	입자 {0}/512개 · 시간 간격 {1:F1} ms	粒子 {0}/512 · 時間刻み {1:F1} ms	粒子 {0}/512 · 步长 {1:F1} ms
+Clipping, masks and projection	클리핑·마스크·투영	クリップ・マスク・投影	裁剪、遮罩与投影
+Inspect coverage, grouping and compositing	도형 자르기와 그룹 합성	クリッピングとグループ合成	检查裁剪与分组合成
+{0} preview	{0} 미리 보기	{0}のプレビュー	{0}预览

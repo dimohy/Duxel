@@ -219,6 +219,10 @@ dotnet run --project samples/Duxel.Moonlake -c Release
 
 같은 여덟 개의 관문을 위에서 내려다보며 달리려면 `dotnet run --project samples/Duxel.Moonlake -c Release -- --2d`로 실행하세요. 마지막 옵션을 `--3d`로 바꾸면 카메라가 배 뒤에서 따라갑니다. 포인터를 좌우로 움직여 부표 사이를 통과합니다. 두 화면 모두 [MoonlakeRegatta](samples/Duxel.Scenes/MoonlakeRegatta.cs)의 `Play(ui, bounds, elapsedSeconds, view)`로 입력과 이동, 그리기를 처리합니다. 수면의 잔물결 48개는 `AddFilledRects`로 한 번에 보내고, 3D 관문은 만들어 둔 도형을 카메라에 맞춰 다시 투영합니다.
 
+Gallery의 **렌더링 API → 렌더링 실험**에서는 같은 별밭으로 `AddImage`와 `AddSprites`의 시간을 비교하고, 레이어 순서와 캐시를 바꾸거나 카메라로 객체를 선택할 수 있습니다. 모션 곡선을 비교하고 GPU 입자를 한 단계씩 움직이는 실험도 있습니다. 각 화면에서 조작 결과와 API 설명, 실제 C# 소스를 함께 확인하세요. **클리핑·마스크·투영**에서는 도형 자르기와 그룹 합성을 살펴볼 수 있습니다.
+
+직접 만든 장면에서도 [`Duxel.Core`의 `UiCamera2D`](src/Duxel.Core/UiCamera2D.cs)를 사용할 수 있습니다. [카메라와 객체 선택 예제](samples/Duxel.Gallery/CameraPickingPage.cs)에서는 같은 카메라로 객체의 화면 위치, 포인터의 월드 좌표, 화면에 보이는 범위를 구합니다.
+
 Gallery의 **시스템 연동 → 종합 예제 → Moonlake · 종합**에서 재생과 일시 정지를 할 수 있습니다. 장면 아래에서 사용한 API의 역할을 확인하고, 파일 이름을 선택하면 빌드에 사용한 C# 원문을 볼 수 있습니다.
 
 다른 앱에는 [Duxel.Scenes 프로젝트](samples/Duxel.Scenes/Duxel.Scenes.csproj)를 참조하고 뷰마다 `MoonlakeScene` 하나를 두면 됩니다. 호스트는 장면을 표시할 영역과 시간만 전달합니다.
