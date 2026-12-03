@@ -15,6 +15,23 @@ internal abstract class RenderLabPage : IObserverPage, IObserverNaturalPage, IGa
     private GallerySample<UiWidget>? _sample;
     private IGallerySample[]? _samples;
     private string? _source;
+    private UiSizedBox? _previewBox;
+    private const float StatusHeight = 39;
+    private float _sceneHeight = 220;
+
+    void IObserverNaturalPage.PrepareContent(UiImmediateContext ui)
+    {
+        // Reserve headings, controls, status and API notes. Split the remaining first screen between scene and source.
+        _sceneHeight = MathF.Max(180, MathF.Round((ui.GetContentRegionAvail().Y - 320) * .4f));
+        if (_previewBox is { } box && box.Options.Height != _sceneHeight + StatusHeight)
+            box.Options = box.Options with { Height = _sceneHeight + StatusHeight };
+    }
+
+    protected static bool OverScene(UiImmediateContext ui, UiRect area) =>
+        ui.IsMouseHoveringRect(new(area.X, area.Y), new(area.X + area.Width, area.Y + area.Height));
+
+    protected static bool PressedScene(UiImmediateContext ui, UiRect area) =>
+        ui.IsMouseClicked(0) && OverScene(ui, area);
     private GallerySample<UiWidget> Sample => _sample ??= CreateSample();
     public IReadOnlyList<IGallerySample> Samples => _samples ??= [Sample];
     UiWidget IObserverNaturalPage.MeasureRoot => Sample;
@@ -28,10 +45,11 @@ internal abstract class RenderLabPage : IObserverPage, IObserverNaturalPage, IGa
         var example = GetType().Name;
         _source = example;
         var preview = new UiViewHost(new UiView(Paint)) { AccessibleName = GalleryText.Format("{0} preview", GalleryText.Get(Title)) };
+        _previewBox = Dux.SizedBox(preview, height: _sceneHeight + StatusHeight);
         var children = new List<UiWidget>
         {
             Dux.Wrap(new(Spacing: 8, RunSpacing: 6), Controls()),
-            Dux.SizedBox(preview, height: 205),
+            _previewBox,
             Fluent.Subtitle2(GalleryText.Get("APIs used")),
             new UiInlineText([new(GalleryText.Get(ApiNotes))]),
             Fluent.Subtitle2(GalleryText.Get("C# source"))
@@ -46,8 +64,8 @@ internal abstract class RenderLabPage : IObserverPage, IObserverNaturalPage, IGa
     private void Paint(UiImmediateContext ui)
     {
         var pos = ui.GetCursorScreenPos();
-        var area = new UiRect(pos.X, pos.Y, MathF.Max(0, ui.GetContentRegionAvail().X), 166);
-        if (ui.IsPresentationPass && area.Width > 0)
+        var area = new UiRect(pos.X, pos.Y, MathF.Max(0, ui.GetContentRegionAvail().X), _sceneHeight);
+        if (area.Width > 0)
         {
             var draw = ui.GetWindowDrawList();
             var clip = draw.GetClipRect();
@@ -57,7 +75,9 @@ internal abstract class RenderLabPage : IObserverPage, IObserverNaturalPage, IGa
                 ui.PushClipRect(area, true);
                 try
                 {
-                    draw.AddRectFilledMultiColor(area, new(14, 29, 54), new(32, 48, 81), new(20, 55, 73), new(11, 39, 52));
+                    // Ordered input steps can precede the frame that submits the preview.
+                    if (ui.IsPresentationPass)
+                        draw.AddRectFilledMultiColor(area, new(14, 29, 54), new(32, 48, 81), new(20, 55, 73), new(11, 39, 52));
                     Draw(ui, area);
                 }
                 finally { ui.PopClipRect(); }

@@ -30,6 +30,19 @@ public readonly struct UiCamera2D
         new(Center.X + (screen.X - Viewport.X - Viewport.Width * .5f) / Zoom,
             Center.Y + (screen.Y - Viewport.Y - Viewport.Height * .5f) / Zoom);
 
+    /// <summary>Moves the scene by a screen-space drag delta at the current zoom.</summary>
+    public UiCamera2D PanByScreenDelta(UiVector2 delta) =>
+        new(Viewport, new(Center.X - delta.X / Zoom, Center.Y - delta.Y / Zoom), Zoom);
+
+    /// <summary>Changes zoom while keeping the world point under the screen anchor stationary.</summary>
+    public UiCamera2D WithZoomAt(UiVector2 anchor, float zoom)
+    {
+        var world = ScreenToWorld(anchor);
+        var scaled = new UiCamera2D(Viewport, Center, zoom);
+        var moved = scaled.ScreenToWorld(anchor);
+        return new(Viewport, new(Center.X + (world.X - moved.X), Center.Y + (world.Y - moved.Y)), zoom);
+    }
+
     /// <summary>World bounds visible through the intersection of the viewport and the host's screen-space clip.</summary>
     public UiRect GetVisibleWorld(UiRect clip)
     {
