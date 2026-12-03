@@ -19,6 +19,7 @@ if ($VerificationOutput) {
     if (Test-Path -LiteralPath $VerificationOutput) { throw 'Use a fresh verification output directory.' }
 }
 . (Join-Path $PSScriptRoot 'scripts/ResolveGallerySource.ps1')
+. (Join-Path $PSScriptRoot 'scripts/GalleryBuildCache.ps1')
 $sourceOptions = @{ LauncherRoot = $PSScriptRoot }
 if ($PSBoundParameters.ContainsKey('SourceRoot')) { $sourceOptions.SourceRoot = $SourceRoot }
 $selection = Resolve-GallerySource @sourceOptions
@@ -36,11 +37,21 @@ $cacheRoot = Join-Path $source 'artifacts/gallery-launcher'
 $artifacts = Join-Path $cacheRoot 'source-build'
 $buildOutput = Join-Path $artifacts "gallery/$TargetFramework"
 $buildArgs = @(
-    'build', $project, '--configuration', 'Release', '--framework', $TargetFramework, '--output', $buildOutput,
+    'build', $project, '--configuration', 'Release', '--framework', $TargetFramework, '--no-incremental',
     '-p:UseArtifactsOutput=true',
     "-p:ArtifactsPath=$artifacts", '-m:1', '-nr:false', '-warnaserror', '-v:minimal'
 )
 if ($NoRestore) { $buildArgs += '--no-restore' }
+$dotnet = (Get-Command dotnet -CommandType Application).Source
+Push-Location -LiteralPath $source
+try {
+    $sdk = & $dotnet --version
+    if ($LASTEXITCODE -ne 0) { throw "Cannot determine the .NET SDK in $source" }
+}
+finally { Pop-Location }
+$buildEnvironment = @(Get-ChildItem Env: | Where-Object { $_.Name -match '^(DUXEL[A-Z]|DOTNET|MSBUILD|NUGET|RESTORE)' } |
+    Sort-Object Name | ForEach-Object { "$($_.Name)=$($_.Value)" })
+$buildSettings = @($dotnet, $sdk) + $buildArgs + $buildEnvironment
 $runId = [DateTime]::UtcNow.ToString('yyyyMMdd-HHmmss-fff') + '-' + [Guid]::NewGuid().ToString('N').Substring(0, 8)
 $runs = Join-Path $cacheRoot 'runs'
 New-Item -ItemType Directory -Path $runs -Force | Out-Null
@@ -72,19 +83,14 @@ $stderr = $null
 $process = [Diagnostics.Process]::new()
 $started = $false
 try {
-    $buildKey = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData(
-        [Text.Encoding]::UTF8.GetBytes($artifacts.ToUpperInvariant())))
-    $buildMutex = [Threading.Mutex]::new($false, "Local\DuxelGalleryBuild-$buildKey")
-    $ownsBuildMutex = $false
-    try {
-        try { $ownsBuildMutex = $buildMutex.WaitOne() }
-        catch [Threading.AbandonedMutexException] { $ownsBuildMutex = $true }
-        & $buildScript -Arguments $buildArgs -WorkingDirectory $source
-        Get-ChildItem -LiteralPath $buildOutput -Force | Copy-Item -Destination $runtime -Recurse
-    }
-    finally {
-        if ($ownsBuildMutex) { $buildMutex.ReleaseMutex() }
-        $buildMutex.Dispose()
+    Copy-GalleryCachedBuild -MutexPath $artifacts -Output $buildOutput -Executable 'Duxel.Gallery.exe' -GetInputKey {
+        Get-GallerySourceBuildKey -Source $source -Settings $buildSettings -ExtraFiles @($buildScript)
+    } -Build {
+        param($stage)
+        & $buildScript -Arguments ($buildArgs + @('--output', $stage)) -WorkingDirectory $source
+    } -CopyRuntime {
+        param($built)
+        Get-ChildItem -LiteralPath $built -Force | Copy-Item -Destination $runtime -Recurse
     }
     $stdout = [IO.File]::Open($stdoutPath, [IO.FileMode]::CreateNew, [IO.FileAccess]::Write, [IO.FileShare]::Read)
     $stderr = [IO.File]::Open($stderrPath, [IO.FileMode]::CreateNew, [IO.FileAccess]::Write, [IO.FileShare]::Read)
@@ -105,8 +111,8 @@ finally {
     if ($stderr) { $stderr.Dispose() }
     $canRemoveRuntime = -not $started -or $process.HasExited
     $process.Dispose()
-    if ($canRemoveRuntime -and $runtimeDirectory.Parent.FullName -eq [IO.Path]::GetFullPath($runs)) {
-        Remove-Item -LiteralPath $runtimeDirectory.FullName -Recurse -Force
+    if ($canRemoveRuntime) {
+        Remove-GalleryBuildDirectory -Directory $runtimeDirectory.FullName -Parent $runs
     }
 }
 if ($exitCode -ne 0) {

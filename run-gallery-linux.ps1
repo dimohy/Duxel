@@ -39,6 +39,7 @@ if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($display)) {
 
 if (-not $PSBoundParameters.ContainsKey('PublishedExecutable')) {
     . (Join-Path $PSScriptRoot 'scripts/ResolveGallerySource.ps1')
+    . (Join-Path $PSScriptRoot 'scripts/GalleryBuildCache.ps1')
     $sourceOptions = @{ LauncherRoot = $PSScriptRoot }
     if ($PSBoundParameters.ContainsKey('SourceRoot')) { $sourceOptions.SourceRoot = $SourceRoot }
     $selection = Resolve-GallerySource @sourceOptions
@@ -53,7 +54,8 @@ if (-not $PSBoundParameters.ContainsKey('PublishedExecutable')) {
     if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($linuxRepository)) { throw 'Could not resolve the repository inside WSL.' }
     $linuxRepository = $linuxRepository.Trim()
 
-    $buildTargets = & $wsl @distributionArgs --exec wslpath -u (Join-Path $PSScriptRoot 'scripts/LinuxGalleryBuild.targets')
+    $buildTargetsFile = Join-Path $PSScriptRoot 'scripts/LinuxGalleryBuild.targets'
+    $buildTargets = & $wsl @distributionArgs --exec wslpath -u $buildTargetsFile
     if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($buildTargets)) {
         throw 'Could not resolve the temporary Linux restore configuration inside WSL.'
     }
@@ -109,22 +111,56 @@ if ($PSBoundParameters.ContainsKey('PublishedExecutable')) {
     if ($LASTEXITCODE -ne 0) { throw "Linux Gallery executable is unavailable: $PublishedExecutable" }
     $runArgs = @('--exec') + $launchPrefix + @($PublishedExecutable) + $galleryArgs
 } else {
-    # Keep the build and the process that consumes it inside one cache lifetime.
-    $publishAndRun = @'
+    $publishOnly = @'
 set -eu
-publish_count=$1
-prefix_count=$2
-shift 2
-publish=("${@:1:publish_count}")
-shift "$publish_count"
-prefix=("${@:1:prefix_count}")
-shift "$prefix_count"
-"${publish[@]}" "-p:ArtifactsPath=$DUXEL_TEST_CACHE/build" -o "$DUXEL_TEST_CACHE/publish"
-exec "${prefix[@]}" "$DUXEL_TEST_CACHE/publish/Duxel.Gallery.Linux" "$@"
+output=$1
+shift
+"$@" "-p:ArtifactsPath=$DUXEL_TEST_CACHE/build" -o "$output"
 '@
-    $runArgs = @('--cd', $linuxRepository, '--exec', 'bash', 'scripts/with-linux-test-cache.sh',
-        'bash', '-c', $publishAndRun.Replace("`r", ''), 'gallery', $publishArgs.Count, $launchPrefix.Count) +
-        $publishArgs + $launchPrefix + $galleryArgs
+    $copyOnly = @'
+set -eu
+cp -a -- "$1/." "$2/"
+'@
+    $distroKey = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData(
+        [Text.Encoding]::UTF8.GetBytes($Distribution))).Substring(0, 12)
+    $publishMode = if ($Managed) { 'managed' } else { 'aot' }
+    $cacheRoot = Join-Path $source 'artifacts/gallery-launcher'
+    $cache = Join-Path $cacheRoot "linux-build/$distroKey"
+    $output = Join-Path $cache "$TargetFramework-$runtimeIdentifier-$publishMode"
+    $runs = Join-Path $cacheRoot 'linux-runs'
+    $runtime = Join-Path $runs ('run-' + [Guid]::NewGuid().ToString('N'))
+    $linuxPath = {
+        param($path)
+        $linuxRepository + '/' + [IO.Path]::GetRelativePath($source, $path).Replace('\', '/')
+    }
+    $linuxRuntime = & $linuxPath $runtime
+    $buildSettings = @($Distribution, $actualSdk) + $publishArgs
+    try {
+        $null = [IO.Directory]::CreateDirectory($runtime)
+        Copy-GalleryCachedBuild -MutexPath $cache -Output $output -Executable 'Duxel.Gallery.Linux' -GetInputKey {
+            Get-GallerySourceBuildKey -Source $source -Settings $buildSettings -ExtraFiles @(
+                $buildTargetsFile, (Join-Path $source 'scripts/with-linux-test-cache.sh'))
+        } -Build {
+            param($stage)
+            $linuxStage = & $linuxPath $stage
+            & $wsl @distributionArgs --cd $linuxRepository --exec bash scripts/with-linux-test-cache.sh `
+                bash -c $publishOnly.Replace("`r", '') gallery $linuxStage @publishArgs | Out-Host
+            if ($LASTEXITCODE -ne 0) { throw "Linux Gallery build failed with code $LASTEXITCODE." }
+        } -CopyRuntime {
+            param($built)
+            $linuxOutput = & $linuxPath $built
+            & $wsl @distributionArgs --exec bash -c $copyOnly.Replace("`r", '') gallery $linuxOutput $linuxRuntime
+            if ($LASTEXITCODE -ne 0) { throw "Could not stage Linux Gallery with code $LASTEXITCODE." }
+        }
+        $runArgs = @('--cd', $linuxRepository, '--exec', 'bash', 'scripts/with-linux-test-cache.sh') +
+            $launchPrefix + @("$linuxRuntime/Duxel.Gallery.Linux") + $galleryArgs
+        & $wsl @distributionArgs @runArgs
+        if ($LASTEXITCODE -ne 0) { throw "Linux Gallery execution failed with code $LASTEXITCODE." }
+    }
+    finally {
+        Remove-GalleryBuildDirectory -Directory $runtime -Parent $runs
+    }
+    return
 }
 & $wsl @distributionArgs @runArgs
-if ($LASTEXITCODE -ne 0) { throw "Linux Gallery build or execution failed with code $LASTEXITCODE." }
+if ($LASTEXITCODE -ne 0) { throw "Linux Gallery execution failed with code $LASTEXITCODE." }

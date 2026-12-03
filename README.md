@@ -175,7 +175,7 @@ curl -fsSLO https://raw.githubusercontent.com/dimohy/Duxel/v0.4.3/samples/fba/du
 
 From this repository, the library and both Gallery projects build for .NET **8, 9, 10, and 11**. See the [Gallery guide](docs/gallery-navigation.md) to select a runtime when running from source. The download commands above use the published 0.4.3 launchers.
 
-On a Windows development machine, run `./run-gallery.ps1` for Windows or `./run-gallery-linux.ps1` for Ubuntu on WSLg. Both scripts build the newest local Gallery source on the project drive and print the selected worktree and commit, including whether the build uses local edits. Use `-SourceRoot` to build a particular checkout.
+On a Windows development machine, run `./run-gallery.ps1` for Windows or `./run-gallery-linux.ps1` for Ubuntu on WSLg. Both scripts select the newest local Gallery source and report the worktree, commit, and any local edits. When the build inputs and output match, the launcher reuses the existing Windows build or Linux publish output. A changed input or missing output triggers a build. Each window uses a temporary runtime copy that is removed when it closes. Use `-SourceRoot` to build a particular checkout.
 
 For throughput measurements, set `DUXEL_GALLERY_CONTINUOUS=1` to start with event-driven mode off. You can also switch it off in the Gallery toolbar. Set `DUXEL_VK_PRESENT_REUSE=0` when measuring a new Vulkan presentation on every frame, including frames with identical content.
 
