@@ -7,6 +7,7 @@ param(
     [ValidateNotNullOrEmpty()]
     [string]$PublishedExecutable,
     [string]$LinuxDotnet,
+    [string]$SourceRoot,
     [ValidateSet('net8.0', 'net9.0', 'net10.0', 'net11.0')]
     [string]$TargetFramework = 'net11.0',
     [switch]$Managed,
@@ -19,6 +20,9 @@ param(
 $ErrorActionPreference = 'Stop'
 $wsl = (Get-Command wsl.exe -CommandType Application | Select-Object -First 1).Source
 $distributionArgs = @('-d', $Distribution)
+if ($PSBoundParameters.ContainsKey('PublishedExecutable') -and $PSBoundParameters.ContainsKey('SourceRoot')) {
+    throw 'SourceRoot and PublishedExecutable select different launch modes.'
+}
 
 foreach ($font in $Fonts) {
     & $wsl @distributionArgs --exec test -r $font
@@ -34,13 +38,25 @@ if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($display)) {
 }
 
 if (-not $PSBoundParameters.ContainsKey('PublishedExecutable')) {
-    $sdkVersion = (Get-Content -LiteralPath (Join-Path $PSScriptRoot 'global.json') -Raw | ConvertFrom-Json).sdk.version
+    . (Join-Path $PSScriptRoot 'scripts/ResolveGallerySource.ps1')
+    $sourceOptions = @{ LauncherRoot = $PSScriptRoot }
+    if ($PSBoundParameters.ContainsKey('SourceRoot')) { $sourceOptions.SourceRoot = $SourceRoot }
+    $selection = Resolve-GallerySource @sourceOptions
+    $source = $selection.Path
+    Write-Host "Gallery source : $source"
+    Write-Host "Gallery source commit : $($selection.Revision)"
+    $sdkVersion = (Get-Content -LiteralPath (Join-Path $source 'global.json') -Raw | ConvertFrom-Json).sdk.version
     $linuxHome = & $wsl @distributionArgs --exec printenv HOME
     if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($linuxHome)) { throw 'Could not resolve the WSL user home.' }
     $linuxHome = $linuxHome.Trim()
-    $linuxRepository = & $wsl @distributionArgs --exec wslpath -u $PSScriptRoot
+    $linuxRepository = & $wsl @distributionArgs --exec wslpath -u $source
     if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($linuxRepository)) { throw 'Could not resolve the repository inside WSL.' }
     $linuxRepository = $linuxRepository.Trim()
+
+    $buildTargets = & $wsl @distributionArgs --exec wslpath -u (Join-Path $PSScriptRoot 'scripts/LinuxGalleryBuild.targets')
+    if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($buildTargets)) {
+        throw 'Could not resolve the temporary Linux restore configuration inside WSL.'
+    }
 
     if (-not $PSBoundParameters.ContainsKey('LinuxDotnet')) {
         $LinuxDotnet = "$linuxHome/.cache/duxel/toolchains/dotnet-$sdkVersion/dotnet"
@@ -71,7 +87,8 @@ if (-not $PSBoundParameters.ContainsKey('PublishedExecutable')) {
         'publish', 'samples/Duxel.Gallery.Linux/Duxel.Gallery.Linux.csproj',
         '-c', 'Release', '-f', $TargetFramework, '-r', $runtimeIdentifier, '--self-contained', 'true',
         '--disable-build-servers', '-warnaserror', '-m:1', '-v:minimal',
-        "-p:PublishAot=$publishAot", '-p:BuildInParallel=false'
+        "-p:PublishAot=$publishAot", '-p:BuildInParallel=false',
+        "-p:DuxelGallerySourceRoot=$linuxRepository", "-p:DirectoryBuildTargetsPath=$($buildTargets.Trim())"
     )
 }
 
@@ -83,6 +100,7 @@ if ($PrivateAccessibilityBus) { $launchPrefix += @('dbus-run-session', '--') }
 $galleryArgs = @($Fonts | Where-Object { $_ }) + $SampleArguments
 
 if ($PSBoundParameters.ContainsKey('PublishedExecutable')) {
+    Write-Host "Gallery published executable : $PublishedExecutable"
     & $wsl @distributionArgs --exec test -x $PublishedExecutable
     if ($LASTEXITCODE -ne 0) { throw "Linux Gallery executable is unavailable: $PublishedExecutable" }
     $runArgs = @('--exec') + $launchPrefix + @($PublishedExecutable) + $galleryArgs

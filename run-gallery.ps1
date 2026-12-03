@@ -18,46 +18,13 @@ if ($VerificationOutput) {
     $VerificationOutput = [IO.Path]::GetFullPath($VerificationOutput)
     if (Test-Path -LiteralPath $VerificationOutput) { throw 'Use a fresh verification output directory.' }
 }
-function Find-LatestGallerySource {
-    param([string]$LauncherRoot)
-
-    $launcherDrive = [IO.Path]::GetPathRoot($LauncherRoot)
-    $galleryInputs = @('samples/Duxel.Gallery', 'samples/Duxel.Scenes', 'src', 'Directory.Build.props', 'Directory.Build.targets', 'global.json')
-    $worktrees = & git -C $LauncherRoot worktree list --porcelain
-    if ($LASTEXITCODE -ne 0) { throw 'Cannot list the Duxel worktrees.' }
-    $candidates = foreach ($line in $worktrees) {
-        if ($line.StartsWith('worktree ')) {
-            $root = [IO.Path]::GetFullPath($line.Substring(9))
-        }
-        if (!$line.StartsWith('branch refs/heads/') -or [IO.Path]::GetPathRoot($root) -ne $launcherDrive -or
-            !(Test-Path -LiteralPath (Join-Path $root 'samples/Duxel.Gallery/Duxel.Gallery.csproj') -PathType Leaf)) { continue }
-
-        $stamp = & git -C $root log -1 --format=%ct HEAD -- @galleryInputs
-        if ($LASTEXITCODE -ne 0 -or !$stamp) { throw "Cannot determine the latest Gallery commit in $root" }
-        $updated = [DateTimeOffset]::FromUnixTimeSeconds([long]$stamp).UtcDateTime
-        $changed = & git -C $root -c core.quotePath=false -c core.safecrlf=false diff --name-only --no-renames HEAD -- @galleryInputs
-        if ($LASTEXITCODE -ne 0) { throw "Cannot check local Gallery changes in $root" }
-        $untracked = & git -C $root -c core.quotePath=false ls-files --others --exclude-standard -- @galleryInputs
-        if ($LASTEXITCODE -ne 0) { throw "Cannot check new Gallery sources in $root" }
-        foreach ($file in @($changed | Where-Object { $_ }) + @($untracked | Where-Object { $_ })) {
-            $item = Get-Item -LiteralPath (Join-Path $root $file) -ErrorAction SilentlyContinue
-            if ($item -and $item.LastWriteTimeUtc -gt $updated) { $updated = $item.LastWriteTimeUtc }
-        }
-        [pscustomobject]@{ Root = $root; Updated = $updated; Current = ($root -eq $LauncherRoot) }
-    }
-    $latest = $candidates | Sort-Object Updated, Current -Descending | Select-Object -First 1
-    if (!$latest) { throw 'No active Gallery worktree found on the launcher drive. Specify -SourceRoot.' }
-    $latest.Root
-}
-
-if (!$PSBoundParameters.ContainsKey('SourceRoot')) {
-    $SourceRoot = Find-LatestGallerySource $PSScriptRoot
-}
-if ([string]::IsNullOrWhiteSpace($SourceRoot)) { throw 'Gallery source path is empty.' }
-$source = (Resolve-Path -LiteralPath ([IO.Path]::GetFullPath($SourceRoot, $PSScriptRoot))).ProviderPath
-if ([IO.Path]::GetPathRoot($source) -ne [IO.Path]::GetPathRoot($PSScriptRoot)) {
-    throw "Gallery source must use the launcher drive: $source"
-}
+. (Join-Path $PSScriptRoot 'scripts/ResolveGallerySource.ps1')
+$sourceOptions = @{ LauncherRoot = $PSScriptRoot }
+if ($PSBoundParameters.ContainsKey('SourceRoot')) { $sourceOptions.SourceRoot = $SourceRoot }
+$selection = Resolve-GallerySource @sourceOptions
+$source = $selection.Path
+Write-Host "Gallery source : $source"
+Write-Host "Gallery source commit : $($selection.Revision)"
 $project = Join-Path $source 'samples/Duxel.Gallery/Duxel.Gallery.csproj'
 $buildScript = Join-Path $source 'scripts/InvokeGalleryBuild.ps1'
 foreach ($requiredPath in @($project, $buildScript)) {
@@ -65,10 +32,6 @@ foreach ($requiredPath in @($project, $buildScript)) {
         throw "Gallery source is missing $requiredPath"
     }
 }
-Write-Host "Gallery source : $source"
-$revision = & git -C $source rev-parse --short HEAD
-if ($LASTEXITCODE -ne 0) { throw "Cannot identify the Gallery source revision in $source" }
-Write-Host "Gallery source commit : $revision"
 $cacheRoot = Join-Path $source 'artifacts/gallery-launcher'
 $artifacts = Join-Path $cacheRoot 'source-build'
 $buildOutput = Join-Path $artifacts "gallery/$TargetFramework"
