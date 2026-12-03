@@ -60,7 +60,7 @@ Linux에서는 이 명령에도 `-- "$(fc-match -f '%{file}' sans-serif)"`를 �
 
 Windows와 Linux에서 같은 진입 파일의 `FluentDslHost.Run(options, args)`를 호출합니다. 빌드할 때 패키지가 운영체제에 맞는 호스트를 선택합니다. 런타임 식별자를 지정하면 해당 대상을 따릅니다. Linux에서는 명령줄로 설치된 글꼴을 받습니다.
 
-예제는 Fluent DSL 미리 보기 `0.4.3-fluentdsl.1`을 사용합니다. Windows와 Linux 호스트 모두 0.4.3 이상 0.5.0 미만이 필요합니다. 두 호스트가 쓰는 공통 런타임 Duxel.App은 최대 Vulkan 1.4까지 지원하는 가장 높은 버전을 선택합니다. Vulkan 1.2에서 동적 렌더링을 쓸 수 없으면 렌더 패스로 화면을 그립니다.
+예제는 Fluent DSL 미리 보기 `0.4.4-fluentdsl.1`을 사용합니다. Windows와 Linux 호스트 모두 0.4.4 이상 0.5.0 미만이 필요합니다. 두 호스트가 쓰는 공통 런타임 Duxel.App은 최대 Vulkan 1.4까지 지원하는 가장 높은 버전을 선택합니다. Vulkan 1.2에서 동적 렌더링을 쓸 수 없으면 렌더 패스로 화면을 그립니다.
 
 | 메뉴 | 해 볼 동작 | YAML |
 | --- | --- | --- |
