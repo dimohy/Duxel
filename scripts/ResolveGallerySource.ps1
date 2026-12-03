@@ -1,3 +1,9 @@
+function Get-GallerySourceInputs {
+    @('samples/Duxel.Gallery', 'samples/Duxel.Gallery.Linux', 'samples/Duxel.Scenes', 'src',
+      'tests/Duxel.Svg.Managed.Tests/Fixtures/Browser', 'tests/Duxel.Rendering.Tests',
+      'Directory.Build.props', 'Directory.Build.targets', 'Directory.Packages.props', 'global.json', '.editorconfig')
+}
+
 function Find-LatestGallerySource {
     param([string]$LauncherRoot, [string[]]$GalleryInputs)
 
@@ -36,7 +42,7 @@ function Find-LatestGallerySource {
 function Resolve-GallerySource {
     param([string]$LauncherRoot, [string]$SourceRoot)
 
-    $galleryInputs = @('samples/Duxel.Gallery', 'samples/Duxel.Gallery.Linux', 'samples/Duxel.Scenes', 'src', 'Directory.Build.props', 'Directory.Build.targets', 'global.json')
+    $galleryInputs = @(Get-GallerySourceInputs)
     if (!$PSBoundParameters.ContainsKey('SourceRoot')) {
         $SourceRoot = Find-LatestGallerySource $LauncherRoot $galleryInputs
     }
