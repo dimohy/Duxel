@@ -53,6 +53,7 @@ internal sealed partial class ObserverScreen : UiScreen, IDisposable
         return page is IGallerySourcePage { HasInlineSamples : true } source ? source.Samples.Count
             : GalleryPageFrame.HasSource(title) ? 1 : 0;
     }
+    internal RenderLabPage RenderLabForPage(string page) => _pages.OfType<RenderLabPage>().Single(item => item.Title == page);
     internal string DescriptionForPage(string page) => _pages.Single(item => item.Title == page).Description;
     internal string FullImplementationForPage(string page) => GalleryPageSource.FullImplementation(_pages.Single(item => item.Title == page));
     internal TemporalPickerPage TemporalPickerForPage(string title) =>
@@ -259,6 +260,11 @@ internal sealed partial class ObserverScreen : UiScreen, IDisposable
             new FileDialogsPage(fileDialogSession),
             RenderingPage,
             MoonlakePage,
+            new SpriteTimingPage(),
+            new LayerCompositionPage(),
+            new CameraPickingPage(),
+            new MotionCurvesPage(),
+            new ParticleSimulationPage(),
             SvgPage,
             WidgetLayoutPage,
             AvatarPage,

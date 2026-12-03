@@ -142,6 +142,7 @@ internal static class GalleryPageSource
         var main = ImplementationFile(page);
         string[] files = page.Title switch
         {
+            _ when page is RenderLabPage => [main, nameof(RenderLabPage)],
             "Animation" => [main, nameof(MotionPreview), nameof(RotationMotionPreview),
                 nameof(ScrollbarMotionPreview), nameof(PresenceMotionPreview)],
             "갱신 관찰" => [main, nameof(RepaintExperiment)],

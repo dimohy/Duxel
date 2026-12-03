@@ -26,7 +26,7 @@ internal sealed record GalleryDestination(string Key, string Label, string Page,
 internal sealed class GalleryNavigation : IDisposable
 {
     // Increase once for each fix or feature delivered in the Gallery.
-    private const int GalleryRevision = 97;
+    private const int GalleryRevision = 98;
     internal static string DisplayVersion { get; } = FormatVersion();
 
     private static string FormatVersion()
@@ -122,15 +122,26 @@ internal sealed class GalleryNavigation : IDisposable
         }
         AddSection("Get started", "Introduction and examples", home,
             [new("개요", "Overview", "개요"), new("관찰 범위", "Feature index", "관찰 범위")], preferredPage: true, kind: GalleryDestinationKind.Overview);
-        AddSection("Layout widgets", "Layout, transforms, virtualization, and input", content,
-            layoutComponents.Select(static name => new Route(name, name, name)),
-            preferredPage: true, kind: GalleryDestinationKind.Duxel, labelsLocalized: true);
+        AddHeader("section-rendering-api", "Rendering APIs");
+        AddSection("Rendering experiments", "Compare drawing speed, layers, cameras and motion", media,
+            [new("Sprite throughput", "Sprite throughput", "Sprite throughput"),
+             new("Layers and caching", "Layers and caching", "Layers and caching"),
+             new("Camera and picking", "Camera and picking", "Camera and picking"),
+             new("GPU particle simulation", "GPU particle simulation", "GPU particle simulation"),
+             new("Motion and easing", "Motion and easing", "Motion and easing")],
+            preferredPage: true, kind: GalleryDestinationKind.Duxel);
+        AddSection("Clipping, masks and projection", "Inspect coverage, grouping and compositing", media,
+            [new("렌더링", "Rendering", "렌더링")],
+            preferredPage: true, kind: GalleryDestinationKind.Duxel);
         AddHeader("section-fluent", "Fluent controls");
         foreach (var group in groups)
             AddSection(group.Label, group.Description, group.Icon, group.Components.Order(StringComparer.Ordinal).Select(component =>
                 new Route(component, component, available.Contains(component) ? component
                     : component is "TabList" or "Menu" ? "컨테이너" : componentPages[component])));
         AddHeader("section-duxel", "Duxel widgets");
+        AddSection("Layout widgets", "Layout, transforms, virtualization, and input", content,
+            layoutComponents.Select(static name => new Route(name, name, name)),
+            preferredPage: true, kind: GalleryDestinationKind.Duxel, labelsLocalized: true);
         AddSection("Date and time", "Dates, times, ranges, and holidays", UiMenuIcon.Create<GalleryCalendarIcon, GalleryCalendarIcon>(),
             [new("Calendar", "Calendar", "Calendar"), new("DatePicker", "DatePicker", "DatePicker"),
              new("DateTimePicker", "DateTimePicker", "DateTimePicker"), new("RangeCalendar", "RangeCalendar", "RangeCalendar"),
@@ -148,7 +159,7 @@ internal sealed class GalleryNavigation : IDisposable
              new("가상 목록", "Virtual list", "가상 목록"), new("가상 그리드", "Virtual grid", "가상 그리드"),
              new("팝업 입력", "Pop-up input", "팝업 입력")],
             preferredPage: true, kind: GalleryDestinationKind.Duxel);
-        string[] tools = ["갱신 관찰", "측정 재사용", "렌더링", "기존 API"];
+        string[] tools = ["갱신 관찰", "측정 재사용", "기존 API"];
         AddHeader("section-integration", "System integration");
         AddSection("Files and folders", "Operating system file and folder selection", settings,
             [new("파일 대화 상자", "File dialogs", "파일 대화 상자")],
@@ -160,7 +171,6 @@ internal sealed class GalleryNavigation : IDisposable
         AddHeader("section-development", "Development tools");
         AddSection("Rendering and diagnostics", "Drawing, caching, and repaint regions", settings,
             [new("갱신 관찰", "Repaint observer", "갱신 관찰"), new("측정 재사용", "Measurement reuse", "측정 재사용"),
-             new("렌더링", "Rendering", "렌더링"),
              new("기존 API", "Legacy API", "기존 API")], preferredPage: true, kind: GalleryDestinationKind.Diagnostics);
         if (_routes.Values.Select(static route => route.Page).Distinct(StringComparer.Ordinal).Count() != _routes.Count)
             throw new InvalidOperationException("Each Gallery destination must have its own example page.");

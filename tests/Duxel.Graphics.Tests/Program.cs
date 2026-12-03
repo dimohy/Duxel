@@ -7,6 +7,12 @@ using Duxel.Vulkan;
 
 Console.OutputEncoding = new System.Text.UTF8Encoding(false);
 
+if (args is [var labOutput, "render-labs"])
+{
+    RenderLabTests.Run(labOutput);
+    return;
+}
+
 if (args is [var regattaOutput, "regatta", var regattaView])
 {
     GameCameraTests.Regatta(regattaOutput, Enum.Parse<Duxel.Scenes.RegattaView>(regattaView, ignoreCase: true));
