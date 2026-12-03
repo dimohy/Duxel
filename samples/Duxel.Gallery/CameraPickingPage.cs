@@ -5,8 +5,8 @@ namespace Duxel.Gallery;
 internal sealed class CameraPickingPage : RenderLabPage
 {
     public override string Title => "Camera and picking";
-    public override string Description => GalleryText.Get("Drag to pan in any direction. Wheel down to zoom out or up to zoom in around the pointer. Click a beacon to select it.");
-    protected override string ApiNotes => GalleryText.Get("PanByScreenDelta moves the camera and WithZoomAt zooms around the pointer. ScreenToWorld locates clicks and GetVisibleWorld limits the beacon range. TryReplayLayer reuses the geometry, with WorldToScreen translating it during a pan.");
+    public override string Description => GalleryText.Get("Drag the scene to pan and use the wheel to zoom around the pointer. Select a beacon, or drag the minimap in the top right to jump around the world.");
+    protected override string ApiNotes => GalleryText.Get("PanByScreenDelta moves the camera and WithZoomAt zooms around the pointer. ScreenToWorld locates beacons. GetVisibleWorld supplies both the culling range and the minimap outline, while TryReplayLayer keeps the beacon geometry.");
     protected override string ApiSource => nameof(UiCamera2D);
     private const int Columns = 41, Rows = 9;
     private const float SpacingX = 46, SpacingY = 36, Radius = 10;
@@ -19,6 +19,8 @@ internal sealed class CameraPickingPage : RenderLabPage
     private (int Submitted, float Zoom, int Selected) _lastStatus;
     private long _geometryVersion;
     internal int GeometryBuilds { get; private set; }
+    internal UiRect MinimapBounds { get; private set; }
+    internal UiVector2 CameraCenter => _center;
     protected override UiWidget[] Controls() =>
         [Button(GalleryText.Get("Pan left"), () => _center = _center with { X = _center.X - 120 }), Button(GalleryText.Get("Pan right"), () => _center = _center with { X = _center.X + 120 }),
          Button(GalleryText.Get("Zoom in"), () => _zoom = MathF.Min(4, _zoom * 2)), Button(GalleryText.Get("Zoom out"), () => _zoom = MathF.Max(.25f, _zoom / 2)),
@@ -42,7 +44,20 @@ internal sealed class CameraPickingPage : RenderLabPage
     {
         var camera = new UiCamera2D(area, _center, _zoom);
         var mouse = ui.GetMousePos();
-        var gesture = ui.CaptureLeftPointer("camera-scene", area, coalesceMoves: _dragged);
+        MinimapBounds = Minimap(area);
+        var mapDrag = MinimapBounds.Width > 0
+            ? ui.CaptureLeftPointer("camera-minimap", MinimapBounds, coalesceMoves: true) : default;
+        if (mapDrag.Pressed || mapDrag.Held || mapDrag.Released)
+        {
+            var map = MinimapBounds;
+            var center = new UiVector2(
+                (Math.Clamp((mouse.X - map.X) / map.Width, 0, 1) - .5f) * Columns * SpacingX,
+                (Math.Clamp((mouse.Y - map.Y) / map.Height, 0, 1) - .5f) * Rows * SpacingY);
+            camera = new UiCamera2D(area, center, _zoom);
+            ui.SetMouseCursor(UiMouseCursor.Hand);
+        }
+        var gesture = mapDrag.Pressed || mapDrag.Held || mapDrag.Released ? default
+            : ui.CaptureLeftPointer("camera-scene", area, coalesceMoves: _dragged);
         if (gesture.Pressed)
         {
             _dragged = false;
@@ -110,6 +125,9 @@ internal sealed class CameraPickingPage : RenderLabPage
             ui.EndLayer();
         }
 
+        if (MinimapBounds.Width > 0)
+            PaintMinimap(ui, MinimapBounds, visible);
+
         var status = (range.Count, _zoom, _selected);
         if (status != _lastStatus)
         {
@@ -117,6 +135,46 @@ internal sealed class CameraPickingPage : RenderLabPage
             Status = GalleryText.Format("Zoom {0}× · submitted {1}/{2} · selected {3}", _zoom, range.Count, Columns * Rows,
                 _selected < 0 ? "—" : _selected.ToString());
         }
+    }
+
+    private static UiRect Minimap(UiRect area)
+    {
+        if (area.Width < 240 || area.Height < 110) return default;
+        float width = Math.Clamp(area.Width * .20f, 125, 222);
+        return new(area.X + area.Width - width - 14, area.Y + 14, width, 66);
+    }
+
+    private void PaintMinimap(UiImmediateContext ui, UiRect map, UiRect visible)
+    {
+        var draw = ui.GetWindowDrawList();
+        var texture = ui.WhiteTextureId;
+        draw.AddRectFilled(map, new(8, 22, 37, 238), texture);
+        ui.PushClipRect(map, true);
+        try
+        {
+            UiVector2 OnMap(float x, float y) => new(
+                map.X + (.5f + x / (Columns * SpacingX)) * map.Width,
+                map.Y + (.5f + y / (Rows * SpacingY)) * map.Height);
+
+            for (int row = 0; row < Rows; row += 2)
+            for (int col = 0; col < Columns; col += 4)
+            {
+                var p = BeaconPosition(row * Columns + col);
+                draw.AddCircleFilled(OnMap(p.X, p.Y), 1.1f, new(111, 183, 201), texture);
+            }
+            var from = OnMap(visible.X, visible.Y);
+            var to = OnMap(visible.X + visible.Width, visible.Y + visible.Height);
+            var viewport = new UiRect(from.X, from.Y, to.X - from.X, to.Y - from.Y);
+            draw.AddRectFilled(viewport, new(105, 224, 214, 38), texture);
+            draw.AddRect(viewport, new(154, 253, 238), thickness: 1.3f);
+            if (_selected >= 0)
+            {
+                var beacon = BeaconPosition(_selected);
+                draw.AddCircleFilled(OnMap(beacon.X, beacon.Y), 2.7f, new(255, 215, 115), texture);
+            }
+        }
+        finally { ui.PopClipRect(); }
+        draw.AddRect(map, new(120, 221, 214, 190));
     }
 
     private static BeaconRange VisibleBeacons(UiRect view)

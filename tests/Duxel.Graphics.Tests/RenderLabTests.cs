@@ -1,5 +1,6 @@
 using Duxel.Core;
 using Duxel.Gallery;
+using Duxel.Scenes;
 
 internal static class RenderLabTests
 {
@@ -72,29 +73,57 @@ internal static class RenderLabTests
         Act("Run comparison");
         Check(speed.SamplePairs < 30, "restart clears old measurements");
 
-        var layers = Open("Layers and caching");
+        Act("16,384 sprites");
+        Check(speed.StarCount == 16384, "sprite stress preset submits sixteen thousand stars");
+
+        var layers = (LayerCompositionPage)Open("Layers and caching");
         var area = Canvas(layers.Title);
         var front = Region(Frame(), area);
-        var disc = Pointer(area);
-        var discMoved = Pointer(area, .53f, .55f);
-        Frame(disc with { LeftMouseDown = true, LeftMousePressed = true });
-        Frame(discMoved with { LeftMouseDown = true });
-        Frame(discMoved with { LeftMouseReleased = true });
-        var movedDiscs = Region(Frame(), area);
-        Check(!front.AsSpan().SequenceEqual(movedDiscs) && layers.Observation ==
-            GalleryText.Format("Visible layers {0} · built this frame {1} · total builds {2} · redraws {3}", 2, 0, 2, 0),
-            "dragging a disc moves retained geometry without rebuilding it");
-        front = movedDiscs;
+        int originalBuilds = layers.SceneFrame.TotalBuilds;
+        Check(layers.SceneFrame.VisibleLayers == LayerCompositionScene.LayerCount && layers.Observation.Contains("216"),
+            "three panels show 216 objects");
+        var panel = Pointer(area);
+        Frame(panel with { LeftMouseDown = true, LeftMousePressed = true });
+        Check(layers.SceneFrame.SelectedLayer == 2, "overlapping panels select the front layer");
+        Frame(Pointer(area, .52f, .55f) with { LeftMouseDown = true });
+        var panelMoves = Enumerable.Range(1, 80).Select(i => panel with
+        {
+            LeftMouseDown = true,
+            MousePosition = new(panel.MousePosition.X + i * 1.5f, panel.MousePosition.Y + i * .35f)
+        }).ToArray();
+        using (var batch = fixture.Build(Draw, null, orderedInputs: panelMoves))
+            fixture.RenderSubmit(batch);
+        Check(fixture.Context.InputProcessingMetrics is { RequestedSteps: 80, CompletedSteps: 1 },
+            "captured panel drag coalesces 80 moves");
+        var movedFrame = Frame(panelMoves[^1] with { LeftMouseDown = false, LeftMouseReleased = true });
+        Check(!front.AsSpan().SequenceEqual(Region(movedFrame, area)) &&
+            layers.SceneFrame is { SelectedLayer: 2, BuiltLayers: 0 } && layers.SceneFrame.TotalBuilds == originalBuilds,
+            "dragging moves the whole retained panel without rebuilding geometry");
+        fixture.WriteCapturePng(Path.Combine(output, "layers.png"), movedFrame);
+        Act("Reset panel positions");
+        Check(layers.SceneFrame.SelectedLayer == -1 && front.AsSpan().SequenceEqual(Region(Frame(), area)),
+            "reset restores the original panel positions and pixels");
         Act("Reverse order", UiAccessibilityAction.Toggle);
         Check(!front.AsSpan().SequenceEqual(Region(Frame(), area)), "layer order changes overlapping pixels");
+        ClickScene(panel);
+        Check(layers.SceneFrame.SelectedLayer == 0, "reordering changes hit priority");
         Act("Hide front layer", UiAccessibilityAction.Toggle);
+        Check(layers.SceneFrame is { VisibleLayers: 2, SelectedLayer: -1 }, "the hidden front layer loses its selection");
+        ClickScene(panel);
+        Check(layers.SceneFrame.SelectedLayer == 1, "the next visible layer can be selected");
         Act("Redraw");
-        Check(layers.Observation == GalleryText.Format("Visible layers {0} · built this frame {1} · total builds {2} · redraws {3}", 1, 0, 2, 1), "retained redraw reuses geometry");
+        Check(layers.SceneFrame.BuiltLayers == 0 && layers.SceneFrame.TotalBuilds == originalBuilds, "retained redraw reuses geometry");
         Act("Change artwork");
+        Check(layers.SceneFrame.TotalBuilds == originalBuilds + 2, "artwork changes only build visible panels");
         Act("Retain geometry", UiAccessibilityAction.Toggle);
-        string before = layers.Observation;
+        int streamedBuilds = layers.SceneFrame.TotalBuilds;
         Frame();
-        Check(before != layers.Observation, "streamed geometry rebuilds on another frame");
+        Check(layers.SceneFrame is { BuiltLayers: 2 } && layers.SceneFrame.TotalBuilds == streamedBuilds + 2,
+            "without retention the two visible panels rebuild");
+        Act("LayerCompositionScene.cs");
+        Check(layers.Samples[0].Source.Contains("class LayerCompositionScene"), "the reusable scene has its own source tab");
+        Act("Copy full page C#");
+        Check(clipboard.Text.Contains("class LayerCompositionScene"), "copy includes the reusable scene");
 
         var picking = (CameraPickingPage)Open("Camera and picking");
         area = Canvas(picking.Title);
@@ -157,9 +186,18 @@ internal static class RenderLabTests
             "full implementation copy preserves original translation keys");
         Act("UiCamera2D.cs");
         Check(picking.Samples[0].Source == GallerySample.LocalizeSource(GalleryPageSource.ReadRaw("UiCamera2D")), "public camera implementation");
+        Act("Reset camera");
+        var map = picking.MinimapBounds;
+        var mapStart = mouse with { MousePosition = new(map.X + map.Width * .25f, map.Y + map.Height * .5f) };
+        Frame(mapStart with { LeftMouseDown = true, LeftMousePressed = true });
+        Check(picking.CameraCenter.X < -100, "minimap press navigates to the left of the world");
+        var mapEnd = mapStart with { MousePosition = new(map.X + map.Width * .78f, mapStart.MousePosition.Y) };
+        Frame(mapEnd with { LeftMouseDown = true });
+        Frame(mapEnd with { LeftMouseReleased = true });
+        Check(picking.CameraCenter.X > 100, "minimap drag navigates without activating the scene drag");
         fixture.WriteCapturePng(Path.Combine(output, "camera.png"), Frame());
 
-        var motion = Open("Motion and easing");
+        var motion = (MotionCurvesPage)Open("Motion and easing");
         area = Canvas(motion.Title);
         var originalLights = Region(Frame(), area);
         ClickScene(Pointer(area, .3f));
@@ -170,9 +208,14 @@ internal static class RenderLabTests
         for (int i = 0; i < 15; i++) fixture.Submit(Draw);
         Check(!start.AsSpan().SequenceEqual(Region(Frame(), area)), "easing moves rendered lights");
         Act("Animate size and opacity", UiAccessibilityAction.Toggle);
-        Act("Reverse direction");
+        Act("Slow motion", UiAccessibilityAction.Toggle);
+        Frame(Pointer(area, .2f) with { LeftMouseDown = true, LeftMousePressed = true });
+        Frame(Pointer(area, .78f) with { LeftMouseDown = true });
+        Check(motion.Target > .7f, "dragging the target updates all easing tracks");
+        Frame(Pointer(area, .78f) with { LeftMouseReleased = true });
+        fixture.WriteCapturePng(Path.Combine(output, "easing.png"), Frame());
 
-        var particles = Open("GPU particle simulation");
+        var particles = (ParticleSimulationPage)Open("GPU particle simulation");
         area = Canvas(particles.Title);
         var seeds = Region(Frame(), area);
         ClickScene(Pointer(area));
@@ -188,7 +231,17 @@ internal static class RenderLabTests
         Check(particles.Observation.Contains("128/512"), "appending particles preserves and grows the system");
         Act("Reset simulation");
         Check(seeds.AsSpan().SequenceEqual(Region(Frame(), area)), "reset restores deterministic seeds");
-        fixture.WriteCapturePng(Path.Combine(output, "particles.png"), Frame());
+        Act("Fill arena");
+        Check(particles.Observation.Contains("512/512"), "one action fills the GPU simulation to 512 particles");
+        var gate = particles.GateHandle;
+        var gateStart = Pointer(area) with { MousePosition = new(gate.X + gate.Width * .5f, gate.Y + gate.Height * .5f) };
+        Frame(gateStart with { LeftMouseDown = true, LeftMousePressed = true });
+        var gateMoved = gateStart with { MousePosition = new(area.X + area.Width * .44f, gateStart.MousePosition.Y) };
+        Frame(gateMoved with { LeftMouseDown = true });
+        var enclosed = Frame(gateMoved with { LeftMouseReleased = true });
+        Check(particles.GatePosition < .5f && !seeds.AsSpan().SequenceEqual(Region(enclosed, area)),
+            "dragging the gate changes the GPU simulation bounds");
+        fixture.WriteCapturePng(Path.Combine(output, "particles.png"), enclosed);
     }
     private sealed class SourceClipboard : IUiClipboard
     {

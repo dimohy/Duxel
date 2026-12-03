@@ -5,18 +5,24 @@ namespace Duxel.Gallery;
 internal sealed class ParticleSimulationPage : RenderLabPage
 {
     public override string Title => "GPU particle simulation";
-    public override string Description => GalleryText.Get("Click the swarm to play or pause. Step through the simulation or add particles with the controls.");
-    protected override string ApiNotes => GalleryText.Get("UiGpuParticleSystem owns the seeds. Append preserves existing particles. AddGpuParticles submits a UiGpuParticleFrame with bounds and a time step; Vulkan updates the positions without copying them back to the CPU.");
+    public override string Description => GalleryText.Get("Click the swarm to play or pause. Drag the bright gate left to squeeze the swarm, or fill the arena to watch hundreds of particles collide.");
+    protected override string ApiNotes => GalleryText.Get("Append adds seeds while preserving the particles already in motion. Dragging the gate changes UiGpuParticleFrame.Bounds. AddGpuParticles sends the new bounds and time step to the Vulkan simulation.");
     protected override string ApiSource => "UiGpuParticles";
     private UiGpuParticleSystem? _system;
     private bool _playing;
     private int _count = 64, _steps;
     private double? _previous;
+    private float _gate = .85f;
+    private bool _fast;
+    internal UiRect GateHandle { get; private set; }
+    internal float GatePosition => _gate;
 
     protected override UiWidget[] Controls() =>
         [Switch(GalleryText.Get("Run simulation"), () => _playing, value => { _playing = value; _previous = null; }),
          Button(GalleryText.Get("Single step"), () => { _playing = false; _steps++; }),
          Button(GalleryText.Get("Add 64 particles"), () => _count = Math.Min(512, _count + 64)),
+         Button(GalleryText.Get("Fill arena"), () => _count = 512),
+         Switch(GalleryText.Get("Faster particles"), () => _fast, value => _fast = value),
          Button(GalleryText.Get("Reset simulation"), Reset)];
 
     private void Reset()
@@ -26,19 +32,36 @@ internal sealed class ParticleSimulationPage : RenderLabPage
         _count = 64;
         _playing = false;
         _steps = 0;
+        _gate = .85f;
         _previous = null;
     }
 
     protected override void Draw(UiImmediateContext ui, UiRect area)
     {
-        if (area.Width < 10 || area.Height < 10) return;
-        if (PressedScene(ui, area))
+        if (area.Width < 50 || area.Height < 30) return;
+        float gateX = area.X + area.Width * _gate;
+        GateHandle = new(gateX - 10, area.Y + 10, 20, area.Height - 20);
+        var gateDrag = ui.CaptureLeftPointer("particle-gate", GateHandle, coalesceMoves: true);
+        if (gateDrag.Pressed || gateDrag.Held || gateDrag.Released)
+        {
+            float gate = Math.Clamp((ui.GetMousePos().X - area.X) / area.Width, .28f, .96f);
+            if (_gate != gate)
+            {
+                _gate = gate;
+                if (!_playing) _steps = Math.Max(_steps, 1);
+            }
+            ui.SetMouseCursor(UiMouseCursor.Hand);
+        }
+        else if (PressedScene(ui, area))
         {
             _playing = !_playing;
             _previous = null;
         }
         if (!ui.IsPresentationPass) return;
 
+        var bounds = area with { Width = area.Width * _gate };
+        var draw = ui.GetWindowDrawList();
+        PaintArena(draw, ui.WhiteTextureId, area, bounds);
         int previousCount = _system?.Count ?? 0;
         if (previousCount < _count)
         {
@@ -50,9 +73,9 @@ internal sealed class ParticleSimulationPage : RenderLabPage
                 float angle = i * 2.4f;
                 seeds[j] = new()
                 {
-                    Position = new(area.X + 5 + x * (area.Width - 10), area.Y + 5 + y * (area.Height - 10)),
-                    Direction = new(MathF.Cos(angle), MathF.Sin(angle)), SpeedScale = 1,
-                    SizeScale = 1, AngularSpeed = .7f, SideOffset = i % 3,
+                    Position = new(bounds.X + 5 + x * (bounds.Width - 10), bounds.Y + 5 + y * (bounds.Height - 10)),
+                    Direction = new(MathF.Cos(angle), MathF.Sin(angle)), SpeedScale = .65f + (i % 7) * .11f,
+                    SizeScale = .68f + (i % 5) * .11f, AngularSpeed = (i % 2 == 0 ? 1 : -1) * .7f, SideOffset = i % 3,
                     Color = (i % 3 == 0 ? new UiColor(251, 194, 104) : new UiColor(90, 213, 196)).Rgba
                 };
             }
@@ -63,9 +86,27 @@ internal sealed class ParticleSimulationPage : RenderLabPage
         float dt = _steps > 0 ? .04f : _playing && _previous.HasValue ? (float)Math.Clamp(now - _previous.Value, 0, .05) : 0;
         if (_steps > 0) _steps--;
         _previous = now;
-        ui.GetWindowDrawList().AddGpuParticles(new(_system!, area, dt, Radius: 4, Speed: 110));
+        draw.AddGpuParticles(new(_system!, bounds, dt, Radius: 4, Speed: _fast ? 240 : 110));
         Status = GalleryText.Format("Particles {0}/512 · step {1:F1} ms", _count, dt * 1000);
         if (_playing || _steps > 0) ui.RequestFrameAt(now + 1d / 60);
+    }
+
+    private static void PaintArena(UiDrawListBuilder draw, UiTextureId texture, UiRect area, UiRect bounds)
+    {
+        var cold = new UiColor(48, 151, 185, 56);
+        for (int i = 1; i < 7; i++)
+        {
+            float y = area.Y + area.Height * i / 7;
+            draw.AddLine(new(area.X, y), new(area.X + bounds.Width, y), cold, 1, texture);
+        }
+        float right = bounds.X + bounds.Width;
+        draw.AddRectFilled(new(right, area.Y, area.Width - bounds.Width, area.Height), new(8, 19, 32, 205), texture);
+        draw.AddRect(bounds, new(112, 218, 239, 130));
+        draw.AddLine(new(right, area.Y + 10), new(right, area.Y + area.Height - 10), new(144, 241, 251), 2, texture);
+        float yMid = area.Y + area.Height * .5f;
+        draw.AddRectFilled(new(right - 7, yMid - 17, 14, 34), new(101, 218, 232), texture);
+        for (int i = -1; i <= 1; i++)
+            draw.AddLine(new(right - 3, yMid + i * 6), new(right + 3, yMid + i * 6), new(12, 48, 66), 1, texture);
     }
 
     public override void Dispose() { _system?.Dispose(); base.Dispose(); }

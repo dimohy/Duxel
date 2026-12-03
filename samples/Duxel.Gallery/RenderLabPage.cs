@@ -10,6 +10,7 @@ internal abstract class RenderLabPage : IObserverPage, IObserverNaturalPage, IGa
     protected abstract UiWidget[] Controls();
     protected abstract void Draw(UiImmediateContext ui, UiRect area);
     protected virtual string? ApiSource => null;
+    internal virtual string? SceneSource => null;
     protected string Status { get; set; } = string.Empty;
     internal string Observation => Status;
     private GallerySample<UiWidget>? _sample;
@@ -55,8 +56,13 @@ internal abstract class RenderLabPage : IObserverPage, IObserverNaturalPage, IGa
             Fluent.Subtitle2(GalleryText.Get("C# source"))
         };
         if (ApiSource is { } api)
-            children.Add(Dux.Wrap(new(Spacing: 8), Fluent.Button(example + ".cs", () => _source = example),
-                Fluent.Button(api + ".cs", () => _source = api)));
+        {
+            var sources = new List<UiWidget> { SourceButton(example) };
+            if (SceneSource is { } scene) sources.Add(SourceButton(scene));
+            sources.Add(SourceButton(api));
+            children.Add(Dux.Wrap(new(Spacing: 8), sources.ToArray()));
+        }
+        UiWidget SourceButton(string file) => Fluent.Button(file + ".cs", () => _source = file);
         return GallerySample.Create<UiWidget>(() => Dux.Column(new(Spacing: 8, MainAxisSize: UiMainAxisSize.Min),
             children.ToArray())).BindSource(() => _source!, GalleryPageSource.ReadRaw);
     }

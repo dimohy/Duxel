@@ -14,6 +14,16 @@
 
 Use Settings to choose English, Korean, Japanese, or Simplified Chinese.
 
+## Try the rendering experiments
+
+Open **Rendering APIs → Rendering experiments**. Each scene shows the APIs it uses and the matching C# source.
+
+- **Layers and caching** lets you drag three overlapping panels with 72 objects each. Reverse the order to change which panel a drag picks, or switch geometry retention off to see the build count rise. The `LayerCompositionScene.cs` tab contains the independent scene used by the page.
+- **Camera and picking** has a draggable minimap, pointer-centered zoom, beacon selection, and a culling switch.
+- **Motion and easing** gives three animation curves the same draggable target. Slow motion makes the difference in their timing easier to see.
+- **Sprite throughput** compares two draw-list APIs on up to 16,384 stars and shows their CPU times.
+- **GPU particle simulation** lets you fill the arena, shrink it with a draggable gate, and step through the simulation.
+
 ## Select a .NET runtime
 
 The source Gallery supports .NET 8, 9, 10, and 11. Build from the repository using the SDK in `global.json` and install the runtime you select below. Replace the `8` in either command with `9`, `10`, or `11`.
