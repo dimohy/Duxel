@@ -22,6 +22,8 @@ internal static class RenderLabTests
         using var gallery = new ObserverScreen(ObserverServices.CreateWindows());
         fixture.Context.SetDesign(UiCompiledDesign.Windows11Dark);
         fixture.Context.SetAccessibilityTree(tree);
+        var clipboard = new SourceClipboard();
+        fixture.Context.SetClipboard(clipboard);
         void Draw(UiImmediateContext ui) => gallery.Render(ui);
         byte[] Frame(UiInputState? input = null) => fixture.Capture(Draw, input);
         RenderLabPage Open(string id)
@@ -29,7 +31,7 @@ internal static class RenderLabTests
             gallery.SelectedPage = id;
             Frame(); Frame();
             var page = gallery.RenderLabForPage(id);
-            Check(page.Samples.Single().Source == GalleryPageSource.ReadRaw(page.GetType().Name), "compiled source on " + id);
+            Check(page.Samples.Single().Source == GallerySample.LocalizeSource(GalleryPageSource.ReadRaw(page.GetType().Name)), "compiled source on " + id);
             return page;
         }
         void Act(string key, UiAccessibilityAction action = UiAccessibilityAction.Invoke)
@@ -64,7 +66,7 @@ internal static class RenderLabTests
         Frame();
         Check(speed.SamplePairs == 30 && speed.Observation.Contains("AddSprites"), "matched CPU samples reached completion");
         Act("UiDrawListBuilder.Sprites.cs");
-        Check(speed.Samples[0].Source == GalleryPageSource.ReadRaw("UiDrawListBuilder.Sprites"), "selected API source");
+        Check(speed.Samples[0].Source == GallerySample.LocalizeSource(GalleryPageSource.ReadRaw("UiDrawListBuilder.Sprites")), "selected API source");
         ClickScene(Pointer(Canvas(speed.Title)));
         Check(speed.SamplePairs < 30, "clicking the star field restarts the timer");
         Act("Run comparison");
@@ -140,8 +142,12 @@ internal static class RenderLabTests
         var culled = Region(Frame(), area);
         Act("Cull offscreen objects", UiAccessibilityAction.Toggle);
         Check(picking.Observation.Contains("369/369") && culled.AsSpan().SequenceEqual(Region(Frame(), area)), "culling saves submissions and preserves pixels");
+        Act("Copy full page C#");
+        Check(clipboard.Text == gallery.FullImplementationForPage(picking.Title)
+            && clipboard.Text.Contains("GalleryText.Get(\"Pan left\")", StringComparison.Ordinal),
+            "full implementation copy preserves original translation keys");
         Act("UiCamera2D.cs");
-        Check(picking.Samples[0].Source == GalleryPageSource.ReadRaw("UiCamera2D"), "public camera implementation");
+        Check(picking.Samples[0].Source == GallerySample.LocalizeSource(GalleryPageSource.ReadRaw("UiCamera2D")), "public camera implementation");
         fixture.WriteCapturePng(Path.Combine(output, "camera.png"), Frame());
 
         var motion = Open("Motion and easing");
@@ -175,6 +181,13 @@ internal static class RenderLabTests
         Check(seeds.AsSpan().SequenceEqual(Region(Frame(), area)), "reset restores deterministic seeds");
         fixture.WriteCapturePng(Path.Combine(output, "particles.png"), Frame());
     }
+    private sealed class SourceClipboard : IUiClipboard
+    {
+        public string Text { get; private set; } = string.Empty;
+        public string GetText() => Text;
+        public void SetText(string text) => Text = text;
+    }
+
     private static void Check(bool condition, string label)
     {
         if (!condition) throw new InvalidOperationException(label);

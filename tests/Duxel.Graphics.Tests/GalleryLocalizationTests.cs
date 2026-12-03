@@ -1010,6 +1010,20 @@ internal static class GalleryLocalizationTests
                 context.NewFrame(new(1f / 60, new(1280, 900), new(1, 1)), input, new(0, 0, 1280, 900), UiTextSettings.Default);
                 context.Render(screen);
                 using var draw = context.GetDrawData();
+                if (page == "Moonlake")
+                {
+                    // The scene is the initial source. Select the file that declares the controls.
+                    var hostSource = tree.CaptureSnapshot().Elements.Single(element =>
+                        element.Node.Role == UiAccessibilityRole.Button && element.Node.Name == "MoonlakePage.cs");
+                    if (tree.RequestAction(hostSource.Node.Id, hostSource.RuntimeId, UiAccessibilityAction.Invoke, wait: false) != UiAccessibilityResult.Success)
+                        throw new InvalidOperationException("Could not select the Moonlake controls source.");
+                    for (int pass = 0; pass < 2; pass++)
+                    {
+                        context.NewFrame(new(1f / 60, new(1280, 900), new(1, 1)), input, new(0, 0, 1280, 900), UiTextSettings.Default);
+                        context.Render(screen);
+                        using var sourceDraw = context.GetDrawData();
+                    }
+                }
                 var snapshot = tree.CaptureSnapshot().Elements.Select(element => element.Node).ToArray();
                 var pane = snapshot.SingleOrDefault(node => node.Role == UiAccessibilityRole.Pane
                     && node.Name == screen.SelectedNavigationLabel && !node.Offscreen);
@@ -1042,6 +1056,32 @@ internal static class GalleryLocalizationTests
 
                 if (!result.PaneFound || result.ObservedSources != result.ExpectedSources)
                     failures.Add($"{result.Language} / {page}: expected the selected pane and {result.ExpectedSources} C# blocks, found {result.ObservedSources}.");
+                if (page == "Localization")
+                {
+                    var original = GalleryPageSource.OmitCommonImport(GalleryPageSource.ReadRaw(nameof(LocalizationPage)));
+                    if (snippets.Length != 1 || snippets[0] != original)
+                        failures.Add($"{result.Language} / {page}: the multilingual table must remain in the original source.");
+                }
+                var exampleLabel = page switch
+                {
+                    "Sprite throughput" => "Run comparison",
+                    "Layers and caching" => "Change artwork",
+                    "Camera and picking" => "Pan left",
+                    "GPU particle simulation" => "Single step",
+                    "Motion and easing" => "Reverse direction",
+                    "Moonlake" => "2D regatta",
+                    _ => null
+                };
+                if (exampleLabel is not null)
+                {
+                    var label = GalleryText.Get(exampleLabel);
+                    if (!nodes.Any(node => node.Role == UiAccessibilityRole.Button && node.Name == label)
+                        || !snippets.Any(snippet => snippet!.Contains(GallerySample.String(label), StringComparison.Ordinal)))
+                        failures.Add($"{result.Language} / {page}: the visible action and C# must both use {label}.");
+                }
+                if (page == "Camera and picking" && !snippets.Any(snippet => snippet!.Contains(
+                        "string Title => " + GallerySample.String(screen.SelectedNavigationLabel), StringComparison.Ordinal)))
+                    failures.Add($"{result.Language} / {page}: the C# title must match the visible heading.");
                 if (language == GalleryLanguage.Korean) continue;
 
                 if (page == "Localization")

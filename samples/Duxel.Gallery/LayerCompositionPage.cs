@@ -5,9 +5,9 @@ namespace Duxel.Gallery;
 internal sealed class LayerCompositionPage : RenderLabPage
 {
     public override string Title => "Layers and caching";
-    public override string Description => "Drag either disc to change the overlap. Reverse the stacking order or redraw to see which geometry the cache reuses.";
+    public override string Description => GalleryText.Get("Drag either disc to change the overlap. Reverse the stacking order or redraw to see which geometry the cache reuses.");
     protected override string ApiSource => "UiImmediateContext.Layers";
-    protected override string ApiNotes => "BeginLayer and EndLayer compose in submission order. ContentVersion reuses geometry. UiLayerOptions.Translation moves a cached disc during a drag, and Opacity adjusts its opacity without rebuilding it.";
+    protected override string ApiNotes => GalleryText.Get("BeginLayer and EndLayer compose in submission order. ContentVersion reuses geometry. UiLayerOptions.Translation moves a cached disc during a drag, and Opacity adjusts its opacity without rebuilding it.");
     private bool _reverse, _hideFront, _retain = true, _dim;
     private long _version;
     private int _builds, _redraws, _artwork;
@@ -15,11 +15,11 @@ internal sealed class LayerCompositionPage : RenderLabPage
     private UiVector2 _amberOffset, _jadeOffset, _dragStart, _offsetAtPress;
     private bool? _dragAmber;
     protected override UiWidget[] Controls() =>
-        [Switch("Reverse order", () => _reverse, v => _reverse = v),
-         Switch("Hide front layer", () => _hideFront, v => _hideFront = v),
-         Switch("Retain geometry", () => _retain, v => _retain = v),
-         Switch("Dim layers", () => _dim, v => _dim = v),
-         Button("Change artwork", () => { _artwork++; _version++; }), Button("Redraw", () => _redraws++)];
+        [Switch(GalleryText.Get("Reverse order"), () => _reverse, v => _reverse = v),
+         Switch(GalleryText.Get("Hide front layer"), () => _hideFront, v => _hideFront = v),
+         Switch(GalleryText.Get("Retain geometry"), () => _retain, v => _retain = v),
+         Switch(GalleryText.Get("Dim layers"), () => _dim, v => _dim = v),
+         Button(GalleryText.Get("Change artwork"), () => { _artwork++; _version++; }), Button(GalleryText.Get("Redraw"), () => _redraws++)];
 
     protected override void Draw(UiImmediateContext ui, UiRect area)
     {

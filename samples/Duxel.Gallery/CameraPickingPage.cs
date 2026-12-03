@@ -5,8 +5,8 @@ namespace Duxel.Gallery;
 internal sealed class CameraPickingPage : RenderLabPage
 {
     public override string Title => "Camera and picking";
-    public override string Description => "Drag to pan in any direction. Wheel down to zoom out or up to zoom in around the pointer. Click a beacon to select it.";
-    protected override string ApiNotes => "PanByScreenDelta moves the scene, and WithZoomAt keeps the world point under the pointer fixed. ConsumeMouseWheel claims wheel input inside the scene. WorldToScreen draws each beacon, ScreenToWorld locates clicks, and GetVisibleWorld gives the bounds for culling.";
+    public override string Description => GalleryText.Get("Drag to pan in any direction. Wheel down to zoom out or up to zoom in around the pointer. Click a beacon to select it.");
+    protected override string ApiNotes => GalleryText.Get("PanByScreenDelta moves the scene, and WithZoomAt keeps the world point under the pointer fixed. ConsumeMouseWheel claims wheel input inside the scene. WorldToScreen draws each beacon, ScreenToWorld locates clicks, and GetVisibleWorld gives the bounds for culling.");
     protected override string ApiSource => nameof(UiCamera2D);
     private const int Columns = 41, Rows = 9;
     private const float SpacingX = 46, SpacingY = 36, Radius = 10;
@@ -16,9 +16,9 @@ internal sealed class CameraPickingPage : RenderLabPage
     private bool _cull = true;
     private int _selected = -1;
     protected override UiWidget[] Controls() =>
-        [Button("Pan left", () => _center = _center with { X = _center.X - 120 }), Button("Pan right", () => _center = _center with { X = _center.X + 120 }),
-         Button("Zoom in", () => _zoom = MathF.Min(4, _zoom * 2)), Button("Zoom out", () => _zoom = MathF.Max(.25f, _zoom / 2)),
-         Switch("Cull offscreen objects", () => _cull, v => _cull = v), Button("Reset camera", () => { _center = default; _zoom = 1; _selected = -1; })];
+        [Button(GalleryText.Get("Pan left"), () => _center = _center with { X = _center.X - 120 }), Button(GalleryText.Get("Pan right"), () => _center = _center with { X = _center.X + 120 }),
+         Button(GalleryText.Get("Zoom in"), () => _zoom = MathF.Min(4, _zoom * 2)), Button(GalleryText.Get("Zoom out"), () => _zoom = MathF.Max(.25f, _zoom / 2)),
+         Switch(GalleryText.Get("Cull offscreen objects"), () => _cull, v => _cull = v), Button(GalleryText.Get("Reset camera"), () => { _center = default; _zoom = 1; _selected = -1; })];
 
     private static UiVector2 BeaconPosition(int index) =>
         new((index % Columns - Columns / 2) * SpacingX, (index / Columns - Rows / 2) * SpacingY);

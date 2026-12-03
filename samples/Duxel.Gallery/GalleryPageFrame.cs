@@ -10,7 +10,7 @@ internal sealed class GalleryPageFrame : IDisposable
     private readonly UiWidget _root;
     private readonly ExampleHost? _body;
     private readonly string? _source;
-    internal string? Source => _samples is null ? _source : string.Join("\n\n", _samples.Select(sample => sample.Source));
+    internal string? Source => _samples is null ? _codeView?.Code : string.Join("\n\n", _samples.Select(sample => sample.Source));
     private readonly UiCodeView? _codeView;
     private readonly IReadOnlyList<IGallerySample>? _samples;
     internal (int Measure, int Paint, int Parse) CodeDiagnostics
@@ -57,7 +57,7 @@ internal sealed class GalleryPageFrame : IDisposable
         if (_samples is null && HasSource(page.Title))
         {
             _source = GalleryPageSource.For(page);
-            _codeView = GallerySample.InlineCode(_source);
+            _codeView = GallerySample.InlineCode(_source, localize: page is not LocalizationPage);
             body = Dux.Column(new(Spacing : 16, MainAxisSize : UiMainAxisSize.Min,
                 CrossAxisAlignment : UiCrossAxisAlignment.Stretch), _body, _codeView);
         }

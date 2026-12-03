@@ -32,8 +32,31 @@ internal static partial class GallerySample
     [GeneratedRegex("""\bGalleryText\.Get\("(?<text>[^"\\\r\n]*)"\)""", RegexOptions.CultureInvariant)]
     private static partial Regex TranslationCall();
 
-    internal static string LocalizeSource(string source) => TranslationCall().Replace(source,
-        match => String(GalleryText.Get(match.Groups["text"].Value)));
+    [GeneratedRegex("""\bGalleryText\.Format\(\s*"(?<text>[^"\\\r\n]*)"\s*,""", RegexOptions.CultureInvariant)]
+    private static partial Regex TranslationFormat();
+
+    [GeneratedRegex("""(?m)^(?<prefix>[ \t]*//(?:/)?[ \t]*(?:<summary>)?)(?<text>[^\r\n]+?)(?<suffix></summary>)?(?=\r?$)""",
+        RegexOptions.CultureInvariant)]
+    private static partial Regex SourceComment();
+
+    [GeneratedRegex("""(?m)^(?<prefix>[ \t]*public (?:override )?string Title => )"(?<text>[^"\\\r\n]*)";""", RegexOptions.CultureInvariant)]
+    private static partial Regex PageTitleLiteral();
+
+    internal static string LocalizeSource(string source)
+    {
+        source = PageTitleLiteral().Replace(source, match =>
+            match.Groups["prefix"].Value + String(GalleryText.PageTitle(match.Groups["text"].Value)) + ";");
+        source = TranslationCall().Replace(source, match => String(GalleryText.Get(match.Groups["text"].Value)));
+        source = TranslationFormat().Replace(source, match =>
+            "string.Format(System.Globalization.CultureInfo.GetCultureInfo(" + String(GalleryText.RegionalCultureName)
+            + "), " + String(GalleryText.Get(match.Groups["text"].Value)) + ",");
+        return SourceComment().Replace(source, match =>
+        {
+            var original = match.Groups["text"].Value;
+            var localized = GalleryText.Get(original);
+            return original == localized ? match.Value : match.Groups["prefix"].Value + localized + match.Groups["suffix"].Value;
+        });
+    }
 
     internal static string Boolean(bool value) => value ? "true" : "false";
     internal static string Number(float? value) => value is { } number
@@ -73,7 +96,7 @@ internal static partial class GallerySample
         var delimiter = new string('"', Math.Max(3, longest + 1));
         return delimiter + "\n" + value + "\n" + delimiter;
     }
-    internal static UiCodeView InlineCode(string source) => new(source,
+    internal static UiCodeView InlineCode(string source, bool localize = true) => new(localize ? LocalizeSource(source) : source,
         new(MaximumVisibleLines : null, ShowToolbar : false), GalleryText.CodeViewLabels());
 
     internal static GallerySample<T> Create<T>(Func<T> create, string setup = "", string declarations = "",
@@ -138,7 +161,7 @@ internal sealed class GallerySample<T>(T preview, UiCodeView code, UiWidget? pre
         {
             var state = read();
             if (_initialized && EqualityComparer<TState>.Default.Equals(_previous!, state)) return;
-            target.Code = format(state);
+            target.Code = GallerySample.LocalizeSource(format(state));
             _previous = state;
             _initialized = true;
         }
