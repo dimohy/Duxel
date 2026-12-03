@@ -1,5 +1,13 @@
 # Duxel version history
 
+## 0.4.4
+
+- Gallery prepares its first frame alongside Vulkan startup. On eligible Vulkan 1.4 devices, startup textures use core host image copy.
+- Duxel reuses swapchain damage history, skips empty Vulkan color passes, and reduces repeated text and geometry work. Camera and layer drags coalesce pointer movement before rendering.
+- Gallery adds interactive examples for camera movement and picking, layer composition, rendering throughput, motion curves, sprites, and particles. Source examples show the active display language.
+- The Windows and Linux source launchers reuse builds when the inputs are unchanged. Gallery and runtime packages ship .NET 8, 9, 10, and 11 assets.
+- Fluent DSL preview `0.4.4-fluentdsl.1` selects Windows and Linux hosts at version 0.4.4 or later, below 0.5.0.
+
 ## 0.4.3
 
 - Duxel negotiates the highest Vulkan API version supported by the loader and a suitable GPU, up to 1.4. It uses core dynamic rendering from 1.3 and can pass default graphics shaders directly to pipeline creation through core `maintenance5` on 1.4.

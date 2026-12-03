@@ -8,7 +8,7 @@ On Windows with the .NET 11 SDK and a Vulkan-capable GPU, save this file as `dux
 #:property TargetFramework=net11.0-windows
 #:property PublishAot=false
 #:property SelfContained=false
-#:package Duxel.Gallery@0.4.3
+#:package Duxel.Gallery@0.4.4
 
 Duxel.Gallery.GalleryApp.Run(args);
 ```
