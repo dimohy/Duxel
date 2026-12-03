@@ -15,6 +15,8 @@ public sealed class LayerCompositionScene(string id)
 
     private readonly string[] _layers = [id + "/signals", id + "/orbits", id + "/relays"];
     private readonly UiVector2[] _offsets = new UiVector2[LayerCount];
+    private readonly int[] _order = [0, 1, 2];
+    private bool _reversed;
     private UiVector2 _size, _press, _offsetAtPress;
     private int _dragging = -1, _selected = -1, _artwork, _totalBuilds;
     private static long _nextGeometryVersion;
@@ -47,7 +49,11 @@ public sealed class LayerCompositionScene(string id)
             _version = Interlocked.Increment(ref _nextGeometryVersion);
         }
 
-        int LayerAt(int z) => reverse ? LayerCount - 1 - z : z;
+        if (reverse != _reversed)
+        {
+            Array.Reverse(_order, 0, count);
+            _reversed = reverse;
+        }
         var center = new UiVector2(area.X + area.Width * .5f, area.Y + area.Height * .5f);
         UiVector2 Origin(int layer) => new(center.X + (layer - 1) * area.Width * .17f,
             center.Y + (1 - layer) * area.Height * .078f);
@@ -56,17 +62,16 @@ public sealed class LayerCompositionScene(string id)
         for (int i = 0; i < LayerCount; i++)
             _offsets[i] = ClampOffset(area, Origin(i), size, _offsets[i]);
 
-        if (hideFront && _selected == LayerAt(LayerCount - 1))
+        if (hideFront && _selected == _order[^1])
             _dragging = _selected = -1;
 
         var pointer = ui.GetMousePos();
         int hit = -1;
         for (int z = count - 1; z >= 0; z--)
         {
-            int layer = LayerAt(z);
-            if (InsidePanel(CardAt(layer), pointer))
+            if (InsidePanel(CardAt(_order[z]), pointer))
             {
-                hit = layer;
+                hit = z;
                 break;
             }
         }
@@ -74,11 +79,15 @@ public sealed class LayerCompositionScene(string id)
         var drag = ui.CaptureLeftPointer(id, area, coalesceMoves: _dragging >= 0);
         if (drag.Pressed)
         {
-            _selected = _dragging = hit;
-            if (hit >= 0)
+            _selected = _dragging = hit >= 0 ? _order[hit] : -1;
+            if (_selected >= 0)
             {
+                // Reorder the visible stack only. Cached geometry and any hidden panel keep their identities.
+                for (int z = hit; z < count - 1; z++)
+                    _order[z] = _order[z + 1];
+                _order[count - 1] = _selected;
                 _press = pointer;
-                _offsetAtPress = _offsets[hit];
+                _offsetAtPress = _offsets[_selected];
             }
         }
         if (_dragging >= 0 && (drag.Held || drag.Released))
@@ -94,7 +103,7 @@ public sealed class LayerCompositionScene(string id)
         int built = 0;
         for (int z = 0; z < count; z++)
         {
-            int layer = LayerAt(z);
+            int layer = _order[z];
             var options = new UiLayerOptions(false, opacity, Translate(Origin(layer), _offsets[layer]))
             {
                 ContentVersion = retain ? _version : null,
