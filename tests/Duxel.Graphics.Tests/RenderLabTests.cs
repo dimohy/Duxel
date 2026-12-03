@@ -103,14 +103,29 @@ internal static class RenderLabTests
         Act("Reset panel positions");
         Check(layers.SceneFrame.SelectedLayer == -1 && front.AsSpan().SequenceEqual(Region(Frame(), area)),
             "reset restores the original panel positions and pixels");
-        Act("Reverse order", UiAccessibilityAction.Toggle);
-        Check(!front.AsSpan().SequenceEqual(Region(Frame(), area)), "layer order changes overlapping pixels");
+        var behind = Pointer(area, .19f, .5f);
+        var raised = Frame(behind with { LeftMouseDown = true, LeftMousePressed = true });
+        Check(layers.SceneFrame is { SelectedLayer: 0, BuiltLayers: 0 } &&
+            !front.AsSpan().SequenceEqual(Region(raised, area)), "pressing a back panel immediately brings it forward with cached geometry");
+        Frame(behind with { LeftMouseReleased = true });
         ClickScene(panel);
-        Check(layers.SceneFrame.SelectedLayer == 0, "reordering changes hit priority");
+        Check(layers.SceneFrame.SelectedLayer == 0, "the raised panel now wins picking in the overlap");
+        fixture.WriteCapturePng(Path.Combine(output, "layers-raised.png"), Frame());
+
+        var promoted = Region(Frame(), area);
+        Act("Reverse order", UiAccessibilityAction.Toggle);
+        Check(!promoted.AsSpan().SequenceEqual(Region(Frame(), area)), "reversing the current stack changes overlapping pixels");
+        ClickScene(panel);
+        Check(layers.SceneFrame.SelectedLayer == 1, "reordering changes hit priority");
         Act("Hide front layer", UiAccessibilityAction.Toggle);
         Check(layers.SceneFrame is { VisibleLayers: 2, SelectedLayer: -1 }, "the hidden front layer loses its selection");
+        ClickScene(behind);
         ClickScene(panel);
-        Check(layers.SceneFrame.SelectedLayer == 1, "the next visible layer can be selected");
+        Check(layers.SceneFrame is { VisibleLayers: 2, SelectedLayer: 0, BuiltLayers: 0 }, "a visible panel rises while the hidden panel stays hidden");
+        Act("Hide front layer", UiAccessibilityAction.Toggle);
+        ClickScene(panel);
+        Check(layers.SceneFrame is { VisibleLayers: 3, SelectedLayer: 1 }, "showing the hidden panel restores its frontmost position");
+        Act("Hide front layer", UiAccessibilityAction.Toggle);
         Act("Redraw");
         Check(layers.SceneFrame.BuiltLayers == 0 && layers.SceneFrame.TotalBuilds == originalBuilds, "retained redraw reuses geometry");
         Act("Change artwork");

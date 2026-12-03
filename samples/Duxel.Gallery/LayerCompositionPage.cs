@@ -6,10 +6,10 @@ namespace Duxel.Gallery;
 internal sealed class LayerCompositionPage : RenderLabPage
 {
     public override string Title => "Layers and caching";
-    public override string Description => GalleryText.Get("Drag any of the three panels. In an overlap, the top panel moves as a group with all 72 objects. Reverse the order or dim the panels to see what's underneath.");
+    public override string Description => GalleryText.Get("Click a panel to bring it to the front. Drag it to move all 72 objects together. Reverse the order or dim the panels to see what's underneath.");
     protected override string ApiSource => "UiImmediateContext.Layers";
     internal override string SceneSource => nameof(LayerCompositionScene);
-    protected override string ApiNotes => GalleryText.Get("CaptureLeftPointer tracks the drag. BeginLayer and EndLayer compose in submission order. ContentVersion and TryReplayLayer reuse the panel geometry. Translation and Opacity can change without rebuilding it.");
+    protected override string ApiNotes => GalleryText.Get("CaptureLeftPointer tracks the drag. Selection changes the submission order of BeginLayer and EndLayer. ContentVersion and TryReplayLayer reuse geometry when order, Translation or Opacity changes.");
 
     private readonly LayerCompositionScene _scene = new("render-lab/panels");
     private bool _reverse, _hideFront, _retain = true, _dim;
