@@ -175,6 +175,8 @@ curl -fsSLO https://raw.githubusercontent.com/dimohy/Duxel/v0.4.3/samples/fba/du
 
 이 저장소의 라이브러리와 두 Gallery 프로젝트는 **.NET 8·9·10·11**을 대상으로 빌드합니다. 원하는 런타임을 골라 실행하는 방법은 [Gallery 사용법](docs/gallery-navigation.ko.md)에 있습니다. 위 다운로드 명령은 0.4.3 파일 기반 앱을 사용합니다.
 
+Windows 개발 환경에서는 `./run-gallery.ps1`로 Windows 창을, `./run-gallery-linux.ps1`로 WSLg의 Ubuntu 창을 엽니다. 두 실행기 모두 프로젝트 드라이브에서 가장 최근 갤러리 소스를 찾아 빌드하고, 선택한 작업 트리의 경로와 커밋을 출력합니다. 특정 작업 트리를 확인하려면 `-SourceRoot`로 지정합니다.
+
 ## Fluent 2 앱 예제
 
 계산기, 메모장, 대용량 목록, 움직이는 도형은 Windows와 Linux에서 같은 C# 소스로 실행합니다. [예제별 준비 사항과 실행 명령](docs/fba-run-samples.ko.md)

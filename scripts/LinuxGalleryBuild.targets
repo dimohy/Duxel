@@ -1,0 +1,6 @@
+<Project>
+  <Import Project="$(DuxelGallerySourceRoot)/Directory.Build.targets" />
+  <PropertyGroup Condition="'$(RestorePackagesWithLockFile)' == 'true'">
+    <NuGetLockFilePath>$(MSBuildProjectExtensionsPath)/packages.lock.json</NuGetLockFilePath>
+  </PropertyGroup>
+</Project>
