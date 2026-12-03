@@ -44,8 +44,7 @@ if (-not $PSBoundParameters.ContainsKey('PublishedExecutable')) {
     if ($PSBoundParameters.ContainsKey('SourceRoot')) { $sourceOptions.SourceRoot = $SourceRoot }
     $selection = Resolve-GallerySource @sourceOptions
     $source = $selection.Path
-    Write-Host "Gallery source : $source"
-    Write-Host "Gallery source commit : $($selection.Revision)"
+    Write-Verbose "Gallery source: $source"
     $sdkVersion = (Get-Content -LiteralPath (Join-Path $source 'global.json') -Raw | ConvertFrom-Json).sdk.version
     $linuxHome = & $wsl @distributionArgs --exec printenv HOME
     if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($linuxHome)) { throw 'Could not resolve the WSL user home.' }
@@ -88,7 +87,7 @@ if (-not $PSBoundParameters.ContainsKey('PublishedExecutable')) {
         $LinuxDotnet,
         'publish', 'samples/Duxel.Gallery.Linux/Duxel.Gallery.Linux.csproj',
         '-c', 'Release', '-f', $TargetFramework, '-r', $runtimeIdentifier, '--self-contained', 'true',
-        '--disable-build-servers', '-warnaserror', '-m:1', '-v:minimal',
+        '--disable-build-servers', '-warnaserror', '-tl:off', '-m:1', '-v:minimal',
         "-p:PublishAot=$publishAot", '-p:BuildInParallel=false',
         "-p:DuxelGallerySourceRoot=$linuxRepository", "-p:DirectoryBuildTargetsPath=$($buildTargets.Trim())"
     )
@@ -137,7 +136,7 @@ cp -a -- "$1/." "$2/"
     $buildSettings = @($Distribution, $actualSdk) + $publishArgs
     try {
         $null = [IO.Directory]::CreateDirectory($runtime)
-        Copy-GalleryCachedBuild -MutexPath $cache -Output $output -Executable 'Duxel.Gallery.Linux' -GetInputKey {
+        Copy-GalleryCachedBuild -MutexPath $cache -Output $output -Executable 'Duxel.Gallery.Linux' -DisplayName "Gallery $($selection.Revision)" -GetInputKey {
             Get-GallerySourceBuildKey -Source $source -Settings $buildSettings -ExtraFiles @(
                 $buildTargetsFile, (Join-Path $source 'scripts/with-linux-test-cache.sh'))
         } -Build {
@@ -154,7 +153,11 @@ cp -a -- "$1/." "$2/"
         }
         $runArgs = @('--cd', $linuxRepository, '--exec', 'bash', 'scripts/with-linux-test-cache.sh') +
             $launchPrefix + @("$linuxRuntime/Duxel.Gallery.Linux") + $galleryArgs
-        & $wsl @distributionArgs @runArgs
+        Write-Verbose "Gallery runtime: $linuxRuntime"
+        & $wsl @distributionArgs @runArgs | ForEach-Object {
+            if ($SampleArguments.Count) { $_ }
+            else { Write-Verbose $_ }
+        }
         if ($LASTEXITCODE -ne 0) { throw "Linux Gallery execution failed with code $LASTEXITCODE." }
     }
     finally {
