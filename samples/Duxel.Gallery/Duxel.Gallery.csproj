@@ -48,7 +48,7 @@
   </ItemGroup>
   <ItemGroup>
     <EmbeddedResource Include="Assets/Localization/GalleryLocalization.tsv" LogicalName="GalleryLocalization.tsv" />
-    <EmbeddedResource Include="../../samples/Duxel.Scenes/MoonlakeScene.cs;../../samples/Duxel.Scenes/MoonlakeRegatta.cs;../../src/Duxel.Core/UiImmediateContext.Layers.cs;../../src/Duxel.Core/UiImmediateContext.Animation.cs;../../src/Duxel.Core/UiGpuParticles.cs;../../src/Duxel.Core/UiCamera2D.cs;../../src/Duxel.Core/UiParallaxCamera.cs;../../src/Duxel.Core/UiDrawListBuilder.Sprites.cs" LogicalName="GallerySource.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="../../samples/Duxel.Scenes/LayerCompositionScene.cs;../../samples/Duxel.Scenes/MoonlakeScene.cs;../../samples/Duxel.Scenes/MoonlakeRegatta.cs;../../src/Duxel.Core/UiImmediateContext.Layers.cs;../../src/Duxel.Core/UiImmediateContext.Animation.cs;../../src/Duxel.Core/UiGpuParticles.cs;../../src/Duxel.Core/UiCamera2D.cs;../../src/Duxel.Core/UiParallaxCamera.cs;../../src/Duxel.Core/UiDrawListBuilder.Sprites.cs" LogicalName="GallerySource.%(Filename)%(Extension)" />
     <EmbeddedResource Include="../../src/Duxel.Core/Assets/FluentIcons/*.json" LogicalName="GalleryIcons.%(Filename)%(Extension)" />
     <EmbeddedResource Include="./*.cs" LogicalName="GallerySource.%(Filename)%(Extension)" />
   </ItemGroup>
