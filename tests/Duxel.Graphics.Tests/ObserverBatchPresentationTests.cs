@@ -94,6 +94,8 @@ internal static class ObserverBatchPresentationTests
             "Duxel extensions and diagnostic tools have separate navigation locations from Fluent controls");
         check(screen.NavigationKindForPage("배치 통합") == GalleryDestinationKind.Integration,
             "compound tab and menu layout examples belong to integration rather than the basic container page");
+        check(screen.NavigationKindForPage("Moonlake") == GalleryDestinationKind.Integration,
+            "Moonlake is a combined camera and animation example");
         void Batch(params UiInputState[] steps)
         {
             context.NewInputBatch(new(.016f, new(1280, 900), new(1, 1)), steps, new(0, 0, 1280, 900), UiTextSettings.Default);

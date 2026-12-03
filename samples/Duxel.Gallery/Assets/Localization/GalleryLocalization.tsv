@@ -63,7 +63,7 @@ Pop-up input	팝업 입력	ポップアップ入力	弹出窗口输入
 System integration	시스템 연동	システム連携	系统集成
 Operating system file and folder selection	운영체제의 파일과 폴더 선택	OS のファイルとフォルダー選択	操作系统文件和文件夹选择
 File dialogs	파일 대화 상자	ファイルダイアログ	文件对话框
-Combined examples	통합 예제	組み合わせの例	组合示例
+Combined examples	종합 예제	組み合わせの例	组合示例
 Examples that combine several components	여러 구성요소를 함께 사용하는 예제	複数のコンポーネントを組み合わせた例	组合使用多个组件的示例
 {0} · combined	{0} · 종합	{0}・組み合わせ	{0} · 组合
 Development tools	개발 도구	開発ツール	开发工具
@@ -1659,3 +1659,8 @@ APIs used	사용한 API	使用した API	使用的 API
 UiParallaxCamera.Layer moves the distant hills and nearby trees at different speeds.	UiParallaxCamera.Layer로 먼 산과 가까운 나무의 이동 속도를 다르게 설정합니다.	UiParallaxCamera.Layer で遠くの山と手前の木々を異なる速度で動かします。	UiParallaxCamera.Layer 让远山与近处的树以不同速度移动。
 BeginLayer and ContentVersion reuse the landscape geometry. AddSprites draws the moving reflections in order.	BeginLayer와 ContentVersion으로 풍경 도형을 재사용합니다. AddSprites는 움직이는 달빛 반사를 입력 순서대로 그립니다.	BeginLayer と ContentVersion で風景の図形を再利用し、AddSprites で揺れる月明かりを順番に描きます。	BeginLayer 和 ContentVersion 复用风景几何数据。AddSprites 按输入顺序绘制晃动的倒影。
 AddCircleFilled draws fireflies. RequestFrameAt schedules the next animation frame.	AddCircleFilled로 반딧불을 그리고 RequestFrameAt으로 다음 프레임을 예약합니다.	AddCircleFilled で蛍を描き、RequestFrameAt で次のフレームを予約します。	AddCircleFilled 绘制萤火虫，RequestFrameAt 安排下一帧。
+Lake panorama	호수 풍경	湖の風景	湖景
+2D regatta	2D 보트 경주	2D ボートレース	2D 赛艇
+3D regatta	3D 보트 경주	3D ボートレース	3D 赛艇
+Steer with the pointer and sail between the eight pairs of buoys. Select a race to restart.	포인터를 좌우로 움직여 부표 사이를 통과하세요. 여덟 곳을 지나면 경주가 끝납니다. 경주 버튼을 다시 누르면 처음부터 시작합니다.	ポインターを左右に動かし、8 組のブイの間を通ります。レースを選び直すと再スタートします。	左右移动指针，驶过八对浮标。再次选择比赛即可重新开始。
+MoonlakeRegatta.Play reads the pointer, scores each crossing and draws the course. UiLayer3D projects the gates in chase view.	MoonlakeRegatta.Play가 포인터 위치를 읽어 부표 통과 여부를 판정하고 코스를 그립니다. 3D 모드에서는 UiLayer3D로 부표에 원근감을 줍니다.	MoonlakeRegatta.Play はポインター入力と通過判定を処理してコースを描き、追跡視点では UiLayer3D でゲートを投影します。	MoonlakeRegatta.Play 读取指针位置、判定得分并绘制赛道。追踪视角通过 UiLayer3D 投影浮标。

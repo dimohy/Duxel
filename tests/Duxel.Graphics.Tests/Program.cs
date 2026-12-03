@@ -7,6 +7,18 @@ using Duxel.Vulkan;
 
 Console.OutputEncoding = new System.Text.UTF8Encoding(false);
 
+if (args is [var regattaOutput, "regatta", var regattaView])
+{
+    GameCameraTests.Regatta(regattaOutput, Enum.Parse<Duxel.Scenes.RegattaView>(regattaView, ignoreCase: true));
+    return;
+}
+
+if (args is [var maximizeOutput, "moonlake-maximize"])
+{
+    GameCameraTests.CheckGalleryMaximize(maximizeOutput);
+    return;
+}
+
 if (args is [var moonlakeGalleryOutput, "moonlake-gallery"])
 {
     GameCameraTests.CheckGallery(moonlakeGalleryOutput);
