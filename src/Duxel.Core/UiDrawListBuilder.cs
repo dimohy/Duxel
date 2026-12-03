@@ -184,6 +184,26 @@ public sealed partial class UiDrawListBuilder
         AddRectFilledGeometry(rect, color, textureId, _currentClipRect);
     }
 
+    /// <summary>Draws solid rectangles in input order using the current clip and a shared color and texture.</summary>
+    public void AddFilledRects(ReadOnlySpan<UiRect> rectangles, UiColor color, UiTextureId textureId)
+    {
+        if (!IsPresentationPass || rectangles.IsEmpty)
+            return;
+
+        int start = _rectFilledPrimitives.Count;
+        _rectFilledPrimitives.SetCount(checked(start + rectangles.Length));
+        var records = _rectFilledPrimitives.AsSpan()[start..];
+        var bounds = rectangles[0];
+        records[0] = new UiRectFilledPrimitive(bounds, color);
+        for (int i = 1; i < rectangles.Length; i++)
+        {
+            records[i] = new UiRectFilledPrimitive(rectangles[i], color);
+            bounds = Union(bounds, rectangles[i]);
+        }
+        AddRectFilledPrimitiveCommand(_currentClipRect, textureId, (uint)start, bounds,
+            primitiveSlots: (uint)rectangles.Length);
+    }
+
     public void AddRectFilled(UiRect rect, UiColor color, UiTextureId textureId, UiRect clipRect)
     {
         if (!IsPresentationPass)

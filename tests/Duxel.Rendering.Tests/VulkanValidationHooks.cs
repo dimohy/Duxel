@@ -351,6 +351,9 @@ public sealed unsafe partial class VulkanRendererBackend
         };
     }
 
+    // Exercise the discrete-GPU adaptive policy on a software Vulkan device as well.
+    internal void ValidationEnableAdaptiveStaticTriangles() => _staticPrimitiveTrianglesEnabled = true;
+
     internal static int ValidationParseCompiledIndexLimit() => ParseCompiledIndexLimit();
     internal static bool ValidationParseAxisAlignedCulling() => ParseAxisAlignedLayerCulling();
     internal static int ValidationClassifyLayerBounds(UiRect bounds, UiVector2 translation,

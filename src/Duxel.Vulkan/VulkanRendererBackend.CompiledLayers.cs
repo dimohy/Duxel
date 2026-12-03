@@ -55,7 +55,10 @@ public sealed unsafe partial class VulkanRendererBackend
     private static CompiledPlanEntry GetCompiledPlanEntry(UiDrawList list, int index, StaticGeometryFrameBindings bindings)
     {
         var scene = list.Scene3D;
-        if (!scene.HasValue || !bindings.TryGetValue(index, out var binding))
+        // Only analytic residents can supply the primitive address read by the compiled shader.
+        // After a resize the adaptive policy can expand the same commands into triangles.
+        if (!scene.HasValue || IsScreenAlignedScene(scene.Value)
+            || !bindings.TryGetValue(index, out var binding) || binding.HasExpandedPrimitiveGeometry)
             return default;
         return new(binding.CommandTopologyHash, binding.Tag, binding.IndexTopologyHash, list.Vertices.Count,
             scene?.Viewport, scene?.DepthScopeId ?? 0, scene?.WriteDepth ?? false, scene.HasValue);
@@ -537,6 +540,8 @@ public sealed unsafe partial class VulkanRendererBackend
                 continue;
             }
             var binding = bindings[start + member];
+            if (binding.HasExpandedPrimitiveGeometry)
+                throw new InvalidOperationException($"Compiled layer {binding.Tag} requires analytic primitive storage.");
             if (!bound)
             {
                 var firstCommand = 0;

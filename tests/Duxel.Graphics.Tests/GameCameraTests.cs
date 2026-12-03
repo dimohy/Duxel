@@ -4,9 +4,46 @@ using System.Numerics;
 using System.Security.Cryptography;
 using Duxel.Core;
 using Duxel.Gallery;
+using Duxel.Scenes;
 
 internal static class GameCameraTests
 {
+    internal static void CheckGalleryMaximize(string output)
+    {
+        Directory.CreateDirectory(output);
+        var platform = PresentationTestPlatform.Create(1280, 900);
+        using var fixture = new PresentationReuseTests.Fixture(3, true, platform, msaaSamples: 4);
+        fixture.Renderer.ValidationEnableAdaptiveStaticTriangles();
+        using var gallery = new ObserverScreen(ObserverServices.CreateWindows()) { SelectedPage = "Moonlake" };
+        fixture.Context.SetDesign(UiCompiledDesign.Windows11);
+        void Draw(UiImmediateContext ui) => gallery.Render(ui);
+        void Present(int count)
+        {
+            var deadline = Stopwatch.StartNew();
+            for (var i = 0; i < count;)
+            {
+                if (fixture.Submit(Draw)) i++;
+                if (deadline.Elapsed > TimeSpan.FromSeconds(45))
+                    throw new TimeoutException("Moonlake stopped presenting during a window transition.");
+            }
+        }
+        Present(8);
+        var initial = platform.FramebufferSize;
+        for (int cycle = 0; cycle < 3; cycle++)
+        {
+            foreach (bool maximized in new[] { true, false })
+            {
+                platform.ToggleMaximizeWindow();
+                // Cross the thirty-frame mutation window so resident primitives can switch storage.
+                Present(38);
+                var size = platform.FramebufferSize;
+                if (platform.IsMaximized != maximized || (maximized ? size == initial : size != initial))
+                    throw new InvalidOperationException($"Window transition failed: maximized={maximized}, {initial} -> {size}.");
+                Console.WriteLine($"PASS Moonlake cycle {cycle + 1}, maximized={maximized}, framebuffer={size}.");
+            }
+        }
+    }
+
     internal static void CheckGallery(string output)
     {
         Directory.CreateDirectory(output);
@@ -60,11 +97,67 @@ internal static class GameCameraTests
             if (!gallery.MoonlakePage.Samples.Single().Source.Equals(GalleryPageSource.ReadRaw(file), StringComparison.Ordinal))
                 throw new InvalidOperationException("Gallery source did not switch to " + file);
         }
+        foreach (var race in new[] { "2D regatta", "3D regatta" })
+        {
+            Invoke(GalleryText.Get(race));
+            if (gallery.MoonlakePage.Samples.Single().Source != GalleryPageSource.ReadRaw(nameof(MoonlakeRegatta)))
+                throw new InvalidOperationException("Race source was not selected.");
+            fixture.WriteCapturePng(Path.Combine(output, race[..2] + ".png"), Frame());
+        }
+        Invoke(GalleryText.Get("Lake panorama"));
         gallery.SelectedPage = "SVG";
         Frame();
         gallery.SelectedPage = "Moonlake";
         Frame();
         Console.WriteLine($"PASS Gallery preview {preview}, playback, four source files and page reentry.");
+    }
+
+    internal static void Regatta(string output, RegattaView view)
+    {
+        Directory.CreateDirectory(output);
+        var game = new MoonlakeRegatta();
+        float[] course = [0, -.52f, .46f, .18f, -.62f, .54f, -.34f, 0];
+        foreach (float target in course) game.Advance(5f / 2.8f, target);
+        if (!game.Finished || game.Score != 8) throw new InvalidOperationException("Perfect route scoring failed.");
+        game.Restart();
+        game.Advance(100, 1);
+        if (!game.Finished || game.Score != 0) throw new InvalidOperationException("Missed gates scored.");
+        game.Restart();
+
+        using var fixture = new PresentationReuseTests.Fixture(3, false, PresentationTestPlatform.Create(1280, 720), msaaSamples: 4);
+        var bounds = new UiRect(0, 0, 1280, 720);
+        Action<UiImmediateContext> play = ui => game.Play(ui, bounds, 1f / 60, view);
+        var input = new UiInputState(default, false, false, false, false, false, false, 0, 0, [], [], default, default);
+        var rows = new List<string>(920) { "frame,cpu_ms,build_ms,gpu_ms,allocation,upload,capacity,depth" };
+        var ticks = Stopwatch.StartNew();
+        var passed = false;
+        for (int frame = 0; frame < 910; frame++)
+        {
+            var start = Stopwatch.GetTimestamp();
+            var allocated = GC.GetAllocatedBytesForCurrentThread();
+            float target = course[Math.Min(game.GatesPassed, course.Length - 1)];
+            input = input with { MousePosition = new(640 * (1 + target), 400) };
+            double buildMs;
+            using (var data = fixture.Build(play, input))
+            {
+                buildMs = Stopwatch.GetElapsedTime(start).TotalMilliseconds;
+                if (!fixture.RenderSubmit(data)) throw new InvalidOperationException("Game frame not submitted.");
+            }
+            var cpu = Stopwatch.GetElapsedTime(start).TotalMilliseconds;
+            var bytes = GC.GetAllocatedBytesForCurrentThread() - allocated;
+            var metrics = fixture.Renderer.LastFrameMetrics;
+            if (frame >= 40 && !game.Finished)
+                rows.Add(FormattableString.Invariant($"{frame},{cpu:F6},{buildMs:F6},{metrics.GpuRenderMicroseconds / 1000:F6},{bytes},{fixture.Renderer.ValidationUploads.DynamicBytes},{fixture.Renderer.ValidationDynamicBufferCapacity},{metrics.DepthAllocatedBytes}"));
+            if (frame is 72 or 280 or 520)
+            {
+                var pixels = fixture.Capture(ui => game.Play(ui, bounds, 0, view), input);
+                fixture.WriteCapturePng(Path.Combine(output, $"{view}-{frame}.png"), pixels);
+            }
+            if (game.Finished) { passed = true; break; }
+        }
+        if (!passed || game.Score != 8) throw new InvalidOperationException($"Pointer gameplay scored {game.Score}/8.");
+        File.WriteAllLines(Path.Combine(output, view + ".csv"), rows);
+        Console.WriteLine($"PASS {view}: pointer replay scored 8/8, misses 0/8, {rows.Count - 1} timed frames, {ticks.Elapsed.TotalSeconds:F2}s including capture.");
     }
 
     internal static void CheckComposition(string output)
