@@ -59,9 +59,8 @@ if ([IO.Path]::GetPathRoot($source) -ne [IO.Path]::GetPathRoot($PSScriptRoot)) {
     throw "Gallery source must use the launcher drive: $source"
 }
 $project = Join-Path $source 'samples/Duxel.Gallery/Duxel.Gallery.csproj'
-$targets = Join-Path $source 'samples/Duxel.Gallery/LocalSource.targets'
 $buildScript = Join-Path $source 'scripts/InvokeGalleryBuild.ps1'
-foreach ($requiredPath in @($project, $targets, $buildScript)) {
+foreach ($requiredPath in @($project, $buildScript)) {
     if (!(Test-Path -LiteralPath $requiredPath -PathType Leaf)) {
         throw "Gallery source is missing $requiredPath"
     }
@@ -74,12 +73,11 @@ $cacheRoot = Join-Path $source 'artifacts/gallery-launcher'
 $artifacts = Join-Path $cacheRoot 'source-build'
 $buildOutput = Join-Path $artifacts "gallery/$TargetFramework"
 $buildArgs = @(
-    'build', $project, '--configuration', 'Release', '--output', $buildOutput,
-    "-p:DirectoryBuildTargetsPath=$targets", "-p:DuxelSourceTargetFramework=$TargetFramework", '-p:UseArtifactsOutput=true',
+    'build', $project, '--configuration', 'Release', '--framework', $TargetFramework, '--output', $buildOutput,
+    '-p:UseArtifactsOutput=true',
     "-p:ArtifactsPath=$artifacts", '-m:1', '-nr:false', '-warnaserror', '-v:minimal'
 )
 if ($NoRestore) { $buildArgs += '--no-restore' }
-& $buildScript -Arguments $buildArgs -WorkingDirectory $source
 $runId = [DateTime]::UtcNow.ToString('yyyyMMdd-HHmmss-fff') + '-' + [Guid]::NewGuid().ToString('N').Substring(0, 8)
 $runs = Join-Path $cacheRoot 'runs'
 New-Item -ItemType Directory -Path $runs -Force | Out-Null
@@ -111,7 +109,20 @@ $stderr = $null
 $process = [Diagnostics.Process]::new()
 $started = $false
 try {
-    Get-ChildItem -LiteralPath $buildOutput -Force | Copy-Item -Destination $runtime -Recurse
+    $buildKey = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData(
+        [Text.Encoding]::UTF8.GetBytes($artifacts.ToUpperInvariant())))
+    $buildMutex = [Threading.Mutex]::new($false, "Local\DuxelGalleryBuild-$buildKey")
+    $ownsBuildMutex = $false
+    try {
+        try { $ownsBuildMutex = $buildMutex.WaitOne() }
+        catch [Threading.AbandonedMutexException] { $ownsBuildMutex = $true }
+        & $buildScript -Arguments $buildArgs -WorkingDirectory $source
+        Get-ChildItem -LiteralPath $buildOutput -Force | Copy-Item -Destination $runtime -Recurse
+    }
+    finally {
+        if ($ownsBuildMutex) { $buildMutex.ReleaseMutex() }
+        $buildMutex.Dispose()
+    }
     $stdout = [IO.File]::Open($stdoutPath, [IO.FileMode]::CreateNew, [IO.FileAccess]::Write, [IO.FileShare]::Read)
     $stderr = [IO.File]::Open($stderrPath, [IO.FileMode]::CreateNew, [IO.FileAccess]::Write, [IO.FileShare]::Read)
     $process.StartInfo = $start
