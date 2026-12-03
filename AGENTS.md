@@ -6,3 +6,4 @@
 - Build with the .NET SDK selected in `global.json`. Use `dotnet build Duxel.slnx -c Release` after project changes. For a user-facing Gallery change, update `GalleryRevision` and run the Gallery normally. Reserve the default full `scripts/Test-WidgetContracts.ps1` run for final acceptance after the implementation is in place.
 - Retain paired English and Korean user guides. Use versioned, verified NuGet packages in public FBA launchers.
 - Keep credentials, session handoffs, generated output, private working notes, and unpublished announcements in ignored paths. Publish product behavior and reproducible examples.
+- For Linux experiments, run foreground test commands with `bash scripts/with-linux-test-cache.sh <command> [args...]`. Put temporary builds and execution files in `$DUXEL_TEST_CACHE`; keep required results outside it. The Linux Gallery source launcher uses the same cleanup on exit.

@@ -33,7 +33,6 @@ if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($display)) {
     throw 'Linux Gallery requires an X11 DISPLAY, such as WSLg.'
 }
 
-$linuxExecutable = $PublishedExecutable
 if (-not $PSBoundParameters.ContainsKey('PublishedExecutable')) {
     $sdkVersion = (Get-Content -LiteralPath (Join-Path $PSScriptRoot 'global.json') -Raw | ConvertFrom-Json).sdk.version
     $linuxHome = & $wsl @distributionArgs --exec printenv HOME
@@ -66,34 +65,44 @@ if (-not $PSBoundParameters.ContainsKey('PublishedExecutable')) {
         default { throw "Unsupported Linux Gallery architecture: $machine" }
     }
 
-    $repositoryHash = [Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($linuxRepository))
-    $repositoryKey = [Convert]::ToHexString($repositoryHash).Substring(0, 12).ToLowerInvariant()
     $publishAot = if ($Managed) { 'false' } else { 'true' }
-    $mode = if ($Managed) { 'managed' } else { 'native' }
-    $buildRoot = "$linuxHome/.cache/duxel/gallery-source-$repositoryKey/$sdkVersion/$TargetFramework/$mode"
-    $runId = [Guid]::NewGuid().ToString('N')
-    $publishDirectory = "$buildRoot/runs/$runId"
     $publishArgs = @(
-        '--cd', $linuxRepository, '--exec', $LinuxDotnet,
+        $LinuxDotnet,
         'publish', 'samples/Duxel.Gallery.Linux/Duxel.Gallery.Linux.csproj',
         '-c', 'Release', '-f', $TargetFramework, '-r', $runtimeIdentifier, '--self-contained', 'true',
-        '--disable-build-servers', '-o', $publishDirectory, '-warnaserror', '-m:1', '-v:minimal',
-        "-p:PublishAot=$publishAot", '-p:BuildInParallel=false',
-        "-p:ArtifactsPath=$buildRoot/build"
+        '--disable-build-servers', '-warnaserror', '-m:1', '-v:minimal',
+        "-p:PublishAot=$publishAot", '-p:BuildInParallel=false'
     )
-    & $wsl @distributionArgs @publishArgs
-    if ($LASTEXITCODE -ne 0) { throw "Linux Gallery $mode publish failed ($LASTEXITCODE)." }
-    $linuxExecutable = "$publishDirectory/Duxel.Gallery.Linux"
 }
 
-& $wsl @distributionArgs --exec test -x $linuxExecutable
-if ($LASTEXITCODE -ne 0) { throw "Linux Gallery executable is unavailable: $linuxExecutable" }
-
-$runArgs = @('--exec')
+$launchPrefix = @()
 if ($PSBoundParameters.ContainsKey('SoftwareRasterThreads')) {
-    $runArgs += @('env', "LP_NUM_THREADS=$SoftwareRasterThreads")
+    $launchPrefix += @('env', "LP_NUM_THREADS=$SoftwareRasterThreads")
 }
-if ($PrivateAccessibilityBus) { $runArgs += @('dbus-run-session', '--') }
-$runArgs += @($linuxExecutable) + @($Fonts | Where-Object { $_ }) + $SampleArguments
+if ($PrivateAccessibilityBus) { $launchPrefix += @('dbus-run-session', '--') }
+$galleryArgs = @($Fonts | Where-Object { $_ }) + $SampleArguments
+
+if ($PSBoundParameters.ContainsKey('PublishedExecutable')) {
+    & $wsl @distributionArgs --exec test -x $PublishedExecutable
+    if ($LASTEXITCODE -ne 0) { throw "Linux Gallery executable is unavailable: $PublishedExecutable" }
+    $runArgs = @('--exec') + $launchPrefix + @($PublishedExecutable) + $galleryArgs
+} else {
+    # Keep the build and the process that consumes it inside one cache lifetime.
+    $publishAndRun = @'
+set -eu
+publish_count=$1
+prefix_count=$2
+shift 2
+publish=("${@:1:publish_count}")
+shift "$publish_count"
+prefix=("${@:1:prefix_count}")
+shift "$prefix_count"
+"${publish[@]}" "-p:ArtifactsPath=$DUXEL_TEST_CACHE/build" -o "$DUXEL_TEST_CACHE/publish"
+exec "${prefix[@]}" "$DUXEL_TEST_CACHE/publish/Duxel.Gallery.Linux" "$@"
+'@
+    $runArgs = @('--cd', $linuxRepository, '--exec', 'bash', 'scripts/with-linux-test-cache.sh',
+        'bash', '-c', $publishAndRun.Replace("`r", ''), 'gallery', $publishArgs.Count, $launchPrefix.Count) +
+        $publishArgs + $launchPrefix + $galleryArgs
+}
 & $wsl @distributionArgs @runArgs
-if ($LASTEXITCODE -ne 0) { throw "Linux Gallery exited with code $LASTEXITCODE." }
+if ($LASTEXITCODE -ne 0) { throw "Linux Gallery build or execution failed with code $LASTEXITCODE." }
