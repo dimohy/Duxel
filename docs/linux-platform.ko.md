@@ -15,16 +15,16 @@ sudo apt install curl fontconfig fonts-noto-cjk libx11-6 libxcb1 libvulkan1 \
 
 `dotnet --version`, `echo "$DISPLAY"`, `vulkaninfo --summary`로 SDK, X11 세션, Vulkan 장치를 확인합니다.
 
-## 0.4.0 Gallery 실행
+## 0.4.349 Gallery 실행
 
 ~~~bash
-curl -fsSLO https://raw.githubusercontent.com/dimohy/Duxel/v0.4.0/samples/fba/duxel_gallery_linux.cs && dotnet run --file duxel_gallery_linux.cs
+curl --fail-early -fsSLO https://github.com/dimohy/Duxel/releases/download/v0.4.349/duxel_gallery_linux.cs -fsSLO https://github.com/dimohy/Duxel/releases/download/v0.4.349/duxel-gallery.nuget.config && dotnet restore duxel_gallery_linux.cs --configfile duxel-gallery.nuget.config --force-evaluate --no-http-cache && dotnet run --file duxel_gallery_linux.cs --no-restore
 ~~~
 
-C# 파일이 [Duxel.Gallery.Linux 0.4.0](https://www.nuget.org/packages/Duxel.Gallery.Linux/0.4.0)을 복원하고 Gallery를 엽니다. 글꼴은 Fontconfig로 찾습니다. Ubuntu 24.04 x64 WSLg에서 Mesa 소프트웨어 Vulkan과 Mesa Dozen으로 실행을 확인했습니다. GPU와 창 시스템에 따라 결과가 달라질 수 있습니다.
+C# 파일이 [Duxel.Gallery.Linux 0.4.349](https://www.nuget.org/packages/Duxel.Gallery.Linux/0.4.349)을 복원하고 Gallery를 엽니다. 글꼴은 Fontconfig로 찾습니다. Ubuntu 24.04 x64 WSLg에서 Mesa 소프트웨어 Vulkan과 Mesa Dozen으로 실행을 확인했습니다. GPU와 창 시스템에 따라 결과가 달라질 수 있습니다.
 
 ## Linux 앱 만들기
 
-[Duxel.Linux.App](https://www.nuget.org/packages/Duxel.Linux.App/0.4.0)을 Linux 호스트로 사용합니다. [계산기 예제](../samples/fba/duxel_calculator.cs)처럼 플랫폼마다 호스트를 선택하고 UI 코드를 공유할 수 있습니다. Linux는 시스템 창 테두리를 사용하며, 확장 타이틀바나 트레이 같은 Windows 전용 옵션은 Windows 호스트에서 지원합니다.
+[Duxel.Linux.App](https://www.nuget.org/packages/Duxel.Linux.App/0.4.349)을 Linux 호스트로 사용합니다. [계산기 예제](../samples/fba/duxel_calculator.cs)처럼 플랫폼마다 호스트를 선택하고 UI 코드를 공유할 수 있습니다. Linux는 시스템 창 테두리를 사용하며, 확장 타이틀바나 트레이 같은 Windows 전용 옵션은 Windows 호스트에서 지원합니다.
 
 [파일 한 장으로 실행하는 예제](fba-run-samples.ko.md) · [English](linux-platform.md)
