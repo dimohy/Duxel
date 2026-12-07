@@ -18,7 +18,7 @@ sudo apt install curl fontconfig fonts-noto-cjk libx11-6 libxcb1 libvulkan1 \
 ## 0.4.349 Gallery 실행
 
 ~~~bash
-curl --fail-early -fsSLO https://github.com/dimohy/Duxel/releases/download/v0.4.349/duxel_gallery_linux.cs -fsSLO https://github.com/dimohy/Duxel/releases/download/v0.4.349/duxel-gallery.nuget.config && dotnet restore duxel_gallery_linux.cs --configfile duxel-gallery.nuget.config --force-evaluate --no-http-cache && dotnet run --file duxel_gallery_linux.cs --no-restore
+curl -fsSLO https://github.com/dimohy/Duxel/releases/download/v0.4.349/duxel_gallery_linux.cs && dotnet run --file duxel_gallery_linux.cs
 ~~~
 
 C# 파일이 [Duxel.Gallery.Linux 0.4.349](https://www.nuget.org/packages/Duxel.Gallery.Linux/0.4.349)을 복원하고 Gallery를 엽니다. 글꼴은 Fontconfig로 찾습니다. Ubuntu 24.04 x64 WSLg에서 Mesa 소프트웨어 Vulkan과 Mesa Dozen으로 실행을 확인했습니다. GPU와 창 시스템에 따라 결과가 달라질 수 있습니다.
