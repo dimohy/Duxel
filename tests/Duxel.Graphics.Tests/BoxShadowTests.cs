@@ -106,6 +106,64 @@ internal static class BoxShadowTests
             context.Render(new Screen(draw));
             return context.GetDrawData();
         }
+        var contour = new UiCornerRadii(100, 8, 36, 0);
+        var panel = new UiRect(10, 20, 280, 140);
+        var outlineColor = new UiColor(204, 91, 11);
+        using (var outline = Ordered(ui => new UiControlContext(ui).PaintCornerOutline(panel, contour, outlineColor, 3)))
+        {
+            var strips = outline.DrawLists.Where(list => list.RectFilledPrimitives is not null)
+                .SelectMany(list => list.RectFilledPrimitives!)
+                .Where(primitive => primitive.Color == outlineColor).ToArray();
+            var shadedArea = strips.Sum(primitive => primitive.Rect.Width * primitive.Rect.Height);
+            var maskedCommands = outline.DrawLists.SelectMany(list => list.Commands)
+                .Where(command => command.CircleCutoutIndexPlusOne != 0).ToArray();
+            check(strips.Length == 4 && shadedArea == 21248 && maskedCommands.Length == 1,
+                $"Asymmetric border-only drawing skips a 136 by 132 center in one command (strips={strips.Length}, area={shadedArea}, commands={maskedCommands.Length})");
+        }
+        using var asymmetricShadow = new UiBoxShadow(new(new(new(0, 2), 4, new(0, 0, 0), .7f)));
+        UiDrawData Asymmetric(UiCornerRadii radii, UiRect rectangle) =>
+            Ordered(ui => new UiControlContext(ui).BoxShadowFittingBudget(asymmetricShadow, rectangle, 0, corners: radii));
+        using (var firstAsymmetric = Asymmetric(contour, panel))
+        using (var movedAsymmetric = Asymmetric(contour, panel with { X = 20 }))
+        using (var flippedAsymmetric = Asymmetric(new(8, 100, 0, 36), panel))
+            check(firstAsymmetric.TextureUpdates.Count == 1 && movedAsymmetric.TextureUpdates.Count == 0
+                && flippedAsymmetric.TextureUpdates.Count == 1,
+                "Asymmetric shadow reuse depends on radii and size, independent of position");
+
+        var sharedStyle = new UiBoxShadowOptions(new(new(0, 3), 6, new(20, 32, 96), .3f));
+        using var firstOwner = new UiBoxShadow(sharedStyle);
+        using var secondOwner = new UiBoxShadow(sharedStyle);
+        var sharedFace = new UiRect(62, 62, 40, 40);
+        var firstOutline = UiPolygon.Regular(4);
+        var secondOutline = UiPolygon.Regular(4);
+        using (var shared = Ordered(ui =>
+        {
+            var paint = new UiControlContext(ui);
+            paint.BoxShadowFittingBudget(firstOwner, sharedFace, 0, firstOutline);
+            paint.BoxShadowFittingBudget(secondOwner, sharedFace with { X = 134 }, 0, secondOutline);
+        }))
+        {
+            var texture = shared.TextureUpdates.Single().TextureId;
+            check(shared.DrawLists.SelectMany(list => list.Commands).Where(command => command.TextureId == texture)
+                .Sum(command => (int)command.ElementCount) == 12,
+                "Independent shadow owners share one immutable texture for equal geometry and paint");
+        }
+        firstOwner.Dispose();
+        using (var remaining = Ordered(ui => new UiControlContext(ui).BoxShadowFittingBudget(secondOwner, sharedFace, 0, secondOutline)))
+            check(remaining.TextureUpdates.Count == 0, "Disposing one shadow retains the shared texture for its other painter");
+
+        using (var stretched = Ordered(ui => new UiControlContext(ui).BoxShadowFittingBudget(
+            secondOwner, sharedFace, 0, secondOutline, scaleY: 1.25f)))
+        {
+            var normalPaint = sharedStyle.PaintBounds(sharedFace);
+            var scaled = stretched.DrawLists.SelectMany(list => list.Commands)
+                .Single(command => command.ElementCount == 6);
+            check(stretched.TextureUpdates.Count == 0 && scaled.HasBounds &&
+                scaled.Bounds.Y == sharedFace.Y + (normalPaint.Y - sharedFace.Y) * 1.25f &&
+                scaled.Bounds.Height == normalPaint.Height * 1.25f,
+                "A vertically stretched shadow reuses its original texture and changes only the composed quad height");
+        }
+
         void Layer(UiImmediateContext ui, string id, bool write, int scope = 0, bool callback = false)
         {
             if (ui.BeginLayer(id, new(false, 1, default)

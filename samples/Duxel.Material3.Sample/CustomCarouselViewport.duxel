@@ -1,0 +1,50 @@
+schema: 1
+screen: CustomCarouselViewport
+using: [Dux, Material, DemoScroll]
+state:
+  AbsorbSpeed: false
+  FreeItem: 1
+  SnappedItem: 1
+  FreeScrollOffset: { type: float, initial: 0 }
+  SnappedScrollOffset: { type: float, initial: 0 }
+view:
+  Column:
+    - spacing: 8
+    - Switch: { label: "Let the outer viewport consume release speed", value: { bind: AbsorbSpeed } }
+    - Text: { text: "Free scrolling", style: TitleSmall }
+    - DemoScroll.HorizontalViewport:
+        label: "Custom viewport"
+        absorbSpeed: { bind: AbsorbSpeed }
+        outerOffset: { bind: FreeScrollOffset }
+        primary:
+          HorizontalUncontainedCarousel:
+            label: "Free scrolling"
+            selected: { bind: FreeItem }
+            width: 370
+            height: 144
+            itemWidth: 220
+            itemSpacing: 8
+            items:
+              - Card: { title: "Lake panorama", content: { Text: { text: "Morning" } } }
+              - ElevatedCard: { title: "Forest", content: { Text: { text: "Afternoon" } } }
+              - OutlinedCard: { title: "Garden path", content: { Text: { text: "Evening" } } }
+        trailing:
+          ElevatedCard: { title: "Harbor", content: { Text: { text: "Recent activity" } } }
+    - Text: { text: "Snap to cards", style: TitleSmall }
+    - DemoScroll.HorizontalViewport:
+        label: "Custom viewport"
+        absorbSpeed: { bind: AbsorbSpeed }
+        outerOffset: { bind: SnappedScrollOffset }
+        primary:
+          HorizontalCenteredHeroCarousel:
+            label: "Snap to cards"
+            selected: { bind: SnappedItem }
+            width: 370
+            height: 144
+            itemSpacing: 8
+            items:
+              - Card: { title: "Lake panorama", content: { Text: { text: "Morning" } } }
+              - ElevatedCard: { title: "Forest", content: { Text: { text: "Afternoon" } } }
+              - OutlinedCard: { title: "Garden path", content: { Text: { text: "Evening" } } }
+        trailing:
+          ElevatedCard: { title: "Harbor", content: { Text: { text: "Recent activity" } } }

@@ -42,7 +42,11 @@ public sealed partial class UiImmediateContext
                 if (available == UiAccessibilityResult.Success)
                 {
                     if (valueBinding is not null) valueBinding.Value = items[i].Value;
-                    if (valueBinding is null || valueBinding.Value == items[i].Value) state.Select(items[i].Value);
+                    if (valueBinding is null || valueBinding.Value == items[i].Value)
+                    {
+                        state.Select(items[i].Value);
+                        state.ActivatedIndex = i;
+                    }
                     else selection.Result = UiAccessibilityResult.InvalidOperation;
                 }
             }

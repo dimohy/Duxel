@@ -44,6 +44,12 @@ public sealed unsafe partial class VulkanRendererBackend
                     hasLast = false;
                     continue;
                 }
+                if (update.Kind == UiTextureUpdateKind.RenderShaderBrush)
+                {
+                    RegisterShaderBrush(update);
+                    hasLast = false;
+                    continue;
+                }
                 if (update.Kind == UiTextureUpdateKind.RenderPaintGroup)
                 {
                     RegisterPaintGroup(update);
@@ -366,6 +372,7 @@ public sealed unsafe partial class VulkanRendererBackend
     {
         _knownOpaqueMaterialTextures.Remove(textureId);
         ForgetVectorScene(textureId);
+        ForgetShaderBrush(textureId);
         ForgetPaintGroup(textureId);
         _paintTextureRevisions.Remove(textureId);
         if (!_textures.TryGetValue(textureId, out var resource))
@@ -477,8 +484,7 @@ public sealed unsafe partial class VulkanRendererBackend
             return;
         }
 
-        WaitForAllInFlightFrameFences();
-
+        // The caller has already established that the device is idle or lost.
         for (var i = 0; i < _frames.Length; i++)
         {
             var list = _frames[i].PendingTextureDestroys;

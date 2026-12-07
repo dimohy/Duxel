@@ -79,8 +79,8 @@ public sealed unsafe partial class VulkanRendererBackend
         return count == snapshot.PaintMaskCount;
     }
     private static int PaintMaskRecordCount(UiRectFilledPrimitive head)
-        // Affine shapes include the following matrix record in their visual state.
-        => head.BorderThickness is -3 or -4 or -5 ? 2 : 1;
+        // Matrices and polygon vertices participate in visual damage detection.
+        => 1 + UiDrawListBuilder.MaskPayloadLength(head);
 
     private static void CapturePaintMasks(DamageCommand snapshot, UiDrawList list, UiDrawCommand command)
     {

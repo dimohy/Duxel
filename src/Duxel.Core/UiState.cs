@@ -64,10 +64,12 @@ public sealed partial class UiState
     private bool _hasActiveAnimations;
     private List<(UiRect Rect, int Tier)> _popupBlockingRects = [];
     private List<(UiRect Rect, int Tier)> _prevPopupBlockingRects = [];
-    private readonly record struct PopupInputRegistration(bool BlocksKeyboard, string? Owner);
+    private readonly record struct PopupInputRegistration(bool BlocksKeyboard, string? Owner,
+        UiCornerRadii? Corners, UiPopupArrow? Triangle, UiPolygon? Polygon);
     private List<PopupInputRegistration> _popupKeyboardBlocking = [], _prevPopupKeyboardBlocking = [];
     private string? _pendingTextInputFocusId;
     private string? _textDragId;
+    internal UiTouchTextSelection TouchTextSelection;
     private int _textDragFrame;
     private double _textDragTime;
 
@@ -148,6 +150,8 @@ public sealed partial class UiState
             _activeId = value;
             if (_textDragId != value)
                 _textDragId = null;
+            if (TouchTextSelection.Owner != value)
+                TouchTextSelection = default;
         }
     }
 
@@ -165,9 +169,22 @@ public sealed partial class UiState
         set => SetControlFocus(value);
     }
     internal bool ProgrammaticFocusWithoutKeyboard { get; private set; }
+    internal bool PopupKeyboardSuppressed { get; set; }
+
+    internal readonly record struct PopupPointerState(string? Active, string? TextDrag, string? PendingTextFocus,
+        UiTouchTextSelection TouchSelection);
+
+    internal PopupPointerState ExchangePopupPointer(PopupPointerState next)
+    {
+        var previous = new PopupPointerState(_activeId, _textDragId, _pendingTextInputFocusId, TouchTextSelection);
+        (_activeId, _textDragId, _pendingTextInputFocusId, TouchTextSelection) =
+            (next.Active, next.TextDrag, next.PendingTextFocus, next.TouchSelection);
+        return previous;
+    }
+
     internal void SetControlFocus(string? id, bool programmaticWithoutKeyboard = false)
     {
-        if (_focusedId == id)
+        if (PopupKeyboardSuppressed || _focusedId == id)
             return;
         var previous = _focusedId;
         _focusedId = id;
@@ -467,10 +484,21 @@ public sealed partial class UiState
     internal IReadOnlyList<(UiRect Rect, int Tier)> CurrentPopupBlockingRects => _popupBlockingRects;
 
     public void AddPopupBlockingRect(UiRect rect, int tier) => AddPopupBlockingRect(rect, tier, UiPopupInputMode.Exclusive);
-    internal void AddPopupBlockingRect(UiRect rect, int tier, UiPopupInputMode inputMode, string? owner = null)
+    internal void AddPopupBlockingRect(UiRect rect, int tier, UiPopupInputMode inputMode, string? owner = null,
+        UiCornerRadii? corners = null, UiPopupArrow? triangle = null, UiPolygon? polygon = null)
     {
         _popupBlockingRects.Add((rect, tier));
-        _popupKeyboardBlocking.Add(new(inputMode == UiPopupInputMode.Exclusive, owner));
+        _popupKeyboardBlocking.Add(new(inputMode == UiPopupInputMode.Exclusive, owner, corners, triangle, polygon));
+    }
+    internal bool PreviousPopupContains(int index, UiVector2 point)
+    {
+        var bounds = _prevPopupBlockingRects[index].Rect;
+        if (!(point.X >= bounds.X && point.X <= bounds.X + bounds.Width && point.Y >= bounds.Y && point.Y <= bounds.Y + bounds.Height))
+            return false;
+        var input = _prevPopupKeyboardBlocking[index];
+        return (input.Corners is not { } corners || corners.Contains(bounds, point))
+            && (input.Triangle is not { } triangle || triangle.Contains(point))
+            && (input.Polygon is not { } polygon || polygon.Contains(bounds, point));
     }
     internal bool PreviousPopupBlocksKeyboard(int index) => _prevPopupKeyboardBlocking[index].BlocksKeyboard;
     internal void ReleasePreviousPopupKeyboard(string owner)
@@ -522,6 +550,13 @@ public sealed partial class UiState
 
     public void EndFrame()
     {
+        // A generated-password review may take focus while the original field remains mounted.
+        if (TextAutofill is { } fill && (fill.LastFrame != _frameCount
+            || fill.Proposal is null && (fill.Id != _activeId || fill.Id != FocusedId)))
+            CancelTextAutofill();
+        if (TextAutofillSuggestion is { } suggestion &&
+            (suggestion.LastFrame != _frameCount || suggestion.Id != _activeId || suggestion.Id != FocusedId))
+            CancelTextAutofillSuggestion();
         if (_textDragFrame != _frameCount)
             _textDragId = null;
         if (_hoverLoggedThisFrame)
@@ -869,6 +904,11 @@ public sealed partial class UiState
     }
 
     internal bool HasTextInputStorage(string key) => _editBuffers.ContainsKey(key) || _histories.ContainsKey(key);
+    internal void ClearTextHistory(string key)
+    {
+        if (_histories.Remove(key, out var history))
+            history.ReleasePooled();
+    }
     internal (int EditBuffers, int Histories) TextInputStorage => (_editBuffers.Count, _histories.Count);
     internal void UpdateTextDragPointer(bool down, bool pressed, bool released)
     {
@@ -900,6 +940,8 @@ public sealed partial class UiState
     internal void ReleaseTextInput(string key)
     {
         ReleaseTextDrag(key);
+        if (TouchTextSelection.Owner == key)
+            TouchTextSelection = default;
         if (_histories.Remove(key, out var history))
             history.ReleasePooled();
         _editBuffers.Remove(key);
@@ -1071,6 +1113,7 @@ public sealed partial class UiState
         _histories.Clear();
         _editBuffers.Clear();
         _textDragId = null;
+        TouchTextSelection = default;
     }
 
     private int GetWindowInsertIndex(bool topMost)
@@ -1202,7 +1245,7 @@ public sealed class UiTextHistory
     }
 }
 
-public sealed class UiTextEditBuffer
+public sealed partial class UiTextEditBuffer
 {
     private UiSingleLineTextLayout? _singleLine;
     internal UiSingleLineTextLayout SingleLine => _singleLine ??= new();
@@ -1211,6 +1254,7 @@ public sealed class UiTextEditBuffer
     private bool _dirty;
     private int[]? _elementStarts;
     private byte _elementKind;
+    internal bool IsAutofilled { get; private set; }
 
     public UiTextEditBuffer(string initialValue)
     {
@@ -1245,8 +1289,11 @@ public sealed class UiTextEditBuffer
             return;
         }
 
+        if (IsAutofilled && !string.Equals(Text, value, StringComparison.Ordinal))
+            IsAutofilled = false;
         _builder.Clear();
         _builder.Append(value);
+        HideTypedElement();
         _cached = value;
         _dirty = false;
         InvalidateTextElements();
@@ -1254,6 +1301,9 @@ public sealed class UiTextEditBuffer
 
     public void Replace(int start, int length, string insert)
     {
+        if (IsAutofilled && !Text.AsSpan(start, length).SequenceEqual(insert.AsSpan()))
+            IsAutofilled = false;
+        HideTypedElement();
         _builder.Remove(start, length);
         if (!string.IsNullOrEmpty(insert))
         {
@@ -1261,6 +1311,12 @@ public sealed class UiTextEditBuffer
         }
         _dirty = true;
         InvalidateTextElements();
+    }
+
+    internal void MarkAutofilled()
+    {
+        HideTypedElement();
+        IsAutofilled = true;
     }
 
     private void InvalidateTextElements()

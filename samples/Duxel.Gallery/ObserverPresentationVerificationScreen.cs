@@ -42,7 +42,7 @@ internal sealed class ObserverPresentationVerificationScreen : UiScreen
     private ObserverTemporalPickerControlProbe? _temporalProbe;
 
     internal ObserverPresentationVerificationScreen(ObserverScreen observer, DuxelAppSession session, string output,
-        bool gpuCamera = false, bool liveHoliday = false, bool highResolutionCamera = true)
+        bool gpuCamera = false, bool liveHoliday = false, bool highResolutionCamera = true, IReadOnlyList<string>? pages = null)
     {
         _observer = observer;
         _session = session;
@@ -50,10 +50,18 @@ internal sealed class ObserverPresentationVerificationScreen : UiScreen
         _output = Path.GetFullPath(output);
         if (Directory.Exists(_output))
             throw new IOException("Use a fresh Observer verification directory.");
-        Directory.CreateDirectory(_output);
-        if (liveHoliday)
+        if (pages is not null)
         {
-            _scenarios = [new("Calendar live Korean holiday", "공휴일 제공자", LiveHoliday : true)];
+            var knownPages = observer.PageTitles.ToHashSet(StringComparer.Ordinal);
+            foreach (var page in pages)
+                if (!knownPages.Contains(page))
+                    throw new ArgumentException($"Unknown Gallery verification page '{page}'.", nameof(pages));
+        }
+        Directory.CreateDirectory(_output);
+        if (pages is not null || liveHoliday)
+        {
+            _scenarios = pages?.Select(static page => new Scenario(page, page)).ToArray()
+                ?? [new("Calendar live Korean holiday", "공휴일 제공자", LiveHoliday : true)];
             Write(false, null);
             return;
         }
@@ -294,8 +302,9 @@ internal sealed class ObserverPresentationVerificationScreen : UiScreen
         if (_warmupFrames == 1 && _scenarios[_index].LightTheme is { } light)
         {
             var tree = ui.AccessibilityTree ?? throw new InvalidOperationException("The gallery theme probe requires its accessibility tree.");
-            var toggle = tree.CaptureSnapshot().Elements.Single(static element => element.Node.Role == UiAccessibilityRole.Switch
-                && element.Node.Name == "밝은 테마");
+            var themeLabel = GalleryText.Get("Toggle theme");
+            var toggle = tree.CaptureSnapshot().Elements.Single(element => element.Node.Role == UiAccessibilityRole.Switch
+                && element.Node.Name == themeLabel);
             if (toggle.Node.Checked != light && tree.RequestAction(toggle.Node.Id, toggle.RuntimeId,
                 UiAccessibilityAction.Toggle, wait: false) != UiAccessibilityResult.Success)
                 throw new InvalidOperationException("The gallery theme switch rejected its input.");
@@ -464,7 +473,9 @@ internal sealed class ObserverPresentationVerificationScreen : UiScreen
     private void Write(bool completed, string? failure) => File.WriteAllText(Path.Combine(_output, "result.json"),
         JsonSerializer.Serialize(new ObserverPresentationVerification(RuntimeInformation.FrameworkDescription,
             "actual shared Observer UI and Vulkan QueuePresent acknowledgements; not a pixel comparison", completed,
-            failure, _scenarios.Length, _presented.ToArray()), ObserverPresentationVerificationJson.Default.ObserverPresentationVerification));
+            failure, _scenarios.Length, _presented.ToArray(),
+            _index < _scenarios.Length ? _scenarios[_index].Name : null),
+            ObserverPresentationVerificationJson.Default.ObserverPresentationVerification));
 }
 
 internal sealed record ObserverPresentationPresentedPage(string Title, ulong FrameId, ulong PresentationSequence, int DrawCalls, PlatformSize Framebuffer,
@@ -472,6 +483,7 @@ internal sealed record ObserverPresentationPresentedPage(string Title, ulong Fra
     int? MessageBarAnnouncements = null, ObserverMessageBarOptionSnapshot? MessageBarOptions = null, bool? ParagraphRightToLeft = null,
     UiFluentColorScheme? GalleryColorScheme = null, UiColor? SvgTargetBackground = null,
     long? SvgArcRasterizationsBefore = null, int? SvgArcPreviews = null, int? NavSecondaryActions = null, bool? DrawerOpen = null, int? DrawerSaves = null);
-internal sealed record ObserverPresentationVerification(string Framework, string Scope, bool Completed, string? Failure, int ExpectedPages, ObserverPresentationPresentedPage[] Pages);
+internal sealed record ObserverPresentationVerification(string Framework, string Scope, bool Completed, string? Failure,
+    int ExpectedPages, ObserverPresentationPresentedPage[] Pages, string? PendingPage);
 [JsonSerializable(typeof(ObserverPresentationVerification))]
 internal partial class ObserverPresentationVerificationJson : JsonSerializerContext;

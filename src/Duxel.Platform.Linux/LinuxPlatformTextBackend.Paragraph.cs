@@ -33,10 +33,10 @@ public sealed unsafe partial class LinuxPlatformTextBackend
     }
 
     private List<Run> ShapeParagraph(string text, LinuxFontResource primary, LinuxFontResource? secondary, double y,
-        out float advance, bool rightToLeft)
+        out float advance, bool rightToLeft, float letterSpacing)
     {
         var layout = ParagraphFonts(primary, secondary).CreateLayout(text, primary.Size, primary, secondary,
-            out var selections, rightToLeft);
+            out var selections, rightToLeft, letterSpacing: letterSpacing);
         nint iterator = 0;
         var runs = new List<Run>();
         try
@@ -71,7 +71,7 @@ public sealed unsafe partial class LinuxPlatformTextBackend
     }
 
     private List<Run> ShapeProjectedParagraph(string text, LinuxFontResource primary, LinuxFontResource? secondary,
-        double y, out float advance, out float lineBaseline, bool rightToLeft)
+        double y, out float advance, out float lineBaseline, bool rightToLeft, float letterSpacing)
     {
         // Pango stores the absolute font size in signed native units. Keep that value in range.
         var precision = 16;
@@ -79,7 +79,7 @@ public sealed unsafe partial class LinuxPlatformTextBackend
             precision /= 2;
         var units = Scale * precision;
         var layout = ParagraphFonts(primary, secondary).CreateLayout(text, primary.Size * precision, primary, secondary,
-            out var selections, rightToLeft, projected: true);
+            out var selections, rightToLeft, projected: true, letterSpacing: letterSpacing * precision);
         try
         {
             var line = pango_layout_get_line_readonly(layout, 0);

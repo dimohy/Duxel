@@ -21,6 +21,15 @@
     <PackageReadmeFile>README.md</PackageReadmeFile>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../Shared/DemoTextAutofill.cs" Link="Shared/DemoTextAutofill.cs" />
+    <Compile Include="../Shared/DemoHorizontalScroll.cs" Link="Shared/DemoHorizontalScroll.cs" />
+    <Compile Include="../Shared/DemoVerticalScroll.cs" Link="Shared/DemoVerticalScroll.cs" />
+    <EmbeddedResource Include="../Shared/DemoHorizontalScroll.cs;../Duxel.Material3.Sample/CustomCarouselViewport.duxel"
+                      LogicalName="GallerySource.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="../Shared/DemoVerticalScroll.cs;../Duxel.Material3.Sample/CustomVerticalViewport.duxel"
+                      LogicalName="GallerySource.%(Filename)%(Extension)" />
+    <ProjectReference Include="../../src/Duxel.Fluent2/Duxel.Fluent2.csproj" />
+    <ProjectReference Include="../../src/Duxel.Material3/Duxel.Material3.csproj" />
     <ProjectReference Include="../Duxel.Scenes/Duxel.Scenes.csproj" PrivateAssets="all" />
     <ProjectReference Include="../../src/Duxel.Windows.App/Duxel.Windows.App.csproj" />
     <ProjectReference Include="../../src/Duxel.Core/Duxel.Core.csproj" PrivateAssets="all" />
@@ -49,7 +58,7 @@
   <ItemGroup>
     <EmbeddedResource Include="Assets/Localization/GalleryLocalization.tsv" LogicalName="GalleryLocalization.tsv" />
     <EmbeddedResource Include="../../samples/Duxel.Scenes/LayerCompositionScene.cs;../../samples/Duxel.Scenes/MoonlakeScene.cs;../../samples/Duxel.Scenes/MoonlakeRegatta.cs;../../src/Duxel.Core/UiImmediateContext.Layers.cs;../../src/Duxel.Core/UiImmediateContext.Animation.cs;../../src/Duxel.Core/UiGpuParticles.cs;../../src/Duxel.Core/UiCamera2D.cs;../../src/Duxel.Core/UiParallaxCamera.cs;../../src/Duxel.Core/UiDrawListBuilder.Sprites.cs" LogicalName="GallerySource.%(Filename)%(Extension)" />
-    <EmbeddedResource Include="../../src/Duxel.Core/Assets/FluentIcons/*.json" LogicalName="GalleryIcons.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="../../src/Duxel.Fluent2/Assets/FluentIcons/*.json" LogicalName="GalleryIcons.%(Filename)%(Extension)" />
     <EmbeddedResource Include="./*.cs" LogicalName="GallerySource.%(Filename)%(Extension)" />
   </ItemGroup>
   <ItemGroup>

@@ -10,6 +10,75 @@ using Duxel.Platform.Windows;
 
 internal static class CodeViewPerformanceTests
 {
+    internal static void MeasureGalleryNavigation()
+    {
+        using var tree = new UiAccessibilityTree();
+        using var fixture = new PresentationReuseTests.Fixture(3, true, PresentationTestPlatform.CreatePixelSized(1280, 900));
+        fixture.Context.SetDesign(UiCompiledDesign.Windows11);
+        fixture.Context.SetAccessibilityTree(tree);
+        using var gallery = new ObserverScreen(ObserverServices.CreateWindows())
+            { FreezeDiagnosticText = true, ProfileRenderSections = true };
+        var idle = new UiInputState(new(-100, -100), false, false, false, false, false, false, 0, 0, [], [], default, default);
+        long navigation = 0;
+
+        void Draw(UiImmediateContext ui)
+        {
+            gallery.Render(ui);
+            navigation += gallery.RenderSectionTicks.Navigation;
+        }
+
+        void SetQuery(string query)
+        {
+            var box = tree.CaptureSnapshot().Elements.Single(element => element.Node.Role == UiAccessibilityRole.SearchBox);
+            if (tree.RequestAction(box.Node.Id, box.RuntimeId, UiAccessibilityAction.SetValue, query, wait: false)
+                != UiAccessibilityResult.Success)
+                throw new InvalidOperationException("Could not set Gallery search.");
+        }
+
+        static double MedianMilliseconds(long[] samples)
+        {
+            Array.Sort(samples);
+            return (samples[samples.Length / 2 - 1] + samples[samples.Length / 2]) * 500d / Stopwatch.Frequency;
+        }
+
+        using (var setup = fixture.Build(Draw, idle))
+            fixture.RenderSubmit(setup);
+        foreach (var query in new[] { "", "dropdown", "", "dropdown" })
+        {
+            SetQuery(query);
+            var navigations = new long[240];
+            var compositions = new long[navigations.Length];
+            var submissions = new long[navigations.Length];
+            var reused = 0;
+            for (var frame = -80; frame < navigations.Length; frame++)
+            {
+                navigation = 0;
+                var start = Stopwatch.GetTimestamp();
+                using var data = fixture.Build(Draw, idle);
+                var composed = Stopwatch.GetTimestamp();
+                if (!fixture.RenderSubmit(data))
+                    throw new InvalidOperationException("The renderer rejected a Gallery navigation frame.");
+                var submitted = Stopwatch.GetTimestamp();
+                if (frame >= 0)
+                {
+                    navigations[frame] = navigation;
+                    compositions[frame] = composed - start;
+                    submissions[frame] = submitted - composed;
+                    if (fixture.Renderer.LastFrameMetrics.PresentationReused)
+                        reused++;
+                }
+            }
+            var nodes = tree.CaptureSnapshot().Elements;
+            var sidebar = nodes.Single(element => element.Node.Role == UiAccessibilityRole.SearchBox);
+            if (sidebar.Node.Value != query)
+                throw new InvalidOperationException("The Gallery benchmark did not enter the requested search mode.");
+            var links = nodes.Count(element => element.Node.Role == UiAccessibilityRole.Link);
+            var visible = nodes.Count(element => element.Node.Role == UiAccessibilityRole.Link && !element.Node.Offscreen);
+            Console.WriteLine(FormattableString.Invariant(
+                $"query='{query}' links={links} visibleLinks={visible} reused={reused}/{navigations.Length} nav_ms={MedianMilliseconds(navigations):F4} ui_ms={MedianMilliseconds(compositions):F4} renderer_ms={MedianMilliseconds(submissions):F4}"));
+        }
+    }
+
     internal static void MeasureSelection(string output, bool arc, bool profileInput)
     {
         Directory.CreateDirectory(output);

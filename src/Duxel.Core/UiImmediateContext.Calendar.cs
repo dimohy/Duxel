@@ -5,12 +5,14 @@ public sealed partial class UiImmediateContext
     internal void RenderCalendar(UiCalendarView widget, string id, UiCalendarLayout layout)
     {
         var context = new UiControlContext(this);
+        var theme = context.Theme;
+        var appearance = widget.Options.Appearance?.Invoke(theme);
         using var font = context.BeginTypography<UiRegularTypeface, UiFluentType300>();
         UiColor DayColor(DayOfWeek day, bool enabled, bool current = true, bool holiday = false)
         {
-            if (!enabled || !IsControlEnabled) return context.Theme.TextDisabled;
+            if (!enabled || !IsControlEnabled) return appearance?.DisabledText ?? theme.TextDisabled;
             var colors = widget.Options.DayColors;
-            var color = context.Theme.Text;
+            var color = appearance?.Text ?? theme.Text;
             if (colors?.Enabled != false && context.Theme.ForcedColors is null && widget.Weekend.Contains(day))
             {
                 var dark = context.FluentColorScheme == UiFluentColorScheme.Dark;
@@ -33,11 +35,13 @@ public sealed partial class UiImmediateContext
         var grid = new UiRect(position.X + 8, gridTop + layout.WeekdayHeight, layout.Edge * 7, month.WeekCount * layout.Edge);
         var owner = _accessibilityWidget;
         if (!widget.EmbeddedInPopup)
-            context.Frame(allocation, context.Theme.WindowBg, context.Theme.Border, 6, 1);
+            context.Frame(allocation, appearance?.Surface ?? theme.WindowBg,
+                appearance is { } styled ? styled.Border ?? default : theme.Border,
+                appearance?.SurfaceRadius ?? 6, appearance is { Border: null } ? 0 : 1);
         var header = new UiRect(position.X + 48, position.Y + 8, layout.Edge * 7 - 80, layout.HeaderHeight);
         header = header with { Y = header.Y + (header.Height - layout.Title.Size.Y) / 2, Height = layout.Title.Size.Y };
         if (widget.System is not IUiCalendarPeriodSystem)
-            context.TypographyTextBlock(layout.Title, header, context.Theme.Text, UiItemHorizontalAlign.Center);
+            context.TypographyTextBlock(layout.Title, header, appearance?.Text ?? theme.Text, UiItemHorizontalAlign.Center);
         int navigate = 0;
         int navigateYear = 0;
         bool today = false;
@@ -156,8 +160,8 @@ public sealed partial class UiImmediateContext
                     interaction = ApplyAccessibilityInvoke(buttonId, bounds, interaction);
                     ExposeAccessibility(buttonId, _accessibilityParent, UiAccessibilityRole.Button, label, bounds,
                         valuePattern : false, literalLabel : true);
-                    if (interaction.Hovered) context.Frame(bounds, context.Theme.ButtonHovered, default, 4, 0);
-                    var foreground = enabled ? context.Theme.Text : context.Theme.TextDisabled;
+                    if (interaction.Hovered) context.Frame(bounds, appearance?.Hover ?? theme.ButtonHovered, default, appearance?.DayRadius ?? 4, 0);
+                    var foreground = enabled ? appearance?.Text ?? theme.Text : appearance?.DisabledText ?? theme.TextDisabled;
                     if (glyph is "‹" or "›")
                         DrawChevronIcon(new(bounds.X + (bounds.Width - 16) / 2, bounds.Y + (bounds.Height - 16) / 2, 16, 16),
                             glyph == "‹" ? 90 : -90, .8f, 1.2f, foreground);
@@ -232,23 +236,33 @@ public sealed partial class UiImmediateContext
                 }
                 var selected = cell.Date is { } candidate && preview?.Contains(candidate) == true;
                 var inset = new UiRect(bounds.X + 2, bounds.Y + 2, MathF.Max(0, bounds.Width - 4), MathF.Max(0, bounds.Height - 4));
+                var radius = appearance?.DayRadius ?? 4;
+                var rangeDay = false;
+                var rangeEndpoint = false;
                 if (selected && widget.Multiple && preview is { } band && band.Start != band.End)
                 {
+                    rangeDay = true;
+                    rangeEndpoint = cell.Date == band.Start || cell.Date == band.End;
                     var strip = inset with { X = bounds.X, Width = bounds.Width };
-                    var fill = widget.PendingStart.HasValue ? context.Theme.FrameBgHovered : context.Theme.FrameBgActive;
-                    context.Frame(strip, fill, default, 4, 0);
+                    var fill = appearance?.Range ?? (widget.PendingStart.HasValue ? theme.FrameBgHovered : theme.FrameBgActive);
+                    context.Frame(strip, fill, default, radius, 0);
                     var startCap = cell.Date == band.Start || i % 7 == 0;
                     var endCap = cell.Date == band.End || i % 7 == 6;
                     if (!startCap) context.Frame(strip with { X = strip.X + (month.RightToLeft ? strip.Width / 2 : 0), Width = strip.Width / 2 }, fill, default, 0, 0);
                     if (!endCap) context.Frame(strip with { X = strip.X + (month.RightToLeft ? 0 : strip.Width / 2), Width = strip.Width / 2 }, fill, default, 0, 0);
+                    if (rangeEndpoint && appearance is { } active)
+                        context.Frame(inset, active.Selected, default, radius, 0);
                 }
                 else if (selected || enabled && cell.Date == hit)
-                    context.Frame(inset, selected ? context.Theme.FrameBgActive : context.Theme.ButtonHovered,
-                        selected ? context.Theme.Border : default, 4, selected ? 1 : 0);
-                if (cell.Date == widget.Today) context.Frame(inset, default, context.Theme.Text, 4, 1);
+                    context.Frame(inset, selected ? appearance?.Selected ?? theme.FrameBgActive : appearance?.Hover ?? theme.ButtonHovered,
+                        selected && appearance is null ? theme.Border : default, radius, selected && appearance is null ? 1 : 0);
+                if (cell.Date == widget.Today && (appearance is null || !selected))
+                    context.Frame(inset, default, appearance?.Today ?? theme.Text, radius, 1);
                 var holidayName = string.Empty;
                 var holiday = cell.Date is { } holidayDate && widget.EffectiveHolidays?.TryGetName(holidayDate, out holidayName) == true;
                 var dayColor = cell.Date is { } dayDate ? DayColor(dayDate.DayOfWeek, enabled, cell.IsCurrentMonth, holiday) : context.Theme.TextDisabled;
+                if (appearance is { } dateStyle && selected && enabled && IsControlEnabled)
+                    dayColor = rangeDay && !rangeEndpoint ? dateStyle.RangeText : dateStyle.SelectedText;
                 context.TypographyButtonText(cell.Text, bounds, context.MeasureText(cell.Text), dayColor);
                 if (holiday && cell.Date is { } dateWithHoliday)
                 {
@@ -259,7 +273,7 @@ public sealed partial class UiImmediateContext
                     ObserveTooltipTarget<UiHoverFocusTooltipBehavior>(tooltip, holidayName, tooltip.Options, null, bounds,
                         available, available && !_layoutPointerBlocked && cell.Date == hit, focused, _tooltipTargetDepth + 1);
                 }
-                if (focused && control.FocusVisible) context.FocusOutline(bounds, 4);
+                if (focused && control.FocusVisible) context.FocusOutline(bounds, radius);
             }
             if (HeaderButton("##today", widget.Labels.Today, widget.Labels.Today,
                 new(grid.X, grid.Y + grid.Height + 8, grid.Width, 32), widget.WithinBounds(widget.Today))) today = true;

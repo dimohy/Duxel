@@ -112,9 +112,6 @@ public class UiCardPreviewWidget : UiMultiChildWidget
     }
 }
 
-[UiWidgetStyle(typeof(UiCardPreviewWidget))]
-[UiComponent("CardPreview", UiComponentExposure.Fluent)]
-public partial class UiFluentCardPreview;
 
 public sealed partial class UiImmediateContext
 {

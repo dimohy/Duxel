@@ -10,7 +10,7 @@ public sealed partial class UiImmediateContext
 {
     internal UiControlTextLayoutKey CurrentControlTextLayoutKey => new(_directTextPrimaryFontPath, _directTextSecondaryFontPath, _pushedFontSize, ControlTypographyLineHeight,
         _contentScale, _textSettings.Scale, _textSettings.LineHeightScale, _textSettings.PixelSnap, _textSettings.UseBaseline,
-        _textSettings.UseFallbackGlyph, IsVectorTextLayer(), _directTextBackendGeneration);
+        _textSettings.UseFallbackGlyph, IsVectorTextLayer(), _directTextBackendGeneration, _controlLetterSpacing);
     // A configured native text path does not consult the atlas missing-glyph observer.
     internal bool CanRetainControlTextLayout => (_textSettings.MissingGlyphObserver is null || _directTextEnabled && HasDirectTextBackend())
         && (_directTextPrimaryFontPath?.Length ?? 0) <= 1024 && (_directTextSecondaryFontPath?.Length ?? 0) <= 1024;
@@ -111,4 +111,5 @@ public sealed partial class UiImmediateContext
 }
 
 internal readonly record struct UiControlTextLayoutKey(string? Primary, string? Secondary, float FontSize, float Height,
-    float ContentScale, float TextScale, float LineScale, bool PixelSnap, bool Baseline, bool FallbackGlyph, bool Vector, long Generation);
+    float ContentScale, float TextScale, float LineScale, bool PixelSnap, bool Baseline, bool FallbackGlyph, bool Vector,
+    long Generation, float LetterSpacing);

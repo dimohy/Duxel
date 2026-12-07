@@ -912,6 +912,9 @@ public sealed partial class UiImmediateContext
             return text;
         }
 
+        if (_controlLetterSpacing != 0)
+            return WrapTextWithLetterSpacing(text, maxWidth);
+
         var textSpan = text.AsSpan();
         // The common single-line case needs neither word strings nor an output builder.
         if (textSpan.IndexOfAny('\r', '\n', '\t') < 0 && textSpan[0] != ' ' && textSpan[^1] != ' '
@@ -985,7 +988,7 @@ public sealed partial class UiImmediateContext
     }
 
     public bool Checkbox(string label, ref bool value)
-        => Toggle<bool, UiBooleanToggleValue, UiConfiguredToggleBehavior, UiLegacyCheckboxPresentation>(label, ref value);
+        => Toggle<bool, UiBooleanToggleValue, UiConfiguredToggleBehavior, UiSkinCheckboxPresentation>(label, ref value);
 
     public bool CheckboxFlags(string label, ref int flags, int flagsValue)
     {

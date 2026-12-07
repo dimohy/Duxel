@@ -68,7 +68,8 @@ internal static class GalleryVisualTests
             gallery.SelectedPage = page;
             var label = gallery.SelectedNavigationLabel;
             fixture.Capture(Draw);
-            var target = tree.CaptureSnapshot().Elements.Single(element => element.Node.Role == UiAccessibilityRole.Link && element.Node.Name == label);
+            var target = tree.CaptureSnapshot().Elements.Single(element => element.Node.Role == UiAccessibilityRole.Link
+                && element.Node.Name == label && element.Node.IsCurrent == true);
             if (target.Node.Offscreen)
             {
                 if (tree.RequestAction(target.Node.Id, target.RuntimeId, UiAccessibilityAction.ScrollIntoView, wait: false) != UiAccessibilityResult.Success)
@@ -80,7 +81,7 @@ internal static class GalleryVisualTests
             BrowserPng.Write(Path.Combine(output, name + ".png"), (int)fixture.FrameInfo.DisplaySize.X,
                 (int)fixture.FrameInfo.DisplaySize.Y, pixels);
             var snapshot = tree.CaptureSnapshot();
-            var tab = snapshot.Elements.Single(element => element.Node.Role == UiAccessibilityRole.Link && element.Node.Name == label).Node;
+            var tab = snapshot.Elements.Single(element => element.Node.Id == target.Node.Id).Node;
             var panel = snapshot.Elements.Single(element => element.Node.Role == UiAccessibilityRole.Pane && element.Node.Name == label).Node;
             check(tab.IsCurrent == true && panel.Bounds.X > 200 && panel.LabeledBy == tab.Id,
                 "gallery actual GPU capture has left navigation and its associated content : " + page);
@@ -174,11 +175,28 @@ internal static class GalleryVisualTests
             (new(2026, 11, 23, 0, 0, 0, koreaOffset), ["CodeView", "Animation"]),
             (experimentsAdded, ["Sprite throughput", "Layers and caching", "Camera and picking", "GPU particle simulation", "Motion and easing"])
         ];
-        var newMenus = tree.CaptureSnapshot().Elements.Where(element => element.Node.Role == UiAccessibilityRole.Link
-                && element.Node.ItemStatus == "NEW").Select(element => element.Node.Name).ToHashSet(StringComparer.Ordinal);
+        var destinations = tree.CaptureSnapshot().Elements.Where(element => element.Node.Role == UiAccessibilityRole.Link).ToArray();
+        string? Category(UiAccessibilityElement link) => link.Node.ParentId is { } parentId
+            && tree.TryGet(parentId, out var parent) ? parent.Node.Name : null;
+        var materialDates = MaterialWidgetExamples.All.ToDictionary(
+            example => (Category: GalleryText.Get(example.Group), Menu: example.Name),
+            example => GalleryNavigation.MaterialMenuRegisteredAt(example.Name));
+        materialDates.Add((GalleryText.Get("Material 3 examples"), GalleryText.Get("Combined Material 3 example")),
+            new DateTimeOffset(2026, 12, 3, 21, 18, 0, koreaOffset));
+        var materialCategories = materialDates.Keys.Select(key => key.Category).ToHashSet(StringComparer.Ordinal);
+        var newBadge = GalleryText.Get("NEW");
+        var newMenus = destinations.Where(element => element.Node.ItemStatus == newBadge
+                && !materialCategories.Contains(Category(element)!)).Select(element => element.Node.Name).ToHashSet(StringComparer.Ordinal);
         check(newMenus.SetEquals(registrationGroups.Where(group => GalleryNavigation.IsNewMenu(group.Added, now))
             .SelectMany(group => group.Menus).Select(GalleryText.Get)),
             "implemented Gallery destinations display NEW for seven days after registration");
+        var materialMenus = destinations.Where(link => materialCategories.Contains(Category(link)!)).ToArray();
+        var mismatchedBadges = materialMenus.Where(link =>
+                !materialDates.TryGetValue((Category(link)!, link.Node.Name), out var registered)
+                || link.Node.ItemStatus != (GalleryNavigation.IsNewMenu(registered, now) ? newBadge : null))
+            .Select(link => $"{Category(link)}/{link.Node.Name} ({link.Node.ItemStatus ?? "no badge"})").ToArray();
+        check(materialMenus.Length == materialDates.Count && mismatchedBadges.Length == 0,
+            $"Material 3 Gallery destinations use their own registration dates ({materialMenus.Length}/{materialDates.Count}; {string.Join(", ", mismatchedBadges)})");
         Capture("ActivityIndicator", "gallery-activity-sources");
         check(tree.CaptureSnapshot().Elements.Count(element => element.Node.Name == "C# 예제 소스"
             && element.Node.Role == UiAccessibilityRole.Edit) == 5,
@@ -671,7 +689,7 @@ internal static class GalleryVisualTests
     }
     private static void RunCompact(string output, Action<bool, string> check)
     {
-        using var fixture = new PresentationReuseTests.Fixture(1, true, PresentationTestPlatform.Create(320, 900));
+        using var fixture = new PresentationReuseTests.Fixture(1, true, PresentationTestPlatform.CreatePixelSized(320, 900));
         using var gallery = new ObserverScreen(ObserverServices.CreateWindows()) { FreezeDiagnosticText = true };
         using var tree = new UiAccessibilityTree();
         fixture.Context.SetTheme(UiCompiledDesign.Windows11Dark.Theme);
@@ -689,15 +707,19 @@ internal static class GalleryVisualTests
                 (int)fixture.FrameInfo.DisplaySize.Y, pixels);
             return pixels;
         }
-        void Invoke(string name, UiAccessibilityRole role, UiAccessibilityAction action = UiAccessibilityAction.Invoke)
+        void Invoke(string name, UiAccessibilityRole role, UiAccessibilityAction action = UiAccessibilityAction.Invoke,
+            string? group = null)
         {
-            var entry = tree.CaptureSnapshot().Elements.Single(element => element.Node.Name == name && element.Node.Role == role);
+            UiAccessibilityElement Find() => tree.CaptureSnapshot().Elements.Single(element => element.Node.Name == name
+                && element.Node.Role == role && (group is null || (element.Node.ParentId is { } parentId
+                    && tree.TryGet(parentId, out var parent) && parent.Node.Name == group)));
+            var entry = Find();
             if (entry.Node.Offscreen && tree.RequestAction(entry.Node.Id, entry.RuntimeId,
                 UiAccessibilityAction.ScrollIntoView, wait : false) == UiAccessibilityResult.Success)
             {
                 fixture.Capture(Draw);
                 fixture.Capture(Draw);
-                entry = tree.CaptureSnapshot().Elements.Single(element => element.Node.Name == name && element.Node.Role == role);
+                entry = Find();
             }
             if (entry.Node.Offscreen || tree.RequestAction(entry.Node.Id, entry.RuntimeId, action, wait : false) != UiAccessibilityResult.Success)
                 throw new InvalidOperationException("Compact Gallery control rejected its actual action : " + name);
@@ -721,7 +743,7 @@ internal static class GalleryVisualTests
         var light = Capture("gallery-compact-light");
         check(gallery.CompactNavigationOpen && fixture.Context.GetStyle().FluentColorScheme == UiFluentColorScheme.Light
             && !light.AsSpan().SequenceEqual(dark), "compact navigation reopens in the theme selected through the global header");
-        Invoke("Button", UiAccessibilityRole.Link);
+        Invoke("Button", UiAccessibilityRole.Link, group: GalleryText.Get("Actions and navigation"));
         fixture.Context.State.AdvanceTime(.35f);
         Capture("gallery-compact-selected");
         check(!gallery.CompactNavigationOpen && gallery.SelectedPage == "Button"

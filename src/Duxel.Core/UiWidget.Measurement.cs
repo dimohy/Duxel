@@ -77,8 +77,11 @@ public readonly partial struct UiControlContext
     public UiVector2 MeasureConstrained(UiWidget widget, UiBoxConstraints constraints) => widget.MeasureConstrained(_ui, constraints);
     public UiBoxConstraints LayoutConstraints => _ui.CurrentLayoutConstraints;
     internal bool HasBoxConstraints => _ui.HasBoxConstraints;
-    internal UiVector2 MeasureButton<TPresentation>(string label, UiVector2 requested) where TPresentation : IUiButtonPresentation => _ui.MeasureButton<TPresentation>(label, requested);
+    internal UiVector2 MeasureButton<TPresentation>(string label, UiVector2 requested, UiButtonContent content = default,
+        UiControlWidget? owner = null) where TPresentation : IUiButtonPresentation => _ui.MeasureButton<TPresentation>(label, requested, content, owner);
     public UiVector2 MeasureToggle<TPresentation>(string label) where TPresentation : IUiTogglePresentation => _ui.MeasureToggle<TPresentation>(label);
+    internal UiVector2 MeasureToggle<TPresentation>(string label, UiButtonContent content, UiControlWidget owner) where TPresentation : IUiTogglePresentation
+        => _ui.MeasureToggle<TPresentation>(label, content, owner);
     public UiVector2 MeasureSlider<TPresentation>(UiSliderOptions options, UiVector2 size) where TPresentation : IUiSliderPresentation => _ui.MeasureSlider<TPresentation>(options, size);
     internal UiVector2 MeasureInput<TPresentation>(string label, float width, UiInputOptions options, UiInputChildren? children) where TPresentation : IUiInputPresentation => _ui.MeasureInput<TPresentation>(label, width, options, children);
     public UiVector2 MeasureInput<TPresentation>(string label, float width = 0, UiInputOptions options = default) where TPresentation : IUiInputPresentation => _ui.MeasureInput<TPresentation>(label, width, options, null);
@@ -100,13 +103,25 @@ public sealed partial class UiImmediateContext
         => MeasureWidgetCore(widget, available, constraints, false, out _);
     internal UiVector2 MeasureWidgetContent(UiWidget widget, UiVector2 available, UiBoxConstraints? constraints, bool transformed = false)
     {
-        if (transformed)
-            _widgetVectorMeasurementDepth++;
-        try
+        using var vectorText = BeginWidgetVectorMeasurement(transformed);
+        return MeasureWidgetCore(widget, available, constraints, false, out _, contentOnly: true);
+    }
+
+    private WidgetVectorMeasurementScope BeginWidgetVectorMeasurement(bool transformed)
+    {
+        if (!transformed)
+            return default;
+        _widgetVectorMeasurementDepth++;
+        return new(this);
+    }
+
+    private readonly struct WidgetVectorMeasurementScope(UiImmediateContext? ui) : IDisposable
+    {
+        public void Dispose()
         {
-            return MeasureWidgetCore(widget, available, constraints, false, out _, contentOnly: true);
+            if (ui is not null)
+                ui._widgetVectorMeasurementDepth--;
         }
-        finally { if (transformed) _widgetVectorMeasurementDepth--; }
     }
     internal UiWidget? ResolveComposedLayoutRoot(UiWidget widget)
     {
@@ -167,10 +182,11 @@ public sealed partial class UiImmediateContext
             };
         return (textSize, TPresentation.Measure(context, textSize, requested));
     }
-    internal UiVector2 MeasureButton<TPresentation>(string label, UiVector2 requested) where TPresentation : IUiButtonPresentation
+    internal UiVector2 MeasureButton<TPresentation>(string label, UiVector2 requested, UiButtonContent content = default,
+        UiControlWidget? owner = null) where TPresentation : IUiButtonPresentation
     {
-        var text = GetDisplayLabel(label);
-        var context = new UiControlContext(this, text.Length > 0);
+        var text = content.IconOnly ? string.Empty : GetDisplayLabel(label);
+        var context = new UiControlContext(this, text.Length > 0) { ButtonIcon = content.Icon, PaintOwner = owner };
         using var typography = TPresentation.BeginText(context, text.Length > 0);
         return MeasureButtonLocal<TPresentation>(context, text, requested, typography.LineHeight).Size;
     }
@@ -195,10 +211,10 @@ public sealed partial class UiImmediateContext
         }
         return (text, textSize, layout);
     }
-    internal UiVector2 MeasureToggle<TPresentation>(string label) where TPresentation : IUiTogglePresentation
+    internal UiVector2 MeasureToggle<TPresentation>(string label, UiButtonContent content = default, UiControlWidget? owner = null) where TPresentation : IUiTogglePresentation
     {
-        var text = GetDisplayLabel(label);
-        var context = new UiControlContext(this);
+        var text = content.IconOnly ? string.Empty : GetDisplayLabel(label);
+        var context = new UiControlContext(this, text.Length > 0) { ButtonIcon = content.Icon, PaintOwner = owner };
         using var typography = TPresentation.BeginText(context, text.Length > 0);
         return MeasureToggleLocal<TPresentation>(context, text, typography.LineHeight, true).Layout.Size;
     }

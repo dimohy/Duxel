@@ -341,9 +341,3 @@ internal sealed class UiDataGridInput(UiBinding<string> value, int maxLength)
         base.RenderControl(ui);
     }
 }
-
-public static partial class Fluent
-{
-    public static UiDataGrid<T> DataGrid<T>(IReadOnlyList<T> rows, Func<T, string> getKey,
-        IReadOnlyList<UiDataGridColumn<T>> columns, UiDataGridOptions? options = null) => new(rows, getKey, columns, options);
-}

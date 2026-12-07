@@ -1,3 +1,5 @@
+using System.Numerics;
+
 namespace Duxel.Core;
 
 public readonly partial struct UiControlContext
@@ -16,8 +18,10 @@ public sealed partial class UiImmediateContext
         SubmenuFallbackPositions.Add(UiPopupPosition.Above);
     private const double SubmenuHoverDelay = .5;
     private UiMenuInputState? _activeMenu;
+    private UiMenuInputState? _drawingMenu;
     private int _activeMenuFrame;
     private UiBoxShadow? _fluentMenuShadow;
+    internal UiRect? HostPopupWorkArea { get; set; }
 
     internal void PaintFluentMenuShadow(UiRect bounds)
     {
@@ -29,8 +33,13 @@ public sealed partial class UiImmediateContext
 
     private void EndMenuFrame()
     {
-        if (_activeMenu is not { } active || _activeMenuFrame == GetFrameCount())
+        if (_activeMenu is not { } active)
             return;
+        if (_activeMenuFrame == GetFrameCount())
+        {
+            PruneUnseenMenuChildren(active);
+            return;
+        }
         if (active.Open)
             active.DismissalVersion++;
         CloseMenu(active, restoreFocus: false, dismissal: false);
@@ -69,13 +78,14 @@ public sealed partial class UiImmediateContext
                 _spacePressOwner = triggerId;
         }
         var previousBlocking = _blockingKeyboardTier;
-        if (state.Open && ReferenceEquals(_activeMenu, state))
+        if (state.Open && IsRegisteredMenu(state))
             _blockingKeyboardTier = _popupTierDepth;
         UiButtonInteraction button;
         try
         {
-            button = ProcessButton(id, trigger, activation);
-            button = ApplyAccessibilityInvoke(triggerId, trigger, button);
+            button = state.TriggerMenuActivationDisabled
+                ? ProcessControlKeyboard<RangeControlKeys>(triggerId, trigger, new(false, ItemHoverable(triggerId, trigger), false))
+                : ApplyAccessibilityInvoke(triggerId, trigger, ProcessButton(id, trigger, activation));
             if (tab)
             {
                 if (_accessibility?.Take(triggerId, UiAccessibilityAction.Select) is { } select)
@@ -96,10 +106,12 @@ public sealed partial class UiImmediateContext
             }
             else if (publish)
             {
-                ExposeAccessibility(triggerId, _accessibilityParent, triggerRole, label, trigger, triggerValue,
-                    readOnly: triggerRole == UiAccessibilityRole.ComboBox, valuePattern: triggerRole == UiAccessibilityRole.ComboBox,
+                var readOnlyField = triggerRole == UiAccessibilityRole.ComboBox;
+                var role = readOnlyField && state.TriggerMenuActivationDisabled ? UiAccessibilityRole.Edit : triggerRole;
+                ExposeAccessibility(triggerId, _accessibilityParent, role, label, trigger, triggerValue,
+                    readOnly: readOnlyField, valuePattern: readOnlyField,
                     invalid: invalid);
-                if (triggerRole == UiAccessibilityRole.ComboBox)
+                if (role == UiAccessibilityRole.ComboBox)
                     _accessibility?.SetSelectionPolicy(triggerId, multipleSelection);
                 UpdateMenuExpansion(state);
             }
@@ -144,6 +156,8 @@ public sealed partial class UiImmediateContext
         var restore = _state.FocusedId is { } focused && (focused == state.Root || focused == state.TriggerId || focused == state.FocusOwnerId);
         if (state.Open)
             CloseMenu(state, restoreFocus: false, dismissal: false);
+        else
+            CancelMenuMotion(state);
         if (restoreOwner is not null && restore)
         {
             _state.FocusedId = _ownedControlFocus = ResolveId(restoreOwner);
@@ -159,21 +173,46 @@ public sealed partial class UiImmediateContext
     {
         if (RightToLeft)
             options = options with { RightToLeft = true };
+        state.PointerOnly = options.PointerOnly || _state.PopupKeyboardSuppressed;
+        state.SeenFrame = GetFrameCount();
+        if (state.Parent is null)
+        {
+            state.EmbeddedParent = _drawingMenu;
+            state.ContainingOverlay = _drawingOverlay;
+        }
+        if (options.ReducedMotion || HostPrefersReducedMotion)
+            CancelMenuMotion(state);
+        if (state.PopupMotion is { } existingMotion)
+            existingMotion.SeenFrame = GetFrameCount();
         try
         {
             var context = new UiControlContext(this);
             var root = state.Root ?? throw new InvalidOperationException("Prepare the menu trigger identity before rendering its popup.");
+            var display = new UiRect(0, 0, _displaySize.X, _displaySize.Y);
+            var measureHeight = state.Parent is null ? options.MeasurePopupHeightLimit : null;
+            var usesWorkArea = measureHeight is not null ||
+                (state.Parent ?? state.EmbeddedParent) is { UsesPopupWorkArea: true };
+            state.UsesPopupWorkArea = usesWorkArea;
+            var window = usesWorkArea ? GetMenuWorkArea(display) : display;
+            var screenTrigger = measureHeight is null ? default : WidgetScreenBounds(trigger);
+            var heightLimit = MathF.Min(options.MaximumHeight ?? window.Height, window.Height);
+            if (measureHeight is not null)
+                heightLimit = MathF.Min(heightLimit, measureHeight(screenTrigger, window));
 
             var first = Array.FindIndex(items, static item => item.Enabled);
             var last = Array.FindLastIndex(items, static item => item.Enabled);
-            expansionRequest ??= _accessibility?.Take(state.TriggerId!, UiAccessibilityAction.Expand)
-                ?? _accessibility?.Take(state.TriggerId!, UiAccessibilityAction.Collapse);
+            var hasViewport = !usesWorkArea || heightLimit > 2 * options.Padding && window.Width > 2 * options.Padding;
+            var canOpen = hasViewport && (first >= 0 || selection is { Editable: true } ||
+                options.AllowMenusWithOnlyDisabledItems && items.Length != 0 || HasDisplayableMenuContent(items));
+            if (!state.TriggerMenuActivationDisabled)
+                expansionRequest ??= _accessibility?.Take(state.TriggerId!, UiAccessibilityAction.Expand)
+                    ?? _accessibility?.Take(state.TriggerId!, UiAccessibilityAction.Collapse);
             var expandRequested = false;
             if (expansionRequest is { } request)
             {
                 var clip = IntersectRect(CurrentClipRect, trigger);
                 request.Result = !IsControlEnabled ? UiAccessibilityResult.Disabled : clip.Width <= 0 || clip.Height <= 0
-                    ? UiAccessibilityResult.Unavailable : request.Action == UiAccessibilityAction.Expand && first < 0 && selection is not { Editable: true }
+                    ? UiAccessibilityResult.Unavailable : request.Action == UiAccessibilityAction.Expand && !canOpen
                     ? UiAccessibilityResult.InvalidOperation : UiAccessibilityResult.Success;
                 if (request.Result == UiAccessibilityResult.Success)
                 {
@@ -197,14 +236,14 @@ public sealed partial class UiImmediateContext
                 expandRequested = true;
             var openKey = false;
             var openLast = false;
-            if (button.Focused)
+            if (button.Focused && !state.TriggerMenuActivationDisabled)
                 foreach (var key in _keyEvents)
                     if (key.IsDown && (key.Modifiers == 0 || selection is not null && key.Modifiers == KeyModifiers.Alt) && key.Key is UiKey.DownArrow or UiKey.UpArrow)
                     {
                         openKey = true;
                         openLast = key.Key == UiKey.UpArrow;
                     }
-            if (selection is { Editable: false } && button.Focused)
+            if (selection is { Editable: false } && button.Focused && !state.TriggerMenuActivationDisabled)
                 foreach (var character in _charEvents)
                     if (System.Text.Rune.IsValid(character.CodePoint))
                     {
@@ -219,10 +258,10 @@ public sealed partial class UiImmediateContext
                         if (CloseMenu(state, restoreFocus: true))
                             return null;
                     }
-            if (!IsControlEnabled || first < 0 && selection is not { Editable: true })
+            if (!IsControlEnabled || !canOpen)
             {
                 if (state.Open)
-                    CloseMenu(state, restoreFocus: IsControlEnabled, dismissal: false);
+                    CloseMenu(state, restoreFocus: IsControlEnabled && (hasViewport || OwnsMenuFocus(state)), dismissal: false);
                 return null;
             }
             if (button.Activated && state.Open)
@@ -237,14 +276,16 @@ public sealed partial class UiImmediateContext
             var opened = !state.Open && (button.Activated || openKey || expandRequested);
             if (opened)
             {
+                var previous = state.EmbeddedParent is { } host ? host.EmbeddedChild : _activeMenu;
                 if (state.CanChangeOpen is { } authorize && !authorize(true)
-                    || state.Parent is null && _activeMenu is { } previous && !ReferenceEquals(previous, state) && !CloseMenu(previous, restoreFocus: false))
+                    || state.Parent is null && previous is { Open: true } && !ReferenceEquals(previous, state) && !CloseMenu(previous, restoreFocus: false))
                 {
                     if (expansionRequest is { } denied)
                         denied.Result = UiAccessibilityResult.InvalidOperation;
                     return null;
                 }
                 state.Open = true;
+                _menuPopupExits?.Remove(state);
                 if (state.Entrance is { } entrance)
                     entrance.StartedAt = _state.TimeSeconds;
                 var selected = selection?.FirstSelected() ?? -1;
@@ -256,20 +297,24 @@ public sealed partial class UiImmediateContext
                 state.LastPointer = _mousePosition;
                 state.KeyboardPressed = false;
                 state.PressedValue = null;
-                state.ScrollOffset = 0;
+                if (!options.RememberScrollOffset)
+                    state.ScrollOffset = 0;
                 state.ReturnStops = _previousTabStops.Where(stop => stop.PopupTier == _popupTierDepth).Select(stop => stop.Id).ToArray();
-                if (state.Parent is null)
-                    _activeMenu = state;
                 _requestFrame?.Invoke();
             }
             if (!state.Open)
                 return null;
-            trigger = WidgetScreenBounds(trigger);
+            trigger = measureHeight is null ? WidgetScreenBounds(trigger) : screenTrigger;
             using var screenSpace = BeginWidgetScreenSpace();
             if (state.Parent is null)
             {
-                _activeMenu = state;
-                _activeMenuFrame = GetFrameCount();
+                if (state.EmbeddedParent is { } host)
+                    host.EmbeddedChild = state;
+                else
+                {
+                    _activeMenu = state;
+                    _activeMenuFrame = GetFrameCount();
+                }
             }
 
             var childIndex = state.Child is { Open: true }
@@ -286,13 +331,19 @@ public sealed partial class UiImmediateContext
             var hasIcons = false;
             var hasSupportingText = false;
             var hasSubmenus = false;
+            var hasVisualGroups = false;
+            var hasStyledItems = false;
+            var allStyledGroups = items.Length > 0;
             for (var i = 0; i < state.Groups.Length; i++)
                 state.Selection[i] = state.Groups[i].Selection.Value;
             for (var i = 0; i < items.Length; i++)
             {
                 hasIcons |= !items[i].Icon.IsEmpty;
-                hasSupportingText |= items[i].SecondaryContent is not null || items[i].SubText is not null;
+                hasSupportingText |= items[i].SecondaryContent is not null || items[i].SubText is not null || items[i].Slots is not null;
                 hasSubmenus |= items[i].SubmenuItems is not null;
+                hasVisualGroups |= items[i].VisualGroup is not null;
+                hasStyledItems |= TPresentation.UseItemStyles && items[i].ItemStyle is not null;
+                allStyledGroups &= items[i].VisualGroup?.CreatePaint is not null;
                 var binding = items[i].Checked;
                 state.Checked[i] = null;
                 if (state.GroupIndex[i] is var group && group >= 0)
@@ -320,76 +371,146 @@ public sealed partial class UiImmediateContext
                 for (var i = 0; i < items.Length; i++)
                     state.Checked[i] = selection.Selected[i];
             }
-            var hasContent = hasCheckmarks || hasIcons || hasSupportingText || hasSubmenus;
+            var hasContent = hasCheckmarks || hasIcons || hasSupportingText || hasSubmenus || hasVisualGroups || hasStyledItems;
             UiMenuItemContent Content(int index) => new(items[index].Label, state.Checked[index], hasCheckmarks)
             {
                 Icon = items[index].Icon,
                 HasIcons = hasIcons,
                 SecondaryContent = items[index].SecondaryContent,
                 SubText = items[index].SubText,
+                Slots = items[index].Slots,
                 HasSubmenu = items[index].SubmenuItems is not null,
-                MultipleSelection = selection?.Multiple == true
+                MultipleSelection = selection?.Multiple == true,
+                ItemStyle = items[index].ItemStyle
             };
-            var width = options.MinimumWidth;
             var emptyText = items.Length == 0 ? selection?.EmptyText : null;
-            if (emptyText is not null)
-                width = MathF.Max(width, TPresentation.MeasureItem(context, emptyText) + 2 * options.Padding);
-            for (var i = 0; i < items.Length; i++)
-                if (!items[i].IsSeparator)
-                    width = MathF.Max(width, (hasContent
-                        ? TPresentation.MeasureItem(context, Content(i))
-                        : TPresentation.MeasureItem(context, items[i].Label)) + 2 * options.Padding);
-            if (options.MaximumWidth is { } maximum)
-                width = MathF.Min(width, maximum);
-            if (state.Parent is not null || hasSubmenus)
-                width = MathF.Min(width, _displaySize.X);
-            var widthInsidePadding = MathF.Max(0, width - 2 * options.Padding);
-            var heightLimit = MathF.Min(options.MaximumHeight ?? _displaySize.Y, _displaySize.Y);
-            double MeasureRows(float rowWidth)
+            if (!options.ReducedMotion && !HostPrefersReducedMotion && state.PopupMotion is null &&
+                (options.CreatePopupMotion ?? TPresentation.DefaultOptions.CreatePopupMotion) is { } createMotion)
+                state.PopupMotion = new(createMotion(context.Theme, !opened));
+            var popupMotion = state.PopupMotion;
+            if (popupMotion is not null)
+                popupMotion.UsesPopupWorkArea = usesWorkArea;
+            var motion = new UiMenuMotionSample(1, 1, false);
+            if (popupMotion is not null)
             {
-                double offset = 0;
-                for (var i = 0; i < items.Length; i++)
-                {
-                    var itemHeight = items[i].IsSeparator ? 9 : TPresentation.MeasureItemHeight(context, Content(i), rowWidth, options);
-                    if (!float.IsFinite(itemHeight) || itemHeight <= 0)
-                        throw new InvalidOperationException("A menu presentation must measure a finite positive row height.");
-                    state.ItemOffsets[i] = offset;
-                    state.ItemHeights[i] = itemHeight;
-                    offset += itemHeight;
-                    if (i + 1 < items.Length)
-                        offset += options.ItemSpacing;
-                }
-                return offset + 2 * options.Padding + (emptyText is null ? 0 : options.ItemHeight);
+                popupMotion.SeenFrame = GetFrameCount();
+                motion = popupMotion.Advance(_state.TimeSeconds, open: true);
+                if (motion.Active)
+                    RequestFrameAt(_state.TimeSeconds + 1d / 60);
             }
-            var height = MeasureRows(widthInsidePadding);
-            var gutter = height > heightLimit ? MathF.Min(ScrollbarSize, widthInsidePadding) : 0;
-            if (gutter > 0)
-                height = MeasureRows(widthInsidePadding - gutter);
+            (float Width, double Height, float Gutter) MeasurePopup()
+            {
+                // While scaling, the popup paints vector glyphs. Use their advances for layout too.
+                using var vectorText = BeginWidgetVectorMeasurement(motion.Scale != 1);
+                var maximumWidth = options.MaximumWidth ?? (options.TextScaledMaximumWidth is { } textMaximum
+                    ? MathF.Max(options.MinimumWidth, textMaximum * MathF.Max(1, _textSettings.Scale))
+                    : float.PositiveInfinity);
+                var widthLimit = MathF.Min(maximumWidth, window.Width);
+                var width = MathF.Min(options.MinimumWidth, widthLimit);
+                if (emptyText is not null && width < widthLimit)
+                    width = MathF.Max(width, TPresentation.MeasureItem(context, emptyText) + 2 * options.Padding);
+                for (var i = 0; i < items.Length && width < widthLimit; i++)
+                    if (!items[i].IsSeparator)
+                        width = MathF.Max(width, (items[i].Content is { } widget
+                            ? UiMenuSlotLayout.MeasureWidget(context, widget, float.PositiveInfinity).X
+                            : hasContent
+                            ? TPresentation.MeasureItem(context, Content(i))
+                            : TPresentation.MeasureItem(context, items[i].Label)) + 2 * options.Padding
+                            + (items[i].VisualGroup is { } visual ? visual.Padding.Left + visual.Padding.Right : 0));
+                // A row subtracts several insets and slot widths from the popup width. Round
+                // the natural size up so floating-point subtraction doesn't wrap a fitted label.
+                width = MathF.Min(MathF.Ceiling(width), widthLimit);
+                var widthInsidePadding = MathF.Max(0, width - 2 * options.Padding);
+                double MeasureRows(float rowWidth)
+                {
+                    double offset = 0;
+                    for (var i = 0; i < items.Length; i++)
+                    {
+                        var group = items[i].VisualGroup;
+                        var groupWidth = group?.ContentWidth(rowWidth).Width ?? rowWidth;
+                        if (group is not null && (i == 0 || !ReferenceEquals(group, items[i - 1].VisualGroup)))
+                            offset += group.Padding.Top;
+                        var itemHeight = items[i].Content is { } widget
+                            ? MathF.Max(1, UiMenuSlotLayout.MeasureWidget(context, widget, groupWidth).Y)
+                            : items[i].IsSeparator ? 9 : TPresentation.MeasureItemHeight(context, Content(i), groupWidth, options);
+                        if (!float.IsFinite(itemHeight) || itemHeight <= 0)
+                            throw new InvalidOperationException("A menu presentation must measure a finite positive row height.");
+                        state.ItemOffsets[i] = offset;
+                        state.ItemHeights[i] = itemHeight;
+                        offset += itemHeight;
+                        var next = i + 1 < items.Length ? items[i + 1].VisualGroup : null;
+                        if (group is not null && !ReferenceEquals(group, next))
+                            offset += group.Padding.Bottom;
+                        if (i + 1 < items.Length)
+                        {
+                            offset += options.ItemSpacing;
+                            if (!ReferenceEquals(group, next))
+                                offset += group?.Gap ?? next?.Gap ?? 0;
+                        }
+                    }
+                    return offset + 2 * options.Padding + (emptyText is null ? 0 : options.ItemHeight);
+                }
+                var height = MeasureRows(widthInsidePadding);
+                var gutter = height > heightLimit ? MathF.Min(ScrollbarSize, MathF.Max(0, widthLimit - 2 * options.Padding)) : 0;
+                if (gutter > 0)
+                {
+                    // Reserve the scrollbar beside the measured items whenever the screen and
+                    // explicit maximum allow it. The label column should keep its natural width.
+                    width = MathF.Min(width + gutter, widthLimit);
+                    widthInsidePadding = MathF.Max(0, width - 2 * options.Padding);
+                    gutter = MathF.Min(gutter, widthInsidePadding);
+                    height = MeasureRows(widthInsidePadding - gutter);
+                }
+                return (width, height, gutter);
+            }
+            var (width, height, gutter) = MeasurePopup();
             if (!double.IsFinite(height) || height > float.MaxValue || !float.IsFinite(width))
                 throw new InvalidOperationException("Menu geometry exceeds finite coordinate capacity.");
             var surfaceHeight = MathF.Min((float)height, heightLimit);
             var submenuFallbacks = width == _displaySize.X && trigger.Y >= surfaceHeight
                 ? SubmenuFullWidthFallbackPositions : SubmenuFallbackPositions;
-            var layout = UiPopupPlacement.Arrange(trigger, new(width, surfaceHeight), new(0, 0, _displaySize.X, _displaySize.Y),
-                new()
+            var positioning = state.Parent is null
+                ? options.Positioning ?? new UiPopupPositioning { Position = UiPopupPosition.BelowStart }
+                : new UiPopupPositioning
                 {
-                    Position = state.Parent is null ? UiPopupPosition.BelowStart : UiPopupPosition.AfterTop,
-                    FallbackPositions = state.Parent is null ? default : submenuFallbacks,
-                    TetherMode = state.Parent is null ? UiPopupTetherMode.Default : UiPopupTetherMode.DisabledAllAxes,
-                    RightToLeft = options.RightToLeft
-                });
-            var bounds = layout.Bounds;
-            if (!opened && _leftMousePressed && !Contains(bounds, _mousePosition) && !Contains(trigger, _mousePosition)
-                && !ContainsOpenChild(state, _mousePosition))
+                    Position = UiPopupPosition.AfterTop,
+                    FallbackPositions = submenuFallbacks,
+                    TetherMode = UiPopupTetherMode.DisabledAllAxes
+                };
+            var menuSize = new UiVector2(width, surfaceHeight);
+            var bounds = state.Parent is null && options.Positioning is null &&
+                (options.ArrangePopup ?? TPresentation.DefaultOptions.ArrangePopup) is { } arrange
+                ? arrange(trigger, menuSize, window, options.RightToLeft)
+                : UiPopupPlacement.Arrange(trigger, menuSize, window,
+                    positioning with { RightToLeft = options.RightToLeft || positioning.RightToLeft }).Bounds;
+            var definition = options.Surface ?? TPresentation.DefaultOptions.Surface;
+            var usesGroupSurfaces = allStyledGroups && TPresentation.StyledGroupsSupplySurface && definition?.PaintBehindGroups != true;
+            var popupSurface = usesGroupSurfaces ? null : definition?.Resolve(context, bounds, options.RightToLeft);
+            if (popupMotion is not null)
+                popupMotion.Origin = UiMenuPopupMotionState.ResolveOrigin(trigger, bounds);
+            var transform = popupMotion?.Transform(motion.Scale) ?? Matrix3x2.Identity;
+            var displayedBounds = UiWidgetAffineLayout.MapBounds(bounds, transform);
+            if (!opened && !options.KeepOpenOnOutsidePress && _leftMousePressed &&
+                !Contains(trigger, _mousePosition) && !ContainsOpenChild(state, _mousePosition))
             {
-                if (CloseMenu(state, restoreFocus: false))
+                var inside = Contains(displayedBounds, _mousePosition);
+                if (inside && popupSurface is { } outline)
+                {
+                    var mapped = motion.Scale == 1 ? _mousePosition : new(
+                        bounds.X + (_mousePosition.X - displayedBounds.X) / motion.Scale,
+                        bounds.Y + (_mousePosition.Y - displayedBounds.Y) / motion.Scale);
+                    inside = outline.Style.ContainsPointer(bounds, mapped);
+                }
+                if (!inside && CloseMenu(state, restoreFocus: false))
                     return null;
             }
-            if (!opened)
+            if (!state.PointerOnly && !opened && !HasEmbeddedPopup(state))
                 foreach (var key in _keyEvents)
-                    if (key.IsDown && (key.Key == UiKey.Tab && state.Parent is null
-                        || key.Key == UiKey.Escape && childIndex < 0
-                        || state.Parent is not null && OwnsMenuFocus(state) && key.Key == closeArrow))
+                    if (key.IsDown && (key.Key == UiKey.Tab && (key.Modifiers & ~KeyModifiers.Shift) == 0 &&
+                        state.Parent is null && !MenuContentContainsFocus(state)
+                        || key.Key == UiKey.Escape && !options.KeepOpenOnEscape && childIndex < 0 &&
+                        string.IsNullOrEmpty(_imeHandler?.GetCompositionText())
+                        || state.Parent is not null && state.Root == _state.FocusedId && key.Key == closeArrow))
                     {
                         if (!CloseMenu(state, restoreFocus: key.Key != UiKey.Tab))
                             continue;
@@ -406,26 +527,43 @@ public sealed partial class UiImmediateContext
                     }
 
             PushPopup();
-            PushClipRect(new(0, 0, _displaySize.X, _displaySize.Y), false);
+            PushClipRect(window, false);
             var oldParent = _accessibilityParent;
             string? invoked = null;
             var keepOpen = false;
             InteractivePaintCapture? entranceCapture = null;
+            WidgetAffineSpaceScope? popupCoordinates = null;
             var opacity = 1f;
             var paintCompleted = false;
             try
             {
-                _state.AddPopupBlockingRect(bounds, _popupTierDepth);
-                state.BlockingRect = bounds;
+                _state.AddPopupBlockingRect(displayedBounds, _popupTierDepth,
+                    state.PointerOnly ? UiPopupInputMode.NonModal : UiPopupInputMode.Exclusive, root);
+                state.BlockingRect = displayedBounds;
                 state.BlockingTier = _popupTierDepth;
                 state.BlockingFrame = GetFrameCount();
-                _blockingKeyboardTier = Math.Max(_blockingKeyboardTier, _popupTierDepth);
-                if (button.Focused)
+                if (!state.PointerOnly)
                 {
-                    _focusedControlSeen = true;
-                    _focusedControlTier = _popupTierDepth;
+                    _blockingKeyboardTier = Math.Max(_blockingKeyboardTier, _popupTierDepth);
+                    if (button.Focused)
+                    {
+                        _focusedControlSeen = true;
+                        _focusedControlTier = _popupTierDepth;
+                    }
                 }
-                if (IsPresentationPass && state.Entrance is { StartedAt: { } started } entrance)
+                using var pointerInput = state.PointerOnly ? new MenuPointerInputScope(this, state) : default;
+                if (popupMotion is not null)
+                {
+                    popupMotion.Tier = _popupTierDepth;
+                    var captureBounds = IntersectRect(popupSurface is { } surface
+                        ? surface.Style.Shadow.PaintBounds(bounds) : bounds with { Height = bounds.Height + 2 }, window);
+                    if (IsPresentationPass && captureBounds.Width > 0 && captureBounds.Height > 0)
+                        entranceCapture = BeginInteractivePaintGroup(popupMotion.Paint, captureBounds);
+                    if (motion.Scale != 1)
+                        popupCoordinates = BeginWidgetAffineSpace(transform, 1, window, rasterScale: 1);
+                    opacity = motion.Opacity;
+                }
+                else if (IsPresentationPass && state.Entrance is { StartedAt: { } started } entrance)
                 {
                     var end = started + UiMenuEntrance.DurationSeconds;
                     var now = _state.TimeSeconds;
@@ -442,15 +580,33 @@ public sealed partial class UiImmediateContext
                     else
                         entrance.Reset();
                 }
-                TPresentation.PaintSurface(context, bounds);
+                if (popupSurface is { } paintedSurface)
+                    state.PaintSurface(context, bounds, paintedSurface.Style);
+                else if (!usesGroupSurfaces)
+                    TPresentation.PaintSurface(context, bounds);
+                using var popupClip = popupSurface is { } clippedSurface ? clippedSurface.Style.ClipContents(context, bounds) : default;
+                using var tonalScope = popupSurface is { } tonal ? BeginSurfaceTonalScope(tonal.Tone) : (SurfaceTonalScope?)null;
+                var pointerInSurface = popupSurface is not { } hitSurface || hitSurface.Style.ContainsPointer(bounds, _mousePosition);
                 var contentHeight = (float)height - 2 * options.Padding;
                 var viewportHeight = MathF.Max(0, bounds.Height - 2 * options.Padding);
                 var maximumScroll = MathF.Max(0, contentHeight - viewportHeight);
-                state.ScrollOffset = Math.Clamp(state.ScrollOffset, 0, maximumScroll);
+                var scrollBinding = state.Parent is null ? options.ScrollOffsetBinding : null;
+                var requestedOffset = scrollBinding?.Value;
+                if (requestedOffset is { } requested && !float.IsFinite(requested))
+                    throw new ArgumentOutOfRangeException(nameof(UiMenuOptions.ScrollOffsetBinding), "A menu scroll offset must be finite.");
+                var requestedScroll = requestedOffset is { } offsetRequest && offsetRequest != state.ScrollOffset;
+                state.ScrollOffset = Math.Clamp(requestedOffset ?? state.ScrollOffset, 0, maximumScroll);
+                var initialScrollOffset = state.ScrollOffset;
                 var viewport = new UiRect(bounds.X + options.Padding + (options.RightToLeft ? gutter : 0), bounds.Y + options.Padding,
                     MathF.Max(0, bounds.Width - 2 * options.Padding - gutter), viewportHeight);
                 var contentSize = new UiVector2(viewport.Width, contentHeight);
                 var viewportSize = new UiVector2(viewport.Width, viewport.Height);
+                var revealAfterResize = measureHeight is not null &&
+                    (viewportSize.X != state.ViewportSize.X || viewportSize.Y < state.ViewportSize.Y) &&
+                    _state.FocusedId == root && _state.NavCursorVisible && selection is not { Editable: true, Navigated: false };
+                if (revealAfterResize)
+                    state.RevealFocused = true;
+                state.ViewportSize = viewportSize;
                 if (_accessibility is { } scrollTree)
                 {
                     var offset = scrollTree.ApplyScrollIntoView(root, new(0, state.ScrollOffset), new(0, maximumScroll));
@@ -461,20 +617,72 @@ public sealed partial class UiImmediateContext
                 state.ScrollOwner.Bind(this, root);
                 var track = new UiRect(options.RightToLeft ? bounds.X + options.Padding : viewport.X + viewport.Width,
                     viewport.Y, gutter, viewport.Height);
+                var scrollOptions = state.Parent is null ? options.Scroll : null;
+                var hoverScroll = maximumScroll > 0 && pointerInSurface && IsScrollHoverable(bounds, CurrentClipRect);
+                var wheelInterruptedScroll = false;
                 if (maximumScroll > 0)
                 {
-                    if (IsScrollHoverable(bounds, CurrentClipRect))
+                    if (hoverScroll)
+                    {
+                        wheelInterruptedScroll = MathF.Abs(_mouseWheel) > .001f;
                         state.ScrollOffset = ApplyScrollWheel(state.ScrollOffset, maximumScroll, options.ItemHeight * 3, ref _mouseWheel);
+                    }
                     state.ScrollOwner.UseAxis(horizontal: false);
                 }
                 else
                     state.ScrollOwner.ReleaseAxis(horizontal: false);
-                if ((uint)state.Focused >= (uint)items.Length || !items[state.Focused].Enabled)
+                var touchPress = options.TouchScroll && maximumScroll > 0 && pointerInSurface &&
+                    IsVerticalContentPress(viewport, allowMouse: false) && !ContainsOpenChild(state, _mousePosition);
+                // The popup entrance changes scale while the finger stays in window coordinates.
+                var contentScroll = options.TouchScroll
+                    ? UiVerticalContentScroll.Get(ref state.ContentScroll, state, state.ScrollOwner, this, touchPress, screenSpace: true)
+                    : null;
+                var scrollKey = (scrollOptions is not null || contentScroll is not null) &&
+                    !state.PointerOnly && _state.FocusedId == root && HasMenuScrollKey();
+                var userInterruptedScroll = (scrollOptions is not null || contentScroll is not null) &&
+                    (state.ScrollOffset != initialScrollOffset || wheelInterruptedScroll || scrollKey ||
+                        _leftMousePressed && pointerInSurface && IsScrollHoverable(bounds, CurrentClipRect));
+                var stoppingFling = touchPress && contentScroll is { Fling.IsActive: true };
+                var dragging = stoppingFling;
+                var clickRevision = ViewportClickRevision;
+                if (contentScroll is not null)
+                {
+                    state.TouchScrollRange = maximumScroll;
+                    var wasDragging = contentScroll.IsDragging;
+                    contentScroll.Advance(this, requestedScroll || userInterruptedScroll, options.ReducedMotion);
+                    contentScroll.Start(this);
+                    dragging |= wasDragging || contentScroll.IsDragging;
+                    if (dragging)
+                        state.PressedValue = null;
+                }
+                var animationFrame = new UiTransitionFrame(state.ScrollOffset, false, null);
+                if (scrollOptions is not null)
+                {
+                    if (scrollBinding is not null && ReferenceEquals(scrollBinding, scrollOptions.AnimatedTarget))
+                        throw new ArgumentException("The menu scroll offset and animated target require separate bindings.");
+                    var interrupted = requestedScroll && !opened || userInterruptedScroll || dragging
+                        || state.ScrollOffset != initialScrollOffset
+                        || maximumScroll > 0 && state.ScrollOwner.VerticalId == _state.ActiveId;
+                    animationFrame = (state.ScrollAnimation ??= new()).Sample(scrollOptions, state.ScrollOffset, maximumScroll,
+                        GetTime(), options.ReducedMotion || HostPrefersReducedMotion, InitialAnimationFrameDelayed, interrupted);
+                    state.ScrollOffset = animationFrame.Value;
+                }
+                else if (state.ScrollAnimation is { } previousScrollAnimation)
+                {
+                    previousScrollAnimation.Cancel(state.ScrollOffset);
+                    state.ScrollAnimation = null;
+                }
+                var keepScrollPosition = options.RememberScrollOffset && (requestedScroll || animationFrame.Running || state.ScrollOffset != initialScrollOffset ||
+                    (opened ? !openKey : state.RevealFocused && !revealAfterResize));
+                if (keepScrollPosition)
+                    KeepVisibleMenuFocus(state, items, viewportHeight);
+                else if (((uint)state.Focused >= (uint)items.Length || !items[state.Focused].Enabled) &&
+                    (!options.RememberScrollOffset || opened || state.RevealFocused))
                 {
                     state.Focused = first;
                     state.RevealFocused = true;
                 }
-                if (opened || _leftMousePressed && button.Hovered)
+                if (!state.PointerOnly && (opened || _leftMousePressed && button.Hovered))
                 {
                     _state.FocusedId = root;
                     _ownedControlFocus = root;
@@ -487,25 +695,37 @@ public sealed partial class UiImmediateContext
                     var top = (float)state.ItemOffsets[index];
                     state.ScrollOffset = Math.Clamp(MathF.Min(top, MathF.Max(state.ScrollOffset, top + state.ItemHeights[index] - viewport.Height)), 0, maximumScroll);
                 }
-                if (opened && state.FocusOnOpen || state.RevealFocused)
+                if (!keepScrollPosition && (opened && state.FocusOnOpen || state.RevealFocused))
                     Reveal(state.Focused);
                 state.RevealFocused = false;
                 var hit = -1;
                 var held = false;
                 UiButtonInteraction interaction;
-                UiRect Row(int i) => new(viewport.X, (float)(viewport.Y + state.ItemOffsets[i] - state.ScrollOffset),
-                    viewport.Width, state.ItemHeights[i]);
+                UiRect Row(int i)
+                {
+                    var (left, itemWidth) = items[i].VisualGroup?.ContentWidth(viewport.Width) ?? (0, viewport.Width);
+                    return new(viewport.X + left, (float)(viewport.Y + state.ItemOffsets[i] - state.ScrollOffset),
+                        itemWidth, state.ItemHeights[i]);
+                }
                 using (context.Clip(viewport))
                 {
-                    if (!ContainsOpenChild(state, _mousePosition))
+                    if (!dragging && pointerInSurface && !ContainsOpenChild(state, _mousePosition))
                         for (var i = 0; i < items.Length; i++)
                             if (items[i].Enabled && IsHovering(Row(i)))
                                 hit = i;
-                    var pressed = ButtonBehavior(id + "##menu", hit < 0 ? default : Row(hit), out var hovered, out held,
-                        optionActivation);
-                    interaction = state.Parent is null
-                        ? ProcessControlKeyboard<RangeControlKeys>(bounds, new(pressed, hovered, held))
-                        : ProcessControlKeyboard<RangeControlKeys>(root, bounds, new(pressed, hovered, held));
+                    var hitBounds = hit < 0 ? default : Row(hit);
+                    UiButtonInteraction pointer;
+                    if (touchPress)
+                    {
+                        pointer = ProcessControlPointer(id + "##menu", hitBounds, UiButtonActivation.Release);
+                        held = pointer.Held;
+                    }
+                    else
+                    {
+                        var pressed = ButtonBehavior(id + "##menu", hitBounds, out var hovered, out held, optionActivation);
+                        pointer = new(pressed, hovered, held);
+                    }
+                    interaction = ProcessControlKeyboard<RangeControlKeys>(root, bounds, pointer);
                     if (_leftMousePressed)
                     {
                         state.PressedValue = hit >= 0 ? items[hit].Value : null;
@@ -524,9 +744,10 @@ public sealed partial class UiImmediateContext
                         {
                             if ((key.Modifiers & (KeyModifiers.Ctrl | KeyModifiers.Alt | KeyModifiers.Super)) != 0)
                                 continue;
+                            var hasFocusedItem = (uint)state.Focused < (uint)items.Length;
                             if (key.Key == UiKey.Space)
                             {
-                                if (selection is { Editable: true, Navigated: false })
+                                if (!hasFocusedItem || selection is { Editable: true, Navigated: false })
                                     continue;
                                 if (selection?.HasSearch(GetTime()) == true)
                                 {
@@ -545,12 +766,12 @@ public sealed partial class UiImmediateContext
                             }
                             if (!key.IsDown)
                                 continue;
-                            if (key.Key == openArrow && items[state.Focused].SubmenuItems is not null)
+                            if (key.Key == openArrow && hasFocusedItem && items[state.Focused].SubmenuItems is not null)
                             {
                                 openSubmenu = state.Focused;
                                 continue;
                             }
-                            if (key.Key == UiKey.Enter && selection is not { Editable: true, Navigated: false })
+                            if (key.Key == UiKey.Enter && hasFocusedItem && selection is not { Editable: true, Navigated: false })
                                 invoked = items[state.Focused].Value;
                             var next = state.Focused;
                             if (key.Key is UiKey.Home or UiKey.End or UiKey.UpArrow or UiKey.DownArrow or UiKey.PageUp or UiKey.PageDown)
@@ -566,7 +787,9 @@ public sealed partial class UiImmediateContext
                             else if (key.Key is UiKey.UpArrow or UiKey.DownArrow)
                             {
                                 var direction = key.Key == UiKey.UpArrow ? -1 : 1;
-                                if (selection is null)
+                                if (!hasFocusedItem)
+                                    next = direction > 0 ? first : last;
+                                else if (selection is null)
                                     do
                                     {
                                         next = (next + direction + items.Length) % items.Length;
@@ -588,8 +811,10 @@ public sealed partial class UiImmediateContext
                             if (selection is not null && key.Key is UiKey.PageUp or UiKey.PageDown)
                             {
                                 var direction = key.Key == UiKey.PageUp ? -1 : 1;
+                                if (!hasFocusedItem)
+                                    next = direction > 0 ? first : last;
                                 var steps = Math.Max(1, (int)(viewport.Height / (options.ItemHeight + options.ItemSpacing)));
-                                for (var step = 0; step < steps; step++)
+                                for (var step = 0; hasFocusedItem && step < steps; step++)
                                 {
                                     var candidate = next + direction;
                                     while (candidate >= 0 && candidate < items.Length && !items[candidate].Enabled)
@@ -677,8 +902,22 @@ public sealed partial class UiImmediateContext
                     }
                 }
                 if (maximumScroll > 0)
+                {
+                    var offsetBeforeScrollbar = state.ScrollOffset;
                     state.ScrollOffset = RenderScrollbarV(state.ScrollOwner.VerticalId, track, state.ScrollOffset,
                         maximumScroll, contentHeight, CurrentClipRect);
+                    if (options.RememberScrollOffset && state.ScrollOffset != offsetBeforeScrollbar)
+                        KeepVisibleMenuFocus(state, items, viewportHeight);
+                }
+                if (scrollBinding is not null && requestedOffset != state.ScrollOffset)
+                    scrollBinding.Value = state.ScrollOffset;
+                if (scrollOptions is not null && state.ScrollAnimation is { } scrollAnimation)
+                {
+                    var running = animationFrame.Running && state.ScrollOffset == animationFrame.Value;
+                    scrollAnimation.PublishFrame(scrollOptions, state.ScrollOffset, maximumScroll, viewportHeight, running);
+                    if (running && animationFrame.NextFrameTimeSeconds is { } next)
+                        RequestFrameAt(next);
+                }
                 var scrollRange = new UiAccessibilityScrollInfo(viewportSize, contentSize, new(0, state.ScrollOffset))
                 {
                     RightToLeft = options.RightToLeft
@@ -693,13 +932,24 @@ public sealed partial class UiImmediateContext
                 _accessibility?.CaptureScrollViewport(root, viewport, CurrentClipRect, scrollRange, independentRoot: true);
                 UiRect focusedBounds = default;
                 UiButtonInteraction focusedVisual = default;
+                UiRoundedSurfaceStyle? focusedGroup = null;
+                UiRect focusedGroupBounds = default;
+                UiMenuItemPaint? focusedItem = null;
                 var paintFocus = false;
+                var trackTouchScroll = contentScroll is not null && (touchPress || contentScroll.IsTracking);
                 using (context.Clip(viewport))
+                using (trackTouchScroll ? BeginVerticalNesting(state, viewport, contentScroll, touchPress, enabled: true) : default)
+                using (trackTouchScroll ? BeginScrollContentViewport(viewport, viewport, UiScrollAxis.Vertical, state.ScrollOwner,
+                    0, 0, rightToLeft: false, interruptedFling: false) : (ScrollContentViewportScope?)null)
                 {
                     if (emptyText is not null)
                     {
                         var emptyBounds = new UiRect(viewport.X, viewport.Y, viewport.Width, options.ItemHeight);
-                        TPresentation.PaintItem(context, emptyText, emptyBounds, default, options);
+                        if (popupSurface is { } emptySurface)
+                            TPresentation.PaintItem(context, new UiMenuItemContent(emptyText, null, false)
+                                { VisualGroupForeground = emptySurface.Style.Foreground }, emptyBounds, default, options);
+                        else
+                            TPresentation.PaintItem(context, emptyText, emptyBounds, default, options);
                         ExposeAccessibility(ResolveCachedIdentifier(root, "##empty", false), root, UiAccessibilityRole.Label,
                             emptyText, emptyBounds, focusable: false, valuePattern: false);
                     }
@@ -718,7 +968,7 @@ public sealed partial class UiImmediateContext
                                 var clip = IntersectRect(CurrentClipRect, Row(i));
                                 branchRequest.Result = !IsControlEnabled ? UiAccessibilityResult.Disabled
                                     : clip.Width <= 0 || clip.Height <= 0 ? UiAccessibilityResult.Unavailable
-                                    : branchRequest.Action == UiAccessibilityAction.Expand && !HasEnabledMenuItem(children)
+                                    : branchRequest.Action == UiAccessibilityAction.Expand && !HasDisplayableMenuContent(children)
                                         ? UiAccessibilityResult.InvalidOperation : UiAccessibilityResult.Success;
                                 if (branchRequest.Result == UiAccessibilityResult.Success)
                                 {
@@ -825,7 +1075,7 @@ public sealed partial class UiImmediateContext
                         state.HoverDeadline = null;
                         ResetSubmenuPointerProtection(state);
                     }
-                    if (openSubmenu >= 0 && items[openSubmenu].SubmenuItems is { } nextItems && HasEnabledMenuItem(nextItems))
+                    if (openSubmenu >= 0 && items[openSubmenu].SubmenuItems is { } nextItems && HasDisplayableMenuContent(nextItems))
                     {
                         state.Focused = openSubmenu;
                         if (openSubmenu != childIndex)
@@ -847,18 +1097,72 @@ public sealed partial class UiImmediateContext
                             childIndex = -1;
                         }
                     }
+                    state.ContentFocusStops?.Clear();
+                    UiRect? visualBounds = null;
+                    string? visualId = null;
+                    var visualHovered = false;
+                    UiRoundedSurfaceStyle? visualStyle = null;
+                    var visualEnd = -1;
                     for (var i = 0; i < items.Length; i++)
                     {
                         var row = Row(i);
+                        if (i > visualEnd)
+                        {
+                            visualBounds = null;
+                            visualId = null;
+                            visualHovered = false;
+                            visualStyle = null;
+                            if (items[i].VisualGroup is { } visualGroup)
+                            {
+                                visualEnd = i;
+                                while (visualEnd + 1 < items.Length && ReferenceEquals(items[visualEnd + 1].VisualGroup, visualGroup))
+                                    visualEnd++;
+                                var lastVisualRow = Row(visualEnd);
+                                var top = row.Y - visualGroup.Padding.Top;
+                                var surface = new UiRect(viewport.X, top, viewport.Width,
+                                    lastVisualRow.Y + lastVisualRow.Height + visualGroup.Padding.Bottom - top);
+                                var visibleGroup = IntersectRect(CurrentClipRect, surface);
+                                visualBounds = surface;
+                                visualHovered = pointerInSurface && IsHovering(visibleGroup) && !ContainsOpenChild(state, _mousePosition);
+                                if (state.VisualGroupPaint(i, visualGroup, _requestFrame) is { } groupPaint)
+                                {
+                                    // Keep side shadows within the popup padding while rows scroll vertically.
+                                    var paintClip = maximumScroll > 0
+                                        ? new UiRect(bounds.X, viewport.Y, bounds.Width, viewport.Height) : bounds;
+                                    PushClipRect(paintClip, false);
+                                    try { visualStyle = groupPaint.Paint(context, surface, visualHovered, options.RightToLeft); }
+                                    finally { PopClipRect(); }
+                                }
+                                else
+                                    TPresentation.PaintGroup(context, surface, visualHovered);
+                                if (_accessibility is { } accessibility)
+                                {
+                                    visualId = ResolveCachedIdentifier(state.ItemIds[i], "##visualGroup", false);
+                                    accessibility.Add(new(visualId, root, UiAccessibilityRole.Group, visualGroup.Name, visibleGroup,
+                                        IsControlEnabled, visibleGroup.Width <= 0 || visibleGroup.Height <= 0, false,
+                                        Focusable: false, ValuePattern: false));
+                                }
+                            }
+                        }
                         if (items[i].IsSeparator)
                         {
+                            using var shape = visualStyle is { } style ? style.ClipContents(context, visualBounds!.Value) : default;
                             context.Frame(new(row.X + 4, row.Y + 4, MathF.Max(0, row.Width - 8), 1),
                                 context.Theme.Border, default, 0, 0);
                             continue;
                         }
+                        if (items[i].Content is { } widget)
+                        {
+                            using var shape = visualStyle is { } style ? style.ClipContents(context, visualBounds!.Value) : default;
+                            using var pointer = new LayoutPointerBlockScope(this, !pointerInSurface ||
+                                visualStyle is { } silhouette && !silhouette.ContainsPointer(visualBounds!.Value, _mousePosition));
+                            RenderMenuContent(context, state, items[i], widget, state.ItemIds[i], visualId ?? root,
+                                row, visualStyle?.Foreground ?? popupSurface?.Style.Foreground ?? context.Theme.Text);
+                            continue;
+                        }
                         var itemId = state.ItemIds[i];
                         var group = state.GroupIndex[i];
-                        var parentId = group < 0 ? root : state.GroupIds[group];
+                        var parentId = group < 0 ? visualId ?? root : state.GroupIds[group];
                         if (group >= 0 && i == state.GroupStarts[group])
                         {
                             var lastRow = Row(state.GroupEnds[group]);
@@ -867,7 +1171,8 @@ public sealed partial class UiImmediateContext
                             var required = false;
                             for (var j = i; j <= state.GroupEnds[group]; j++)
                                 required |= state.Checked[j] == true;
-                            _accessibility?.Add(new(parentId, root, UiAccessibilityRole.MenuGroup, state.Groups[group].Name, groupClip,
+                            var radioParent = visualId is not null && state.GroupEnds[group] <= visualEnd ? visualId : root;
+                            _accessibility?.Add(new(parentId, radioParent, UiAccessibilityRole.MenuGroup, state.Groups[group].Name, groupClip,
                                 IsControlEnabled, groupClip.Width <= 0 || groupClip.Height <= 0, false, Focusable: false, ValuePattern: false)
                             {
                                 SelectionRequired = required
@@ -881,15 +1186,28 @@ public sealed partial class UiImmediateContext
                                 Focused = interaction.Focused && state.Focused == i && childIndex < 0,
                                 FocusVisible = interaction.FocusVisible && state.Focused == i && childIndex < 0
                             };
-                            if (hasContent)
-                                TPresentation.PaintItem(context, Content(i), row, visual, options);
-                            else
-                                TPresentation.PaintItem(context, items[i].Label, row, visual, options);
+                            var itemPaint = TPresentation.UseItemStyles ? state.ItemPaint(i, items[i].ItemStyle, _requestFrame) : null;
+                            using (visualStyle is { } style ? style.ClipContents(context, visualBounds!.Value) : default)
+                            {
+                                if (hasContent || popupSurface is not null)
+                                    TPresentation.PaintItem(context, Content(i) with
+                                    {
+                                        VisualGroupBounds = visualStyle is null ? visualBounds : null,
+                                        VisualGroupHovered = visualHovered,
+                                        VisualGroupForeground = visualStyle?.Foreground ?? popupSurface?.Style.Foreground,
+                                        ItemPaint = itemPaint
+                                    }, row, visual, options);
+                                else
+                                    TPresentation.PaintItem(context, items[i].Label, row, visual, options);
+                            }
                             var clip = IntersectRect(CurrentClipRect, row);
                             if (IsControlEnabled && visual.FocusVisible && clip.Width > 0 && clip.Height > 0)
                             {
                                 focusedBounds = row;
                                 focusedVisual = visual;
+                                focusedGroup = visualStyle;
+                                focusedGroupBounds = visualBounds.GetValueOrDefault();
+                                focusedItem = itemPaint;
                                 paintFocus = true;
                             }
                             var name = state.SubTextNames?[i] ?? items[i].Label;
@@ -907,8 +1225,18 @@ public sealed partial class UiImmediateContext
                         finally { EndDisabled(); }
                     }
                 }
+                contentScroll?.Capture(this, clickRevision, touchPress, stoppingFling);
                 if (paintFocus)
-                    TPresentation.PaintFocus(context, focusedBounds, focusedVisual, options);
+                {
+                    using var groupViewport = focusedGroup.HasValue || focusedItem is not null ? context.Clip(viewport) : default;
+                    using var groupShape = focusedGroup is { } shape ? shape.ClipContents(context, focusedGroupBounds) : default;
+                    if (focusedItem is { } item)
+                        item.PaintFocus(context);
+                    else
+                        TPresentation.PaintFocus(context, focusedBounds, focusedVisual, options);
+                }
+                if (popupSurface is { } borderedSurface)
+                    borderedSurface.Style.PaintBorder(context, bounds);
                 if (childIndex >= 0 && state.Child is { } activeChild && invoked is null)
                 {
                     var item = items[childIndex];
@@ -929,8 +1257,9 @@ public sealed partial class UiImmediateContext
             {
                 try
                 {
+                    popupCoordinates?.Dispose();
                     if (entranceCapture is { } capture)
-                        EndInteractivePaintGroup(capture, paintCompleted, opacity);
+                        EndInteractivePaintGroup(capture, paintCompleted, opacity, UiWidgetAffineLayout.MapBounds(capture.Bounds, transform));
                 }
                 finally
                 {
@@ -946,17 +1275,57 @@ public sealed partial class UiImmediateContext
         finally { UpdateMenuExpansion(state); }
     }
 
+    private static void KeepVisibleMenuFocus(UiMenuInputState state, UiMenuOption[] items, float viewportHeight)
+    {
+        var focused = state.Focused;
+        var firstPixel = (double)state.ScrollOffset;
+        var lastPixel = firstPixel + viewportHeight;
+        if ((uint)focused < (uint)items.Length && items[focused].Enabled &&
+            state.ItemOffsets[focused] < lastPixel && state.ItemOffsets[focused] + state.ItemHeights[focused] > firstPixel)
+            return;
+
+        var start = Array.BinarySearch(state.ItemOffsets, firstPixel);
+        if (start < 0)
+            start = Math.Max(0, ~start - 1);
+        state.Focused = -1;
+        state.KeyboardPressed = false;
+        for (var i = start; i < items.Length && state.ItemOffsets[i] < lastPixel; i++)
+        {
+            if (!items[i].Enabled || state.ItemOffsets[i] + state.ItemHeights[i] <= firstPixel)
+                continue;
+            state.Focused = i;
+            break;
+        }
+    }
+
+    private bool HasMenuScrollKey()
+    {
+        foreach (var key in _keyEvents)
+            if (key.IsDown && (key.Modifiers & (KeyModifiers.Ctrl | KeyModifiers.Alt | KeyModifiers.Super)) == 0
+                && key.Key is UiKey.Home or UiKey.End or UiKey.UpArrow or UiKey.DownArrow or UiKey.PageUp or UiKey.PageDown)
+                return true;
+        return false;
+    }
+
     private bool CloseMenu(UiMenuInputState state, bool restoreFocus, bool dismissal = true)
     {
         if (state.Open && dismissal && state.CanChangeOpen is { } authorize && !authorize(false))
             return false;
         if (state.Child is { Open: true } child)
             CloseMenu(child, restoreFocus: false, dismissal: dismissal);
+        CloseEmbeddedPopups(state, dismissal);
         state.Child = null;
         state.ChildValue = null;
         if (state.Open && dismissal)
             state.DismissalVersion++;
+        if (state.Open || !dismissal)
+            CloseMenuMotion(state, dismissal);
         state.Open = false;
+        state.ScrollAnimation?.Cancel(state.ScrollOffset);
+        state.ContentScroll = null;
+        state.PointerState = default;
+        restoreFocus &= !state.PointerOnly;
+        state.ReleasePaint();
         state.Entrance?.Reset();
         state.HoverDeadline = null;
         ResetSubmenuPointerProtection(state);
@@ -971,15 +1340,31 @@ public sealed partial class UiImmediateContext
         }
         if (ReferenceEquals(_activeMenu, state))
             _activeMenu = null;
-        _currentTabStops.RemoveAll(stop => stop.Id == state.Root);
-        if (_state.FocusedId == state.Root || restoreFocus)
+        if (state.EmbeddedParent is { } parent && ReferenceEquals(parent.EmbeddedChild, state))
+            parent.EmbeddedChild = null;
+        if (state.Root is { } root)
+            _state.ReleasePreviousPopupKeyboard(root);
+        _currentTabStops.RemoveAll(stop => stop.Id == state.Root || state.ContentFocusStops?.Contains(stop.Id) == true);
+        if (state.ContentFocusStops is { Count: > 0 } contentStops)
+        {
+            if (_state.ActiveId is { } active && contentStops.Contains(active))
+            {
+                if (_state.HasTextInputStorage(active))
+                    _imeHandler?.SetCompositionOwner(null);
+                _state.ActiveId = null;
+            }
+            if (_state.PendingTextInputFocusId is { } pending && contentStops.Contains(pending))
+                _state.PendingTextInputFocusId = null;
+        }
+        if (_state.FocusedId == state.Root || restoreFocus || state.ContentFocusStops?.Contains(_state.FocusedId!) == true)
         {
             _state.FocusedId = restoreFocus ? state.Parent?.Root ?? state.FocusOwnerId ?? state.TriggerId : null;
             _ownedControlFocus = _state.FocusedId;
             _focusedControlSeen = restoreFocus;
             _focusedControlTier = _popupTierDepth;
         }
-        _blockingKeyboardTier = _popupTierDepth;
+        state.ContentFocusStops?.Clear();
+        _blockingKeyboardTier = Math.Max(_popupTierDepth, Math.Max(_state.PreviousPopupKeyboardTier, _state.CurrentPopupKeyboardTier));
         _requestFrame?.Invoke();
         return true;
     }
@@ -987,7 +1372,38 @@ public sealed partial class UiImmediateContext
     private static bool Contains(UiRect rect, UiVector2 point) => point.X >= rect.X && point.X < rect.X + rect.Width
         && point.Y >= rect.Y && point.Y < rect.Y + rect.Height;
 
-    private static bool HasEnabledMenuItem(UiMenuOption[] items) => Array.Exists(items, static item => item.Enabled);
+    private static bool HasDisplayableMenuContent(UiMenuOption[] items)
+        => Array.Exists(items, static item => item.Enabled || item.Content is not null);
+
+    private void RenderMenuContent(UiControlContext context, UiMenuInputState state, UiMenuOption item,
+        UiWidget widget, string id, string parent, UiRect row, UiColor color)
+    {
+        if (item.InteractiveContentEnabled is not { } enabled)
+        {
+            UiMenuSlotLayout.RenderWidget(context, widget, row, color);
+            ExposeAccessibility(id, parent, UiAccessibilityRole.Label, item.Label, row, focusable: false, valuePattern: false);
+            return;
+        }
+        var start = _currentTabStops.Count;
+        var previousMenu = _drawingMenu;
+        _drawingMenu = state;
+        PushStyleColor(UiStyleColor.Text, color);
+        BeginDisabled(!enabled);
+        try
+        {
+            ExposeAccessibility(id, parent, UiAccessibilityRole.Group, item.Label, row, focusable: false, valuePattern: false);
+            RenderInteractiveLayoutSlot(widget, row, id, enabled);
+        }
+        finally
+        {
+            _drawingMenu = previousMenu;
+            EndDisabled();
+            PopStyleColor();
+        }
+        for (var index = start; index < _currentTabStops.Count; index++)
+            if (_currentTabStops[index].PopupTier == _popupTierDepth)
+                (state.ContentFocusStops ??= []).Add(_currentTabStops[index].Id);
+    }
 
     private int UpdateSubmenuHover(UiMenuInputState state, UiMenuOption[] items, int hit, int childIndex,
         UiRect branch, double? protection, out bool close, out bool protecting)
@@ -1018,7 +1434,7 @@ public sealed partial class UiImmediateContext
                 return -1;
             }
             ResetSubmenuPointerProtection(state);
-            close = target is null || !HasEnabledMenuItem(items[hit].SubmenuItems!);
+            close = target is null || !HasDisplayableMenuContent(items[hit].SubmenuItems!);
             return close ? -1 : hit;
         }
         ResetSubmenuPointerProtection(state);
@@ -1086,25 +1502,30 @@ public sealed partial class UiImmediateContext
         return false;
     }
 
-    private static bool ContainsOpenChild(UiMenuInputState state, UiVector2 pointer)
-    {
-        for (var child = state.Child; child is { Open: true }; child = child.Child)
-            if (Contains(child.BlockingRect, pointer))
-                return true;
-        return false;
-    }
+    private bool ContainsOpenChild(UiMenuInputState state, UiVector2 pointer)
+        => MenuChildrenContainPoint(state, WidgetScreenPoint(pointer));
 
     private bool OwnsMenuFocus(UiMenuInputState state)
     {
         for (UiMenuInputState? menu = state; menu is { Open: true }; menu = menu.Child)
-            if (menu.Root == _state.FocusedId)
+            if (menu.Root == _state.FocusedId || menu.ContentFocusStops?.Contains(_state.FocusedId!) == true)
+                return true;
+        return false;
+    }
+
+    private bool MenuContentContainsFocus(UiMenuInputState state)
+    {
+        if (_state.FocusedId is not { } focus)
+            return false;
+        for (UiMenuInputState? menu = state; menu is { Open: true }; menu = menu.Child)
+            if (menu.ContentFocusStops?.Contains(focus) == true)
                 return true;
         return false;
     }
 
     private void UpdateMenuExpansion(UiMenuInputState state)
     {
-        if (state.TriggerId is { } id)
+        if (!state.TriggerMenuActivationDisabled && state.TriggerId is { } id)
             _accessibility?.SetExpansion(id, state.Open ? UiAccessibilityExpansionState.Expanded : UiAccessibilityExpansionState.Collapsed);
     }
 }

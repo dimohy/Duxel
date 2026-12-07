@@ -1,5 +1,17 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
+    <Compile Include="../../samples/Shared/DemoTextAutofill.cs" Link="Shared/DemoTextAutofill.cs" />
+    <Compile Include="../../samples/Shared/DemoHorizontalScroll.cs" Link="Shared/DemoHorizontalScroll.cs" />
+    <Compile Include="../../samples/Shared/DemoVerticalScroll.cs" Link="Shared/DemoVerticalScroll.cs" />
+    <EmbeddedResource Include="../../samples/Shared/DemoHorizontalScroll.cs;../../samples/Duxel.Material3.Sample/CustomCarouselViewport.duxel"
+                      LogicalName="GallerySource.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="../../samples/Shared/DemoVerticalScroll.cs;../../samples/Duxel.Material3.Sample/CustomVerticalViewport.duxel"
+                      LogicalName="GallerySource.%(Filename)%(Extension)" />
+    <Compile Include="../Shared/ProtectedCredentialChecks.cs" Link="ProtectedCredentialChecks.cs" />
+    <EmbeddedResource Include="Shaders/shader_brush_reference.comp.spv" />
+    <ProjectReference Include="../../src/Duxel.Fluent2/Duxel.Fluent2.csproj" AdditionalProperties="DuxelValidationHooks=true" />
+    <ProjectReference Include="../../src/Duxel.Material3/Duxel.Material3.csproj" AdditionalProperties="DuxelValidationHooks=true" />
+    <Compile Include="../Shared/TextLetterSpacingChecks.cs" Link="TextLetterSpacingChecks.cs" />
     <Compile Include="../../src/Duxel.Platform.Linux/AtSpi/AtSpiTable.cs" Link="AtSpiTable.cs" />
   </ItemGroup>
   <ItemGroup>
@@ -17,7 +29,7 @@
     <None Update="Fixtures/VectorSceneShader/**" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>
-    <ProjectReference Include="../../samples/Duxel.Scenes/Duxel.Scenes.csproj" />
+    <ProjectReference Include="../../samples/Duxel.Scenes/Duxel.Scenes.csproj" AdditionalProperties="DuxelValidationHooks=true" />
     <Compile Include="../../samples/Duxel.Gallery/RenderLabPage.cs" Link="Observer/RenderLabPage.cs" />
     <Compile Include="../../samples/Duxel.Gallery/ParticleSimulationPage.cs" Link="Observer/ParticleSimulationPage.cs" />
     <Compile Include="../../samples/Duxel.Gallery/SpriteTimingPage.cs" Link="Observer/SpriteTimingPage.cs" />
@@ -45,6 +57,10 @@
     <Compile Include="../../samples/Duxel.Gallery/ToastCompositionSamples.cs" Link="Observer/ToastCompositionSamples.cs" />
     <Compile Include="../../samples/Duxel.Gallery/HolidayProviderPage.cs" Link="Observer/HolidayProviderPage.cs" />
     <Compile Include="../../samples/Duxel.Gallery/ProgressIndicatorPage.cs" Link="Observer/ProgressIndicatorPage.cs" />
+    <Compile Include="../../samples/Duxel.Gallery/Material3Page.cs" Link="Observer/Material3Page.cs" />
+    <Compile Include="../../samples/Duxel.Gallery/GalleryMaterialPreview.cs" Link="Observer/GalleryMaterialPreview.cs" />
+    <Compile Include="../../samples/Duxel.Gallery/MaterialWidgetPage.cs" Link="Observer/MaterialWidgetPage.cs" />
+    <Compile Include="../../samples/Duxel.Gallery/MaterialWidgetExamples.cs" Link="Observer/MaterialWidgetExamples.cs" />
     <Compile Include="../../samples/Duxel.Gallery/ShimmerPage.cs" Link="Observer/ShimmerPage.cs" />
     <Compile Include="../../samples/Duxel.Gallery/FluentProviderPage.cs" Link="Observer/FluentProviderPage.cs" />
     <Compile Include="../../samples/Duxel.Gallery/NavigationPage.cs" Link="Observer/NavigationPage.cs" />
@@ -132,7 +148,7 @@
     <None Include="../Duxel.Svg.Managed.Tests/Fixtures/Browser/*.svg;../Duxel.Svg.Managed.Tests/Fixtures/Browser/*.browser.png;../Duxel.Svg.Managed.Tests/Fixtures/Browser/*.json;../Duxel.Svg.Managed.Tests/Fixtures/Browser/ATTRIBUTION.md"
           Link="Assets/Svg/Browser/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <None Include="../../samples/Duxel.Gallery/Assets/Svg/*.svg" Link="Assets/Svg/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
-    <ProjectReference Include="../../src/Duxel.Svg/Duxel.Svg.csproj" />
+    <ProjectReference Include="../../src/Duxel.Svg/Duxel.Svg.csproj" AdditionalProperties="DuxelValidationHooks=true" />
     <Compile Include="../../samples/Duxel.Gallery/TabOverflowExamples.cs" Link="Observer/TabOverflowExamples.cs" />
     <Compile Include="../../samples/Duxel.Gallery/TabOverflowBodies.cs" Link="Observer/TabOverflowBodies.cs" />
   </ItemGroup>
@@ -179,7 +195,7 @@
     <Compile Include="../../samples/Duxel.Gallery/GalleryText.cs" Link="Observer/GalleryText.cs" />
     <EmbeddedResource Include="../../samples/Duxel.Gallery/Assets/Localization/GalleryLocalization.tsv" LogicalName="GalleryLocalization.tsv" />
     <EmbeddedResource Include="../../samples/Duxel.Scenes/LayerCompositionScene.cs;../../samples/Duxel.Scenes/MoonlakeScene.cs;../../samples/Duxel.Scenes/MoonlakeRegatta.cs;../../src/Duxel.Core/UiImmediateContext.Layers.cs;../../src/Duxel.Core/UiImmediateContext.Animation.cs;../../src/Duxel.Core/UiGpuParticles.cs;../../src/Duxel.Core/UiCamera2D.cs;../../src/Duxel.Core/UiParallaxCamera.cs;../../src/Duxel.Core/UiDrawListBuilder.Sprites.cs" LogicalName="GallerySource.%(Filename)%(Extension)" />
-    <EmbeddedResource Include="../../src/Duxel.Core/Assets/FluentIcons/*.json" LogicalName="GalleryIcons.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="../../src/Duxel.Fluent2/Assets/FluentIcons/*.json" LogicalName="GalleryIcons.%(Filename)%(Extension)" />
     <Compile Include="../../samples/Duxel.Gallery/IconCatalogPage.cs" Link="Observer/IconCatalogPage.cs" />
     <Compile Include="../../samples/Duxel.Gallery/MotionPreview.cs" Link="Observer/MotionPreview.cs" />
     <Compile Include="../../samples/Duxel.Gallery/RotationMotionPreview.cs" Link="Observer/RotationMotionPreview.cs" />
@@ -187,6 +203,7 @@
     <Compile Include="../../samples/Duxel.Gallery/PresenceMotionPreview.cs" Link="Observer/PresenceMotionPreview.cs" />
     <Compile Include="../../samples/Duxel.Gallery/ObserverScreen.cs" Link="Observer/ObserverScreen.cs" />
     <Compile Include="../../samples/Duxel.Gallery/GalleryNavigation.cs" Link="Observer/GalleryNavigation.cs" />
+    <Compile Include="../../samples/Duxel.Gallery/GalleryMenuSearch.cs" Link="Observer/GalleryMenuSearch.cs" />
     <None Update="Fixtures/MessageBarReference.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <None Update="Fixtures/FluentFactoryInventory.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <None Update="Fixtures/PopupPositioningReference.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />

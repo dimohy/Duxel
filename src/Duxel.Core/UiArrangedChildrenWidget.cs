@@ -9,6 +9,8 @@ public abstract class UiArrangedChildrenWidget : UiMultiChildWidget
     protected override bool CanRetainMeasurement => _retained is { IsValid: true };
     internal override void InvalidateRetainedMeasurement()
         => _retained?.Invalidate();
+    internal void DiscardPreparedArrangement()
+        => _retained?.Clear();
     protected UiArrangedChildrenWidget(UiWidget[] children, UiWidgetIdentity identity = UiWidgetIdentity.Instance,
         string[]? childKeys = null) : base(children, identity, childKeys)
         => _bounds = new UiRect[children.Length];

@@ -82,6 +82,7 @@ public sealed partial class DuxelAppSession
         var effectiveDesign = DuxelApp.ResolveEffectiveDesign(options, platform);
         var theme = effectiveDesign.Theme;
         var platformThemeProvider = platform as IPlatformThemeProvider;
+        var accessibilityBackend = platform as IPlatformAccessibilityBackend;
         var windowThemeController = platform as IWindowThemeController;
         WindowThemeUpdate? pendingWindowTheme = null;
         (UiColor Caption, UiColor Text, UiColor Border)? queuedWindowColors = null;
@@ -267,8 +268,8 @@ public sealed partial class DuxelAppSession
         var cursorValue = (int)UiMouseCursor.Arrow;
 
         uiContext.SetRequestFrameCallback(RequestFrame);
-        if (platform is IPlatformAccessibilityBackend accessibility)
-            uiContext.SetAccessibilityTree(accessibility.AccessibilityTree);
+        if (accessibilityBackend is not null)
+            uiContext.SetAccessibilityTree(accessibilityBackend.AccessibilityTree);
         uiContext.SetTypographyFonts(fontOptions.Typography);
         uiContext.SetDirectTextPrimaryFontPath(fontOptions.PrimaryFontPath);
         uiContext.SetDirectTextSecondaryFontPath(fontOptions.DirectTextSecondaryFontPath ?? fontOptions.SecondaryFontPath);
@@ -365,6 +366,8 @@ public sealed partial class DuxelAppSession
             previousTime = stopwatch.Elapsed.TotalSeconds;
             lastFontRebuildTime = previousTime;
             var lastObservedInput = default(InputSnapshot);
+            UiRect? lastObservedPopupWorkArea = null;
+            UiWindowInsets lastObservedWindowInsets = default;
             var lastRenderedBlinkState = true;
             var lastSubmitTimeMs = 0f;
             long idleWaitTicks = 0;
@@ -517,8 +520,14 @@ public sealed partial class DuxelAppSession
                         return true;
                     }
 
-                    var hasInputInvalidation = AppInputSnapshots.HasInputDrivenInvalidation(snapshot, lastObservedInput);
+                    var popupWorkArea = platform.PopupWorkArea;
+                    var windowInsets = platform.WindowInsets;
+                    var hasInputInvalidation = popupWorkArea != lastObservedPopupWorkArea ||
+                        windowInsets != lastObservedWindowInsets ||
+                        AppInputSnapshots.HasInputDrivenInvalidation(snapshot, lastObservedInput);
                     lastObservedInput = AppInputSnapshots.Clear(snapshot);
+                    lastObservedPopupWorkArea = popupWorkArea;
+                    lastObservedWindowInsets = windowInsets;
                     var hasPendingRenderWork = fontTextureDirty || pendingGlyphs > 0 || fullAtlasTask is not null || incrementalAtlasTask is not null;
                     // A native size commit can arrive after sampling the size but
                     // before consuming its wake. Keep scheduling until it presents.
@@ -627,6 +636,7 @@ public sealed partial class DuxelAppSession
                         snapshot.Modifiers
                     )
                     {
+                        IsTouchContact = snapshot.IsTouchContact,
                         MiddleMouseDown = snapshot.MiddleMouseDown,
                         MiddleMousePressed = snapshot.MiddleMousePressedEvent,
                         MiddleMouseReleased = snapshot.MiddleMouseReleasedEvent,
@@ -719,8 +729,15 @@ public sealed partial class DuxelAppSession
                         framebufferScale
                     )
                     {
+                        PopupWorkArea = popupWorkArea is { } workArea && contentScale > 0
+                            ? new UiRect(workArea.X / contentScale, workArea.Y / contentScale,
+                                workArea.Width / contentScale, workArea.Height / contentScale)
+                            : popupWorkArea,
+                        WindowInsets = windowInsets.ToLogical(contentScale),
                         IdleWaitSeconds = idleWaitSeconds,
                         PrefersReducedMotion = platformThemeProvider?.PrefersReducedMotion == true,
+                        ScreenReaderEnabled = accessibilityBackend?.ScreenReaderEnabled == true,
+                        MinimumNotificationDurationSeconds = platformThemeProvider?.MinimumNotificationDurationSeconds ?? 0,
                         HostVisibility = hostVisibility,
                         IsWindowInactive = snapshot.IsWindowInactive,
                         RepaintDiagnosticCleanup = !hasInputInvalidation && !hasPendingRenderWork && !hasAnimationWork

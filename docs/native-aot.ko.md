@@ -59,7 +59,7 @@ wc -c out/native/duxel_hello
 ## 내 앱에 맞는 옵션 고르기
 
 1. 사용하는 앱 호스트와 기능을 참조합니다. 먼저 `-p:PublishAot=true`로 게시한 뒤, `-p:OptimizationPreference=Size`를 추가해 같은 환경에서 파일 크기와 동작을 비교합니다.
-2. 내장 리소스를 줄여도 되는 앱에는 `DuxelCompact`를 켭니다. Fluent 아이콘을 쓰려면 `-p:DuxelEmbedFluentIconFonts=true`로 글꼴을 내장하거나 필요한 글꼴 파일을 실행 파일 옆에 둡니다. 저장이나 열기 기능이 있다면 대상 환경에서 네이티브 파일 대화 상자가 뜨는지 확인합니다.
+2. 내장 리소스를 줄여도 되는 앱에는 `DuxelCompact`를 켭니다. Fluent 아이콘을 쓰려면 `Duxel.Fluent2`를 참조하세요. 게시하면 글꼴이 실행 파일 옆에 놓입니다. 저장이나 열기 기능이 있다면 대상 환경에서 네이티브 파일 대화 상자가 뜨는지 확인합니다.
 3. `InvariantGlobalization`은 지원하는 언어와 지역의 변환 형식, 정렬, 비교를 점검한 뒤 켭니다. `StackTraceSupport=false`, `EventSourceSupport=false`, `UseSystemResourceKeys=true`를 켜면 진단 정보와 자세한 오류 메시지가 줄어듭니다. 배포 후 장애 분석에 필요한 설정을 유지합니다.
 4. `IlcScanReflection=false`는 이 .NET 11 측정에 사용한 NativeAOT 컴파일러 옵션입니다. 리플렉션 메타데이터를 쓰는 앱은 해당 기능을 모두 네이티브 빌드에서 검증한 경우에만 이 옵션을 켭니다.
 5. 외부 글꼴과 리소스까지 포함해 실제로 배포할 파일의 용량을 측정합니다. 장애 분석에 쓸 네이티브 심볼은 별도로 보관합니다. 빌드 설정을 비교할 때는 설정마다 `ArtifactsPath`를 따로 지정합니다.

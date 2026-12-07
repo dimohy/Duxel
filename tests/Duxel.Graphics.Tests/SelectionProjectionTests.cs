@@ -71,6 +71,27 @@ internal static class SelectionProjectionTests
         check(removed?.Element.Node.Id == "root" && removed?.Event == UiAccessibilitySelectionEventKind.Invalidated,
             "removing the selected descendant invalidates the actual Tree root");
         check(snapshot.Elements.Count(element => element.Node.Selected == true) == 2, "retained revision remains independent of subsequent publications");
+
+        using var independent = new UiAccessibilityTree();
+        var changes = new List<UiAccessibilitySelectionChange>();
+        independent.SelectionChanged += changes.Add;
+        void PublishIndependent(bool selected)
+        {
+            independent.BeginFrame();
+            independent.Add(Node("top", "", UiAccessibilityRole.Option, selected));
+            independent.Add(Node("layout", "", UiAccessibilityRole.Group));
+            independent.Add(Node("first", "layout", UiAccessibilityRole.Option, selected));
+            independent.Add(Node("second", "layout", UiAccessibilityRole.Option, selected));
+            independent.EndFrame(null);
+        }
+        PublishIndependent(false);
+        PublishIndependent(true);
+        check(changes.Count(change => change.Event == UiAccessibilitySelectionEventKind.Selected) == 3,
+            "Standalone selections publish individually at the root and under ordinary layout groups");
+        changes.Clear();
+        PublishIndependent(false);
+        check(changes.Count(change => change.Event == UiAccessibilitySelectionEventKind.Removed) == 3,
+            "Clearing a standalone selection does not invalidate an unrelated parent group");
     }
 
 }

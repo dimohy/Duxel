@@ -76,7 +76,10 @@ public class UiIcon : UiControlWidget
     protected override bool CanRetainMeasurement => true;
     protected override UiVector2 MeasureContent(UiControlContext context) =>
         context.HasBoxConstraints ? context.LayoutConstraints.Constrain(_size) : _size;
-    protected override void RenderControl(UiImmediateContext ui) => ui.RenderIcon(_icon, _hoverIcon, _size, _color);
+    /// <summary>Optional color resolved from the current theme on every presentation.</summary>
+    public Func<UiTheme, UiColor>? ThemeTint { get; init; }
+
+    protected override void RenderControl(UiImmediateContext ui) => ui.RenderIcon(_icon, _hoverIcon, _size, ThemeTint?.Invoke(ui.ButtonTheme) ?? _color);
 
     private protected override void ReleaseOwnedResources()
     {
@@ -97,21 +100,19 @@ public class UiIcon : UiControlWidget
     }
 }
 
-[UiWidgetStyle(typeof(UiIcon))]
-[UiComponent("Icon", UiComponentExposure.Fluent)]
-public partial class UiFluentStandaloneIcon;
 
 public sealed partial class UiImmediateContext
 {
-    internal void RenderIcon(UiMenuIcon icon, UiMenuIcon hoverIcon, UiVector2 requested, UiColor color)
+    internal UiRect RenderIcon(UiMenuIcon icon, UiMenuIcon hoverIcon, UiVector2 requested, UiColor color)
     {
         EnsureNotMeasuring();
         var size = ConstrainToLayout(requested);
         var cursor = AdvanceCursor(size);
-        if (size.X <= 0 || size.Y <= 0) return;
         var bounds = new UiRect(cursor.X, cursor.Y, size.X, size.Y);
+        if (size.X <= 0 || size.Y <= 0) return bounds;
         var painter = !hoverIcon.IsEmpty && IsControlEnabled
             && IsMouseHoveringRect(cursor, new(cursor.X + size.X, cursor.Y + size.Y)) ? hoverIcon : icon;
         painter.Paint(new(this), bounds, color, default);
+        return bounds;
     }
 }

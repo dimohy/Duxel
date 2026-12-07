@@ -1,9 +1,16 @@
+using System.Runtime.InteropServices;
 using Duxel.Core;
 
 namespace Duxel.Platform.Windows;
 
 public sealed partial class WindowsPlatformBackend
 {
+    [LibraryImport("user32.dll")]
+    private static partial nint GetMessageExtraInfo();
+
+    private static bool IsPromotedTouch(nint extraInfo)
+        => ((uint)(nuint)extraInfo & 0xffffff80u) == 0xff515780u;
+
     private float GetInputCoordinateScale()
     {
         var scale = ContentScale;
@@ -30,6 +37,7 @@ public sealed partial class WindowsPlatformBackend
         private UiInputState CurrentInput() => new(_mousePosition, _leftDown, _rightDown, false, false, false, false,
             0, 0, [], [], keyRepeatSettings, GetModifiers())
         {
+            IsTouchContact = _isTouchContact,
             MiddleMouseDown = _middleDown,
             CoordinateScale = coordinateScale(),
             EventTimeSeconds = EventTimeSeconds
@@ -66,6 +74,7 @@ public sealed partial class WindowsPlatformBackend
             var previous = _leftDown;
             _mousePosition = position;
             _leftDown = down;
+            _isTouchContact = false;
             _orderedInputs.Add(CurrentInput() with
             {
                 LeftMousePressed = !previous && down,

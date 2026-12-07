@@ -139,6 +139,40 @@ internal static class GalleryComponentExamples
 
     private static ComponentExamplePage CreateAnimation()
     {
+        var widgetMotion = GallerySample.Create<UiWidget>(() =>
+        {
+            var moving = new UiState<bool>(false);
+            var scaling = new UiState<bool>(false);
+            var rotating = new UiState<bool>(false);
+            var fading = new UiState<bool>(false);
+            var clicks = new UiState<int>(0);
+            var transition = new UiTransitionOptions(.65) { Curve = new(.25, .1, .25, 1) };
+
+            UiWidget Preview(string label, bool clipToBounds)
+            {
+                var button = Fluent.Button(label, () => clicks.Value++);
+                button.Size = new(148, 36);
+                var fade = Dux.Animate(button, fading, new(Opacity: .4f), transition: transition);
+                var rotate = Dux.Animate(fade, rotating, new(RotationDegrees: -24), transition: transition);
+                var scale = Dux.Animate(rotate, scaling, new(Scale: 1.2f), transition: transition);
+                var move = Dux.Animate(scale, moving, new(X: 48, Y: 8), from: null, transition: transition,
+                    clipToBounds: clipToBounds);
+                return Dux.Padding(move, new UiEdgeInsets(24, 46, 72, 52));
+            }
+
+            return Dux.Column(new(Spacing: 10, MainAxisSize: UiMainAxisSize.Min),
+                Fluent.Subtitle2("Dux.Animate"),
+                Fluent.Body1(GalleryText.Get("Switch effects on and off to combine them. The button still responds while it moves.")),
+                Dux.Wrap(new(Spacing: 18, RunSpacing: 8),
+                    Fluent.Switch(GalleryText.Get("Move right"), moving.Binding),
+                    Fluent.Switch(GalleryText.Get("Scale up"), scaling.Binding),
+                    Fluent.Switch(GalleryText.Get("Tilt left"), rotating.Binding),
+                    Fluent.Switch(GalleryText.Get("Reduce opacity"), fading.Binding)),
+                Dux.Wrap(new(Spacing: 18, RunSpacing: 8),
+                    Preview(GalleryText.Get("Allow overflow"), clipToBounds: false),
+                    Preview(GalleryText.Get("Clip to original bounds"), clipToBounds: true)),
+                Fluent.Caption1(() => GalleryText.Format("Button clicks: {0}", clicks.Value)));
+        });
         var timing = MotionExample(() => new MotionPreview(), """
             var transition = new UiFloatTransition(0);
             var options = new UiTransitionOptions(duration, easing, reducedMotion, 1d / frameRate)
@@ -164,7 +198,7 @@ internal static class GalleryComponentExamples
             presence.Options = presence.Options with { ReducedMotion = reducedMotion };
             """);
         return new("Animation", "Compare timing, reverse or reset a transition, and try rotation, scrollbar fades, and animated layout changes.",
-            timing, rotation, scrollbar, presence);
+            widgetMotion, timing, rotation, scrollbar, presence);
     }
 
     private static GallerySample<UiWidget> MotionExample<T>(Func<T> create, string excerpt,

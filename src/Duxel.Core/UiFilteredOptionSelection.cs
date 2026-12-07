@@ -38,6 +38,8 @@ internal sealed class UiFilteredOptionSelection(UiOptionSelection source) : IUiO
     private string? _filter;
     private int[] _indices = [];
     internal bool HadFocus;
+    internal UiVector2? EditorAnchorPress;
+    internal UiState.PopupPointerState SecondaryAnchorPointer;
     internal int HandledDismissalVersion;
     internal string? LastText;
     internal readonly List<UiKeyEvent> EditorKeys = [];

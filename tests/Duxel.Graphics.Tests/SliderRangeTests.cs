@@ -6,6 +6,7 @@ internal static unsafe class SliderRangeTests
 {
     internal static void Run(Action<bool, string> check)
     {
+        VerifyLegacyDragEndpoints(check);
         using var context = new UiContext(new(1, 1, UiTextureFormat.Rgba8Unorm, [255, 255, 255, 255]), new(1), new(2));
         using var native = new WindowsAccessibility(0);
         var tree = native.Tree;
@@ -171,6 +172,49 @@ internal static unsafe class SliderRangeTests
             readonlyHost.Root.GetHostProvider(out var rootHost) == UiaNative.Unavailable && rootHost == 0 &&
             readonlyHost.Root.GetFragmentRoot(out var rootFragment) == UiaNative.Unavailable && rootFragment == 0,
             "HWND root metadata expires with the disposed host while retired child identity remains independent of tree membership");
+    }
+
+    private static void VerifyLegacyDragEndpoints(Action<bool, string> check)
+    {
+        foreach (var vertical in new[] { false, true })
+        {
+            using var context = new UiContext(new(1, 1, UiTextureFormat.Rgba8Unorm, [255, 255, 255, 255]), new(1), new(2));
+            using var tree = new UiAccessibilityTree();
+            context.SetAccessibilityTree(tree);
+            ControlFontFixture.Configure(context);
+            var value = .35f;
+            var origin = new UiVector2(97.1f, 97.1f);
+            const float extent = 87.5f;
+            var input = new UiInputState(default, false, false, false, false, false, false, 0, 0, [], [], default, default);
+            void Frame(UiVector2 pointer, bool pressed)
+            {
+                context.NewFrame(new(1f / 60, new(400, 300), new(1, 1)),
+                    input with { MousePosition = pointer, LeftMouseDown = true, LeftMousePressed = pressed },
+                    new(0, 0, 400, 300), UiTextSettings.Default);
+                context.Render(new Screen(ui =>
+                {
+                    ui.SetCursorScreenPos(origin);
+                    if (vertical)
+                        ui.VSliderFloat("##endpoint", new(32, extent), ref value, 0, 1);
+                    else
+                    {
+                        ui.SetNextItemWidth(extent);
+                        ui.SliderFloat("##endpoint", ref value, 0, 1, .05f, "0.00");
+                    }
+                }));
+                using var draw = context.GetDrawData();
+            }
+
+            UiVector2 Pointer(float x, float y) => new(origin.X + x, origin.Y + y);
+            var axis = vertical ? "vertical" : "horizontal";
+            Frame(Pointer(12, 12), pressed: true);
+            Frame(vertical ? Pointer(12, -10) : Pointer(extent + 10, 12), pressed: false);
+            var maximum = tree.Root.First is { } id && tree.TryGet(id, out var entry) ? entry.Node.Range?.Value : null;
+            check(value == 1 && maximum == 1, $"legacy {axis} slider reaches the exact published maximum from a fractional origin");
+            Frame(vertical ? Pointer(12, extent + 10) : Pointer(-10, 12), pressed: false);
+            var minimum = tree.Root.First is { } minId && tree.TryGet(minId, out var minEntry) ? minEntry.Node.Range?.Value : null;
+            check(value == 0 && minimum == 0, $"legacy {axis} slider reaches the exact published minimum from a fractional origin");
+        }
     }
 
     private sealed class Screen(Action<UiImmediateContext> render) : UiScreen

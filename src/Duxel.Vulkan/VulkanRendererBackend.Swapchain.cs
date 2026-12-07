@@ -268,7 +268,7 @@ public sealed unsafe partial class VulkanRendererBackend
     {
         if (_device.Handle is not 0)
         {
-            if (!TryWaitForDeviceIdle("DestroySwapchainDependentResources", throwOnFailure: false))
+            if (!TryWaitForDeviceIdle("DestroySwapchainDependentResources", finalCleanup: final))
             {
                 return;
             }
@@ -277,7 +277,8 @@ public sealed unsafe partial class VulkanRendererBackend
         _completedFrameSequence = _submittedFrameSequence;
         FlushPendingTextureDestroysAll();
         FlushPendingBufferDestroysAll();
-        CollectRetiredPresentations(_retirementProofFrame);
+        if (!final)
+            CollectRetiredPresentations(_retirementProofFrame);
         DestroyCompiledLayerGroups();
         DestroyGeometryBuffers();
         foreach (var frame in _frames)

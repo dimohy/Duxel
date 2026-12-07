@@ -176,9 +176,6 @@ public class UiPersona<TPresentation, TAvatarPresentation> : UiControlWidget
         base.ReleaseOwnedResources();
     }
 }
-[UiWidgetStyle(typeof(UiPersona<,>), typeof(UiFluentPersonaPresentation), typeof(UiFluentAvatarPresentation))]
-[UiComponent("Persona", UiComponentExposure.Fluent)]
-public partial class UiFluentPersona;
 
 public sealed partial class UiImmediateContext
 {

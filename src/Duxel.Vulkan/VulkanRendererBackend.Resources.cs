@@ -132,8 +132,7 @@ public sealed unsafe partial class VulkanRendererBackend
             return;
         }
 
-        WaitForAllInFlightFrameFences();
-
+        // The caller has already established that the device is idle or lost.
         RecycleAllVectorWorkAfterFrameFences();
 
         for (var i = 0; i < _frames.Length; i++)

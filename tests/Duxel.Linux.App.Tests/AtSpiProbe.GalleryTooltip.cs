@@ -3,6 +3,60 @@ using System.Runtime.InteropServices;
 
 internal static unsafe partial class AtSpiProbe
 {
+    private static void VerifyGalleryLabelAnnouncements(nint window, Func<string, nint, int?, NativeObject> required,
+        Action<string, int> waitForRemoval, List<string> checks)
+    {
+        const int labelRole = 29;
+        const int buttonRole = 43;
+        const int switchRole = 62;
+        const int tooltipRole = 64;
+        const int focusableState = 11;
+        const string caption = "항상 표시하는 라벨";
+        const string tooltip = "필터 옵션";
+        using var speech = new EventWatch(announcements: true) { AnnouncementSource = window };
+        var announcement = new NativeAnnouncementEvent(2, 0, caption);
+        int AnnouncementCount() => speech.Announcements.Count(item => item.Message == caption);
+
+        using var search = required("갤러리 메뉴 검색", window, null);
+        using var editor = new NativeObject(atspi_accessible_get_editable_text_iface(search.Value));
+        if (!SetText(editor.Value, "Label"))
+            throw new InvalidOperationException("The Gallery menu search must accept the Material Label query.");
+        using var route = required("Label · Material 3", window, buttonRole);
+        InvokeNamed(route, "click");
+        using var initial = required(caption, window, labelRole);
+        Wait(() => speech.Announcements.Contains(announcement), "Assertive Material label announcement");
+        speech.Check();
+        if (HasState(initial.Value, focusableState) || AnnouncementCount() != 1)
+            throw new InvalidOperationException("The visible passive label must announce once without taking focus.");
+        checks.Add("AT-SPI reports an assertive announcement for a newly visible passive Material label.");
+
+        using var anchor = required("옵션 더 보기", window, buttonRole);
+        using var overlap = required("라벨과 겹치기", window, switchRole);
+        Reveal(anchor);
+        InvokeNamed(anchor, "click");
+        using var separate = required(tooltip, window, tooltipRole);
+        using var stillVisible = required(caption, window, labelRole);
+        InvokeNamed(anchor, "click");
+        waitForRemoval(tooltip, tooltipRole);
+        if (AnnouncementCount() != 1)
+            throw new InvalidOperationException("A separated tooltip must not repeat an existing label announcement.");
+        checks.Add("Opening and closing a separated tooltip leaves the visible label announcement quiet.");
+
+        InvokeNamed(overlap, "toggle");
+        InvokeNamed(anchor, "click");
+        using var covering = required(tooltip, window, tooltipRole);
+        waitForRemoval(caption, labelRole);
+        InvokeNamed(anchor, "click");
+        waitForRemoval(tooltip, tooltipRole);
+        using var restored = required(caption, window, labelRole);
+        Wait(() => AnnouncementCount() >= 2, "Restored Material label announcement");
+        speech.Check();
+        if (AnnouncementCount() != 2 || speech.Announcements.Count(item => item == announcement) != 2
+            || initial.Value == restored.Value || HasState(restored.Value, focusableState))
+            throw new InvalidOperationException("The restored label must announce again with its own passive native object.");
+        checks.Add("Restoring an obscured Material label publishes a new AT-SPI object and one new announcement.");
+    }
+
     private static void VerifyGalleryTooltip(nint window, Func<string, nint, int?, NativeObject> required,
         List<string> checks, nuint? nativeWindow)
     {
@@ -19,6 +73,7 @@ internal static unsafe partial class AtSpiProbe
         using var target = required("제어 대상", window, buttonRole);
         using var label = required("세부 정보", window, buttonRole);
         using var watch = new EventWatch(tooltipLifecycle : true) { TooltipTarget = target.Value };
+        using var speech = new EventWatch(announcements: true) { AnnouncementSource = window };
 
         if (Description(target.Value) != caption || !HasState(target.Value, hasTooltipState) || Count(target.Value) != 0)
             throw new InvalidOperationException("Hidden Tooltip must describe its target without a child object.");
@@ -36,6 +91,12 @@ internal static unsafe partial class AtSpiProbe
             throw new InvalidOperationException("Reopening the Tooltip must publish a new native object.");
         Close(second, 4);
         checks.Add("Reopening gets a new AT-SPI object and both lifecycles deliver exactly one addition and removal.");
+        var announcement = new NativeAnnouncementEvent(2, 0, caption);
+        Wait(() => speech.Announcements.Count(item => item == announcement) >= 2, "Assertive Tooltip announcements");
+        speech.Check();
+        if (speech.Announcements.Count(item => item.Message == caption) != 2)
+            throw new InvalidOperationException("Each visible Tooltip must announce its name once per opening.");
+        checks.Add("AT-SPI announces a Tooltip by name once per opening with assertive priority.");
 
         if (nativeWindow is { } xid)
             VerifyAutomaticTooltip(window, required, checks, xid, watch);
@@ -45,6 +106,7 @@ internal static unsafe partial class AtSpiProbe
             InvokeNamed(toggle, "click");
             Wait(() => watch.TooltipChildren.Count >= eventCount, "Tooltip child addition");
             watch.Check();
+            speech.Check();
             if (watch.TooltipChildren.Count != eventCount
                 || watch.TooltipChildren[^1] != ("object:children-changed:add", 0) || ChildCount() != 1)
                 throw new InvalidOperationException("The visible Tooltip must add exactly one child at position zero.");
@@ -79,6 +141,126 @@ internal static unsafe partial class AtSpiProbe
         {
             atspi_accessible_clear_cache(target.Value);
             return Count(target.Value);
+        }
+    }
+
+    private static void VerifyGalleryFocusableTooltip(nint window, Func<string, nint, int?, NativeObject> required,
+        Action<string, int> waitForRemoval, List<string> checks)
+    {
+        const int buttonRole = 43;
+        const int tooltipRole = 64;
+        const int focusedState = 12;
+        const int modalState = 16;
+        const string caption = "필터 옵션";
+        using var watch = new EventWatch(announcements: true) { AnnouncementSource = window };
+        using var focus = new EventWatch(focusGains: true);
+        using var trigger = required("옵션 더 보기", window, buttonRole);
+        Reveal(trigger);
+        InvokeNamed(trigger, "click");
+        using var surface = required(caption, window, tooltipRole);
+        using var action = required("적용", surface.Value, buttonRole);
+        Wait(() => HasState(action.Value, focusedState) && watch.Announcements.Contains(new(2, 0, caption)),
+            "Focusable Material Tooltip action and announcement");
+        watch.Check();
+        if (!HasState(surface.Value, modalState) || watch.Announcements.Count(a => a.Message == caption) != 1)
+            throw new InvalidOperationException("The focusable Tooltip must expose its native role and emit a single announcement.");
+        checks.Add("The Material Tooltip keeps its native role, focuses its action and announces its localized name once.");
+        Wait(() => focus.FocusGains.Contains(action.Value), "AT-SPI focus event on the newly published Tooltip action");
+        focus.Check();
+        if (focus.FocusGains.Count(source => source == action.Value) != 1)
+            throw new InvalidOperationException("The newly focused Tooltip action must send one focus gain event.");
+        checks.Add("A Tooltip action created with focus publishes one native AT-SPI focus gain event.");
+        InvokeNamed(action, "click");
+        waitForRemoval(caption, tooltipRole);
+        using var saved = required("변경 사항을 저장했습니다", window, null);
+        checks.Add("AT-SPI can invoke the focused Tooltip action and the closed Tooltip is removed.");
+
+        using var automaticTrigger = required(caption, window, buttonRole);
+        Reveal(automaticTrigger);
+        using var component = new NativeObject(atspi_accessible_get_component_iface(automaticTrigger.Value));
+        nint error = 0;
+        var accepted = atspi_component_grab_focus(component.Value, &error);
+        Error(ref error);
+        if (accepted == 0)
+            throw new InvalidOperationException("The default rich tooltip's anchor refused native accessibility focus.");
+        using var automaticSurface = required(caption, window, tooltipRole);
+        using var automaticAction = required("적용", automaticSurface.Value, buttonRole);
+        Wait(() => HasState(automaticAction.Value, focusedState) && HasState(automaticSurface.Value, modalState),
+            "Automatic Material Tooltip focus from AT-SPI");
+        InvokeNamed(automaticAction, "click");
+        waitForRemoval(caption, tooltipRole);
+        checks.Add("An AT-SPI focus request transfers to a default rich Tooltip action without an explicit focusable option.");
+
+        if (Environment.GetEnvironmentVariable("DUXEL_TEST_SCREEN_READER_BUS") is { } privateBus)
+        {
+            VerifyScreenReaderTooltip(window, required, waitForRemoval, checks, privateBus);
+        }
+    }
+
+    private static void VerifyScreenReaderTooltip(nint window, Func<string, nint, int?, NativeObject> required,
+        Action<string, int> waitForRemoval, List<string> checks, string privateBus)
+    {
+        if (privateBus.Length == 0 || privateBus != Environment.GetEnvironmentVariable("DBUS_SESSION_BUS_ADDRESS")
+            || Environment.GetEnvironmentVariable("GSETTINGS_BACKEND") != "memory")
+            throw new InvalidOperationException("The screen reader test requires an isolated session bus with in-memory settings.");
+
+        const int buttonRole = 43;
+        const int tooltipRole = 64;
+        const int focusedState = 12;
+        const int modalState = 16;
+        const string caption = "필터 옵션";
+        using var trigger = required(caption, window, buttonRole);
+        Reveal(trigger);
+        try
+        {
+            InvokeNamed(trigger, "click");
+            using var surface = required(caption, window, tooltipRole);
+            using var action = required("적용", surface.Value, buttonRole);
+            if (HasState(surface.Value, modalState) || HasState(action.Value, focusedState))
+                throw new InvalidOperationException("The tooltip must initially be passive.");
+
+            SetScreenReader(true);
+            Wait(() =>
+            {
+                atspi_accessible_clear_cache(surface.Value);
+                atspi_accessible_clear_cache(action.Value);
+                return HasState(surface.Value, modalState) && HasState(action.Value, focusedState);
+            }, "A live screen reader status change focuses the actionable tooltip");
+            checks.Add("AT-SPI ScreenReaderEnabled moves focus to the action in an already visible default Tooltip.");
+
+            SetScreenReader(false);
+            InvokeNamed(action, "click");
+            waitForRemoval(caption, tooltipRole);
+            InvokeNamed(trigger, "click");
+            using var reopened = required(caption, window, tooltipRole);
+            using var reopenedAction = required("적용", reopened.Value, buttonRole);
+            if (HasState(reopened.Value, modalState) || HasState(reopenedAction.Value, focusedState))
+                throw new InvalidOperationException("The tooltip must reopen passively when the screen reader is disabled.");
+            InvokeNamed(reopenedAction, "click");
+            waitForRemoval(caption, tooltipRole);
+            checks.Add("Disabling ScreenReaderEnabled restores passive opening for the next Tooltip.");
+        }
+        finally
+        {
+            SetScreenReader(false);
+        }
+
+        void SetScreenReader(bool enabled)
+        {
+            var start = new ProcessStartInfo("gdbus") { UseShellExecute = false };
+            string[] arguments = ["call", "--address", privateBus, "--dest", "org.a11y.Bus", "--object-path", "/org/a11y/bus",
+                "--method", "org.freedesktop.DBus.Properties.Set", "org.a11y.Status", "ScreenReaderEnabled",
+                enabled ? "<true>" : "<false>"];
+            foreach (var argument in arguments)
+                start.ArgumentList.Add(argument);
+            using var process = Process.Start(start) ?? throw new InvalidOperationException("gdbus could not start.");
+            if (!process.WaitForExit(5000))
+            {
+                process.Kill();
+                throw new TimeoutException("Changing ScreenReaderEnabled on the private session bus timed out.");
+            }
+            if (process.ExitCode != 0)
+                throw new InvalidOperationException($"Setting ScreenReaderEnabled on the private session bus exited with code {process.ExitCode}.");
         }
     }
 

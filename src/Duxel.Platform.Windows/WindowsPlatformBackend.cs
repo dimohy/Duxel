@@ -131,6 +131,7 @@ public sealed partial class WindowsPlatformBackend : IPlatformBackend, IWin32Pla
     private const uint WmKeyUp = 0x0101;
     private const uint WmSysKeyDown = 0x0104;
     private const uint WmSysKeyUp = 0x0105;
+    private const uint WmAppCommand = 0x0319;
     private const uint WmChar = 0x0102;
     private const uint WmMouseMove = 0x0200;
     private const uint WmLButtonDown = 0x0201;
@@ -143,6 +144,7 @@ public sealed partial class WindowsPlatformBackend : IPlatformBackend, IWin32Pla
     private const uint WmMouseWheel = 0x020A;
     private const uint WmMouseHWheel = 0x020E;
     private const uint WmSize = 0x0005;
+    private const uint WmSetFocus = 0x0007;
     private const uint WmWindowPosChanging = 0x0046;
     private const uint WmWindowPosChanged = 0x0047;
     private const uint WmSizing = 0x0214;
@@ -160,6 +162,8 @@ public sealed partial class WindowsPlatformBackend : IPlatformBackend, IWin32Pla
     private const uint WmApp = 0x8000;
     private const uint WmTrayCallback = WmApp + 1;
     private const uint WmShowFirstFrame = WmApp + 2;
+    private const uint WmInputPaneChanged = WmApp + 3;
+    private const uint WmAttachInputPane = WmApp + 4;
 
     private const int HtClient = 1;
     private const int HtCaption = 2;
@@ -197,6 +201,7 @@ public sealed partial class WindowsPlatformBackend : IPlatformBackend, IWin32Pla
     private const int VkReturn = 0x0D;
     private const int VkEscape = 0x1B;
     private const int VkApps = 0x5D;
+    private const int VkBrowserBack = 0xA6;
     private const int VkF1 = 0x70;
     private const int VkF12 = 0x7B;
     private const int VkA = 0x41;
@@ -286,6 +291,7 @@ public sealed partial class WindowsPlatformBackend : IPlatformBackend, IWin32Pla
     private UiSystemColorScheme _colorScheme;
     private UiForcedColorPalette? _forcedColors;
     private volatile bool _prefersReducedMotion;
+    private volatile uint _minimumNotificationDuration;
     private UiMouseCursor _currentCursor = UiMouseCursor.Arrow;
 
     static WindowsPlatformBackend()
@@ -309,6 +315,8 @@ public sealed partial class WindowsPlatformBackend : IPlatformBackend, IWin32Pla
         _colorScheme = WindowsSystemTheme.GetAppColorScheme();
         _forcedColors = WindowsSystemTheme.GetForcedColors();
         _prefersReducedMotion = WindowsSystemTheme.GetPrefersReducedMotion();
+        _screenReaderEnabled = WindowsSystemTheme.GetScreenReaderEnabled();
+        _minimumNotificationDuration = WindowsSystemTheme.GetMinimumNotificationDurationSeconds();
 
         if (options.Width <= 0)
         {
@@ -440,6 +448,7 @@ public sealed partial class WindowsPlatformBackend : IPlatformBackend, IWin32Pla
 
         UpdateCachedClientSize(_windowHandle);
         UpdateHostVisibility(_windowHandle);
+        UpdateWindowInsets(_windowHandle);
 
         _accessibilityHost = new WindowsAccessibility(_windowHandle, RequestAccessibilityCleanup);
 
@@ -565,6 +574,7 @@ public sealed partial class WindowsPlatformBackend : IPlatformBackend, IWin32Pla
     public UiSystemColorScheme ColorScheme => _colorScheme;
     public UiForcedColorPalette? ForcedColors => _forcedColors;
     public bool PrefersReducedMotion => _prefersReducedMotion;
+    public double MinimumNotificationDurationSeconds => _minimumNotificationDuration;
 
     public double TimeSeconds => _stopwatch.Elapsed.TotalSeconds;
 
@@ -711,6 +721,7 @@ public sealed partial class WindowsPlatformBackend : IPlatformBackend, IWin32Pla
         {
             try
             {
+                _inputPane?.Dispose();
                 _systemTextScale?.Dispose();
             }
             finally { _accessibilityHost?.Dispose(); }
@@ -1354,6 +1365,8 @@ public sealed partial class WindowsPlatformBackend : IPlatformBackend, IWin32Pla
             }
         }
 
+        if (HandleDirectContactPointer(hwnd, message, wParam, lParam))
+            return 0;
         _inputBackend.HandleMessage(message, wParam, lParam);
 
         if (_trayIcon?.HandleWindowMessage(message, wParam, lParam) == true)
@@ -1363,6 +1376,19 @@ public sealed partial class WindowsPlatformBackend : IPlatformBackend, IWin32Pla
 
         switch (message)
         {
+            case WmSetFocus:
+                ScheduleInputPane(hwnd);
+                break;
+            case WmAttachInputPane:
+                if (InitializeInputPane(hwnd))
+                    _frameInvalidated?.Invoke();
+                return 0;
+            case WmInputPaneChanged:
+                if (UpdateWindowInsets(hwnd, refreshSystemBars: false))
+                    _frameInvalidated?.Invoke();
+                return 0;
+            case WmAppCommand when IsBrowserBackCommand(lParam):
+                return 1;
             case WmNcCalcSize:
                 if (_titleBarMode is not DuxelTitleBarMode.System)
                 {
@@ -1474,6 +1500,7 @@ public sealed partial class WindowsPlatformBackend : IPlatformBackend, IWin32Pla
             case WmWindowPosChanged:
                 Interlocked.Increment(ref _presentationInvalidationSequence);
                 UpdateHostVisibility(hwnd);
+                UpdateWindowInsets(hwnd);
                 _frameInvalidated?.Invoke();
                 break;
             case WmSizing:
@@ -1567,6 +1594,7 @@ public sealed partial class WindowsPlatformBackend : IPlatformBackend, IWin32Pla
                 }
             case WmDisplayChange:
                 Interlocked.Increment(ref _presentationInvalidationSequence);
+                UpdateWindowInsets(hwnd);
                 _frameInvalidated?.Invoke();
                 break;
             case WmDwmCompositionChanged:
@@ -1588,9 +1616,14 @@ public sealed partial class WindowsPlatformBackend : IPlatformBackend, IWin32Pla
                 var reducedMotion = WindowsSystemTheme.GetPrefersReducedMotion();
                 var motionChanged = reducedMotion != _prefersReducedMotion;
                 _prefersReducedMotion = reducedMotion;
+                var duration = WindowsSystemTheme.GetMinimumNotificationDurationSeconds();
+                var durationChanged = duration != _minimumNotificationDuration;
+                _minimumNotificationDuration = duration;
                 if (colorsChanged && (_followSystemTheme || _followSystemForcedColors))
                     ApplyCurrentSystemChrome();
-                if (colorsChanged || motionChanged)
+                var screenReaderChanged = message == WmSettingChange && RefreshScreenReader();
+                var windowInsetsChanged = message == WmSettingChange && UpdateWindowInsets(hwnd);
+                if (colorsChanged || motionChanged || durationChanged || screenReaderChanged || windowInsetsChanged)
                     _frameInvalidated?.Invoke();
                 break;
             case WmClose:
@@ -1620,6 +1653,8 @@ public sealed partial class WindowsPlatformBackend : IPlatformBackend, IWin32Pla
 
         return DefWindowProcW(hwnd, message, wParam, lParam);
     }
+
+    private static bool IsBrowserBackCommand(nint lParam) => ((lParam >> 16) & 0x0FFF) == 1;
 
     private static bool TryHitTestResizeBorder(nint hwnd, nint lParam, out nint hitTest)
     {
@@ -2043,6 +2078,7 @@ public sealed partial class WindowsPlatformBackend : IPlatformBackend, IWin32Pla
         private UiVector2 _mousePosition;
         private bool _windowInactive = true;
         private bool _leftDown;
+        private bool _isTouchContact;
         private bool _rightDown;
         private bool _middleDown;
         private bool _leftPressedEvent;
@@ -2076,12 +2112,14 @@ public sealed partial class WindowsPlatformBackend : IPlatformBackend, IWin32Pla
         )
         {
             IsWindowInactive = _windowInactive,
+            IsTouchContact = _isTouchContact || _nativeTouchReleased,
             OrderedInputs = orderedInput ? _orderedInputs : null
         };
 
         public void BeginFrame()
         {
             _orderedInputs.Clear();
+            _nativeTouchReleased = false;
             _keyEvents.Clear();
             _charEvents.Clear();
             _leftPressedEvent = false;
@@ -2103,7 +2141,10 @@ public sealed partial class WindowsPlatformBackend : IPlatformBackend, IWin32Pla
         public void CancelMouseButtons()
         {
             var hadButtons = _leftDown || _rightDown || _middleDown;
+            _touchPointer = null;
+            _nativeTouchReleased = false;
             _leftDown = false;
+            _isTouchContact = false;
             _rightDown = false;
             _middleDown = false;
             _leftPressedEvent = false;
@@ -2119,6 +2160,8 @@ public sealed partial class WindowsPlatformBackend : IPlatformBackend, IWin32Pla
 
         public void HandleMessage(uint message, nuint wParam, nint lParam)
         {
+            if (_touchPointer.HasValue && message is WmMouseMove or WmLButtonDown or WmLButtonDblClk or WmLButtonUp)
+                return;
             var previous = orderedInput ? CurrentInput() : default;
             var keyCount = _keyEvents.Count;
             var charCount = _charEvents.Count;
@@ -2142,11 +2185,15 @@ public sealed partial class WindowsPlatformBackend : IPlatformBackend, IWin32Pla
                 case WmLButtonDown:
                 case WmLButtonDblClk:
                     _mousePosition = new(GetXFromLParam(lParam), GetYFromLParam(lParam));
+                    _nativeTouchReleased = false;
+                    _isTouchContact = IsPromotedTouch(GetMessageExtraInfo());
                     SetMouseButton(UiMouseButton.Left, true);
                     break;
                 case WmLButtonUp:
                     _mousePosition = new(GetXFromLParam(lParam), GetYFromLParam(lParam));
                     SetMouseButton(UiMouseButton.Left, false);
+                    _nativeTouchReleased |= _isTouchContact;
+                    _isTouchContact = false;
                     break;
                 case WmRButtonDown:
                     _mousePosition = new(GetXFromLParam(lParam), GetYFromLParam(lParam));
@@ -2206,6 +2253,11 @@ public sealed partial class WindowsPlatformBackend : IPlatformBackend, IWin32Pla
                         }
                         break;
                     }
+                case WmAppCommand when IsBrowserBackCommand(lParam) && !_heldKeys.Contains(UiKey.BrowserBack):
+                    var backModifiers = GetModifiers();
+                    _keyEvents.Add(new(UiKey.BrowserBack, true, backModifiers));
+                    _keyEvents.Add(new(UiKey.BrowserBack, false, backModifiers));
+                    break;
                 case WmChar:
                     if (_characterDecoder.TryDecode((uint)wParam, WindowsInputRepetition.Count((nuint)lParam), out var scalar, out var scalarRepeats))
                         for (var i = 0; i < scalarRepeats; i++)
@@ -2215,6 +2267,8 @@ public sealed partial class WindowsPlatformBackend : IPlatformBackend, IWin32Pla
                     _windowInactive = (wParam & 0xffff) == 0;
                     break;
                 case 0x0008: // WM_KILLFOCUS
+                    if (_touchPointer is { } touch)
+                        CancelTouchPointer(touch);
                     ReleaseHeldKeys();
                     _characterDecoder = default;
                     break;
@@ -2227,6 +2281,7 @@ public sealed partial class WindowsPlatformBackend : IPlatformBackend, IWin32Pla
             {
                 var next = CurrentInput() with
                 {
+                    IsTouchContact = _isTouchContact || previous.IsTouchContact && !_leftDown,
                     LeftMousePressed = !previous.LeftMouseDown && _leftDown,
                     LeftMouseReleased = previous.LeftMouseDown && !_leftDown,
                     RightMousePressed = !previous.RightMouseDown && _rightDown,
@@ -2370,6 +2425,7 @@ public sealed partial class WindowsPlatformBackend : IPlatformBackend, IWin32Pla
                 VkReturn => UiKey.Enter,
                 VkEscape => UiKey.Escape,
                 VkApps => UiKey.ContextMenu,
+                VkBrowserBack => UiKey.BrowserBack,
                 >= VkA and <= VkZ => (UiKey)(UiKey.A + (virtualKey - VkA)),
                 >= VkF1 and <= VkF12 => (UiKey)(UiKey.F1 + (virtualKey - VkF1)),
                 _ => UiKey.None,

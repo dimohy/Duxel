@@ -5,7 +5,7 @@ public readonly struct UiControlTypographyScope : IDisposable
 {
     private readonly UiImmediateContext? _ui;
     private readonly string? _primary, _secondary;
-    private readonly float _size, _height;
+    private readonly float _size, _height, _letterSpacing;
     private readonly PlatformFontMetrics _metrics;
     public float LineHeight
     {
@@ -15,22 +15,25 @@ public readonly struct UiControlTypographyScope : IDisposable
     {
         LineHeight = height;
     }
-    internal UiControlTypographyScope(UiImmediateContext ui, string? primary, string? secondary, float size, float height, PlatformFontMetrics metrics, float lineHeight)
+    internal UiControlTypographyScope(UiImmediateContext ui, string? primary, string? secondary, float size, float height,
+        float letterSpacing, PlatformFontMetrics metrics, float lineHeight)
     {
         _ui = ui;
         _primary = primary;
         _secondary = secondary;
         _size = size;
         _height = height;
+        _letterSpacing = letterSpacing;
         _metrics = metrics;
         LineHeight = lineHeight;
     }
-    public void Dispose() => _ui?.RestoreControlTypography(_primary, _secondary, _size, _height, _metrics);
+    public void Dispose() => _ui?.RestoreControlTypography(_primary, _secondary, _size, _height, _letterSpacing, _metrics);
 }
 
 public sealed partial class UiImmediateContext
 {
     private float _controlTypographyHeight;
+    private float _controlLetterSpacing;
     private PlatformFontMetrics _controlTypographyMetrics;
     private struct ControlMetricEntry
     {
@@ -58,6 +61,7 @@ public sealed partial class UiImmediateContext
         _controlMetricSlots = default;
         _controlMetricLast = _controlMetricNext = 0;
         _controlTypographyHeight = 0;
+        _controlLetterSpacing = 0;
         _controlTypographyMetrics = default;
     }
     private bool TryGetControlFontMetrics(string font, float size, out PlatformFontMetrics metrics)
@@ -84,18 +88,29 @@ public sealed partial class UiImmediateContext
 
     internal UiControlTypographyScope BeginControlTypography<TTypeface, TMetrics>(bool hasText, float scale = 1)
         where TTypeface : IUiTypographyTypeface where TMetrics : IUiTypographyMetrics
+        => BeginControlTypographyCore(TMetrics.FontSize, TMetrics.LineHeight, TMetrics.LetterSpacing, hasText, scale,
+            TTypeface.Select);
+
+    internal UiControlTypographyScope BeginControlTypography<TTypeface>(float size, float lineHeight, float letterSpacing)
+        where TTypeface : IUiTypographyTypeface
+        => BeginControlTypographyCore(size, lineHeight, letterSpacing, true, 1, TTypeface.Select);
+
+    private UiControlTypographyScope BeginControlTypographyCore(float size, float lineHeight, float letterSpacing, bool hasText, float scale,
+        Func<UiTypographyFonts, UiTypographyFontPaths> selectFace)
     {
-        var height = TMetrics.LineHeight * _textSettings.Scale * scale;
-        var physicalSize = TMetrics.FontSize * _textSettings.Scale * _contentScale * scale;
+        var height = lineHeight * _textSettings.Scale * scale;
+        var physicalSize = size * _textSettings.Scale * _contentScale * scale;
+        var physicalSpacing = letterSpacing * _textSettings.Scale * _contentScale * scale;
         var vector = IsVectorTextLayer();
-        if (!float.IsFinite(height) || height <= 0 || !float.IsFinite(physicalSize) || physicalSize <= 0 || !vector && physicalSize > 512)
+        if (!float.IsFinite(height) || height <= 0 || !float.IsFinite(physicalSize) || physicalSize <= 0
+            || !float.IsFinite(physicalSpacing) || !vector && physicalSize > 512)
             throw new NotSupportedException("Control typography size is unsupported.");
         if (!hasText)
             return new(height);
         if (!_directTextEnabled || _platformTextBackend is not IPlatformFontMetricsBackend backend)
             throw new NotSupportedException("Fluent control text requires DirectText and a font-metrics backend.");
         var fonts = _typographyFonts ?? throw new InvalidOperationException("Typography font faces have not been configured.");
-        var paths = TTypeface.Select(fonts);
+        var paths = selectFace(fonts);
         var metricSize = vector ? physicalSize : MathF.Max(1, MathF.Round(physicalSize));
         PlatformFontMetrics metrics;
         if (TryGetControlFontMetrics(paths.Primary, metricSize, out var cached))
@@ -118,20 +133,23 @@ public sealed partial class UiImmediateContext
             }
         }
         var scope = new UiControlTypographyScope(this, _directTextPrimaryFontPath, _directTextSecondaryFontPath, _pushedFontSize,
-            _controlTypographyHeight, _controlTypographyMetrics, height);
+            _controlTypographyHeight, _controlLetterSpacing, _controlTypographyMetrics, height);
         _directTextPrimaryFontPath = paths.Primary;
         _directTextSecondaryFontPath = paths.Secondary;
         _pushedFontSize = physicalSize;
         _controlTypographyHeight = height;
+        _controlLetterSpacing = physicalSpacing;
         _controlTypographyMetrics = metrics;
         return scope;
     }
-    internal void RestoreControlTypography(string? primary, string? secondary, float size, float height, PlatformFontMetrics metrics)
+    internal void RestoreControlTypography(string? primary, string? secondary, float size, float height,
+        float letterSpacing, PlatformFontMetrics metrics)
     {
         _directTextPrimaryFontPath = primary;
         _directTextSecondaryFontPath = secondary;
         _pushedFontSize = size;
         _controlTypographyHeight = height;
+        _controlLetterSpacing = letterSpacing;
         _controlTypographyMetrics = metrics;
     }
 

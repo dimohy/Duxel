@@ -14,7 +14,15 @@ public sealed partial class UiImmediateContext
         InputTextMultiline<TBehavior, TPresentation>(label, label, ref value, maxLength, width, height, owner, constrainLayout, options);
 
     internal bool InputTextMultiline<TBehavior, TPresentation>(string id, string label, ref string value, int maxLength,
-        float width, float height, UiMultilineInputOwner? owner, bool constrainLayout, UiMultilineInputOptions options = default)
+        float width, float height, UiMultilineInputOwner? owner, bool constrainLayout, UiMultilineInputOptions options = default,
+        UiInputChildren? children = null)
+        where TBehavior : IUiMultilineInputBehavior where TPresentation : IUiMultilineInputPresentation
+        => InputTextMultiline<TBehavior, TPresentation>(id, label, ref value, maxLength, width, height, owner,
+            constrainLayout, out _, options, children);
+
+    internal bool InputTextMultiline<TBehavior, TPresentation>(string id, string label, ref string value, int maxLength,
+        float width, float height, UiMultilineInputOwner? owner, bool constrainLayout, out bool submitted,
+        UiMultilineInputOptions options, UiInputChildren? children, UiTextInputNavigation? navigation = null)
         where TBehavior : IUiMultilineInputBehavior where TPresentation : IUiMultilineInputPresentation
     {
         EnsureNotMeasuring();
@@ -23,12 +31,17 @@ public sealed partial class UiImmediateContext
             throw new ArgumentOutOfRangeException(nameof(maxLength));
         owner?.Validate();
         var context = new UiControlContext(this);
-        using var typography = TPresentation.BeginText(context);
-        var local = PrepareMultiline<TPresentation>(context, width, height, constrainLayout, options);
+        using var typography = TPresentation.BeginText<TPresentation>(context, options);
+        if (options.ValidationState?.Value == true)
+            options = options with { Invalid = true };
+        var local = PrepareMultiline<TPresentation>(context, width, height, constrainLayout, options, value, owner, children);
         var origin = AdvanceCursor(local.Size);
         var layout = local.At(origin);
         layout.Validate();
-        using var clip = BeginControlClip(layout.Field);
+        if ((children?.Before.HasValue == true && layout.Frame?.Before is null)
+            || (children?.After.HasValue == true && layout.Frame?.After is null))
+            throw new InvalidOperationException("Multiline arrangement must provide bounds for each owned input slot.");
+        using var clip = BeginControlClip(layout.Root);
         var resolvedId = ResolveId(id);
         owner?.Bind(this, resolvedId);
         layout = layout with
@@ -43,17 +56,32 @@ public sealed partial class UiImmediateContext
         ClaimAccessibilityField(resolvedId);
         var parent = _accessibilityParent;
         _accessibilityParent = resolvedId;
+        var capture = children is { Before: not null } or { After: not null } ? BeginInputSlotCapture() : null;
+        var completed = false;
         try
         {
             ClaimFieldFocus(resolvedId, layout.Field);
-            var edit = TBehavior.Process(context, resolvedId, ref value, maxLength, layout);
+            var beforeFocused = children?.Before is { } before &&
+                RenderSlot(before, layout.Frame!.Value.Before!.Value, _state.ActiveId == resolvedId || _state.FocusedId == resolvedId, before: true);
+            RestoreTextInputPosition(navigation, resolvedId, value);
+            UiMultilineEditResult edit;
+            bool down;
+            using (var preview = PreviewTextInputDown(resolvedId, navigation))
+            {
+                down = preview.Taken;
+                edit = TBehavior.Process(context, resolvedId, ref value, maxLength, layout);
+            }
+            var afterFocused = children?.After is { } after &&
+                RenderSlot(after, layout.Frame!.Value.After!.Value, edit.Active || beforeFocused, before: false);
+            edit = edit with { FocusWithin = beforeFocused || afterFocused };
             if (TBehavior.AccessibilityValue)
                 edit = ApplyMultilineAccessibilityScroll(resolvedId, layout, edit);
-            TPresentation.Paint(context, layout, edit);
+            TPresentation.PaintLabeled<TPresentation>(context, GetDisplayLabel(label), layout, edit);
             CompleteMultilineInput(resolvedId, layout, edit, owner?.Scrollbars);
             var content = edit.VisualContent ?? layout.ContentBounds;
             var scroll = new UiAccessibilityScrollInfo(new(content.Width, content.Height), new(edit.ContentWidth, edit.ContentHeight), new(edit.ScrollX, edit.ScrollY));
-            ExposeAccessibility(resolvedId, parent, UiAccessibilityRole.Edit, label, layout.Field, value,
+            ExposeAccessibility(resolvedId, parent, TPresentation.EditorRole, label, layout.Frame?.Field ?? layout.Field,
+                edit.AccessibilityText?.Content.Text ?? value,
                 layout.Options.ReadOnly, maxLength, TBehavior.AccessibilityFocus, TBehavior.AccessibilityValue,
                 scroll: TBehavior.AccessibilityValue && CanPublishScroll(IntersectRect(CurrentClipRect, content), scroll) ? scroll : null,
                 multiline: true, invalid: layout.Options.Invalid, textInfo: TBehavior.AccessibilityValue ? edit.AccessibilityText : null,
@@ -65,28 +93,50 @@ public sealed partial class UiImmediateContext
             _lastItemId = resolvedId;
             _lastItemFlags = _currentItemFlags;
             _lastItemEdited = edit.Changed;
+            if (capture is not null)
+                _builder.AppendDeferredFrom(capture);
+            completed = true;
+            if (edit.IsAutofilled && IsPresentationPass)
+                TPresentation.PaintAutofillHighlight(context, layout);
+            submitted = edit.Submitted;
+            ObserveTextInputNavigation(navigation, resolvedId, layout.Field, down && !edit.HadImeCommit);
             return edit.Changed;
         }
         finally
         {
+            if (capture is not null)
+                EndInputSlotCapture(capture, completed);
             _accessibilityParent = parent;
+        }
+
+        bool RenderSlot(UiInputSlot slot, UiRect bounds, bool focused, bool before)
+        {
+            if (TPresentation.SlotColor(context, options, focused, before) is not { } color)
+                return RenderAllocatedChild(capture!, slot.Content, bounds, layout.Root);
+            using var defaults = BeginTextDefaults(new(Color: color));
+            PushStyleColor(UiStyleColor.Text, color);
+            try { return RenderAllocatedChild(capture!, slot.Content, bounds, layout.Root); }
+            finally { PopStyleColor(); }
         }
     }
 
-    internal UiVector2 MeasureMultiline<TPresentation>(float width, float height, UiMultilineInputOptions options = default)
+    internal UiVector2 MeasureMultiline<TPresentation>(float width, float height, UiMultilineInputOptions options = default,
+        string? value = null, UiMultilineInputOwner? owner = null, UiInputChildren? children = null)
         where TPresentation : IUiMultilineInputPresentation
     {
         var context = new UiControlContext(this);
-        using var typography = TPresentation.BeginText(context);
-        return PrepareMultiline<TPresentation>(context, width, height, true, options).Size;
+        using var typography = TPresentation.BeginText<TPresentation>(context, options);
+        return PrepareMultiline<TPresentation>(context, width, height, true, options, value, owner, children).Size;
     }
 
     private UiMultilineInputLayout PrepareMultiline<TPresentation>(UiControlContext context,
-        float width, float height, bool constrainLayout, UiMultilineInputOptions options) where TPresentation : IUiMultilineInputPresentation
+        float width, float height, bool constrainLayout, UiMultilineInputOptions options,
+        string? value, UiMultilineInputOwner? owner, UiInputChildren? children) where TPresentation : IUiMultilineInputPresentation
     {
         if (!float.IsFinite(width) || width < 0 || !float.IsFinite(height) || height < 0)
             throw new ArgumentOutOfRangeException(nameof(width), "Multiline extents must be finite and nonnegative.");
         options.Validate();
+        owner?.ConfigureDisplayTransformation(options);
         options = options with
         {
             Invalid = options.Invalid || (_currentField?.Invalid ?? false)
@@ -97,9 +147,18 @@ public sealed partial class UiImmediateContext
             Options = options,
             Wrap = options.Wrap ?? natural.Wrap
         };
+        if (TPresentation.MeasuresValue || TPresentation.SupportsChildren)
+        {
+            var measuredWidth = constrainLayout ? ConstrainLayoutWidth(natural.Size.X) : natural.Size.X;
+            var measuredValue = value ?? string.Empty;
+            if (!options.ReadOnly)
+                measuredValue = SanitizeText(measuredValue, multiline: true);
+            natural = TPresentation.MeasureContent(context, natural, measuredWidth, measuredValue, owner,
+                children?.Before, children?.After);
+        }
         natural.Validate();
-        if (natural.Field.X != 0 || natural.Field.Y != 0)
-            throw new InvalidOperationException("A multiline presentation must measure its field at the local origin.");
+        if (natural.Root.X != 0 || natural.Root.Y != 0)
+            throw new InvalidOperationException("A multiline presentation must measure its root at the local origin.");
         if (!constrainLayout)
             return natural;
         var size = CurrentLayoutConstraints.Constrain(natural.Size);
@@ -112,7 +171,7 @@ public sealed partial class UiImmediateContext
             Wrap = options.Wrap ?? allocated.Wrap
         };
         allocated.Validate();
-        if (allocated.Field.X != 0 || allocated.Field.Y != 0 || allocated.Size != size)
+        if (allocated.Root.X != 0 || allocated.Root.Y != 0 || allocated.Size != size)
             throw new InvalidOperationException("Multiline arrangement changed the assigned root allocation.");
         return allocated;
     }

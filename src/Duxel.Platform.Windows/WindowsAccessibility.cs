@@ -35,6 +35,7 @@ internal sealed partial class WindowsAccessibility : IDisposable
         Tree.Published += PublishSurfaceEvents;
         Tree.Announcement += RaiseAnnouncement;
         Tree.TextPropertyChanged += RaiseTextPropertyChanged;
+        Tree.TextRangeChanged += RaiseTextRangeChanged;
         Tree.ScrollChanged += RaiseScrollChanged;
         Tree.ScrollGeometryChanged += RaiseScrollGeometryChanged;
         Tree.PaneChildrenChanged += RaiseChildrenChanged;
@@ -59,7 +60,7 @@ internal sealed partial class WindowsAccessibility : IDisposable
             UiAccessibilityEventKind.TooltipClosed => 20001,
             UiAccessibilityEventKind.MenuOpened => 20003,
             UiAccessibilityEventKind.MenuClosed => 20007,
-            UiAccessibilityEventKind.Invoked => 20009,
+            UiAccessibilityEventKind.Invoked or UiAccessibilityEventKind.LongPressed => 20009,
             _ => throw new ArgumentOutOfRangeException(nameof(notification))
         };
         var closed = notification.Kind is UiAccessibilityEventKind.TooltipClosed or UiAccessibilityEventKind.MenuClosed;
@@ -73,7 +74,9 @@ internal sealed partial class WindowsAccessibility : IDisposable
             _stagedSurfaceEvents.Add(new(source, eventId));
             return;
         }
-        UiaElementProvider provider = closed
+        UiaElementProvider provider = notification.Kind == UiAccessibilityEventKind.LongPressed
+            ? new UiaLongPressProvider(this, notification.Element)
+            : closed
             ? CaptureEventSource(notification.Element, closed : true)
             : Find(notification.Element.Node.Id)
                 ?? throw new InvalidOperationException("The automation event source must still be published.");
@@ -142,6 +145,18 @@ internal sealed partial class WindowsAccessibility : IDisposable
             }
         } : element;
         return new UiaEventProvider(this, snapshot, parent, root);
+    }
+
+    private void RaiseTextRangeChanged(UiAccessibilityTextRangeChange change)
+    {
+        if (!Serving || Volatile.Read(ref _registered) == 0 || !UiaTextProvider.Supports(change.Element.Node)
+            || !UiaNative.UiaClientsAreListening() || Find(change.Element.Node.Id) is not { } provider
+            || provider.RuntimeId != change.Element.RuntimeId)
+            return;
+        if (change.TextChanged)
+            RaiseNativeAutomationEvent(provider, UiaNative.TextChangedEvent);
+        if (change.SelectionChanged)
+            RaiseNativeAutomationEvent(provider, UiaNative.TextSelectionChangedEvent);
     }
 
     private void RaiseTextPropertyChanged(UiAccessibilityTextChange change)
@@ -473,6 +488,7 @@ internal sealed partial class WindowsAccessibility : IDisposable
         Tree.Published -= PublishSurfaceEvents;
         Tree.Announcement -= RaiseAnnouncement;
         Tree.TextPropertyChanged -= RaiseTextPropertyChanged;
+        Tree.TextRangeChanged -= RaiseTextRangeChanged;
         Tree.ScrollChanged -= RaiseScrollChanged;
         Tree.ScrollGeometryChanged -= RaiseScrollGeometryChanged;
         Tree.PaneChildrenChanged -= RaiseChildrenChanged;
@@ -707,13 +723,14 @@ internal abstract partial class UiaElementProvider(WindowsAccessibility host, st
             30101 when node.Role == UiAccessibilityRole.TabPanel => UiaVariant.String("tabpanel"),
             30016 => UiaVariant.Boolean(node.Role is not (UiAccessibilityRole.TreeItem or UiAccessibilityRole.TreeGridRow) || node.VirtualItem is not { IsPlaceholder : true }),
             30017 => UiaVariant.Boolean((node.Role is not (UiAccessibilityRole.TreeItem or UiAccessibilityRole.TreeGridRow) || node.VirtualItem is not { IsPlaceholder : true }) && (node.IsCurrent || node.Role != UiAccessibilityRole.Label) && (node.Role != UiAccessibilityRole.Tooltip || node.Focusable)),
-            30019 => UiaVariant.Boolean(false),
+            30019 => UiaVariant.Boolean(node.IsPassword),
             30022 => UiaVariant.Boolean(node.Offscreen),
             30024 => UiaVariant.String("Duxel"),
             30025 => UiaVariant.Boolean(node.Required),
             30103 => UiaVariant.Boolean(!node.Invalid),
             30031 => UiaVariant.Boolean(node.SupportsInvoke),
             30043 => UiaVariant.Boolean(node.SupportsValue),
+            UiaNative.TextPatternAvailable => UiaVariant.Boolean(UiaTextProvider.Supports(node)),
             30034 => UiaVariant.Boolean(node.Scroll.HasValue),
             30028 => UiaVariant.Boolean(node.Expansion.HasValue),
             30070 => UiaVariant.Integer((int)(node.Expansion ?? UiAccessibilityExpansionState.LeafNode)),
@@ -780,6 +797,17 @@ internal abstract partial class UiaElementProvider(WindowsAccessibility host, st
             };
         else
         {
+            if (entry.Node.LongPressLabel is not null && (direction == 4 || direction == 3 && entry.FirstChild is null))
+            {
+                value = UiaNative.Pointer<IUiaFragment>(new UiaLongPressProvider(Host, entry));
+                return 0;
+            }
+            if (direction == 1 && entry.Next is null && entry.Node.ParentId.Length != 0 &&
+                Host.Tree.TryGet(entry.Node.ParentId, out var parent) && parent.Node.LongPressLabel is not null)
+            {
+                value = UiaNative.Pointer<IUiaFragment>(new UiaLongPressProvider(Host, parent));
+                return 0;
+            }
             if (direction == 0 && entry.Node.ParentId.Length == 0)
             {
                 value = UiaNative.Pointer<IUiaFragment>(Host.Root);
@@ -844,6 +872,8 @@ internal abstract partial class UiaControlProvider(WindowsAccessibility host, st
             value = UiaNative.Pointer<IUiaInvoke>(this);
         else if (pattern == 10002 && entry.Node.SupportsValue)
             value = UiaNative.Pointer<IUiaValue>(this);
+        else if (pattern == UiaNative.TextPattern && UiaTextProvider.Supports(entry.Node))
+            value = UiaNative.Pointer<IUiaText>(new UiaTextProvider(Host, Id!, RuntimeId));
         else if (pattern == 10004 && entry.Node.Scroll is not null && !entry.Node.Offscreen)
             value = UiaNative.Pointer<IUiaScroll>(this);
         else if (pattern == 10017 && entry.Node.CanScrollIntoView)

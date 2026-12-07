@@ -9,7 +9,7 @@
     <PackageId>Duxel.App</PackageId>
     <Version>$(DuxelVersion)</Version>
     <Authors>dimohy</Authors>
-    <Description>Shared Duxel UI runtime, Fluent 2 widgets and themes, Vulkan renderer, and declarative UI source generator.</Description>
+    <Description>Shared Duxel UI runtime, Vulkan renderer, and declarative UI source generator.</Description>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <RepositoryUrl>https://github.com/dimohy/Duxel</RepositoryUrl>
     <RepositoryType>git</RepositoryType>
@@ -19,7 +19,6 @@
 
   <ItemGroup>
     <None Include="..\..\docs\nuget-package-readme.md" Pack="true" PackagePath="README.md" />
-    <None Include="../Duxel.Core/Assets/FluentIcons/LICENSE" Pack="true" PackagePath="licenses/FluentSystemIcons/" />
     <None Include="../Duxel.Core/Duxel.Core.ThirdPartyNotices.txt" Pack="true" PackagePath="Duxel.Core.ThirdPartyNotices.txt" />
   </ItemGroup>
 

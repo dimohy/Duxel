@@ -31,7 +31,8 @@ internal sealed partial class UiVisualTextLines
             var row = _lines[line];
             if (_styledSource is not { } styled)
             {
-                _geometry.Add(ui.TryPrepareLineGeometry(row.Text, out var plain, out var scale) ? new(plain!, row.Start, scale) : null);
+                _geometry.Add(ui.TryPrepareLineGeometry(row.Text, out var plain, out var scale)
+                    ? new(plain!, row.DisplayStart >= 0 ? row.DisplayStart : row.Start, scale) : null);
                 continue;
             }
             var projection = styled.Projection;
@@ -54,8 +55,10 @@ internal sealed partial class UiVisualTextLines
         }
     }
 
-    private int GeometryPosition(int source, LineGeometry geometry) =>
-        (_styledSource?.Projection.SourceToDisplay[source] ?? source) - geometry.DisplayStart;
+    private int GeometryPosition(int source, LineGeometry geometry, bool end = false) =>
+        DisplayProjection is { } projection
+            ? Math.Clamp(projection.Display(source, end) - geometry.DisplayStart, 0, geometry.Layout.Length)
+            : (_styledSource?.Projection.SourceToDisplay[source] ?? source) - geometry.DisplayStart;
 
     internal PlatformTextSelectionFragment[] SelectionFragments(int start, int end, int line)
     {
@@ -79,16 +82,39 @@ internal sealed partial class UiVisualTextLines
         }
         if (_geometry.Count > line && _geometry[line] is { } geometry)
         {
-            var fragments = geometry.Layout.SelectionFragments(GeometryPosition(start, geometry), GeometryPosition(end, geometry));
-            for (var index = 0; index < fragments.Length; index++)
-            {
-                var fragment = fragments[index];
-                fragments[index] = new(fragment.Left * geometry.Scale, fragment.Width * geometry.Scale);
-            }
-            return fragments;
+            var first = GeometryPosition(start, geometry);
+            var last = GeometryPosition(end, geometry, end: true);
+            if (DisplayProjection is not null && first >= last)
+                return [];
+            return ScaleSelectionFragments(geometry, first, last);
         }
         var left = X(start, line);
         return [new(left, MathF.Max(0, X(end, line) - left))];
+    }
+
+    internal float DisplayedCaretX(UiImmediateContext ui, int offset, int line)
+    {
+        var row = _lines[line];
+        var local = Math.Clamp(offset - row.DisplayStart, 0, row.Text.Length);
+        return _geometry.Count > line && _geometry[line] is { } geometry
+            ? geometry.Layout.CaretX(local) * geometry.Scale
+            : ui.MeasureMultilineSpan(row.Text.AsSpan(0, local));
+    }
+
+    internal PlatformTextSelectionFragment[] DisplayedSelectionFragments(int start, int end, int line)
+        => end > start && _geometry.Count > line && _geometry[line] is { } geometry
+            ? ScaleSelectionFragments(geometry, start - geometry.DisplayStart, end - geometry.DisplayStart)
+            : [];
+
+    private static PlatformTextSelectionFragment[] ScaleSelectionFragments(LineGeometry geometry, int first, int last)
+    {
+        var fragments = geometry.Layout.SelectionFragments(first, last);
+        for (var index = 0; index < fragments.Length; index++)
+        {
+            var fragment = fragments[index];
+            fragments[index] = new(fragment.Left * geometry.Scale, fragment.Width * geometry.Scale);
+        }
+        return fragments;
     }
 
     private int HitGeometry(float x, int line, LineGeometry geometry)
@@ -100,7 +126,8 @@ internal sealed partial class UiVisualTextLines
     private int AcceptGeometryHit(PlatformTextHitTestResult hit, int line, LineGeometry geometry)
     {
         var display = hit.Position + geometry.DisplayStart;
-        var source = display;
+        var row = _lines[line];
+        var source = DisplayProjection is { } projection ? Math.Clamp(projection.Source(display), row.Start, row.End) : display;
         if (_styledSource is { } styled)
         {
             var low = _lines[line].Start;
@@ -122,13 +149,28 @@ internal sealed partial class UiVisualTextLines
         source = AtomicBoundary(Snap(source), forward: hit.Trailing);
         _hitAffinityIndex = source;
         _hitAffinityLine = line;
-        _hitAffinityX = hit.X * geometry.Scale;
+        var mapped = DisplayProjection is not null ? GeometryPosition(source, geometry) : hit.Position;
+        _hitAffinityX = (mapped == hit.Position ? hit.X : geometry.Layout.CaretX(mapped)) * geometry.Scale;
         return source;
     }
 }
 
 public sealed partial class UiImmediateContext
 {
+    internal bool TryGetInputGlyphCoverage(string text, out IPlatformTextGlyphCoverageBackend backend,
+        out PlatformTextMeasureRequest request)
+    {
+        if (_platformTextBackend is IPlatformTextGlyphCoverageBackend coverage && ShouldUseDirectTextForText(text, _textSettings))
+        {
+            backend = coverage;
+            request = new(_directTextPrimaryFontPath!, _directTextSecondaryFontPath, text, ResolveDirectTextFontSize(_textSettings));
+            return true;
+        }
+        backend = null!;
+        request = default;
+        return false;
+    }
+
     internal bool TryPrepareLineGeometry(string text, out PlatformTextLineGeometry? geometry, out float scale)
     {
         geometry = null;

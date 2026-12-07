@@ -9,6 +9,7 @@
     <DuxelSdkRoslynDirectory Condition="'$(DuxelSdkRoslynDirectory)' == ''">$(MSBuildToolsPath)/Roslyn/bincore</DuxelSdkRoslynDirectory>
   </PropertyGroup>
   <ItemGroup>
+    <ProjectReference Include="../../src/Duxel.Fluent2/Duxel.Fluent2.csproj" />
     <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="4.10.0" />
     <PackageReference Include="YamlDotNet" Version="16.3.0" />
     <ProjectReference Include="../../src/Duxel.FluentDsl.Generator/Duxel.FluentDsl.Generator.csproj" />

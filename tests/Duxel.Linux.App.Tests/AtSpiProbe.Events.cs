@@ -28,12 +28,16 @@ internal static unsafe partial class AtSpiProbe
         internal readonly List<int> RequiredStates = [];
         internal readonly List<NativeAnnouncementEvent> Announcements = [];
         internal readonly List<(string Type, int Index)> TooltipChildren = [];
+        internal readonly List<nint> FocusGains = [];
+        internal readonly bool ObserveFocusGains;
         internal int Names, Focus, Values, Selections, TextSelections, Carets, LastCaret;
         internal int TextAttributes;
         internal readonly List<TextChange> TextChanges = [];
         internal Exception? Failure;
-        internal EventWatch(bool announcements = false, bool tooltipLifecycle = false, bool requiredState = false)
+        internal EventWatch(bool announcements = false, bool tooltipLifecycle = false, bool requiredState = false,
+            bool focusGains = false)
         {
+            ObserveFocusGains = focusGains;
             _self = GCHandle.Alloc(this);
             try
             {
@@ -45,6 +49,7 @@ internal static unsafe partial class AtSpiProbe
                 var types = tooltipLifecycle ? new[] { "object:children-changed" }
                     : announcements ? new[] { "object:announcement" }
                     : requiredState ? new[] { "object:state-changed:required" }
+                    : focusGains ? new[] { "object:state-changed:focused" }
                     : new[] { "object:property-change:accessible-name", "object:state-changed:focused", "object:property-change:accessible-value", "object:selection-changed", "object:text-caret-moved", "object:text-selection-changed", "object:text-changed", "object:text-attributes-changed" };
                 foreach (var type in types)
                 {
@@ -108,6 +113,8 @@ internal static unsafe partial class AtSpiProbe
                 Interlocked.Increment(ref watch.Names);
             if (watch.Input != 0 && value.Source == watch.Input && type == "object:state-changed:focused")
                 Interlocked.Increment(ref watch.Focus);
+            if (watch.ObserveFocusGains && type == "object:state-changed:focused" && value.Detail1 != 0)
+                watch.FocusGains.Add(value.Source);
             if (watch.Slider != 0 && value.Source == watch.Slider && type == "object:property-change:accessible-value")
                 Interlocked.Increment(ref watch.Values);
             if (watch.Selection != 0 && value.Source == watch.Selection && type == "object:selection-changed")

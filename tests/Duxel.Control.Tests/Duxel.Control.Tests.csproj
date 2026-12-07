@@ -8,6 +8,7 @@
     <IsAotCompatible>true</IsAotCompatible>
   </PropertyGroup>
   <ItemGroup>
+    <ProjectReference Include="../../src/Duxel.Fluent2/Duxel.Fluent2.csproj" />
     <ProjectReference Include="../../src/Duxel.Core/Duxel.Core.csproj" AdditionalProperties="DuxelValidationHooks=true" />
     <ProjectReference Include="../../src/Duxel.Platform.Windows/Duxel.Platform.Windows.csproj" AdditionalProperties="DuxelValidationHooks=true" />
     <Compile Include="../Duxel.Rendering.Tests/ControlFontFixture.cs" Link="ControlFontFixture.cs" />

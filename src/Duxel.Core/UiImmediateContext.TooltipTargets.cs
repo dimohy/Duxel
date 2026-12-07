@@ -35,6 +35,7 @@ public sealed partial class UiImmediateContext
 
     internal void BeginTooltipTargets(UiHostVisibility visibility)
     {
+        _anchoredLabels?.Clear();
         _tooltipCandidate = null;
         _tooltipCandidateText = string.Empty;
         _tooltipCandidateSemantics = null;
@@ -289,6 +290,7 @@ public sealed partial class UiImmediateContext
                     _tooltipOwnerTier, _tooltipOwnerEnvironment, ref _tooltipSurfaceBounds, ref _tooltipContentSize, ref _tooltipScrollOffset);
             }
         }
+        PaintAnchoredLabels();
         PaintControlledTooltips();
     }
 

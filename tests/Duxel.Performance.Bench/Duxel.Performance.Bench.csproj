@@ -8,6 +8,7 @@
     <DuxelCoreProject Condition="'$(DuxelCoreProject)' == ''">../../src/Duxel.Core/Duxel.Core.csproj</DuxelCoreProject>
   </PropertyGroup>
   <ItemGroup>
+    <ProjectReference Include="../../src/Duxel.Fluent2/Duxel.Fluent2.csproj" />
     <ProjectReference Include="$(DuxelCoreProject)" />
     <ProjectReference Include="../../src/Duxel.Platform.Windows/Duxel.Platform.Windows.csproj" />
   </ItemGroup>

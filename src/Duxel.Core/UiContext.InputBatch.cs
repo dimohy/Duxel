@@ -106,7 +106,7 @@ public sealed partial class UiContext
         && !input.MiddleMousePressed && !input.MiddleMouseReleased && input.Dispatch is null
         && input.KeyEvents is { Count: 0 } && input.CharEvents is { Count: 0 }
         && input.Modifiers == previous.Modifiers && input.KeyRepeatSettings == previous.KeyRepeatSettings
-        && input.CoordinateScale == previous.CoordinateScale;
+        && input.CoordinateScale == previous.CoordinateScale && input.IsTouchContact == previous.IsTouchContact;
     }
 
     private static bool IsCapturedMove(in UiInputState input, in UiInputState previous, UiRect? bounds) =>
@@ -117,7 +117,7 @@ public sealed partial class UiContext
         && input.MouseWheel == 0 && input.MouseWheelHorizontal == 0
         && input.KeyEvents is { Count: 0 } && input.CharEvents is { Count: 0 }
         && input.Modifiers == previous.Modifiers && input.KeyRepeatSettings == previous.KeyRepeatSettings
-        && input.CoordinateScale == previous.CoordinateScale
+        && input.CoordinateScale == previous.CoordinateScale && input.IsTouchContact == previous.IsTouchContact
         && (bounds is not { } region || UiWidgetClipGeometry.Contains(region, input.MousePosition)
             && UiWidgetClipGeometry.Contains(region, previous.MousePosition));
 }

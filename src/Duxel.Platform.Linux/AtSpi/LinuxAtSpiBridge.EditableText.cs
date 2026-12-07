@@ -46,7 +46,10 @@ internal sealed unsafe partial class LinuxAtSpiBridge
         if (start >= 0 && end >= start && end <= text.Content.CharacterCount)
         {
             var element = node.Element!.Value;
-            var edit = new UiAccessibilityTextEdit(text.Content, kind, text.Content.GetUtf16Offset(start), text.Content.GetUtf16Offset(end), replacement);
+            var edit = new UiAccessibilityTextEdit(text.Content, kind, text.Content.GetUtf16Offset(start), text.Content.GetUtf16Offset(end), replacement)
+            {
+                ReplacesAll = method == "SetTextContents"
+            };
             result = _tree.RequestTextEdit(element.Node.Id, element.RuntimeId, edit);
             Refresh();
         }

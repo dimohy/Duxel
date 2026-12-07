@@ -19,7 +19,7 @@ internal sealed class SvgPage(ObserverServices services) : IObserverDocumentPage
     public IReadOnlyList<IGallerySample> Samples => (_content ??= new(services)).Samples;
     bool IGallerySourcePage.SynchronizesOwnSources => true;
     internal SvgFontStatistics? FontStatistics => _content?.FontStatistics;
-    internal void ConfigureBrowserPreview(float zoom, float rotation = 0, bool highResolution = false) =>
+    internal void ConfigureBrowserPreview(float zoom, float rotation = 0, bool highResolution = true) =>
         (_content ??= new(services)).ConfigureBrowserPreview(zoom, rotation, highResolution);
     internal void ConfigureFeaturePreview() => (_content ??= new(services)).ConfigureFeaturePreview();
     internal void ConfigureArcPreview(bool coalescePointerMoves = true) =>
@@ -99,7 +99,7 @@ internal sealed class SvgPage(ObserverServices services) : IObserverDocumentPage
         private readonly UiState<float> _rotation = new(0);
         private readonly UiState<float> _margin = new(0);
         private readonly UiState<float> _radius = new(0);
-        private readonly UiState<bool> _browserHighResolution = new(false);
+        private readonly UiState<bool> _browserHighResolution = new(true);
         private readonly UiWidget _browserResolutionSwitch;
         private readonly UiState<string?> _selection = new("first");
         private readonly string[] _paths;
@@ -377,7 +377,7 @@ internal sealed class SvgPage(ObserverServices services) : IObserverDocumentPage
         {
             _browserResolutionSwitch.Render(ui);
             var highResolution = _browserHighResolution.Value;
-            ui.TextWrapped(GalleryText.Get("By default, the camera zooms and rotates the GPU-rendered image. Enable high-resolution redraw to compare the zoomed pixels."));
+            ui.TextWrapped(GalleryText.Get("When you stop zooming or rotating, the GPU redraws the SVG at its display resolution. Turn off high-resolution redraw to keep reusing the original GPU texture."));
             (_browser ??= new(_store, _decoder)).Render(ui, _zoom.Value, _rotation.Value,
                 new(_margin.Value, 0, 0, 0), _radius.Value, _synchronizeTransformSources,
                 _useBrowserPreview || !highResolution, highResolution);

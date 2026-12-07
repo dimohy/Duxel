@@ -154,9 +154,6 @@ public class UiCardNudgeWidget : UiCardNudgeWidget<UiDefaultCardNudgeBehavior, U
         : base(title, description, open, action, options, identity) { }
 }
 
-[UiWidgetStyle(typeof(UiCardNudgeWidget))]
-[UiComponent("CardNudge", UiComponentExposure.Fluent)]
-public partial class UiFluentCardNudge;
 
 internal sealed class UiCardSwipeDismissal(UiBinding<bool> open, Func<UiVector2, bool> shouldDismiss)
 {

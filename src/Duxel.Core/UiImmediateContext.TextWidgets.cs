@@ -4,6 +4,8 @@ public readonly partial struct UiControlContext
 {
     public UiVector2 MeasureText<TPresentation>(string text) where TPresentation : IUiTextPresentation =>
         _ui.MeasureTextPresentation<TPresentation>(text);
+
+    internal UiVector2 MeasureContextText(string text) => _ui.MeasureControlText(text, includeBaselineOffset: true);
 }
 
 public sealed partial class UiImmediateContext
@@ -72,9 +74,10 @@ public sealed partial class UiImmediateContext
     }
 
     internal UiTextLayout LayoutControlText(string text)
-        => PlaceControlText(MeasureControlText(text));
+        => PlaceControlText(MeasureControlText(text, includeBaselineOffset: true));
 
-    internal UiVector2 MeasureControlText(string text) => MeasureTextInternal(text, _textSettings, _lineHeight);
+    internal UiVector2 MeasureControlText(string text, bool includeBaselineOffset = false)
+        => MeasureTextInternal(text, _textSettings, _lineHeight, includeBaselineOffset);
 
     internal UiTextLayout PlaceControlText(UiVector2 textSize)
     {
@@ -101,8 +104,29 @@ public sealed partial class UiImmediateContext
         return new(cursor, size, clip, visible.Width > 0 && visible.Height > 0);
     }
 
+    private float? _controlTextWrapWidth;
+
+    // A retained text slot can have a smaller paint box than the width used to break its lines.
+    internal ControlTextWrapWidthScope BeginControlTextWrapWidth(float width)
+    {
+        var previous = _controlTextWrapWidth;
+        _controlTextWrapWidth = width;
+        return new(this, previous);
+    }
+
+    internal readonly struct ControlTextWrapWidthScope(UiImmediateContext ui, float? previous) : IDisposable
+    {
+        public void Dispose()
+        {
+            if (ui is not null)
+                ui._controlTextWrapWidth = previous;
+        }
+    }
+
     internal string WrapControlText(string text)
     {
+        if (_controlTextWrapWidth is { } wrapWidth)
+            return WrapText(text, wrapWidth);
         if (_allocatedTextPlacements >= 0)
         {
             var parentWidth = GetContentRegionAvail().X;

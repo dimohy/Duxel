@@ -102,9 +102,6 @@ public readonly struct UiFluentActivityIndicatorPresentation : IUiActivityIndica
     }
 }
 
-[UiWidgetStyle(typeof(UiActivityIndicator<>), typeof(UiFluentActivityIndicatorPresentation))]
-[UiComponent("ActivityIndicator", UiComponentExposure.Fluent)]
-public partial class UiFluentActivityIndicator;
 
 public sealed partial class UiImmediateContext
 {

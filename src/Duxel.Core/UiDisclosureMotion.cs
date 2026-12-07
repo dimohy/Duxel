@@ -33,6 +33,10 @@ internal static class UiDisclosureMotion
 
 public readonly partial struct UiControlContext
 {
+    /// <summary>Samples a retained control's selection transition and respects its reduced-motion setting.</summary>
+    public float AnimateSelection(bool selected)
+        => ReducedToggleMotion ? selected ? 1 : 0 : SampleStateMotion(selected);
+
     internal float SampleStateMotion(bool active, bool secondary = false)
         => MotionKey is { } key ? _ui.SampleControlMotion(key, active, secondary) : active ? 1 : 0;
 

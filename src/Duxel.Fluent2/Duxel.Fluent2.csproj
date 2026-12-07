@@ -1,0 +1,36 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFrameworks>$(DuxelTargetFrameworks)</TargetFrameworks>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>true</IsPackable>
+    <PackageId>Duxel.Fluent2</PackageId>
+    <Version>$(DuxelVersion)</Version>
+    <Authors>dimohy</Authors>
+    <Description>Optional Fluent 2 controls, themes and icon fonts for Duxel on Windows and Linux. Use the Fluent factory in C# or import Fluent in .duxel views.</Description>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <RepositoryUrl>https://github.com/dimohy/Duxel</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
+    <DuxelEmitFluentCatalog>true</DuxelEmitFluentCatalog>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Duxel.App/Duxel.App.csproj" />
+    <None Include="../../docs/nuget-fluent2-readme.md" Pack="true" PackagePath="README.md" />
+    <ProjectReference Include="../Duxel.Core/Duxel.Core.csproj" PrivateAssets="all" />
+    <ProjectReference Include="../Duxel.Core.Dsl.Generator/Duxel.Core.Dsl.Generator.csproj" OutputItemType="Analyzer"
+                      ReferenceOutputAssembly="false" GlobalPropertiesToRemove="PublishAot;SelfContained;RuntimeIdentifier" />
+    <AdditionalFiles Include="../Duxel.Core/FluentComponents.tsv" />
+    <AdditionalFiles Include="Assets/FluentIcons/*.json" />
+    <CompilerVisibleProperty Include="DuxelEmitFluentCatalog;DuxelRequireCompleteFluentCatalog" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(DuxelValidationHooks)' == 'true'">
+    <InternalsVisibleTo Include="Duxel.Graphics.Tests" />
+  </ItemGroup>
+  <ItemGroup>
+    <Content Include="Assets/FluentIcons/*.ttf;Assets/FluentIcons/FluentSystemIcons-LICENSE.txt"
+             Link="%(Filename)%(Extension)" TargetPath="%(Filename)%(Extension)"
+             CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest"
+             Pack="true" PackagePath="contentFiles/any/any/" PackageCopyToOutput="true" />
+  </ItemGroup>
+</Project>

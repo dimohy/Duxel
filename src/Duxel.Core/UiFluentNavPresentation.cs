@@ -14,16 +14,35 @@ public readonly struct UiFluentNavPresentation : IUiNavPresentation
         using var typography = context.BeginTypography<UiRegularTypeface, UiFluentType300>();
         var badge = content.Badge is { } status ? context.MeasureFluentBadge<UiNoBadgeIcon>(new(status.Text), status.Options) : default;
         var reserved = (content.Category ? 44 : 58) + (content.Icon.IsEmpty ? 0 : 28) + (badge.X > 0 ? badge.X + 8 : 0) + (content.HasSecondaryAction ? 36 : 0);
-        var text = context.MeasureTextBlock(context.WrapText(content.Label, MathF.Max(1, width - reserved)));
+        var textWidth = MathF.Max(0, width - reserved);
+        var text = MeasureRowText(context, content.Label, textWidth);
         UiControlTextBlock description = default;
         if (content.Description.Length > 0)
         {
             using var caption = context.BeginTypography<UiRegularTypeface, UiFluentType200>();
-            description = context.MeasureTextBlock(context.WrapText(content.Description, MathF.Max(1, width - reserved)));
+            description = MeasureRowText(context, content.Description, textWidth);
         }
         var textHeight = text.Size.Y + (description.Size.Y > 0 ? description.Size.Y + 2 : 0);
         return new(new(width, MathF.Max(36, MathF.Max(textHeight + 12, badge.Y + 8))), text, badge, description);
     }
+    private static UiControlTextBlock MeasureRowText(UiControlContext context, string text, float width)
+    {
+        if (width <= 0)
+            return default;
+        var block = context.MeasureTextBlock(context.WrapText(text, width));
+        if (block.Size.X <= width)
+            return block;
+
+        // A single word can be wider than the available line after wrapping.
+        var lines = new string[block.LineCount];
+        for (var i = 0; i < lines.Length; i++)
+        {
+            var line = block.GetLine(i);
+            lines[i] = line.Size.X > width ? context.FitTextWithEllipsis(line.Text, width).Text : line.Text;
+        }
+        return context.MeasureTextBlock(string.Join('\n', lines));
+    }
+
     public static void Paint(UiControlContext context, UiNavRowContent content, UiNavRowLayout layout,
         UiRect bounds, bool current, bool expanded, UiButtonInteraction interaction, UiNavOptions options)
     {
@@ -77,13 +96,17 @@ public readonly struct UiFluentNavPresentation : IUiNavPresentation
         var align = rtl ? UiItemHorizontalAlign.Right : UiItemHorizontalAlign.Left;
         var textHeight = layout.Text.Size.Y + (layout.Description.Size.Y > 0 ? layout.Description.Size.Y + 2 : 0);
         var textY = bounds.Y + (bounds.Height - textHeight) / 2;
-        context.TypographyTextBlock(layout.Text, new(textLeft, textY,
-            MathF.Max(0, textRight - textLeft), layout.Text.Size.Y), foreground, align);
-        if (layout.Description.Size.Y > 0)
+        var textWidth = textRight - textLeft;
+        if (textWidth > 0)
         {
-            using var caption = context.BeginTypography<UiRegularTypeface, UiFluentType200>();
-            context.TypographyTextBlock(layout.Description, new(textLeft, textY + layout.Text.Size.Y + 2,
-                MathF.Max(0, textRight - textLeft), layout.Description.Size.Y), foreground, align);
+            using var textClip = context.Clip(new(textLeft, bounds.Y, textWidth, bounds.Height));
+            context.TypographyTextBlock(layout.Text, new(textLeft, textY, textWidth, layout.Text.Size.Y), foreground, align);
+            if (layout.Description.Size.Y > 0)
+            {
+                using var caption = context.BeginTypography<UiRegularTypeface, UiFluentType200>();
+                context.TypographyTextBlock(layout.Description, new(textLeft, textY + layout.Text.Size.Y + 2,
+                    textWidth, layout.Description.Size.Y), foreground, align);
+            }
         }
         if (content.Category && content.Disclosure)
         {

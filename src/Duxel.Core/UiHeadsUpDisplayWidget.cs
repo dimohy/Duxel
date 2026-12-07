@@ -10,9 +10,6 @@ public sealed record UiHeadsUpDisplayOptions(bool IsBlocking = true, bool IsPers
     }
 }
 
-[UiWidgetStyle(typeof(UiHeadsUpDisplayWidget))]
-[UiComponent("HeadsUpDisplay", UiComponentExposure.Fluent)]
-public partial class UiFluentHeadsUpDisplay;
 
 internal sealed class UiHeadsUpDisplayInputState : UiOverlayInputState
 {

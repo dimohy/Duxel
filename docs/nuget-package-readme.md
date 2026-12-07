@@ -1,13 +1,15 @@
 # Duxel
 
-Duxel is a C# library for native desktop UI. Build retained widget trees, draw with the immediate-mode API, or combine both in a Vulkan-rendered window. Built-in Fluent 2 themes support light, dark and custom designs.
+Duxel is a C# library for native desktop UI. Build retained widget trees, draw with the immediate-mode API, or combine both in a Vulkan-rendered window. Add `Duxel.Fluent2` or `Duxel.Material3` to use a widget set and its light and dark themes.
 
-On Windows, install the platform package. It brings in the shared `Duxel.App` package and its DSL source generator.
+Install the host for your platform. Both hosts bring in the common runtime in `Duxel.App`.
 
 ```sh
-dotnet add package Duxel.Windows.App
+dotnet add package Duxel.Windows.App --version 0.4.349
+# On Linux
+dotnet add package Duxel.Linux.App --version 0.4.349
 ```
 
-The packages include assemblies for .NET 8, 9, 10, and 11. Windows applications should use a Windows target framework such as `net10.0-windows`. For a C# file-based app, use the .NET 10 SDK or later and add `#:package Duxel.Windows.App@*` to use the latest stable host. To explore live controls and copy their C# source, see [Duxel.Gallery on NuGet](https://www.nuget.org/packages/Duxel.Gallery).
+The packages include assemblies for .NET 8, 9, 10, and 11. Windows projects should use a Windows target framework such as `net10.0-windows`. Reference `Duxel.FluentDsl` to compile YAML views and add the matching widget package for each set your app uses. Browse C# examples in [Windows Gallery](https://www.nuget.org/packages/Duxel.Gallery/0.4.349) or [Linux Gallery](https://www.nuget.org/packages/Duxel.Gallery.Linux/0.4.349).
 
 [C# file-based app guide](https://github.com/dimohy/Duxel/blob/main/docs/getting-started-fba.md) · [Documentation](https://github.com/dimohy/Duxel/blob/main/docs/README.md) · [Version history](https://github.com/dimohy/Duxel/blob/main/docs/version-history.md)

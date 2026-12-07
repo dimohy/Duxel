@@ -1,7 +1,27 @@
 namespace Duxel.Core;
 
+/// <summary>Controls the visible text of an input that has password semantics.</summary>
+public enum UiTextObfuscationMode
+{
+    System, Hidden, RevealLastTyped, Visible
+}
+
 public readonly record struct UiInputOptions(UiInputTextFlags Flags = UiInputTextFlags.None, string? Placeholder = null, bool Invalid = false)
 {
+    /// <summary>Uses password semantics and prevents clipboard export and accessible text access.</summary>
+    public bool ObscuredText { get; init; }
+    public UiTextObfuscationMode ObfuscationMode { get; init; }
+    public char? ObfuscationCharacter { get; init; }
+    public UiTextInputRules? InputRules { get; init; }
+    public string? AutofillHint { get; init; }
+    public string? AutofillSuggestionLabel { get; init; }
+    /// <summary>Offers a new password from the active provider in this secure field.</summary>
+    public bool GeneratePassword { get; init; }
+    public UiPasswordGenerationReview? PasswordReview { get; init; }
+    public UiTextInputTransformation? InputTransformation { get; init; }
+    public UiTextDisplayGrouping? DisplayGrouping { get; init; }
+    public UiTextDisplayTransformation? DisplayTransformation { get; init; }
+    internal UiBinding<bool>? ShowSecureText { get; init; }
     public string? ContentBefore
     {
         get; init;
@@ -10,12 +30,38 @@ public readonly record struct UiInputOptions(UiInputTextFlags Flags = UiInputTex
     {
         get; init;
     }
+    internal IUiInputPresentationData? PresentationData { get; init; }
+    internal UiBinding<bool>? ValidationState { get; init; }
+    internal bool PublishDisplayText { get; init; }
+    internal bool TouchSelectionHandles { get; init; }
+    internal bool ImeOwnsSearchKeys { get; init; }
     internal void Validate()
     {
+        if (AutofillHint is not null)
+            ArgumentException.ThrowIfNullOrWhiteSpace(AutofillHint);
+        UiTextAutofillSuggestion.ValidateLabel(AutofillSuggestionLabel, AutofillHint);
+        if (GeneratePassword && (!ObscuredText || AutofillSuggestionLabel is null))
+            throw new ArgumentException("Password generation requires a secure field and an autofill suggestion label.", nameof(GeneratePassword));
+        if (PasswordReview is not null && !GeneratePassword)
+            throw new ArgumentException("A password review requires password generation.", nameof(PasswordReview));
+        InputRules?.Validate();
+        DisplayGrouping?.Validate();
+        if (DisplayGrouping is not null && DisplayTransformation is not null)
+            throw new ArgumentException("Choose either display grouping or a display transformation.");
+        if (ObscuredText && (DisplayGrouping is not null || DisplayTransformation is not null))
+            throw new ArgumentException("Secure inputs use their own visual projection.");
         if ((Flags & ~(UiInputTextFlags.ReadOnly | UiInputTextFlags.AutoSelectAll)) != 0)
             throw new ArgumentOutOfRangeException(nameof(Flags));
+        if (!Enum.IsDefined(ObfuscationMode))
+            throw new ArgumentOutOfRangeException(nameof(ObfuscationMode));
+        if (ObfuscationCharacter is { } character && !UiTextEditBuffer.IsObfuscationCharacter(character))
+            throw new ArgumentOutOfRangeException(nameof(ObfuscationCharacter), "Use one printable, non-combining BMP character.");
+        if (!ObscuredText && (ObfuscationMode != UiTextObfuscationMode.System || ObfuscationCharacter.HasValue || ShowSecureText is not null))
+            throw new ArgumentException("Obfuscation settings require password semantics.");
     }
 }
+
+internal interface IUiInputPresentationData;
 
 public readonly record struct UiInputLayout(UiVector2 Size, UiRect Field, UiRect Content, UiVector2 LabelPosition, float LineHeight)
 {
@@ -46,11 +92,17 @@ public readonly record struct UiInputLayout(UiVector2 Size, UiRect Field, UiRect
         get; init;
     }
     public UiRect EditingBounds => Editing ?? Field;
+    internal UiRect? Interaction { get; init; }
+    internal UiRect InteractionBounds => Interaction ?? EditingBounds;
+    internal bool AlignTextRight { get; init; }
+    internal UiRect? LabelLane { get; init; }
     internal void Validate()
     {
         static bool Rect(UiRect rect) => float.IsFinite(rect.X) && float.IsFinite(rect.Y) && float.IsFinite(rect.Width) && float.IsFinite(rect.Height);
         if (!float.IsFinite(Size.X) || !float.IsFinite(Size.Y) || Size.X < 0 || Size.Y < 0 || !Rect(Field) || Field.Width < 0 || Field.Height < 0
             || !Rect(Content) || Editing is { } editing && (!Rect(editing) || editing.Width < 0 || editing.Height < 0)
+            || Interaction is { } hit && (!Rect(hit) || hit.Width < 0 || hit.Height < 0)
+            || LabelLane is { } lane && (!Rect(lane) || lane.Width < 0 || lane.Height < 0)
             || Before is { } before && (!Rect(before) || before.Width < 0 || before.Height < 0) || After is { } after && (!Rect(after) || after.Width < 0 || after.Height < 0)
             || !float.IsFinite(LabelPosition.X) || !float.IsFinite(LabelPosition.Y) || !float.IsFinite(LineHeight) || LineHeight <= 0)
             throw new InvalidOperationException("Input presentation returned invalid layout.");
@@ -69,6 +121,8 @@ public readonly record struct UiInputLayout(UiVector2 Size, UiRect Field, UiRect
         },
         LabelPosition = new(LabelPosition.X + origin.X, LabelPosition.Y + origin.Y),
         Editing = Offset(Editing, origin),
+        Interaction = Offset(Interaction, origin),
+        LabelLane = Offset(LabelLane, origin),
         Before = Offset(Before, origin),
         After = Offset(After, origin)
     };
@@ -77,6 +131,7 @@ public readonly record struct UiInputLayout(UiVector2 Size, UiRect Field, UiRect
 public readonly record struct UiInputEditResult(string Id, string Text, UiTextSelection Selection, int CaretIndex, float ScrollX,
     string? CompositionText, float CompositionWidth, bool Active, bool Hovered, bool Changed)
 {
+    internal bool HadImeCommit { get; init; }
     internal UiSingleLineTextLayout? LineLayout
     {
         get; init;
@@ -85,6 +140,8 @@ public readonly record struct UiInputEditResult(string Id, string Text, UiTextSe
     {
         get; init;
     }
+    internal float AlignmentOffset { get; init; }
+    internal UiTextDisplayProjection? DisplayProjection { get; init; }
     public UiAccessibilityTextInfo? AccessibilityText
     {
         get; init;
@@ -97,9 +154,13 @@ public readonly record struct UiInputEditResult(string Id, string Text, UiTextSe
     {
         get; init;
     }
+    /// <summary>The current text was accepted from an autofill provider and has not changed since.</summary>
+    public bool IsAutofilled { get; init; }
 }
 public readonly record struct UiInputTextPaint(UiColor Text, UiColor Selection, UiColor Caret)
 {
+    internal UiTouchTextToolbarStyle? TouchToolbar { get; init; }
+    internal UiTouchTextMagnifierStyle? TouchMagnifier { get; init; }
     public bool Typography
     {
         get; init;
@@ -123,6 +184,8 @@ public interface IUiInputPresentation
     static virtual UiInputLayout Arrange(UiControlContext context, in UiInputLayout local, UiInputOptions options, UiVector2 allocatedSize)
         => throw new NotSupportedException("This Input presentation must implement Arrange to accept a different parent allocation.");
     static virtual UiInputLayout Place(UiControlContext context, in UiInputLayout local, UiVector2 origin) => local.At(origin);
+    /// <summary>Paints the autofill indicator after the field and its owned slots.</summary>
+    static virtual void PaintAutofillHighlight(UiControlContext context, in UiInputLayout layout) { }
     static virtual void PaintBeforeEdit(UiControlContext context, string label, in UiInputLayout layout)
     {
     }
@@ -219,12 +282,7 @@ public class UiInput<TBehavior, TPresentation> : UiControlWidget, IUiLabelTarget
     public void SetSlots(UiInputSlot? before, UiInputSlot? after)
     {
         ThrowIfDisposed();
-        before?.Validate();
-        after?.Validate();
-        if ((before.HasValue || after.HasValue) && !TPresentation.SupportsChildren)
-            throw new NotSupportedException("This input presentation does not support child slots.");
-        if (before is { } first && after is { } second && (first.Key == second.Key || ReferenceEquals(first.Content, second.Content)))
-            throw new InvalidOperationException("Input slots require distinct keys and widget instances.");
+        UiInputChildren.Validate(before, after, TPresentation.SupportsChildren);
         if (BeforeSlot == before && AfterSlot == after)
             return;
         ThrowIfBuilding();

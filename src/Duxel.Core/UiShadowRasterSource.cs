@@ -2,12 +2,15 @@ namespace Duxel.Core;
 
 // Gaussian convolution of analytic rounded-rectangle horizontal intervals.
 // Straight edges integrate exactly; corner intervals use 16-point Gauss-Legendre quadrature.
-internal sealed class UiShadowRasterSource
+internal sealed partial class UiShadowRasterSource
 {
+    private const int MaxPixels = 4 * 1024 * 1024;
     private readonly UiVector2 _body;
     private readonly float _radius;
     private readonly float _resolution;
     private readonly UiBoxShadowOptions _options;
+    private readonly UiPolygon? _polygon;
+    private readonly UiCornerRadii? _corners;
     private readonly UiRect _paint;
     private static readonly (double Point, double Weight)[] Quadrature = CreateQuadrature();
     internal int Width
@@ -19,22 +22,44 @@ internal sealed class UiShadowRasterSource
         get;
     }
 
-    internal UiShadowRasterSource(UiVector2 body, float radius, float resolution, UiBoxShadowOptions options)
+    internal UiShadowRasterSource(UiVector2 body, float radius, float resolution, UiBoxShadowOptions options,
+        UiPolygon? polygon = null, UiCornerRadii? corners = null)
     {
         if (!float.IsFinite(resolution) || resolution <= 0)
             throw new ArgumentOutOfRangeException(nameof(resolution));
         (_body, _radius, _resolution, _options) = (body, radius, resolution, options);
+        _polygon = polygon;
+        _corners = corners;
         _paint = options.PaintBounds(new(0, 0, body.X, body.Y));
         Width = checked((int)MathF.Ceiling(_paint.Width * resolution));
         Height = checked((int)MathF.Ceiling(_paint.Height * resolution));
-        if (Width <= 0 || Height <= 0 || (long)Width * Height > 4 * 1024 * 1024)
+        if (Width <= 0 || Height <= 0 || (long)Width * Height > MaxPixels)
             throw new InvalidOperationException("A shadow raster must fit the 4,194,304-pixel preparation budget.");
     }
-    internal bool Matches(UiVector2 body, float radius, float resolution, UiBoxShadowOptions options) =>
-        _body == body && _radius == radius && _resolution == resolution && _options == options;
+
+    internal static float FitResolution(UiRect paint, float resolution)
+    {
+        var pixels = (double)MathF.Ceiling(paint.Width * resolution) * MathF.Ceiling(paint.Height * resolution);
+        if (pixels <= MaxPixels)
+            return resolution;
+        var scale = Math.Min((double)resolution, Math.Sqrt(MaxPixels / ((double)paint.Width * paint.Height)));
+        // Integer pixel dimensions can round up independently.
+        while ((double)MathF.Ceiling(paint.Width * (float)scale) * MathF.Ceiling(paint.Height * (float)scale) > MaxPixels)
+            scale *= .99;
+        return (float)scale;
+    }
+    internal bool Matches(UiVector2 body, float radius, float resolution, UiBoxShadowOptions options,
+        UiPolygon? polygon, UiCornerRadii? corners) =>
+        _body == body && _radius == radius && _resolution == resolution && _options == options &&
+        _corners == corners && (_polygon == polygon || _polygon is not null && polygon is not null && _polygon.SameOutline(polygon));
+
+    internal bool Matches(UiShadowRasterSource other) =>
+        Matches(other._body, other._radius, other._resolution, other._options, other._polygon, other._corners);
 
     internal UiSvgRaster Rasterize()
     {
+        if (_polygon is not null || _corners.HasValue)
+            return RasterizeContour();
         var pixels = new byte[checked(Width * Height * 4)];
         var radius = Math.Min(_radius, Math.Min(_body.X, _body.Y) * .5);
         for (var y = 0; y < Height; y++)

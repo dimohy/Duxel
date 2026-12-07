@@ -191,7 +191,3 @@ public class UiToolbar<TPresentation> : UiToolbar<UiDefaultToolbarBehavior, TPre
     public UiToolbar(string label, UiWidget[] children, UiToolbarOptions options = default,
         UiWidgetIdentity identity = UiWidgetIdentity.Instance) : base(label, children, options, identity) { }
 }
-
-[UiWidgetStyle(typeof(UiToolbar<>), typeof(UiFluentToolbarPresentation))]
-[UiComponent("Toolbar", UiComponentExposure.Fluent)]
-public partial class UiFluentToolbar;

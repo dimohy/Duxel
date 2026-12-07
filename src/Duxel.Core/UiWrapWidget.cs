@@ -83,7 +83,8 @@ public class UiWrapWidget<TAxis> : UiArrangedChildrenWidget where TAxis : IUiLay
             var childMain = horizontal ? size.X : size.Y;
             var childCross = horizontal ? size.Y : size.X;
             var nextMain = (double)main + (count > 0 ? _options.Spacing : 0) + childMain;
-            if (count > 0 && nextMain > maxMain)
+            // Compare at the same precision as the extent returned to the parent.
+            if (count > 0 && nextMain > maxMain && (maxMain == float.MaxValue || (float)nextMain > maxMain))
             {
                 _runs[runCount++] = new(start, count, main, cross);
                 maximumMain = MathF.Max(maximumMain, main);

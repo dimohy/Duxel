@@ -37,6 +37,21 @@ public sealed partial class UiImmediateContext
     private readonly record struct InteractivePaintCapture(UiPaintGroup.Binding Binding, UiDrawListBuilder Parent,
         UiPaintGroup.Binding? ParentCapture, UiPaintGroupTextMode ParentTextMode, UiRect Bounds, UiPaintGroupTextMode TextMode);
 
+    internal void PaintInteractiveContent<T>(UiPaintGroup group, UiRect bounds, float opacity, T state, Action<T> paint)
+    {
+        var visible = IntersectRect(ResolveItemClipRect(), bounds);
+        if (!IsPresentationPass || opacity <= 0 || visible.Width <= 0 || visible.Height <= 0)
+            return;
+        var capture = BeginInteractivePaintGroup(group, visible);
+        var completed = false;
+        try
+        {
+            paint(state);
+            completed = true;
+        }
+        finally { EndInteractivePaintGroup(capture, completed, opacity); }
+    }
+
     // Live controls run once at their displayed coordinates; only their paint is captured.
     private InteractivePaintCapture BeginInteractivePaintGroup(UiPaintGroup group, UiRect bounds, UiPaintGroupTextMode textMode = UiPaintGroupTextMode.Projected)
     {

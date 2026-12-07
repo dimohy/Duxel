@@ -5,7 +5,7 @@ using Duxel.Core;
 
 internal static unsafe partial class AtSpiProbe
 {
-    internal enum GalleryProbe { TimePicker, DatePickers, Holidays, ProviderDirection, Tree, ScrollView, VirtualList, VirtualHorizontal, VirtualRtl, VirtualGrid, SearchInput, Rating, NavigationBar, RangeCalendar, RadioGroup, SvgPixels, SvgThumb, SvgLayerMix, Tooltip, Carousel, NavigationRepaint, Fps, Drawer, Dialog, CardNudge, MenuSubText, TagPicker, Select, Combobox, Dropdown }
+    internal enum GalleryProbe { TimePicker, DatePickers, Holidays, ProviderDirection, Tree, ScrollView, VirtualList, VirtualHorizontal, VirtualRtl, VirtualGrid, SearchInput, Rating, NavigationBar, RangeCalendar, RadioGroup, SvgPixels, SvgThumb, SvgLayerMix, Tooltip, Carousel, NavigationRepaint, Fps, Drawer, Dialog, CardNudge, MenuSubText, TagPicker, Select, Combobox, Dropdown, InlineFab, ToggleFab, ExtendedFab, VisibleFab, ButtonGroup, ConnectedGroup, CustomGroupMenu, FloatingToolbar, FloatingToolbarScroll }
 
     internal static void RunGalleryControls(uint parentPid, string output, GalleryProbe probe = GalleryProbe.TimePicker,
         nuint? nativeWindow = null, bool profileScroll = false, bool capturePixels = false)
@@ -195,6 +195,234 @@ internal static unsafe partial class AtSpiProbe
             {
                 Navigate("Tooltip", "알림과 진행 상태");
                 VerifyGalleryTooltip(window.Value, Required, checks, nativeWindow);
+                Navigate("RichTooltip", "알림과 진행 표시");
+                VerifyGalleryFocusableTooltip(window.Value, Required, WaitForRemoval, checks);
+                VerifyGalleryLabelAnnouncements(window.Value, Required, WaitForRemoval, checks);
+            }
+            else if (probe == GalleryProbe.InlineFab)
+            {
+                const int button = 43;
+                Navigate("FloatingActionButtonMenu", "버튼과 칩");
+                using var trigger = Required("빠른 작업", window.Value, button);
+                var initial = ComponentBox(trigger.Value);
+                WaitForRemoval("다운로드한 항목만", button);
+                InvokeNamed(trigger, "toggle");
+                using var first = Required("모든 파일", window.Value, button);
+                using var second = Required("최근 활동", window.Value, button);
+                using var last = Required("다운로드한 항목만", window.Value, button);
+                var top = ComponentBox(first.Value);
+                var bottom = ComponentBox(last.Value);
+                if (!ComponentBox(trigger.Value).Equals(initial) || top.Y >= bottom.Y || bottom.Y + bottom.Height >= initial.Y)
+                    throw new InvalidOperationException("Inline FAB actions must sit above the stationary trigger in their declared order.");
+                checks.Add("AT-SPI exposes the inline FAB actions in visual order above the stationary trigger.");
+                using var badge = FindName(window.Value, "3");
+                if (badge is not null)
+                    throw new InvalidOperationException("A decorative FAB badge must not be a separate AT-SPI element.");
+                checks.Add("AT-SPI exposes the named FAB action without a separate decoration for its badge.");
+                InvokeNamed(second, "click");
+                WaitForRemoval("다운로드한 항목만", button);
+                using var selected = Required("최근 활동", window.Value, 29);
+                checks.Add("An AT-SPI inline FAB action updates the selected value and closes the menu.");
+            }
+            else if (probe == GalleryProbe.ToggleFab)
+            {
+                const int button = 43, checkedState = 4;
+                Navigate("ToggleFloatingActionButton", "버튼과 칩");
+                using var regular = Required("빠른 작업", window.Value, button);
+                using var custom = Required("옵션 더 보기", window.Value, button);
+                var regularBox = ComponentBox(regular.Value);
+                var customBox = ComponentBox(custom.Value);
+                if (HasState(regular.Value, checkedState) || HasState(custom.Value, checkedState))
+                    throw new InvalidOperationException("Both FAB examples should start unchecked.");
+                InvokeNamed(custom, "toggle");
+                Wait(() => HasState(custom.Value, checkedState), "the checked custom FAB");
+                if (HasState(regular.Value, checkedState) || !ComponentBox(custom.Value).Equals(customBox))
+                    throw new InvalidOperationException("The custom FAB must keep its bounds and change only its own state.");
+                checks.Add("AT-SPI toggles the custom FAB and preserves its input bounds.");
+                InvokeNamed(regular, "toggle");
+                InvokeNamed(custom, "toggle");
+                Wait(() => HasState(regular.Value, checkedState) && !HasState(custom.Value, checkedState), "independent FAB states");
+                if (!ComponentBox(regular.Value).Equals(regularBox) || !ComponentBox(custom.Value).Equals(customBox))
+                    throw new InvalidOperationException("Both FAB examples must keep their bounds through the transitions.");
+                checks.Add("AT-SPI toggles the two FAB examples independently.");
+            }
+            else if (probe == GalleryProbe.ExtendedFab)
+            {
+                const int button = 43, toggle = 62, checkedState = 4, text = 29;
+                Navigate("ExtendedFloatingActionButton", "버튼과 칩");
+                using var labelSwitch = Required("FAB 라벨 표시", window.Value, toggle);
+                using var fab = Required("옵션 더 보기", window.Value, button);
+                var expandedBox = ComponentBox(fab.Value);
+                if (!HasState(labelSwitch.Value, checkedState) || expandedBox.Width <= expandedBox.Height)
+                    throw new InvalidOperationException("The extended FAB must start with its label visible.");
+                InvokeNamed(labelSwitch, "toggle");
+                Wait(() => !HasState(labelSwitch.Value, checkedState) && ComponentBox(fab.Value).Width == expandedBox.Height,
+                    "the collapsed extended FAB");
+                InvokeNamed(fab, "click");
+                using var status = Required("옵션 더 보기", window.Value, text);
+                checks.Add("AT-SPI can invoke the collapsed FAB using its original accessible label.");
+                InvokeNamed(labelSwitch, "toggle");
+                Wait(() => HasState(labelSwitch.Value, checkedState) && ComponentBox(fab.Value).Equals(expandedBox),
+                    "the restored extended FAB");
+                checks.Add("AT-SPI observes the same extended FAB after its label is restored.");
+            }
+            else if (probe == GalleryProbe.VisibleFab)
+            {
+                const int button = 43, toggle = 62, checkedState = 4, text = 29;
+                const string fabName = "적용";
+                Navigate("AnimateFloatingActionButton", "버튼과 칩");
+                using var visibility = Required("FAB 표시", window.Value, toggle);
+                using var initial = Required(fabName, window.Value, button);
+                var target = ComponentBox(initial.Value);
+                if (!HasState(visibility.Value, checkedState) || target.Width != 48 || target.Height != 48)
+                    throw new InvalidOperationException("The visible small FAB must expose a 48 DIP square target.");
+                InvokeNamed(visibility, "toggle");
+                WaitForRemoval(fabName, button);
+                checks.Add("AT-SPI removes the FAB while it fades out.");
+                InvokeNamed(visibility, "toggle");
+                using var restored = Required(fabName, window.Value, button);
+                Wait(() => HasState(visibility.Value, checkedState) && ComponentBox(restored.Value).Equals(target),
+                    "the restored small FAB target");
+                InvokeNamed(restored, "click");
+                using var status = Required("변경 사항을 저장했습니다", window.Value, text);
+                checks.Add("AT-SPI restores the 48 DIP FAB target and invokes the same action.");
+            }
+            else if (probe == GalleryProbe.FloatingToolbar)
+            {
+                const int button = 43, toggle = 62, toolbar = 63;
+                foreach (var page in new[] { "HorizontalFloatingToolbar", "VerticalFloatingToolbar" })
+                {
+                    Navigate(page, "탐색과 앱 바");
+                    var orientation = page == "HorizontalFloatingToolbar" ? 14 : 29;
+                    Wait(() =>
+                    {
+                        using var current = FindName(window.Value, "FAB가 있는 도구 모음", toolbar);
+                        return current is not null && HasState(current.Value, orientation);
+                    }, page + " to present its toolbars");
+                    using var switcher = Required("플로팅 도구 모음 펼치기", window.Value, toggle);
+                    using var sides = Required("보조 버튼이 있는 도구 모음", window.Value, toolbar);
+                    using var fabBar = Required("FAB가 있는 도구 모음", window.Value, toolbar);
+                    using var fab = Required("추가", fabBar.Value, button);
+                    var before = ComponentBox(fab.Value);
+                    using var extra = Required("옵션 더 보기", sides.Value, button);
+                    InvokeNamed(switcher, "toggle");
+                    Wait(() =>
+                    {
+                        using var hidden = FindName(sides.Value, "옵션 더 보기", button);
+                        using var hiddenFabAction = FindName(fabBar.Value, "적용", button);
+                        return hidden is null && hiddenFabAction is null && ComponentBox(fab.Value).Width >= before.Width + 22;
+                    }, page + " with a larger persistent FAB and hidden side actions");
+                    using var primary = Required("적용", sides.Value, button);
+                    InvokeNamed(fab, "click");
+                    InvokeNamed(switcher, "toggle");
+                    using var restored = Required("옵션 더 보기", sides.Value, button);
+                    using var restoredFabTool = Required("적용", fabBar.Value, button);
+                    checks.Add("AT-SPI collapses and reopens " + page + " and invokes the persistent FAB.");
+                }
+            }
+            else if (probe == GalleryProbe.FloatingToolbarScroll)
+            {
+                const int button = 43, toolbar = 63;
+                Navigate("ScrollableFloatingToolbar", "탐색과 앱 바");
+                using var peer = new NativePeer(nativeWindow ?? throw new InvalidOperationException("An owned X11 window is required."));
+                using var sides = Required("보조 버튼이 있는 도구 모음", window.Value, toolbar);
+                using var optional = Required("옵션 더 보기", sides.Value, button);
+                var sideBox = ComponentBox(sides.Value);
+                var sideX = sideBox.X + sideBox.Width / 2;
+                var sideY = sideBox.Y - 34;
+                peer.Pointer(6, sideX, sideY);
+                peer.Pointer(4, sideX, sideY, 5);
+                WaitForRemoval("옵션 더 보기", button);
+                using var keep = Required("적용", sides.Value, button);
+                peer.Pointer(4, sideX, sideY, 4);
+                using var restore = Required("옵션 더 보기", sides.Value, button);
+                checks.Add("The X11 wheel collapses and restores the side actions in the first preview.");
+
+                const string exitName = "필터 옵션";
+                using var exit = Required(exitName, window.Value, toolbar);
+                var exitBox = ComponentBox(exit.Value);
+                var exitX = exitBox.X + exitBox.Width / 2;
+                var exitY = exitBox.Y - 34;
+                peer.Pointer(6, exitX, exitY);
+                peer.Pointer(4, exitX, exitY, 5);
+                peer.Pointer(4, exitX, exitY, 5);
+                WaitForRemoval(exitName, toolbar);
+                peer.Pointer(4, exitX, exitY, 4);
+                peer.Pointer(4, exitX, exitY, 4);
+                Wait(() =>
+                {
+                    using var candidate = FindName(window.Value, exitName, toolbar);
+                    return candidate is not null && ComponentBox(candidate.Value).Equals(exitBox);
+                }, "the floating toolbar at its original screen position");
+                checks.Add("The X11 wheel hides and restores the second floating toolbar as a whole.");
+            }
+            else if (probe == GalleryProbe.ButtonGroup)
+            {
+                const int button = 43, menuItem = 35, slider = 51, text = 29;
+                Navigate("ButtonGroup", "버튼과 칩");
+                using var resize = Required("버튼 그룹 너비", window.Value, slider);
+                using var numeric = new NativeObject(atspi_accessible_get_value_iface(resize.Value));
+                void Resize(double width)
+                {
+                    nint error = 0;
+                    var accepted = atspi_value_set_current_value(numeric.Value, width, &error);
+                    Error(ref error);
+                    if (accepted == 0)
+                        throw new InvalidOperationException("The button group slider rejected a valid width.");
+                }
+                Resize(126);
+                using var trigger = Required("옵션 더 보기", window.Value, button);
+                InvokeNamed(trigger, "click");
+                using var hidden = Required("초기화", window.Value, menuItem);
+                InvokeNamed(hidden, "click");
+                using var status = Required("초기화", window.Value, text);
+                checks.Add("AT-SPI invokes a hidden button from the adaptive group menu.");
+                Resize(670);
+                using var inline = Required("초기화", window.Value, button);
+                WaitForRemoval("옵션 더 보기", button);
+                checks.Add("AT-SPI sees the action return to the row after widening.");
+            }
+            else if (probe == GalleryProbe.ConnectedGroup)
+            {
+                const int button = 43, toggle = 62, menuItem = 35, checkedState = 4, text = 29;
+                Navigate("ConnectedButtonGroup", "버튼과 칩");
+                using var all = Required("모든 파일", window.Value, button);
+                if (!HasState(all.Value, checkedState))
+                    throw new InvalidOperationException("The connected group must start with one selected view.");
+                using var narrow = Required("버튼 그룹 좁히기", window.Value, toggle);
+                InvokeNamed(narrow, "toggle");
+                using var trigger = Required("옵션 더 보기", window.Value, button);
+                InvokeNamed(trigger, "click");
+                using var savedMenuItem = Required("저장한 파일", window.Value, menuItem);
+                InvokeNamed(savedMenuItem, "click");
+                using var status = Required("저장한 파일", window.Value, text);
+                checks.Add("AT-SPI selects a hidden connected view from its menu.");
+                WaitForRemoval("저장한 파일", menuItem);
+                InvokeNamed(narrow, "toggle");
+                using var saved = Required("저장한 파일", window.Value, button);
+                using var restoredAll = Required("모든 파일", window.Value, button);
+                Wait(() => HasState(saved.Value, checkedState) && !HasState(restoredAll.Value, checkedState), "one restored checked view");
+                checks.Add("AT-SPI observes the same single selection when the connected group widens.");
+            }
+            else if (probe == GalleryProbe.CustomGroupMenu)
+            {
+                const int button = 43, toggle = 62, checkedState = 4;
+                Navigate("ButtonGroupOverflowButton", "버튼과 칩");
+                using var trigger = Required("필터 동작 더 보기", window.Value, button);
+                InvokeNamed(trigger, "click");
+                using var popup = Required("메뉴에서 다운로드만", window.Value, toggle);
+                InvokeNamed(popup, "toggle");
+                Wait(() => HasState(popup.Value, checkedState), "the custom menu switch value");
+                checks.Add("AT-SPI toggles the embedded switch through the custom overflow trigger.");
+                using var done = Required("완료", window.Value, button);
+                InvokeNamed(done, "click");
+                WaitForRemoval("메뉴에서 다운로드만", toggle);
+                using var narrow = Required("버튼 그룹 좁히기", window.Value, toggle);
+                InvokeNamed(narrow, "toggle");
+                using var inline = Required("다운로드한 항목만", window.Value, toggle);
+                Wait(() => HasState(inline.Value, checkedState), "the checked inline switch");
+                WaitForRemoval("필터 동작 더 보기", button);
+                checks.Add("AT-SPI observes the same checked switch after the group widens.");
             }
             else if (probe == GalleryProbe.Carousel)
             {

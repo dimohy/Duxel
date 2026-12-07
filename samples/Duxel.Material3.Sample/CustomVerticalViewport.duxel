@@ -1,0 +1,27 @@
+schema: 1
+screen: CustomVerticalViewport
+using: [Dux, Material, DemoScroll]
+state:
+  AbsorbSpeed: false
+  OuterOffset: { type: float, initial: 0 }
+view:
+  Column:
+    - spacing: 8
+    - Switch: { label: "Let the outer viewport consume release speed", value: { bind: AbsorbSpeed } }
+    - DemoScroll.VerticalViewport:
+        label: "Custom vertical viewport"
+        absorbSpeed: { bind: AbsorbSpeed }
+        outerOffset: { bind: OuterOffset }
+        primary:
+          ScrollableAppBars:
+            height: 176
+            scrollMode: Pinned
+            motion: None
+            allowMouseContentDrag: true
+            topBar: { TopAppBar: { title: "Recent activity" } }
+            content:
+              SizedBox:
+                height: 136
+                Card: { title: "Downloads", content: { Text: { text: "Available offline" } } }
+        trailing:
+          ElevatedCard: { title: "Harbor", content: { Text: { text: "Older activity" } } }

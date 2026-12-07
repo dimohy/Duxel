@@ -80,7 +80,3 @@ public class UiCardFooterWidget : UiMultiChildWidget
         base.ReleaseOwnedResources();
     }
 }
-
-[UiWidgetStyle(typeof(UiCardFooterWidget))]
-[UiComponent("CardFooter", UiComponentExposure.Fluent)]
-public partial class UiFluentCardFooter;

@@ -34,6 +34,7 @@ public class UiFlexibleWidget<TFit> : UiControlWidget, IUiFlexParentData where T
 
     UiFlexParentData IUiFlexParentData.FlexParentData => new(this, Flex, TFit.Tight);
     protected override bool CanRetainMeasurement => TFit.CanRetainMeasurement && Child.RetainsMeasurement;
+    internal override bool AllowsVisualOverflow => base.AllowsVisualOverflow || Child.AllowsVisualOverflow;
     protected override UiVector2 MeasureContent(UiControlContext context)
     {
         context.RequireFlexParent(this);
@@ -46,7 +47,8 @@ public class UiFlexibleWidget<TFit> : UiControlWidget, IUiFlexParentData where T
         var size = context.AllocatedLayoutSize;
         var origin = ui.AllocateLayoutBox(size);
         var bounds = new UiRect(origin.X, origin.Y, size.X, size.Y);
-        ui.RenderLayoutChild(Child, bounds, bounds); ui.FinishLayoutBox(origin, size);
+        ui.RenderLayoutChild(Child, bounds, Child.AllowsVisualOverflow ? context.ClipRect : bounds);
+        ui.FinishLayoutBox(origin, size);
     }
     private protected override void ReleaseOwnedResources() { _child = null; base.ReleaseOwnedResources(); }
 }

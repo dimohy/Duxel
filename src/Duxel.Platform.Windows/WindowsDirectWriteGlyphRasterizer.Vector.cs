@@ -14,7 +14,8 @@ internal sealed partial class WindowsDirectWriteGlyphRasterizer
     private static readonly Queue<VectorGlyphKey> VectorGlyphOrder = [];
     private const int VectorGlyphCapacity = 2048;
 
-    private readonly record struct VectorParagraphKey(string Primary, string? Secondary, float Size, string Text, bool RightToLeft);
+    private readonly record struct VectorParagraphKey(string Primary, string? Secondary, float Size, string Text, bool RightToLeft,
+        float LetterSpacing);
     private static readonly Dictionary<VectorParagraphKey, ContextualParagraph> VectorParagraphs = [];
     private static readonly Queue<VectorParagraphKey> VectorParagraphOrder = [];
     private const int VectorParagraphCapacity = 512;
@@ -25,13 +26,15 @@ internal sealed partial class WindowsDirectWriteGlyphRasterizer
     {
         if (line.Length > VectorParagraphMaxLength)
             return ShapeContextualParagraph(request.FontPath, request.SecondaryFontPath, line, request.FontSize,
-                rightToLeft: request.RightToLeft);
+                rightToLeft: request.RightToLeft, letterSpacing: request.LetterSpacing);
 
-        var key = new VectorParagraphKey(request.FontPath, request.SecondaryFontPath, request.FontSize, line, request.RightToLeft);
+        var key = new VectorParagraphKey(request.FontPath, request.SecondaryFontPath, request.FontSize, line,
+            request.RightToLeft, request.LetterSpacing);
         if (VectorParagraphs.TryGetValue(key, out var cached))
             return cached;
 
-        var paragraph = ShapeContextualParagraph(key.Primary, key.Secondary, key.Text, key.Size, rightToLeft: key.RightToLeft);
+        var paragraph = ShapeContextualParagraph(key.Primary, key.Secondary, key.Text, key.Size,
+            rightToLeft: key.RightToLeft, letterSpacing: key.LetterSpacing);
         var glyphCount = 0;
         foreach (var run in paragraph.Runs)
         {

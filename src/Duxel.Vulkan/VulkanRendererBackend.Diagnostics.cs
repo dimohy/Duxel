@@ -643,9 +643,11 @@ public sealed unsafe partial class VulkanRendererBackend
         throw new InvalidOperationException($"Vulkan call failed: {result}");
     }
 
-    private bool TryWaitForDeviceIdle(string phase, bool throwOnFailure)
+    private bool _deviceLostDuringCleanup;
+
+    private bool TryWaitForDeviceIdle(string phase, bool finalCleanup)
     {
-        if (_device.Handle is 0)
+        if (_device.Handle is 0 || (finalCleanup && _deviceLostDuringCleanup))
         {
             return true;
         }
@@ -659,13 +661,35 @@ public sealed unsafe partial class VulkanRendererBackend
         }
 
         TraceVulkanFailure(result);
-        if (throwOnFailure)
+        if (finalCleanup && (result == Result.ErrorDeviceLost || HasDeviceLostFence()))
+        {
+            // Vulkan treats device loss like a completed wait for resource lifetime checks.
+            _deviceLostDuringCleanup = true;
+            _options.DiagnosticsLog?.Invoke($"VulkanShutdown[DeviceLost] {phase}, DeviceWaitIdle={result}");
+            return true;
+        }
+        if (!finalCleanup)
         {
             throw new InvalidOperationException($"Vulkan DeviceWaitIdle failed during {phase}: {result}");
         }
 
         return false;
     }
+
+    private bool HasDeviceLostFence()
+    {
+        // Waiting for the whole device may fail allocating a temporary fence before
+        // it reports device loss. Existing fences let us check without allocating.
+        foreach (var frame in _frames)
+        {
+            if (frame is not null && HasDeviceLostFence(frame.InFlight))
+                return true;
+        }
+        return HasDeviceLostFence(_uploadFence);
+    }
+
+    private bool HasDeviceLostFence(Fence fence) => fence.Handle != 0
+        && _vk.WaitForFences(_device, 1, &fence, true, 0) == Result.ErrorDeviceLost;
 
     private static void TraceVulkanFailure(Result result)
     {

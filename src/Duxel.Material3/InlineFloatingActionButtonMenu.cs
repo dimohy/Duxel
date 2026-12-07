@@ -1,0 +1,355 @@
+using Duxel.Core;
+
+namespace Duxel.Material3;
+
+/// <summary>Places a floating action menu in the layout, with its trigger below the actions.</summary>
+[UiDslOptions]
+public sealed record Material3FabMenuLayoutOptions(
+    UiCrossAxisAlignment HorizontalAlignment = UiCrossAxisAlignment.End, bool ReducedMotion = false);
+
+/// <summary>A FAB action with an accessible name, optional text and icon widgets, and colors.</summary>
+[UiDslOptions]
+public sealed record Material3FabMenuEntry(string Value, string Label, UiWidget? Text = null, UiWidget? Icon = null,
+    UiColor? ContainerColor = null, UiColor? ContentColor = null, bool Enabled = true);
+
+public static partial class Material
+{
+    /// <summary>Creates an inline floating action menu with staggered Material motion.</summary>
+    public static UiWidget FloatingActionButtonMenu(string label, UiBinding<bool> expanded, UiMenuOption[] items,
+        Action<string> onSelect, UiWidget? button, Material3FabMenuLayoutOptions layout)
+        => CreateInlineFabMenu(label, expanded, items, onSelect, button, layout, null);
+
+    /// <summary>Creates an inline FAB menu with individually composed action contents.</summary>
+    public static UiWidget FloatingActionButtonMenu(string label, UiBinding<bool> expanded,
+        Material3FabMenuEntry[] entries, Action<string> onSelect, Material3FabMenuLayoutOptions layout, UiWidget? button = null)
+    {
+        ArgumentNullException.ThrowIfNull(entries);
+        var items = Array.ConvertAll(entries, static entry =>
+        {
+            ArgumentNullException.ThrowIfNull(entry);
+            return new UiMenuOption(entry.Value, entry.Label, entry.Enabled)
+            {
+                Slots = entry.Text is null && entry.Icon is null ? null : new(Label: entry.Text, Leading: entry.Icon)
+            };
+        });
+        return CreateInlineFabMenu(label, expanded, items, onSelect, button, layout, entries);
+    }
+
+    public static UiWidget FloatingActionButtonMenu(string label, UiBinding<bool> expanded,
+        Material3FabMenuEntry[] entries, UiBinding<string> selected, Material3FabMenuLayoutOptions layout)
+    {
+        ArgumentNullException.ThrowIfNull(selected);
+        return FloatingActionButtonMenu(label, expanded, entries, choice => selected.Value = choice, layout);
+    }
+
+    private static UiWidget CreateInlineFabMenu(string label, UiBinding<bool> expanded, UiMenuOption[] items,
+        Action<string> onSelect, UiWidget? button, Material3FabMenuLayoutOptions layout, Material3FabMenuEntry[]? entries)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(label);
+        ArgumentNullException.ThrowIfNull(expanded);
+        ArgumentNullException.ThrowIfNull(items);
+        ArgumentNullException.ThrowIfNull(onSelect);
+        ArgumentNullException.ThrowIfNull(layout);
+        ValidateInlineFabAlignment(layout.HorizontalAlignment);
+        if (items.Length == 0)
+            throw new ArgumentException("A floating action menu requires at least one item.", nameof(items));
+        foreach (var item in items)
+        {
+            ArgumentException.ThrowIfNullOrWhiteSpace(item.Label);
+            ArgumentException.ThrowIfNullOrWhiteSpace(item.Value);
+            if (item.IsSeparator || item.Content is not null || item.Checked is not null ||
+                item.RadioGroup is not null || item.Slots?.SelectedLeading is not null || !item.Children.IsEmpty)
+                throw new ArgumentException("An inline floating action menu accepts standalone actions.", nameof(items));
+            if (button is not null && item.Slots is { } slots &&
+                (ReferenceEquals(button, slots.Label) || ReferenceEquals(button, slots.Leading) ||
+                 ReferenceEquals(button, slots.Supporting) || ReferenceEquals(button, slots.Trailing)))
+                throw new ArgumentException("The FAB trigger cannot also be an action's content widget.", nameof(button));
+        }
+
+        var actions = new InlineFabAction[items.Length];
+        for (var i = 0; i < actions.Length; i++)
+        {
+            var item = items[i];
+            var entry = entries?[i];
+            actions[i] = new(item, () =>
+            {
+                expanded.Value = false;
+                onSelect(item.Value);
+            }, layout.HorizontalAlignment, entry?.ContainerColor, entry?.ContentColor);
+        }
+        var list = new InlineFabActions(actions, expanded, layout);
+        if (button is not null)
+            list.ValidateOwnedChild("trigger", button);
+        UiMenuContentOwnership.Update(list, items, null, out _);
+        return new InlineFabMenu(button ?? ToggleFloatingActionButton(label, expanded, reducedMotion: layout.ReducedMotion),
+            list, new UiScrollView(list), expanded, layout.HorizontalAlignment);
+    }
+
+    public static UiWidget FloatingActionButtonMenu(string label, UiBinding<bool> expanded, string[] choices,
+        UiBinding<string> selected, Material3FabMenuLayoutOptions layout)
+    {
+        ArgumentNullException.ThrowIfNull(choices);
+        ArgumentNullException.ThrowIfNull(selected);
+        return FloatingActionButtonMenu(label, expanded,
+            Array.ConvertAll(choices, static choice => FloatingActionButtonMenuItem(choice, choice)),
+            choice => selected.Value = choice, button: null, layout);
+    }
+
+    private static void ValidateInlineFabAlignment(UiCrossAxisAlignment alignment)
+    {
+        if (alignment is not (UiCrossAxisAlignment.Start or UiCrossAxisAlignment.Center or UiCrossAxisAlignment.End))
+            throw new ArgumentOutOfRangeException(nameof(alignment));
+    }
+
+    private static float AlignInlineFab(float space, UiCrossAxisAlignment alignment, bool rtl) => alignment switch
+    {
+        UiCrossAxisAlignment.Center => space * .5f,
+        UiCrossAxisAlignment.Start => rtl ? space : 0,
+        _ => rtl ? 0 : space
+    };
+
+    private sealed class InlineFabMenu(UiWidget button, InlineFabActions actions, UiScrollView scroll,
+        UiBinding<bool> expanded, UiCrossAxisAlignment alignment) : UiArrangedChildrenWidget([button, scroll])
+    {
+        private const float Inset = 16, ButtonGap = 8;
+        private string? _focusedAction;
+        private bool _listVisible;
+
+        protected override UiVector2 ArrangeChildren(UiControlContext context, Span<UiRect> bounds)
+        {
+            var box = context.LayoutConstraints;
+            var width = MathF.Max(0, box.MaxWidth - Inset * 2);
+            var height = MathF.Max(0, box.MaxHeight - Inset);
+            var trigger = context.MeasureConstrained(button, new(0, width, 0, height));
+            actions.Prepare(context);
+            var space = MathF.Max(0, height - trigger.Y - ButtonGap);
+            var list = default(UiVector2);
+            if (actions.Visible && space > 0)
+            {
+                var natural = context.MeasureConstrained(actions, new(0, width, 0, float.PositiveInfinity));
+                var viewportWidth = natural.Y > space
+                    ? MathF.Min(width, natural.X + context.ScrollViewScrollbarThickness)
+                    : natural.X;
+                list = context.MeasureConstrained(scroll, new(0, viewportWidth, 0, MathF.Min(natural.Y, space)));
+            }
+            var size = box.Constrain(new(MathF.Max(trigger.X, list.X) + Inset * 2,
+                trigger.Y + Inset + (list.Y > 0 ? list.Y + ButtonGap : 0)));
+            var innerWidth = MathF.Max(0, size.X - Inset * 2);
+            var triggerY = MathF.Max(0, size.Y - Inset - trigger.Y);
+            bounds[0] = new(Inset + AlignInlineFab(innerWidth - trigger.X, alignment, context.RightToLeft),
+                triggerY, trigger.X, trigger.Y);
+            bounds[1] = new(Inset + AlignInlineFab(innerWidth - list.X, alignment, context.RightToLeft),
+                MathF.Max(0, triggerY - ButtonGap - list.Y), list.X, list.Y);
+            return size;
+        }
+
+        protected override void RenderArrangedChildren(UiImmediateContext ui, ReadOnlySpan<UiRect> positions, UiRect root)
+        {
+            var trigger = ui.LayoutFocusCheckpoint;
+            ui.RenderLayoutChild(button, Offset(positions[0]), root);
+            var firstAction = ui.LayoutFocusCheckpoint;
+            var list = Offset(positions[1]);
+            var visible = list is { Width: > 0, Height: > 0 };
+            if (visible)
+            {
+                if (expanded.Value)
+                {
+                    if (!_listVisible && actions.NaturalHeight > list.Height)
+                        scroll.Offset = new(0, actions.NaturalHeight);
+                    ui.RenderLayoutChild(scroll, list, root);
+                }
+                else
+                    ui.RenderLayoutDecoration(scroll, list, clipOverflow: true);
+            }
+            _listVisible = visible;
+            if (expanded.Value && ui.TryTakeFocusedLayoutEscape(trigger))
+                expanded.Value = false;
+            else if (expanded.Value && trigger < firstAction && ui.IsLayoutFocusStopFocused(trigger) &&
+                ui.GetKeyModifiers() == KeyModifiers.None && ui.IsKeyPressed(UiKey.DownArrow, repeat: false))
+                ui.TryFocusLayoutStop(firstAction);
+
+            var actionsFocused = ui.HasLayoutFocusFrom(firstAction);
+            if (!expanded.Value && (actionsFocused || _focusedAction is not null &&
+                _focusedAction == ui.FocusedLayoutControl) && trigger < firstAction)
+                ui.TryFocusLayoutStop(trigger);
+            _focusedAction = expanded.Value && actionsFocused ? ui.FocusedLayoutControl : null;
+            if (actions.Animating)
+                ui.RequestFrameAt(ui.GetTime() + 1d / 60);
+
+            UiRect Offset(UiRect local) => local with { X = root.X + local.X, Y = root.Y + local.Y };
+        }
+    }
+
+    private sealed class InlineFabActions(InlineFabAction[] items, UiBinding<bool> expanded, Material3FabMenuLayoutOptions options)
+        : UiArrangedChildrenWidget(items)
+    {
+        private const float Gap = 4;
+        private MaterialEffectsSpring _count;
+        private int _frame = int.MinValue;
+        private bool _preparedOpen;
+        internal bool Visible { get; private set; }
+        internal bool Animating { get; private set; }
+        internal float NaturalHeight { get; private set; }
+        protected override bool CanRetainArrangement => true;
+
+        internal void Prepare(UiControlContext context)
+        {
+            var open = expanded.Value;
+            if (_frame == context.LayoutFrame && open == _preparedOpen)
+                return;
+            (_frame, _preparedOpen) = (context.LayoutFrame, open);
+            var now = context.TimeSeconds;
+            var snap = options.ReducedMotion || context.Immediate.HostPrefersReducedMotion;
+            var count = _count.Advance(now, open ? items.Length : 0, snap, 1, 800, .01, .2);
+            var visibleCount = Math.Clamp((int)MathF.Round(count), 0, items.Length);
+            var expressive = Material3Theme.IsExpressive(context.Theme);
+            Animating = !_count.Settled;
+            Visible = false;
+            for (var index = 0; index < items.Length; index++)
+            {
+                var item = items[index];
+                item.Advance(now, index >= items.Length - visibleCount, snap, expressive);
+                Animating |= item.Animating;
+                Visible |= item.Visible;
+            }
+        }
+
+        protected override void PrepareChildren(UiControlContext context) => Prepare(context);
+
+        protected override UiVector2 ArrangeChildren(UiControlContext context, Span<UiRect> bounds)
+        {
+            var constraints = context.LayoutConstraints;
+            var width = 0f;
+            var y = 0f;
+            for (var index = 0; index < items.Length; index++)
+            {
+                var size = context.MeasureConstrained(items[index], new(0, constraints.MaxWidth, 0, float.PositiveInfinity));
+                bounds[index] = new(0, y, size.X, size.Y);
+                width = MathF.Max(width, size.X);
+                y += size.Y + Gap;
+            }
+            NaturalHeight = y - Gap;
+            var result = constraints.Constrain(new(width, NaturalHeight));
+            for (var index = 0; index < items.Length; index++)
+                bounds[index] = bounds[index] with { X = AlignInlineFab(result.X - bounds[index].Width,
+                    options.HorizontalAlignment, context.RightToLeft) };
+            return result;
+        }
+
+        protected override bool ShouldRenderChild(int index) => items[index].Visible;
+    }
+
+    private sealed class InlineFabAction(UiMenuOption option, Action select, UiCrossAxisAlignment alignment,
+        UiColor? containerColor, UiColor? contentColor) : UiControlWidget
+    {
+        private static readonly UiMenuTextStyles Typography = new(
+            static context => context.BeginTypography<UiRegularTypeface, TitleMediumScale>(), null, null)
+        {
+            SlotLabel = ToTextDefaults(Material3TextStyle.TitleMedium)
+        };
+        private const float Inset = 24, ItemHeight = 56;
+        private readonly UiMenuItemContent _content = new(option.Label, null, false)
+        {
+            Icon = option.Icon, SubText = option.SubText, SecondaryContent = option.SecondaryContent, Slots = option.Slots
+        };
+        private UiPaintGroup? _fadePaint;
+        private MaterialEffectsSpring _width, _opacity;
+        private float _widthFactor, _alpha;
+        internal bool Visible => _alpha > 0 && _widthFactor > 0;
+        internal bool Animating => !_width.Settled || !_opacity.Settled;
+        protected override bool CanRetainMeasurement => _content.Slots is null;
+
+        internal void Advance(double now, bool visible, bool snap, bool expressive)
+        {
+            var target = visible ? 1f : 0f;
+            _widthFactor = Math.Clamp(_width.Advance(now, target, snap, expressive ? .6 : .9,
+                expressive ? 800 : 1400, .001, .02), 0, 1);
+            _alpha = Math.Clamp(_opacity.Advance(now, target, snap, 1, 3800, .001, .02), 0, 1);
+            if (_alpha is 0 or 1 && _fadePaint is { } retired)
+            {
+                retired.Dispose();
+                _fadePaint = null;
+            }
+        }
+
+        protected override UiVector2 MeasureContent(UiControlContext context)
+        {
+            var box = context.LayoutConstraints;
+            var width = Math.Clamp(UiMenuContentLayout.Measure(context, _content, Inset, Typography), box.MinWidth, box.MaxWidth);
+            width = MathF.Min(box.MaxWidth, MathF.Max(ItemHeight, width + (HasPlainIcon ? 8 : 0)));
+            var height = UiMenuContentLayout.MeasureHeight(context, _content, width, MenuOptions(context),
+                Inset + (HasPlainIcon ? 8 : 0), Inset, true, Typography, _content.Slots is null ? 12 : 0);
+            return box.Constrain(new(width, height));
+        }
+        private bool HasPlainIcon => _content.Slots is null && _content.HasIcons;
+
+        protected override void RenderControl(UiImmediateContext ui)
+        {
+            var context = new UiControlContext(ui);
+            var size = context.AllocatedLayoutSize;
+            var position = ui.AllocateLayoutBox(size);
+            var width = size.X * _widthFactor;
+            var textBounds = new UiRect(position.X, position.Y, size.X, size.Y);
+            var bounds = textBounds with { X = position.X + AlignInlineFab(size.X - width, alignment, context.RightToLeft), Width = width };
+            if (!option.Enabled)
+                ui.PushItemFlag(UiItemFlags.Disabled, true);
+            try
+            {
+                var interaction = ui.ProcessPlacedButton<UiReleaseButtonBehavior>(context, PrimaryInputId(option.Label), bounds,
+                    out var id);
+                ui.PublishPlacedButton<UiReleaseButtonBehavior>(id, option.Label, bounds, option.SubText);
+                if (ui.IsPresentationPass)
+                {
+                    if (_content.Slots is not null && _alpha < 1)
+                        ui.PaintInteractiveContent(_fadePaint ??= new(), bounds, _alpha,
+                            (Owner: this, Context: context, Bounds: bounds, TextBounds: textBounds, Interaction: interaction),
+                            static args => args.Owner.Paint(args.Context, args.Bounds, args.TextBounds, args.Interaction, 1));
+                    else
+                        Paint(context, bounds, textBounds, interaction, _alpha);
+                }
+                if (interaction.Activated)
+                    select();
+            }
+            finally
+            {
+                if (!option.Enabled)
+                    ui.PopItemFlag();
+                ui.FinishLayoutBox(position, size);
+            }
+        }
+
+        private static UiMenuOptions MenuOptions(UiControlContext context) => new(ItemHeight: ItemHeight, RightToLeft: context.RightToLeft);
+
+        private void Paint(UiControlContext context, UiRect bounds, UiRect textBounds, UiButtonInteraction interaction, float opacity)
+        {
+            var theme = context.Theme;
+            var colors = Material3Theme.Colors(theme);
+            var fill = containerColor ?? colors.PrimaryContainer;
+            var ink = context.IsEnabled
+                ? contentColor ?? (containerColor.HasValue ? SurfaceContentColor(colors, fill, theme.Text) : colors.OnPrimaryContainer)
+                : Material3Theme.WithOpacity(colors.OnSurface, .38f);
+            var border = 0f;
+            if (theme.ForcedColors is { } forced)
+            {
+                fill = interaction.Hovered ? forced.Highlight : forced.ButtonFace;
+                ink = !context.IsEnabled ? forced.GrayText : interaction.Hovered ? forced.HighlightText : forced.ButtonText;
+                border = 1;
+            }
+            else if (context.IsEnabled && (interaction.Hovered || interaction.Held))
+                fill = Material3Theme.Blend(fill, ink, interaction.Held ? .1f : .08f);
+
+            fill = Material3Theme.WithOpacity(fill, opacity);
+            ink = Material3Theme.WithOpacity(ink, opacity);
+            var radius = MathF.Min(bounds.Width, bounds.Height) * .5f;
+            context.Frame(bounds, fill, ink, radius, border);
+            using var clip = context.Clip(bounds);
+            using var rounded = _content.Slots is not null && radius > 0 ? context.RoundedClip(bounds, radius) : default;
+            UiMenuContentLayout.Paint(context, _content, textBounds, interaction, MenuOptions(context), ink, ink, ink, ink,
+                Inset + (HasPlainIcon ? 8 : 0), Inset, true, ink, Typography, default);
+            if (interaction.FocusVisible)
+                context.FocusOutline(bounds, radius, ink);
+        }
+
+        protected override void OnDispose() => _fadePaint?.Dispose();
+    }
+}

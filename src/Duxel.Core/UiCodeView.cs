@@ -118,11 +118,14 @@ public sealed class UiCodeView : UiWidget
         if (!Options.ShowToolbar) return source;
         return Dux.Column(new(Spacing : 8, MainAxisSize : UiMainAxisSize.Min, CrossAxisAlignment : UiCrossAxisAlignment.Stretch),
             Dux.Wrap(new(Spacing : 12, RunSpacing : 8, CrossAlignment : UiWrapCrossAlignment.Center),
-                Fluent.Subtitle2(Labels.Title),
-                Fluent.Caption1(() => string.Format(System.Globalization.CultureInfo.CurrentCulture, Labels.LineCountFormat, LineStarts.Length)),
-                Fluent.Switch(Labels.Wrap, new UiBinding<bool>(() => Options.Wrap, value => Options = Options with { Wrap = value })),
-                Fluent.Switch(Labels.LineNumbers, new UiBinding<bool>(() => Options.LineNumbers, value => Options = Options with { LineNumbers = value })),
-                Fluent.Switch(Labels.ShowAll, new UiBinding<bool>(() => _expanded, value => { _expanded = value; RequestRebuild(); }))), source);
+                new UiFluentSubtitle2(Labels.Title),
+                new UiFluentDynamicCaption1(() => string.Format(System.Globalization.CultureInfo.CurrentCulture, Labels.LineCountFormat, LineStarts.Length)),
+                new UiToggle<bool, UiBooleanToggleValue, UiSpaceButtonBehavior, UiSkinSwitchPresentation>(
+                    Labels.Wrap, new(() => Options.Wrap, value => Options = Options with { Wrap = value })),
+                new UiToggle<bool, UiBooleanToggleValue, UiSpaceButtonBehavior, UiSkinSwitchPresentation>(
+                    Labels.LineNumbers, new(() => Options.LineNumbers, value => Options = Options with { LineNumbers = value })),
+                new UiToggle<bool, UiBooleanToggleValue, UiSpaceButtonBehavior, UiSkinSwitchPresentation>(
+                    Labels.ShowAll, new(() => _expanded, value => { _expanded = value; RequestRebuild(); }))), source);
     });
     private protected override void ReleaseOwnedResources()
     {

@@ -9,7 +9,8 @@ namespace Duxel.Platform.Linux;
 /// <summary>Explicit-file FreeType/HarfBuzz/Cairo text. Instances own a bounded native font cache.</summary>
 public sealed unsafe partial class LinuxPlatformTextBackend : IPlatformTextBackend, IPlatformTextLayoutBackend,
     IPlatformFontMetricsBackend, IPlatformGlyphBitmapRasterizer, IPlatformVectorTextBackend, IPlatformFontVariantBackend,
-    IPlatformTextFontRunBackend, IPlatformTextGeometryBackend, IPlatformTextParagraphBackend, IPlatformTextParagraphWidthReuseBackend, IDisposable
+    IPlatformTextFontRunBackend, IPlatformTextGeometryBackend, IPlatformTextParagraphBackend, IPlatformTextParagraphWidthReuseBackend,
+    IPlatformTextGlyphCoverageBackend, IDisposable
 {
     private const int FontCapacity = 32;
     private static readonly UnicodeEncoding StrictUtf16 = new(false, false, true);
@@ -100,7 +101,8 @@ public sealed unsafe partial class LinuxPlatformTextBackend : IPlatformTextBacke
         {
             var key = new PlatformTextMeasureRequest(request.FontPath, request.SecondaryFontPath, request.Text, request.FontSize)
             {
-                RightToLeft = request.RightToLeft
+                RightToLeft = request.RightToLeft,
+                LetterSpacing = request.LetterSpacing,
             };
             var measured = _lastMeasured;
             _lastMeasured = null;
@@ -145,7 +147,7 @@ public sealed unsafe partial class LinuxPlatformTextBackend : IPlatformTextBacke
         foreach (var line in request.Text.Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n').Split('\n'))
         {
             var text = line.Replace("\t", "    ", StringComparison.Ordinal);
-            runs.AddRange(ShapeParagraph(text, primary, secondary, y, out var lineAdvance, request.RightToLeft));
+            runs.AddRange(ShapeParagraph(text, primary, secondary, y, out var lineAdvance, request.RightToLeft, request.LetterSpacing));
             advance = Math.Max(advance, lineAdvance);
             y += lineHeight;
         }

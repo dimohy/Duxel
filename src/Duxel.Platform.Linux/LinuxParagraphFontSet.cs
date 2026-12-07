@@ -151,7 +151,7 @@ internal sealed unsafe partial class LinuxParagraphFontSet : IDisposable
     internal void RestoreBaseDirection() => pango_context_set_base_dir(_context, 0);
 
     internal nint CreateLayout(string text, float size, LinuxFontResource primary, LinuxFontResource? secondary,
-        out Selection[] selections, bool rightToLeft = false, bool projected = false)
+        out Selection[] selections, bool rightToLeft = false, bool projected = false, float letterSpacing = 0)
     {
         selections = [];
         ObjectDisposedException.ThrowIf(_context == 0, this);
@@ -170,6 +170,19 @@ internal sealed unsafe partial class LinuxParagraphFontSet : IDisposable
             pango_layout_set_auto_dir(layout, 0);
             pango_layout_set_single_paragraph_mode(layout, 1);
             attributes = Require(pango_attr_list_new(), "paragraph attributes");
+            if (!float.IsFinite(letterSpacing))
+                throw new ArgumentOutOfRangeException(nameof(letterSpacing));
+            if (letterSpacing != 0)
+            {
+                var spacing = checked((int)Math.Round(letterSpacing * (double)Scale));
+                if (spacing != 0)
+                {
+                    var attribute = pango_attr_letter_spacing_new(spacing);
+                    if (attribute == null)
+                        throw new OutOfMemoryException("Cannot allocate the paragraph letter spacing.");
+                    pango_attr_list_insert(attributes, attribute);
+                }
+            }
             var byteOffset = 0;
             var runStart = 0;
             var selectedRanges = new List<Selection>();

@@ -171,14 +171,15 @@ internal sealed unsafe partial class LinuxAtSpiBridge
         {
             var actions = Actions(element.Node);
             if (method == "GetActions")
-                return GVariant.Tuple(GVariant.Array("(sss)", actions.Select(a => GVariant.Tuple(GVariant.String(a.Name), GVariant.String(a.Name), GVariant.String(""))).ToArray()));
+                return GVariant.Tuple(GVariant.Array("(sss)", actions.Select(a => GVariant.Tuple(GVariant.String(a.Name), GVariant.String(a.Description), GVariant.String(""))).ToArray()));
             var index = Int(input, 0);
             if (index < 0 || index >= actions.Length)
                 throw Invalid("The action index is out of range.");
             var action = actions[index];
             return method switch
             {
-                "GetName" or "GetLocalizedName" or "GetDescription" => GVariant.Tuple(GVariant.String(action.Name)),
+                "GetName" => GVariant.Tuple(GVariant.String(action.Name)),
+                "GetLocalizedName" or "GetDescription" => GVariant.Tuple(GVariant.String(action.Description)),
                 "GetKeyBinding" => GVariant.Tuple(GVariant.String("")),
                 "DoAction" => GVariant.Tuple(GVariant.Bool(Invoke(node, action.Action))),
                 _ => throw Invalid("Unknown action method: " + method)
@@ -197,6 +198,7 @@ internal sealed unsafe partial class LinuxAtSpiBridge
         23 => "frame",
         43 => "push button",
         79 => "entry",
+        40 => "password text",
         42 => "progress bar",
         64 => "tool tip",
         39 => "panel",
@@ -204,6 +206,7 @@ internal sealed unsafe partial class LinuxAtSpiBridge
         38 => "page tab list",
         37 => "page tab",
         33 => "menu",
+        34 => "menu bar",
         35 => "menu item",
         51 => "slider",
         7 => "check box",
@@ -217,6 +220,7 @@ internal sealed unsafe partial class LinuxAtSpiBridge
         98 => "list box",
         63 => "tool bar",
         16 => "dialog",
+        2 => "alert",
         97 => "comment",
         52 => "spin button",
         55 => "table",

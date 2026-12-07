@@ -163,6 +163,78 @@ internal static class FluentDslGeneratorTests
                 .Count(property => property.Identifier.ValueText == "Shared") == 1,
             "Dux layout imports compose with Fluent controls and repeated binds reuse one generated state");
 
+        const string pageSwitch = """
+            schema: 1
+            screen: Pages
+            using: [Fluent, Dux]
+            state:
+              Page: 0
+            view:
+              PageSwitch:
+                selected: { ref: Page }
+                children:
+                  - Text: { text: First page }
+                  - Text: { text: Second page }
+            """;
+        var switchResult = Generate("", new ViewFile("Pages.duxel", pageSwitch));
+        check(!switchResult.Compilation.GetDiagnostics().Any(d => d.Severity == DiagnosticSeverity.Error)
+            && switchResult.Result.GeneratedTrees.Any(tree => tree.GetText().ToString()
+                .Contains("Dux.PageSwitch(state.Page, () => global::Duxel.Core.Fluent.Text(")),
+            "PageSwitch shares generated state and emits a factory for each lazily constructed page");
+        var wrongPageType = Generate("", new ViewFile("Pages.duxel", pageSwitch.Replace("Page: 0", "Page: false", StringComparison.Ordinal)));
+        check(wrongPageType.Result.Diagnostics.Any(d => d.Id == "DUXFD001" && d.GetMessage().Contains("State 'Page'")),
+            "PageSwitch diagnoses a non-integer page state at compile time");
+
+        const string motion = """
+            schema: 1
+            screen: Motion
+            using: [Fluent, Dux]
+            state:
+              Moving: false
+            view:
+              Animate:
+                active: { ref: Moving }
+                durationMs: 480
+                curve: [0.2, 0, 0, 1]
+                from: { scale: 0.92, opacity: 0.65 }
+                to: { x: -28, y: 6, scale: 1.04, rotation: -4 }
+                Button: { label: Preview, onClick: Apply }
+            """;
+        var motionResult = Generate("", new ViewFile("Motion.duxel", motion));
+        check(motionResult.Result.Diagnostics.Length == 0
+            && !motionResult.Compilation.GetDiagnostics().Any(d => d.Severity == DiagnosticSeverity.Error)
+            && motionResult.Result.GeneratedTrees.Any(tree => tree.GetText().ToString() is var source
+                && source.Contains("Dux.Animate(global::Duxel.Core.Fluent.Button")
+                && source.Contains("state.Moving, new global::Duxel.Core.UiWidgetPose(-28f, 6f, 1.04f, -4f, 1f)")
+                && source.Contains("UiCubicBezier(0.2f, 0f, 0f, 1f)")),
+            "YAML motion emits one Core animation with a typed state, action, poses and Bézier curve");
+        var namedMotion = motion.Replace("curve: [0.2, 0, 0, 1]", "easing: InOutSine", StringComparison.Ordinal)
+            .Replace("durationMs: 480", "clipToBounds: true", StringComparison.Ordinal);
+        var namedMotionResult = Generate("", new ViewFile("Motion.duxel", namedMotion));
+        check(namedMotionResult.Result.Diagnostics.Length == 0
+            && !namedMotionResult.Compilation.GetDiagnostics().Any(d => d.Severity == DiagnosticSeverity.Error)
+            && namedMotionResult.Result.GeneratedTrees.Any(tree => tree.GetText().ToString()
+                .Contains("UiAnimationEasing.InOutSine), true)")), "YAML motion accepts a named easing and clips to the original slot");
+        foreach (var (original, invalid, message) in new[]
+        {
+            ("Moving: false", "Moving: 1", "State 'Moving'"),
+            ("ref: Moving", "ref: Missing", "Unknown state 'Missing'"),
+            ("durationMs: 480", "durationMs: -1", "non-negative"),
+            ("scale: 0.92", "scale: 0", "'scale'"),
+            ("opacity: 0.65", "opacity: 1.1", "'opacity'"),
+            ("curve: [0.2, 0, 0, 1]", "curve: [0.2, 0, 1]", "requires [x1, y1, x2, y2]"),
+            ("curve: [0.2, 0, 0, 1]", "curve: [1.2, 0, 0, 1]", "Curve controls"),
+            ("curve: [0.2, 0, 0, 1]", "easing: Unknown", "'easing' must"),
+            ("durationMs: 480", "easing: Linear", "Choose either"),
+            ("durationMs: 480", "clipToBounds: yes", "'clipToBounds' must be true or false"),
+        })
+        {
+            var invalidResult = Generate("", new ViewFile("Motion.duxel", motion.Replace(original, invalid, StringComparison.Ordinal)));
+            check(invalidResult.Result.Diagnostics.Any(d => d.Id == "DUXFD001"
+                && d.Location.GetLineSpan().Path.EndsWith("Motion.duxel", StringComparison.Ordinal)
+                && d.GetMessage().Contains(message, StringComparison.Ordinal)), $"YAML motion diagnoses {invalid}");
+        }
+
         const string compactPadded = """
             schema: 1
             screen: Padded
@@ -181,6 +253,273 @@ internal static class FluentDslGeneratorTests
             && !compactResult.Compilation.GetDiagnostics().Any(d => d.Severity == DiagnosticSeverity.Error)
             && compactResult.Result.GeneratedTrees.Any(tree => tree.GetText().ToString() == paddedSource),
             "implicit nested children and sequence options preserve layout order and repeated bindings");
+
+        const string optionalFactory = """
+            #nullable enable
+            [assembly: System.Reflection.AssemblyMetadata("Duxel.Dsl.WidgetSet.Example", "ExampleWidgets")]
+            public enum ExampleMark { Add, Check }
+            [Duxel.Core.UiDslOptions]
+            public sealed record ExampleOptions(float DurationSeconds, ExampleMark Mark = ExampleMark.Add,
+                ExampleNested? Nested = null, ExampleNested[]? Layers = null)
+            {
+                [Duxel.Core.UiDslOptions]
+                public string? SuggestionLabel { get; init; }
+                [Duxel.Core.UiDslOptions]
+                public Duxel.Core.UiWidget? Content { get; init; }
+                public string? CSharpOnly { get; init; }
+            }
+            [Duxel.Core.UiDslOptions]
+            public sealed record ExampleNested(bool Enabled = true, Duxel.Core.UiColor? Tint = null);
+            public static class ExampleWidgets
+            {
+                public static Duxel.Core.UiWidget OptionalAction(System.Action? onActivate = null) => Duxel.Core.Dux.SizedBox();
+                public static Duxel.Core.UiWidget OptionalMark(ExampleMark? mark = null) => Duxel.Core.Dux.SizedBox();
+                public static Duxel.Core.UiWidget Styled(ExampleOptions options) => Duxel.Core.Dux.SizedBox();
+                public static Duxel.Core.UiWidget Interactive(Duxel.Core.UiInteractionSource? interactionSource = null)
+                    => Duxel.Core.Dux.SizedBox();
+                public static Duxel.Core.UiWidget OptionalChoice(Duxel.Core.UiBinding<string?> selected)
+                    => Duxel.Core.Dux.SizedBox();
+            }
+            """;
+        const string callbacks = """
+            schema: 1
+            screen: OptionalCallback
+            using: [Example, Dux]
+            view:
+              Column:
+                - OptionalAction: {}
+                - OptionalAction: { onActivate: Activate }
+                - OptionalMark: {}
+                - OptionalMark: { mark: Check }
+                - OptionalMark: { mark: null }
+            """;
+        var optionalResult = Generate(optionalFactory, new ViewFile("OptionalCallback.duxel", callbacks));
+        var optionalErrors = optionalResult.Compilation.GetDiagnostics().Where(d => d.Severity == DiagnosticSeverity.Error).ToArray();
+        check(optionalResult.Result.Diagnostics.Length == 0 && optionalErrors.Length == 0 &&
+            optionalResult.Result.GeneratedTrees.Any(tree => tree.GetText().ToString().Contains("OptionalAction(@onActivate:")),
+            "extension widgets accept an optional nullable action with or without a YAML callback: " +
+            string.Join("; ", optionalErrors.Select(diagnostic => diagnostic.ToString())));
+        var optionalSource = string.Join("\n", optionalResult.Result.GeneratedTrees.Select(tree => tree.GetText().ToString()));
+        check(optionalSource.Contains("OptionalMark()") && optionalSource.Contains("OptionalMark(@mark: global::ExampleMark.@Check)") &&
+            optionalSource.Contains("OptionalMark(@mark: null)"),
+            "extension widgets can omit a nullable enum or pass its named value or null");
+
+        const string nullableSelection = """
+            schema: 1
+            screen: OptionalSelection
+            using: [Example, Dux]
+            state:
+              Explicit: { type: string?, initial: null }
+              Legacy: selected
+            view:
+              Column:
+                - OptionalChoice: { selected: { bind: Explicit } }
+                - OptionalChoice: { selected: { bind: Inferred } }
+                - OptionalChoice: { selected: { bind: Legacy } }
+            """;
+        var nullableResult = Generate(optionalFactory, new ViewFile("OptionalSelection.duxel", nullableSelection));
+        var nullableSource = string.Join("\n", nullableResult.Result.GeneratedTrees.Select(tree => tree.GetText().ToString()));
+        check(nullableResult.Result.Diagnostics.Length == 0 &&
+            !nullableResult.Compilation.GetDiagnostics().Any(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error || diagnostic.Id == "CS8620") &&
+            nullableSource.Contains("UiState<string?> Explicit { get; } = new(null)") &&
+            nullableSource.Contains("UiState<string?> Inferred { get; } = new(null)") &&
+            nullableSource.Contains("state.Legacy.Binding.Map<string?>"),
+            "nullable selection accepts explicit and inferred null state and preserves declared string bindings without warnings");
+
+        const string widgetOption = """
+            schema: 1
+            screen: WidgetOption
+            using: [Example, Dux, Fluent]
+            view:
+              Column:
+                - Styled:
+                    options:
+                      durationSeconds: 0.2
+                      content:
+                        Row:
+                          - Text: { text: { read: Message } }
+                          - Button: { label: Show, onClick: Show }
+                - Styled:
+                    options: { durationSeconds: 0.2, content: null }
+                - Input: { label: Message, value: { bind: Message } }
+            """;
+        var widgetResult = Generate(optionalFactory, new ViewFile("WidgetOption.duxel", widgetOption));
+        var widgetSource = string.Join("\n", widgetResult.Result.GeneratedTrees.Select(tree => tree.GetText().ToString()));
+        check(widgetResult.Result.Diagnostics.Length == 0 &&
+            !widgetResult.Compilation.GetDiagnostics().Any(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error) &&
+            widgetSource.Contains("@Content = global::Duxel.Core.Dux.Row(") &&
+            widgetSource.Contains("@Content = null") && widgetSource.Contains("() => state.Message.Value"),
+            "a nested widget option uses the same layouts, bindings and callbacks as top-level widgets and accepts an explicit null");
+
+        const string interactionDsl = """
+            schema: 1
+            screen: SharedInteraction
+            using: [Example, Dux]
+            state:
+              SurfaceInteraction: { type: interactionSource }
+            view:
+              Column:
+                - Interactive: { interactionSource: { ref: SurfaceInteraction } }
+                - Interactive: { interactionSource: { ref: SurfaceInteraction } }
+                - Interactive: {}
+            """;
+        const string interactionProbe = """
+            public static class InteractionProbe
+            {
+                public static bool Run()
+                {
+                    using var first = Duxel.Generated.Views.SharedInteractionView.Create();
+                    using var second = Duxel.Generated.Views.SharedInteractionView.Create();
+                    using var press = first.State.SurfaceInteraction.Begin(Duxel.Core.UiInteraction.Press);
+                    return first.State.SurfaceInteraction.IsActive && !second.State.SurfaceInteraction.IsActive;
+                }
+            }
+            """;
+        foreach (var parseOptions in new[] { options, options.WithPreprocessorSymbols("DEBUG") })
+        {
+            var interaction = GenerateWithOptions(optionalFactory + "\n" + interactionProbe, parseOptions,
+                new ViewFile("SharedInteraction.duxel", interactionDsl));
+            var generated = string.Join("\n", interaction.Result.GeneratedTrees.Select(tree => tree.GetText().ToString()));
+            using var stream = new MemoryStream();
+            var emit = interaction.Compilation.Emit(stream);
+            check(interaction.Result.Diagnostics.Length == 0 && emit.Success &&
+                generated.Split("@interactionSource: state.SurfaceInteraction", StringSplitOptions.None).Length == 3,
+                "YAML passes the typed shared interaction object directly to both widgets: " +
+                string.Join("; ", emit.Diagnostics.Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error)));
+            if (emit.Success)
+            {
+                stream.Position = 0;
+                var loaded = AssemblyLoadContext.Default.LoadFromStream(stream);
+                check(loaded.GetType("InteractionProbe")!.GetMethod("Run")!.Invoke(null, null) is true,
+                    "Each generated view owns a distinct interaction source in Release and Debug");
+            }
+        }
+        foreach (var (replacement, error) in new[]
+        {
+            ("", "Unknown state 'SurfaceInteraction'"),
+            ("  SurfaceInteraction: false", "is used as InteractionSource"),
+            ("  SurfaceInteraction: { type: interactionSource, initial: true }", "does not take an initial value")
+        })
+        {
+            var variant = interactionDsl.Replace("  SurfaceInteraction: { type: interactionSource }", replacement, StringComparison.Ordinal);
+            if (replacement.Length == 0)
+                variant = variant.Replace("state:", "state: {}", StringComparison.Ordinal);
+            var invalid = Generate(optionalFactory, new ViewFile("SharedInteraction.duxel", variant));
+            check(invalid.Result.Diagnostics.Any(diagnostic => diagnostic.GetMessage().Contains(error, StringComparison.Ordinal)),
+                "YAML reports invalid declarations for interaction references: " + error);
+        }
+
+        const string optionsDsl = """
+            schema: 1
+            screen: Options
+            view:
+              Example.Styled:
+                options:
+                  durationSeconds: 0.4
+                  mark: Check
+                  nested: { enabled: false }
+            """;
+        var mapped = Generate(optionalFactory, new ViewFile("Options.duxel", optionsDsl));
+        var mappedText = string.Join("\n", mapped.Result.GeneratedTrees.Select(tree => tree.GetText().ToString()));
+        check(mapped.Result.Diagnostics.Length == 0 &&
+            !mapped.Compilation.GetDiagnostics().Any(d => d.Severity == DiagnosticSeverity.Error) &&
+            mappedText.Contains("new global::ExampleOptions(@DurationSeconds: 0.4f, @Mark: global::ExampleMark.@Check, @Nested: new global::ExampleNested(@Enabled: false))"),
+            "annotated options map camel-case keys to typed nested constructors and named enum values");
+        var propertyInitialized = Generate(optionalFactory, new ViewFile("Options.duxel",
+            optionsDsl.Replace("nested: { enabled: false }", "suggestionLabel: Use stored text", StringComparison.Ordinal)));
+        check(propertyInitialized.Result.Diagnostics.Length == 0 &&
+            !propertyInitialized.Compilation.GetDiagnostics().Any(d => d.Severity == DiagnosticSeverity.Error) &&
+            propertyInitialized.Result.GeneratedTrees.Any(tree => tree.GetText().ToString().Contains("{ @SuggestionLabel = \"Use stored text\" }")),
+            "An explicitly annotated option property uses an object initializer without changing the constructor signature");
+        var hidden = Generate(optionalFactory, new ViewFile("Options.duxel",
+            optionsDsl.Replace("nested: { enabled: false }", "cSharpOnly: hidden", StringComparison.Ordinal)));
+        check(hidden.Result.Diagnostics.Any(d => d.GetMessage().Contains("Unknown property 'cSharpOnly'", StringComparison.Ordinal)),
+            "An ordinary options property stays outside the YAML contract unless it is annotated");
+        var omitted = Generate(optionalFactory, new ViewFile("Options.duxel",
+            optionsDsl.Replace("nested: { enabled: false }", "nested: null", StringComparison.Ordinal)));
+        check(omitted.Result.Diagnostics.Length == 0 &&
+            !omitted.Compilation.GetDiagnostics().Any(d => d.Severity == DiagnosticSeverity.Error) &&
+            omitted.Result.GeneratedTrees.Any(tree => tree.GetText().ToString().Contains("@Nested: null")),
+            "an explicitly nullable nested option accepts null");
+        var arrayOptions = optionsDsl.Replace("nested: { enabled: false }",
+            "layers: [{ enabled: false }, { tint: '#202040' }]", StringComparison.Ordinal);
+        var optionList = Generate(optionalFactory, new ViewFile("Options.duxel", arrayOptions));
+        check(optionList.Result.Diagnostics.Length == 0 &&
+            !optionList.Compilation.GetDiagnostics().Any(d => d.Severity == DiagnosticSeverity.Error) &&
+            optionList.Result.GeneratedTrees.Any(tree => tree.GetText().ToString().Contains(
+                "new global::ExampleNested[] { new global::ExampleNested(@Enabled: false), new global::ExampleNested(@Tint: new global::Duxel.Core.UiColor(32, 32, 64, 255)) }")),
+            "Annotated options can take an ordered YAML sequence of typed option objects");
+        const string stateFactory = """
+            [assembly: System.Reflection.AssemblyMetadata("Duxel.Dsl.WidgetSet.Resources", "ResourceWidgets")]
+            [assembly: System.Reflection.AssemblyMetadata("Duxel.Dsl.Reference.Resources.Shared", "SharedState")]
+            [assembly: System.Reflection.AssemblyMetadata("Duxel.Dsl.Reference.Resources.Other", "OtherState")]
+            public sealed class SharedState { }
+            public sealed class OtherState { }
+            public static class ResourceWidgets
+            {
+                public static Duxel.Core.UiWidget Host(SharedState state) => Duxel.Core.Dux.SizedBox();
+            }
+            """;
+        const string resources = """
+            schema: 1
+            screen: SharedResource
+            using: [Resources]
+            state:
+              Notice: { type: Resources.Shared }
+            view:
+              Host: { state: { ref: Notice } }
+            """;
+        var referenceResult = Generate(stateFactory, new ViewFile("SharedResource.duxel", resources));
+        var referenceSource = referenceResult.Result.GeneratedTrees.Single(tree => tree.GetText().ToString().Contains("class SharedResourceState"))
+            .GetText().ToString();
+        check(!referenceResult.Compilation.GetDiagnostics().Any(d => d.Severity == DiagnosticSeverity.Error) &&
+            referenceSource.Contains("global::SharedState Notice") && referenceSource.Contains("@Host(@state: state.Notice)"),
+            "A widget package can declare an owned reference type and pass its generated instance to a factory");
+        foreach (var (source, view, message) in new[]
+        {
+            (stateFactory, resources.Replace("Resources.Shared", "Resources.Other", StringComparison.Ordinal), "used as global::SharedState"),
+            (stateFactory, resources.Replace("type: Resources.Shared", "type: Resources.Shared, initial: 1", StringComparison.Ordinal), "does not take an initial value"),
+            (stateFactory, resources.Replace("type: Resources.Shared", "type: Absent.Unregistered", StringComparison.Ordinal), "Unsupported state type")
+        })
+        {
+            var invalidState = Generate(source, new ViewFile("SharedResource.duxel", view));
+            check(invalidState.Result.Diagnostics.Any(d => d.Id == "DUXFD001" && d.GetMessage().Contains(message, StringComparison.Ordinal)),
+                "A widget-set reference reports " + message);
+        }
+
+        var invalidArray = Generate(optionalFactory, new ViewFile("Options.duxel",
+            arrayOptions.Replace("{ enabled: false }", "wrong", StringComparison.Ordinal)));
+        check(invalidArray.Result.Diagnostics.Any(d => d.Location.GetLineSpan().Path == "Options.duxel"),
+            "A scalar item in an options sequence produces a diagnostic at the YAML document");
+        foreach (var (yamlColor, expected) in new[]
+        {
+            ("'#a43f20'", "new global::Duxel.Core.UiColor(164, 63, 32, 255)"),
+            ("'#a43f2075'", "new global::Duxel.Core.UiColor(164, 63, 32, 117)"),
+            ("null", "null"),
+        })
+        {
+            var colorSource = optionsDsl.Replace("enabled: false", $"enabled: false, tint: {yamlColor}", StringComparison.Ordinal);
+            var colored = Generate(optionalFactory, new ViewFile("Options.duxel", colorSource));
+            check(colored.Result.Diagnostics.Length == 0 &&
+                !colored.Compilation.GetDiagnostics().Any(d => d.Severity == DiagnosticSeverity.Error) &&
+                colored.Result.GeneratedTrees.Any(tree => tree.GetText().ToString().Contains($"@Tint: {expected}")),
+                $"A nullable UiColor option produces a typed constructor for {yamlColor}");
+        }
+        foreach (var (from, to, message) in new[]
+        {
+            ("durationSeconds: 0.4", "durationSeconds: { read: Delay }", "Invalid value for 'durationSeconds'"),
+            ("durationSeconds: 0.4", "unexpected: 0.4", "Unknown property 'unexpected'"),
+            ("      durationSeconds: 0.4\n", "", "Missing 'durationSeconds'"),
+            ("mark: Check", "mark: Missing", "must be one of"),
+            ("enabled: false", "enabled: false, tint: '#a43f2X'", "requires a quoted '#RRGGBB' or '#RRGGBBAA' literal"),
+        })
+        {
+            var variant = optionsDsl.ReplaceLineEndings("\n").Replace(from, to, StringComparison.Ordinal);
+            var invalid = Generate(optionalFactory, new ViewFile("Options.duxel", variant));
+            check(invalid.Result.Diagnostics.Any(d => d.GetMessage().Contains(message)),
+                "an options mapping rejects invalid input at build time: " + message + " " +
+                string.Join("; ", invalid.Result.Diagnostics.Select(d => d.GetMessage())));
+        }
 
         const string showcase = """
             schema: 1
@@ -254,6 +593,28 @@ internal static class FluentDslGeneratorTests
             && inferred.Result.GeneratedTrees.Any(tree => tree.GetText().ToString().Contains("UiState<float> Level { get; } = new(0f)")),
             "a slider bind introduces a float state when no initial value is declared");
 
+        const string stackDsl = """
+            schema: 1
+            screen: Layers
+            using: [Dux, Fluent]
+            view:
+              SizedBox:
+                height: 180
+                child:
+                  Stack:
+                    - fit: Expand
+                    - Text: { text: Background }
+                    - Text: { text: Foreground }
+            """;
+        var layers = Generate("", new ViewFile("Layers.duxel", stackDsl));
+        check(layers.Result.Diagnostics.Length == 0 &&
+            !layers.Compilation.GetDiagnostics().Any(d => d.Severity == DiagnosticSeverity.Error) &&
+            layers.Result.GeneratedTrees.Any(tree => tree.GetText().ToString().Contains("UiStackFit.Expand", StringComparison.Ordinal)),
+            "Dux.Stack emits a typed stack with a fixed parent extent and the requested fit");
+        var invalidFit = Generate("", new ViewFile("Layers.duxel", stackDsl.Replace("fit: Expand", "fit: Stretch", StringComparison.Ordinal)));
+        check(invalidFit.Result.Diagnostics.Any(d => d.GetMessage().Contains("'fit' must be Loose, Expand, or Passthrough", StringComparison.Ordinal)),
+            "Dux.Stack rejects unknown fit modes before compiling the C# consumer");
+
         foreach (var sample in new (string Label, string Document, string Error)[]
         {
             ("scope", about.Replace("Fluent.Text", "Text", StringComparison.Ordinal), "Add its group to 'using'"),
@@ -284,7 +645,7 @@ internal static class FluentDslGeneratorTests
                 && negative.Result.GeneratedTrees.Single().GetText().ToString().StartsWith("#error", StringComparison.Ordinal),
                 "invalid Fluent DSL reports the YAML location for " + sample.Label);
         }
-        var scroll = Generate("", new ViewFile("Scroll.duxel", """
+        const string scrollView = """
             schema: 1
             screen: Scroll
             using: [Fluent, Dux]
@@ -294,11 +655,31 @@ internal static class FluentDslGeneratorTests
                   Column:
                     children:
                       - Text: { text: "A note" }
-            """));
+            """;
+        var scroll = Generate("", new ViewFile("Scroll.duxel", scrollView));
         check(scroll.Result.Diagnostics.Length == 0
             && !scroll.Compilation.GetDiagnostics().Any(d => d.Severity == DiagnosticSeverity.Error)
             && scroll.Result.GeneratedTrees.Any(tree => tree.GetText().ToString().Contains("Dux.ScrollView(")),
             "a DSL scroll view compiles into the existing vertical scrolling factory");
+        var horizontalScroll = scrollView.Replace("    child:", "    axis: Horizontal\n    width: 180\n    height: 90\n    child:", StringComparison.Ordinal);
+        var scrollWithOptions = Generate("", new ViewFile("Scroll.duxel", horizontalScroll));
+        check(scrollWithOptions.Result.Diagnostics.Length == 0
+            && !scrollWithOptions.Compilation.GetDiagnostics().Any(d => d.Severity == DiagnosticSeverity.Error)
+            && scrollWithOptions.Result.GeneratedTrees.Any(tree => tree.GetText().ToString().Contains("UiScrollAxis.Horizontal, 180f, 90f)")),
+            "a DSL scroll view binds the horizontal axis and dimensions to Core options");
+        var badAxis = Generate("", new ViewFile("Scroll.duxel", horizontalScroll.Replace("Horizontal", "Diagonal", StringComparison.Ordinal)));
+        check(badAxis.Result.Diagnostics.Any(diagnostic => diagnostic.Id == "DUXFD001" && diagnostic.GetMessage().Contains("'axis' must be")),
+            "a DSL scroll view reports invalid axes at build time");
+        var reversedScroll = scrollView.Replace("    child:", "    reverseVertical: true\n    child:", StringComparison.Ordinal);
+        var reverseWithOptions = Generate("", new ViewFile("Scroll.duxel", reversedScroll));
+        check(reverseWithOptions.Result.Diagnostics.Length == 0
+            && !reverseWithOptions.Compilation.GetDiagnostics().Any(d => d.Severity == DiagnosticSeverity.Error)
+            && reverseWithOptions.Result.GeneratedTrees.Any(tree => tree.GetText().ToString().Contains("ReverseVertical = true")),
+            "a reverse DSL scroll view uses the Core end-based scrolling option");
+        var reverseHorizontal = reversedScroll.Replace("    reverseVertical:", "    axis: Horizontal\n    reverseVertical:", StringComparison.Ordinal);
+        check(Generate("", new ViewFile("Scroll.duxel", reverseHorizontal)).Result.Diagnostics.Any(d =>
+                d.Id == "DUXFD001" && d.GetMessage().Contains("'reverseVertical' requires a vertical scroll axis")),
+            "a horizontal-only DSL scroll view rejects reverse vertical scrolling at build time");
 
         var duplicate = Generate("", new ViewFile("First.duxel", about), new ViewFile("Second.duxel", about));
         check(duplicate.Result.Diagnostics.Length == 2

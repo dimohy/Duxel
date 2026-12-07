@@ -122,7 +122,8 @@ public sealed partial class UiImmediateContext
         {
             OutlineOnly = outlineOnly,
             UseProjectedLineMetrics = key.UseProjectedLineMetrics,
-            RightToLeft = key.Text.RightToLeft
+            RightToLeft = key.Text.RightToLeft,
+            LetterSpacing = key.Text.LetterSpacing,
         });
         if (mesh.TriangleVertices.Length % 3 != 0 || (!mesh.Glyphs.IsEmpty && !mesh.TriangleVertices.IsEmpty))
             throw new InvalidOperationException("Vector text must contain complete triangles.");

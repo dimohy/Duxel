@@ -336,13 +336,7 @@ public sealed unsafe partial class VulkanRendererBackend
             throw new InvalidOperationException("GPU_VECTOR_SCENE_ABI_MISMATCH");
         if (_vectorSceneLayout.Handle == 0)
         {
-            uint queueCount = 0;
-            _vk.GetPhysicalDeviceQueueFamilyProperties(_physicalDevice, &queueCount, null);
-            var queues = new QueueFamilyProperties[queueCount];
-            fixed (QueueFamilyProperties* pointer = queues)
-                _vk.GetPhysicalDeviceQueueFamilyProperties(_physicalDevice, &queueCount, pointer);
-            if ((queues[_graphicsQueueFamily].QueueFlags & QueueFlags.ComputeBit) == 0)
-                throw new NotSupportedException("GPU vector rendering requires compute support on the graphics queue.");
+            RequireGraphicsComputeQueue("GPU vector rendering");
             var range = new PushConstantRange { StageFlags = ShaderStageFlags.ComputeBit, Size = (uint)sizeof(VectorScenePush) };
             var info = new PipelineLayoutCreateInfo { SType = StructureType.PipelineLayoutCreateInfo, PushConstantRangeCount = 1, PPushConstantRanges = &range };
             PipelineLayout layout;
@@ -372,6 +366,17 @@ public sealed unsafe partial class VulkanRendererBackend
         finally { VulkanMarshaling.Free((nint)entry); _vk.DestroyShaderModule(_device, shader, null); }
     }
 
+    private void RequireGraphicsComputeQueue(string operation)
+    {
+        uint queueCount = 0;
+        _vk.GetPhysicalDeviceQueueFamilyProperties(_physicalDevice, &queueCount, null);
+        var queues = new QueueFamilyProperties[queueCount];
+        fixed (QueueFamilyProperties* pointer = queues)
+            _vk.GetPhysicalDeviceQueueFamilyProperties(_physicalDevice, &queueCount, pointer);
+        if ((queues[_graphicsQueueFamily].QueueFlags & QueueFlags.ComputeBit) == 0)
+            throw new NotSupportedException($"{operation} requires compute support on the graphics queue.");
+    }
+
     private VectorProfileCounts RecordVectorScenes(CommandBuffer command, QueryPool timestampQueryPool)
     {
         VectorProfileCounts counts = default;
@@ -381,32 +386,37 @@ public sealed unsafe partial class VulkanRendererBackend
         {
             var output = _vectorSceneOutputs[id];
             RecordVectorSceneOutput(command, output, timestampQueryPool, ref counts);
-            VectorSceneBarrier(command, PipelineStageFlags.ComputeShaderBit, AccessFlags.ShaderWriteBit,
-                PipelineStageFlags.TransferBit, AccessFlags.TransferReadBit);
-            var texture = _textures[id];
-            var toTransfer = PaintGroupBarrier(texture.Image, ImageLayout.Undefined, ImageLayout.TransferDstOptimal,
-                0, AccessFlags.TransferWriteBit);
-            _vk.CmdPipelineBarrier(command, PipelineStageFlags.TopOfPipeBit,
-                PipelineStageFlags.TransferBit, 0, 0, null, 0, null, 1, &toTransfer);
-            var region = new BufferImageCopy
-            {
-                ImageSubresource = new() { AspectMask = ImageAspectFlags.ColorBit, LayerCount = 1 },
-                ImageExtent = new((uint)output.Width, (uint)output.Height, 1)
-            };
-            var copyQuery = BeginVectorProfileStage(command, timestampQueryPool, GpuProfileCopyStartQuery,
-                GpuProfileMaxVectorStageSamples, ref counts.Copies);
-            _vk.CmdCopyBufferToImage(command, output.Pixels.Buffer, texture.Image, ImageLayout.TransferDstOptimal, 1, &region);
-            EndVectorProfileStage(command, timestampQueryPool, copyQuery);
-            var toRead = PaintGroupBarrier(texture.Image, ImageLayout.TransferDstOptimal, ImageLayout.ShaderReadOnlyOptimal,
-                AccessFlags.TransferWriteBit, AccessFlags.ShaderReadBit);
-            _vk.CmdPipelineBarrier(command, PipelineStageFlags.TransferBit, PipelineStageFlags.FragmentShaderBit,
-                0, 0, null, 0, null, 1, &toRead);
+            CopyComputedPixels(command, output.Pixels, _textures[id], timestampQueryPool, ref counts.Copies);
             RetireVectorSceneWork(output);
         }
         _pendingVectorSceneOutputs.Clear();
         if (timestampQueryPool.Handle != 0)
             _vk.CmdWriteTimestamp(command, PipelineStageFlags.BottomOfPipeBit, timestampQueryPool, GpuProfileVectorEndQuery);
         return counts;
+    }
+
+    private void CopyComputedPixels(CommandBuffer command, VectorBuffer pixels, TextureResource texture,
+        QueryPool timestampQueryPool, ref uint copies)
+    {
+        VectorSceneBarrier(command, PipelineStageFlags.ComputeShaderBit, AccessFlags.ShaderWriteBit,
+            PipelineStageFlags.TransferBit, AccessFlags.TransferReadBit);
+        var toTransfer = PaintGroupBarrier(texture.Image, ImageLayout.Undefined, ImageLayout.TransferDstOptimal,
+            0, AccessFlags.TransferWriteBit);
+        _vk.CmdPipelineBarrier(command, PipelineStageFlags.TopOfPipeBit,
+            PipelineStageFlags.TransferBit, 0, 0, null, 0, null, 1, &toTransfer);
+        var region = new BufferImageCopy
+        {
+            ImageSubresource = new() { AspectMask = ImageAspectFlags.ColorBit, LayerCount = 1 },
+            ImageExtent = new((uint)texture.Width, (uint)texture.Height, 1)
+        };
+        var copyQuery = BeginVectorProfileStage(command, timestampQueryPool, GpuProfileCopyStartQuery,
+            GpuProfileMaxVectorStageSamples, ref copies);
+        _vk.CmdCopyBufferToImage(command, pixels.Buffer, texture.Image, ImageLayout.TransferDstOptimal, 1, &region);
+        EndVectorProfileStage(command, timestampQueryPool, copyQuery);
+        var toRead = PaintGroupBarrier(texture.Image, ImageLayout.TransferDstOptimal, ImageLayout.ShaderReadOnlyOptimal,
+            AccessFlags.TransferWriteBit, AccessFlags.ShaderReadBit);
+        _vk.CmdPipelineBarrier(command, PipelineStageFlags.TransferBit, PipelineStageFlags.FragmentShaderBit,
+            0, 0, null, 0, null, 1, &toRead);
     }
 
     private void RecordVectorSceneOutput(CommandBuffer command, VectorSceneOutput output,

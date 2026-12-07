@@ -98,9 +98,6 @@ public class UiPresenceBadge<TPresentation> : UiControlWidget where TPresentatio
     }
 }
 
-[UiWidgetStyle(typeof(UiPresenceBadge<>), typeof(UiFluentPresenceBadgePresentation))]
-[UiComponent("PresenceBadge", UiComponentExposure.Fluent)]
-public partial class UiFluentPresenceBadge;
 
 public sealed partial class UiImmediateContext
 {

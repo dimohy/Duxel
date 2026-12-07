@@ -99,9 +99,6 @@ public class UiDivider<TPresentation> : UiDivider<string, UiStaticTextSource, TP
 [UiWidgetStyle(typeof(UiDivider<>), typeof(UiFluentDividerPresentation))]
 [UiComponent("Divider", UiComponentExposure.Fluent)]
 public partial class UiFluentDivider;
-[UiWidgetStyle(typeof(UiDivider<,,>), typeof(Func<string>), typeof(UiGetterTextSource), typeof(UiFluentDividerPresentation))]
-[UiComponent("Divider", UiComponentExposure.Fluent)]
-public partial class UiFluentDynamicDivider;
 
 public readonly record struct UiDividerPaint(UiColor Line, UiColor Content);
 public static class UiFluentDividerPalette

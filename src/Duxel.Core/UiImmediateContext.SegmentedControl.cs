@@ -5,7 +5,7 @@ public sealed partial class UiImmediateContext
     internal void RenderSegments(UiSegmentedControlWidget widget, string id)
     {
         var context = new UiControlContext(this);
-        using var font = context.BeginTypography<UiRegularTypeface, UiSegmentedControlTypography>();
+        using var font = widget.BeginSegmentTypography(context);
         var options = widget.Options;
         var width = ConstrainLayoutWidth(options.Width > 0 ? options.Width : MathF.Max(0, GetContentRegionAvail().X));
         var size = context.ConstrainToLayout(widget.Prepare(this, context, width));
@@ -31,7 +31,7 @@ public sealed partial class UiImmediateContext
                 break;
             }
         var thumb = default(UiRect);
-        if (selected >= 0)
+        if (selected >= 0 && widget.AnimateSharedThumb)
         {
             var target = widget.Layouts[selected].Bounds;
             var settings = UiSegmentedControlMotion.Options(options.ReducedMotion);
@@ -47,6 +47,8 @@ public sealed partial class UiImmediateContext
         {
             widget.PaintSegments(context, bounds,
                 thumb with { X = bounds.X + thumb.X, Y = bounds.Y }, selected, interaction);
+            if (widget.HasInteractiveSegmentChildren)
+                widget.RenderSegmentChildren(context, ResolveId(id), bounds, selected);
             return;
         }
         var source = new UiRect(0, 0, widget.ContentWidth, bounds.Height);
@@ -55,5 +57,7 @@ public sealed partial class UiImmediateContext
             widget.ScrollOffset > .01f ? .25f : 0, widget.ScrollOffset < widget.MaximumScrollOffset - .01f ? .25f : 0);
         var uv = new UiImageUvTransform(new(widget.ScrollOffset / source.Width, 0), new(bounds.Width / source.Width, 0), new(0, 1));
         context.PaintGroup(widget.PaintGroup, source, version, widget.PaintContent, uv, mask, destination : bounds);
+        if (widget.HasInteractiveSegmentChildren)
+            widget.RenderSegmentChildren(context, ResolveId(id), bounds, selected);
     }
 }

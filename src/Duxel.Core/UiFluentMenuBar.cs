@@ -47,6 +47,7 @@ public class UiMenuBar<TPresentation> : UiControlWidget where TPresentation : IU
                 throw new ArgumentException("Top-level menu access keys must be unique.", nameof(entries));
         Label = label;
         _entries = (UiMenuBarEntry[])entries.Clone();
+        UiMenuContentOwnership.Adopt(this, _entries);
         _menus = Array.ConvertAll(_entries, static _ => new UiMenuInputState { Entrance = new() });
         _bounds = new UiRect[entries.Length];
         _interactions = new UiButtonInteraction[entries.Length];
@@ -94,8 +95,3 @@ public class UiMenuBar<TPresentation> : UiControlWidget where TPresentation : IU
         base.ReleaseOwnedResources();
     }
 }
-
-
-[UiWidgetStyle(typeof(UiMenuBar<>), typeof(UiFluentMenuPresentation))]
-[UiComponent("MenuBar", UiComponentExposure.Fluent)]
-public partial class UiFluentMenuBar;

@@ -15,6 +15,20 @@ internal static class GalleryLocalizationTests
             "Duxel localization formats arguments in the requested culture");
         check(catalog.GetText("Settings", region) == "Settings", "Duxel localization uses the source when no translation exists");
 
+        foreach (var (language, fluent, material) in new[]
+        {
+            (GalleryLanguage.English, "56 Fluent 2 widgets", "120 Material 3 widgets"),
+            (GalleryLanguage.Korean, "Fluent 2 위젯 56개", "Material 3 위젯 120개"),
+            (GalleryLanguage.Japanese, "Fluent 2 ウィジェット 56 件", "Material 3 ウィジェット 120 件"),
+            (GalleryLanguage.SimplifiedChinese, "56 个 Fluent 2 小部件", "120 个 Material 3 小部件")
+        })
+        {
+            using var locale = GalleryText.Use(language);
+            check(GalleryText.Format("{0} Fluent 2 widgets", 56) == fluent &&
+                GalleryText.Format("{0} Material 3 widgets", 120) == material,
+                "Gallery labels each widget catalog in " + language);
+        }
+
         foreach (var (language, dialog, messageBar, avatarGroup) in new[]
         {
             (GalleryLanguage.English, "Dialogs", "Message bars", "Avatar groups"),
@@ -86,10 +100,36 @@ internal static class GalleryLocalizationTests
             check(GalleryText.Get("Example language") == "예제 언어", "Gallery translates an English source phrase to Korean");
 
         VerifyNavigationAndSelection(check);
+        VerifyMenuSearch(check);
 
         VerifyInputExampleSources(check);
 
         VerifyOverlayExampleSources(check);
+
+        using (GalleryText.Use(GalleryLanguage.Korean))
+        {
+            var yaml = GallerySample.LocalizeYaml(GalleryPageSource.ReadAsset("CustomCarouselViewport.duxel"));
+            check(yaml.Contains("DemoScroll.HorizontalViewport:", StringComparison.Ordinal) &&
+                  yaml.Contains("outerOffset: { bind: FreeScrollOffset }", StringComparison.Ordinal) &&
+                  yaml.Contains("label: \"자유 스크롤\"", StringComparison.Ordinal) &&
+                  yaml.Contains("title: \"" + GalleryText.Get("Forest") + "\"", StringComparison.Ordinal),
+                "The custom viewport displays Korean YAML without rewriting the widget or binding identifiers");
+            using var sample = MaterialWidgetExamples.All.Single(example => example.Name == "Carousel in a custom viewport").CreateSample();
+            check(sample.Source.Contains("new DemoHorizontalScroll", StringComparison.Ordinal) &&
+                  sample.Source.Contains("Section(\"자유 스크롤\"", StringComparison.Ordinal) &&
+                  sample.CodeView.Labels.AccessibleName == "예제 소스",
+                "The scroll viewport exposes its shared implementation and localized source controls");
+
+            var verticalYaml = GallerySample.LocalizeYaml(GalleryPageSource.ReadAsset("CustomVerticalViewport.duxel"));
+            check(verticalYaml.Contains("DemoScroll.VerticalViewport:", StringComparison.Ordinal) &&
+                  verticalYaml.Contains("outerOffset: { bind: OuterOffset }", StringComparison.Ordinal) &&
+                  verticalYaml.Contains("label: \"사용자 정의 세로 영역\"", StringComparison.Ordinal),
+                "The vertical viewport preserves the YAML factory and binding while translating its visible text");
+            using var verticalSample = MaterialWidgetExamples.All.Single(example => example.Name == "App bar in a custom vertical viewport").CreateSample();
+            check(verticalSample.Source.Contains("UiVerticalScrollViewport", StringComparison.Ordinal) &&
+                  verticalSample.Source.Contains("사용자 정의 세로 영역", StringComparison.Ordinal),
+                "The vertical viewport provides the shared C# declaration and the localized label");
+        }
 
         var systemLanguage = CultureInfo.CurrentUICulture;
         var path = Path.GetTempFileName();
@@ -208,18 +248,28 @@ internal static class GalleryLocalizationTests
                 Render(screen);
             }
             void Invoke(string name, UiAccessibilityRole role = UiAccessibilityRole.Button,
-                UiAccessibilityAction action = UiAccessibilityAction.Invoke)
+                UiAccessibilityAction action = UiAccessibilityAction.Invoke, string? parentName = null)
             {
-                var node = Find(name, role) ?? throw new InvalidOperationException("Gallery command is missing: " + name);
+                UiAccessibilityNode? FindCommand()
+                {
+                    var snapshot = tree.CaptureSnapshot();
+                    return snapshot.Elements.Select(element => element.Node)
+                        .Where(node => node.Name == name && node.Role == role && (parentName is null
+                            || snapshot.ElementsById.TryGetValue(node.ParentId, out var parent) && parent.Node.Name == parentName))
+                        .OrderByDescending(node => node.Enabled).ThenBy(node => node.Offscreen)
+                        .Select(node => (UiAccessibilityNode?)node).FirstOrDefault();
+                }
+                var node = FindCommand() ?? throw new InvalidOperationException("Gallery command is missing: " + name);
                 if (node.Offscreen && tree.TryGet(node.Id, out var hidden)
                     && tree.RequestAction(node.Id, hidden.RuntimeId, UiAccessibilityAction.ScrollIntoView, wait: false) == UiAccessibilityResult.Success)
                 {
                     Frame();
-                    node = Find(name, role) ?? throw new InvalidOperationException("Gallery command disappeared after scrolling: " + name);
+                    node = FindCommand() ?? throw new InvalidOperationException("Gallery command disappeared after scrolling: " + name);
                 }
-                if (!tree.TryGet(node.Id, out var entry)
-                    || tree.RequestAction(node.Id, entry.RuntimeId, action, wait: false) != UiAccessibilityResult.Success)
-                    throw new InvalidOperationException("Gallery command was not accepted: " + name);
+                var result = tree.TryGet(node.Id, out var entry)
+                    ? tree.RequestAction(node.Id, entry.RuntimeId, action, wait: false) : UiAccessibilityResult.Unavailable;
+                if (result != UiAccessibilityResult.Success)
+                    throw new InvalidOperationException($"Gallery command was not accepted: {name} ({result}, {node.Id})");
                 Frame();
             }
 
@@ -237,7 +287,7 @@ internal static class GalleryLocalizationTests
             Invoke("日本語", UiAccessibilityRole.RadioButton, UiAccessibilityAction.Select);
             Invoke("Cancel");
             check(File.ReadAllText(path) == "en", "Cancel leaves the saved Gallery language unchanged");
-            Invoke("Button", UiAccessibilityRole.Link);
+            Invoke("Button", UiAccessibilityRole.Link, parentName: "Actions and navigation");
             var currentLanguage = "English";
             foreach (var (settings, choice, next, language, description, increment, count, codeView) in new[]
             {
@@ -350,6 +400,85 @@ internal static class GalleryLocalizationTests
                 && (language == GalleryLanguage.Korean || !ContainsHangul(code))),
                 page + " localizes its copied C# in " + language);
         }
+    }
+
+    private static void VerifyMenuSearch(Action<bool, string> check)
+    {
+        using var language = GalleryText.Use(GalleryLanguage.Korean);
+        using var context = new UiContext(new(1, 1, UiTextureFormat.Rgba8Unorm, [255, 255, 255, 255]), new(1), new(2));
+        using var tree = new UiAccessibilityTree();
+        using var screen = new ObserverScreen(ObserverServices.CreateWindows());
+        ControlFontFixture.Configure(context);
+        context.SetAccessibilityTree(tree);
+        var viewport = new UiVector2(1280, 900);
+        void Frame(params UiKeyEvent[] keys)
+        {
+            context.NewFrame(new(1f / 60, viewport, new(1, 1)), new(new(-100, -100), false, false, false, false, false, false,
+                0, 0, keys, [], default, default), new(0, 0, viewport.X, viewport.Y), UiTextSettings.Default);
+            context.Render(screen);
+            using var data = context.GetDrawData();
+        }
+        UiAccessibilityElement Find(string name, UiAccessibilityRole role) => tree.CaptureSnapshot().Elements
+            .Single(item => item.Node.Name == name && item.Node.Role == role);
+        void Action(UiAccessibilityElement entry, UiAccessibilityAction action, string? value = null)
+        {
+            if (tree.RequestAction(entry.Node.Id, entry.RuntimeId, action, value, wait: false) != UiAccessibilityResult.Success)
+                throw new InvalidOperationException($"{entry.Node.Name}: {action} is unavailable.");
+            Frame();
+        }
+        UiAccessibilityElement SearchBox() => Find("갤러리 메뉴 검색", UiAccessibilityRole.SearchBox);
+        void Search(string query)
+        {
+            Action(SearchBox(), UiAccessibilityAction.SetValue, query);
+            Frame();
+        }
+
+        Frame();
+        Search("Material 3 uiMenuOption.Embedded");
+        var result = tree.CaptureSnapshot().Elements.Single(element => element.Node.Role == UiAccessibilityRole.Button &&
+            element.Node.Name.StartsWith("DropdownMenuGroup ·", StringComparison.Ordinal));
+        check(screen.SelectedPage == "개요" && !tree.CaptureSnapshot().Elements.Any(element => element.Node.Role == UiAccessibilityRole.Link &&
+            element.Node.Name == "DropdownMenuGroup"), "Gallery search finds an API alias inside its section without changing the open page");
+        Action(result, UiAccessibilityAction.Invoke);
+        Frame();
+        Frame();
+        check(screen.SelectedPage == "Material 3 / DropdownMenuGroup" && SearchBox().Node.Value == string.Empty,
+            "A Gallery search result opens its exact page and returns to the navigation menu");
+        var selected = Find("DropdownMenuGroup", UiAccessibilityRole.Link).Node;
+        check(selected.IsCurrent && !selected.Offscreen, "The selected Gallery destination is revealed in the navigation menu");
+
+        Search("material.dropdownmenupopup");
+        Action(SearchBox(), UiAccessibilityAction.Focus);
+        Frame(new UiKeyEvent(UiKey.Enter, true, KeyModifiers.None));
+        check(screen.SelectedPage == "Material 3 / DropdownMenuPopup", "The exact qualified API ranks before Gallery examples that also use it");
+        Frame(new UiKeyEvent(UiKey.Enter, false, KeyModifiers.None));
+        Search("공휴일");
+        var searchBox = SearchBox();
+        Action(searchBox, UiAccessibilityAction.Focus);
+        Frame(new UiKeyEvent(UiKey.Enter, true, KeyModifiers.None));
+        check(screen.SelectedPage == "공휴일 제공자", "Enter opens the first matching Gallery page by its Korean name");
+        Frame(new UiKeyEvent(UiKey.Enter, false, KeyModifiers.None));
+        Search("no-such-gallery-menu-entry");
+        check(tree.CaptureSnapshot().Elements.Any(element => element.Node.Name == "일치하는 메뉴가 없습니다"),
+            "Gallery search announces an empty result in the current language");
+        Action(SearchBox(), UiAccessibilityAction.Focus);
+        Frame(new UiKeyEvent(UiKey.Escape, true, KeyModifiers.None));
+        Frame();
+        check(SearchBox().Node.Value == string.Empty && screen.SelectedPage == "공휴일 제공자",
+            "Escape clears Gallery search and keeps the selected page");
+
+        viewport = new(600, 900);
+        Frame();
+        Action(Find(GalleryText.Get("Open navigation"), UiAccessibilityRole.Button), UiAccessibilityAction.Invoke);
+        Frame();
+        Search("dropdownmenugroup");
+        result = tree.CaptureSnapshot().Elements.Single(element => element.Node.Role == UiAccessibilityRole.Button &&
+            element.Node.Name.StartsWith("DropdownMenuGroup ·", StringComparison.Ordinal));
+        Action(result, UiAccessibilityAction.Invoke);
+        Frame();
+        check(screen.SelectedPage == "Material 3 / DropdownMenuGroup" && !tree.CaptureSnapshot().Elements.Any(element =>
+            element.Node.Role == UiAccessibilityRole.SearchBox && element.Node.Name == "갤러리 메뉴 검색"),
+            "Compact Gallery search opens its result and dismisses the drawer");
     }
 
     private static void VerifyNavigationAndSelection(Action<bool, string> check)

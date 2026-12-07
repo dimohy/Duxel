@@ -12,10 +12,13 @@
   <ItemGroup>
     <None Include="Fixtures/CubicOutline.otf" CopyToOutputDirectory="PreserveNewest" />
     <Compile Include="../Shared/SliderDirectionPixelFixture.cs" Link="SliderDirectionPixelFixture.cs" />
+    <Compile Include="../Shared/TextLetterSpacingChecks.cs" Link="TextLetterSpacingChecks.cs" />
+    <Compile Include="../Shared/ProtectedCredentialChecks.cs" Link="ProtectedCredentialChecks.cs" />
     <Compile Include="../Shared/CustomRadioAllocationFixture.cs" Link="CustomRadioAllocationFixture.cs" />
     <Compile Include="../Duxel.Graphics.Tests/RadioAllocationRenderingTests.cs" Link="RadioAllocationRenderingTests.cs" />
     <Compile Include="../Duxel.Rendering.Tests/RadioGroupRenderingTests.cs" Link="RadioGroupRenderingTests.cs" />
     <ProjectReference Include="../../src/Duxel.Core.Dsl.Generator/Duxel.Core.Dsl.Generator.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="../../src/Duxel.Fluent2/Duxel.Fluent2.csproj" />
     <ProjectReference Include="../../src/Duxel.Platform.Linux/Duxel.Platform.Linux.csproj" />
     <ProjectReference Include="../../src/Duxel.Vulkan/Duxel.Vulkan.csproj" AdditionalProperties="DuxelValidationHooks=true" />
   </ItemGroup>

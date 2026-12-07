@@ -18,9 +18,28 @@ public readonly record struct UiMultilineInputOptions
     {
         get; init;
     }
+    internal IUiInputPresentationData? PresentationData { get; init; }
+    internal UiBinding<bool>? ValidationState { get; init; }
+    internal bool PublishDisplayText { get; init; }
+    internal bool TouchSelectionHandles { get; init; }
+    internal bool SubmitOnControlEnter { get; init; }
+    internal bool ImeOwnsSearchKeys { get; init; }
+    public UiTextInputRules? InputRules { get; init; }
+    public string? AutofillHint { get; init; }
+    public string? AutofillSuggestionLabel { get; init; }
+    public UiTextInputTransformation? InputTransformation { get; init; }
+    public UiTextDisplayGrouping? DisplayGrouping { get; init; }
+    public UiTextDisplayTransformation? DisplayTransformation { get; init; }
     internal bool ReadOnly => (Flags & UiInputTextFlags.ReadOnly) != 0;
     internal void Validate()
     {
+        if (AutofillHint is not null)
+            ArgumentException.ThrowIfNullOrWhiteSpace(AutofillHint);
+        UiTextAutofillSuggestion.ValidateLabel(AutofillSuggestionLabel, AutofillHint);
+        InputRules?.Validate();
+        DisplayGrouping?.Validate();
+        if (DisplayGrouping is not null && DisplayTransformation is not null)
+            throw new ArgumentException("Choose either display grouping or a display transformation.");
         if ((Flags & ~(UiInputTextFlags.ReadOnly | UiInputTextFlags.AutoSelectAll)) != 0)
             throw new ArgumentOutOfRangeException(nameof(Flags));
     }
@@ -28,6 +47,11 @@ public readonly record struct UiMultilineInputOptions
 
 public readonly record struct UiMultilineInputLayout(UiRect Field, float LineHeight)
 {
+    /// <summary>Optional surrounding field geometry, including any owned accessory slots.</summary>
+    public UiInputLayout? Frame { get; init; }
+    /// <summary>Full local allocation when the editable field occupies only part of the control.</summary>
+    public UiRect? Allocation { get; init; }
+    internal UiRect Root => Allocation ?? Field;
     public UiMultilineInputOptions Options
     {
         get; init;
@@ -58,9 +82,12 @@ public readonly record struct UiMultilineInputLayout(UiRect Field, float LineHei
     }
     public UiRect ContentBounds => Content ?? new(Field.X + 6, Field.Y + 4,
         MathF.Max(0, Field.Width - 12), MathF.Max(0, Field.Height - 8));
-    public UiVector2 Size => new(Field.Width, Field.Height);
+    public UiVector2 Size => new(Root.Width, Root.Height);
     public UiMultilineInputLayout At(UiVector2 origin) => this with
     {
+        Frame = Frame?.At(origin),
+        Allocation = Allocation is { } allocation
+            ? allocation with { X = allocation.X + origin.X, Y = allocation.Y + origin.Y } : null,
         Field = Field with
         {
             X = Field.X + origin.X,
@@ -79,8 +106,9 @@ public readonly record struct UiMultilineInputLayout(UiRect Field, float LineHei
         Options.Validate();
         static bool Valid(UiRect rect) => float.IsFinite(rect.X) && float.IsFinite(rect.Y)
             && float.IsFinite(rect.Width) && float.IsFinite(rect.Height) && rect.Width >= 0 && rect.Height >= 0;
-        if (!Valid(Field) || !Valid(ContentBounds) || !float.IsFinite(LineHeight) || LineHeight <= 0)
+        if (!Valid(Root) || !Valid(Field) || !Valid(ContentBounds) || !float.IsFinite(LineHeight) || LineHeight <= 0)
             throw new InvalidOperationException("Multiline input requires finite geometry and a positive line height.");
+        Frame?.Validate();
     }
 }
 
@@ -101,6 +129,7 @@ public readonly record struct UiMultilineEditResult(
     bool Hovered,
     bool Changed)
 {
+    internal bool HadImeCommit { get; init; }
     public UiAccessibilityTextInfo? AccessibilityText
     {
         get; init;
@@ -125,6 +154,10 @@ public readonly record struct UiMultilineEditResult(
     {
         get; init;
     }
+    internal bool FocusWithin { get; init; }
+    internal bool Submitted { get; init; }
+    /// <summary>The current text was accepted from an autofill provider and has not changed since.</summary>
+    public bool IsAutofilled { get; init; }
 }
 
 public interface IUiMultilineInputBehavior
@@ -137,13 +170,26 @@ public interface IUiMultilineInputBehavior
 
 public interface IUiMultilineInputPresentation
 {
+    static virtual UiAccessibilityRole EditorRole => UiAccessibilityRole.Edit;
+    static virtual UiColor? SlotColor(UiControlContext context, UiMultilineInputOptions options, bool focused, bool before) => null;
     /// <summary>Promises measurement from declared extents, options and the text environment, independently of editor values.</summary>
     static virtual bool CanRetainMeasurement => false;
+    static virtual bool MeasuresValue => false;
+    static virtual bool SupportsChildren => false;
     static virtual UiControlTypographyScope BeginText(UiControlContext context) => default;
+    static virtual UiControlTypographyScope BeginText<TPresentation>(UiControlContext context, UiMultilineInputOptions options)
+        where TPresentation : IUiMultilineInputPresentation => TPresentation.BeginText(context);
     static abstract UiMultilineInputLayout Measure(UiControlContext context, float width, float height);
+    static virtual UiMultilineInputLayout MeasureContent(UiControlContext context, in UiMultilineInputLayout natural,
+        float width, string value, UiMultilineInputOwner? owner, UiInputSlot? before, UiInputSlot? after) => natural;
     static virtual UiMultilineInputLayout Arrange(UiControlContext context, in UiMultilineInputLayout natural, UiVector2 size) =>
         throw new NotSupportedException("This multiline presentation must implement Arrange to accept parent allocation.");
     static abstract void Paint(UiControlContext context, in UiMultilineInputLayout layout, in UiMultilineEditResult edit);
+    /// <summary>Paints the autofill indicator after the multiline field and its owned slots.</summary>
+    static virtual void PaintAutofillHighlight(UiControlContext context, in UiMultilineInputLayout layout) { }
+    static virtual void PaintLabeled<TPresentation>(UiControlContext context, string label, in UiMultilineInputLayout layout,
+        in UiMultilineEditResult edit) where TPresentation : IUiMultilineInputPresentation
+        => TPresentation.Paint(context, layout, edit);
 }
 
 public readonly struct UiStandardMultilineInputBehavior : IUiMultilineInputBehavior
@@ -159,7 +205,15 @@ public sealed class UiMultilineInputOwner : IDisposable
     private readonly UiTextInputOwner _editor = new();
     private readonly UiScrollOwner _scrollbars = new();
     private UiVisualTextLines? _lines;
+    internal UiTextDisplayFormatter? DisplayFormatter { get; private set; }
+    internal void ConfigureDisplayTransformation(in UiMultilineInputOptions options)
+        => DisplayFormatter = UiTextDisplayFormatter.Configure(DisplayFormatter, options.DisplayGrouping, options.DisplayTransformation);
     internal UiVisualTextLines Lines => _lines ??= new();
+    internal float MeasureWrappedHeight(UiControlContext context, string text, float width, float height, float lineHeight)
+    {
+        Lines.Prepare(context.Immediate, text, width, height, lineHeight, 0, formatter: DisplayFormatter);
+        return Lines.Height;
+    }
     internal void UsePreparedLines(UiVisualTextLines lines) => _lines = lines;
     internal void ClearLines() => _lines?.Clear();
     internal UiScrollOwner Scrollbars => _scrollbars;
@@ -197,6 +251,51 @@ public class UiMultilineInput<TBehavior, TPresentation> : UiControlWidget, IUiLa
     private float _height;
     private int _maxLength;
     private UiMultilineInputOptions _options;
+    private ChildSlots? _children;
+
+    public void SetSlots(UiInputSlot? before, UiInputSlot? after)
+    {
+        ThrowIfDisposed();
+        UiInputChildren.Validate(before, after, TPresentation.SupportsChildren);
+        if (_children?.Before == before && _children?.After == after)
+            return;
+        ThrowIfBuilding();
+        if (before is { } b)
+            ValidateOwnedChild(b.Key, b.Content);
+        if (after is { } a)
+            ValidateOwnedChild(a.Key, a.Content);
+        if (before is { } leading)
+            OwnChild(leading.Key, leading.Content);
+        if (after is { } trailing)
+            OwnChild(trailing.Key, trailing.Content);
+        _children ??= new(this);
+        _children.Before = before;
+        _children.After = after;
+        RequestRebuild();
+    }
+
+    protected override IUiView Build(UiBuildContext context)
+    {
+        var children = _children!;
+        if (children.Before is { } before)
+            context.Child(before.Key, () => before.Content);
+        if (children.After is { } after)
+            context.Child(after.Key, () => after.Content);
+        return children;
+    }
+
+    protected override void RenderContent(UiImmediateContext ui)
+    {
+        if (_children is null)
+            RenderControl(ui);
+        else
+            RenderBuiltContent(ui);
+    }
+
+    private sealed class ChildSlots(UiMultilineInput<TBehavior, TPresentation> owner) : UiInputChildren, IUiView
+    {
+        public void Render(UiImmediateContext ui) => owner.RenderControl(ui);
+    }
 
     public UiMultilineInput(string label, UiBinding<string> value, int maxLength = 4096,
         float width = 0, float height = 0, UiWidgetIdentity identity = UiWidgetIdentity.Instance) : base(identity)
@@ -281,15 +380,39 @@ public class UiMultilineInput<TBehavior, TPresentation> : UiControlWidget, IUiLa
     }
 
     protected virtual void OnChanged(string value) => Value.Value = value;
-    protected override bool CanRetainMeasurement => TPresentation.CanRetainMeasurement;
+    protected virtual void OnSubmitted(string value) { }
+    internal UiTextInputNavigation? SearchNavigation { get; set; }
+    protected override bool CanRetainMeasurement => TPresentation.CanRetainMeasurement && !TPresentation.MeasuresValue;
     protected override UiVector2 MeasureContent(UiControlContext context) =>
-        context.MeasureMultiline<TPresentation>(Width, Height, Options);
+        context.Immediate.MeasureMultiline<TPresentation>(Width, Height, Options,
+            TPresentation.MeasuresValue ? Value.Value : null, _owner, _children);
     protected override void RenderControl(UiImmediateContext ui)
     {
         var value = Value.Value;
-        if (ui.InputTextMultiline<TBehavior, TPresentation>(PrimaryInputId(Label), Label,
-            ref value, MaxLength, Width, Height, _owner, constrainLayout: true, Options))
+        var initialLength = value?.Length ?? 0;
+        var inputId = PrimaryInputId(Label);
+        var navigation = SearchNavigation;
+        var changed = ui.InputTextMultiline<TBehavior, TPresentation>(inputId, Label, ref value!, MaxLength, Width, Height, _owner,
+            constrainLayout: true, out var submitted, Options, _children, navigation);
+        if (changed)
+        {
             OnChanged(value);
+            if (TPresentation.MeasuresValue)
+            {
+                InvalidateMeasurementChain();
+                RequestFrame();
+            }
+        }
+        if (navigation is { WasFocused: true })
+        {
+            var accepted = Value.Value;
+            if (accepted is not null && string.Equals(value, accepted, StringComparison.Ordinal))
+                ui.RememberTextInputPosition(navigation, ui.GetID(inputId), accepted);
+            if (changed && accepted?.Length > initialLength)
+                navigation.Activate(UiTextInputActivation.TextGrowth);
+        }
+        if (submitted)
+            OnSubmitted(Value.Value);
     }
 
     private static void ValidateExtent(float value, string name)
@@ -308,6 +431,8 @@ public class UiMultilineInput<TBehavior, TPresentation> : UiControlWidget, IUiLa
             _value = null;
             _label = string.Empty;
             _options = default;
+            _children = null;
+            SearchNavigation = null;
             base.ReleaseOwnedResources();
         }
     }

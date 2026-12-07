@@ -3,7 +3,7 @@ namespace Duxel.Core;
 public sealed partial class UiImmediateContext
 {
     private UiRect PrepareMultilineVisual(in UiMultilineInputLayout layout, string text, UiVisualTextLines visual,
-        int caret, string? composition, bool pointerHitPhase = false)
+        int caret, string? composition, UiTextDisplayFormatter? formatter = null, bool pointerHitPhase = false)
     {
         var content = layout.ContentBounds;
         var rightInset = layout.Field.Width - (content.X - layout.Field.X) - content.Width;
@@ -20,16 +20,19 @@ public sealed partial class UiImmediateContext
         if (!string.IsNullOrEmpty(composition))
         {
             var display = string.Concat(text.AsSpan(0, caret), composition, text.AsSpan(caret));
+            var projection = formatter?.Project(text)?.WithComposition(caret, composition);
             visual.Composition.Prepare(this, display, content.Width, content.Height, layout.LineHeight, gutter, layout.Wrap, horizontalGutter,
-                layout.StyledSource?.Composition, activeSource < 0 ? -1 : caret + composition.Length, preserveActiveBlock);
+                layout.StyledSource?.Composition, activeSource < 0 ? -1 : caret + composition.Length, preserveActiveBlock,
+                projection: projection);
             visual.Prepare(this, text, visual.Composition.EffectiveWidth, visual.Composition.EffectiveHeight, layout.LineHeight, 0, layout.Wrap,
-                styled: layout.StyledSource, activeSourceIndex: activeSource, preserveActiveBlock: preserveActiveBlock);
+                styled: layout.StyledSource, activeSourceIndex: activeSource, preserveActiveBlock: preserveActiveBlock, formatter: formatter);
         }
         else
         {
             visual.ClearComposition();
+            formatter?.Project(text)?.ClearComposition();
             visual.Prepare(this, text, content.Width, content.Height, layout.LineHeight, gutter, layout.Wrap, horizontalGutter,
-                layout.StyledSource, activeSource, preserveActiveBlock);
+                layout.StyledSource, activeSource, preserveActiveBlock, formatter);
         }
         return content with
         {

@@ -117,6 +117,7 @@ public sealed unsafe partial class VulkanRendererBackend
     /// </summary>
     private const uint SubpixelCoverageModeBit = 0x80000000u;
     private const uint PremultipliedImageModeBit = 0x40000000u;
+    private const uint TintFromTextureAlphaModeBit = 0x20000000u;
 
     private static bool IsPixelAlignedPlane(System.Numerics.Matrix4x4 transform)
         => transform == System.Numerics.Matrix4x4.CreateTranslation(0, 0, transform.M43);

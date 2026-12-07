@@ -22,6 +22,7 @@ internal sealed record AtSpiWindowGeometry(int X, int Y, int Width, int Height, 
 /// <summary>Owns a private AT-SPI bus connection and dispatch context. Native callbacks never enter Xlib.</summary>
 internal sealed unsafe partial class LinuxAtSpiBridge : IDisposable
 {
+    private const string AccessibilityBus = "org.a11y.Bus", AccessibilityBusPath = "/org/a11y/bus";
     private const string RootPath = "/org/a11y/atspi/accessible/root", WindowPath = RootPath + "/window";
     private const string NullPath = "/org/a11y/atspi/null", CachePath = "/org/a11y/atspi/cache";
     private const string Accessible = "org.a11y.atspi.Accessible", Application = "org.a11y.atspi.Application";
@@ -53,11 +54,12 @@ internal sealed unsafe partial class LinuxAtSpiBridge : IDisposable
     internal string BusName { get; private set; } = "";
 
     internal LinuxAtSpiBridge(UiAccessibilityTree tree, string title, LinuxAtSpiOptions options,
-        Func<AtSpiWindowGeometry> geometry, Action wakeOwner, Func<bool> focusWindow)
+        Func<AtSpiWindowGeometry> geometry, Action wakeOwner, Func<bool> focusWindow, Action? screenReaderChanged)
     {
         options.Validate();
         (_tree, _title, _options, _geometry, _wakeOwner) = (tree, title, options, geometry, wakeOwner);
         _focusWindow = focusWindow;
+        _screenReaderChanged = screenReaderChanged;
         _cancellable = g_cancellable_new();
         _self = GCHandle.Alloc(this);
         _thread = new Thread(Serve) { IsBackground = true, Name = "DuxelAT-SPI" };
@@ -84,6 +86,7 @@ internal sealed unsafe partial class LinuxAtSpiBridge : IDisposable
             finally { g_object_unref(connection); }
             _tree.Published += RequestRefresh;
             _tree.Announcement += QueueAnnouncement;
+            _tree.AutomationEvent += QueueTooltipAnnouncement;
             RequestRefresh();
         }
         catch { Dispose(); throw; }
@@ -100,6 +103,8 @@ internal sealed unsafe partial class LinuxAtSpiBridge : IDisposable
 
     private void Serve()
     {
+        nint session = 0;
+        uint screenReaderSubscription = 0;
         try
         {
             LinuxTextBoundaries.EnsureAvailable();
@@ -109,7 +114,6 @@ internal sealed unsafe partial class LinuxAtSpiBridge : IDisposable
             nint error = 0;
             var sessionAddress = g_dbus_address_get_for_bus_sync(2, _cancellable, &error);
             CheckError(ref error, "resolve session bus");
-            nint session;
             try
             {
                 session = g_dbus_connection_new_for_address_sync(Text(sessionAddress), 1 | 8, 0, _cancellable, &error);
@@ -119,23 +123,11 @@ internal sealed unsafe partial class LinuxAtSpiBridge : IDisposable
             if (session == 0)
                 throw new IOException("The session bus connection is unavailable.");
             g_dbus_connection_set_exit_on_close(session, 0);
-            string address;
-            try
-            {
-                using var addressReply = Call(session, "org.a11y.Bus", "/org/a11y/bus", "org.a11y.Bus", "GetAddress");
-                using var value = addressReply.Child(0);
-                address = value.AsString();
-            }
-            finally
-            {
-                nint closeError = 0;
-                g_dbus_connection_close_sync(session, 0, &closeError);
-                try
-                {
-                    CheckError(ref closeError, "close session lookup");
-                }
-                finally { g_object_unref(session); }
-            }
+            using var addressReply = Call(session, AccessibilityBus, AccessibilityBusPath, AccessibilityBus, "GetAddress");
+            using var value = addressReply.Child(0);
+            var address = value.AsString();
+            screenReaderSubscription = WatchScreenReader(session);
+            _screenReaderEnabled = QueryScreenReader(session);
             _connection = g_dbus_connection_new_for_address_sync(address, 1 | 8, 0, _cancellable, &error);
             CheckError(ref error, "connect accessibility bus");
             if (_connection == 0)
@@ -175,18 +167,13 @@ internal sealed unsafe partial class LinuxAtSpiBridge : IDisposable
             {
                 if (_closedHandler != 0)
                     g_signal_handler_disconnect(connection, _closedHandler);
-                nint error = 0;
-                if (g_dbus_connection_is_closed(connection) == 0)
-                    g_dbus_connection_close_sync(connection, 0, &error);
-                if (error != 0)
-                {
-                    try
-                    {
-                        CheckError(ref error, "close accessibility bus");
-                    }
-                    catch (Exception closeError) { lock (_gate) _failure ??= ExceptionDispatchInfo.Capture(closeError); }
-                }
-                g_object_unref(connection);
+                CloseBusConnection(connection, "close accessibility bus");
+            }
+            if (session != 0)
+            {
+                if (screenReaderSubscription != 0)
+                    g_dbus_connection_signal_unsubscribe(session, screenReaderSubscription);
+                CloseBusConnection(session, "close session bus");
             }
             if (_info != 0)
                 g_dbus_node_info_unref(_info);
@@ -200,6 +187,16 @@ internal sealed unsafe partial class LinuxAtSpiBridge : IDisposable
                 g_main_context_unref(context);
             }
         }
+    }
+
+    private void CloseBusConnection(nint connection, string operation)
+    {
+        nint error = 0;
+        if (g_dbus_connection_is_closed(connection) == 0)
+            g_dbus_connection_close_sync(connection, 0, &error);
+        try { CheckError(ref error, operation); }
+        catch (Exception closeError) { lock (_gate) _failure ??= ExceptionDispatchInfo.Capture(closeError); }
+        finally { g_object_unref(connection); }
     }
 
     private void Fail(Exception error)
@@ -269,6 +266,7 @@ internal sealed unsafe partial class LinuxAtSpiBridge : IDisposable
             _disposed = _stopping = true;
             _tree.Published -= RequestRefresh;
             _tree.Announcement -= QueueAnnouncement;
+            _tree.AutomationEvent -= QueueTooltipAnnouncement;
             _pendingAnnouncements = null;
             g_cancellable_cancel(_cancellable);
             if (_context != 0)

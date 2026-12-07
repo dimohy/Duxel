@@ -14,12 +14,13 @@ public sealed partial class UiImmediateContext
         if (_accessibility is { } tree)
             tree.FontNameLanguage = language;
     }
-    private void CaptureAccessibilityTextAppearance(string id, UiAccessibilityTextInfo info, in UiInputTextPaint paint)
+    private void CaptureAccessibilityTextAppearance(string id, UiAccessibilityTextInfo info, in UiInputTextPaint paint,
+        bool projected = false)
     {
         if (_accessibility is not { } tree)
             return;
         var direct = (_directTextEnabled || paint.Typography) && HasDirectTextBackend();
-        var fonts = direct ? _platformTextBackend as IPlatformTextFontRunBackend : null;
+        var fonts = direct && !projected ? _platformTextBackend as IPlatformTextFontRunBackend : null;
         UiAccessibilityTextSize? size = direct ? new(ResolveDirectTextFontSize(_textSettings), _contentScale) : null;
         size?.Validate();
         PlatformTextMeasureRequest? request = fonts is null ? null

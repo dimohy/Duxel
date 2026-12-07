@@ -12,6 +12,19 @@ public enum UiPopoverAppearance
 {
     Neutral, Inverted, Brand
 }
+internal readonly record struct UiTooltipPopoverBehavior(bool Persistent, bool EnableUserInput, double HoverDelaySeconds,
+    bool FitContent = true, bool HasAction = false);
+internal enum UiTooltipOpenPriority { Programmatic, Hover, DirectInput }
+internal readonly record struct UiPopoverSurfaceOverrides(UiColor? Background, UiColor? Foreground, float CornerRadius,
+    UiBoxShadowOptions Shadow, float TonalElevation = 0)
+{
+    internal Func<UiVector2, bool, UiCornerRadii>? ResolveCorners { get; init; }
+    internal UiCornerRadii? Corners { get; init; }
+    internal UiPolygon? Polygon { get; init; }
+    internal Func<UiVector2, UiCornerRadii, UiPopupArrow, UiRect, UiPolygon?>? CombineCaret { get; init; }
+    internal UiPolygon? JoinedPolygon { get; init; }
+}
+
 public readonly record struct UiPopoverOptions(float Width = 280, UiPopoverSize Size = UiPopoverSize.Medium,
     bool TrapFocus = false, bool DisableAutoFocus = false, bool CloseOnScroll = false,
     UiPopoverAppearance Appearance = UiPopoverAppearance.Neutral, float? MaximumHeight = null,
@@ -24,14 +37,23 @@ public readonly record struct UiPopoverOptions(float Width = 280, UiPopoverSize 
         get; init;
     }
     public UiAccessibilityRole SurfaceRole { get; init; } = UiAccessibilityRole.Group;
-    internal float? ContentPadding { get; init; }
+    public UiPopupPositionProvider? PositionProvider { get; init; }
+
+    /// <summary>Handles an outside press or Escape. Close the popup from the handler to accept the request.</summary>
+    public Action? OnDismissRequest { get; init; }
+    internal UiEdgeInsets? ContentPadding { get; init; }
+    internal UiTooltipPopoverBehavior? TooltipBehavior { get; init; }
+    internal string? TooltipAnchorDescription { get; init; }
+    internal Func<UiControlContext, IUiOverlayMotion>? TooltipMotion { get; init; }
+    internal UiPopoverSurfaceOverrides? SurfaceOverrides { get; init; }
 
     public UiPopoverOptions() : this(280, UiPopoverSize.Medium, false, false, false, UiPopoverAppearance.Neutral, null, default, false, UiPopoverTriggerMode.Click, .5, true) { }
     internal void Validate()
     {
         if (!float.IsFinite(Width) || Width <= 0 || (uint)Size > 2 || (uint)Appearance > 2
             || (uint)TriggerMode > 2 || !double.IsFinite(MouseLeaveDelaySeconds) || MouseLeaveDelaySeconds < 0
-            || SurfaceRole is not (UiAccessibilityRole.Group or UiAccessibilityRole.Note)
+            || SurfaceRole is not (UiAccessibilityRole.Group or UiAccessibilityRole.Note or UiAccessibilityRole.Tooltip)
+            || TooltipBehavior is { HoverDelaySeconds: var delay } && (!double.IsFinite(delay) || delay < 0)
             || MaximumHeight is { } h && (!float.IsFinite(h) || h <= 0))
             throw new ArgumentOutOfRangeException(nameof(UiPopoverOptions));
         Positioning.Validate();
@@ -51,19 +73,44 @@ public interface IUiPopoverPresentation
 }
 internal sealed class UiPopoverInputState : UiOverlayInputState
 {
+    internal object? TooltipGroup;
+    internal Func<long>? TooltipRequestOrder;
+    internal UiTooltipOpenPriority TooltipPriority;
+    internal long TooltipOrder;
+    internal (UiDrawListBuilder Builder, int Frame, int Start, int Count)? TooltipPaint;
+    internal IUiOverlayMotion? TooltipMotion;
+    internal UiPaintGroup? TooltipSurfacePaint;
+    internal UiRect TooltipNaturalBounds;
+    internal UiOverlayMotionSample TooltipEntryFrom, TooltipLastMotion;
+    internal override void PrepareOpening() => Context?.PrepareTooltipOpening(this);
+    internal override void PrepareClosing() => Context?.PrepareTooltipClosing(this);
+    internal (UiVector2 Origin, double Deadline, string? YieldingChild)? TooltipContact;
+    internal UiVector2? LastTooltipContact;
     internal bool HoverInside, ContextPress;
     internal UiPopoverTriggerMode TriggerMode;
     internal double? HoverCloseAt;
+    internal double? HoverOpenAt, ProgrammaticCloseAt;
+    internal bool AnchorKeyboardFocused, UsesTriangleArrow;
+    internal bool TransfersTabToAction, AutomaticFocus;
     internal UiVector2? ContextPoint;
     internal UiPopupArrow? Arrow;
-    internal override double? InteractionDeadline => HoverCloseAt;
+    internal UiCornerRadii? Corners;
+    internal UiPolygon? Polygon, JoinedPolygon;
+    internal override double? InteractionDeadline => ProgrammaticCloseAt is { } close && HoverCloseAt is { } leave
+        ? Math.Min(close, leave) : ProgrammaticCloseAt ?? HoverCloseAt;
     internal override bool ContainsScreenPoint(UiVector2 point)
     {
+        if (JoinedPolygon is { } joined && Arrow is { } joinedArrow)
+            return joined.Contains(UiPopupCaretOutline.IncludeTip(Bounds, joinedArrow.Tip), point);
         if (point.X >= Bounds.X && point.X < Bounds.X + Bounds.Width
-            && point.Y >= Bounds.Y && point.Y < Bounds.Y + Bounds.Height)
+            && point.Y >= Bounds.Y && point.Y < Bounds.Y + Bounds.Height
+            && (Corners is not { } corners || corners.Contains(Bounds, point))
+            && (Polygon is not { } polygon || polygon.Contains(Bounds, point)))
             return true;
         if (Arrow is not { } arrow)
             return false;
+        if (UsesTriangleArrow)
+            return arrow.Contains(point);
         var center = new UiVector2((arrow.BaseStart.X + arrow.BaseEnd.X) / 2 - Bounds.X,
             (arrow.BaseStart.Y + arrow.BaseEnd.Y) / 2 - Bounds.Y);
         var dx = arrow.Tip.X - Bounds.X - center.X;
@@ -72,14 +119,18 @@ internal sealed class UiPopoverInputState : UiOverlayInputState
             dy > 0 ? 0 : dy < 0 ? 1 : dx < 0 ? 2 : 3, false, false, MathF.Abs(dx) + MathF.Abs(dy));
         return UiImmediateContext.FluentPopupArrowContains(point.X - Bounds.X, point.Y - Bounds.Y, key);
     }
-    internal override void CancelPendingDismissal() => HoverCloseAt = null;
+    internal override void CancelPendingDismissal() => HoverCloseAt = HoverOpenAt = ProgrammaticCloseAt = null;
     internal override void ResetInteraction(bool releaseResources)
     {
-        HoverCloseAt = null;
+        HoverCloseAt = HoverOpenAt = ProgrammaticCloseAt = null;
+        AutomaticFocus = false;
         ContextPress = false;
         ContextPoint = null;
+        TooltipPaint = null;
+        TooltipSurfacePaint?.Dispose();
+        TooltipSurfacePaint = null;
         if (releaseResources)
-            HoverInside = false;
+            HoverInside = AnchorKeyboardFocused = false;
     }
 }
 
@@ -94,6 +145,8 @@ public class UiPopover<TBehavior, TPresentation> : UiControlWidget, IUiLabelTarg
     private Action<bool>? _changed;
     private readonly UiPopoverInputState _input = new();
     private readonly UiScrollView _viewport;
+    private readonly UiWidget? _anchor;
+    private UiRetainedLayout<UiVector2>? _anchorMeasurement;
     private string _label;
     public string Label
     {
@@ -162,6 +215,18 @@ public class UiPopover<TBehavior, TPresentation> : UiControlWidget, IUiLabelTarg
         _input.CanChangeOpen = RequestChange;
         _input.Changed = value => _changed?.Invoke(value);
     }
+    internal UiPopover(UiWidget anchor, string label, UiWidget content, UiPopoverOptions options)
+        : this(label, content, options)
+    {
+        ArgumentNullException.ThrowIfNull(anchor);
+        OwnChild("anchor", anchor);
+        _anchor = anchor;
+    }
+    internal void SetTooltipGroup(object group, Func<long> requestOrder)
+    {
+        _input.TooltipGroup = group;
+        _input.TooltipRequestOrder = requestOrder;
+    }
     private bool RequestChange(bool value)
     {
         var binding = _open;
@@ -188,10 +253,13 @@ public class UiPopover<TBehavior, TPresentation> : UiControlWidget, IUiLabelTarg
         RequestRebuild();
         return true;
     }
-    protected override bool CanRetainMeasurement => true;
+    protected override bool CanRetainMeasurement => _anchor is null || CanRetainOwnedMeasurement(_anchor);
+    internal override void InvalidateRetainedMeasurement() => _anchorMeasurement?.Invalidate();
     protected override UiVector2 MeasureContent(UiControlContext context) => MeasurePopover<TPresentation>(context);
     protected UiVector2 MeasurePopover<TStyle>(UiControlContext context) where TStyle : IUiPopoverPresentation
     {
+        if (_anchor is not null)
+            return MeasureOwnedChild(this, _anchor, context, context.LayoutConstraints, ref _anchorMeasurement, false);
         using var typography = TStyle.BeginTriggerText(context);
         return context.LayoutConstraints.Constrain(TStyle.MeasureTrigger(context, Label));
     }
@@ -201,8 +269,8 @@ public class UiPopover<TBehavior, TPresentation> : UiControlWidget, IUiLabelTarg
         _input.Attach(ui);
         var pending = _pending;
         _pending = null;
-        ui.RenderPopover<TStyle>(PrimaryInputId(Label), Label, _viewport, _input, _options, _open?.Value, pending,
-            TBehavior.PointerActivation);
+        ui.RenderPopover<TStyle>(PrimaryInputId(Label), Label, _viewport, _input, _options, _open, pending,
+            TBehavior.PointerActivation, _anchor, this, ref _anchorMeasurement);
     }
     private static void ValidateLabel(string label)
     {
@@ -214,6 +282,7 @@ public class UiPopover<TBehavior, TPresentation> : UiControlWidget, IUiLabelTarg
     {
         _changed = null;
         _open = null;
+        _anchorMeasurement = null;
         _pending = null;
         _input.Dispose();
         base.ReleaseOwnedResources();
@@ -226,8 +295,6 @@ public class UiPopover<TPresentation> : UiPopover<UiReleaseButtonBehavior, TPres
 {
     public UiPopover(string label, UiWidget content, UiPopoverOptions? options = null, UiWidgetIdentity identity = UiWidgetIdentity.Instance)
         : base(label, content, options, identity) { }
+    internal UiPopover(UiWidget anchor, string label, UiWidget content, UiPopoverOptions options)
+        : base(anchor, label, content, options) { }
 }
-
-[UiWidgetStyle(typeof(UiPopover<>), typeof(UiFluentPopoverPresentation))]
-[UiComponent("Popover", UiComponentExposure.Fluent)]
-public partial class UiFluentPopover;

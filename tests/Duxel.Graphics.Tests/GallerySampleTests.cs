@@ -2343,7 +2343,8 @@ internal static class GallerySampleTests
         var unchangedBytes = 0L;
         var requested = requestedPages?.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).ToHashSet(StringComparer.Ordinal);
         var completedPages = new List<string>();
-        IObserverPage[] examples = [..GalleryComponentExamples.Create(ObserverServices.CreateWindows().ImageDecoder), new DataGridPage()];
+        IObserverPage[] examples = [..GalleryComponentExamples.Create(ObserverServices.CreateWindows().ImageDecoder), new DataGridPage(),
+            new MaterialWidgetPage(MaterialWidgetExamples.All.Single(example => example.Name == "Text"))];
         var expectedTitles = examples.Select(page => page.Title).ToHashSet(StringComparer.Ordinal);
         foreach (var example in examples)
         {
@@ -2388,15 +2389,18 @@ internal static class GallerySampleTests
                     var code = sources[index];
                     var source = samples[index].Source;
                     var shown = page.Title == "Animation" ? ((GallerySample<UiWidget>)samples[index]).CodeView.Code : source;
-                    check(code.ReadOnly && code.Value == shown
-                        && source.Contains(ComponentFactoryMarker(page.Title, index), StringComparison.Ordinal)
-                        && !source.Contains("using Duxel.Core;", StringComparison.Ordinal),
+                    var factory = page is MaterialWidgetPage
+                        ? source.Contains("Material.Text(", StringComparison.Ordinal)
+                            && source.Contains("using Duxel.Material3;", StringComparison.Ordinal)
+                        : source.Contains(ComponentFactoryMarker(page.Title, index), StringComparison.Ordinal)
+                            && !source.Contains("using Duxel.Core;", StringComparison.Ordinal);
+                    check(code.ReadOnly && code.Value == shown && factory,
                         "component inline code shows its actual factory and current source : " + page.Title + "/" + phase);
                     snapshots.Add((page.Title, index == 0 ? phase : phase + "-" + (index + 1), source));
                 }
             }
             Frame(); Frame();
-            check(samples.Count == (page.Title switch { "Animation" => 4, "RadioGroup" => 5, "Image" => 3, "Switch" => 2, _ => 1 }) && samplePage.HasInlineSamples,
+            check(samples.Count == (page.Title switch { "Animation" => 5, "RadioGroup" => 5, "Image" => 3, "Switch" => 2, _ => 1 }) && samplePage.HasInlineSamples,
                 "component owns its inline samples : " + page.Title);
             Snapshot("initial");
             if (page.Title == "Image")
@@ -2414,6 +2418,46 @@ internal static class GallerySampleTests
             string? expected = null;
             switch (page.Title)
             {
+                case "Animation":
+                    const string animationButton = "영역 밖까지 표시";
+                    const string clippedAnimationButton = "원래 영역에서 자르기";
+                    string[] effects = ["오른쪽으로 이동", "확대", "왼쪽으로 기울이기", "투명하게 만들기"];
+                    check(samples.Skip(1).Cast<GallerySample<UiWidget>>().All(sample =>
+                            sample.CodeView.Code.Split('\n').Length <= 10 && sample.Source.Length > sample.CodeView.Code.Length),
+                        "the timing, rotation, scrollbar and presence examples retain their short excerpts");
+                    var initialBounds = Find(animationButton, UiAccessibilityRole.Button).Node.Bounds;
+                    var initialClip = Find(clippedAnimationButton, UiAccessibilityRole.Button).Node.Bounds;
+                    check(effects.Concat([animationButton, clippedAnimationButton]).All(label => Source().Contains(GallerySample.String(label), StringComparison.Ordinal)),
+                        "widget motion source contains the same Korean labels as the live preview");
+                    foreach (var effect in effects)
+                        Send(effect, UiAccessibilityRole.Switch, UiAccessibilityAction.Toggle);
+                    for (var step = 0; step < 48; step++) Frame();
+                    var transformedBounds = Find(animationButton, UiAccessibilityRole.Button).Node.Bounds;
+                    var clippedBounds = Find(clippedAnimationButton, UiAccessibilityRole.Button).Node.Bounds;
+                    check(transformedBounds.X > initialBounds.X + 20 && transformedBounds.Width > initialBounds.Width
+                        && transformedBounds.Height > initialBounds.Height,
+                        "widget motion preview composes translation, scale and rotation");
+                    check(clippedBounds.Width > 0 && clippedBounds.Height > 0 && UiImmediateContext.IntersectRect(clippedBounds, initialClip) == clippedBounds,
+                        "the clipped preview confines the transformed button to its original slot");
+                    var transformedCenter = new UiVector2(transformedBounds.X + transformedBounds.Width / 2,
+                        transformedBounds.Y + transformedBounds.Height / 2);
+                    var emptyCorner = new UiVector2(transformedBounds.X + 2, transformedBounds.Y + 2);
+                    Frame(idle with { MousePosition = emptyCorner, LeftMouseDown = true, LeftMousePressed = true });
+                    Frame(idle with { MousePosition = emptyCorner, LeftMouseReleased = true });
+                    Frame();
+                    check(tree.CaptureSnapshot().Elements.Any(element => element.Node.Name == "버튼을 누른 횟수 0회"),
+                        "a click in the empty corner of the rotated button's envelope has no effect");
+                    Frame(idle with { MousePosition = transformedCenter, LeftMouseDown = true, LeftMousePressed = true });
+                    Frame(idle with { MousePosition = transformedCenter, LeftMouseReleased = true });
+                    Frame();
+                    check(tree.CaptureSnapshot().Elements.Any(element => element.Node.Name == "버튼을 누른 횟수 1회"),
+                        "the example button responds at its transformed position");
+                    foreach (var effect in effects)
+                        Send(effect, UiAccessibilityRole.Switch, UiAccessibilityAction.Toggle);
+                    for (var step = 0; step < 48; step++) Frame();
+                    check(Find(animationButton, UiAccessibilityRole.Button).Node.Bounds == initialBounds,
+                        "switching off every effect returns the example to its original bounds");
+                    break;
                 case "TagPicker":
                     Send("받는 사람", UiAccessibilityRole.ComboBox, UiAccessibilityAction.Expand);
                     Send("김민수", UiAccessibilityRole.Option, UiAccessibilityAction.AddToSelection);
@@ -2590,11 +2634,6 @@ internal static class GallerySampleTests
                         && !Source().Contains("GalleryText.", StringComparison.Ordinal),
                         "DataGrid source includes the direction provider and needs no Gallery localization helper");
                     break;
-                case "Animation":
-                    check(samples.Cast<GallerySample<UiWidget>>().All(sample =>
-                            sample.CodeView.Code.Split('\n').Length <= 10 && sample.Source.Length > sample.CodeView.Code.Length),
-                        "each motion example has its own short excerpt and separate complete implementation");
-                    break;
                 case "Menu":
                     Send("메뉴 열기", UiAccessibilityRole.Button, UiAccessibilityAction.Invoke);
                     Send("새 문서", UiAccessibilityRole.MenuItem, UiAccessibilityAction.Invoke);
@@ -2610,6 +2649,11 @@ internal static class GallerySampleTests
             Send("페이지 전체 C# 복사", UiAccessibilityRole.Button, UiAccessibilityAction.Invoke);
             check(clipboard.Text == GalleryPageSource.FullImplementation(page) && clipboard.Text != Source(),
                 "page header copies the embedded implementation rather than the example : " + page.Title);
+            if (page is MaterialWidgetPage)
+                check(clipboard.Text.Contains("internal sealed class MaterialWidgetPage", StringComparison.Ordinal)
+                    && clipboard.Text.Contains("Demo(nameof(Material.Text)", StringComparison.Ordinal)
+                    && clipboard.Text.Contains("internal sealed class GalleryMaterialPreview", StringComparison.Ordinal),
+                    "Material 3 page copy includes the page, actual widget factory and theme host");
             check(tree.CaptureSnapshot().Elements.Any(element => element.Node is { Name : "복사됨", Role : UiAccessibilityRole.Tooltip }),
                 "page copy icon shows the timed copied tooltip : " + page.Title);
             if (page.Title == "Icon")
@@ -2635,7 +2679,10 @@ internal static class GallerySampleTests
                 var progressFolder = Path.Combine(output, "sources");
                 Directory.CreateDirectory(progressFolder);
                 foreach (var item in snapshots.Where(item => item.Page == page.Title))
-                    File.WriteAllText(Path.Combine(progressFolder, item.Page + "-" + item.Phase + ".cs.txt"), item.Source);
+                {
+                    var pageFileName = item.Page.Replace(" / ", "-", StringComparison.Ordinal);
+                    File.WriteAllText(Path.Combine(progressFolder, pageFileName + "-" + item.Phase + ".cs.txt"), item.Source);
+                }
                 File.WriteAllLines(Path.Combine(output, "completed-pages.txt"), completedPages);
             }
         }
@@ -2656,12 +2703,6 @@ internal static class GallerySampleTests
             allBindingsBytes += GC.GetAllocatedBytesForCurrentThread() - before;
         }
         check(allBindingsBytes == 0, "all standalone source bindings allocate 0 B when unchanged");
-        if (output is not null)
-        {
-            var folder = Path.Combine(output, "sources");
-            Directory.CreateDirectory(folder);
-            foreach (var item in snapshots) File.WriteAllText(Path.Combine(folder, item.Page + "-" + item.Phase + ".cs.txt"), item.Source);
-        }
     }
 
     internal static string ComponentFactoryMarker(string title, int index = 0) => title switch
@@ -2672,10 +2713,11 @@ internal static class GallerySampleTests
         "RadioGroup" when index == 2 => "UiFluentRadioGroupPresentation<UiRadioHorizontalStackedLayout>",
         "Animation" => index switch
         {
-            0 => "new MotionPreview()",
-            1 => "new RotationMotionPreview()",
-            2 => "new ScrollbarMotionPreview()",
-            3 => "new PresenceMotionPreview()",
+            0 => "Dux.Animate(",
+            1 => "new MotionPreview()",
+            2 => "new RotationMotionPreview()",
+            3 => "new ScrollbarMotionPreview()",
+            4 => "new PresenceMotionPreview()",
             _ => throw new ArgumentOutOfRangeException(nameof(index))
         },
         _ => "Fluent." + title + "("

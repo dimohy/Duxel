@@ -15,6 +15,7 @@ public sealed partial class UiDrawListBuilder
     private string? _presentationKey;
     private UiLayer3D _presentationScene;
     private int _presentationCursor;
+    private List<(int Start, int End)>? _omittedPresentation;
     internal bool HasPresentationFrame => _presentationCursor != 0;
     internal int ReusedPresentationLists
     {
@@ -40,7 +41,22 @@ public sealed partial class UiDrawListBuilder
     internal void AppendBuiltTo(List<UiDrawList> destination)
     {
         Flush();
-        destination.AddRange(_drawLists);
+        if (_omittedPresentation is not { Count: > 0 } omitted)
+            destination.AddRange(_drawLists);
+        else
+        {
+            for (var index = 0; index < _drawLists.Count; index++)
+            {
+                var hidden = false;
+                foreach (var interval in omitted)
+                    hidden |= index >= interval.Start && index < interval.End;
+                if (hidden)
+                    _drawLists[index].ReleasePooled();
+                else
+                    destination.Add(_drawLists[index]);
+            }
+            omitted.Clear();
+        }
         _drawLists.Clear();
         if (_presentationSnapshots is not { } snapshots)
             return;
@@ -57,6 +73,18 @@ public sealed partial class UiDrawListBuilder
             _rectFilledPrimitives.TrimExcess();
             _circleFilledPrimitives.TrimExcess();
         }
+    }
+
+    internal int BeginSurfaceDrawRange()
+    {
+        Flush();
+        return _drawLists.Count;
+    }
+
+    internal void OmitSurfaceDrawRange(int start, int count)
+    {
+        if (count > 0)
+            (_omittedPresentation ??= []).Add((start, start + count));
     }
 
     internal void ReleasePresentation()

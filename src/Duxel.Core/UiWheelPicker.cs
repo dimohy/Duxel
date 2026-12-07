@@ -10,7 +10,12 @@ public interface IUiWheelSequence<T> where T : struct
     string Format(T value);
     string Key(T value);
 }
-public sealed record UiWheelOptions(string Label, float Width = 160, float RowHeight = 32, int VisibleRows = 7);
+public sealed record UiWheelOptions(string Label, float Width = 160, float RowHeight = 32, int VisibleRows = 7)
+{
+    public Func<UiTheme, UiWheelAppearance>? Appearance { get; init; }
+}
+
+public readonly record struct UiWheelAppearance(UiColor SelectedSurface, UiColor SelectedText, UiColor Text, float Radius);
 public class UiWheelPicker<T> : UiControlWidget where T : struct
 {
     private IUiWheelSequence<T> _sequence;

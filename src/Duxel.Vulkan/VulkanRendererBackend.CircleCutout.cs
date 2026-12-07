@@ -81,8 +81,9 @@ public sealed unsafe partial class VulkanRendererBackend
     private uint CommandTextureIndex(in Duxel.Core.UiDrawCommand command, in TextureResource black, bool font)
     {
         if (command.WhiteBackdropTextureId is not { } whiteId)
-            return black.SlotIndex | (font ? SubpixelCoverageModeBit : 0u)
-                | (_colorImageTextures.Contains(command.TextureId) ? PremultipliedImageModeBit : 0u);
+            return black.SlotIndex | (command.TintFromTextureAlpha ? TintFromTextureAlphaModeBit
+                : (font ? SubpixelCoverageModeBit : 0u)
+                    | (_colorImageTextures.Contains(command.TextureId) ? PremultipliedImageModeBit : 0u));
         if (!_textures.TryGetValue(whiteId, out var white))
             throw new InvalidOperationException("Backdrop composition white reference texture is missing.");
         return black.SlotIndex | (white.SlotIndex << 16);

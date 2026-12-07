@@ -7,6 +7,17 @@ using Duxel.Vulkan;
 
 Console.OutputEncoding = new System.Text.UTF8Encoding(false);
 
+if (args is ["credential-store-only"])
+{
+    if (!OperatingSystem.IsWindows()) throw new PlatformNotSupportedException("This probe requires Windows Credential Manager.");
+    ProtectedCredentialChecks.Run(new WindowsCredentialStore(), (passed, label) =>
+    {
+        if (!passed) throw new InvalidOperationException(label);
+        Console.WriteLine("PASS " + label);
+    });
+    return;
+}
+
 if (args is [var labOutput, "render-labs"])
 {
     RenderLabTests.Run(labOutput);
@@ -64,6 +75,12 @@ if (args is [var svgReplacementOutput, "svg-replacement-pressure", "1" or "3"])
 if (args is [var svgGalleryProfileOutput, "gallery-svg-profile"])
 {
     SvgGalleryFrameBenchmark.Run(svgGalleryProfileOutput);
+    return;
+}
+
+if (args is ["gallery-navigation-profile"])
+{
+    CodeViewPerformanceTests.MeasureGalleryNavigation();
     return;
 }
 
@@ -368,6 +385,23 @@ if (args is [var cacheOutput, "segmented-cache-gpu"])
     });
     File.WriteAllText(Path.Combine(cacheOutput, "result.json"), JsonSerializer.Serialize(new GraphicsResult(
         RuntimeInformation.FrameworkDescription, "segmented-cache-gpu", passed.Count, passed.ToArray(), 0, 0, 0, 0), GraphicsJson.Default.GraphicsResult));
+    return;
+}
+
+if (args is [var materialSelectionOutput, "material-selection-rendering-only"])
+{
+    Directory.CreateDirectory(materialSelectionOutput);
+    var passed = new List<string>();
+    var failed = false;
+    Material3SelectionRenderingTests.Run(materialSelectionOutput, (condition, name) =>
+    {
+        Console.WriteLine((condition ? "PASS " : "FAIL ") + name);
+        if (condition) passed.Add(name);
+        else failed = true;
+    });
+    File.WriteAllText(Path.Combine(materialSelectionOutput, "result.json"), JsonSerializer.Serialize(new GraphicsResult(
+        RuntimeInformation.FrameworkDescription, args[1], passed.Count, passed.ToArray(), 0, 0, 0, 0), GraphicsJson.Default.GraphicsResult));
+    if (failed) Environment.ExitCode = 1;
     return;
 }
 
@@ -812,6 +846,7 @@ if ((args.Length == 2 || args is [_, "gallery-component-source-only", _]) && arg
     else if (args[1] == "widget-transform-only")
     {
         WidgetTransformTests.Run(CheckComposite);
+        WidgetMotionTests.Run(CheckComposite);
         WidgetTransformPopupTests.Run(CheckComposite);
         LegacyWidgetPortalTests.Run(CheckComposite);
     }
@@ -1065,20 +1100,29 @@ if (args.Length == 2 && args[1] == "slider-range-only")
     var destination = Path.GetFullPath(args[0]);
     Directory.CreateDirectory(destination);
     var rangeChecks = new List<string>();
-    SliderRangeTests.Run((condition, name) =>
+    void CheckRange(bool condition, string name)
     {
         if (!condition)
             throw new InvalidOperationException(name);
         rangeChecks.Add(name);
         Console.WriteLine("PASS " + name);
-    });
-    LegacySliderRangeTests.Run((condition, name) =>
-    {
-        if (!condition)
-            throw new InvalidOperationException(name);
-        rangeChecks.Add(name);
-        Console.WriteLine("PASS " + name);
-    });
+    }
+    SliderRangeTests.Run(CheckRange);
+    LegacySliderRangeTests.Run(CheckRange);
+    Material3InteractionTests.Run(CheckRange);
+    Material3SecureInputTests.Run(CheckRange);
+    Material3SheetTests.Run(CheckRange);
+    Material3ModalSheetTests.Run(CheckRange);
+    Material3SheetMotionTests.Run(CheckRange);
+    Material3StandaloneSheetTests.Run(CheckRange);
+    Material3SheetCustomizationTests.Run(CheckRange);
+    Material3SurfaceInputTests.Run(CheckRange);
+    Material3CarouselTests.Run(CheckRange);
+    Material3ScopeTests.Run(CheckRange);
+    Material3GestureTests.Run(CheckRange);
+    Material3TouchTextSelectionTests.Run(CheckRange);
+    Material3AutofillTests.Run(CheckRange);
+    Material3DesktopTextMenuTests.Run(CheckRange);
     File.WriteAllText(Path.Combine(destination, "result.json"), JsonSerializer.Serialize(new GraphicsResult(
         RuntimeInformation.FrameworkDescription, "slider-range-only", rangeChecks.Count, rangeChecks.ToArray(), 0, 0, 0, 0), GraphicsJson.Default.GraphicsResult));
     return;
@@ -1139,7 +1183,9 @@ if (args.Length == 2 && args[1] is "drawer-only" or "nav-only" or "legacy-galler
     else if (args[1] == "nav-only")
     {
         NavTests.Run(CheckLegacy);
+        NavTests.RunBadgeGpu(CheckLegacy);
         NavSecondaryActionTests.Run(CheckLegacy);
+        ObserverNarrowNavigationTests.Run(CheckLegacy);
     }
     else if (args[1] == "gallery-localization-only")
     {

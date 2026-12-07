@@ -21,6 +21,7 @@ var options = new LinuxX11ClipboardOptions { Selection = selection, ChunkBytes =
 using var first = new LinuxX11Clipboard(options);
 using var second = new LinuxX11Clipboard(options);
 Check(first.GetText() == "", "A fresh private selection is empty without touching the user's CLIPBOARD");
+Check(!first.HasText(), "A fresh private selection does not offer a paste target");
 foreach (var text in new[] { "", "ASCII café", "정세일 한글 😀", "line one\n둘째 줄\0tail", string.Concat(Enumerable.Repeat("한글 😀 abc\n", 15000)) })
 {
     first.SetText(text);
@@ -56,6 +57,8 @@ first.SetText("café");
 Check(System.Text.Encoding.Latin1.GetString(XlibSelectionPeer.Read(selection, "STRING").Bytes) == "café", "Representable Latin1 is served exactly");
 var large = string.Concat(Enumerable.Repeat("한글 😀 abc\n", 15000));
 first.SetText(large);
+using (var metadataOnly = new LinuxX11Clipboard(options with { MaximumBytes = 4 }))
+    Check(metadataOnly.HasText(), "The paste availability query discovers a text target without transferring its large payload");
 independent = XlibSelectionPeer.Read(selection, "UTF8_STRING");
 Check(independent.Incremental && System.Text.Encoding.UTF8.GetString(independent.Bytes) == large, "Independent Xlib receives complete production INCR");
 Check(XlibSelectionPeer.Read(selection, "UTF8_STRING", abandonIncremental: true).Incremental, "An independent requestor can disappear during INCR");
@@ -71,6 +74,7 @@ using (var silent = new XlibSelectionPeer(selection, "", silent: true))
     {
         TransferTimeout = TimeSpan.FromMilliseconds(200)
     });
+    Check(!bounded.HasText(), "An unresponsive clipboard owner does not offer a paste target");
     var timedOut = false;
     try
     {

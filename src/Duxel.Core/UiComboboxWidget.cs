@@ -4,6 +4,7 @@ public readonly record struct UiComboboxOptions(UiDropdownOptions? Field = null,
 {
     public UiComboboxOptions() : this(null, 4096, false) { }
     internal UiDropdownOptions FieldOptions => Field ?? new();
+    internal bool SplitMenuAnchors { get; init; }
     internal void Validate()
     {
         FieldOptions.Validate();
@@ -20,6 +21,9 @@ public interface IUiComboboxPresentation : IUiDropdownPresentation
     static abstract UiControlTypographyScope BeginText(UiControlContext context, UiDropdownOptions options);
     static abstract UiInputLayout EditingLayout(UiControlContext context, UiRect bounds, UiDropdownOptions options);
     static abstract void PaintEditor(UiControlContext context, UiInputLayout layout, UiInputEditResult edit, UiDropdownOptions options, bool open);
+    static virtual void PaintEditorField<TPresentation>(UiControlContext context, UiInputLayout layout, UiInputEditResult edit,
+        UiDropdownOptions options, bool open, string label) where TPresentation : IUiComboboxPresentation
+        => TPresentation.PaintEditor(context, layout, edit, options, open);
 }
 
 /// <summary>One text editor, canonical selection and filtered popup retain their independent state and ownership.</summary>
@@ -183,7 +187,3 @@ public class UiCombobox<TPresentation> : UiCombobox<UiDefaultMenuBehavior, TPres
     internal UiCombobox(string label, UiBinding<string> text, UiOptionSelection selection, UiComboboxOptions options)
         : base(label, text, selection, options) { }
 }
-
-[UiWidgetStyle(typeof(UiCombobox<>), typeof(UiFluentComboboxPresentation))]
-[UiComponent("Combobox", UiComponentExposure.Fluent)]
-public partial class UiFluentCombobox;

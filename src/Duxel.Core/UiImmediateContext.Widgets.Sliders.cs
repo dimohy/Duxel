@@ -223,10 +223,10 @@ public sealed partial class UiImmediateContext
 
         var normalized = Math.Clamp((value - min) / (max - min), 0f, 1f);
         var changed = false;
-        if (active && _leftMouseDown)
+        if (active && _leftMouseDown && rect.Height > 0)
         {
-            var t = (rect.Y + rect.Height - Math.Clamp(_mousePosition.Y, rect.Y, rect.Y + rect.Height)) / rect.Height;
-            var newValue = min + t * (max - min);
+            var t = 1 - LegacySliderPointerFraction(_mousePosition.Y, rect.Y, rect.Height);
+            var newValue = LegacySliderPointerValue(min, max, t);
             if (MathF.Abs(newValue - value) > float.Epsilon)
             {
                 value = newValue;
@@ -378,10 +378,10 @@ public sealed partial class UiImmediateContext
 
         var normalized = Math.Clamp((value - min) / (max - min), 0f, 1f);
         var changed = false;
-        if (active && _leftMouseDown)
+        if (active && _leftMouseDown && sliderRect.Width > 0)
         {
-            var t = (Math.Clamp(_mousePosition.X, sliderRect.X, sliderRect.X + sliderRect.Width) - sliderRect.X) / sliderRect.Width;
-            var newValue = min + t * (max - min);
+            var t = LegacySliderPointerFraction(_mousePosition.X, sliderRect.X, sliderRect.Width);
+            var newValue = LegacySliderPointerValue(min, max, t);
             if (MathF.Abs(newValue - value) > float.Epsilon)
             {
                 value = newValue;
@@ -494,5 +494,20 @@ public sealed partial class UiImmediateContext
 
         return changed;
     }
+
+    private static float LegacySliderPointerFraction(float pointer, float start, float length)
+    {
+        if (pointer <= start) return 0;
+        if (pointer >= start + length) return 1;
+        return (float)Math.Clamp(((double)pointer - start) / length, 0, 1);
+    }
+
+    private static float LegacySliderPointerValue(float minimum, float maximum, float fraction)
+        => fraction switch
+        {
+            0 => minimum,
+            1 => maximum,
+            _ => (float)(minimum + ((double)maximum - minimum) * fraction),
+        };
 }
 

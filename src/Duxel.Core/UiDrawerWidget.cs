@@ -54,11 +54,14 @@ internal sealed class UiDrawerInputState : UiOverlayInputState
 {
     internal bool BackdropPressed, MotionEnabled, Inline, AutoFocusPending;
     internal UiBoxShadow? Shadow;
-    internal UiPaintGroup? SurfacePaint;
+    internal UiPaintGroup? SurfacePaint, BackBodyPaint;
     internal UiRect NaturalBounds;
     internal UiDrawerInlineMotion InlineMotion;
     internal UiColor BackdropColor;
     internal UiVector2 ClosedOffset;
+    internal IUiOverlayMotion? OverlayMotion;
+    internal UiDrawerBackGesture BackGesture;
+    internal System.Numerics.Matrix3x2 BackTransform = System.Numerics.Matrix3x2.Identity;
     internal UiOverlayMotionSample EntryFrom = new(1, 1, 0), LastMotion = new(1, 1, 1);
     internal override void PrepareOpening() => Context?.PrepareDrawerOpening(this);
     internal override void PrepareClosing() => Context?.PrepareDrawerClosing(this);
@@ -69,12 +72,21 @@ internal sealed class UiDrawerInputState : UiOverlayInputState
     internal override void ResetInteraction(bool releaseResources)
     {
         BackdropPressed = false;
+        BackGesture = default;
+        BackTransform = System.Numerics.Matrix3x2.Identity;
+        ReleaseBackBodyPaint();
         if (!releaseResources) return;
         InlineMotion.Reset();
         Shadow?.Dispose();
         Shadow = null;
         SurfacePaint?.Dispose();
         SurfacePaint = null;
+    }
+
+    internal void ReleaseBackBodyPaint()
+    {
+        BackBodyPaint?.Dispose();
+        BackBodyPaint = null;
     }
 }
 
@@ -91,6 +103,7 @@ public class UiDrawer<TCloseBehavior, TPresentation> : UiControlWidget
     internal readonly UiDrawerInputState Input = new();
     internal readonly UiSurfaceBody<TPresentation> Body;
     internal readonly UiScrollView Viewport;
+    internal readonly UiWidget SurfaceViewport;
     public UiDrawer(string title, UiWidget content, UiWidget[]? actions = null, UiDrawerOptions? options = null,
         UiWidgetIdentity identity = UiWidgetIdentity.Instance) : this(title, content, actions, options, identity, null)
     {
@@ -117,8 +130,8 @@ public class UiDrawer<TCloseBehavior, TPresentation> : UiControlWidget
     {
     }
 
-    private protected UiDrawer(UiDrawerHeader header, UiWidget content, UiWidget[]? actions, UiDrawerOptions? options,
-        UiWidgetIdentity identity, UiDrawerType? fixedType) : base(identity)
+    internal UiDrawer(UiDrawerHeader header, UiWidget content, UiWidget[]? actions, UiDrawerOptions? options,
+        UiWidgetIdentity identity, UiDrawerType? fixedType, Func<UiScrollView, UiWidget>? wrapViewport = null) : base(identity)
     {
         ValidateTitle(header.Title);
         ArgumentNullException.ThrowIfNull(content);
@@ -150,7 +163,8 @@ public class UiDrawer<TCloseBehavior, TPresentation> : UiControlWidget
         _visibility = new(Input, RequestRebuild);
         Body = new(header.Title, content, actions, () => Close(), header.Actions, TCloseBehavior.PointerActivation, header.Navigation);
         Viewport = Dux.ScrollView(Body);
-        OwnChild("surface", Viewport);
+        SurfaceViewport = wrapViewport is null ? Viewport : wrapViewport(Viewport);
+        OwnChild("surface", SurfaceViewport);
     }
     public string Title
     {
@@ -230,6 +244,24 @@ public class UiDrawer<TCloseBehavior, TPresentation> : UiControlWidget
             throw new InvalidOperationException("An inline drawer requires finite axis constraints or an explicit cross extent.");
         return constraints.Constrain(bottom ? new(cross, extent) : new(extent, cross));
     }
+    internal virtual UiRect ArrangeOverlay(UiImmediateContext ui, UiRect viewport, UiRect bounds) => bounds;
+    internal virtual bool SlideInlineFromOutside => false;
+    internal virtual UiRect ArrangeBackOverlay(UiImmediateContext ui, UiRect viewport, UiRect bounds, UiDrawerBackPreview preview)
+        => ArrangeOverlay(ui, viewport, bounds);
+    internal virtual float OverlaySurfaceScaleY(UiRect viewport, UiRect bounds, UiVector2 translation) => 1;
+    internal virtual UiRoundedSurfaceStyle? GetSurfaceStyle(UiControlContext context, UiRect bounds) => null;
+    internal virtual (UiRect Bounds, UiRoundedSurfaceStyle? Style) ArrangeOverlayShadow(
+        UiRect surface, UiRoundedSurfaceStyle? style) => (surface, style);
+    internal virtual UiEdgeInsets GetBodyInsets(UiControlContext context) => default;
+    internal virtual IUiOverlayMotion? GetOverlayMotion(UiControlContext context) => null;
+    internal virtual UiVector2 OverlayClosedOffset(UiRect viewport, UiRect natural, UiVector2 fallback) => fallback;
+    internal virtual bool ShouldCloseOnEscape() => true;
+    internal virtual bool RestoreFocusOnControlledClose => true;
+    internal virtual bool IsAdditionalDismissKey(UiKeyEvent key) => false;
+    internal virtual bool ShouldCloseOnBack() => true;
+    internal virtual UiDrawerBackMotion? PredictiveBackMotion => null;
+    internal virtual UiAccessibilitySurfaceActions? SurfaceActions => null;
+    internal virtual UiAccessibilityResult ApplySurfaceAction(UiAccessibilityAction action) => UiAccessibilityResult.InvalidOperation;
     protected override void RenderControl(UiImmediateContext ui)
     {
         Input.Attach(ui);
@@ -272,9 +304,6 @@ public class UiDrawer<TPresentation> : UiDrawer<UiReleaseButtonBehavior, TPresen
         UiWidgetIdentity identity, UiDrawerType fixedType) : base(header, body, footer, options, identity, fixedType) { }
 }
 
-[UiWidgetStyle(typeof(UiDrawer<>), typeof(UiFluentDrawerPresentation))]
-[UiComponent("Drawer", UiComponentExposure.Fluent)]
-public partial class UiFluentDrawer;
 
 /// <summary>A drawer that participates in its parent's layout and keeps the surrounding content interactive.</summary>
 public class UiInlineDrawer<TPresentation> : UiDrawer<TPresentation> where TPresentation : IUiDrawerPresentation
@@ -319,11 +348,3 @@ public class UiOverlayDrawer<TPresentation> : UiDrawer<TPresentation> where TPre
     {
     }
 }
-
-[UiWidgetStyle(typeof(UiInlineDrawer<>), typeof(UiFluentDrawerPresentation))]
-[UiComponent("InlineDrawer", UiComponentExposure.Fluent)]
-public partial class UiFluentInlineDrawer;
-
-[UiWidgetStyle(typeof(UiOverlayDrawer<>), typeof(UiFluentDrawerPresentation))]
-[UiComponent("OverlayDrawer", UiComponentExposure.Fluent)]
-public partial class UiFluentOverlayDrawer;

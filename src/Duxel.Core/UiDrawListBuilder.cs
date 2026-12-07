@@ -285,13 +285,14 @@ public sealed partial class UiDrawListBuilder
         UiRect bounds,
         uint geometryVariant = 0u,
         uint primitiveSlots = 1u,
-        bool opaqueRange = false)
+        bool opaqueRange = false,
+        bool tintFromTextureAlpha = false)
     {
         if (!IsPresentationPass)
             return;
         var userData = _currentCommandUserData;
         var cutout = GetCircleCutoutRecord();
-        if (_commandStorage.Count > 0)
+        if (!UiDrawCommand.IsVariablePrimitiveVariant(geometryVariant) && _commandStorage.Count > 0)
         {
             ref readonly var last = ref _commandStorage[_commandStorage.Count - 1];
             var count = _hasPendingPrimitiveCommand ? _pendingPrimitiveCount : last.ElementCount;
@@ -300,6 +301,7 @@ public sealed partial class UiDrawListBuilder
                 && last.VertexOffset == geometryVariant
                 && last.CircleCutoutIndexPlusOne == cutout
                 && last.TextureId == textureId
+                && last.TintFromTextureAlpha == tintFromTextureAlpha
                 && last.ClipRect == clipRect
                 && last.Translation == default
                 && last.Callback is null
@@ -320,7 +322,7 @@ public sealed partial class UiDrawListBuilder
         if (_hasPendingPrimitiveCommand)
             CommitPrimitiveCommand();
         _commandStorage.Add(new UiDrawCommand(clipRect, textureId, primitiveOffset, primitiveSlots, geometryVariant, UserData: userData, Kind: UiDrawCommandKind.RectFilledPrimitives, Bounds: bounds, HasBounds: true, CircleCutoutIndexPlusOne: cutout)
-        { OpaqueAnalyticRange = opaqueRange });
+        { OpaqueAnalyticRange = opaqueRange, TintFromTextureAlpha = tintFromTextureAlpha });
     }
 
     public void AddText(
@@ -1232,6 +1234,10 @@ public sealed partial class UiDrawListBuilder
     }
 
     public void AddConcavePolyFilled(ReadOnlySpan<UiVector2> points, UiColor color)
+        => AddConcavePolyFilled(points, color, _currentTexture, _currentClipRect, default);
+
+    internal void AddConcavePolyFilled(ReadOnlySpan<UiVector2> points, UiColor color,
+        UiTextureId texture, UiRect clip, UiVector2 uv)
     {
         if (!IsPresentationPass)
             return;
@@ -1249,7 +1255,7 @@ public sealed partial class UiDrawListBuilder
         var startVertex = (uint)_vertices.Count;
         for (var i = 0; i < points.Length; i++)
         {
-            _vertices.Add(new UiDrawVertex(points[i], new UiVector2(0, 0), color));
+            _vertices.Add(new UiDrawVertex(points[i], uv, color));
         }
 
         var startIndex = (uint)_indices.Count;
@@ -1258,7 +1264,29 @@ public sealed partial class UiDrawListBuilder
             _indices.Add(startVertex + (uint)index);
         }
 
-        AddCommand(new UiDrawCommand(_currentClipRect, _currentTexture, startIndex, (uint)indices.Count, 0, Bounds: CreatePointsBounds(points), HasBounds: true));
+        AddCommand(new UiDrawCommand(clip, texture, startIndex, (uint)indices.Count, 0, Bounds: CreatePointsBounds(points), HasBounds: true));
+    }
+
+    internal void AddRadialPolygon(UiVector2 center, ReadOnlySpan<UiVector2> contour, UiColor color, UiTextureId texture, UiRect clip)
+    {
+        if (!IsPresentationPass || contour.Length < 3)
+            return;
+        var count = contour.Length;
+        var indexCount = checked(count * 3);
+        EnsureCapacityFor(count + 1, indexCount);
+        var startVertex = (uint)_vertices.Count;
+        var startIndex = (uint)_indices.Count;
+        var uv = new UiVector2(.5f, .5f);
+        _vertices.Add(new UiDrawVertex(center, uv, color));
+        foreach (var point in contour)
+            _vertices.Add(new UiDrawVertex(point, uv, color));
+        for (var index = 0; index < count; index++)
+        {
+            _indices.Add(startVertex);
+            _indices.Add(startVertex + 1u + (uint)index);
+            _indices.Add(startVertex + 1u + (uint)((index + 1) % count));
+        }
+        AddCommand(new UiDrawCommand(clip, texture, startIndex, (uint)indexCount, 0, Bounds: CreatePointsBounds(contour), HasBounds: true));
     }
 
     public void AddImage(UiTextureId textureId, UiVector2 pMin, UiVector2 pMax, UiVector2 uvMin, UiVector2 uvMax, UiColor color)
@@ -1304,13 +1332,15 @@ public sealed partial class UiDrawListBuilder
         UiVector2 uv4,
         UiColor color,
         UiRect clipRect,
-        uint paintMask = 0)
+        uint paintMask = 0,
+        bool tintFromTextureAlpha = false)
         => AddImageQuad(textureId, p1, p2, p3, p4, uv1, uv2, uv3, uv4,
-            color, color, color, color, clipRect, paintMask);
+            color, color, color, color, clipRect, paintMask, tintFromTextureAlpha);
 
     private void AddImageQuad(UiTextureId textureId, UiVector2 p1, UiVector2 p2, UiVector2 p3, UiVector2 p4,
         UiVector2 uv1, UiVector2 uv2, UiVector2 uv3, UiVector2 uv4,
-        UiColor color1, UiColor color2, UiColor color3, UiColor color4, UiRect clipRect, uint paintMask = 0)
+        UiColor color1, UiColor color2, UiColor color3, UiColor color4, UiRect clipRect,
+        uint paintMask = 0, bool tintFromTextureAlpha = false)
     {
         if (!IsPresentationPass)
             return;
@@ -1331,7 +1361,7 @@ public sealed partial class UiDrawListBuilder
         _indices.Add(startVertex + 3);
 
         AddCommand(new UiDrawCommand(clipRect, textureId, startIndex, 6, 0, Bounds: CreateQuadBounds(p1, p2, p3, p4), HasBounds: true,
-            CircleCutoutIndexPlusOne: paintMask));
+            CircleCutoutIndexPlusOne: paintMask) { TintFromTextureAlpha = tintFromTextureAlpha });
     }
 
     public void AddImageRounded(UiTextureId textureId, UiVector2 pMin, UiVector2 pMax, UiVector2 uvMin, UiVector2 uvMax, UiColor color, float rounding)
@@ -1543,6 +1573,7 @@ public sealed partial class UiDrawListBuilder
     public void _ResetForNewFrame()
     {
         ReleaseUnpublishedDrawLists();
+        _omittedPresentation?.Clear();
         AdvanceTextRunCacheFrame();
         _scene3D = null;
         _presentationCursor = 0;
@@ -1667,12 +1698,14 @@ public sealed partial class UiDrawListBuilder
             var a = commands[i];
             var b = commands[i + 1];
             if (a.TextureId == b.TextureId
+                && !a.UsesVariablePrimitiveRecords
                 && a.ClipRect == b.ClipRect
                 && a.Translation == b.Translation
                 && a.Kind == b.Kind
                 && a.VertexOffset == b.VertexOffset
                 && a.CircleCutoutIndexPlusOne == b.CircleCutoutIndexPlusOne
             && a.WhiteBackdropTextureId == b.WhiteBackdropTextureId
+            && a.TintFromTextureAlpha == b.TintFromTextureAlpha
                 && a.IndexOffset + a.ElementCount == b.IndexOffset
                 && MathF.Abs(a.Opacity - b.Opacity) <= 0.000001f
                 && a.Callback is null && b.Callback is null
@@ -2260,13 +2293,15 @@ public sealed partial class UiDrawListBuilder
             throw new NotSupportedException("External draw callbacks cannot be wrapped by a circular cutout.");
         if (HasPaintClip && cmd.ElementCount > 0)
         {
-            if (_roundedClips.Count != 0 || cmd.CircleCutoutIndexPlusOne != 0
+            if (_paintShapes.Count != 0 || cmd.CircleCutoutIndexPlusOne != 0
                 && _rectFilledPrimitives[(int)cmd.CircleCutoutIndexPlusOne - 1].BorderThickness < 0)
             {
                 cmd = IntersectRoundedCommandClip(cmd);
                 cmd = cmd with
                 {
-                    CircleCutoutIndexPlusOne = ComposePaintClips(_rectFilledPrimitives, cmd)
+                    CircleCutoutIndexPlusOne = cmd.CircleCutoutIndexPlusOne == 0 && cmd.Translation == default
+                        ? GetRoundedClipRecord()
+                        : ComposePaintClips(_rectFilledPrimitives, cmd)
                 };
             }
             else if (cmd.CircleCutoutIndexPlusOne != 0)
@@ -2301,6 +2336,7 @@ public sealed partial class UiDrawListBuilder
             var last = _commands[^1];
             var contiguous = last.IndexOffset + last.ElementCount == cmd.IndexOffset;
             if (contiguous
+                && !last.UsesVariablePrimitiveRecords
                 && last.TextureId == cmd.TextureId
                 && last.ClipRect == cmd.ClipRect
                 && last.Translation == cmd.Translation
@@ -2308,6 +2344,7 @@ public sealed partial class UiDrawListBuilder
                 && last.VertexOffset == cmd.VertexOffset
                 && last.CircleCutoutIndexPlusOne == cmd.CircleCutoutIndexPlusOne
                 && last.WhiteBackdropTextureId == cmd.WhiteBackdropTextureId
+                && last.TintFromTextureAlpha == cmd.TintFromTextureAlpha
                 && MathF.Abs(last.Opacity - cmd.Opacity) <= 0.000001f
                 && last.Callback is null && cmd.Callback is null
                 && last.UserData is not UiGpuParticleFrame && cmd.UserData is not UiGpuParticleFrame

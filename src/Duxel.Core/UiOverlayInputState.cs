@@ -11,6 +11,7 @@ internal abstract class UiOverlayInputState : IDisposable
     internal UiRect? AdditionalBlockingBounds;
     internal int Tier, TriggerTier, SeenFrame = int.MinValue, RegisteredFrame = int.MinValue, TriggerSeenFrame = int.MinValue;
     internal UiOverlayInputState? Parent;
+    internal UiMenuInputState? MenuParent;
     internal readonly List<string> Members = [];
     internal Func<bool, bool>? CanChangeOpen;
     internal Action<bool>? Changed;
@@ -67,6 +68,7 @@ internal abstract class UiOverlayInputState : IDisposable
         Open = false;
         ResetInteraction(true);
         Parent = null;
+        MenuParent = null;
         RegisteredFrame = SeenFrame = TriggerSeenFrame = int.MinValue;
         ResetSurface();
     }
@@ -81,6 +83,7 @@ internal abstract class UiOverlayInputState : IDisposable
         Members.Clear();
         _context = null;
         Parent = null;
+        MenuParent = null;
         Trigger = Surface = null;
     }
 }

@@ -149,9 +149,6 @@ public class UiLabel : UiControlWidget
     }
 }
 
-[UiWidgetStyle(typeof(UiLabel))]
-[UiComponent("Label", UiComponentExposure.Fluent)]
-public partial class UiFluentLabel;
 
 public abstract partial class UiWidget
 {

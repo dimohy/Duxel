@@ -5,6 +5,17 @@ namespace Duxel.Platform.Windows;
 public sealed partial class WindowsPlatformBackend : IPlatformAccessibilityBackend
 {
     private readonly WindowsAccessibility? _accessibilityHost;
+    private bool _screenReaderEnabled;
+    public bool ScreenReaderEnabled => Volatile.Read(ref _screenReaderEnabled);
+
+    private bool RefreshScreenReader()
+    {
+        var enabled = WindowsSystemTheme.GetScreenReaderEnabled();
+        if (enabled == _screenReaderEnabled)
+            return false;
+        Volatile.Write(ref _screenReaderEnabled, enabled);
+        return true;
+    }
     internal (int Cached,int Retired,int Disconnected,int AlreadyUnavailable,int Capacity) AccessibilityStorage=>
         _accessibilityHost?.Storage??default;
     private const uint WmAccessibilityCleanup=WmApp+71;

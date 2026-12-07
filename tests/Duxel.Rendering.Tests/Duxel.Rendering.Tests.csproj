@@ -10,6 +10,7 @@
     <DuxelValidationHooks>true</DuxelValidationHooks>
   </PropertyGroup>
   <ItemGroup>
+    <ProjectReference Include="../../src/Duxel.Fluent2/Duxel.Fluent2.csproj" />
     <Compile Include="../Shared/NativeMessageBarScene.cs" Link="NativeMessageBarScene.cs" />
     <Compile Include="../Duxel.Graphics.Tests/NativeAnnouncementScene.cs" Link="NativeAnnouncementScene.cs" />
     <None Update="Fixtures/ButtonPalette.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />

@@ -42,7 +42,7 @@ public class UiCarouselWidget<TButtonBehavior, TButtonPresentation> : UiControlW
         _body = new(items, selected, out var tabs);
         Value = selected;
         Label = label;
-        var navigation = Fluent.TabList(label, new(() => Value.Value, SelectStep), tabs,
+        var navigation = new UiFluentTabList(label, new(() => Value.Value, SelectStep), tabs,
             new(RightToLeft: _options.RightToLeft, Appearance: UiTabListAppearance.SubtleCircular)
             {
                 ReducedMotion = _options.ReducedMotion, RequireSelection = true, Scroll = new UiTabListScrollOptions()
@@ -55,7 +55,8 @@ public class UiCarouselWidget<TButtonBehavior, TButtonPresentation> : UiControlW
         UiWidget controls = _options.AutoPlayInterval is null
             ? Dux.Wrap(wrap, previous, next)
             : Dux.Wrap(wrap,
-                Fluent.Switch(_options.AutoPlayLabel, new UiBinding<bool>(() => IsPlaying, value => IsPlaying = value)),
+                new UiToggle<bool, UiBooleanToggleValue, UiSpaceButtonBehavior, UiFluentSwitchPresentation>(
+                    _options.AutoPlayLabel, new(() => IsPlaying, value => IsPlaying = value)),
                 previous, next);
         _layout = Dux.Column(new(Spacing: 8, MainAxisSize: UiMainAxisSize.Min), controls, _body, navigation);
         OwnChild("layout", _layout);
@@ -269,9 +270,6 @@ public class UiCarouselWidget : UiCarouselWidget<UiReleaseButtonBehavior, UiFlue
         : base(label, selected, slides, options, identity) { }
 }
 
-[UiWidgetStyle(typeof(UiCarouselWidget))]
-[UiComponent("Carousel", UiComponentExposure.Fluent)]
-public partial class UiFluentCarousel;
 
 public readonly partial struct UiControlContext
 {

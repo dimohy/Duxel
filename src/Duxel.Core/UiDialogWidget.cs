@@ -183,7 +183,3 @@ public class UiDialog<TPresentation> : UiDialog<UiReleaseButtonBehavior, TPresen
     public UiDialog(string title, UiWidget content, UiWidget[]? actions = null, UiDialogOptions? options = null,
         UiWidgetIdentity identity = UiWidgetIdentity.Instance) : base(title, content, actions, options, identity) { }
 }
-
-[UiWidgetStyle(typeof(UiDialog<>), typeof(UiFluentDialogPresentation))]
-[UiComponent("Dialog", UiComponentExposure.Fluent)]
-public partial class UiFluentDialog;

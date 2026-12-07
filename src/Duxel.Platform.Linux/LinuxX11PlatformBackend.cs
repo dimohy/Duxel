@@ -86,6 +86,7 @@ public sealed unsafe partial class LinuxX11PlatformBackend : IPlatformBackend, I
             if (_window == 0)
                 throw new InvalidOperationException("XCreateSimpleWindow failed.");
             X11Native.XSelectInput(_display, _window, 1 | 2 | 4 | 8 | 16 | 32 | 64 | 32768 | 131072 | 2097152);
+            SelectTouchEvents();
             X11Native.XStoreName(_display, _window, _options.Title);
             var title = Utf8.GetBytes(_options.Title);
             fixed (byte* bytes = title)
@@ -103,7 +104,8 @@ public sealed unsafe partial class LinuxX11PlatformBackend : IPlatformBackend, I
                 _inputContext = X11Native.XCreateIC(_inputMethod, style, 0x408, client, _window, focus, _window, 0);
             if (_inputContext == 0)
                 throw new InvalidOperationException("XCreateIC failed for committed-text input.");
-            UpdateAccessibilityGeometry();
+            UpdateWindowGeometry();
+            InitializeWorkArea(screen, root);
             if (_options.Accessibility is { Enabled: true } accessibility)
             {
                 var displayName = Marshal.PtrToStringUTF8(X11Native.XDisplayString(_display))
@@ -114,7 +116,8 @@ public sealed unsafe partial class LinuxX11PlatformBackend : IPlatformBackend, I
                     using var connection = new XcbConnection(displayName);
                     return connection.FocusWindow(window);
                 }
-                _atSpi = new(_accessibilityTree, _options.Title, accessibility, () => Volatile.Read(ref _accessibilityGeometry), WakeEvents, FocusWindow);
+                _atSpi = new(_accessibilityTree, _options.Title, accessibility,
+                    () => Volatile.Read(ref _windowGeometry), WakeEvents, FocusWindow, _options.FrameInvalidated);
             }
             if (_options.Visible)
                 X11Native.XMapWindow(_display, _window);
@@ -152,11 +155,23 @@ public sealed unsafe partial class LinuxX11PlatformBackend : IPlatformBackend, I
         CheckOwner();
         _input.BeginFrame();
         var changed = false;
+        var workAreaChanged = false;
+        var windowGeometryChanged = false;
         while (X11Native.XPending(_display) > 0)
         {
             X11Native.XNextEvent(_display, out var value);
+            if (value.Type == X11Native.GenericEvent)
+            {
+                changed |= ProcessTouchEvent(ref value.Cookie);
+                continue;
+            }
             if (X11Native.XFilterEvent(ref value, _window) != 0)
                 continue;
+            if (IsWorkAreaEvent(in value))
+            {
+                workAreaChanged = true;
+                continue;
+            }
             var settingsEvent = IsDesktopSettingsEvent(in value);
             if (value.Type is 17 or 28 or 33 && value.Input.Window != _window && !settingsEvent)
                 continue;
@@ -164,7 +179,7 @@ public sealed unsafe partial class LinuxX11PlatformBackend : IPlatformBackend, I
             if (settingsEvent)
             {
                 RefreshDesktopSettings();
-                UpdateAccessibilityGeometry();
+                UpdateWindowGeometry();
                 Interlocked.Increment(ref _presentationInvalidationSequence);
                 continue;
             }
@@ -178,42 +193,42 @@ public sealed unsafe partial class LinuxX11PlatformBackend : IPlatformBackend, I
                 case 3:
                     ProcessKey(ref value.Input, value.Type == 2);
                     break;
-                case 4:
-                case 5:
+                case 4 or 5 when !_input.HasTouchContact || value.Input.Detail != 1:
                     _input.Position = new(value.Input.X, value.Input.Y);
                     _input.Modifiers = InputState.ModifiersFrom(value.Input.State);
                     _input.Button(value.Input.Detail, value.Type == 4);
                     break;
-                case 6:
+                case 6 when !_input.HasTouchContact:
                     _input.Position = new(value.Input.X, value.Input.Y);
                     _input.Modifiers = InputState.ModifiersFrom(value.Input.State);
                     break;
-                case 7:
+                case 7 when !_input.HasTouchContact:
                     _input.Position = new(value.Input.X, value.Input.Y);
                     _input.Modifiers = InputState.ModifiersFrom(value.CrossingState);
                     break;
-                case 8:
+                case 8 when !_input.HasTouchContact:
                     _input.Position = _input.HasPressedButton ? new(value.Input.X, value.Input.Y) : new(-1, -1);
                     _input.Modifiers = InputState.ModifiersFrom(value.CrossingState);
                     break;
                 case 9:
                     _input.IsWindowInactive = false;
                     _accessibilityFocused = true;
-                    UpdateAccessibilityGeometry();
+                    UpdateWindowGeometry();
                     X11Native.XSetICFocus(_inputContext);
                     break;
                 case 10:
                     _input.IsWindowInactive = true;
                     _accessibilityFocused = false;
-                    UpdateAccessibilityGeometry();
+                    UpdateWindowGeometry();
                     X11Native.XUnsetICFocus(_inputContext);
+                    _activeTouch = null;
                     _input.LoseFocus();
                     break;
                 case 17 when value.Configure.Window == _window:
                     _window = 0;
                     _shouldClose = true;
                     _accessibilityMapped = false;
-                    UpdateAccessibilityGeometry();
+                    UpdateWindowGeometry();
                     break;
                 case 18 when value.Configure.Window == _window:
                     Interlocked.Increment(ref _presentationInvalidationSequence);
@@ -221,26 +236,32 @@ public sealed unsafe partial class LinuxX11PlatformBackend : IPlatformBackend, I
                     if (!_hidden)
                         _hideSequence++;
                     _hidden = true;
-                    UpdateAccessibilityGeometry();
+                    UpdateWindowGeometry();
                     break;
                 case 19 when value.Configure.Window == _window:
                     Interlocked.Increment(ref _presentationInvalidationSequence);
                     _accessibilityMapped = true;
                     _hidden = false;
-                    UpdateAccessibilityGeometry();
+                    windowGeometryChanged = true;
+                    UpdateWindowGeometry();
                     break;
                 case 22 when value.Configure.Window == _window:
                     Interlocked.Increment(ref _presentationInvalidationSequence);
                     _size = new(value.Configure.Width, value.Configure.Height);
-                    UpdateAccessibilityGeometry();
+                    windowGeometryChanged = true;
+                    UpdateWindowGeometry();
                     break;
                 case 33 when value.Client.Window == _window && value.Client.MessageType == _protocols && value.Client.Format == 32
                     && (nuint)value.Client.Data0 == _deleteWindow:
                     _shouldClose = true;
                     break;
             }
-            _input.EndEvent(inputStart, ContentScale);
+            _input.EndEvent(inputStart, ContentScale, touchCancelled: inputStart.Touch && value.Type == 10);
         }
+        if (workAreaChanged)
+            RefreshWorkArea();
+        if (workAreaChanged || windowGeometryChanged)
+            changed |= UpdateSystemBarInsets();
         if (changed)
             _options.FrameInvalidated?.Invoke();
     }

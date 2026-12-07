@@ -27,9 +27,9 @@ internal abstract class UiTemporalPickerState<T>(string label, UiBinding<T?> val
     protected void Initialize(UiWidget trigger, float width)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(label);
-        Input = Fluent.Input(label, new UiBinding<string>(() => _text, text => Edit(text)), 128, width);
+        Input = new UiFluentInput(label, new UiBinding<string>(() => _text, text => Edit(text)), 128, width);
         Input.AfterSlot = new("picker", trigger, new(28, 28));
-        Field = Fluent.Field(Input);
+        Field = new UiFluentField(Input);
         Field.Width = width;
         Field.Options = new() { Label = label };
         Synchronize(force : true);

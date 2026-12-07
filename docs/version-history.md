@@ -1,5 +1,13 @@
 # Duxel version history
 
+## 0.4.349
+
+- Fluent 2 and Material 3 ship as separate, optional NuGet packages. Upgrade apps using Fluent controls by adding a `Duxel.Fluent2` reference. The YAML compiler uses the widget sets the app references.
+- The Windows and Linux galleries include Material 3 controls, a combined filters example, and C# and YAML examples. The support list tracks coverage against AndroidX Compose Material 3 1.5.0.
+- Windows Gallery handles the RichTooltip example's width constraints during hover and activation.
+- Navigation drawer sheets support custom colors, corners, borders, and window insets. Dismissible drawers let the user drag the sheet and page together. Scrims with no action leave the underlying controls interactive.
+- The GitHub tag, the Gallery display, and all eight NuGet packages use version 0.4.349.
+
 ## 0.4.4
 
 - Gallery prepares its first frame alongside Vulkan startup. On eligible Vulkan 1.4 devices, startup textures use core host image copy.

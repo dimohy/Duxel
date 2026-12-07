@@ -61,7 +61,3 @@ public class UiInteractionTag<TPresentation> : UiInteractionTag<UiReleaseButtonB
     public UiInteractionTag(string text, Action activated, Action? dismissed = null, UiTagOptions? options = null,
         UiWidgetIdentity identity = UiWidgetIdentity.Instance) : base(text, activated, dismissed, options, identity) { }
 }
-
-[UiWidgetStyle(typeof(UiInteractionTag<>), typeof(UiFluentTagPresentation))]
-[UiComponent("InteractionTag", UiComponentExposure.Fluent)]
-public partial class UiFluentInteractionTag;

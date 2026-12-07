@@ -81,11 +81,6 @@ public readonly struct UiFluentTextareaPresentation<TSize, TAppearance> : IUiMul
     }
 }
 
-[UiWidgetStyle(typeof(UiMultilineInput<,>), typeof(UiFluentMultilineInputBehavior),
-    typeof(UiFluentTextareaPresentation<UiFluentMediumTextareaSize, UiFluentOutlineInput>))]
-[UiComponent("Textarea", UiComponentExposure.Fluent)]
-public partial class UiFluentTextarea;
-
 public sealed partial class UiImmediateContext
 {
     internal UiMultilineEditResult EditNavigableMultiline(string id, ref string value, int maxLength,

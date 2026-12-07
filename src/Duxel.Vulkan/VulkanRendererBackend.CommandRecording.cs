@@ -38,6 +38,7 @@ public sealed unsafe partial class VulkanRendererBackend
             _vk.CmdWriteTimestamp(commandBuffer, PipelineStageFlags.TopOfPipeBit, timestampQueryPool, GpuProfileStartQuery);
         }
         RecordGpuParticleSteps(commandBuffer);
+        RecordShaderBrushes(commandBuffer);
         vectorCounts = RecordVectorScenes(commandBuffer, timestampQueryPool);
         RecordPaintGroups(commandBuffer, imageIndex);
 

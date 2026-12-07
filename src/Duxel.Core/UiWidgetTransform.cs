@@ -13,6 +13,8 @@ public sealed record UiWidgetTransform(float Scale = 1, float RotationDegrees = 
     UiVector2? Origin = null, UiWidgetTransformMode Mode = UiWidgetTransformMode.Layout)
 {
     public static UiWidgetTransform Identity { get; } = new();
+    /// <summary>Clips painting and pointer input to the original layout slot.</summary>
+    public bool ClipToBounds { get; init; }
     internal bool IsIdentity => ReferenceEquals(this, Identity) || Scale == 1 && RotationDegrees % 360 == 0;
 
     internal void Validate()

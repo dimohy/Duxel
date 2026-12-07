@@ -55,6 +55,7 @@ internal static unsafe partial class X11Native
         [FieldOffset(0)] internal ConfigureEvent Configure;
         [FieldOffset(0)] internal ClientMessage Client;
         [FieldOffset(0)] internal PropertyEvent Property;
+        [FieldOffset(0)] internal GenericEventCookie Cookie;
         [FieldOffset(96)] internal uint CrossingState;
     }
 

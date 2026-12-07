@@ -7,7 +7,7 @@ internal sealed record UiWidgetDrawTransform(Matrix3x2 ToParent, UiLayer3D? Sour
 
 public sealed partial class UiDrawListBuilder
 {
-    internal void AppendTransformedWidget(UiDrawListBuilder child, Matrix3x2 matrix, UiVector2 display, UiRect parentClip)
+    internal void AppendTransformedWidget(UiDrawListBuilder child, Matrix3x2 matrix, UiVector2 display, UiRect parentClip, float opacity = 1)
     {
         if (!IsPresentationPass)
         {
@@ -31,7 +31,7 @@ public sealed partial class UiDrawListBuilder
                 IsScreenSpacePresentation = false,
                 WidgetTransform = new(combined, basis, parentClip)
             };
-            var transformed = ApplyWidgetParentClips(original, combined, parentClip) with
+            var transformed = ApplyWidgetParentClips(original, combined, parentClip, opacity) with
             {
                 Scene3D = scene
             };
@@ -40,12 +40,14 @@ public sealed partial class UiDrawListBuilder
         }
     }
 
-    private UiDrawList ApplyWidgetParentClips(UiDrawList source, Matrix3x2 matrix, UiRect parentClip)
+    private UiDrawList ApplyWidgetParentClips(UiDrawList source, Matrix3x2 matrix, UiRect parentClip, float opacity)
     {
         // Every affine mask is a tagged shape record followed by six matrix coefficients.
         // Existing geometry and command ownership transfer without copying frame-owned vertices.
-        var capacity = checked((source.RectFilledPrimitives?.Count ?? 0)
-            + source.Commands.Count * 2 * (1 + _roundedClips.Count + (_circleCutoutRadius > 0 ? 1 : 0)));
+        var maskRecords = 2 * (1 + _paintShapes.Count + (_circleCutoutRadius > 0 ? 1 : 0));
+        foreach (var shape in _paintShapes)
+            maskRecords += shape.ShapeRecords;
+        var capacity = checked((source.RectFilledPrimitives?.Count ?? 0) + source.Commands.Count * maskRecords);
         var records = ArrayPool<UiRectFilledPrimitive>.Shared.Rent(Math.Max(1, capacity));
         var count = source.RectFilledPrimitives?.Count ?? 0;
         source.RectFilledPrimitives?.AsSpan().CopyTo(records);
@@ -54,13 +56,19 @@ public sealed partial class UiDrawListBuilder
         var complete = false;
         try
         {
-            uint Add(uint head, UiRect bounds, float radius, float kind, Matrix3x2 toParent)
+            uint Add(uint head, PaintShape shape, float kind, Matrix3x2 toParent)
             {
                 var index = count;
                 var parent = head == 0 ? 0u : unchecked((uint)(checked((int)head - 1) - index));
-                records[count++] = new(bounds, new(parent), radius, kind);
-                records[count++] = new(new(toParent.M11, toParent.M12, toParent.M21, toParent.M22),
-                    default, toParent.M31, toParent.M32);
+                records[count++] = shape.Polygon is not null ? PolygonHeader(shape, parent, transformed: true)
+                    : shape.Corners.HasValue ? CornerRadiiHeader(shape, parent, TransformedCornerRadiiMask)
+                    : new(shape.Bounds, new(parent), shape.Radius, kind);
+                records[count++] = MaskTransform(shape.ScaleY == 1 ? toParent : toParent * shape.ToShapeSpace);
+                if (shape.Polygon is { } polygon)
+                    for (var vertex = 0; vertex < polygon.Vertices.Length; vertex++)
+                        records[count++] = PolygonVertex(polygon, vertex);
+                if (shape.Corners is { } corners)
+                    records[count++] = CornerRadiiPayload(corners);
                 return checked((uint)index + 1);
             }
             var previousHead = uint.MaxValue;
@@ -78,18 +86,18 @@ public sealed partial class UiDrawListBuilder
                 if (originalHead != previousHead || command.Translation != previousTranslation)
                 {
                     var mapping = Matrix3x2.CreateTranslation(command.Translation.X, command.Translation.Y) * matrix;
-                    cachedHead = Add(originalHead, parentClip, 0, -3, mapping);
-                    foreach (var (bounds, radius) in _roundedClips)
-                        cachedHead = Add(cachedHead, bounds, radius, -4, mapping);
+                    cachedHead = Add(originalHead, new(parentClip, 0), -3, mapping);
+                    foreach (var shape in _paintShapes)
+                        cachedHead = Add(cachedHead, shape, -4, mapping);
                     if (_circleCutoutRadius > 0)
-                        cachedHead = Add(cachedHead, new(_circleCutoutCenter.X, _circleCutoutCenter.Y, _circleCutoutRadius, 0),
-                            _circleCutoutRadius, -5, mapping);
+                        cachedHead = Add(cachedHead, CirclePaintShape(), -5, mapping);
                     previousHead = originalHead;
                     previousTranslation = command.Translation;
                 }
                 command = command with
                 {
-                    CircleCutoutIndexPlusOne = cachedHead
+                    CircleCutoutIndexPlusOne = cachedHead,
+                    Opacity = command.Opacity * opacity
                 };
             }
             var result = source with

@@ -82,7 +82,8 @@ public class UiOverflowWidget<TAxis> : UiArrangedChildrenWidget where TAxis : IU
             _items[i] = new(extent, _priorities[i]);
             total += extent;
         }
-        _sizes[_count] = total > main ? context.MeasureParentDataChild(Children[_count], null, childConstraints) : default;
+        var limitExceeded = _options.MaximumVisible is { } maximum && _count > maximum;
+        _sizes[_count] = total > main || limitExceeded ? context.MeasureParentDataChild(Children[_count], null, childConstraints) : default;
         var indicator = horizontal ? _sizes[_count].X : _sizes[_count].Y;
         _result = UiOverflowLayout.Resolve(_items, main, indicator, _visible, _options);
         var indicatorCross = horizontal ? _sizes[_count].Y : _sizes[_count].X;
@@ -93,6 +94,7 @@ public class UiOverflowWidget<TAxis> : UiArrangedChildrenWidget where TAxis : IU
         var allocatedCross = horizontal ? size.Y : size.X;
         double cursor = 0;
         var laidOut = 0;
+        var mirrored = horizontal && (_options.RightToLeft || (_options.MirrorInRightToLeft && context.RightToLeft));
         for (var i = 0; i <= _count; i++)
         {
             if (!ShouldRenderChild(i))
@@ -103,7 +105,7 @@ public class UiOverflowWidget<TAxis> : UiArrangedChildrenWidget where TAxis : IU
             if (laidOut++ != 0) cursor += _options.Spacing;
             var extent = i == _count ? _result.Value.IndicatorExtent : horizontal ? _sizes[i].X : _sizes[i].Y;
             var childCross = horizontal ? _sizes[i].Y : _sizes[i].X;
-            var mainPosition = horizontal && _options.RightToLeft ? main - cursor - extent : cursor;
+            var mainPosition = mirrored ? main - cursor - extent : cursor;
             var crossPosition = MathF.Max(0, (allocatedCross - childCross) * .5f);
             if (!double.IsFinite(mainPosition) || mainPosition < -float.MaxValue || mainPosition > float.MaxValue)
                 throw new InvalidOperationException("Overflow child position exceeds finite coordinate capacity.");

@@ -31,7 +31,7 @@ public sealed partial class UiDrawListBuilder
 
     private uint GetCircleCutoutRecord()
     {
-        if (_roundedClips.Count != 0)
+        if (_paintShapes.Count != 0)
             return GetRoundedClipRecord();
         if (_circleCutoutRadius == 0)
             return 0;
@@ -53,7 +53,7 @@ public sealed partial class UiDrawListBuilder
 
     private UiDrawList ApplyCircleCutoutToReference(UiDrawList source)
     {
-        if (_roundedClips.Count != 0)
+        if (_paintShapes.Count != 0)
             return ApplyRoundedClipsToReference(source);
         var commands = source.Commands.AsSpan().ToArray();
         foreach (var command in commands)
@@ -125,14 +125,17 @@ public sealed partial class UiDrawListBuilder
         var head = 0u;
         for (var item = chain.Count - 1; item >= 0; item--)
         {
-            var record = records[chain[item]];
+            var index = chain[item];
+            var record = records[index];
             if (record.BorderThickness < 0)
                 record = record with
                 {
                     Color = new UiColor(head == 0 ? 0u : unchecked((uint)((int)head - 1 - _rectFilledPrimitives.Count)))
                 };
+            head = checked((uint)_rectFilledPrimitives.Count + 1);
             _rectFilledPrimitives.Add(record);
-            head = checked((uint)_rectFilledPrimitives.Count);
+            foreach (var payload in records.AsSpan().Slice(index + 1, MaskPayloadLength(record)))
+                _rectFilledPrimitives.Add(payload);
         }
         return head;
     }

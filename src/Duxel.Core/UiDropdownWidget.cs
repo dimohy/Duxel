@@ -10,6 +10,18 @@ public readonly record struct UiDropdownOptions(float Width = 250, UiDropdownSiz
     string SelectedCountFormat = "{0} selected", string ExpandLabel = "Show options")
 {
     public UiDropdownOptions() : this(250, UiDropdownSize.Medium, UiInputAppearance.Outline, null, false, null, false, "{0} selected", "Show options") { }
+    public bool MatchAnchorWidth { get; init; }
+    internal bool UseNaturalPopupWidth { get; init; }
+    internal UiBinding<float>? ScrollOffsetBinding { get; init; }
+    internal UiMenuScrollOptions? Scroll { get; init; }
+    internal bool PrimaryMenuAnchorDisabled { get; init; }
+    internal bool SecondaryMenuAnchorDisabled { get; init; }
+    internal UiBinding<bool>? PrimaryMenuAnchorState { get; init; }
+    internal UiBinding<bool>? SecondaryMenuAnchorState { get; init; }
+    internal bool IsPrimaryMenuAnchorEnabled => PrimaryMenuAnchorState?.Value ?? !PrimaryMenuAnchorDisabled;
+    internal bool IsSecondaryMenuAnchorEnabled => SecondaryMenuAnchorState?.Value ?? !SecondaryMenuAnchorDisabled;
+    internal IUiInputPresentationData? InputPresentationData { get; init; }
+    internal IUiMenuSurface? MenuSurface { get; init; }
     internal UiDropdownOptions WithInheritedDirection(bool rightToLeft) => rightToLeft
         ? this with { RightToLeft = true } : this;
     internal void Validate()
@@ -40,6 +52,10 @@ public interface IUiDropdownPresentation : IUiMenuPresentation
     static abstract UiRect ExpandBounds(UiRect bounds, UiDropdownOptions options);
     static abstract void Paint(UiControlContext context, UiRect bounds, string text, bool placeholder,
         UiDropdownOptions options, UiButtonInteraction interaction, bool open, string countText);
+    static virtual void PaintField<TPresentation>(UiControlContext context, UiRect bounds, string label, string text, bool placeholder,
+        UiDropdownOptions options, UiButtonInteraction interaction, bool open, string countText)
+        where TPresentation : IUiDropdownPresentation
+        => TPresentation.Paint(context, bounds, text, placeholder, options, interaction, open, countText);
 }
 
 /// <summary>A bound readonly combobox with persistent logical options and a real selection listbox.</summary>
@@ -59,6 +75,7 @@ public class UiDropdown<TBehavior, TPresentation> : UiControlWidget, IUiLabelTar
         get;
     }
     public bool IsOpen => _input.Menu.Open;
+    public UiBinding<bool>? Open { get; init; }
     public bool Multiple => _selection?.Multiple == true;
     public ReadOnlySpan<UiSelectOption> Items => _selection?.Options ?? [];
     public UiDropdownOptions Options
@@ -103,7 +120,15 @@ public class UiDropdown<TBehavior, TPresentation> : UiControlWidget, IUiLabelTar
         _input.Attach(ui);
         var selection = _selection!;
         selection.Synchronize();
-        ui.RenderDropdown<TBehavior, TPresentation>(PrimaryInputId(Label), Label, selection, _input.Menu, _options, _readCountText);
+        if (Open is { } binding && _input.Menu.CanChangeOpen is null)
+            _input.Menu.CanChangeOpen = value =>
+            {
+                if (binding.Value != value)
+                    binding.Value = value;
+                return binding.Value == value;
+            };
+        ui.RenderDropdown<TBehavior, TPresentation>(PrimaryInputId(Label), Label, selection, _input.Menu, _options, _readCountText,
+            controlledOpen: Open?.Value);
     }
     private string ReadCountText()
     {
@@ -118,6 +143,7 @@ public class UiDropdown<TBehavior, TPresentation> : UiControlWidget, IUiLabelTar
     private protected override void ReleaseOwnedResources()
     {
         _input.Dispose();
+        _input.Menu.CanChangeOpen = null;
         _selection = null;
         _countText = string.Empty;
         _countFormat = null;
@@ -136,7 +162,3 @@ public class UiDropdown<TPresentation> : UiDropdown<UiDefaultDropdownBehavior, T
         UiDropdownOptions? options = null, UiWidgetIdentity identity = UiWidgetIdentity.Instance)
         : base(label, selection, items, options, identity) { }
 }
-
-[UiWidgetStyle(typeof(UiDropdown<>), typeof(UiFluentDropdownPresentation))]
-[UiComponent("Dropdown", UiComponentExposure.Fluent)]
-public partial class UiFluentDropdown;

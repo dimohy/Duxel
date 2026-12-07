@@ -117,7 +117,8 @@ internal static class WidgetTreeThemeTests
         var fluentSelected = false;
         var selectionChanges = 0;
         var selectedBinding = new UiBinding<bool>(() => fluentSelected, value => { fluentSelected = value; selectionChanges++; });
-        using var checkbox = (UiFluentCheckbox)Dux.Checkbox("Choice", selectedBinding);
+        using var checkbox = (UiToggle<bool, UiBooleanToggleValue, UiSpaceButtonBehavior, UiSkinCheckboxPresentation>)
+            Dux.Checkbox("Choice", selectedBinding);
         void ChoiceFrame(IUiView view, UiInputState input) => Frame(ui => { ui.SetCursorScreenPos(new(10, 10)); view.Render(ui); }, input).ReleasePooled();
         var down = idle with
         {
@@ -153,10 +154,10 @@ internal static class WidgetTreeThemeTests
         check(Dux.ToggleButton("Factory", toggleButtonValue.Binding) is UiFluentToggleButton,
             "declarative toggle button uses the generated inheritable implementation");
         ChoiceFrame(checkbox, down);
-        check(!fluentSelected && selectionChanges == 0, "compiled Fluent checkbox defers binding writes until release");
+        check(!fluentSelected && selectionChanges == 0, "Dux checkbox defers binding writes until release");
         ChoiceFrame(checkbox, up);
         ChoiceFrame(checkbox, idle);
-        check(fluentSelected && selectionChanges == 1, "compiled Fluent checkbox writes its binding exactly once per activation");
+        check(fluentSelected && selectionChanges == 1, "Dux checkbox writes its binding exactly once per activation");
         var renamedValue = new UiState<bool>(false);
         using var renamed = Fluent.Checkbox("Before", renamedValue.Binding);
         ChoiceFrame(renamed, down);
@@ -187,13 +188,14 @@ internal static class WidgetTreeThemeTests
         Frame(ui => { ui.SetCursorScreenPos(new(10, 10)); ui.BeginDisabled(); mixed.Render(ui); ui.EndDisabled(); }, up).ReleasePooled();
         check(mixedValue == false && mixedChanges == 2, "disabled compiled checkbox does not invoke a binding setter");
         var switchValue = new UiState<bool>(false);
-        using var switchWidget = (UiFluentSwitch)Dux.Toggle("Switch", switchValue.Binding);
+        using var switchWidget = (UiToggle<bool, UiBooleanToggleValue, UiSpaceButtonBehavior, UiSkinSwitchPresentation>)
+            Dux.Toggle("Switch", switchValue.Binding);
         using (var switchData = Frame(switchWidget.Render))
-            check(Primitives(switchData).Any(p => p.Rect.Width == 40 && p.Rect.Height == 20 && p.CornerRadius == 10),
-                "compiled Fluent switch uses its own track presentation instead of a checkbox alias");
+            check(Primitives(switchData).Any(p => p.Rect.Width == 52 && p.Rect.Height == 32 && p.CornerRadius == 16),
+                "Dux switch uses the shared skin's switch track");
         ChoiceFrame(switchWidget, down);
         ChoiceFrame(switchWidget, up);
-        check(switchValue.Value, "compiled Fluent switch shares release activation and updates a boolean binding");
+        check(switchValue.Value, "Dux switch shares release activation and updates a boolean binding");
         var pressedValue = new UiState<bool>(false);
         using var pressSwitch = new UiToggle<bool, UiBooleanToggleValue, UiPressButtonBehavior, UiFluentSwitchPresentation>("Press switch", pressedValue.Binding);
         ChoiceFrame(pressSwitch, down);

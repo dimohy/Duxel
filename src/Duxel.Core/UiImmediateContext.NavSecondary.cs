@@ -46,8 +46,7 @@ public sealed partial class UiImmediateContext
             if (_rightMousePressed && hovered) state.ContextPress = itemId;
             var rightClick = _rightMouseReleased && state.ContextPress == itemId && hovered;
             if (_rightMouseReleased && state.ContextPress == itemId) state.ContextPress = null;
-            var keyboard = (_state.FocusedId == itemId || _state.FocusedId == entry.Id) && _keyEvents.Any(key => key.IsDown
-                && (key.Key == UiKey.ContextMenu && key.Modifiers == 0 || key.Key == UiKey.F10 && key.Modifiers == KeyModifiers.Shift));
+            var keyboard = (_state.FocusedId == itemId || _state.FocusedId == entry.Id) && _keyEvents.Any(IsContextMenuKey);
             var expansion = _accessibility?.Take(entry.Id, UiAccessibilityAction.Expand)
                 ?? _accessibility?.Take(entry.Id, UiAccessibilityAction.Collapse);
             if (expansion is { } request)

@@ -126,7 +126,3 @@ public class UiTag<TPresentation> : UiTag<UiReleaseButtonBehavior, TPresentation
     public UiTag(string text, Action? dismissed = null, UiTagOptions? options = null,
         UiWidgetIdentity identity = UiWidgetIdentity.Instance) : base(text, dismissed, options, identity) { }
 }
-
-[UiWidgetStyle(typeof(UiTag<>), typeof(UiFluentTagPresentation))]
-[UiComponent("Tag", UiComponentExposure.Fluent)]
-public partial class UiFluentTag;

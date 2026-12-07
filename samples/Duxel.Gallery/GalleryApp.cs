@@ -1,6 +1,7 @@
 using System.Runtime.Versioning;
 using Duxel.App;
 using Duxel.Core;
+using Duxel.Samples;
 using Duxel.Windows.App;
 
 namespace Duxel.Gallery;
@@ -13,21 +14,24 @@ public static class GalleryApp
     {
         if (!Console.IsOutputRedirected)
             Console.OutputEncoding = new System.Text.UTF8Encoding(false);
-        if (args.Length != 0 && (args.Length != 2 || args[0] is not ("--verify" or "--verify-live-holidays")))
-            throw new ArgumentException("Use no arguments, --verify <fresh output directory> or --verify-live-holidays <fresh output directory>.");
+        var verifyPages = args is ["--verify-pages", _, _, ..];
+        if (args.Length != 0 && !verifyPages && (args.Length != 2 || args[0] is not ("--verify" or "--verify-live-holidays")))
+            throw new ArgumentException("Use --verify <fresh output directory>, --verify-live-holidays <fresh output directory>, or --verify-pages <fresh output directory> <page> [<page> ...].");
         var session = new DuxelAppSession();
         var services = ObserverServices.CreateWindows();
         using var screen = args.Length == 0 ? new GalleryLocalizedScreen(services, session, controlsInTitleBar: true) : null;
-        using var verificationObserver = args.Length == 2 ? new ObserverScreen(services, session) : null;
-        var verification = args.Length == 2
-            ? new ObserverPresentationVerificationScreen(verificationObserver!, session, args[1], liveHoliday : args[0] == "--verify-live-holidays") : null;
+        using var verificationObserver = args.Length != 0 ? new ObserverScreen(services, session) : null;
+        var verification = verificationObserver is not null
+            ? new ObserverPresentationVerificationScreen(verificationObserver, session, args[1],
+                liveHoliday : args[0] == "--verify-live-holidays", pages: verifyPages ? args[2..] : null) : null;
         var options = DuxelApp.Options<ObserverDesign>(verification is null ? screen! : verification,
-            title: "Duxel Gallery", width: 1280, height: 900, vsync: false);
+            title: "Duxel Gallery", width: GalleryNavigation.InitialWindowWidth, height: 900, vsync: false);
         try
         {
             DuxelWindowsApp.Run(options with
             {
                 Font = GalleryText.ConfigureFonts(options.Font),
+                TextAutofillProvider = DemoTextAutofill.Instance,
                 Window = options.Window with
                 {
                     MinWidth = 1120,

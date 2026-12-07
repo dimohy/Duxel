@@ -7,19 +7,27 @@ internal readonly record struct UiOverlayMotionSample(float Scale, float Opacity
 /// <summary>Owns frozen GPU paint after interactive overlay ownership has ended.</summary>
 internal sealed class UiOverlayExitPaint(UiOverlayInputState owner, UiPaintGroup paint, UiRect body,
     UiColor backdrop, int tier, UiOverlayMotionSample initial, double duration, float targetScale,
-    UiCubicBezier surfaceCurve, UiCubicBezier backdropCurve, UiVector2 targetTranslation = default) : IDisposable
+    UiCubicBezier surfaceCurve, UiCubicBezier backdropCurve, UiVector2 targetTranslation = default,
+    IUiOverlayMotion? motionProfile = null, Matrix3x2? initialSurfaceTransform = null,
+    UiPaintGroup? dependentPaint = null) : IDisposable
 {
     internal UiOverlayInputState Owner => owner;
     internal UiPaintGroup Paint => paint;
     internal UiRect Body => body;
     internal UiColor Backdrop => backdrop;
     internal int Tier => tier;
+    internal Matrix3x2 InitialSurfaceTransform => initialSurfaceTransform ?? Matrix3x2.Identity;
+    internal Action? OnCompleted { get; set; }
+    internal bool FinishImmediately { get; set; }
     private double? _started;
     internal void Start(double now) => _started ??= now;
-    internal bool Complete(double now) => _started is { } start && now >= start + duration;
+    internal bool Complete(double now) => FinishImmediately || duration <= 0 || _started is { } start && now >= start + duration;
     internal double Next(double now) => Math.Min(_started!.Value + duration, now + 1d / 60);
     internal UiOverlayMotionSample Sample(double now)
     {
+        if (motionProfile is not null)
+            return motionProfile.Exit(_started is { } motionStart ? Math.Clamp(now - motionStart, 0, duration) : 0,
+                initial, targetTranslation);
         var progress = _started is { } start ? Math.Clamp((now - start) / duration, 0, 1) : 0;
         var surface = (float)surfaceCurve.Evaluate(progress);
         return new(initial.Scale + (targetScale - initial.Scale) * surface,
@@ -27,7 +35,11 @@ internal sealed class UiOverlayExitPaint(UiOverlayInputState owner, UiPaintGroup
             new(initial.Translation.X + (targetTranslation.X - initial.Translation.X) * surface,
                 initial.Translation.Y + (targetTranslation.Y - initial.Translation.Y) * surface));
     }
-    public void Dispose() => paint.Dispose();
+    public void Dispose()
+    {
+        paint.Dispose();
+        dependentPaint?.Dispose();
+    }
 }
 
 public sealed partial class UiImmediateContext
@@ -39,13 +51,24 @@ public sealed partial class UiImmediateContext
         input.EntryFrom = ResolveOverlayEntry(input, new(.85f, 0, 0));
     }
     private UiOverlayMotionSample ResolveOverlayEntry(UiOverlayInputState input, UiOverlayMotionSample initial)
+        => FindOverlayExit(input)?.Sample(_state.TimeSeconds) ?? initial;
+
+    private UiOverlayExitPaint? FindOverlayExit(UiOverlayInputState input)
     {
         if (_overlayExits is null)
-            return initial;
+            return null;
         foreach (var exit in _overlayExits)
             if (ReferenceEquals(exit.Owner, input))
-                return exit.Sample(_state.TimeSeconds);
-        return initial;
+                return exit;
+        return null;
+    }
+
+    internal bool TrySetOverlayExitCompletion(UiOverlayInputState input, Action onCompleted)
+    {
+        if (FindOverlayExit(input) is not { } exit)
+            return false;
+        exit.OnCompleted = onCompleted;
+        return true;
     }
     internal void PrepareDialogClosing(UiDialogInputState input)
     {
@@ -112,12 +135,16 @@ public sealed partial class UiImmediateContext
     {
         if (_overlayExits is null)
             return;
+        List<Action>? completed = null;
+        var now = _state.TimeSeconds;
         for (var i = _overlayExits.Count - 1; i >= 0; i--)
         {
             var exit = _overlayExits[i];
-            var now = _state.TimeSeconds;
-            if (exit.Owner.SeenFrame != GetFrameCount() || exit.Complete(now))
+            var ownerPresent = exit.Owner.SeenFrame == GetFrameCount();
+            if (!ownerPresent || exit.Complete(now))
             {
+                if (ownerPresent && exit.OnCompleted is { } onCompleted)
+                    (completed ??= []).Add(onCompleted);
                 exit.Dispose();
                 _overlayExits.RemoveAt(i);
                 continue;
@@ -138,12 +165,21 @@ public sealed partial class UiImmediateContext
                 if (color.Rgba >> 24 != 0)
                     AddRectFilled(viewport, color, _whiteTexture);
                 var binding = exit.Paint.For(this);
-                var matrix = Matrix3x2.CreateScale(motion.Scale, new Vector2(exit.Body.X + exit.Body.Width / 2, exit.Body.Y + exit.Body.Height / 2))
+                var matrix = exit.InitialSurfaceTransform
+                    * Matrix3x2.CreateScale(motion.Scale, new Vector2(exit.Body.X + exit.Body.Width / 2, exit.Body.Y + exit.Body.Height / 2))
                     * Matrix3x2.CreateTranslation(motion.Translation.X, motion.Translation.Y);
                 CompositeInteractivePaintGroup(binding, UiWidgetAffineLayout.MapBounds(binding.Content!.Bounds, matrix), motion.Opacity);
                 RequestFrameAt(exit.Next(now));
             }
             finally { PopClipRect(); PopPopup(); _popupTierDepth = tier; }
+        }
+
+        // A callback can reopen or remove overlays. Retire their paint before invoking user code.
+        if (completed is not null)
+        {
+            foreach (var onCompleted in completed)
+                onCompleted();
+            _requestFrame?.Invoke();
         }
     }
 }

@@ -6,7 +6,10 @@ public enum UiFlowDirection
 }
 
 internal readonly record struct UiControlEnvironment(UiTheme Theme, UiDesignTokens Tokens,
-    UiControlFontEnvironment Fonts, bool RightToLeft);
+    UiControlFontEnvironment Fonts, bool RightToLeft, UiControlSkins Skins, float ScrollbarSize, UiTextDefaults TextDefaults,
+    UiSurfaceTonalState SurfaceTonalState);
+
+internal readonly record struct UiSurfaceTonalState(double Elevation, bool Disabled = false);
 
 internal readonly struct UiControlThemeScope : IDisposable
 {
@@ -23,6 +26,7 @@ internal readonly struct UiControlThemeScope : IDisposable
 public readonly partial struct UiControlContext
 {
     public bool RightToLeft => _ui.RightToLeft;
+    internal UiSurfaceTonalState SurfaceTonalState => _ui.SurfaceTonalState;
     internal UiControlThemeScope BeginFluentProvider(UiFluentProviderTheme? theme, UiTypographyFonts? fonts = null,
         UiFlowDirection direction = UiFlowDirection.Inherit) => _ui.BeginFluentProvider(theme, fonts, direction);
 }
@@ -30,7 +34,26 @@ public readonly partial struct UiControlContext
 public sealed partial class UiImmediateContext
 {
     public bool RightToLeft { get; private set; }
-    internal UiControlEnvironment ControlEnvironment => new(_theme, _designTokens, ControlFontEnvironment, RightToLeft);
+    internal UiSurfaceTonalState SurfaceTonalState { get; private set; }
+    internal UiControlEnvironment ControlEnvironment =>
+        new(_theme, _designTokens, ControlFontEnvironment, RightToLeft, _controlSkins, ScrollbarSize, TextDefaults, SurfaceTonalState);
+
+    internal SurfaceTonalScope BeginSurfaceTonalScope(UiSurfaceTonalState state) => new(this, state);
+
+    internal readonly struct SurfaceTonalScope : IDisposable
+    {
+        private readonly UiImmediateContext _owner;
+        private readonly UiSurfaceTonalState _previous;
+
+        internal SurfaceTonalScope(UiImmediateContext owner, UiSurfaceTonalState state)
+        {
+            _owner = owner;
+            _previous = owner.SurfaceTonalState;
+            owner.SurfaceTonalState = state;
+        }
+
+        public void Dispose() => _owner.SurfaceTonalState = _previous;
+    }
 
     internal UiControlThemeScope BeginFluentProvider(UiFluentProviderTheme? theme, UiTypographyFonts? fonts = null,
         UiFlowDirection direction = UiFlowDirection.Inherit)
@@ -43,6 +66,11 @@ public sealed partial class UiImmediateContext
             foreach (var disabled in _disabledStack)
                 if (disabled) _theme = ApplyThemeAlpha(_theme, .5f);
             _designTokens = theme.Tokens ?? _designTokens;
+            if (theme.ControlSkins is { } skins)
+            {
+                _controlSkins = skins;
+                ScrollbarSize = skins.Scrollbar.Width ?? ScrollbarSize;
+            }
         }
         if ((fonts ?? theme?.Fonts) is { } selected)
             RestoreControlFonts(new(selected, selected.Regular, selected.SecondaryRegular));
@@ -54,8 +82,12 @@ public sealed partial class UiImmediateContext
     {
         _theme = environment.Theme;
         _designTokens = environment.Tokens;
+        _controlSkins = environment.Skins;
+        ScrollbarSize = environment.ScrollbarSize;
         RestoreControlFonts(environment.Fonts);
         RightToLeft = environment.RightToLeft;
+        TextDefaults = environment.TextDefaults;
+        SurfaceTonalState = environment.SurfaceTonalState;
     }
 }
 

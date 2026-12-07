@@ -116,11 +116,14 @@ public sealed partial class UiImmediateContext
 
     /// <summary>Samples an owned transition and declares only its finite next deadline.</summary>
     public float AnimateFloat(ref UiFloatTransition transition, float target, UiTransitionOptions? options = null)
+        => AnimateFloatFrame(ref transition, target, options).Value;
+
+    internal UiTransitionFrame AnimateFloatFrame(ref UiFloatTransition transition, float target, UiTransitionOptions? options = null)
     {
         EnsureNotMeasuring();
         var frame = transition.Update(target, _state.TimeSeconds, options, InitialAnimationFrameDelayed);
         if (frame.NextFrameTimeSeconds is { } deadline)
             RequestFrameAt(deadline);
-        return frame.Value;
+        return frame;
     }
 }

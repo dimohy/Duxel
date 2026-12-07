@@ -66,7 +66,7 @@ internal sealed class UiTimePickerState : UiTemporalPickerState<TimeOnly>
         Period = Dux.WheelPicker(new UiBinding<int>(() => _candidate.Hour / 12, period => Change(_candidate.Hour % 12 + period * 12, _candidate.Minute, _candidate.Second)),
             new PeriodSequence(_culture), new(Labels.Period, Width : 88));
         _panel = new(this);
-        Popup = new(Labels.ChooseTime, _panel, new(Width : PopupWidth, MaximumHeight : 480) { ContentPadding = PopupPadding });
+        Popup = new(Labels.ChooseTime, _panel, new(Width : PopupWidth, MaximumHeight : 480) { ContentPadding = new(PopupPadding) });
         Popup.OpenChanged = open => { if (open) { _candidate = Value.Value ?? Options.InitialTime ?? TimeOnly.MinValue; RefreshWheels(); } };
         Initialize(Popup, options.Width);
     }
@@ -136,10 +136,10 @@ internal sealed class UiTimePickerState : UiTemporalPickerState<TimeOnly>
         private static UiWidget[] Create(UiTimePickerState state)
         {
             UiWidget Column(Func<string> label, UiWidget wheel) => Dux.Column(new(Spacing : 4, MainAxisSize : UiMainAxisSize.Min, CrossAxisAlignment : UiCrossAxisAlignment.Center),
-                Fluent.Caption1(label), wheel);
+                new UiFluentDynamicCaption1(label), wheel);
             return [Column(() => state.Labels.Hour, state.Hour), Column(() => state.Labels.Minute, state.Minute),
                 Column(() => state.Labels.Second, state.Second), Column(() => state.Labels.Period, state.Period),
-                Fluent.Button(state.Labels.Done, () => state.Popup.Close())];
+                new UiFluentButton(state.Labels.Done, () => state.Popup.Close())];
         }
         internal void Refresh()
         {

@@ -20,7 +20,7 @@ For example, use the [v0.4.0 source](https://github.com/dimohy/Duxel/tree/v0.4.0
 | --- | --- |
 | Runnable examples and package choice | [File-based app guide](getting-started-fba.md), [Fluent 2 sample commands](fba-run-samples.md) |
 | Working controls and layout | [GalleryComponentExamples.cs](../samples/Duxel.Gallery/GalleryComponentExamples.cs), [Gallery navigation](../samples/Duxel.Gallery/GalleryNavigation.cs) |
-| Fluent typography | [Fluent.Text.cs](../src/Duxel.Core/Fluent.Text.cs), e.g. `Fluent.Text(Text.Title2, "Title")` |
+| Fluent typography | [Fluent.Text.cs](../src/Duxel.Fluent2/Fluent.Text.cs), e.g. `Fluent.Text(Text.Title2, "Title")` |
 | State, widgets, and layout | [Duxel.Core](https://github.com/dimohy/Duxel/tree/main/src/Duxel.Core) |
 | App options and frame loop | [Duxel.App](https://github.com/dimohy/Duxel/tree/main/src/Duxel.App) |
 | Platform windows and input | [Windows host](https://github.com/dimohy/Duxel/tree/main/src/Duxel.Windows.App), [Linux host](https://github.com/dimohy/Duxel/tree/main/src/Duxel.Linux.App) |

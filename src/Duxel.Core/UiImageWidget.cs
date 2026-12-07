@@ -194,25 +194,24 @@ public class UiImage : UiControlWidget
     }
 }
 
-[UiWidgetStyle(typeof(UiImage))]
-[UiComponent("Image", UiComponentExposure.Fluent)]
-public partial class UiFluentImage;
 
 public sealed partial class UiImmediateContext
 {
     private UiRasterTextureCache<UiImageSource, UiImageTextureProvider>? _imageTextureCache;
     public UiRasterTextureStatistics ImageTextureStatistics => _imageTextureCache?.Statistics ?? default;
 
-    internal void RenderImage(UiImage image)
+    internal UiRect RenderImage(UiImage image, UiColor? tint = null, bool tintFromTextureAlpha = false)
     {
         EnsureNotMeasuring();
         var size = ConstrainToLayout(image.NaturalSize);
         var cursor = AdvanceCursor(size);
         var bounds = new UiRect(cursor.X, cursor.Y, size.X, size.Y);
-        PaintImage(image, bounds, image.Tint, image.CornerRadius, image.Fit);
+        PaintImage(image, bounds, tint ?? image.Tint, image.CornerRadius, image.Fit, tintFromTextureAlpha);
+        return bounds;
     }
 
-    internal void PaintImage(UiImage image, UiRect bounds, UiColor tint, float radius, UiImageFit fit)
+    internal void PaintImage(UiImage image, UiRect bounds, UiColor tint, float radius, UiImageFit fit,
+        bool tintFromTextureAlpha = false)
     {
         EnsureNotMeasuring();
         ArgumentNullException.ThrowIfNull(image);
@@ -225,11 +224,11 @@ public sealed partial class UiImmediateContext
         if (clip.Width <= 0 || clip.Height <= 0)
             return;
         var texture = image.Acquire(_imageTextureCache ??= new(this));
-        if (radius == 0 && fit == UiImageFit.Stretch)
+        if (radius == 0 && fit == UiImageFit.Stretch && !tintFromTextureAlpha)
             PaintImage(texture, bounds, tint);
         else
             _builder.AddImageRounded(texture, bounds,
                 UiImageUvTransform.ForFit(new(image.Source.Width, image.Source.Height), new(bounds.Width, bounds.Height), fit),
-                tint, radius, CurrentClipRect);
+                tint, radius, CurrentClipRect, contentSize: null, tintFromTextureAlpha);
     }
 }

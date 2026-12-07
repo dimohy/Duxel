@@ -49,6 +49,7 @@ public abstract partial class UiWidget : IUiView, IDisposable
     private IUiView? _tree;
     private bool _invalidated = true;
     private bool _disposed;
+    internal bool IsDisposed => _disposed;
     private bool _rendering;
     private UiBuildContext? _ownerContext;
     private UiBuildContext? BuildContext => _buildOrFrameRequest as UiBuildContext;
@@ -183,7 +184,7 @@ public abstract partial class UiWidget : IUiView, IDisposable
     protected void RenderBuiltContent(UiImmediateContext ui)
         => PrepareBuiltContent().Render(ui);
 
-    private IUiView PrepareBuiltContent()
+    private protected IUiView PrepareBuiltContent()
     {
         var context = EnsureBuildContext();
         if (_invalidated || _tree is null || context.HasChanged)
@@ -232,9 +233,9 @@ public abstract partial class UiWidget : IUiView, IDisposable
             _identity ??= key;
     }
 
-    protected void ValidateOwnedChild(string key, UiWidget child) => EnsureBuildContext().ValidateAdoption(key, child);
-    protected void OwnChild(string key, UiWidget child) => EnsureBuildContext().Adopt(key, child);
-    protected void ReleaseOwnedChild(string key, UiWidget child) => EnsureBuildContext().ReleaseOwned(key, child);
+    protected internal void ValidateOwnedChild(string key, UiWidget child) => EnsureBuildContext().ValidateAdoption(key, child);
+    protected internal void OwnChild(string key, UiWidget child) => EnsureBuildContext().Adopt(key, child);
+    protected internal void ReleaseOwnedChild(string key, UiWidget child) => EnsureBuildContext().ReleaseOwned(key, child);
 
     protected virtual void OnDispose()
     {

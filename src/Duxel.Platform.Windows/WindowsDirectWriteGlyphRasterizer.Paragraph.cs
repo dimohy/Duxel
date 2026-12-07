@@ -10,7 +10,7 @@ internal sealed partial class WindowsDirectWriteGlyphRasterizer
 
     internal static ContextualParagraph ShapeContextualParagraph(string primary, string? secondary, string text, float size,
         Action<nint>? inspectLayout = null, List<WindowsPlatformTextBackend.FontRun>? selectedFontRuns = null,
-        bool rightToLeft = false)
+        bool rightToLeft = false, float letterSpacing = 0)
     {
         lock (Sync)
         {
@@ -32,7 +32,7 @@ internal sealed partial class WindowsDirectWriteGlyphRasterizer
                 start += run.Text.Length;
             }
             var paragraph = DirectWriteLongTextShaper.ShapeParagraph(_factory, text, spans,
-                rtl : rightToLeft, inspectLayout : inspectLayout, sharedFonts : _paragraphBatch?.Fonts);
+                rtl : rightToLeft, inspectLayout : inspectLayout, sharedFonts : _paragraphBatch?.Fonts, letterSpacing : letterSpacing);
             return new(paragraph.Runs.Select(run => new ContextualFontRun(selected[run.FontSpan].FontPath, run.Glyphs, run.Raster)).ToArray(),
                 paragraph.Advance, paragraph.Baseline);
         }

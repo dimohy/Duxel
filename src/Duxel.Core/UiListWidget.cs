@@ -328,9 +328,6 @@ public class UiList<TPresentation> : UiList<UiReleaseListRowBehavior, TPresentat
         : base(label, selected, items, options, identity) { }
 }
 
-[UiWidgetStyle(typeof(UiList<>), typeof(UiFluentListPresentation))]
-[UiComponent("List", UiComponentExposure.Fluent)]
-public partial class UiFluentList;
 
 internal readonly record struct UiListCheckmarkPaint(UiRect Bounds, UiRect Clip, UiButtonInteraction Interaction, bool Enabled);
 internal readonly record struct UiListFocusPaint(UiRect Bounds, UiRect Clip);

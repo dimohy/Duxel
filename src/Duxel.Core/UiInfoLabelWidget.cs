@@ -178,9 +178,6 @@ public class UiInfoLabel : UiControlWidget
     protected override void RenderControl(UiImmediateContext ui) => ui.RenderInfoLabel(this);
 }
 
-[UiWidgetStyle(typeof(UiInfoLabel))]
-[UiComponent("InfoLabel", UiComponentExposure.Fluent)]
-public partial class UiFluentInfoLabel;
 
 internal sealed class UiInfoButton : UiPopover<UiInfoButtonPresentation<UiInfoMedium>>
 {

@@ -137,8 +137,13 @@ internal static class GalleryPageSource
         return source;
     }
     private static readonly Dictionary<string, string> Cache = new(StringComparer.Ordinal);
+    private static readonly Lazy<string> MaterialWidgetImplementation = new(() => ReadFiles(
+        [nameof(MaterialWidgetPage), nameof(MaterialWidgetExamples), nameof(GalleryMaterialPreview)]));
+
     internal static string FullImplementation(IObserverPage page)
     {
+        if (page is MaterialWidgetPage)
+            return MaterialWidgetImplementation.Value;
         var main = ImplementationFile(page);
         string[] files = page.Title switch
         {
@@ -148,11 +153,14 @@ internal static class GalleryPageSource
                 nameof(ScrollbarMotionPreview), nameof(PresenceMotionPreview)],
             "갱신 관찰" => [main, nameof(RepaintExperiment)],
             "SVG" => [main, nameof(SvgBrowserGallery), nameof(SvgBrowserPair), nameof(SvgExampleSource)],
+            "Material 3" => [main, nameof(GalleryMaterialPreview)],
             _ => [main]
         };
-        return files.Length == 1 ? ReadRaw(main) : string.Join("\n\n",
-            files.Select(file => "// " + file + ".cs\n" + ReadRaw(file)));
+        return ReadFiles(files);
     }
+
+    private static string ReadFiles(string[] files) => files.Length == 1 ? ReadRaw(files[0]) : string.Join("\n\n",
+            files.Select(file => "// " + file + ".cs\n" + ReadRaw(file)));
 
     internal static string For(IObserverPage page)
     {
@@ -179,6 +187,7 @@ internal static class GalleryPageSource
             "개요" => "ObserverScreen",
             "기존 API" => "ObserverPage",
             "Fluent" => "ControlsPage",
+            "Material 3" => nameof(Material3Page),
             "평가" or "타이포그래피" => "FluentPages",
             "입력·IME" => "EditingPage",
             "Tooltip" => "TooltipPage",
@@ -234,9 +243,11 @@ internal static class GalleryPageSource
         return source;
     }
 
-    internal static string ReadRaw(string file)
+    internal static string ReadRaw(string file) => ReadAsset(file + ".cs");
+
+    internal static string ReadAsset(string file)
     {
-        using var stream = typeof(GalleryPageSource).Assembly.GetManifestResourceStream("GallerySource." + file + ".cs")
+        using var stream = typeof(GalleryPageSource).Assembly.GetManifestResourceStream("GallerySource." + file)
             ?? throw new InvalidOperationException("Gallery source resource is missing : " + file);
         using var reader = new StreamReader(stream, System.Text.Encoding.UTF8);
         return reader.ReadToEnd().Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n');

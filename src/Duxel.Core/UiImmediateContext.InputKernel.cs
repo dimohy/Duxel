@@ -22,7 +22,7 @@ public sealed partial class UiImmediateContext
         where TBehavior : IUiTextInputBehavior where TPresentation : IUiInputPresentation
     {
         options.Validate();
-        if (_currentField is { Invalid: true })
+        if (_currentField is { Invalid: true } || options.ValidationState?.Value == true)
             options = options with
             {
                 Invalid = true
@@ -54,21 +54,28 @@ public sealed partial class UiImmediateContext
         if (constrainLayout && layout.Size != local.Size)
             throw new InvalidOperationException("Input placement changed the assigned control size.");
         var resolvedId = ResolveId(id);
+        var obscured = options.ObscuredText;
+        var exposesText = !obscured && TBehavior.AccessibilityValue;
         owner?.Bind(this, resolvedId);
         ClaimAccessibilityField(resolvedId);
         var accessibilityParent = _accessibilityParent;
         _accessibilityParent = resolvedId;
         try
         {
-            ClaimFieldFocus(resolvedId, layout.EditingBounds);
+            ClaimFieldFocus(resolvedId, layout.InteractionBounds);
             TPresentation.PaintBeforeEdit(context, displayLabel, layout);
             if (!before.HasValue && !after.HasValue)
             {
                 var plain = TBehavior.Process(context, resolvedId, ref value, maxLength, layout);
                 TPresentation.Paint(context, displayLabel, layout, plain);
-                ExposeAccessibility(resolvedId, accessibilityParent, UiAccessibilityRole.Edit, label, layout.Field, value, (options.Flags & UiInputTextFlags.ReadOnly) != 0, maxLength, TBehavior.AccessibilityFocus, TBehavior.AccessibilityValue,
-                    textInfo: TBehavior.AccessibilityValue ? plain.AccessibilityText : null,
-                    textLayout: TBehavior.AccessibilityValue ? CaptureInputTextLayout(resolvedId, plain.AccessibilityText, layout, plain) : null);
+                if (plain.IsAutofilled && IsPresentationPass)
+                    TPresentation.PaintAutofillHighlight(context, layout);
+                ExposeAccessibility(resolvedId, accessibilityParent, UiAccessibilityRole.Edit, label, layout.Field,
+                    obscured ? null : plain.AccessibilityText?.Content.Text ?? value,
+                    (options.Flags & UiInputTextFlags.ReadOnly) != 0, maxLength, TBehavior.AccessibilityFocus, exposesText,
+                    invalid: options.Invalid, textInfo: exposesText ? plain.AccessibilityText : null,
+                    textLayout: exposesText ? CaptureInputTextLayout(resolvedId, plain.AccessibilityText, layout, plain) : null,
+                    isPassword: obscured);
                 return plain.Changed;
             }
             var deferred = BeginInputSlotCapture();
@@ -85,11 +92,16 @@ public sealed partial class UiImmediateContext
                     Held = edit.Held || (focusWithin && _leftMouseDown)
                 };
                 TPresentation.Paint(context, displayLabel, layout, edit);
-                ExposeAccessibility(resolvedId, accessibilityParent, UiAccessibilityRole.Edit, label, layout.Field, value, (options.Flags & UiInputTextFlags.ReadOnly) != 0, maxLength, TBehavior.AccessibilityFocus, TBehavior.AccessibilityValue,
-                    textInfo: TBehavior.AccessibilityValue ? edit.AccessibilityText : null,
-                    textLayout: TBehavior.AccessibilityValue ? CaptureInputTextLayout(resolvedId, edit.AccessibilityText, layout, edit) : null);
+                ExposeAccessibility(resolvedId, accessibilityParent, UiAccessibilityRole.Edit, label, layout.Field,
+                    obscured ? null : edit.AccessibilityText?.Content.Text ?? value,
+                    (options.Flags & UiInputTextFlags.ReadOnly) != 0, maxLength, TBehavior.AccessibilityFocus, exposesText,
+                    invalid: options.Invalid, textInfo: exposesText ? edit.AccessibilityText : null,
+                    textLayout: exposesText ? CaptureInputTextLayout(resolvedId, edit.AccessibilityText, layout, edit) : null,
+                    isPassword: obscured);
                 _builder.AppendDeferredFrom(deferred);
                 completed = true;
+                if (edit.IsAutofilled && IsPresentationPass)
+                    TPresentation.PaintAutofillHighlight(context, layout);
                 return edit.Changed;
             }
             finally { EndInputSlotCapture(deferred, completed); }
@@ -157,7 +169,7 @@ public sealed partial class UiImmediateContext
             throw new ArgumentOutOfRangeException(nameof(maxLength));
         if (_accessibility?.Take(id, UiAccessibilityAction.Focus) is { } focusRequest)
         {
-            ApplyAccessibilityFocus(id, layout.EditingBounds, focusRequest);
+            ApplyAccessibilityFocus(id, layout.InteractionBounds, focusRequest);
             if (focusRequest.Result == UiAccessibilityResult.Success)
             {
                 _accessibility.ClearInputTextScroll(id);
@@ -168,18 +180,25 @@ public sealed partial class UiImmediateContext
         var readOnly = (layout.Options.Flags & UiInputTextFlags.ReadOnly) != 0;
         selectAllOnFocus |= (layout.Options.Flags & UiInputTextFlags.AutoSelectAll) != 0;
         var buffer = _state.GetEditBuffer(id, value);
+        var obscured = layout.Options.ObscuredText;
+        var secureEditor = obscured ? buffer : null;
+        buffer.ConfigureObfuscation(layout.Options);
+        var displayChanged = buffer.ConfigureDisplayTransformation(layout.Options);
+        buffer.ConfigureInputTransformation(layout.Options.InputRules, layout.Options.InputTransformation, maxLength);
         var text = buffer.Text;
-        var history = _state.GetHistory(id, text);
-        var accessibilityChanged = ApplyAccessibilityValue(id, ref value, maxLength, readOnly, layout.Field);
+        if (obscured)
+            _state.ClearTextHistory(id);
+        var history = obscured ? null : _state.GetHistory(id, text);
+        var accessibilityChanged = !obscured && ApplyAccessibilityValue(id, ref value, maxLength, readOnly, layout.Field, editor: buffer);
         if (accessibilityChanged)
         {
             buffer.Sync(value);
             text = buffer.Text;
-            history.Push(text);
+            history!.Push(text);
         }
         var selection = _state.GetSelection(id);
 
-        var inputRect = layout.EditingBounds;
+        var inputRect = layout.InteractionBounds;
         var hovered = ItemHoverable(id, inputRect);
         var visibleInput = IntersectRect(CurrentClipRect, inputRect);
         var dragAvailable = IsControlEnabled && !_layoutPointerBlocked
@@ -190,16 +209,58 @@ public sealed partial class UiImmediateContext
         if (!dragAvailable)
             _state.ReleaseTextDrag(id);
         var caretIndex = buffer.SnapTextElement(ClampCaret(text, _state.GetCursor(id, text.Length)));
-        ApplyAccessibilityTextSelection(id, buffer, layout.Field, ref caretIndex, ref selection);
-        accessibilityChanged |= ApplyAccessibilityTextEdit(id, buffer, ref text, ref caretIndex, ref selection, layout.EditingBounds, maxLength, readOnly);
-        var pointerPreedit = _state.ActiveId == id && !readOnly ? _imeHandler?.GetCompositionText() : null;
+        if (!obscured)
+        {
+            ApplyAccessibilityTextSelection(id, buffer, layout.Field, ref caretIndex, ref selection);
+            accessibilityChanged |= ApplyAccessibilityTextEdit(id, buffer, ref text, ref caretIndex, ref selection, layout.EditingBounds, maxLength, readOnly);
+        }
+        var pointerPreedit = _state.ActiveId == id && !readOnly ? buffer.VisualComposition(_imeHandler?.GetCompositionText(), this) : null;
+        var now = _state.TimeSeconds;
+        if (buffer.RevealDeadline > 0 && (now >= buffer.RevealDeadline || _state.ActiveId != id
+            || !IsHostWindowActive || !IsControlEnabled || _leftMousePressed || !string.IsNullOrEmpty(pointerPreedit)))
+            buffer.HideTypedElement();
         var pointerComposition = string.IsNullOrEmpty(pointerPreedit) ? null
-            : buffer.SingleLine.PrepareComposition(this, text, caretIndex, pointerPreedit);
+            : buffer.SingleLine.PrepareComposition(this, buffer.VisualText(text, this),
+                buffer.GetDisplayProjection(text)?.Display(caretIndex) ?? caretIndex, pointerPreedit);
         var initialCaretIndex = caretIndex;
         var caretMoved = false;
         var scrollX = _state.GetScrollX(id);
         var initialScrollX = scrollX;
-        var pointerPressed = _leftMousePressed && !pointerPressConsumed;
+        var toolbarAction = UiTextEditCommand.None;
+        var contextTrigger = layout.Options.PresentationData is IUiTextContextMenuPresentation && !pointerPressConsumed
+            && string.IsNullOrEmpty(pointerPreedit)
+            ? GetTextContextTrigger(id, hovered, dragAvailable, visibleInput) : TextContextTrigger.None;
+        UiRect contextAnchor = default;
+        if (contextTrigger != TextContextTrigger.None)
+        {
+            buffer.HideTypedElement();
+            var display = buffer.VisualText(text, this);
+            buffer.SingleLine.Prepare(this, display);
+            var anchorCaret = buffer.GetDisplayProjection(text)?.Display(caretIndex) ?? caretIndex;
+            var origin = layout.Content.X - scrollX;
+            if (layout.AlignTextRight)
+                origin += MathF.Max(0, layout.Content.Width - InputRunAdvance(buffer.SingleLine, display, null, null));
+            if (contextTrigger == TextContextTrigger.Keyboard)
+            {
+                var x = origin + (buffer.SingleLine.Geometry is not null ? buffer.SingleLine.X(anchorCaret) : MeasureTextWidth(display, anchorCaret));
+                contextAnchor = ContextMenuCaretAnchor(x, layout.Content.Y, layout.LineHeight, visibleInput);
+            }
+            else if (!selection.HasSelection)
+            {
+                caretIndex = GetSingleLineElementHit(buffer, text, origin);
+                selection = new(caretIndex, caretIndex);
+            }
+        }
+        var desktopMenu = (contextTrigger != TextContextTrigger.None || _textContextMenu?.Editor == id)
+            && ProcessTextContextMenu(id, text, selection, visibleInput, readOnly, obscured,
+                layout.Options.GeneratePassword ? null : layout.Options.AutofillHint,
+                layout.Options.PresentationData, contextTrigger, contextAnchor, out toolbarAction);
+        var toolbarPointer = !desktopMenu && layout.Options.TouchSelectionHandles && !pointerPressConsumed
+            && TakeTouchTextToolbarInput(id, text, out toolbarAction);
+        if (!desktopMenu && !toolbarPointer && toolbarAction == UiTextEditCommand.None && !pointerPressConsumed && layout.Options.AutofillSuggestionLabel is not null)
+            toolbarPointer = TakeAutofillSuggestionInput(id, layout.Options.AutofillHint, obscured, text,
+                !readOnly && !selection.HasSelection && string.IsNullOrEmpty(pointerPreedit), out toolbarAction, layout.Options.GeneratePassword);
+        var pointerPressed = _leftMousePressed && !pointerPressConsumed && !toolbarPointer && !desktopMenu;
         if (pointerPressed)
         {
             if (hovered)
@@ -212,43 +273,31 @@ public sealed partial class UiImmediateContext
                     ObserveControlFocus(id);
                 }
                 _state.PendingTextInputFocusId = null;
-                var caret = GetSingleLineElementHit(buffer, text, layout.Content.X - scrollX, pointerComposition);
-                var clickCount = _state.RegisterClick(id, _mousePosition);
-                if (dragAvailable && _leftMouseDown && !_leftMouseReleased)
-                    _state.BeginTextDrag(id);
-                var shiftClick = (_state.Modifiers & KeyModifiers.Shift) != 0;
-
-                if (shiftClick)
+                var originX = layout.Content.X - scrollX;
+                if (layout.AlignTextRight)
                 {
-                    selection = new UiTextSelection(caretIndex, caret);
+                    var display = buffer.VisualText(text, this);
+                    buffer.SingleLine.Prepare(this, display);
+                    var pointerAdvance = InputRunAdvance(buffer.SingleLine, display, pointerComposition, pointerPreedit);
+                    originX += MathF.Max(0, layout.Content.Width - pointerAdvance);
                 }
-                else
+                var caret = GetSingleLineElementHit(buffer, text, originX, pointerComposition);
+                if (!layout.Options.TouchSelectionHandles || !BeginTouchTextPress(id, dragAvailable, text, caret, selection))
                 {
-                    switch (clickCount)
+                    if (dragAvailable && _leftMouseDown && !_leftMouseReleased)
+                        _state.BeginTextDrag(id);
+                    ApplySingleLineClick(id, text, caretIndex, ref caret, ref selection, secureEditor);
+                    if (newlyFocused && selectAllOnFocus)
                     {
-                        case 2:
-                            SelectWordAt(text, ref caret, ref selection);
-                            break;
-                        case >= 3:
-                            selection = new UiTextSelection(0, text.Length);
-                            caret = text.Length;
-                            break;
-                        default:
-                            selection = new UiTextSelection(caret, caret);
-                            break;
+                        selection = new UiTextSelection(0, text.Length);
+                        caret = text.Length;
                     }
+                    caretIndex = caret;
+                    caretMoved = true;
+                    _state.SetCursor(id, caretIndex);
                 }
-
-                if (newlyFocused && selectAllOnFocus)
-                {
-                    selection = new UiTextSelection(0, text.Length);
-                    caret = text.Length;
-                }
-                caretIndex = caret;
-                caretMoved = true;
-                _state.SetCursor(id, caretIndex);
             }
-            else if (_state.ActiveId == id && _fieldFocusedControlId != id && _accessibilityFocus != id)
+            else if (!_pointerPressPreservesEditorFocus && _state.ActiveId == id && _fieldFocusedControlId != id && _accessibilityFocus != id)
             {
                 _state.ActiveId = null;
                 _state.PendingTextInputFocusId = null;
@@ -256,7 +305,7 @@ public sealed partial class UiImmediateContext
             }
         }
 
-        var active = _state.ActiveId == id;
+        var active = _state.ActiveId == id || desktopMenu && _textContextMenu?.Editor == id;
         if (active && !IsControlEnabled)
         {
             _state.ActiveId = null;
@@ -269,53 +318,81 @@ public sealed partial class UiImmediateContext
         selection = ClampSelection(selection, text.Length, caretIndex);
         NormalizeSingleLineElements(buffer, ref caretIndex, ref selection);
 
-        var committedText = _imeHandler?.ConsumeCommittedText(id);
+        var committedText = desktopMenu ? null : _imeHandler?.ConsumeCommittedText(id);
+        var imeComposing = layout.Options.ImeOwnsSearchKeys && !string.IsNullOrEmpty(pointerPreedit);
+        var hadImeCommit = !string.IsNullOrEmpty(committedText);
         if (IsControlEnabled && !readOnly && !string.IsNullOrEmpty(committedText))
         {
             var committedInsert = SanitizeText(committedText, false);
             if (!string.IsNullOrEmpty(committedInsert))
             {
+                var revealStart = active && IsHostWindowActive && !selection.HasSelection ? caretIndex : -1;
+                var original = obscured && buffer.HasInputTransformation ? text : null;
                 if (InsertText(ref buffer, ref text, ref caretIndex, ref selection, committedInsert, maxLength))
                 {
                     changed = true;
+                    if (revealStart >= 0 && caretIndex - revealStart == committedInsert.Length)
+                        buffer.RevealTypedElement(text, revealStart, caretIndex, now, original);
                     CompleteSingleLineInsertion(buffer, text, ref caretIndex, ref selection);
                 }
             }
         }
 
+        if (active && toolbarAction != UiTextEditCommand.None && !changed && string.IsNullOrEmpty(pointerPreedit))
+        {
+            var edited = RunTextMenuCommand(id, toolbarAction, buffer, ref text, ref caretIndex, ref selection,
+                maxLength, false, layout.Options.PublishDisplayText, readOnly, obscured, layout.Options.AutofillHint, layout.Options.GeneratePassword);
+            changed |= edited;
+            if (edited && toolbarAction == UiTextEditCommand.Paste)
+                CompleteSingleLineInsertion(buffer, text, ref caretIndex, ref selection);
+            caretMoved = true;
+        }
         var dragging = false;
-        if (active)
+        if (active && !desktopMenu)
         {
             _imeHandler?.SetCompositionOwner(readOnly ? null : id);
+            if (layout.Options.TouchSelectionHandles && !toolbarPointer)
+            {
+                caretMoved |= UpdateTouchTextPress(id, dragAvailable && !changed && string.IsNullOrEmpty(pointerPreedit),
+                    text, !readOnly, ref caretIndex, ref selection, out var pan, secureEditor);
+                if (pan.X != 0)
+                {
+                    var display = buffer.VisualText(text, this);
+                    buffer.SingleLine.Prepare(this, display);
+                    scrollX = Math.Clamp(scrollX + pan.X, 0, MathF.Max(0,
+                        InputRunAdvance(buffer.SingleLine, display, pointerComposition, pointerPreedit) - layout.Content.Width));
+                    dragging = true;
+                }
+            }
 
             if (dragAvailable && _leftMouseDown && !_leftMousePressed
-                && _state.ContinueTextDrag(id, out var dragDelta) && _state.WidgetClickCount <= 1)
+                && _state.ContinueTextDrag(id, out var dragDelta) && (IsTouchTextDrag(id) || _state.WidgetClickCount <= 1))
             {
                 dragging = true;
                 var left = layout.Content.X;
-                buffer.SingleLine.Prepare(this, text);
-                var dragLayout = pointerComposition?.Layout.Geometry is not null ? pointerComposition.Layout : buffer.SingleLine;
-                var maxScroll = MathF.Max(0, (dragLayout.Geometry is not null ? dragLayout.Width
-                    : MeasureTextWidth(text, text.Length)) - layout.Content.Width);
+                var display = buffer.VisualText(text, this);
+                buffer.SingleLine.Prepare(this, display);
+                var dragAdvance = InputRunAdvance(buffer.SingleLine, display, pointerComposition, pointerPreedit);
+                var maxScroll = MathF.Max(0, dragAdvance - layout.Content.Width);
+                if (layout.AlignTextRight)
+                    left += MathF.Max(0, layout.Content.Width - dragAdvance);
                 scrollX = Math.Clamp(scrollX, 0, maxScroll);
                 var visibleContent = IntersectRect(CurrentClipRect, layout.Content);
                 var viewport = visibleContent is { Width: > 0, Height: > 0 } ? visibleContent : visibleInput;
-                scrollX = ApplyTextDragScroll(viewport, new(scrollX, 0), new(maxScroll, 0), dragDelta, out var pointer).X;
+                scrollX = ApplyTextDragScroll(viewport, new(scrollX, 0), new(maxScroll, 0), TextDragPoint(id), dragDelta, out var pointer).X;
                 var dragCaret = GetSingleLineElementHit(buffer, text, left - scrollX, pointer.X, pointerComposition);
-                selection = selection with
-                {
-                    End = dragCaret
-                };
-                caretIndex = dragCaret;
+                MoveTouchTextSelection(id, text, dragCaret, ref caretIndex, ref selection, secureEditor);
                 caretMoved = true;
             }
 
             foreach (var keyEvent in _keyEvents)
             {
-                if (!keyEvent.IsDown)
+                if (!keyEvent.IsDown || layout.Options.ImeOwnsSearchKeys && ImeOwnsSearchKey(keyEvent.Key, imeComposing, hadImeCommit))
                 {
                     continue;
                 }
+                if (toolbarAction == UiTextEditCommand.Autofill && IsAutofillSuggestionShortcut(keyEvent))
+                    continue;
 
                 var ctrl = (keyEvent.Modifiers & KeyModifiers.Ctrl) != 0;
                 var shift = (keyEvent.Modifiers & KeyModifiers.Shift) != 0;
@@ -325,63 +402,28 @@ public sealed partial class UiImmediateContext
                 if (keyEvent.Key is UiKey.LeftArrow or UiKey.RightArrow or UiKey.Home or UiKey.End or UiKey.PageUp or UiKey.PageDown)
                     caretMoved = true;
 
-                if (ctrl && keyEvent.Key == UiKey.A)
+                var command = ctrl ? ShortcutEditCommand(keyEvent.Key) : UiTextEditCommand.None;
+                if (command != UiTextEditCommand.None)
                 {
-                    buffer.SingleLine.ClearAffinity();
-                    caretMoved = true;
-                    selection = new UiTextSelection(0, text.Length);
-                    caretIndex = text.Length;
-                    continue;
-                }
-
-                if (ctrl && keyEvent.Key == UiKey.C)
-                {
-                    if (selection.HasSelection)
+                    if (command == UiTextEditCommand.SelectAll)
                     {
-                        var (start, end) = GetSelectionRange(selection);
-                        var clip = GetClipboardOrThrow();
-                        clip.SetText(text[start..end]);
+                        buffer.SingleLine.ClearAffinity();
+                        caretMoved = true;
                     }
+                    var edited = RunTextEditCommand(command, buffer, ref text, ref caretIndex, ref selection,
+                        maxLength, false, layout.Options.PublishDisplayText, readOnly, obscured);
+                    changed |= edited;
+                    if (edited && command == UiTextEditCommand.Paste)
+                        CompleteSingleLineInsertion(buffer, text, ref caretIndex, ref selection);
                     continue;
                 }
 
-                if (readOnly && ((ctrl && keyEvent.Key is UiKey.X or UiKey.V or UiKey.Z or UiKey.Y) || keyEvent.Key is UiKey.Backspace or UiKey.Delete))
+                if (readOnly && ((ctrl && keyEvent.Key is UiKey.Z or UiKey.Y) || keyEvent.Key is UiKey.Backspace or UiKey.Delete))
                     continue;
-
-                if (ctrl && keyEvent.Key == UiKey.X)
-                {
-                    if (selection.HasSelection)
-                    {
-                        var (start, end) = GetSelectionRange(selection);
-                        var clip = GetClipboardOrThrow();
-                        clip.SetText(text[start..end]);
-                        buffer.Replace(start, end - start, string.Empty);
-                        text = buffer.Text;
-                        caretIndex = start;
-                        selection = new UiTextSelection(caretIndex, caretIndex);
-                        changed = true;
-                    }
-                    continue;
-                }
-
-                if (ctrl && keyEvent.Key == UiKey.V)
-                {
-                    var clip = GetClipboardOrThrow();
-                    var paste = SanitizeText(clip.GetText() ?? string.Empty, false);
-                    if (!string.IsNullOrEmpty(paste))
-                    {
-                        if (InsertText(ref buffer, ref text, ref caretIndex, ref selection, paste, maxLength))
-                        {
-                            changed = true;
-                            CompleteSingleLineInsertion(buffer, text, ref caretIndex, ref selection);
-                        }
-                    }
-                    continue;
-                }
 
                 if (ctrl && keyEvent.Key == UiKey.Z)
                 {
-                    if (history.Undo(out var undoValue))
+                    if (history is not null && history.Undo(out var undoValue))
                     {
                         buffer.Sync(undoValue);
                         text = buffer.Text;
@@ -395,7 +437,7 @@ public sealed partial class UiImmediateContext
 
                 if (ctrl && keyEvent.Key == UiKey.Y)
                 {
-                    if (history.Redo(out var redoValue))
+                    if (history is not null && history.Redo(out var redoValue))
                     {
                         buffer.Sync(redoValue);
                         text = buffer.Text;
@@ -417,10 +459,7 @@ public sealed partial class UiImmediateContext
                     {
                         var previous = ctrl ? buffer.SnapTextElement(FindWordBoundaryLeft(text, caretIndex))
                             : buffer.PreviousTextElement(caretIndex);
-                        buffer.Replace(previous, caretIndex - previous, string.Empty);
-                        text = buffer.Text;
-                        caretIndex = previous;
-                        changed = true;
+                        changed |= ApplyUserTextChange(buffer, ref text, ref caretIndex, ref selection, previous, caretIndex, string.Empty);
                     }
                 }
                 else if (keyEvent.Key == UiKey.Delete)
@@ -433,9 +472,7 @@ public sealed partial class UiImmediateContext
                     {
                         var next = ctrl ? buffer.SnapTextElement(FindWordBoundaryRight(text, caretIndex), forward: true)
                             : buffer.NextTextElement(caretIndex);
-                        buffer.Replace(caretIndex, next - caretIndex, string.Empty);
-                        text = buffer.Text;
-                        changed = true;
+                        changed |= ApplyUserTextChange(buffer, ref text, ref caretIndex, ref selection, caretIndex, next, string.Empty);
                     }
                 }
                 else if (keyEvent.Key == UiKey.LeftArrow)
@@ -459,12 +496,16 @@ public sealed partial class UiImmediateContext
                 }
                 else if (keyEvent.Key == UiKey.PageUp)
                 {
+                    if (obscured)
+                        continue;
                     var visibleLines = Math.Max(1, (int)MathF.Floor((inputRect.Height - 8f) / _lineHeight));
                     var next = buffer.SnapTextElement(MoveCaretVertical(text, caretIndex, -visibleLines));
                     ApplyCaretMove(ref caretIndex, ref selection, next, shift);
                 }
                 else if (keyEvent.Key == UiKey.PageDown)
                 {
+                    if (obscured)
+                        continue;
                     var visibleLines = Math.Max(1, (int)MathF.Floor((inputRect.Height - 8f) / _lineHeight));
                     var next = buffer.SnapTextElement(MoveCaretVertical(text, caretIndex, visibleLines), forward: true);
                     ApplyCaretMove(ref caretIndex, ref selection, next, shift);
@@ -481,7 +522,9 @@ public sealed partial class UiImmediateContext
             }
 
             NormalizeSingleLineElements(buffer, ref caretIndex, ref selection, forward: changed);
-            if (HandleRepeatSingleLine(buffer, ref text, ref caretIndex, ref selection, out var repeatedNavigation, readOnly))
+            var repeatedNavigation = false;
+            if (!imeComposing && !(layout.Options.ImeOwnsSearchKeys && hadImeCommit) &&
+                HandleRepeatSingleLine(buffer, ref text, ref caretIndex, ref selection, out repeatedNavigation, readOnly))
             {
                 changed = true;
             }
@@ -493,7 +536,7 @@ public sealed partial class UiImmediateContext
                 var insertedCharacters = false;
                 foreach (var charEvent in _charEvents)
                 {
-                    if (text.Length >= maxLength && !selection.HasSelection)
+                    if (!buffer.HasInputTransformation && text.Length >= maxLength && !selection.HasSelection)
                     {
                         break;
                     }
@@ -507,10 +550,14 @@ public sealed partial class UiImmediateContext
                     var insert = SanitizeText(rune.ToString(), false);
                     if (!string.IsNullOrEmpty(insert))
                     {
+                        var revealStart = IsHostWindowActive && !selection.HasSelection ? caretIndex : -1;
+                        var original = obscured && buffer.HasInputTransformation ? text : null;
                         if (InsertText(ref buffer, ref text, ref caretIndex, ref selection, insert, maxLength))
                         {
                             changed = true;
                             insertedCharacters = true;
+                            if (revealStart >= 0)
+                                buffer.RevealTypedElement(text, revealStart, caretIndex, now, original);
                             NormalizeSingleLineElements(buffer, ref caretIndex, ref selection, forward: true);
                         }
                     }
@@ -520,6 +567,16 @@ public sealed partial class UiImmediateContext
             }
         }
 
+        if (_state.TextAutofill is { } autofill && (active || autofill.Proposal is not null) &&
+            ApplyCompletedTextAutofill(id, layout.Options.AutofillHint, obscured,
+                !changed && !readOnly && string.IsNullOrEmpty(pointerPreedit)
+                && (toolbarAction == UiTextEditCommand.Autofill || !desktopMenu && !_leftMousePressed && !_keyEvents.Any(key => key.IsDown)),
+                buffer, ref text, ref caretIndex, ref selection, maxLength, multiline: false,
+                layout.Options.GeneratePassword, layout.Options.PasswordReview, fieldAvailable: !readOnly && IsControlEnabled))
+        {
+            changed = true;
+            CompleteSingleLineInsertion(buffer, text, ref caretIndex, ref selection);
+        }
         NormalizeSingleLineElements(buffer, ref caretIndex, ref selection, forward: changed);
         if (active || changed)
         {
@@ -535,39 +592,55 @@ public sealed partial class UiImmediateContext
 
         if (changed && !historyChanged)
         {
-            history.Push(text);
+            history?.Push(text);
         }
 
-        var compositionText = active && !readOnly ? _imeHandler?.GetCompositionText() : null;
+        var compositionText = buffer.VisualComposition(active && !readOnly && !desktopMenu ? _imeHandler?.GetCompositionText() : null, this);
+        if (layout.Options.TouchSelectionHandles && (changed || !string.IsNullOrEmpty(compositionText) || _keyEvents.Any(key => key.IsDown)))
+            ClearTouchTextSelection(id);
+        if (buffer.RevealDeadline > 0)
+        {
+            if (_state.ActiveId != id || !string.Equals(_state.FocusedId, id, StringComparison.Ordinal)
+                || selection.HasSelection || caretIndex != buffer.RevealEnd || !string.IsNullOrEmpty(compositionText))
+                buffer.HideTypedElement();
+            else
+                RequestFrameAt(buffer.RevealDeadline);
+        }
+        var displayText = buffer.VisualText(text, this);
+        var projection = buffer.GetDisplayProjection(text);
+        var displayCaret = projection?.Display(caretIndex) ?? caretIndex;
+        var displaySelection = projection?.Display(selection) ?? selection;
         var compositionWidth = !string.IsNullOrEmpty(compositionText)
             ? MeasureTextWidth(compositionText, compositionText.Length)
             : 0f;
 
         var visibleWidth = layout.Content.Width;
         var lineLayout = buffer.SingleLine;
-        lineLayout.Prepare(this, text);
+        lineLayout.Prepare(this, displayText);
         var compositionLayout = string.IsNullOrEmpty(compositionText) ? null
-            : lineLayout.PrepareComposition(this, text, caretIndex, compositionText);
+            : lineLayout.PrepareComposition(this, displayText, displayCaret, compositionText);
         if (compositionLayout is null)
             lineLayout.ClearComposition();
         var nativeComposition = compositionLayout?.Layout.Geometry is not null;
-        var keepAccessibilityScroll = _accessibility?.KeepInputTextScroll(id, text, caretIndex, selection.Start,
+        var keepAccessibilityScroll = !obscured && _accessibility?.KeepInputTextScroll(id, text, caretIndex, selection.Start,
             visibleWidth, scrollX, LayoutMeasurementKey, active,
-            !string.IsNullOrEmpty(compositionText) || active && (caretMoved || changed || pointerPressed || _keyEvents.Any(key => key.IsDown))) == true;
+            displayChanged || !string.IsNullOrEmpty(compositionText)
+            || active && (caretMoved || changed || pointerPressed || _keyEvents.Any(key => key.IsDown))) == true;
         var caretPixel = active && visibleWidth > 0f
             ? nativeComposition ? compositionLayout!.CaretX : (lineLayout.Geometry is not null && string.IsNullOrEmpty(compositionText)
-                ? lineLayout.X(caretIndex) : MeasureTextWidth(text, caretIndex)) + compositionWidth : 0f;
-        var maxInputScroll = active || scrollX != 0
-            ? MathF.Max(0f, (nativeComposition ? compositionLayout!.Layout.Width : (lineLayout.Geometry is not null && string.IsNullOrEmpty(compositionText)
-                ? lineLayout.Width : MeasureTextWidth(text, text.Length)) + compositionWidth) - visibleWidth) : 0f;
+                ? lineLayout.X(displayCaret) : MeasureTextWidth(displayText, displayCaret)) + compositionWidth : 0f;
+        var advance = active || scrollX != 0 || layout.AlignTextRight
+            ? InputRunAdvance(lineLayout, displayText, compositionLayout, compositionText) : 0;
+        var maxInputScroll = MathF.Max(0, advance - visibleWidth);
         scrollX = Math.Clamp(scrollX, 0f, maxInputScroll);
         if (active && visibleWidth > 0f)
         {
-            if (!dragging && !keepAccessibilityScroll && caretPixel - scrollX > visibleWidth)
+            var followCaret = !dragging && !keepAccessibilityScroll && !KeepTouchTextViewport(id);
+            if (followCaret && caretPixel - scrollX > visibleWidth)
             {
                 scrollX = MathF.Min(maxInputScroll, caretPixel - visibleWidth + 4f);
             }
-            else if (!dragging && !keepAccessibilityScroll && caretPixel - scrollX < 0f)
+            else if (followCaret && caretPixel - scrollX < 0f)
             {
                 scrollX = MathF.Max(0f, caretPixel - 4f);
             }
@@ -578,14 +651,31 @@ public sealed partial class UiImmediateContext
 
         if (_state.ActiveId == id && _state.FocusedId == id && _ownedControlFocus == id)
             ObserveControlFocus(id);
+        UpdateTextAutofillSuggestion(id, layout.Options.AutofillHint, layout.Options.AutofillSuggestionLabel, obscured, text,
+            active && !readOnly && !desktopMenu && !selection.HasSelection && !buffer.IsAutofilled && string.IsNullOrEmpty(compositionText)
+            && visibleInput.Width > 0 && visibleInput.Height > 0, layout.Options.GeneratePassword);
         value = text;
-        return ApplyInputAccessibilityScroll(id, layout, new(id, text, selection, caretIndex, scrollX, compositionText, compositionWidth, active, hovered, changed)
+        var edit = new UiInputEditResult(id, displayText, displaySelection, displayCaret, scrollX, compositionText, compositionWidth, active, hovered, changed)
         {
+            HadImeCommit = hadImeCommit,
+            IsAutofilled = buffer.IsAutofilled,
             LineLayout = lineLayout.Geometry is not null ? lineLayout : null,
             CompositionLayout = nativeComposition ? compositionLayout : null,
+            DisplayProjection = projection,
+            AlignmentOffset = layout.AlignTextRight ? MathF.Max(0, visibleWidth - advance) : 0,
             Held = active && _leftMouseDown,
-            AccessibilityText = CaptureAccessibilityText(id, text, caretIndex, selection.Start)
-        });
+            AccessibilityText = obscured ? null : CaptureAccessibilityText(id, text, caretIndex, selection.Start,
+                projection: layout.Options.PublishDisplayText ? projection : null)
+        };
+        return obscured ? edit : ApplyInputAccessibilityScroll(id, layout, edit, caretIndex, selection.Start);
+    }
+    private float InputRunAdvance(UiSingleLineTextLayout layout, string text, UiSingleLineComposition? composition, string? preedit)
+    {
+        if (composition?.Layout.Geometry is not null)
+            return composition.Layout.Width;
+        if (!string.IsNullOrEmpty(preedit))
+            return MeasureTextWidth(text, text.Length) + MeasureTextWidth(preedit, preedit.Length);
+        return layout.Geometry is not null ? layout.Width : MeasureTextWidth(text, text.Length);
     }
     private void MoveSingleLineEnd(UiTextEditBuffer buffer, string text, ref int caretIndex,
         ref UiTextSelection selection, bool ctrl, bool shift)
@@ -593,15 +683,15 @@ public sealed partial class UiImmediateContext
         var next = ctrl ? text.Length : buffer.SnapTextElement(GetLineEndIndex(text, caretIndex));
         ApplyCaretMove(ref caretIndex, ref selection, next, shift);
         // The logical end follows the last text element, which can lie inside the visual line.
-        buffer.SingleLine.Prepare(this, text);
-        buffer.SingleLine.RememberTrailingCaret(caretIndex);
+        buffer.SingleLine.Prepare(this, buffer.VisualText(text, this));
+        buffer.SingleLine.RememberTrailingCaret(buffer.GetDisplayProjection(text)?.Display(caretIndex) ?? caretIndex);
     }
 
     private void CompleteSingleLineInsertion(UiTextEditBuffer buffer, string text, ref int caretIndex, ref UiTextSelection selection)
     {
         NormalizeSingleLineElements(buffer, ref caretIndex, ref selection, forward: true);
-        buffer.SingleLine.Prepare(this, text);
-        buffer.SingleLine.RememberTrailingCaret(caretIndex);
+        buffer.SingleLine.Prepare(this, buffer.VisualText(text, this));
+        buffer.SingleLine.RememberTrailingCaret(buffer.GetDisplayProjection(text)?.Display(caretIndex) ?? caretIndex);
     }
 
     private static void NormalizeSingleLineElements(UiTextEditBuffer buffer, ref int caretIndex,
@@ -619,17 +709,55 @@ public sealed partial class UiImmediateContext
         }
     }
 
+    private void ApplySingleLineClick(string id, string text, int previousCaret, ref int caret, ref UiTextSelection selection,
+        UiTextEditBuffer? secureEditor)
+    {
+        var clicks = _state.RegisterClick(id, _mousePosition);
+        if ((_state.Modifiers & KeyModifiers.Shift) != 0)
+            selection = new(previousCaret, caret);
+        else if (clicks == 2)
+            SelectWordAt(secureEditor?.VisualText(text, this) ?? text, ref caret, ref selection);
+        else if (clicks >= 3)
+        {
+            caret = text.Length;
+            selection = new(0, caret);
+        }
+        else
+            selection = new(caret, caret);
+    }
+
     private int GetSingleLineElementHit(UiTextEditBuffer buffer, string text, float origin, UiSingleLineComposition? composition = null)
         => GetSingleLineElementHit(buffer, text, origin, _mousePosition.X, composition);
 
     private int GetSingleLineElementHit(UiTextEditBuffer buffer, string text, float origin, float pointerX, UiSingleLineComposition? composition = null)
     {
+        var projection = buffer.GetDisplayProjection(text);
         if (composition?.Layout.Geometry is not null)
-            return buffer.SnapTextElement(composition.Source(composition.Layout.Hit(pointerX - origin)));
+        {
+            var committed = composition.Source(composition.Layout.Hit(pointerX - origin));
+            return buffer.SnapTextElement(projection?.Source(committed) ?? committed);
+        }
         var layout = buffer.SingleLine;
+        text = buffer.VisualText(text, this);
         layout.Prepare(this, text);
-        if (layout.Geometry is not null)
-            return layout.Hit(pointerX - origin);
+        if (projection is not null)
+        {
+            var target = layout.Geometry is not null ? layout.Hit(pointerX - origin)
+                : GetCaretIndexFromText((composition?.Text ?? text).AsSpan(), MathF.Max(0, pointerX - origin));
+            return buffer.SnapTextElement(projection.Source(composition?.Source(target) ?? target));
+        }
+        if (layout.Geometry is not null && !buffer.UsesMaskedGeometry)
+        {
+            var x = pointerX - origin;
+            var position = layout.Hit(x);
+            if (!buffer.HasDisplaySubstitutions)
+                return position;
+            var first = buffer.SnapTextElement(position);
+            if (first == position)
+                return position;
+            var last = buffer.SnapTextElement(position, forward: true);
+            return MathF.Abs(x - layout.X(first)) <= MathF.Abs(x - layout.X(last)) ? first : last;
+        }
         var hit = GetCaretIndexFromText(text.AsSpan(), MathF.Max(0, pointerX - origin));
         var start = buffer.SnapTextElement(hit);
         var end = buffer.SnapTextElement(hit, forward: true);
@@ -662,7 +790,7 @@ public sealed partial class UiImmediateContext
     internal void PaintEditableInputText(in UiInputLayout layout, in UiInputEditResult edit, in UiInputTextPaint paint)
     {
         if (edit.AccessibilityText is { } info && string.IsNullOrEmpty(edit.CompositionText))
-            CaptureAccessibilityTextAppearance(edit.Id, info, paint);
+            CaptureAccessibilityTextAppearance(edit.Id, info, paint, projected: edit.DisplayProjection is not null);
         var inputRect = layout.EditingBounds;
         var inputClip = IntersectRect(CurrentClipRect, inputRect);
         if (layout.Editing.HasValue && (inputRect.Width <= 0 || inputRect.Height <= 0))
@@ -687,7 +815,7 @@ public sealed partial class UiImmediateContext
         var displayText = nativeComposition ? composition!.Text
             : active && selection.HasSelection && compositionMap.Length > 0
                 ? string.Concat(text.AsSpan(0, caretIndex), compositionText, text.AsSpan(caretIndex)) : text;
-        var textPos = new UiVector2(layout.Content.X - edit.ScrollX, layout.Content.Y);
+        var textPos = new UiVector2(layout.Content.X + edit.AlignmentOffset - edit.ScrollX, layout.Content.Y);
         var selectedForeground = active && selection.HasSelection ? _theme.ForcedColors?.HighlightText : null;
         PlatformTextSelectionFragment[]? selectedFragments = null;
         var selectedScale = 1f;
@@ -771,13 +899,33 @@ public sealed partial class UiImmediateContext
                 drawCaretX = MathF.Round(caretX + compositionWidth);
             }
 
-            var caretLeft = Math.Clamp(drawCaretX, inputRect.X, inputRect.X + inputRect.Width - caretWidth);
-            caretTop = Math.Clamp(caretTop, inputRect.Y, inputRect.Y + inputRect.Height - caretHeight);
+            caretWidth = MathF.Min(caretWidth, inputRect.Width);
+            caretHeight = MathF.Min(caretHeight, inputRect.Height);
+            var caretLeft = Math.Clamp(drawCaretX, inputRect.X, inputRect.X + MathF.Max(0, inputRect.Width - caretWidth));
+            caretTop = Math.Clamp(caretTop, inputRect.Y, inputRect.Y + MathF.Max(0, inputRect.Height - caretHeight));
             var caretRect = new UiRect(caretLeft, caretTop, caretWidth, caretHeight);
-            if (IsCaretBlinkOn())
+            if (_textContextMenu?.Editor != edit.Id && IsCaretBlinkOn())
             {
                 PaintInputCaret(caretRect, paint.Caret, inputClip);
             }
+            if (layout.Options.TouchSelectionHandles && ShowsTouchTextHandles(edit.Id))
+            {
+                float At(int offset) => textPos.X + (lineLayout?.X(offset) ?? MeasureTextWidth(text, offset));
+                var bottom = textPos.Y + inputTextLineHeight;
+                var first = new UiVector2(At(selection.Start), bottom);
+                UiVector2? second = selection.HasSelection ? new(At(selection.End), bottom) : null;
+                PaintTouchTextHandles(edit.Id, first, second, layout.InteractionBounds, inputClip, paint.Caret,
+                    layout.AlignTextRight, selection.Start > selection.End);
+            }
+            if (layout.Options.TouchSelectionHandles
+                && ShowsTouchTextMagnifier(edit.Id, text.Length, compositionText, paint.TouchMagnifier))
+                PaintSingleLineTouchMagnifier(edit.Id, text, textPos, inputTextLineHeight, inputClip,
+                    lineLayout, selection, caretIndex, paint, selectedForeground, selectedFragments, selectedScale);
+            if (layout.Options.TouchSelectionHandles)
+                PaintTouchTextToolbar(edit.Id, layout.InteractionBounds, inputClip, text.Length, selection,
+                    (layout.Options.Flags & UiInputTextFlags.ReadOnly) != 0, paint.TouchToolbar, layout.Options.ObscuredText,
+                    layout.Options.GeneratePassword ? null : layout.Options.AutofillHint);
+            PaintAutofillSuggestion(edit.Id, layout.Options.AutofillSuggestionLabel, layout.InteractionBounds, paint.TouchToolbar);
         }
 
     }
@@ -807,8 +955,8 @@ public sealed partial class UiImmediateContext
         _lastItemId = id;
         _lastItemFlags = _currentItemFlags;
         _lastItemEdited = false;
-        var editableHovered = !pointerPressConsumed && (layout.Editing.HasValue ? ItemHoverable(id, layout.EditingBounds) : hovered);
-        var nav = ProcessControlKeyboard<RangeControlKeys>(layout.EditingBounds, new(false, editableHovered, false));
+        var editableHovered = !pointerPressConsumed && ItemHoverable(id, layout.InteractionBounds);
+        var nav = ProcessControlKeyboard<RangeControlKeys>(layout.InteractionBounds, new(false, editableHovered, false));
         var retainingPointer = retainedPointerOwner is not null && _state.ActiveId == retainedPointerOwner && _leftMouseDown;
         if (!retainingPointer && nav.Focused && (!_leftMousePressed || _fieldFocusedControlId == id || _accessibilityFocus == id) && _state.ActiveId != id)
         {

@@ -1,0 +1,28 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFrameworks>$(DuxelTargetFrameworks)</TargetFrameworks>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>true</IsPackable>
+    <PackageId>Duxel.Material3</PackageId>
+    <Version>$(DuxelVersion)</Version>
+    <Authors>dimohy</Authors>
+    <Description>Optional Material 3 widgets and themes for Duxel on Windows and Linux. Use the Material factory in C# or import Material in .duxel views.</Description>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageLicenseExpression>MIT AND Apache-2.0</PackageLicenseExpression>
+    <RepositoryUrl>https://github.com/dimohy/Duxel</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- Duxel.App supplies the Duxel.Core assembly in its package. -->
+    <ProjectReference Include="../Duxel.App/Duxel.App.csproj" />
+    <None Include="../../docs/nuget-material3-readme.md" Pack="true" PackagePath="README.md" />
+    <ProjectReference Include="../Duxel.Core/Duxel.Core.csproj" PrivateAssets="all" />
+    <PackageReference Include="Clipper2" Version="2.0.0" />
+    <EmbeddedResource Include="Shaders/*.comp.spv" />
+    <Content Include="ThirdParty/AndroidX-LICENSE.txt" Pack="true" PackagePath="third-party/" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(DuxelValidationHooks)' == 'true'">
+    <InternalsVisibleTo Include="Duxel.Graphics.Tests" />
+  </ItemGroup>
+</Project>

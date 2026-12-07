@@ -1,4 +1,6 @@
 using System.Buffers;
+using System.Globalization;
+using System.Text;
 
 namespace Duxel.Core;
 
@@ -61,6 +63,8 @@ public readonly record struct PlatformTextMeasureRequest(
 {
     /// <summary>Use right-to-left paragraph reading order when measuring the source text.</summary>
     public bool RightToLeft { get; init; }
+    /// <summary>Additional spacing between shaped text clusters in physical font pixels.</summary>
+    public float LetterSpacing { get; init; }
 }
 
 public readonly record struct PlatformTextMeasureResult(
@@ -78,6 +82,8 @@ public readonly record struct PlatformTextRasterizeRequest(
 {
     /// <summary>Use right-to-left paragraph reading order when rasterizing the source text.</summary>
     public bool RightToLeft { get; init; }
+    /// <summary>Additional spacing between shaped text clusters in physical font pixels.</summary>
+    public float LetterSpacing { get; init; }
 }
 
 /// <summary>Raster coverage with a finite nonnegative logical Advance, including zero independently of ink bounds.</summary>
@@ -109,12 +115,50 @@ public interface IPlatformTextBackend
     bool TryRasterize(in PlatformTextRasterizeRequest request, out PlatformTextRasterizeResult result);
 }
 
+internal interface IPlatformTextGlyphCoverageBackend
+{
+    string MaskMissingGlyphs(in PlatformTextMeasureRequest request, char preferredMask);
+}
+
+internal static class PlatformTextGlyphCoverage
+{
+    internal static string MaskMissingGlyphs(string text, char preferredMask, Func<Rune, bool> supports)
+    {
+        char[]? output = null;
+        char mask = default;
+        for (var start = 0; start < text.Length;)
+        {
+            var length = StringInfo.GetNextTextElementLength(text.AsSpan(start));
+            foreach (var rune in text.AsSpan(start, length).EnumerateRunes())
+            {
+                if (supports(rune))
+                    continue;
+                if (output is null)
+                {
+                    mask = supports(new Rune(preferredMask)) ? preferredMask
+                        : supports(new Rune('\u2022')) ? '\u2022'
+                        : supports(new Rune('*')) ? '*'
+                        : throw new NotSupportedException("The selected fonts cannot display a password mask.");
+                    output = text.ToCharArray();
+                }
+                // Geometry and editing continue to use the original UTF-16 offsets.
+                output.AsSpan(start, length).Fill(mask);
+                break;
+            }
+            start += length;
+        }
+        return output is null ? text : new string(output);
+    }
+}
+
 public readonly record struct PlatformTextMeshRequest(
     string FontPath, string? SecondaryFontPath, string Text, float FontSize,
     float FlatteningTolerance = 0.001f)
 {
     /// <summary>Use right-to-left paragraph reading order when shaping glyph outlines.</summary>
     public bool RightToLeft { get; init; }
+    /// <summary>Additional spacing between shaped text clusters in physical font pixels.</summary>
+    public float LetterSpacing { get; init; }
 
     /// <summary>Request shaped glyphs and native contours without allocating triangle geometry.</summary>
     public bool OutlineOnly { get; init; }

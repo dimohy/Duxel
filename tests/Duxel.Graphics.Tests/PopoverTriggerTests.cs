@@ -286,7 +286,7 @@ internal static class PopoverTriggerTests
             Fluent.Button("Overlapping action", () => contentCalls++),
             new UiPopoverOptions(Width: 200, DisableAutoFocus: true, MotionEnabled: false,
                 Positioning: new() { Position = UiPopupPosition.BelowStart, CoverTarget = true, Pinned = true })
-            { ContentPadding = 0 })
+            { ContentPadding = new(0) })
         {
             Open = new(() => open, value =>
             {

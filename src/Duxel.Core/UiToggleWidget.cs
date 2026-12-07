@@ -1,5 +1,14 @@
 namespace Duxel.Core;
 
+/// <summary>Glyph and optional colors for one state of an icon switch.</summary>
+public readonly record struct UiSwitchIcon(UiMenuIcon Icon, UiColor? GlyphColor = null, UiColor? ThumbColor = null)
+{
+    public static UiSwitchIcon Create<TIcon>(UiColor? glyphColor = null, UiColor? thumbColor = null)
+        where TIcon : IUiButtonIcon => new(UiMenuIcon.Create<TIcon, TIcon>(), glyphColor, thumbColor);
+}
+
+internal sealed record UiSwitchIcons(UiSwitchIcon Off, UiSwitchIcon On);
+
 /// <summary>Local indicator and label layout, independent of input and value storage.</summary>
 public readonly record struct UiToggleLayout(UiVector2 Size,UiRect Indicator,UiVector2 LabelOffset)
 {
@@ -98,9 +107,10 @@ public class UiToggle<TValue,TValuePolicy,TBehavior,TPresentation>:UiControlWidg
     }
 
     protected virtual void OnChanged(TValue value)=>Value.Value=value;
+    public UiButtonContent Content { get; init; }
     private protected virtual UiSwitchIcons? SwitchIcons => null;
     protected override bool CanRetainMeasurement => TPresentation.CanRetainMeasurement;
-    protected override UiVector2 MeasureContent(UiControlContext context)=>context.MeasureToggle<TPresentation>(Label);
+    protected override UiVector2 MeasureContent(UiControlContext context)=>context.MeasureToggle<TPresentation>(Label, Content, this);
     protected override void RenderControl(UiImmediateContext ui)
     {
         var value=_value!.Value;
@@ -110,7 +120,8 @@ public class UiToggle<TValue,TValuePolicy,TBehavior,TPresentation>:UiControlWidg
         try
         {
             if (ui.Toggle<TValue,TValuePolicy,TBehavior,TPresentation>(PrimaryInputId(Label), Label, ref value,
-                constrainLayout: true, focusOnly: focusOnly, reducedMotion: ReducedMotion, switchIcons: SwitchIcons))
+                constrainLayout: true, focusOnly: focusOnly, reducedMotion: ReducedMotion, switchIcons: SwitchIcons, content: Content,
+                paintOwner: this))
                 OnChanged(value);
         }
         finally
@@ -131,14 +142,16 @@ internal readonly struct UiConfiguredToggleBehavior:IUiButtonBehavior
         _=>throw new InvalidOperationException("Unknown toggle activation policy.")
     };
 }
-internal readonly struct UiLegacyCheckboxPresentation:IUiTogglePresentation
+/// <summary>A checkbox rendered using the active palette and control skin.</summary>
+public readonly struct UiSkinCheckboxPresentation:IUiTogglePresentation
 {
     public static UiToggleLayout Arrange(UiControlContext context,UiToggleLayout layout,UiVector2 allocatedSize)=>layout.CenterContent(allocatedSize);
     public static UiToggleLayout Measure(UiControlContext context,UiVector2 textSize,bool hasLabel)=>context.MeasureLegacyCheckbox(textSize,hasLabel);
     public static void Paint(UiControlContext context,string text,UiVector2 textSize,UiRect bounds,
         UiToggleLayout layout,UiButtonInteraction interaction,bool? value)=>context.PaintLegacyCheckbox(text,textSize,bounds,layout,interaction,value);
 }
-internal readonly struct UiLegacySwitchPresentation:IUiTogglePresentation
+/// <summary>A switch rendered using the active palette and control skin.</summary>
+public readonly struct UiSkinSwitchPresentation:IUiTogglePresentation
 {
     public static UiAccessibilityRole AccessibilityRole => UiAccessibilityRole.Switch;
     public static UiToggleLayout Arrange(UiControlContext context,UiToggleLayout layout,UiVector2 allocatedSize)=>layout.CenterContent(allocatedSize);

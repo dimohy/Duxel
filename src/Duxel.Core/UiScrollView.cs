@@ -10,12 +10,17 @@ public enum UiScrollAxis
 public readonly record struct UiScrollOptions(UiScrollAxis Axis = UiScrollAxis.Vertical, float? Width = null, float? Height = null)
 {
     public bool RightToLeft { get; init; }
+    /// <summary>Starts vertical scrolling at the bottom. The child keeps its layout order.</summary>
+    public bool ReverseVertical { get; init; }
+    /// <summary>Allows mouse drags to scroll vertical content, in addition to touch gestures.</summary>
+    public bool AllowMouseContentDrag { get; init; }
     internal bool Vertical => Axis != UiScrollAxis.Horizontal;
     internal bool Horizontal => Axis != UiScrollAxis.Vertical;
 
     public UiScrollOptions Validate()
     {
         if (Axis is < UiScrollAxis.Vertical or > UiScrollAxis.Both
+            || ReverseVertical && !Vertical
             || Width is { } width && (!float.IsFinite(width) || width < 0)
             || Height is { } height && (!float.IsFinite(height) || height < 0))
             throw new ArgumentOutOfRangeException(nameof(UiScrollOptions));
@@ -28,16 +33,43 @@ internal readonly record struct UiScrollLayout(UiVector2 Size, UiVector2 Content
     internal UiVector2 MaximumOffset => new(MathF.Max(0, Content.X - Viewport.X), MathF.Max(0, Content.Y - Viewport.Y));
 }
 
+// Deltas are positive toward the end of the scroll view.
+internal interface IUiVerticalScrollConnection : IUiNestedScrollConnection
+{
+    void ContentOffsetChanged(float offset);
+}
+
 /// <summary>Owns one naturally measured child and a finite, clipped scrolling viewport.</summary>
 [UiComponent("ScrollView", UiComponentExposure.Infrastructure)]
-public class UiScrollView : UiControlWidget
+public partial class UiScrollView : UiControlWidget, IUiVerticalScrollNode
 {
     private UiWidget? _child;
     private UiScrollOptions _options;
     private UiVector2 _offset;
     private UiRetainedLayout<UiScrollLayout>? _retained;
     private readonly UiScrollOwner _owner = new();
-    internal float VerticalScrollRange { get; private set; }
+    /// <summary>The maximum vertical offset from the latest rendered viewport.</summary>
+    public float VerticalScrollRange { get; private set; }
+    internal IUiVerticalScrollConnection? VerticalScrollConnection { get; init; }
+    internal float PhysicalVerticalOffset => MapVerticalOffset(_offset.Y);
+    internal float MapVerticalOffset(float offset)
+        => _options.ReverseVertical ? VerticalScrollRange - Math.Clamp(offset, 0, VerticalScrollRange) : offset;
+    IUiVerticalScrollNode? IUiVerticalScrollNode.ScrollParent { get; set; }
+    IUiNestedScrollConnection? IUiVerticalScrollNode.ScrollConnection => VerticalScrollConnection;
+    bool IUiVerticalScrollNode.ScrollEnabled => !IsDisposed && _options.Vertical;
+    double IUiVerticalScrollNode.ScrollRange => VerticalScrollRange;
+    double IUiVerticalScrollNode.ScrollOffset
+    {
+        get => PhysicalVerticalOffset;
+        set
+        {
+            var next = MapVerticalOffset((float)value);
+            if (next == _offset.Y)
+                return;
+            _offset = _offset with { Y = next };
+            RequestFrame();
+        }
+    }
 
     public UiScrollView(UiWidget child, UiScrollOptions options = default, UiWidgetIdentity identity = UiWidgetIdentity.Instance) : base(identity)
     {
@@ -67,8 +99,12 @@ public class UiScrollView : UiControlWidget
             if (_options == value)
                 return;
             ThrowIfBuilding();
-            if (_options.RightToLeft != value.RightToLeft)
+            if (_options.Axis != value.Axis || _options.RightToLeft != value.RightToLeft ||
+                _options.ReverseVertical != value.ReverseVertical)
+            {
                 _owner.Release();
+                _verticalContent = null;
+            }
             _options = value;
             RequestRebuild();
         }
@@ -90,6 +126,10 @@ public class UiScrollView : UiControlWidget
             if (_offset == value)
                 return;
             ThrowIfBuilding();
+            if (_offset.X != value.X)
+                _owner.StopHorizontalFling();
+            if (_offset.Y != value.Y && _verticalContent is { } content)
+                content.Fling = default;
             _offset = value;
             RequestRebuild();
         }
@@ -117,13 +157,20 @@ public class UiScrollView : UiControlWidget
     protected override void RenderControl(UiImmediateContext ui)
     {
         var layout = GetLayout(new(ui), render : true);
-        VerticalScrollRange = layout.MaximumOffset.Y;
-        _offset = ui.RenderScrollView(PrimaryInputId("ScrollView"), Child, layout, _offset, _owner, _options.RightToLeft || ui.RightToLeft);
+        var range = layout.MaximumOffset.Y;
+        // A larger range can appear as a toolbar reveals. Keep an already reached top edge in view.
+        if (_options.ReverseVertical && VerticalScrollRange > 0 && _offset.Y == VerticalScrollRange)
+            _offset = _offset with { Y = range };
+        VerticalScrollRange = range;
+        _offset = ui.RenderScrollView(this, PrimaryInputId("ScrollView"), Child, layout, _offset, _owner,
+            _options.RightToLeft || ui.RightToLeft, VerticalScrollConnection);
     }
 
     private protected override void ReleaseOwnedResources()
     {
         _owner.Release();
+        _verticalContent?.Cancel();
+        _verticalContent = null;
         _child = null;
         _retained = null;
         base.ReleaseOwnedResources();
@@ -134,9 +181,62 @@ internal sealed class UiScrollOwner
 {
     private readonly WeakReference<UiImmediateContext> _context = new(null!);
     private string? _id;
+    private string? _verticalContentDragId;
     private byte _axes;
     internal string VerticalId { get; private set; } = string.Empty;
+    internal string VerticalContentDragId => _verticalContentDragId ??= _id + "##content-drag-v";
     internal string HorizontalId { get; private set; } = string.Empty;
+    internal UiScrollOwner? HorizontalParent { get; set; }
+    internal IUiNestedScrollConnection? HorizontalConnection { get; set; }
+    internal bool HasHorizontalConnection { get; set; }
+    internal double HorizontalDragOffset { get; private set; }
+    internal bool AllowsHorizontalFling { get; private set; }
+    internal uint BindingRevision { get; private set; }
+    private double _horizontalDragLimit;
+    private bool _horizontalRightToLeft;
+    private UiHorizontalScrollFling? _horizontalFling;
+    private UiVerticalContentScroll? _virtualVerticalDrag;
+
+    internal UiVerticalContentScroll? GetVirtualVerticalDrag(IUiVerticalScrollNode view, UiImmediateContext ui, bool press)
+        => UiVerticalContentScroll.Get(ref _virtualVerticalDrag, view, this, ui, press);
+
+    internal void StopVirtualVerticalFling()
+    {
+        if (_virtualVerticalDrag is { } drag)
+            drag.Fling = default;
+    }
+
+    internal void BeginHorizontalDragScroll(double offset, double maximum, bool rightToLeft, bool allowsFling)
+    {
+        if (!allowsFling || _horizontalRightToLeft != rightToLeft)
+            StopHorizontalFling();
+        (HorizontalDragOffset, _horizontalDragLimit, _horizontalRightToLeft, AllowsHorizontalFling) =
+            (offset, maximum, rightToLeft, allowsFling);
+    }
+
+    internal double ConsumeHorizontalDrag(double physicalDelta)
+    {
+        var delta = _horizontalRightToLeft ? -physicalDelta : physicalDelta;
+        var consumed = Math.Clamp(delta, -HorizontalDragOffset, _horizontalDragLimit - HorizontalDragOffset);
+        HorizontalDragOffset = Math.Clamp(HorizontalDragOffset + consumed, 0, _horizontalDragLimit);
+        var remaining = delta - consumed;
+        return _horizontalRightToLeft ? -remaining : remaining;
+    }
+
+    internal bool CanScrollHorizontally(int direction)
+        => (direction > 0) != _horizontalRightToLeft ? HorizontalDragOffset < _horizontalDragLimit : HorizontalDragOffset > 0;
+
+    internal void ContinueHorizontalFling(UiHorizontalScrollFling fling) => _horizontalFling = fling;
+
+    internal void StopHorizontalFling() => _horizontalFling = null;
+
+    internal void AdvanceHorizontalFling(UiImmediateContext ui)
+    {
+        if (_horizontalFling is not { } fling)
+            return;
+        _horizontalFling = null;
+        ui.RouteHorizontalFling(fling);
+    }
 
     internal bool IsBoundTo(UiImmediateContext context, string id) =>
         _id == id && _context.TryGetTarget(out var previous) && ReferenceEquals(previous, context);
@@ -160,6 +260,13 @@ internal sealed class UiScrollOwner
 
     internal void Release()
     {
+        BindingRevision++;
+        StopHorizontalFling();
+        _virtualVerticalDrag?.Cancel();
+        _virtualVerticalDrag = null;
+        if (_verticalContentDragId is { } dragId && _context.TryGetTarget(out var context))
+            context.ReleaseViewportDrag(dragId);
+        _verticalContentDragId = null;
         ReleaseAxis(horizontal : false);
         ReleaseAxis(horizontal : true);
         _context.SetTarget(null!);

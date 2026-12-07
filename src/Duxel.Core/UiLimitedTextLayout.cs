@@ -37,23 +37,35 @@ internal readonly record struct UiLimitedTextLayout(UiControlTextBlock Block, fl
         using var typography = context.BeginTypography<TTypeface, TMetrics>(scale : minimumScale);
         var lines = new UiControlTextLine[Math.Min(maximumLines, small.LineCount)];
         for (var i = 0; i < lines.Length; i++) lines[i] = small.GetLine(i);
-        var last = lines[^1].Text;
-        var elements = StringInfo.ParseCombiningCharacters(last);
+        var trimmed = context.FitTextWithEllipsis(lines[^1].Text, width);
+        lines[^1] = new(trimmed.Text, trimmed.Size with { Y = typography.LineHeight });
+        return new(new(lines, new(lines.Max(line => line.Size.X), lines.Length * typography.LineHeight),
+            lines.Sum(line => line.Text.Length)), minimumScale);
+
+        bool Fits(UiControlTextBlock block) => block.LineCount <= maximumLines && block.Size.X <= width;
+    }
+}
+
+public readonly partial struct UiControlContext
+{
+    /// <summary>Fits text and a trailing ellipsis to the available width without cutting a text element.</summary>
+    public (string Text, UiVector2 Size) FitTextWithEllipsis(string text, float width)
+    {
+        const string ellipsis = "…";
+        if (MeasureText(ellipsis).X > width)
+            return (string.Empty, default);
+        var elements = StringInfo.ParseCombiningCharacters(text);
         var left = 0;
         var right = elements.Length;
         while (left < right)
         {
             var middle = (left + right + 1) / 2;
-            var end = middle == elements.Length ? last.Length : elements[middle];
-            if (context.MeasureText(last[..end] + "…").X <= width) left = middle;
+            var end = middle == elements.Length ? text.Length : elements[middle];
+            if (MeasureText(text[..end] + ellipsis).X <= width) left = middle;
             else right = middle - 1;
         }
-        var retainedEnd = left == elements.Length ? last.Length : elements[left];
-        var trimmed = last[..retainedEnd] + "…";
-        lines[^1] = new(trimmed, context.MeasureText(trimmed) with { Y = typography.LineHeight });
-        return new(new(lines, new(lines.Max(line => line.Size.X), lines.Length * typography.LineHeight),
-            lines.Sum(line => line.Text.Length)), minimumScale);
-
-        bool Fits(UiControlTextBlock block) => block.LineCount <= maximumLines && block.Size.X <= width;
+        var retainedEnd = left == elements.Length ? text.Length : elements[left];
+        var trimmed = text[..retainedEnd] + ellipsis;
+        return (trimmed, MeasureText(trimmed));
     }
 }

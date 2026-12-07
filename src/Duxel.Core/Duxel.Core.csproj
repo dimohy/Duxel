@@ -14,6 +14,7 @@
     <RepositoryType>git</RepositoryType>
     <PackageProjectUrl>https://github.com/dimohy/Duxel</PackageProjectUrl>
     <PackageReadmeFile>README.md</PackageReadmeFile>
+    <DuxelEmitFluentCatalog>false</DuxelEmitFluentCatalog>
   </PropertyGroup>
 
   <ItemGroup>
@@ -33,6 +34,8 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="Duxel.App" />
+    <InternalsVisibleTo Include="Duxel.Fluent2" />
+    <InternalsVisibleTo Include="Duxel.Material3" />
     <InternalsVisibleTo Include="Duxel.Svg" />
     <InternalsVisibleTo Include="Duxel.Vulkan" />
     <InternalsVisibleTo Include="Duxel.Platform.Windows" />
@@ -41,18 +44,9 @@
     <PackageReference Include="System.IO.Hashing" Version="$(DuxelHashingVersion)" />
     <ProjectReference Include="../Duxel.Core.Dsl.Generator/Duxel.Core.Dsl.Generator.csproj"
                       OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
-    <AdditionalFiles Include="FluentComponents.tsv" />
-    <AdditionalFiles Include="Assets/FluentIcons/FluentSystemIcons-Regular.json" />
-    <AdditionalFiles Include="Assets/FluentIcons/FluentSystemIcons-Filled.json" />
-    <CompilerVisibleProperty Include="DuxelRequireCompleteFluentCatalog" />
-  </ItemGroup>
-
-  <ItemGroup Condition="'$(DuxelEmbedFluentIconFonts)' != 'false'">
-    <EmbeddedResource Include="Assets/FluentIcons/*.ttf"
-                      LogicalName="Duxel.Core.FluentIcons.%(Filename)%(Extension)" />
-    <Content Include="Assets/FluentIcons/FluentSystemIcons-Regular.ttf" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
-    <Content Include="Assets/FluentIcons/FluentSystemIcons-Filled.ttf" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
-    <Content Include="Assets/FluentIcons/LICENSE" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <AdditionalFiles Include="../Duxel.Fluent2/Assets/FluentIcons/FluentSystemIcons-Regular.json" />
+    <AdditionalFiles Include="../Duxel.Fluent2/Assets/FluentIcons/FluentSystemIcons-Filled.json" />
+    <CompilerVisibleProperty Include="DuxelEmitFluentCatalog" />
   </ItemGroup>
 
   <PropertyGroup Condition="'$(PublishAot)' == 'true'">

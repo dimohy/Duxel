@@ -344,7 +344,3 @@ public class UiTree<TPresentation> : UiTree<UiReleaseTreeBehavior, TPresentation
 internal sealed class UiTreeWidget(string label, UiBinding<string[]> expanded, UiTreeItem[] items,
     UiBinding<string?>? single = null, UiBinding<string[]>? multiple = null, UiTreeOptions options = default)
     : UiTree<UiFluentTreePresentation>(label, expanded, items, single, multiple, options, UiWidgetIdentity.Instance);
-
-[UiWidgetStyle(typeof(UiTree<>), typeof(UiFluentTreePresentation))]
-[UiComponent("Tree", UiComponentExposure.Fluent)]
-public partial class UiFluentTree;

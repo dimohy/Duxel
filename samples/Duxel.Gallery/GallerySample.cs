@@ -42,6 +42,12 @@ internal static partial class GallerySample
     [GeneratedRegex("""(?m)^(?<prefix>[ \t]*public (?:override )?string Title => )"(?<text>[^"\\\r\n]*)";""", RegexOptions.CultureInvariant)]
     private static partial Regex PageTitleLiteral();
 
+    [GeneratedRegex("""(?<prefix>\b(?:label|text|title): +)"(?<text>[^"\\\r\n]*)\x22""", RegexOptions.CultureInvariant)]
+    private static partial Regex YamlLabel();
+
+    internal static string LocalizeYaml(string source) => YamlLabel().Replace(source, match =>
+        match.Groups["prefix"].Value + String(GalleryText.Get(match.Groups["text"].Value)));
+
     internal static string LocalizeSource(string source)
     {
         source = PageTitleLiteral().Replace(source, match =>
@@ -96,13 +102,16 @@ internal static partial class GallerySample
         var delimiter = new string('"', Math.Max(3, longest + 1));
         return delimiter + "\n" + value + "\n" + delimiter;
     }
-    internal static UiCodeView InlineCode(string source, bool localize = true) => new(localize ? LocalizeSource(source) : source,
-        new(MaximumVisibleLines : null, ShowToolbar : false), GalleryText.CodeViewLabels());
+    internal static UiCodeView InlineCode(string source, bool localize = true, UiCodeViewLabels? labels = null)
+        => new(localize ? LocalizeSource(source) : source,
+            new(MaximumVisibleLines : null, ShowToolbar : false), labels ?? GalleryText.CodeViewLabels());
 
     internal static GallerySample<T> Create<T>(Func<T> create, string setup = "", string declarations = "",
         Func<UiWidget, UiWidget>? layout = null,
         [CallerArgumentExpression(nameof(create))] string expression = "",
-        [CallerArgumentExpression(nameof(layout))] string layoutExpression = "") where T : UiWidget
+        [CallerArgumentExpression(nameof(layout))] string layoutExpression = "",
+        Func<UiWidget, UiWidget>? previewHost = null,
+        UiCodeViewLabels? labels = null) where T : UiWidget
     {
         var body = LocalizeSource(expression.Trim());
         var imports = (body.Contains("UiSvg", StringComparison.Ordinal) || setup.Contains("SvgStore", StringComparison.Ordinal)
@@ -116,7 +125,8 @@ internal static partial class GallerySample
             source += "\n\nFunc<UiWidget, UiWidget> layout = " + LocalizeSource(layoutExpression) + ";\nUiWidget example = layout(control);";
         if (declarations.Length != 0) source += "\n\n" + declarations;
         var widget = create();
-        return new(widget, InlineCode(source), layout?.Invoke(widget));
+        var preview = layout?.Invoke(widget) ?? widget;
+        return new(widget, InlineCode(source, labels: labels), previewHost?.Invoke(preview) ?? preview);
     }
 }
 

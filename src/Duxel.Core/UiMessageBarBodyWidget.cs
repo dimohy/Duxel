@@ -62,10 +62,3 @@ public class UiMessageBarTitleWidget : UiInlineTextSpan
     public UiMessageBarTitleWidget(string text, UiWidgetIdentity identity = UiWidgetIdentity.Instance)
         : base(text, UiInlineTextWeight.Semibold, " ", identity) { }
 }
-
-[UiWidgetStyle(typeof(UiMessageBarBodyWidget))]
-[UiComponent("MessageBarBody", UiComponentExposure.Fluent)]
-public partial class UiFluentMessageBarBody;
-[UiWidgetStyle(typeof(UiMessageBarTitleWidget))]
-[UiComponent("MessageBarTitle", UiComponentExposure.Fluent)]
-public partial class UiFluentMessageBarTitle;

@@ -6,6 +6,8 @@ public sealed class UiFluentProviderTheme
     public UiTheme Palette { get; }
     public UiDesignTokens? Tokens { get; }
     public UiTypographyFonts? Fonts { get; }
+    /// <summary>Overrides the control skins for descendants when set.</summary>
+    public UiControlSkins? ControlSkins { get; init; }
     public static UiFluentProviderTheme Light { get; } = new(UiWindows11Design.CreateTheme());
     public static UiFluentProviderTheme Dark { get; } = new(UiWindows11Design.CreateDarkTheme());
 
@@ -115,14 +117,17 @@ public class UiThemeProvider : UiContainerBox<UiBoxContainerLayout, UiPlainConta
         _theme = theme;
         _paintBackground = paintBackground;
     }
+    /// <summary>Allows a design system to resolve a local theme using the surrounding palette and tokens.</summary>
+    protected virtual UiFluentProviderTheme? ResolveTheme(UiTheme inherited, UiDesignTokens inheritedTokens) => _theme;
     protected override UiVector2 MeasureContent(UiControlContext context)
     {
-        using var scope = context.BeginFluentProvider(_theme, _fonts, _direction);
+        using var scope = context.BeginFluentProvider(ResolveTheme(context.Theme, context.Tokens), _fonts, _direction);
         return base.MeasureContent(context);
     }
     protected override void RenderControl(UiImmediateContext ui)
     {
-        using var scope = ui.BeginFluentProvider(_theme, _fonts, _direction);
+        var context = new UiControlContext(ui);
+        using var scope = ui.BeginFluentProvider(ResolveTheme(context.Theme, context.Tokens), _fonts, _direction);
         var layout = GetLayout(new(ui), render : true);
         if (_paintBackground) ui.RenderContainer<UiFluentProviderPresentation>(Child, layout);
         else ui.RenderContainer<UiPlainContainerPresentation>(Child, layout);
@@ -134,7 +139,3 @@ public readonly struct UiFluentProviderPresentation : IUiContainerPresentation
     public static void Paint(UiControlContext context, UiRect bounds)
         => context.Frame(bounds, context.Theme.WindowBg, default, 0, 0);
 }
-
-[UiWidgetStyle(typeof(UiThemeProvider))]
-[UiComponent("FluentProvider", UiComponentExposure.Fluent)]
-public partial class UiFluentProvider;

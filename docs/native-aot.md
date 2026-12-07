@@ -59,7 +59,7 @@ To reproduce the smallest Linux build, keep SDK 11 and set the sample's target f
 ## Choose settings for your app
 
 1. Start with the app host and features you use. Publish with `-p:PublishAot=true`, then compare `-p:OptimizationPreference=Size` with the same workflow on each target.
-2. Enable `DuxelCompact` for an app that needs less embedded content. Set `-p:DuxelEmbedFluentIconFonts=true` to embed the Fluent icon fonts, or place the required font files beside the executable. Compact builds use native file dialogs, so verify the dialog service on your target desktop if the app opens or saves files.
+2. Enable `DuxelCompact` for an app that needs less embedded content. Reference `Duxel.Fluent2` when you use its Fluent icons. Its fonts are published beside the executable. Compact builds use native file dialogs, so verify the dialog service on your target desktop if the app opens or saves files.
 3. Use invariant globalization only after testing formats, sorting, and comparisons in the locales you support. `StackTraceSupport=false`, `EventSourceSupport=false`, and `UseSystemResourceKeys=true` reduce diagnostic data and detailed error messages. Keep the settings your support workflow needs.
 4. `IlcScanReflection=false` is a NativeAOT compiler switch used for this .NET 11 measurement. Omit it for apps that rely on reflection metadata unless you have validated every affected path in a native build.
 5. Measure the complete files you deploy, including any external fonts and assets. Retain native symbols separately for troubleshooting. When comparing build profiles, use a separate `ArtifactsPath` for each profile.

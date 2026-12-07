@@ -9,6 +9,9 @@ public readonly partial struct UiControlContext
 public sealed partial class UiImmediateContext
 {
     private UiVector2 _displayFramebufferScale = new(1, 1);
+    private UiVerticalScrollRoute? _verticalWheelRoute;
+    private bool _verticalWheelRouted;
+    private VerticalScrollAncestor _verticalScrollAncestor;
     internal void SetDisplayFramebufferScale(UiVector2 scale)
     {
         if (!float.IsFinite(scale.X) || !float.IsFinite(scale.Y) || scale.X <= 0 || scale.Y <= 0)
@@ -46,15 +49,18 @@ public sealed partial class UiImmediateContext
         throw new InvalidOperationException("ScrollView content did not settle after reserving both scrollbar axes.");
     }
 
-    internal UiVector2 RenderScrollView(string id, UiWidget child, UiScrollLayout layout, UiVector2 requested, UiScrollOwner owner, bool rightToLeft)
+    internal UiVector2 RenderScrollView(UiScrollView view, string id, UiWidget child, UiScrollLayout layout, UiVector2 requested,
+        UiScrollOwner owner, bool rightToLeft, IUiVerticalScrollConnection? verticalConnection = null)
     {
         EnsureNotMeasuring();
         var maximum = layout.MaximumOffset;
         var offset = new UiVector2(Math.Clamp(requested.X, 0, maximum.X), Math.Clamp(requested.Y, 0, maximum.Y));
         offset = offset with
         {
-            X = ReverseHorizontalScroll(offset.X, maximum.X, rightToLeft)
+            X = ReverseHorizontalScroll(offset.X, maximum.X, rightToLeft),
+            Y = view.MapVerticalOffset(offset.Y)
         };
+        var initialHorizontalOffset = offset.X;
         var origin = AdvanceCursor(layout.Size);
         var root = new UiRect(origin.X, origin.Y, layout.Size.X, layout.Size.Y);
         var gutter = layout.Size.X - layout.Viewport.X;
@@ -62,6 +68,14 @@ public sealed partial class UiImmediateContext
         var enclosingClip = CurrentClipRect;
         using var clip = BeginControlClip(root);
         var resolvedId = ResolveId(id);
+        owner.Bind(this, resolvedId);
+        var contentPress = IsVerticalContentPress(viewport, view.Options.AllowMouseContentDrag);
+        var contentDrag = view.GetVerticalContentScroll(this, contentPress);
+        if (contentDrag is not null)
+        {
+            contentDrag.Advance(this, InterruptVerticalMotion(root));
+            offset = offset with { Y = Math.Clamp(view.PhysicalVerticalOffset, 0, maximum.Y) };
+        }
         var previousParent = _accessibilityParent;
         if (_accessibility is { } tree)
         {
@@ -75,31 +89,46 @@ public sealed partial class UiImmediateContext
                 focusable: false, valuePattern: false, scroll: scroll);
             tree.CaptureScrollViewport(resolvedId, viewport, enclosingClip, scroll ?? new(layout.Viewport, layout.Content, offset));
         }
-        var bounds = new UiRect(viewport.X - offset.X, origin.Y - offset.Y, layout.Content.X, layout.Content.Y);
-        if (!ScrollCoordinatesRepresentable(viewport, bounds))
-        {
-            owner.Release();
-            throw new NotSupportedException($"Scroll content exceeds physical-pixel coordinate precision: viewport = {viewport}, content = {bounds}, scale = {_displayFramebufferScale}.");
-        }
-        owner.Bind(this, resolvedId);
         if (_accessibility is not null)
         {
             _accessibilityParent = resolvedId;
         }
         var revealVersion = _scrollRevealVersion;
         var dragScrollRevision = _textDragScrollRevision;
+        var clickRevision = ViewportClickRevision;
+        var beforeNestedDrag = view.PhysicalVerticalOffset;
+        var trackVertical = view.Options.Vertical && CanContinueViewportDrag;
+        var vertical = BeginVerticalNesting(view, viewport, contentDrag, contentPress, trackVertical);
         _scrollRevealDepth++;
         try
         {
             // The viewport owns clipping. The translated full-content box is only a
             // layout allocation; intersecting it again loses its near edge at large offsets.
+            using var scrollContent = BeginScrollContentViewport(root, viewport, view.Options.Axis, owner, offset.X,
+                maximum.X, rightToLeft: false, interruptedFling: offset.X != initialHorizontalOffset);
+            scrollContent.AdvanceHorizontalFling();
+            var y = origin.Y - offset.Y;
+            if (view.Options.ReverseVertical)
+                y += MathF.Max(0, layout.Viewport.Y - layout.Content.Y);
+            var bounds = new UiRect(viewport.X - (float)scrollContent.HorizontalOffsetOr(offset.X), y,
+                layout.Content.X, layout.Content.Y);
+            if (!ScrollCoordinatesRepresentable(viewport, bounds))
+            {
+                owner.Release();
+                throw new NotSupportedException($"Scroll content exceeds physical-pixel coordinate precision: viewport = {viewport}, content = {bounds}, scale = {_displayFramebufferScale}.");
+            }
             RenderAllocatedChild(_builder, child, bounds, viewport, constrainLayout: true, clipToAllocation: false);
+            offset = offset with { X = (float)scrollContent.HorizontalOffsetOr(offset.X) };
         }
         finally
         {
+            vertical.Dispose();
             _scrollRevealDepth--;
             _accessibilityParent = previousParent;
         }
+        contentDrag?.End(this, clickRevision, contentPress);
+        if (view.PhysicalVerticalOffset != beforeNestedDrag)
+            offset = offset with { Y = Math.Clamp(view.PhysicalVerticalOffset, 0, maximum.Y) };
         offset = ApplyControlScrollReveal(revealVersion, viewport, enclosingClip, offset, maximum);
         offset = ConsumeTextDragScroll(dragScrollRevision, offset, maximum);
         if (IsScrollHoverable(root, CurrentClipRect))
@@ -107,7 +136,7 @@ public sealed partial class UiImmediateContext
             var step = GetFrameHeight() * 3f;
             offset = new(
                 ApplyScrollWheel(offset.X, maximum.X, step, ref _mouseWheelHorizontal),
-                ApplyScrollWheel(offset.Y, maximum.Y, step, ref _mouseWheel));
+                trackVertical && !_layoutPointerBlocked ? (float)ApplyRoutedVerticalWheel(view, vertical.Parent, offset.Y, step) : offset.Y);
         }
         var verticalTrack = new UiRect(rightToLeft ? origin.X : origin.X + layout.Viewport.X, origin.Y, gutter, layout.Viewport.Y);
         if (maximum.Y > 0 && verticalTrack.Width > 4 && verticalTrack.Height > 0)
@@ -134,11 +163,84 @@ public sealed partial class UiImmediateContext
         FinishLayoutBox(origin, layout.Size);
         offset = offset with
         {
-            X = ReverseHorizontalScroll(offset.X, maximum.X, rightToLeft)
+            X = ReverseHorizontalScroll(offset.X, maximum.X, rightToLeft),
+            Y = view.MapVerticalOffset(offset.Y)
         };
+        verticalConnection?.ContentOffsetChanged(view.Options.ReverseVertical
+            ? offset.Y : vertical.Route?.ContentOffset(view, offset.Y) ?? offset.Y);
         if (offset != requested)
             _requestFrame?.Invoke();
         return offset;
+    }
+
+    internal double ApplyRoutedVerticalWheel(IUiVerticalScrollNode view, IUiVerticalScrollNode? parent, double offset, float step)
+    {
+        if (_verticalWheelRouted || MathF.Abs(_mouseWheel) <= .001f)
+            return offset;
+
+        var delta = Math.Clamp(-(double)_mouseWheel * step, -float.MaxValue, float.MaxValue);
+        var route = _verticalWheelRoute ??= new();
+        route.Capture(view, parent);
+        _verticalWheelRouted = true;
+        try
+        {
+            view.ScrollOffset = offset;
+            if (route.Scroll(delta, UiNestedScrollSource.Wheel) != delta)
+            {
+                _mouseWheel = 0;
+                _requestFrame?.Invoke();
+            }
+            return view.ScrollOffset;
+        }
+        finally
+        {
+            route.Clear();
+        }
+    }
+
+    internal bool IsVerticalContentPress(UiRect bounds, bool allowMouse)
+        => DragPointer.LeftMousePressed && (IsTouchContact || allowMouse) && CanTrackViewportDrag && IsControlHovering(bounds);
+
+    internal bool InterruptVerticalMotion(UiRect bounds)
+        => (DragPointer.LeftMousePressed || _mouseWheel != 0) && IsControlHovering(bounds);
+
+    internal VerticalNestingScope BeginVerticalNesting(IUiVerticalScrollNode view, UiRect bounds,
+        UiVerticalContentScroll? drag, bool press, bool enabled)
+    {
+        var tracking = drag?.Track(this, bounds, press) ?? default;
+        if (!enabled)
+            return new(this, null, null, null, default, tracking);
+
+        var route = VerticalScrollRoute;
+        var previous = _verticalScrollAncestor;
+        var parent = previous.PopupTier == _popupTierDepth && previous.TransformDepth == _widgetTransformDepth
+            ? previous.Node : null;
+        view.ScrollParent = parent;
+        route?.Enter(view, IsControlHovering(bounds));
+        _verticalScrollAncestor = new(view, _popupTierDepth, _widgetTransformDepth);
+        return new(this, view, parent, route, previous, tracking);
+    }
+
+    internal readonly record struct VerticalScrollAncestor(IUiVerticalScrollNode? Node, int PopupTier, int TransformDepth);
+
+    internal readonly struct VerticalNestingScope(UiImmediateContext ui, IUiVerticalScrollNode? view, IUiVerticalScrollNode? parent,
+        UiVerticalScrollRoute? route, VerticalScrollAncestor previous, UiVerticalScrollRoute.Tracking tracking) : IDisposable
+    {
+        internal IUiVerticalScrollNode? Parent => parent;
+        internal UiVerticalScrollRoute? Route => route;
+
+        public void Dispose()
+        {
+            try
+            {
+                if (view is not null)
+                {
+                    ui._verticalScrollAncestor = previous;
+                    view.ScrollParent = null;
+                }
+            }
+            finally { tracking.Dispose(); }
+        }
     }
 
     internal void ReleaseOwnedScrollbar(string id) => _state.ReleaseScrollbar(id);

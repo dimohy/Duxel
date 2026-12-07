@@ -43,7 +43,8 @@ public sealed partial class UiImmediateContext
         RenderProgress<TPresentation>(displayed, size, animating, constrainLayout, accessibilityId, value);
     }
     internal void RenderProgress<TPresentation>(UiProgressValue value, UiVector2 size, bool animating = false, bool constrainLayout = false,
-        string? accessibilityId = null, UiProgressValue? semanticValue = null)
+        string? accessibilityId = null, UiProgressValue? semanticValue = null,
+        Action<UiControlContext, UiProgressValue, UiRect>? paint = null)
         where TPresentation : IUiProgressPresentation
     {
         EnsureNotMeasuring();
@@ -57,20 +58,27 @@ public sealed partial class UiImmediateContext
             if (animating)
                 context.RequestAnimation(bounds);
             using var rootClip = context.Clip(bounds);
-            TPresentation.Paint(context, value, bounds);
+            if (paint is null)
+                TPresentation.Paint(context, value, bounds);
+            else
+                paint(context, value, bounds);
         }
-        if (_accessibility is not null && accessibilityId is not null)
-        {
-            var semantic = semanticValue ?? value;
-            var resolvedId = ResolveId(accessibilityId);
-            ClaimAccessibilityField(resolvedId);
-            ExposeAccessibility(resolvedId, _accessibilityParent, UiAccessibilityRole.ProgressBar,
-                accessibilityId == UiControlWidget.PrimaryControlId ? string.Empty : accessibilityId, bounds,
-                readOnly: true, focusable: false, valuePattern: false, busy: semantic.Fraction is null,
-                range: semantic.Value is { } numeric
-                    ? new UiAccessibilityRangeInfo(Math.Clamp(numeric, 0, semantic.Maximum), 0, semantic.Maximum, 0, 0)
-                    : null);
-        }
+        if (accessibilityId is not null)
+            PublishProgressAccessibility(accessibilityId, bounds, semanticValue ?? value);
+    }
+
+    internal void PublishProgressAccessibility(string accessibilityId, UiRect bounds, UiProgressValue value)
+    {
+        if (_accessibility is null)
+            return;
+        var resolvedId = ResolveId(accessibilityId);
+        ClaimAccessibilityField(resolvedId);
+        ExposeAccessibility(resolvedId, _accessibilityParent, UiAccessibilityRole.ProgressBar,
+            accessibilityId == UiControlWidget.PrimaryControlId ? string.Empty : accessibilityId, bounds,
+            readOnly: true, focusable: false, valuePattern: false, busy: value.Fraction is null,
+            range: value.Value is { } numeric
+                ? new UiAccessibilityRangeInfo(Math.Clamp(numeric, 0, value.Maximum), 0, value.Maximum, 0, 0)
+                : null);
     }
     internal UiVector2 MeasureProgress<TPresentation>(UiProgressValue value, UiVector2 size)
         where TPresentation : IUiProgressPresentation

@@ -12,4 +12,14 @@ public readonly record struct UiInputSlot(string Key,UiWidget Content,UiVector2 
 internal abstract class UiInputChildren
 {
     internal UiInputSlot? Before,After;
+
+    internal static void Validate(UiInputSlot? before, UiInputSlot? after, bool supportsChildren)
+    {
+        before?.Validate();
+        after?.Validate();
+        if ((before.HasValue || after.HasValue) && !supportsChildren)
+            throw new NotSupportedException("This input presentation does not support child slots.");
+        if (before is { } first && after is { } second && (first.Key == second.Key || ReferenceEquals(first.Content, second.Content)))
+            throw new InvalidOperationException("Input slots require distinct keys and widget instances.");
+    }
 }

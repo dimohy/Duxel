@@ -158,7 +158,65 @@ public readonly record struct UiPopupPositioning
 }
 
 /// <summary>A custom surface can paint this triangle or use its anchor for another arrow shape.</summary>
-public readonly record struct UiPopupArrow(UiVector2 Tip, UiVector2 BaseStart, UiVector2 BaseEnd);
+public readonly record struct UiPopupArrow(UiVector2 Tip, UiVector2 BaseStart, UiVector2 BaseEnd)
+{
+    internal UiRect Bounds
+    {
+        get
+        {
+            var left = MathF.Min(Tip.X, MathF.Min(BaseStart.X, BaseEnd.X));
+            var top = MathF.Min(Tip.Y, MathF.Min(BaseStart.Y, BaseEnd.Y));
+            var right = MathF.Max(Tip.X, MathF.Max(BaseStart.X, BaseEnd.X));
+            var bottom = MathF.Max(Tip.Y, MathF.Max(BaseStart.Y, BaseEnd.Y));
+            return new(left, top, right - left, bottom - top);
+        }
+    }
+
+    internal bool Contains(UiVector2 point)
+    {
+        static float Edge(UiVector2 p, UiVector2 left, UiVector2 right)
+            => (p.X - left.X) * (right.Y - left.Y) - (p.Y - left.Y) * (right.X - left.X);
+        if (Edge(Tip, BaseStart, BaseEnd) == 0)
+            return false;
+        var a = Edge(point, Tip, BaseStart);
+        var b = Edge(point, BaseStart, BaseEnd);
+        var c = Edge(point, BaseEnd, Tip);
+        return a >= 0 && b >= 0 && c >= 0 || a <= 0 && b <= 0 && c <= 0;
+    }
+
+    internal UiPopupArrow? FitToEdge(UiRect bounds, UiCornerRadii corners)
+    {
+        var horizontal = BaseStart.Y == BaseEnd.Y;
+        var leadingEdge = horizontal ? BaseStart.Y == bounds.Y : BaseStart.X == bounds.X;
+        var facing = horizontal
+            ? leadingEdge ? corners : new(corners.BottomLeft, corners.BottomRight, corners.TopRight, corners.TopLeft)
+            : leadingEdge ? new(corners.TopLeft, corners.BottomLeft, corners.BottomRight, corners.TopRight)
+                : new(corners.TopRight, corners.BottomRight, corners.BottomLeft, corners.TopLeft);
+        var edgeStart = horizontal ? bounds.X : bounds.Y;
+        var length = horizontal ? bounds.Width : bounds.Height;
+        var baseWidth = horizontal ? BaseEnd.X - BaseStart.X : BaseEnd.Y - BaseStart.Y;
+        var start = facing.TopLeft;
+        var end = facing.TopRight;
+        var inward = 0f;
+        if (length <= start + end)
+        {
+            var depth = horizontal ? bounds.Height : bounds.Width;
+            var height = horizontal ? MathF.Abs(Tip.Y - BaseStart.Y) : MathF.Abs(Tip.X - BaseStart.X);
+            inward = MathF.Min(height, depth) * .5f;
+            (start, end) = facing.RowInsets(inward, depth);
+        }
+        var half = MathF.Min(baseWidth, length - start - end) * .5f;
+        if (half <= 0)
+            return null;
+        var low = edgeStart + start + half;
+        var high = edgeStart + length - end - half;
+        var center = MathF.Max(low, MathF.Min(horizontal ? Tip.X : Tip.Y, high));
+        var depthOffset = leadingEdge ? inward : -inward;
+        return horizontal
+            ? new(Tip with { X = center }, new(center - half, BaseStart.Y + depthOffset), new(center + half, BaseEnd.Y + depthOffset))
+            : new(Tip with { Y = center }, new(BaseStart.X + depthOffset, center - half), new(BaseEnd.X + depthOffset, center + half));
+    }
+}
 
 public readonly record struct UiPopupLayout(UiRect Bounds, UiPopupPosition Position, UiPopupArrow? Arrow = null,
     float ArrowCenterOffset = 0)
@@ -181,6 +239,28 @@ public static partial class UiPopupPlacement
 {
     public static UiPopupLayout Arrange(UiRect target, UiVector2 size, UiRect boundary,
         UiPopupPositioning options = default) => Arrange<UiConfiguredPopupOffset>(target, size, boundary, options);
+
+    internal static UiPopupLayout ArrangeProvided(UiRect target, UiVector2 size, UiRect boundary,
+        UiPopupPositioning options, UiPopupPositionProvider? provider)
+    {
+        if (provider?.Calculate is not { } calculate)
+            return Arrange(target, size, boundary, options);
+
+        var placement = calculate(new(target, size, boundary, options));
+        var bounds = new UiRect(placement.Origin.X, placement.Origin.Y, size.X, size.Y);
+        ValidateRect(bounds);
+        if ((uint)placement.Position > (uint)UiPopupPosition.AfterBottom)
+            throw new ArgumentOutOfRangeException(nameof(provider), "A popup position provider must return a valid caret side.");
+        if (options.ArrowHeight <= 0)
+            return new(bounds, placement.Position);
+
+        if (placement.CaretCenter is { } center && !float.IsFinite(center))
+            throw new ArgumentOutOfRangeException(nameof(provider), "A popup position provider must return a finite caret center.");
+        var data = ArrowOffset(bounds, target, placement.Position, options, placement.CaretCenter);
+        return new(bounds, placement.Position,
+            Arrow(bounds, placement.Position, options, data.Offset + data.Width * .5f, data.Width * .5f),
+            data.Desired - data.Offset);
+    }
 
     public static UiPopupLayout Arrange<TOffset>(UiRect target, UiVector2 size, UiRect boundary,
         UiPopupPositioning options = default) where TOffset : IUiPopupOffset
@@ -447,15 +527,17 @@ public static partial class UiPopupPlacement
 
     private readonly record struct ArrowData(float Desired, float Offset, float Padding, float Width, float ReferenceLength);
 
-    private static ArrowData ArrowOffset(UiRect bounds, UiRect target, UiPopupPosition position, UiPopupPositioning options)
+    private static ArrowData ArrowOffset(UiRect bounds, UiRect target, UiPopupPosition position, UiPopupPositioning options,
+        float? caretCenter = null)
     {
         var vertical = (int)position / 3 < 2;
         var length = vertical ? bounds.Width : bounds.Height;
         var width = options.ArrowWidth ?? options.ArrowHeight * 2;
         var padding = MathF.Min(options.ArrowPadding ?? 8, length * 0.5f - width * 0.5f - 1);
         var referenceLength = vertical ? target.Width : target.Height;
-        var desired = vertical ? target.X + referenceLength * 0.5f - bounds.X - width * 0.5f
-            : target.Y + referenceLength * 0.5f - bounds.Y - width * 0.5f;
+        var center = caretCenter ?? (vertical ? target.X + referenceLength * 0.5f - bounds.X
+            : target.Y + referenceLength * 0.5f - bounds.Y);
+        var desired = center - width * 0.5f;
         var offset = MathF.Max(padding, MathF.Min(desired, length - width - padding));
         return new(desired, offset, padding, width, referenceLength);
     }
@@ -479,7 +561,7 @@ public static partial class UiPopupPlacement
             new(side, y - halfBase), new(side, y + halfBase));
     }
 
-    private static void ValidateTargetRect(UiRect target)
+    internal static void ValidateTargetRect(UiRect target)
     {
         if (!float.IsFinite(target.X) || !float.IsFinite(target.Y) || !float.IsFinite(target.Width) || !float.IsFinite(target.Height)
             || target.Width < 0 || target.Height < 0 || !float.IsFinite(target.X + target.Width) || !float.IsFinite(target.Y + target.Height))

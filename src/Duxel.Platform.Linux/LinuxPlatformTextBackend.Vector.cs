@@ -53,7 +53,8 @@ public sealed unsafe partial class LinuxPlatformTextBackend
 
             var layout = Layout(new(request.FontPath, request.SecondaryFontPath, request.Text, request.FontSize)
             {
-                RightToLeft = request.RightToLeft
+                RightToLeft = request.RightToLeft,
+                LetterSpacing = request.LetterSpacing,
             });
             var glyphs = new List<PlatformTextGlyphMesh>();
             AppendVectorGlyphs(layout.Runs, request, layout.Metrics.FontAscent, glyphs);
@@ -82,7 +83,7 @@ public sealed unsafe partial class LinuxPlatformTextBackend
             if (line.Length != 0)
             {
                 var runs = ShapeProjectedParagraph(line, primary, secondary, y, out var advance,
-                    out var lineBaseline, request.RightToLeft);
+                    out var lineBaseline, request.RightToLeft, request.LetterSpacing);
                 width = MathF.Max(width, advance);
                 baseline = MathF.Max(baseline, lineBaseline);
                 AppendVectorGlyphs(runs, request, 0, glyphs);

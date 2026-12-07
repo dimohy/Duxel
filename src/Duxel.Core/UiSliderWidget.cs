@@ -1,6 +1,7 @@
 namespace Duxel.Core;
 
 public enum UiSliderSize {Small,Medium}
+public enum UiSliderStepping { IntegralDefault, IncludeEndpoints }
 public readonly record struct UiSliderOptions(float Minimum,float Maximum,float? Step=null,
     bool Vertical=false,bool Reversed=false,UiSliderSize Size=UiSliderSize.Medium)
 {
@@ -9,12 +10,21 @@ public readonly record struct UiSliderOptions(float Minimum,float Maximum,float?
     /// <summary>Allows an ordered input batch to collapse consecutive moves while this slider
     /// holds pointer capture. Use when bindings only need the latest position, without intermediate value notifications.</summary>
     public bool CoalescePointerMoves { get; init; }
+    /// <summary>When set, a drag changes the value by this many units per pixel from its starting position.</summary>
+    public float? PointerUnitsPerPixel { get; init; }
+    /// <summary>Uses continuous pointer values without a step, and preserves both endpoints with a step.</summary>
+    public UiSliderStepping Stepping { get; init; }
+    internal double SmallChange => Step ?? (Stepping == UiSliderStepping.IncludeEndpoints
+        ? ((double)Maximum - Minimum) / 100 : 1);
     public UiSliderOptions Validate()
     {
         if(!float.IsFinite(Minimum)||!float.IsFinite(Maximum)||Maximum<=Minimum||!float.IsFinite(Maximum-Minimum))
             throw new ArgumentOutOfRangeException(nameof(Maximum));
         if(Step is {} step&&(!float.IsFinite(step)||step<=0))throw new ArgumentOutOfRangeException(nameof(Step));
+        if (PointerUnitsPerPixel is { } units && (!float.IsFinite(units) || units <= 0))
+            throw new ArgumentOutOfRangeException(nameof(PointerUnitsPerPixel));
         if(Size is not (UiSliderSize.Small or UiSliderSize.Medium))throw new ArgumentOutOfRangeException(nameof(Size));
+        if ((uint)Stepping > (uint)UiSliderStepping.IncludeEndpoints) throw new ArgumentOutOfRangeException(nameof(Stepping));
         return this;
     }
     public float Clamp(float value)
@@ -24,6 +34,15 @@ public readonly record struct UiSliderOptions(float Minimum,float Maximum,float?
     }
     public float Snap(double value)
     {
+        if (Stepping == UiSliderStepping.IncludeEndpoints)
+        {
+            var bounded = Math.Clamp(value, Minimum, Maximum);
+            if (Step is not { } discrete || bounded == Minimum || bounded == Maximum)
+                return (float)bounded;
+            var grid = Math.Clamp(Minimum + Math.Round((bounded - Minimum) / discrete, MidpointRounding.AwayFromZero) * discrete,
+                Minimum, Maximum);
+            return (float)(Maximum - bounded < Math.Abs(grid - bounded) ? Maximum : grid);
+        }
         var step=(double)(Step??1);
         var last=Math.Floor(((double)Maximum-Minimum)/step);
         var index=Math.Clamp(Math.Floor((value-Minimum)/step+.5),0,last);
@@ -37,6 +56,8 @@ public readonly record struct UiSliderOptions(float Minimum,float Maximum,float?
 /// <summary>Local geometry supplied by a presentation and consumed by the input policy.</summary>
 public readonly record struct UiSliderLayout(UiVector2 Size,UiRect Track,float ThumbDiameter,float InnerThumbRadius);
 public readonly record struct UiSliderInteraction(float Value,bool Changed,UiButtonInteraction Control);
+internal delegate void UiSliderOverlay(UiImmediateContext ui, UiRect bounds, UiSliderLayout layout,
+    UiSliderOptions options, UiSliderInteraction first, UiSliderInteraction? second);
 public interface IUiSliderBehavior
 {
     static abstract UiSliderInteraction Process(UiControlContext context,string id,UiRect bounds,
@@ -65,6 +86,7 @@ public class UiSlider<TBehavior,TPresentation>:UiControlWidget, IUiLabelTarget
     private string _label;
     private UiBinding<float>? _value;
     private UiVector2 _size;
+    private UiSliderOverlay? _overlay;
     public UiSlider(string label,UiBinding<float> value,float minimum=0,float maximum=100,float? step=null,
         UiWidgetIdentity identity=UiWidgetIdentity.Instance):base(identity)
     {
@@ -90,16 +112,22 @@ public class UiSlider<TBehavior,TPresentation>:UiControlWidget, IUiLabelTarget
         set{ThrowIfDisposed();if(_size==value)return;_size=value;RequestRebuild();}
     }
     protected virtual void OnChanged(float value)=>Value.Value=value;
+    internal void AttachOverlay(UiWidget? content, UiSliderOverlay draw)
+    {
+        if (content is not null)
+            OwnChild("SliderOverlay", content);
+        _overlay = draw;
+    }
     protected override bool CanRetainMeasurement => TPresentation.CanRetainMeasurement;
     protected override UiVector2 MeasureContent(UiControlContext context)=>context.MeasureSlider<TPresentation>(Options,Size);
     protected override void RenderControl(UiImmediateContext ui)
     {
         var value = _value!.Value;
-        if (ui.Slider<TBehavior, TPresentation>(PrimaryInputId(Label), Label, ref value, Options, Size, constrainLayout : true))
+        if (ui.Slider<TBehavior, TPresentation>(PrimaryInputId(Label), Label, ref value, Options, Size, constrainLayout : true, _overlay))
             OnChanged(value);
         IsPointerDragging = ui.IsItemActive() && ui.IsMouseDown((int)UiMouseButton.Left);
     }
-    private protected override void ReleaseOwnedResources(){_value=null;_label=string.Empty;base.ReleaseOwnedResources();}
+    private protected override void ReleaseOwnedResources(){_value=null;_label=string.Empty;_overlay=null;base.ReleaseOwnedResources();}
 }
 
 public readonly struct UiFluentSliderPresentation:IUiSliderPresentation

@@ -37,6 +37,9 @@ internal static unsafe partial class GioNative
     [LibraryImport(Gio)] internal static partial void g_dbus_connection_set_exit_on_close(nint connection, int value);
     [LibraryImport(Gio)] internal static partial int g_dbus_connection_is_closed(nint connection);
     [LibraryImport(Gio)] internal static partial int g_dbus_connection_close_sync(nint connection, nint cancellable, nint* error);
+    [LibraryImport(Gio, StringMarshalling = StringMarshalling.Utf8)]
+    internal static partial uint g_dbus_connection_signal_subscribe(nint connection, string sender, string @interface, string member, string path, string argument, uint flags, nint callback, nint data, nint destroy);
+    [LibraryImport(Gio)] internal static partial void g_dbus_connection_signal_unsubscribe(nint connection, uint subscription);
     [LibraryImport(Gio, StringMarshalling = StringMarshalling.Utf8)] internal static partial nint g_dbus_connection_call_sync(nint connection, string destination, string path, string @interface, string method, nint parameters, nint replyType, uint flags, int timeout, nint cancellable, nint* error);
     [LibraryImport(Gio, StringMarshalling = StringMarshalling.Utf8)] internal static partial nint g_dbus_node_info_new_for_xml(string xml, nint* error);
     [LibraryImport(Gio)] internal static partial void g_dbus_node_info_unref(nint info);

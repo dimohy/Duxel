@@ -37,9 +37,6 @@ public class UiSplitButton<TBehavior> : UiMenu<UiFluentMenuPresentation> where T
     }
 }
 
-[UiWidgetStyle(typeof(UiSplitButton<>), typeof(UiReleaseButtonBehavior))]
-[UiComponent("SplitButton", UiComponentExposure.Fluent)]
-public partial class UiFluentSplitButton;
 
 public sealed partial class UiImmediateContext
 {

@@ -27,7 +27,22 @@ public abstract partial class UiWidget
     }
 
     internal virtual bool AllowsVisualOverflow => (_identity as IdentityCache)?.Presentation?.Transform is
-    { Mode: UiWidgetTransformMode.Visual, IsIdentity: false };
+    { Mode: UiWidgetTransformMode.Visual, IsIdentity: false, ClipToBounds: false };
+
+    // Physical left and top offsets of the visual face inside a minimum-size hit target.
+    internal virtual UiVector2? InteractiveContentOffset(UiVector2 size, bool rightToLeft) => null;
+
+    internal UiVector2? GetInteractiveContentOffset(UiVector2 size, bool rightToLeft)
+    {
+        if (!Transform.IsIdentity)
+            return null;
+        var margin = Margin;
+        var inner = new UiVector2(MathF.Max(0, size.X - margin.Left - margin.Right),
+            MathF.Max(0, size.Y - margin.Top - margin.Bottom));
+        return InteractiveContentOffset(inner, rightToLeft) is { } offset
+            ? new(offset.X + margin.Left, offset.Y + margin.Top)
+            : null;
+    }
 
     /// <summary>Nonnegative space outside this widget's content, included in measurement and flow.</summary>
     public UiEdgeInsets Margin

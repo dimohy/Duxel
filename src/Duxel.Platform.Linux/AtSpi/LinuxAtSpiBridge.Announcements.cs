@@ -6,6 +6,13 @@ internal sealed unsafe partial class LinuxAtSpiBridge
 {
     private List<UiAccessibilityAnnouncement>? _pendingAnnouncements;
 
+    private void QueueTooltipAnnouncement(UiAccessibilityEvent notification)
+    {
+        var node = notification.Element.Node;
+        if (notification.Kind == UiAccessibilityEventKind.TooltipOpened && !string.IsNullOrWhiteSpace(node.Name))
+            QueueAnnouncement(new(node.Name, node.Id, UiAnnouncementPriority.Assertive));
+    }
+
     private void QueueAnnouncement(UiAccessibilityAnnouncement announcement)
     {
         lock (_gate)

@@ -2,6 +2,7 @@ param(
     [Parameter(Mandatory)][string]$OutputDirectory,
     [string]$CandidateVersion,
     [string]$CandidateFeed,
+    [string]$RuntimeVersion,
     [switch]$Run
 )
 
@@ -11,6 +12,9 @@ $repoRoot = Split-Path -Parent $PSScriptRoot
 $output = [IO.Path]::GetFullPath($OutputDirectory)
 if ($CandidateFeed -and -not $CandidateVersion) {
     throw 'Specify -CandidateVersion to test packages from -CandidateFeed.'
+}
+if ($RuntimeVersion -and -not $CandidateVersion) {
+    throw 'Specify -CandidateVersion when selecting a different runtime version.'
 }
 if ($CandidateFeed) {
     $CandidateFeed = (Resolve-Path -LiteralPath $CandidateFeed).Path
@@ -45,14 +49,18 @@ foreach ($name in $environment.Keys) {
 Push-Location $repoRoot
 try {
     $runtimeProject = Join-Path $repoRoot 'src/Duxel.App/Duxel.App.csproj'
-    $runtimeVersion = (& dotnet msbuild $runtimeProject -nologo -getProperty:DuxelVersion).Trim()
+    if (-not $RuntimeVersion) {
+        $RuntimeVersion = (& dotnet msbuild $runtimeProject -nologo -getProperty:DuxelVersion).Trim()
+    }
     $runtimeSource = if ($CandidateFeed) { $CandidateFeed } else { $publicSource }
+    $separateFluent = $CandidateFeed -and
+        (Test-Path -LiteralPath (Join-Path $CandidateFeed "Duxel.Fluent2.$RuntimeVersion.nupkg") -PathType Leaf)
     if ($CandidateVersion) {
         $expectedSource = $CandidateFeed
         if (-not $expectedSource) {
             $expectedSource = Join-Path $output 'candidate-feed'
             & (Join-Path $PSScriptRoot 'Publish-NuGet.ps1') -PackageSet FluentDsl -Version $CandidateVersion `
-                -PackOnly -PackageDirectory $expectedSource
+                -RuntimeVersion $RuntimeVersion -PackOnly -PackageDirectory $expectedSource
         }
         $localFeed = $config.CreateElement('add')
         $localFeed.SetAttribute('key', 'candidate')
@@ -91,7 +99,9 @@ try {
         $version = $reference.Groups[1].Value
         if ($CandidateVersion) {
             $version = $CandidateVersion
-            $source = $source.Replace($reference.Value, "#:package Duxel.FluentDsl@$version")
+            $packages = "#:package Duxel.FluentDsl@$version"
+            if ($separateFluent) { $packages += [Environment]::NewLine + "#:package Duxel.Fluent2@$RuntimeVersion" }
+            $source = $source.Replace($reference.Value, $packages)
             [IO.File]::WriteAllText($app, $source)
         }
 
@@ -100,10 +110,11 @@ try {
         $assets = Get-Content -LiteralPath $assetsFile.FullName -Raw | ConvertFrom-Json -AsHashtable
         $expectedPackages = @{
             "duxel.fluentdsl/$version" = $expectedSource
-            "duxel.app/$runtimeVersion" = $runtimeSource
-            "duxel.windows.app/$runtimeVersion" = $runtimeSource
-            "duxel.linux.app/$runtimeVersion" = $runtimeSource
+            "duxel.app/$RuntimeVersion" = $runtimeSource
+            "duxel.windows.app/$RuntimeVersion" = $runtimeSource
+            "duxel.linux.app/$RuntimeVersion" = $runtimeSource
         }
+        if ($separateFluent) { $expectedPackages["duxel.fluent2/$RuntimeVersion"] = $runtimeSource }
         foreach ($package in $expectedPackages.Keys) {
             if ($package -notin $assets.libraries.Keys) {
                 throw "$sample did not restore $package."
@@ -118,7 +129,7 @@ try {
         if ($Run) {
             & dotnet run --file $app --no-build @appArguments
         }
-        Write-Output "Verified $sample with Duxel.FluentDsl $version and Duxel runtime $runtimeVersion."
+        Write-Output "Verified $sample with Duxel.FluentDsl $version and Duxel runtime $RuntimeVersion."
     }
 } finally {
     Pop-Location

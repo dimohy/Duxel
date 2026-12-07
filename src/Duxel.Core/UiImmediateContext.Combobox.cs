@@ -12,6 +12,8 @@ public sealed partial class UiImmediateContext
         var selectedBefore = selection.Count;
         filtered.EmptyText = options.EmptyText;
         var field = options.FieldOptions.WithInheritedDirection(RightToLeft);
+        var primaryEnabled = field.IsPrimaryMenuAnchorEnabled;
+        var secondaryEnabled = field.IsSecondaryMenuAnchorEnabled;
         if (_currentField is { Invalid: true })
             field = field with
             {
@@ -30,7 +32,8 @@ public sealed partial class UiImmediateContext
         var widget = _accessibilityWidget;
         var previousBlocking = _blockingKeyboardTier;
         var secondaryAction = completion?.SecondaryAction;
-        if (popup.Open && ReferenceEquals(_activeMenu, popup))
+        var menuHadFocus = popup.Open && _state.FocusedId == popup.Root;
+        if (popup.Open && IsRegisteredMenu(popup))
             _blockingKeyboardTier = _popupTierDepth;
         using var clip = context.Clip(secondaryAction is null ? bounds : completion!.Anchor);
         using var typography = TPresentation.BeginText(context, field);
@@ -52,7 +55,7 @@ public sealed partial class UiImmediateContext
             if (_accessibility?.Take(root, UiAccessibilityAction.Focus) is { } focus)
                 ApplyAccessibilityFocus(editorId, bounds, focus);
             ApplyAccessibilityValue(root, ref text, options.MaxLength, false, bounds);
-            if (_state.FocusedId == popup.Root)
+            if (!options.SplitMenuAnchors && _state.FocusedId == popup.Root)
                 _state.FocusedId = _ownedControlFocus = editorId;
             var arrowFrame = bounds;
             if (secondaryAction is not null)
@@ -61,13 +64,28 @@ public sealed partial class UiImmediateContext
                 arrowFrame = new(anchor.X + 4, anchor.Y, MathF.Max(0, anchor.Width - 8), anchor.Height);
             }
             var arrowBounds = TPresentation.ExpandBounds(arrowFrame, field);
-            var arrow = ProcessButton(arrowName, arrowBounds, TBehavior.TriggerActivation);
-            arrow = ApplyAccessibilityInvoke(arrowId, arrowBounds, arrow);
-            _currentTabStops.RemoveAll(stop => stop.Id == arrowId);
+            var arrow = default(UiButtonInteraction);
+            var secondaryInvoked = false;
+            if (secondaryEnabled)
+            {
+                arrow = options.SplitMenuAnchors
+                    ? ProcessSecondaryComboboxAnchor(arrowName, arrowBounds, filtered, TBehavior.TriggerActivation)
+                    : ProcessButton(arrowName, arrowBounds, TBehavior.TriggerActivation);
+                arrow = ApplyAccessibilityInvoke(arrowId, arrowBounds, arrow, out secondaryInvoked);
+                _currentTabStops.RemoveAll(stop => stop.Id == arrowId);
+            }
+            else
+                filtered.SecondaryAnchorPointer = default;
             if (_state.FocusedId == arrowId)
                 _state.FocusedId = _ownedControlFocus = editorId;
-            if (arrow.Activated)
+            if (options.SplitMenuAnchors && arrow.Held && _state.ActiveId == editorId)
+                _state.FocusedId = _ownedControlFocus = editorId;
+            if (arrow.Activated && (!options.SplitMenuAnchors || !secondaryInvoked))
+            {
+                if (options.SplitMenuAnchors)
+                    _state.FocusedId = _ownedControlFocus = editorId;
                 _state.ActiveId = editorId;
+            }
             var layout = TPresentation.EditingLayout(context, bounds, field);
             if (secondaryAction is not null)
                 layout = layout with { After = arrowBounds };
@@ -77,8 +95,8 @@ public sealed partial class UiImmediateContext
             filtered.EditorKeys.Clear();
             filtered.EditorCharacters.Clear();
             foreach (var key in keys)
-                if (key.Key is not (UiKey.UpArrow or UiKey.DownArrow)
-                    && !(popup.Open && filtered.Navigated && key.Key is UiKey.Home or UiKey.End or UiKey.PageUp or UiKey.PageDown))
+                if (!primaryEnabled || (key.Key is not (UiKey.UpArrow or UiKey.DownArrow)
+                    && !(popup.Open && filtered.Navigated && key.Key is UiKey.Home or UiKey.End or UiKey.PageUp or UiKey.PageDown)))
                     filtered.EditorKeys.Add(key);
             foreach (var character in characters)
                 if (!(popup.Open && filtered.Navigated && character.CodePoint == ' '))
@@ -92,7 +110,8 @@ public sealed partial class UiImmediateContext
                 // A menu drag owns the release; the editor must not reacquire ActiveId before the popup consumes it.
                 edit = popup.Open && _state.ActiveId == popup.Root
                     ? EditSingleLineInput(editorId, ref text, options.MaxLength, layout, false, true)
-                    : EditNavigableInput(editorId, ref text, options.MaxLength, layout, arrowId);
+                    : EditNavigableInput(editorId, ref text, options.MaxLength, layout, arrowId,
+                        pointerPressConsumed: options.SplitMenuAnchors && arrow.Held);
             }
             finally { _keyEvents = keys; _charEvents = characters; }
             // The editor keeps its own caret direction. When it is empty, the
@@ -121,17 +140,17 @@ public sealed partial class UiImmediateContext
             var externalTextChanged = filtered.LastText is { } previousText && previousText != initialText;
             var textChanged = text != initialText || externalTextChanged;
             logical.Prepare(menuId, selection.MenuItems);
-            var nativeSelected = ProcessOptionSelectionRequests(selection, logical, available);
+            var nativeSelected = (primaryEnabled || popup.Open) && ProcessOptionSelectionRequests(selection, logical, available);
             if (nativeSelected && !selection.Multiple)
             {
                 text = selection.Text;
                 if (popup.Open)
-                    CloseMenu(popup, restoreFocus: false);
+                    CloseMenu(popup, restoreFocus: options.SplitMenuAnchors);
             }
             textChanged = text != initialText || externalTextChanged;
             if (textChanged)
                 filtered.Navigated = false;
-            var typedCommit = edit.Active && !filtered.Navigated && string.IsNullOrEmpty(edit.CompositionText)
+            var typedCommit = primaryEnabled && edit.Active && !filtered.Navigated && string.IsNullOrEmpty(edit.CompositionText)
                 && keys.Any(key => key.IsDown && key.Key == UiKey.Enter && key.Modifiers == 0);
             if (typedCommit)
             {
@@ -151,8 +170,9 @@ public sealed partial class UiImmediateContext
                 text = string.Empty;
                 if (popup.Open) CloseMenu(popup, restoreFocus: true);
             }
-            var expansionRequest = _accessibility?.Take(root, UiAccessibilityAction.Expand)
-                ?? _accessibility?.Take(root, UiAccessibilityAction.Collapse);
+            var expansionRequest = primaryEnabled
+                ? _accessibility?.Take(root, UiAccessibilityAction.Expand) ?? _accessibility?.Take(root, UiAccessibilityAction.Collapse)
+                : null;
             // Explicit expansion restores the complete collection; typed and external query edits filter it.
             if (arrow.Activated || expansionRequest is { Action: UiAccessibilityAction.Expand } && !popup.Open)
                 filtered.Filter(string.Empty);
@@ -163,25 +183,39 @@ public sealed partial class UiImmediateContext
             filtered.Synchronize();
             popup.Prepare(menuId, filtered.Items);
             popup.TriggerId = root;
+            popup.TriggerMenuActivationDisabled = !primaryEnabled;
             popup.FocusOwnerId = editorId;
-            ExposeAccessibility(root, parent, UiAccessibilityRole.ComboBox, label, secondaryAction is null ? bounds : completion!.Anchor, text, maxLength: options.MaxLength,
-                invalid: field.Invalid);
-            _accessibility?.SetSelectionPolicy(root, selection.Multiple);
+            ExposeAccessibility(root, parent, primaryEnabled ? UiAccessibilityRole.ComboBox : UiAccessibilityRole.Group, label,
+                secondaryAction is null ? bounds : completion!.Anchor, primaryEnabled ? text : null,
+                focusable: primaryEnabled, valuePattern: primaryEnabled, maxLength: options.MaxLength, invalid: field.Invalid);
+            if (primaryEnabled)
+                _accessibility?.SetSelectionPolicy(root, selection.Multiple);
             _accessibilityWidget = null;
             _accessibilityParent = root;
-            ExposeAccessibility(editorId, root, UiAccessibilityRole.Edit, label, layout.EditingBounds, text,
+            ExposeAccessibility(editorId, root, UiAccessibilityRole.Edit, label, layout.InteractionBounds, text,
                 maxLength: options.MaxLength, invalid: field.Invalid);
             if (secondaryAction is not null)
                 completion!.SecondaryFocused = RenderAllocatedChild(_builder, secondaryAction, completion.SecondaryBounds,
                     completion.Anchor, constrainLayout : true);
-            ExposeAccessibility(arrowId, root, UiAccessibilityRole.Button, field.ExpandLabel, arrowBounds, focusable: false, valuePattern: false);
-            var interaction = new UiButtonInteraction(arrow.Activated || !typedCommit && !nativeSelected && !popup.Open && edit.Active
-                && (editedText || _leftMousePressed && Contains(layout.EditingBounds, _mousePosition)), edit.Hovered, edit.Held)
+            if (secondaryEnabled)
+                ExposeAccessibility(arrowId, root, UiAccessibilityRole.Button, field.ExpandLabel, arrowBounds, focusable: false, valuePattern: false);
+            if (!primaryEnabled)
+                filtered.EditorAnchorPress = null;
+            var editorAnchorActivated = primaryEnabled && (options.SplitMenuAnchors
+                ? TrackComboboxEditorAnchor(editorId, filtered, layout.InteractionBounds, arrow)
+                : _leftMousePressed && Contains(layout.InteractionBounds, _mousePosition));
+            var activateEditor = primaryEnabled && !typedCommit && !nativeSelected && edit.Active &&
+                (options.SplitMenuAnchors && editorAnchorActivated || !popup.Open && (editedText || editorAnchorActivated));
+            var interaction = new UiButtonInteraction(arrow.Activated || activateEditor,
+                edit.Hovered || options.SplitMenuAnchors && arrow.Hovered, edit.Held)
             {
                 Focused = edit.Active || _state.FocusedId == editorId
             };
             var editorFocused = _state.FocusedId == editorId;
-            if (popup.Open && editorFocused)
+            var chooseFromMenu = options.SplitMenuAnchors && (secondaryInvoked
+                || primaryEnabled && editorFocused && string.IsNullOrEmpty(edit.CompositionText)
+                    && keys.Any(static key => key.IsDown && key.Modifiers == 0 && key.Key is UiKey.UpArrow or UiKey.DownArrow));
+            if (popup.Open && editorFocused && primaryEnabled)
                 _state.FocusedId = _ownedControlFocus = popup.Root;
             var popupKeys = _keyEvents;
             if (!string.IsNullOrEmpty(edit.CompositionText))
@@ -193,14 +227,22 @@ public sealed partial class UiImmediateContext
             {
                 var anchor = completion?.Anchor ?? bounds;
                 invoked = RenderMenuPopup<TPresentation>(id, label, filtered.Items,
-                    new UiMenuOptions(MathF.Max(1, anchor.Width), 32, 4, field.RightToLeft)
-                    {
-                        MaximumHeight = field.MaximumPopupHeight ?? MathF.Max(40, _displaySize.Y * .8f)
-                    },
+                    SelectionMenuOptions<TPresentation>(anchor.Width, field),
                     popup, anchor, interaction, filtered, controlledOpen?.Value, expansionRequest, TBehavior.OptionActivation);
             }
             finally { _keyEvents = popupKeys; }
-            if (_state.FocusedId == popup.Root || _state.FocusedId == root || editorFocused && popup.Open)
+            if (options.SplitMenuAnchors && popup.Open && chooseFromMenu && _state.FocusedId == popup.Root)
+            {
+                filtered.Navigated = true;
+                _state.NavCursorVisible = true;
+                if (_state.ActiveId == editorId)
+                {
+                    _state.ActiveId = null;
+                    _imeHandler?.SetCompositionOwner(null);
+                }
+            }
+            else if ((!options.SplitMenuAnchors || !menuHadFocus || !popup.Open || editorFocused || arrow.Activated) &&
+                (_state.FocusedId == popup.Root || _state.FocusedId == root || editorFocused && popup.Open))
                 _state.FocusedId = _ownedControlFocus = editorId;
             if (completion is not null && selection.Count != selectedBefore)
             {
@@ -214,7 +256,10 @@ public sealed partial class UiImmediateContext
             filtered.HandledDismissalVersion = popup.DismissalVersion;
             filtered.HadFocus = _state.ActiveId == editorId || _state.FocusedId == editorId;
             if (popup.PublishedFrame != GetFrameCount() || popup.PublishedRoot != popup.Root)
-                PublishClosedOptionList(selection, logical, root, label, available);
+            {
+                if (primaryEnabled)
+                    PublishClosedOptionList(selection, logical, root, label, available);
+            }
             else if (_accessibility is { } tree)
                 for (var i = 0; i < selection.Options.Length; i++)
                     if (!filtered.Contains(i))
@@ -228,12 +273,15 @@ public sealed partial class UiImmediateContext
             // after hidden options have been published against that same projection.
             if (completion is not null && selection.Count != selectedBefore)
                 filtered.Filter(text);
-            _accessibility?.SetControlledElement(root, menuId);
-            _accessibility?.SetControlValue(root, text);
+            if (primaryEnabled)
+            {
+                _accessibility?.SetControlledElement(root, menuId);
+                _accessibility?.SetControlValue(root, text);
+            }
             edit = ReconcileInputEdit(editorId, text, edit);
             _accessibility?.SetControlValue(editorId, text, edit.AccessibilityText,
                 CaptureInputTextLayout(editorId, edit.AccessibilityText, layout, edit));
-            TPresentation.PaintEditor(context with { MotionKey = root }, layout, edit, field, popup.Open);
+            TPresentation.PaintEditorField<TPresentation>(context with { MotionKey = root }, layout, edit, field, popup.Open, label);
             UpdateMenuExpansion(popup);
             filtered.LastText = text;
             return text != initialText;
@@ -254,5 +302,37 @@ public sealed partial class UiImmediateContext
                 ? Math.Max(previousBlocking, _blockingKeyboardTier) : _popupTierDepth;
             FinishLayoutBox(origin, size);
         }
+    }
+
+    private UiButtonInteraction ProcessSecondaryComboboxAnchor(string id, UiRect bounds, UiFilteredOptionSelection filtered,
+        UiButtonActivation activation)
+    {
+        var editor = _state.ExchangePopupPointer(filtered.SecondaryAnchorPointer);
+        try
+        {
+            return ProcessControlPointer(id, bounds, activation);
+        }
+        finally
+        {
+            filtered.SecondaryAnchorPointer = _state.ExchangePopupPointer(editor);
+        }
+    }
+
+    private bool TrackComboboxEditorAnchor(string id, UiFilteredOptionSelection filtered, UiRect bounds, UiButtonInteraction arrow)
+    {
+        var hovered = !arrow.Hovered && ItemHoverable(id, bounds, setHovered: false);
+        if (_leftMousePressed)
+            filtered.EditorAnchorPress = hovered ? _mousePosition : null;
+        if (filtered.EditorAnchorPress is not { } press)
+            return false;
+        if (!_leftMouseDown && !_leftMouseReleased || MathF.Abs(_mousePosition.X - press.X) >= 3 || MathF.Abs(_mousePosition.Y - press.Y) >= 3)
+        {
+            filtered.EditorAnchorPress = null;
+            return false;
+        }
+        if (!_leftMouseReleased)
+            return false;
+        filtered.EditorAnchorPress = null;
+        return hovered;
     }
 }

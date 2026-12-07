@@ -14,6 +14,7 @@ public readonly record struct UiTabBadge(string Text, UiFluentBadgeOptions Optio
 public readonly record struct UiTabOption(string Value, string Label, bool Enabled = true,
     UiTabIcon Icon = default, bool IconOnly = false)
 {
+    public bool LeadingIcon { get; init; }
     public UiTabBadge? Badge
     {
         get; init;
@@ -29,12 +30,15 @@ public readonly record struct UiTabListOptions(UiTabListSize Size = UiTabListSiz
         get; init;
     }
     public bool ReducedMotion { get; init; }
+    public float? ItemSpacing { get; init; }
     internal bool RequireSelection { get; init; }
     public UiTabListOptions() : this(UiTabListSize.Medium, false, false, false, true, UiTabListAppearance.Transparent) { }
     public UiTabListOptions Validate()
     {
         if ((uint)Size > 2 || (uint)Appearance > 3)
             throw new ArgumentOutOfRangeException(nameof(UiTabListOptions));
+        if (ItemSpacing is { } spacing && (!float.IsFinite(spacing) || spacing < 0))
+            throw new ArgumentOutOfRangeException(nameof(ItemSpacing));
         Overflow?.Validate();
         Scroll?.Validate();
         if (Scroll is not null && (Overflow is not null || Vertical))
@@ -42,7 +46,7 @@ public readonly record struct UiTabListOptions(UiTabListSize Size = UiTabListSiz
         return this;
     }
     internal bool Circular => Appearance is UiTabListAppearance.SubtleCircular or UiTabListAppearance.FilledCircular;
-    internal float Gap => Circular ? Size == UiTabListSize.Small ? 6 : 8 : 0;
+    internal float Gap => ItemSpacing ?? (Circular ? Size == UiTabListSize.Small ? 6 : 8 : 0);
 }
 
 public sealed class UiTabListInputState
@@ -71,6 +75,7 @@ public sealed class UiTabListInputState
     internal bool RequireSelection;
     internal bool OverflowFocused;
     internal bool SuppressPointerActivation;
+    internal int? ActivatedIndex;
     internal UiRect? HeaderClip;
     internal bool IsVisible(int index) => Visibility is null || Visibility[index];
     private string? _id;
@@ -137,6 +142,7 @@ public sealed class UiTabListInputState
     {
         _changes.Clear();
         Value = value;
+        ActivatedIndex = null;
     }
     public void Select(string? value)
     {
@@ -239,7 +245,9 @@ public partial class UiTabList<TBehavior, TPresentation> : UiControlWidget
     }
 
     private UiTabListOptions EffectiveOptions(UiControlContext context) =>
-        Options with { RightToLeft = Options.RightToLeft || context.RightToLeft };
+        ResolveTabOptions(Options with { RightToLeft = Options.RightToLeft || context.RightToLeft });
+
+    private protected virtual UiTabListOptions ResolveTabOptions(UiTabListOptions options) => options;
     private static UiTabOption[] ValidateItems(ReadOnlyMemory<UiTabOption> items)
     {
         var values = new HashSet<string>(StringComparer.Ordinal);
@@ -306,9 +314,7 @@ public partial class UiTabList<TBehavior, TPresentation> : UiControlWidget
         for (var i = 0; i < _items.Length; i++)
         {
             var item = _items[i];
-            var size = reuse ? cache!.Sizes[i]
-                : item.Icon.IsEmpty && item.Badge is null ? TPresentation.MeasureTab(context, item.Label, item.Value == selected, options)
-                : TPresentation.MeasureTab(context, item, item.Value == selected, options);
+            var size = reuse ? cache!.Sizes[i] : MeasureTabItem(context, item, item.Value == selected, options);
             if (!reuse && cache is not null)
                 cache.Sizes[i] = size;
             if (i != 0)
@@ -322,6 +328,9 @@ public partial class UiTabList<TBehavior, TPresentation> : UiControlWidget
         if (!reuse && cache is not null && ReferenceEquals(cache, _measurements) && cache.Revision == revision
             && context.CanRetainLayoutMeasurement && context.LayoutMeasurementKey == key)
             cache.Commit(key, options, options.ReserveSelectedSpace ? null : selected);
+        var desired = options.Vertical ? new UiVector2(cross, main) : new(main, cross);
+        if (ArrangeTabItems(context, _layouts, options) is { } arranged)
+            return arranged;
         for (var i = 0; i < _layouts.Length; i++)
             _layouts[i] = options.Vertical ? _layouts[i] with
             {
@@ -332,9 +341,19 @@ public partial class UiTabList<TBehavior, TPresentation> : UiControlWidget
                     X = options.RightToLeft ? main - _layouts[i].X - _layouts[i].Width : _layouts[i].X,
                     Height = cross
                 };
-        return options.Vertical ? new(cross, main) : new(main, cross);
+        return desired;
     }
-    protected override bool CanRetainMeasurement => TPresentation.CanRetainMeasurement && Options.ReserveSelectedSpace && Options.Overflow is null;
+
+    // Custom arrangements use the intrinsic measurements and set the actual input and paint rectangles together.
+    private protected virtual UiVector2? ArrangeTabItems(UiControlContext context, Span<UiRect> items,
+        UiTabListOptions options) => null;
+
+    private protected virtual UiVector2 MeasureTabItem(UiControlContext context, UiTabOption item, bool selected, UiTabListOptions options)
+        => item.Icon.IsEmpty && item.Badge is null ? TPresentation.MeasureTab(context, item.Label, selected, options)
+            : TPresentation.MeasureTab(context, item, selected, options);
+
+    private protected virtual bool CanRetainTabMeasurement => TPresentation.CanRetainMeasurement;
+    protected override bool CanRetainMeasurement => CanRetainTabMeasurement && Options.ReserveSelectedSpace && Options.Overflow is null;
     protected override UiVector2 MeasureContent(UiControlContext context) => MeasureTabControl(context, Options.ReserveSelectedSpace ? null : Value.Value);
     protected virtual void OnChanged(string? value) => Value.Value = value;
     protected override void RenderControl(UiImmediateContext ui)
@@ -439,7 +458,7 @@ public partial class UiTabList<TBehavior, TPresentation> : UiControlWidget
                         Focused = interaction.Control.Focused && i == interaction.FocusedIndex,
                         FocusVisible = interaction.Control.FocusVisible && i == interaction.FocusedIndex
                     };
-                    PaintTab(context, item, rect, visual);
+                    PaintTab(context, item, rect, visual, i, _input.ActivatedIndex == i);
                 }
                 finally { ui.EndDisabled(); }
             }
@@ -462,11 +481,17 @@ public partial class UiTabList<TBehavior, TPresentation> : UiControlWidget
         CompleteTabFrame();
     }
 
-    private void PaintTab(UiControlContext context, UiTabOption item, UiRect rect, UiButtonInteraction visual)
+    private void PaintTab(UiControlContext context, UiTabOption item, UiRect rect, UiButtonInteraction visual, int index, bool activated)
     {
         var options = EffectiveOptions(context);
         var selected = item.Value == _input.Value;
         context = context with { SeparateTabSelectionIndicator = selected };
+        PaintTabItem(context, item, rect, selected, visual, options, index, activated);
+    }
+
+    private protected virtual void PaintTabItem(UiControlContext context, UiTabOption item, UiRect rect, bool selected,
+        UiButtonInteraction visual, UiTabListOptions options, int index, bool activated)
+    {
         if (item.Icon.IsEmpty && item.Badge is null)
             TPresentation.PaintTab(context, item.Label, rect, selected, visual, options);
         else

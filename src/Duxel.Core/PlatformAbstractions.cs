@@ -37,6 +37,8 @@ public readonly record struct InputSnapshot(
     KeyModifiers Modifiers
 )
 {
+    /// <summary>The primary pointer sequence comes from a touchscreen.</summary>
+    public bool IsTouchContact { get; init; }
     /// <summary>Ordered complete input states in native client pixels. Null selects legacy aggregate
     /// input; an empty list selects ordered capture with no pending events. Empty ordered capture cannot
     /// publish aggregate transient events. Capture mode is fixed per session.</summary>
@@ -111,6 +113,10 @@ public interface IPlatformBackend : IDisposable
         get;
     }
     IUiImeHandler? ImeHandler => null;
+    /// <summary>Optional unobstructed client rectangle in window pixels. Wake the render loop when it changes.</summary>
+    UiRect? PopupWorkArea => null;
+    /// <summary>Current client-edge obstructions in window pixels. Wake the event loop when they change.</summary>
+    UiWindowInsets WindowInsets => default;
     IWindowTitleBarPlatform? WindowTitleBar => null;
     long InteractiveResizeSequence => 0;
     UiHostVisibility HostVisibility => default;
@@ -170,6 +176,7 @@ public interface IPlatformThemeProvider
 {
     UiForcedColorPalette? ForcedColors => null;
     bool PrefersReducedMotion => false;
+    double MinimumNotificationDurationSeconds => 0;
     UiSystemColorScheme ColorScheme
     {
         get;

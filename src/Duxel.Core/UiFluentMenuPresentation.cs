@@ -97,9 +97,6 @@ public readonly struct UiFluentMenuPresentation : IUiMenuPresentation
     }
 }
 
-[UiWidgetStyle(typeof(UiMenu<>), typeof(UiFluentMenuPresentation))]
-[UiComponent("Menu", UiComponentExposure.Fluent)]
-public partial class UiFluentMenu;
 
 [UiFluentIcon("chevron_down", UiFluentIconStyle.Regular, 16)]
 internal readonly partial struct UiMenuButtonChevron;
@@ -157,7 +154,3 @@ public readonly struct UiFluentMenuButtonPresentation : IUiMenuPresentation
     public static void PaintFocus(UiControlContext context, UiRect bounds, UiButtonInteraction interaction, UiMenuOptions options) =>
         UiFluentMenuPresentation.PaintFocus(context, bounds, interaction, options);
 }
-
-[UiWidgetStyle(typeof(UiMenu<>), typeof(UiFluentMenuButtonPresentation))]
-[UiComponent("MenuButton", UiComponentExposure.Fluent)]
-public partial class UiFluentMenuButton;

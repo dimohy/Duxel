@@ -231,7 +231,3 @@ public class UiRating<TBehavior, TPresentation> : UiControlWidget, IUiLabelTarge
         base.ReleaseOwnedResources();
     }
 }
-
-[UiWidgetStyle(typeof(UiRating<,>), typeof(UiFluentRatingBehavior), typeof(UiFluentRatingPresentation))]
-[UiComponent("Rating", UiComponentExposure.Fluent)]
-public partial class UiFluentRating;

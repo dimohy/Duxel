@@ -138,9 +138,6 @@ public class UiProgressIndicatorWidget<TBehavior, TPresentation>(UiProgressIndic
     where TBehavior : struct, IUiProgressBehavior<TBehavior>
     where TPresentation : IUiProgressPresentation;
 
-[UiWidgetStyle(typeof(UiProgressIndicatorWidget<,>), typeof(UiFluentProgressBehavior), typeof(UiFluentProgressPresentation))]
-[UiComponent("ProgressIndicator", UiComponentExposure.Fluent)]
-public partial class UiFluentProgressIndicator;
 
 public sealed partial class UiImmediateContext
 {

@@ -61,7 +61,8 @@ public enum UiAccessibilityEventKind
     TooltipClosed,
     MenuOpened,
     MenuClosed,
-    Invoked
+    Invoked,
+    LongPressed
 }
 public readonly record struct UiAccessibilityEvent(UiAccessibilityEventKind Kind, UiAccessibilityElement Element)
 {
@@ -106,7 +107,7 @@ public readonly record struct UiAccessibilityScrollChange(UiAccessibilityElement
 public readonly record struct UiAccessibilityGeometryChange(UiAccessibilityElement Element, UiRect PreviousBounds, bool WasOffscreen);
 public enum UiAccessibilityAction
 {
-    Focus, Invoke, SetValue, Scroll, ScrollIntoView, FindVirtualItem, RealizeVirtualItem, Select, Deselect, Expand, Collapse, Toggle, SetRangeValue, AddToSelection, SetTextSelection, EditText, ScrollText
+    Focus, Invoke, SetValue, Scroll, ScrollIntoView, FindVirtualItem, RealizeVirtualItem, Select, Deselect, Expand, Collapse, Toggle, SetRangeValue, AddToSelection, SetTextSelection, EditText, ScrollText, LongPress
 }
 public enum UiAccessibilityResult
 {
@@ -257,6 +258,7 @@ public readonly record struct UiAccessibilityNode(string Id, string ParentId, Ui
     bool Enabled, bool Offscreen, bool Focused, string? Value = null, bool ReadOnly = false, int MaximumLength = 0,
     string? Hint = null, string? ValidationMessage = null, bool Required = false, bool Invalid = false, bool Focusable = true, bool ValuePattern = true)
 {
+    public bool IsPassword { get; init; }
     internal IUiAccessibilityPointGeometry? PointGeometry
     {
         get; init;
@@ -365,12 +367,20 @@ public readonly record struct UiAccessibilityNode(string Id, string ParentId, Ui
     {
         get; init;
     }
+    public bool? CanExpand { get; init; }
+    public bool? CanCollapse { get; init; }
+    public bool SupportsExpand => Expansion is not (null or UiAccessibilityExpansionState.LeafNode) && CanExpand != false;
+    public bool SupportsCollapse => Expansion is not (null or UiAccessibilityExpansionState.LeafNode) && CanCollapse != false;
+    /// <summary>Localized name of a separate dismissal action. UI Automation exposes it through Invoke.</summary>
+    public string? DismissLabel { get; init; }
+    /// <summary>Accessible name of an independent long-press action, if offered by this element.</summary>
+    public string? LongPressLabel { get; init; }
     /// <summary>Allows a non-button action control, such as a tab overflow trigger, to expose Invoke.</summary>
     public bool InvokePattern
     {
         get; init;
     }
-    public bool SupportsInvoke => InvokePattern || Role is UiAccessibilityRole.MenuItem or UiAccessibilityRole.Link
+    public bool SupportsInvoke => DismissLabel is not null || InvokePattern || Role is UiAccessibilityRole.MenuItem or UiAccessibilityRole.Link
         || Role == UiAccessibilityRole.Button && !ToggleState.HasValue;
     public bool SupportsValue => ValuePattern && Role is UiAccessibilityRole.Edit or UiAccessibilityRole.ComboBox
         or UiAccessibilityRole.SearchBox or UiAccessibilityRole.SpinButton or UiAccessibilityRole.Link;
@@ -411,8 +421,9 @@ public readonly record struct UiAccessibilityNode(string Id, string ParentId, Ui
 
     public string GetHelpText()
     {
-        var text = Hint is null ? ValidationMessage ?? string.Empty
-            : ValidationMessage is null ? Hint : Hint + " " + ValidationMessage;
+        var hint = Hint ?? DismissLabel;
+        var text = hint is null ? ValidationMessage ?? string.Empty
+            : ValidationMessage is null ? hint : hint + " " + ValidationMessage;
         if (Tooltip is not { Relationship: UiTooltipRelationship.Description } tooltip)
         {
             return text;
@@ -471,6 +482,7 @@ public sealed partial class UiAccessibilityTree : IDisposable
     public event Action<UiAccessibilityEvent>? AutomationEvent;
     /// <summary>Text changes are delivered after publication, with no publication lock held.</summary>
     public event Action<UiAccessibilityTextChange>? TextPropertyChanged;
+    internal event Action<UiAccessibilityTextRangeChange>? TextRangeChanged;
     /// <summary>Scroll changes are delivered after publication, with no publication lock held.</summary>
     public event Action<UiAccessibilityScrollChange>? ScrollChanged;
     /// <summary>Published geometry changes for retained owned panes and their rendered descendants.</summary>
@@ -482,6 +494,7 @@ public sealed partial class UiAccessibilityTree : IDisposable
     private List<UiAccessibilityElement>? _closingTooltips;
     private List<UiAccessibilityElement>? _openingTooltips;
     private List<UiAccessibilityTextChange>? _textChanges;
+    private List<UiAccessibilityTextRangeChange>? _textRangeChanges;
     private List<UiAccessibilityScrollChange>? _scrollChanges;
     private List<UiAccessibilityGeometryChange>? _scrollGeometryChanges;
     private List<UiAccessibilityElement>? _paneChildrenChanges;
@@ -546,9 +559,13 @@ public sealed partial class UiAccessibilityTree : IDisposable
         while (_incoming.TryDequeue(out var request))
             _pending.Add(request);
     }
+    internal bool PopupKeyboardSuppressed { get; set; }
+
     internal void Add(UiAccessibilityNode node, UiRect? revealBounds = null)
     {
         node = MapWidgetNode(node, ref revealBounds);
+        if (PopupKeyboardSuppressed)
+            node = node with { Focusable = false, Focused = false, DisabledFocusable = false };
         if (!_building)
             throw new InvalidOperationException("Accessibility capture requires an active frame.");
         ArgumentException.ThrowIfNullOrEmpty(node.Id);
@@ -700,6 +717,7 @@ public sealed partial class UiAccessibilityTree : IDisposable
             PrepareGridPublication();
         var events = AutomationEvent;
         var textObserver = TextPropertyChanged;
+        var textRangeObserver = TextRangeChanged;
         var scrollObserver = ScrollChanged;
         var geometryObserver = ScrollGeometryChanged;
         var childrenObserver = PaneChildrenChanged;
@@ -741,7 +759,7 @@ public sealed partial class UiAccessibilityTree : IDisposable
             CollectRelationshipChanges();
         if (selectionObserver is not null)
             CollectSelectionChanges();
-        if (textObserver is not null || scrollObserver is not null || geometryObserver is not null || childrenObserver is not null)
+        if (textObserver is not null || textRangeObserver is not null || scrollObserver is not null || geometryObserver is not null || childrenObserver is not null)
         {
             foreach (var entry in _updates)
             {
@@ -751,6 +769,15 @@ public sealed partial class UiAccessibilityTree : IDisposable
                     continue;
                 if (textObserver is not null)
                     CollectTextChanges(entry.Published.Node, entry.Candidate);
+                if (textRangeObserver is not null && entry.Published.Node.TextInfo is { } oldText
+                    && entry.Candidate.Node.TextInfo is { } newText && !ReferenceEquals(oldText, newText))
+                {
+                    var textChanged = oldText.Content.Text != newText.Content.Text;
+                    var selectionChanged = newText.CanSetSelection && (oldText.CaretUtf16 != newText.CaretUtf16
+                        || oldText.AnchorUtf16 != newText.AnchorUtf16);
+                    if (textChanged || selectionChanged)
+                        (_textRangeChanges ??= []).Add(new(entry.Candidate, textChanged, selectionChanged));
+                }
                 if (scrollObserver is not null && entry.Published.Node.Scroll != entry.Candidate.Node.Scroll)
                 {
                     (_scrollChanges ??= []).Add(new(entry.Candidate, entry.Published.Node.Scroll));
@@ -814,6 +841,7 @@ public sealed partial class UiAccessibilityTree : IDisposable
             NotifySurfaces(events, menusOpened, UiAccessibilityEventKind.MenuOpened);
         FlushInvocations(events);
         NotifyPropertyChanges(textObserver, _textChanges);
+        NotifyPropertyChanges(textRangeObserver, _textRangeChanges);
         NotifyPropertyChanges(scrollObserver, _scrollChanges);
         NotifyPropertyChanges(geometryObserver, _scrollGeometryChanges);
         NotifyPropertyChanges(childrenObserver, _paneChildrenChanges);
@@ -835,7 +863,7 @@ public sealed partial class UiAccessibilityTree : IDisposable
             {
                 if (!TryGet(request.Id, out var edited) || edited.RuntimeId != request.RuntimeId)
                     request.Result = UiAccessibilityResult.Unavailable;
-                else if (edited.Node.TextInfo?.Content.Text != expected)
+                else if (edited.Node.TextInfo?.Content.SourceText != expected)
                     request.Result = UiAccessibilityResult.Failed;
             }
             if (request.Result == UiAccessibilityResult.Success && request.SelectedPublicationGeneration is { } selectedGeneration)
@@ -884,6 +912,10 @@ public sealed partial class UiAccessibilityTree : IDisposable
         return _entries.TryGetValue(parentId, out var menu) && menu.MenuDismissalGeneration == _generation;
     }
 
+    private Entry? CurrentSelectionOwner(in UiAccessibilityNode node)
+        => _entries.TryGetValue(node.SelectionContainerId ?? node.ParentId, out var owner)
+            && owner.Seen == _generation && owner.Candidate.Node.SupportsSelection ? owner : null;
+
     private void CollectSelectionChanges()
     {
         try
@@ -891,15 +923,16 @@ public sealed partial class UiAccessibilityTree : IDisposable
             foreach (var id in _order)
             {
                 var node = _entries[id].Candidate.Node;
-                if (node.SupportsSelectionItem && node.Selected == true)
+                if (node.SupportsSelectionItem && node.Selected == true && CurrentSelectionOwner(node) is { } owner)
                 {
-                    var first = (_selectedTabs ??= new(StringComparer.Ordinal)).TryAdd((node.SelectionContainerId ?? node.ParentId), id);
-                    var multiple = _entries[(node.SelectionContainerId ?? node.ParentId)].Candidate.Node.CanSelectMultiple;
+                    var ownerId = owner.Candidate.Node.Id;
+                    var first = (_selectedTabs ??= new(StringComparer.Ordinal)).TryAdd(ownerId, id);
+                    var multiple = owner.Candidate.Node.CanSelectMultiple;
                     if (multiple)
                     {
                         var counts = _selectedCounts ??= new(StringComparer.Ordinal);
-                        counts.TryGetValue((node.SelectionContainerId ?? node.ParentId), out var count);
-                        counts[(node.SelectionContainerId ?? node.ParentId)] = count + 1;
+                        counts.TryGetValue(ownerId, out var count);
+                        counts[ownerId] = count + 1;
                     }
                     if (!first && !multiple)
                         throw new InvalidOperationException("A single-selection container cannot publish multiple selected items.");
@@ -921,19 +954,21 @@ public sealed partial class UiAccessibilityTree : IDisposable
                     });
                 if (!current.SupportsSelectionItem && !(entry.HasPublished && entry.Published.Node.SupportsSelectionItem))
                     continue;
+                var owner = CurrentSelectionOwner(current);
+                var ownerId = owner?.Candidate.Node.Id;
                 var previous = entry.HasPublished ? entry.Published.Node.Selected : null;
                 if (!entry.HasPublished)
                 {
-                    if (current.Selected != true || !_entries[(current.SelectionContainerId ?? current.ParentId)].HasPublished)
+                    if (current.Selected != true || owner?.HasPublished != true)
                         continue;
                 }
                 else if (previous == current.Selected)
                     continue;
-                var multiple = _entries[(current.SelectionContainerId ?? current.ParentId)].Candidate.Node.CanSelectMultiple;
+                var multiple = owner?.Candidate.Node.CanSelectMultiple == true;
+                var anotherSelected = ownerId is not null && _selectedTabs?.ContainsKey(ownerId) == true;
                 UiAccessibilitySelectionEventKind? kind = current.Selected == true
-                    ? multiple && _selectedCounts![(current.SelectionContainerId ?? current.ParentId)] > 1 ? UiAccessibilitySelectionEventKind.Added : UiAccessibilitySelectionEventKind.Selected
-                    : multiple ? UiAccessibilitySelectionEventKind.Removed
-                    : _selectedTabs?.ContainsKey((current.SelectionContainerId ?? current.ParentId)) == true ? null : UiAccessibilitySelectionEventKind.Removed;
+                    ? multiple && _selectedCounts?.GetValueOrDefault(ownerId!) > 1 ? UiAccessibilitySelectionEventKind.Added : UiAccessibilitySelectionEventKind.Selected
+                    : multiple || !anotherSelected ? UiAccessibilitySelectionEventKind.Removed : null;
                 (_selectionChanges ??= []).Add(new(entry.Candidate, previous, kind)
                 {
                     DismissingMenu = IsDismissingMenuSelection(current)
@@ -943,8 +978,7 @@ public sealed partial class UiAccessibilityTree : IDisposable
             {
                 var previous = _entries[id].Published.Node;
                 if (!previous.SupportsSelectionItem || previous.Selected != true
-                    || _selectedTabs?.ContainsKey((previous.SelectionContainerId ?? previous.ParentId)) == true
-                    || !_entries.TryGetValue((previous.SelectionContainerId ?? previous.ParentId), out var parent) || parent.Seen != _generation)
+                    || CurrentSelectionOwner(previous) is not { } parent || _selectedTabs?.ContainsKey(parent.Candidate.Node.Id) == true)
                     continue;
                 (_selectionChanges ??= []).Add(new(parent.Candidate, null, UiAccessibilitySelectionEventKind.Invalidated));
             }
@@ -1064,6 +1098,7 @@ public sealed partial class UiAccessibilityTree : IDisposable
         _closingTooltips?.Clear();
         _openingTooltips?.Clear();
         _textChanges?.Clear();
+        _textRangeChanges?.Clear();
         _scrollChanges?.Clear();
         _scrollGeometryChanges?.Clear();
         _paneChildrenChanges?.Clear();
@@ -1128,7 +1163,7 @@ public sealed partial class UiAccessibilityTree : IDisposable
         {
             if (_disposed || !_published.TryGetValue(id, out var entry) || entry.RuntimeId != runtimeId)
                 return UiAccessibilityResult.Unavailable;
-            if ((uint)action > (uint)UiAccessibilityAction.ScrollText)
+            if ((uint)action > (uint)UiAccessibilityAction.LongPress)
                 return UiAccessibilityResult.InvalidArgument;
             var node = entry.Node;
             if (action is UiAccessibilityAction.FindVirtualItem or UiAccessibilityAction.RealizeVirtualItem)
@@ -1204,6 +1239,8 @@ public sealed partial class UiAccessibilityTree : IDisposable
             }
             if (action == UiAccessibilityAction.Invoke && !node.SupportsInvoke)
                 return UiAccessibilityResult.InvalidArgument;
+            if (action == UiAccessibilityAction.LongPress && node.LongPressLabel is null)
+                return UiAccessibilityResult.InvalidOperation;
             if (action == UiAccessibilityAction.Toggle && node.ToggleState is null)
                 return UiAccessibilityResult.InvalidOperation;
             if (action == UiAccessibilityAction.SetRangeValue)
@@ -1215,8 +1252,8 @@ public sealed partial class UiAccessibilityTree : IDisposable
                 if (rangeValue is not { } numeric || !double.IsFinite(numeric) || numeric < range.Minimum || numeric > range.Maximum)
                     return UiAccessibilityResult.InvalidArgument;
             }
-            if (action is UiAccessibilityAction.Expand or UiAccessibilityAction.Collapse
-                && node.Expansion is null or UiAccessibilityExpansionState.LeafNode)
+            if (action == UiAccessibilityAction.Expand && !node.SupportsExpand ||
+                action == UiAccessibilityAction.Collapse && !node.SupportsCollapse)
                 return UiAccessibilityResult.InvalidOperation;
             if (action is UiAccessibilityAction.Select or UiAccessibilityAction.Deselect or UiAccessibilityAction.AddToSelection && !node.SupportsSelectionItem)
                 return UiAccessibilityResult.InvalidOperation;
@@ -1262,6 +1299,8 @@ public sealed partial class UiAccessibilityTree : IDisposable
         Volatile.Write(ref request.Canceled, true);
         return UiAccessibilityResult.Timeout;
     }
+    internal bool HasPendingActions => _pending.Count > 0;
+
     internal Request? Take(string id, UiAccessibilityAction action)
     {
         foreach (var r in _pending)
@@ -1412,6 +1451,9 @@ public sealed partial class UiAccessibilityTree : IDisposable
 
 public interface IPlatformAccessibilityBackend
 {
+    /// <summary>Whether the platform reports that a screen reader is enabled.</summary>
+    bool ScreenReaderEnabled => false;
+
     UiAccessibilityTree AccessibilityTree
     {
         get;

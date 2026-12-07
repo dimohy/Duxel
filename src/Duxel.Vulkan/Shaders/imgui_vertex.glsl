@@ -36,9 +36,10 @@ layout(location = 4) out vec4 fragBorderColor;
 layout(location = 5) flat out uint fragPrimitiveKind;
 layout(location = 6) out vec2 fragLocalPosition;
 layout(location = 7) flat out vec4 fragLocalClip;
-layout(location = 8) out float fragGradientPosition;
+layout(location = 8) out vec3 fragGradientCoordinates;
 layout(location = 9) flat out vec4 fragGradientMiddleColor;
-layout(location = 10) flat out float fragGradientMiddleStop;
+layout(location = 10) flat out vec2 fragGradientSettings;
+layout(location = 14) flat out uvec3 fragGradientStops;
 #ifdef DUXEL_EXPLICIT_DEPTH_MASK
 layout(location = 11) flat out mat3 depthSampleToShape;
 #endif
@@ -182,9 +183,10 @@ void main()
     fragPrimitiveParams = vec2(0.0);
     fragBorderColor = vec4(0.0);
     fragPrimitiveKind = 0u;
-    fragGradientPosition = 0.0;
+    fragGradientCoordinates = vec3(0.0);
     fragGradientMiddleColor = vec4(0.0);
-    fragGradientMiddleStop = 0.5;
+    fragGradientSettings = vec2(0.5, 0.0);
+    fragGradientStops = uvec3(0u);
 
     if (drawMode == 0u)
     {
@@ -212,7 +214,7 @@ void main()
 
         vec2 halfSize = rect.zw * 0.5;
         vec2 localPosition;
-        bool strokeOnly = fillPacked == 0u && borderThickness > 0.0;
+        bool strokeOnly = drawMode == 1u && fillPacked == 0u && borderThickness > 0.0;
         if (strokeOnly)
         {
             int patchIndex = int(vertexIndex) / 6;
@@ -246,14 +248,34 @@ void main()
             : (encodedRadius < 0.0
             ? 1u
             : ((encodedRadius > 0.0 || borderThickness > 0.0) ? 2u : 0u));
-        if (drawMode == 2u)
+        if (drawMode == 2u || drawMode == 4u || drawMode == 5u || drawMode == 6u)
         {
+            uint gradientMode = drawMode == 6u ? primitives.data[base + 15u] : drawMode;
             vec2 origin = uintBitsToFloat(uvec2(primitives.data[base + 8u], primitives.data[base + 9u]));
-            vec2 direction = uintBitsToFloat(uvec2(primitives.data[base + 10u], primitives.data[base + 11u]));
-            fragGradientPosition = dot(pos - origin, direction) / dot(direction, direction);
-            fragGradientMiddleStop = uintBitsToFloat(primitives.data[base + 12u]);
-            fragGradientMiddleColor = unpackUnorm4x8(primitives.data[base + 14u]);
-            fragPrimitiveKind = 4u;
+            vec2 relative = pos - origin;
+            if (gradientMode == 2u)
+            {
+                vec2 direction = uintBitsToFloat(uvec2(primitives.data[base + 10u], primitives.data[base + 11u]));
+                fragGradientCoordinates.x = dot(relative, direction) / dot(direction, direction);
+                fragPrimitiveKind = 4u;
+            }
+            else
+            {
+                // Interpolate local coordinates. Distance and angle must be evaluated per fragment.
+                fragGradientCoordinates = vec3(relative, uintBitsToFloat(primitives.data[base + 10u]));
+                fragPrimitiveKind = gradientMode == 4u ? 7u : 8u;
+            }
+            fragGradientSettings = uintBitsToFloat(uvec2(primitives.data[base + 12u], primitives.data[base + 13u]));
+            if (drawMode == 6u)
+            {
+                // Skip the rectangle and gradient header. The draw address is relative to this command.
+                uvec2 address = uvec2(primitives);
+                uint low = address.x + 64u;
+                fragGradientStops = uvec3(low, address.y + (low < address.x ? 1u : 0u), primitives.data[base + 14u]);
+                fragGradientMiddleColor.a = 1.0;
+            }
+            else
+                fragGradientMiddleColor = unpackUnorm4x8(primitives.data[base + 14u]);
         }
         else if (drawMode == 3u)
         {
@@ -275,12 +297,55 @@ void main()
 #endif
             }
         }
+        else if (drawMode == 7u)
+        {
+            // The draw address already points to this rectangle. The brush layers follow its header.
+            uvec2 address = uvec2(primitives);
+            uint low = address.x + 32u;
+            fragGradientStops = uvec3(low, address.y + (low < address.x ? 1u : 0u), primitives.data[base + 7u]);
+            fragGradientCoordinates.xy = localPosition + halfSize;
+            fragGradientMiddleColor.a = 1.0;
+            fragPrimitiveKind = 9u;
+        }
+        else if (drawMode == 8u)
+        {
+            vec4 offsets = uintBitsToFloat(uvec4(primitives.data[base + 8u], primitives.data[base + 9u],
+                primitives.data[base + 10u], primitives.data[base + 11u]));
+            float secondBlur = uintBitsToFloat(primitives.data[base + 12u]);
+            vec2 firstSupport = vec2(borderThickness * 2.0 + 1.0);
+            vec2 secondSupport = vec2(secondBlur * 2.0 + 1.0);
+            if (fragColor.a == 0.0)
+            {
+                offsets.xy = vec2(0.0);
+                firstSupport = vec2(0.0);
+            }
+            if (fragBorderColor.a == 0.0)
+            {
+                offsets.zw = vec2(0.0);
+                secondSupport = vec2(0.0);
+            }
+            vec2 lower = min(vec2(0.0), min(offsets.xy - firstSupport, offsets.zw - secondSupport));
+            vec2 upper = max(vec2(0.0), max(offsets.xy + firstSupport, offsets.zw + secondSupport));
+            localPosition = mix(lower - halfSize, upper + halfSize, RectCorners[vertexIndex]);
+            pos = rect.xy + halfSize + localPosition;
+            fragPrimitiveData = vec4(localPosition, halfSize);
+            fragPrimitiveParams.y = secondBlur;
+            fragGradientCoordinates = vec3(offsets.xy, borderThickness);
+            fragGradientSettings = offsets.zw;
+            // Optional corner radii share the second record; bit 31 marks a custom contour.
+            fragGradientStops = uvec3(primitives.data[base + 13u], primitives.data[base + 14u], primitives.data[base + 15u]);
+            fragGradientMiddleColor.a = 1.0;
+            fragPrimitiveKind = 10u;
+        }
     }
 
     if (opacity < 0.999999)
     {
-        fragColor.a *= opacity;
-        fragBorderColor.a *= opacity;
+        if (fragPrimitiveKind != 10u)
+        {
+            fragColor.a *= opacity;
+            fragBorderColor.a *= opacity;
+        }
         fragGradientMiddleColor.a *= opacity;
     }
 

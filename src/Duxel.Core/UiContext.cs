@@ -145,8 +145,12 @@ public sealed partial class UiContext(
         SetInputState(input);
     }
 
+    private bool _directContactCancelled;
+
     private void SetInputState(UiInputState input)
     {
+        _directContactCancelled = _inputState.IsTouchContact && _inputState.LeftMouseDown
+            && !input.LeftMouseDown && !input.LeftMouseReleased;
         _inputState = input;
         _hasInput = true;
         _state.SetKeyRepeatSource(input.KeyRepeatSettings.Source);
@@ -170,6 +174,8 @@ public sealed partial class UiContext(
     {
         _clipboard = clipboard ?? throw new ArgumentNullException(nameof(clipboard));
     }
+
+    public void SetTextAutofillProvider(IUiTextAutofillProvider? provider) => _state.SetTextAutofillProvider(provider);
 
     public void SetFontAtlas(UiFontAtlas fontAtlas)
     {
@@ -310,6 +316,11 @@ public sealed partial class UiContext(
 
     public void NewFrame(UiFrameInfo frameInfo)
     {
+        if (frameInfo.PopupWorkArea is { } workArea)
+            UiPopupPlacement.ValidateTargetRect(workArea);
+        var windowInsetsChanged = _frameInfo.WindowInsets != frameInfo.WindowInsets;
+        if (windowInsetsChanged)
+            frameInfo.WindowInsets.Validate();
         _inputBatch = null;
         _state.AdvanceTime(frameInfo.DeltaTime);
         _state.BeginFrame();
@@ -317,7 +328,11 @@ public sealed partial class UiContext(
         {
             _theme = theme;
         }
-        if (_frameInfo.PrefersReducedMotion != frameInfo.PrefersReducedMotion)
+        if (_frameInfo.PrefersReducedMotion != frameInfo.PrefersReducedMotion ||
+            windowInsetsChanged ||
+            _frameInfo.PopupWorkArea != frameInfo.PopupWorkArea ||
+            _frameInfo.ScreenReaderEnabled != frameInfo.ScreenReaderEnabled ||
+            _frameInfo.MinimumNotificationDurationSeconds != frameInfo.MinimumNotificationDurationSeconds)
             _immediateContext?.MarkAllLayersDirty();
         _frameInfo = frameInfo;
         _displaySize = frameInfo.DisplaySize;
@@ -370,6 +385,7 @@ public sealed partial class UiContext(
             _state.Modifiers
         )
         {
+            IsTouchContact = _inputState.IsTouchContact,
             MiddleMouseDown = _inputState.MiddleMouseDown,
             MiddleMousePressed = _inputState.MiddleMousePressed,
             MiddleMouseReleased = _inputState.MiddleMouseReleased,
@@ -1032,6 +1048,12 @@ public sealed partial class UiContext(
         ui.UseProjectedGlyphText = UseProjectedGlyphText;
         ui.HostIdleWaitSeconds = _frameInfo.IdleWaitSeconds;
         ui.HostPrefersReducedMotion = _frameInfo.PrefersReducedMotion;
+        ui.HostScreenReaderEnabled = _frameInfo.ScreenReaderEnabled;
+        ui.MinimumNotificationDurationSeconds = _frameInfo.MinimumNotificationDurationSeconds;
+        ui.HostPopupWorkArea = _frameInfo.PopupWorkArea;
+        ui.WindowInsets = _frameInfo.WindowInsets;
+        ui.IsTouchContact = _inputState.IsTouchContact;
+        ui.DirectContactCancelled = _directContactCancelled;
         ui.SetMiddleMouseState(_inputState.MiddleMouseDown, _inputState.MiddleMousePressed, _inputState.MiddleMouseReleased);
         ui.SetDirectTextBaseFontSize(_directTextBaseFontSize);
         ui.SetDirectTextEnabled(_directTextEnabled);
@@ -1055,6 +1077,7 @@ public sealed partial class UiContext(
             try { screen.Render(ui); }
             finally { ui.EndVectorTextParagraphBatch(); }
             ui.EndControlNavigation();
+            ui.EndControlInteractions();
             ui.EndTooltipTargets();
             _state.EndFrame();
             ui.EndAccessibilityFrame();
@@ -1062,6 +1085,7 @@ public sealed partial class UiContext(
         catch
         {
             ui.CancelControlPointerFocus();
+            ui.EndControlInteractions(clearAll: true);
             ui.ResetLabelAccessibility();
             _accessibilityTree?.AbortFrame();
             ui.DiscardUnpublishedDrawing();
@@ -1143,6 +1167,7 @@ public sealed partial class UiContext(
         _accessibilityTree = null;
         _state.ClearScheduledFrame();
         _frameInvalidator.Callback = null;
+        _state.SetTextAutofillProvider(null);
         DiscardUnclaimedDrawData();
         _immediateContext?.ReleasePresentationResources();
         _immediateContext?.ReleaseIdentifierResources();

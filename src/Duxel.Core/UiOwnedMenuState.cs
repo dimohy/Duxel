@@ -25,9 +25,12 @@ internal sealed class UiOwnedMenuState : IDisposable
         if (_context is not null && _context.TryGetTarget(out var ui))
             ui.CancelMenuPopup(Menu);
         Menu.Open = false;
+        Menu.PopupMotion?.Dispose();
+        Menu.PopupMotion = null;
         Menu.PublishedFrame = int.MinValue;
         Menu.PublishedRoot = null;
         Menu.ScrollOwner.Release();
+        Menu.ReleasePaint();
         Menu.ItemIds = [];
         Menu.IdentityItems = null;
         Menu.Checked = [];

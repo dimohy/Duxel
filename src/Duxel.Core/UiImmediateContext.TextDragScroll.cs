@@ -9,10 +9,11 @@ public sealed partial class UiImmediateContext
 
     // A captured selection scrolls the nearest viewport that can still move in each direction.
     // Ancestors consume the remainder in reverse render order, just like nested wheel input.
-    private UiVector2 ApplyTextDragScroll(UiRect visible, UiVector2 offset, UiVector2 maximum, float deltaTime, out UiVector2 hit)
+    private UiVector2 ApplyTextDragScroll(UiRect visible, UiVector2 offset, UiVector2 maximum, UiVector2 pointer,
+        float deltaTime, out UiVector2 hit)
     {
-        hit = ClampTextDragHit(visible, _mousePosition);
-        var outside = new UiVector2(_mousePosition.X - hit.X, _mousePosition.Y - hit.Y);
+        hit = ClampTextDragHit(visible, pointer);
+        var outside = new UiVector2(pointer.X - hit.X, pointer.Y - hit.Y);
         var delta = new UiVector2(SelectionScrollSpeed(outside.X) * deltaTime, SelectionScrollSpeed(outside.Y) * deltaTime);
         if (delta == default)
             return offset;

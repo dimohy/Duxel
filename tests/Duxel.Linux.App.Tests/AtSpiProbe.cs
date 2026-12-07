@@ -66,11 +66,14 @@ internal static unsafe partial class AtSpiProbe
         return count;
     }
     private static NativeObject Child(nint value, int index)
+        => TryChild(value, index) ?? throw new InvalidOperationException("The independent AT-SPI client received a null object.");
+
+    private static NativeObject? TryChild(nint value, int index)
     {
         nint error = 0;
         var child = atspi_accessible_get_child_at_index(value, index, &error);
         Error(ref error);
-        return new(child);
+        return child == 0 ? null : new(child);
     }
     private static int Role(nint value)
     {
@@ -102,7 +105,10 @@ internal static unsafe partial class AtSpiProbe
         var count = Count(value);
         for (var i = 0; i < count; i++)
         {
-            using var child = Child(value, i);
+            // A published frame can retire the indexed child after Count.
+            using var child = TryChild(value, i);
+            if (child is null)
+                continue;
             var found = Find(child.Value, predicate);
             if (found is not null)
                 return found;
