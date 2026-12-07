@@ -162,10 +162,10 @@ Duxel 0.4.2는 창과 UI를 준비하는 동안 Vulkan을 함께 초기화하고
 
 ### Windows에서 시작하기
 
-PowerShell 7에서 Gallery를 파일 기반 앱으로 실행합니다.
+아래 한 줄을 PowerShell에 붙여넣으면 갤러리를 내려받아 실행합니다.
 
 ~~~powershell
-curl.exe -fsSLO https://raw.githubusercontent.com/dimohy/Duxel/v0.4.349/samples/fba/duxel_gallery.cs && dotnet run --file duxel_gallery.cs
+curl.exe --fail-early -fsSLO https://github.com/dimohy/Duxel/releases/download/v0.4.349/duxel_gallery.cs -fsSLO https://github.com/dimohy/Duxel/releases/download/v0.4.349/duxel-gallery.nuget.config; if ($LASTEXITCODE -eq 0) { dotnet restore duxel_gallery.cs --configfile duxel-gallery.nuget.config --force-evaluate --no-http-cache; if ($LASTEXITCODE -eq 0) { dotnet run --file duxel_gallery.cs --no-restore } }
 ~~~
 
 ### Linux에서 시작하기
@@ -173,7 +173,7 @@ curl.exe -fsSLO https://raw.githubusercontent.com/dimohy/Duxel/v0.4.349/samples/
 Linux의 Bash에서 실행합니다. X11/Xwayland와 Vulkan이 준비된 WSLg에서도 실행할 수 있습니다. [Linux 설치 안내](docs/linux-platform.ko.md)
 
 ~~~bash
-curl -fsSLO https://raw.githubusercontent.com/dimohy/Duxel/v0.4.349/samples/fba/duxel_gallery_linux.cs && dotnet run --file duxel_gallery_linux.cs
+curl --fail-early -fsSLO https://github.com/dimohy/Duxel/releases/download/v0.4.349/duxel_gallery_linux.cs -fsSLO https://github.com/dimohy/Duxel/releases/download/v0.4.349/duxel-gallery.nuget.config && dotnet restore duxel_gallery_linux.cs --configfile duxel-gallery.nuget.config --force-evaluate --no-http-cache && dotnet run --file duxel_gallery_linux.cs --no-restore
 ~~~
 
 | Windows | Linux · Ubuntu 24.04, WSLg |
