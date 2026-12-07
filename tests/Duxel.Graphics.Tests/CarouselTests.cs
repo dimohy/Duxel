@@ -159,7 +159,7 @@ internal static class CarouselTests
                 "using System;\nusing Duxel.Core;\nUiImmediateContext ui = null!;\n" + sample.Source);
         }
 
-        using var compact = new PresentationReuseTests.Fixture(1, true, PresentationTestPlatform.Create(320, 320));
+        using var compact = new PresentationReuseTests.Fixture(1, true, PresentationTestPlatform.CreatePixelSized(320, 320));
         using var compactPage = new CarouselPage();
         var compactPixels = compact.Capture(ui =>
         {
@@ -167,7 +167,7 @@ internal static class CarouselTests
             ((GallerySample<UiFluentCarousel>)compactPage.Samples[0]).Preview.Render(ui);
         });
         var (compactWidth, compactHeight) = compact.LastCaptureSize;
-        check(compactWidth == 320, "the compact Vulkan fixture renders at 320px");
+        check(compactWidth == 320, $"the compact Vulkan fixture renders at 320px (actual {compactWidth})");
         var imageWidth = 0;
         var imageHeight = 0;
         for (var y = 0; y < compactHeight; y++)
@@ -189,6 +189,7 @@ internal static class CarouselTests
         check(imageWidth >= 318 && Math.Abs(imageHeight - imageWidth * 6f / 35f) <= 2,
             $"the compact Gallery image preserves its aspect ratio ({imageWidth}×{imageHeight})");
         compact.WriteCapturePng(Path.Combine(output, "carousel-compact-320.png"), compactPixels);
+        Material3CarouselTests.RunCaptionRendering(output, check);
     }
 
     private sealed class Screen(Action<UiImmediateContext> render) : UiScreen

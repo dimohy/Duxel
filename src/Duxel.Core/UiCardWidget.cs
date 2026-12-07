@@ -182,9 +182,6 @@ public class UiCard<TPresentation> : UiCard<UiReleaseButtonBehavior, TPresentati
         : base(label, content, options, identity, activated, selection, floatingAction) { }
 }
 
-[UiWidgetStyle(typeof(UiCard<>), typeof(UiFluentCardPresentation))]
-[UiComponent("Card", UiComponentExposure.Fluent)]
-public partial class UiFluentCard;
 
 public readonly struct UiFluentCardPresentation : IUiCardPresentation
 {
@@ -389,25 +386,34 @@ public sealed partial class UiImmediateContext
         return new(interaction.Activated, selectionChanged, selected, childSelectionChanged);
     }
 
-    private readonly struct LayoutPointerBlockScope : IDisposable
+    internal readonly struct LayoutPointerBlockScope : IDisposable
     {
-        private readonly UiImmediateContext _owner;
+        private readonly UiImmediateContext? _owner;
         private readonly int _previous;
         internal LayoutPointerBlockScope(UiImmediateContext owner, bool blocked)
         {
             _owner = owner; _previous = owner._layoutPointerBlockedTier;
             if (blocked) owner._layoutPointerBlockedTier = owner._popupTierDepth;
         }
-        public void Dispose() => _owner._layoutPointerBlockedTier = _previous;
+        public void Dispose()
+        {
+            if (_owner is not null)
+                _owner._layoutPointerBlockedTier = _previous;
+        }
     }
 
-    private static bool ContainsRoundedRect(UiRect bounds, float radius, UiVector2 point)
+    internal static bool ContainsRoundedRect(UiRect bounds, float radius, UiVector2 point)
     {
-        if (bounds.Width <= 0 || bounds.Height <= 0 || point.X < bounds.X || point.Y < bounds.Y
-            || point.X >= bounds.X + bounds.Width || point.Y >= bounds.Y + bounds.Height) return false;
+        var x = point.X - bounds.X;
+        var y = point.Y - bounds.Y;
+        if (!(x >= 0 && y >= 0 && x < bounds.Width && y < bounds.Height))
+            return false;
+        if (radius <= 0)
+            return true;
         var r = MathF.Min(radius, MathF.Min(bounds.Width, bounds.Height) / 2);
-        var dx = point.X - Math.Clamp(point.X, bounds.X + r, bounds.X + bounds.Width - r);
-        var dy = point.Y - Math.Clamp(point.Y, bounds.Y + r, bounds.Y + bounds.Height - r);
+        // Local distances keep capsule centers valid even when the screen-space edges round differently.
+        var dx = MathF.Max(0, r - MathF.Min(x, bounds.Width - x));
+        var dy = MathF.Max(0, r - MathF.Min(y, bounds.Height - y));
         return dx * dx + dy * dy <= r * r;
     }
 

@@ -21,6 +21,11 @@ public sealed partial class UiImmediateContext
         {
             _ownedPointerControl = active;
             _ownedPointerControlSeen = true;
+            if (_leftMousePressed && held && activation == UiButtonActivation.Release)
+            {
+                _viewportYieldingClick = active;
+                ViewportClickRevision = unchecked(ViewportClickRevision + 1);
+            }
         }
         if(previous is not null&&previous!=_state.ActiveId&&_state.HasTextInputStorage(previous))_imeHandler?.SetCompositionOwner(null);
         return new(activated,hovered,held);
@@ -43,14 +48,15 @@ public sealed partial class UiImmediateContext
         where TBehavior:IUiButtonBehavior where TPresentation:IUiButtonPresentation
         =>Button<TBehavior,TPresentation>(label,label,size,constrainLayout);
 
-    internal bool Button<TBehavior,TPresentation>(string id,string label,UiVector2 size,bool constrainLayout=false)
+    internal bool Button<TBehavior,TPresentation>(string id,string label,UiVector2 size,bool constrainLayout=false,
+        UiButtonContent content = default, UiControlWidget? paintOwner = null)
         where TBehavior:IUiButtonBehavior
         where TPresentation:IUiButtonPresentation
     {
         label ??= "Button";
         id ??= label;
-        var text = GetDisplayLabel(label);
-        var context = new UiControlContext(this,text.Length>0);
+        var text = content.IconOnly ? string.Empty : GetDisplayLabel(label);
+        var context = new UiControlContext(this,text.Length>0) { ButtonIcon = content.Icon, PaintOwner = paintOwner };
         using var typography=TPresentation.BeginText(context,text.Length>0);
         var (textSize,measured)=MeasureButtonLocal<TPresentation>(context,text,size,typography.LineHeight);
         if(constrainLayout)measured=ConstrainToLayout(measured);

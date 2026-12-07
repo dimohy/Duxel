@@ -28,6 +28,7 @@ public sealed class UiAccessibilityTextEdit
     {
         get;
     }
+    internal bool ReplacesAll { get; init; }
     public UiAccessibilityTextEdit(UiAccessibilityTextContent content, UiAccessibilityTextEditKind kind,
         int startUtf16, int endUtf16, string? replacement = null)
     {

@@ -1,7 +1,212 @@
 namespace Duxel.Core;
 
+internal sealed class UiLayoutSlotNavigation
+{
+    internal UiWidget? Widget;
+    internal readonly List<string> Members = [];
+    internal string? PointerOwner;
+    internal bool RestoreFocus;
+}
+
+internal readonly record struct UiLayoutSlotPaint(UiPaintGroup Group, float Opacity, UiRect Destination);
+
 public sealed partial class UiImmediateContext
 {
+    internal bool ClipsDecorationOverflow { get; private set; }
+
+    internal UiVector2 MeasureClippedLayoutDecoration(UiWidget widget, UiBoxConstraints constraints)
+    {
+        var previous = ClipsDecorationOverflow;
+        ClipsDecorationOverflow = true;
+        try { return widget.MeasureConstrained(this, constraints); }
+        finally { ClipsDecorationOverflow = previous; }
+    }
+
+    internal void RenderClippedLayoutChild(UiWidget widget, UiRect bounds, UiRect clip)
+    {
+        var previous = ClipsDecorationOverflow;
+        ClipsDecorationOverflow = true;
+        try { RenderParentDataChild(widget, null, bounds, clip); }
+        finally { ClipsDecorationOverflow = previous; }
+    }
+
+    internal void RenderMaskedLayoutChild(UiWidget widget, UiRect bounds, UiRect mask, UiRoundedSurfaceStyle style)
+    {
+        var context = new UiControlContext(this);
+        using (style.ClipContents(context, mask))
+        using (new LayoutPointerBlockScope(this, !style.ContainsPointer(mask, _mousePosition)))
+            RenderClippedLayoutChild(widget, bounds, mask);
+        style.PaintBorder(context, mask);
+    }
+
+    internal void RenderLayoutDecoration(UiWidget widget, UiRect bounds, bool clipOverflow = false, UiRect? paintClip = null)
+    {
+        var accessibility = _accessibility;
+        var keys = _keyEvents;
+        var blocking = _blockingKeyboardTier;
+        var previous = ClipsDecorationOverflow;
+        _accessibility = null;
+        _keyEvents = Array.Empty<UiKeyEvent>();
+        _blockingKeyboardTier = int.MaxValue;
+        ClipsDecorationOverflow |= clipOverflow;
+        try
+        {
+            using var clip = clipOverflow ? BeginControlClip(IntersectRect(ResolveItemClipRect(), bounds)) : default;
+            RenderParentDataChild(widget, null, bounds, paintClip ?? bounds, blockPointer: true,
+                clipToAllocation: !paintClip.HasValue);
+        }
+        finally
+        {
+            ClipsDecorationOverflow = previous;
+            _accessibility = accessibility;
+            _keyEvents = keys;
+            _blockingKeyboardTier = blocking;
+        }
+    }
+
+    internal void RenderCompositedLayoutDecoration(UiWidget widget, UiRect bounds, UiPaintGroup group,
+        float opacity, UiRect destination)
+    {
+        if (!IsPresentationPass)
+            return;
+        var visible = IntersectRect(ResolveItemClipRect(), destination);
+        if (visible.Width <= 0 || visible.Height <= 0)
+            return;
+        var capture = BeginInteractivePaintGroup(group, bounds);
+        var completed = false;
+        try
+        {
+            RenderLayoutDecoration(widget, bounds, clipOverflow: true);
+            completed = true;
+        }
+        finally
+        {
+            EndInteractivePaintGroup(capture, completed, opacity, destination);
+        }
+    }
+
+    internal void RenderInteractiveLayoutSlot(UiWidget widget, UiRect bounds, string parent, bool enabled)
+    {
+        if (bounds.Width <= 0 || bounds.Height <= 0)
+            return;
+        var previousParent = _accessibilityParent;
+        var previousClip = ClipsDecorationOverflow;
+        _accessibilityParent = parent;
+        ClipsDecorationOverflow = true;
+        if (!enabled)
+            PushItemFlag(UiItemFlags.Disabled, true);
+        try
+        {
+            using var clip = BeginControlClip(IntersectRect(ResolveItemClipRect(), bounds));
+            RenderParentDataChild(widget, null, bounds, bounds);
+        }
+        finally
+        {
+            if (!enabled)
+                PopItemFlag();
+            ClipsDecorationOverflow = previousClip;
+            _accessibilityParent = previousParent;
+        }
+    }
+
+    internal void PrepareStatefulLayoutSlot(UiWidget? widget, UiRect bounds, bool enabled, UiLayoutSlotNavigation navigation)
+    {
+        var current = enabled && bounds.Width > 0 && bounds.Height > 0 ? widget : null;
+        if (ReferenceEquals(navigation.Widget, current))
+            return;
+        if (_state.FocusedId is { } focus && navigation.Members.Contains(focus))
+        {
+            navigation.RestoreFocus = true;
+            _state.FocusedId = _ownedControlFocus = null;
+            _state.PendingTextInputFocusId = null;
+        }
+        if (_state.ActiveId is { } active && (active == navigation.PointerOwner || navigation.Members.Contains(active)))
+        {
+            _state.ActiveId = null;
+            if (_state.HasTextInputStorage(active))
+                _imeHandler?.SetCompositionOwner(null);
+        }
+        if (_spacePressOwner is { } pressed && navigation.Members.Contains(pressed))
+        {
+            CancelControlSpace();
+            // A release in this input step must not cancel the next physical press.
+            if (!_state.IsKeyDown(UiKey.Space))
+                _spaceCanceled = false;
+        }
+        navigation.Widget = current;
+        navigation.Members.Clear();
+        navigation.PointerOwner = null;
+    }
+
+    internal bool RenderStatefulLayoutSlot(UiWidget? widget, UiRect bounds, string parent, bool enabled,
+        UiLayoutSlotNavigation navigation, string? fallbackFocus, UiLayoutSlotPaint? paint = null)
+    {
+        PrepareStatefulLayoutSlot(widget, bounds, enabled, navigation);
+        var first = _currentTabStops.Count;
+        var previousPointer = _state.ActiveId;
+        if (widget is not null && bounds.Width > 0 && bounds.Height > 0)
+        {
+            if (paint is { } frame && IsPresentationPass && frame.Opacity > 0)
+            {
+                var capture = BeginInteractivePaintGroup(frame.Group, bounds);
+                var completed = false;
+                try
+                {
+                    RenderInteractiveLayoutSlot(widget, bounds, parent, enabled);
+                    completed = true;
+                }
+                finally { EndInteractivePaintGroup(capture, completed, frame.Opacity, frame.Destination); }
+            }
+            else if (paint is { Opacity: <= 0 } && IsPresentationPass)
+            {
+                // Publish the live target on the first animation frame without emitting opaque geometry.
+                var deferred = BeginInputSlotCapture();
+                var original = _builder;
+                try
+                {
+                    _builder = deferred;
+                    RenderInteractiveLayoutSlot(widget, bounds, parent, enabled);
+                }
+                finally
+                {
+                    _builder = original;
+                    EndInputSlotCapture(deferred, completed: false);
+                }
+            }
+            else
+                RenderInteractiveLayoutSlot(widget, bounds, parent, enabled);
+        }
+
+        navigation.Members.Clear();
+        if (navigation.Widget is not null)
+            for (var index = first; index < _currentTabStops.Count; index++)
+                navigation.Members.Add(_currentTabStops[index].Id);
+        var pointer = _state.ActiveId;
+        if (navigation.Widget is not null && pointer is not null && (pointer != previousPointer || navigation.Members.Contains(pointer)))
+            navigation.PointerOwner = pointer;
+        else if (pointer != navigation.PointerOwner)
+            navigation.PointerOwner = null;
+
+        var restoreFocus = navigation.RestoreFocus;
+        navigation.RestoreFocus = false;
+        if (!restoreFocus || _state.FocusedId is not null)
+            return false;
+        var target = navigation.Members.Count != 0 ? navigation.Members[0] : fallbackFocus;
+        if (target is null)
+        {
+            _state.FocusedId = _ownedControlFocus = null;
+            _state.PendingTextInputFocusId = null;
+            _requestFrame?.Invoke();
+            return false;
+        }
+        FocusGroupControl(target, keyboard: true, preserveFocusIndicator: true, preservePointerCapture: true);
+        _focusedControlSeen = true;
+        _focusedControlTier = _popupTierDepth;
+        if (target == fallbackFocus && fallbackFocus != parent)
+            (_accessibilityFocusOwner, _accessibilityFocusTarget) = (fallbackFocus, parent);
+        return target == fallbackFocus;
+    }
+
     private const int RetainedInputSlotDepth = 8;
     private UiDrawListBuilder?[]? _inputSlotBuilders;
     private int _inputSlotDepth;

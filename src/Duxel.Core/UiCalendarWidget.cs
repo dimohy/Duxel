@@ -7,7 +7,15 @@ public sealed record UiCalendarOptions(IUiCalendarSystem? System = null, DayOfWe
     bool? RightToLeft = null, UiCalendarAvailability? Availability = null, DateOnly? Today = null,
     float CellSize = 40, UiCalendarLabels? Labels = null, string? AccessibleLabel = null,
     UiCalendarWeekend? Weekend = null, UiCalendarDayColors? DayColors = null,
-    UiCalendarHolidaySet? Holidays = null, UiColor? HolidayColor = null, IUiCalendarHolidayProvider? HolidayProvider = null);
+    UiCalendarHolidaySet? Holidays = null, UiColor? HolidayColor = null, IUiCalendarHolidayProvider? HolidayProvider = null)
+{
+    public Func<UiTheme, UiCalendarAppearance>? Appearance { get; init; }
+}
+
+/// <summary>Calendar surface, active-day and range colors with geometry independent of input and date rules.</summary>
+public readonly record struct UiCalendarAppearance(UiColor Surface, UiColor Text, UiColor DisabledText,
+    UiColor Hover, UiColor Selected, UiColor SelectedText, UiColor Range, UiColor RangeText, UiColor Today,
+    float SurfaceRadius, float DayRadius, UiColor? Border = null);
 
 /// <summary>Shared view state for single dates and committed ranges. Locale/month data is prepared only on navigation.</summary>
 public abstract partial class UiCalendarView : UiControlWidget

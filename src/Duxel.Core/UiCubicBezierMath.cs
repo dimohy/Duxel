@@ -1,9 +1,9 @@
 namespace Duxel.Core;
 
-/// <summary>Shared monotone-interval contract for SVG and native glyph cubic curves.</summary>
+/// <summary>Finds cubic Bézier extrema along a single coordinate axis.</summary>
 internal static class UiCubicBezierMath
 {
-    internal static (float First, float Second, int Count) YExtrema(float a, float b, float c, float d)
+    internal static (float First, float Second, int Count) Extrema(float a, float b, float c, float d)
     {
         var first = 0f;
         var second = 0f;

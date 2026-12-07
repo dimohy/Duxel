@@ -115,6 +115,24 @@ internal static class ScrollViewTests
         var innerBottom = inner.Offset.Y;
         Frame(outer.Render, idle with { MouseWheel = -1 });
         check(inner.Offset.Y == innerBottom && outer.Offset.Y == 20, "an owned inner viewport at its boundary hands wheel to its owned parent");
+
+        var wheelStep = 0f;
+        inner.Offset = new(0, innerBottom - 7);
+        outer.Offset = default;
+        Frame(ui =>
+        {
+            wheelStep = ui.GetFrameHeight() * 3;
+            outer.Render(ui);
+        }, idle with { MouseWheel = -.25f });
+        check(wheelStep * .25f > 7 && wheelStep * .25f < 27 && inner.Offset.Y == innerBottom &&
+            Math.Abs(outer.Offset.Y - (wheelStep * .25f - 7)) < .001f,
+            $"a fraction of one wheel event reaches the parent after the inner view consumes seven pixels ({outer.Offset.Y:0.###})");
+
+        inner.Offset = new(0, 4);
+        outer.Offset = new(0, 12);
+        Frame(outer.Render, idle with { MouseWheel = .125f });
+        check(inner.Offset.Y == 0 && Math.Abs(outer.Offset.Y - (16 - wheelStep * .125f)) < .001f,
+            $"reverse wheel input shares the same pixel budget toward the start ({outer.Offset.Y:0.###})");
         var restored = false;
         nestedChild.ThrowOnRender = true;
         Frame(ui =>
@@ -488,6 +506,191 @@ internal static class ScrollViewTests
             check(directChild.Bounds.Width == 180 - thickness,
                 "an unassigned direct render measures changed options instead of reusing invalidated parent arrangement");
         });
+
+        var flingConnection = new VerticalFlingConnection();
+        using var connected = new UiScrollView(new Probe(new(40, 600)), new(Width: 100, Height: 60))
+        {
+            VerticalScrollConnection = flingConnection,
+        };
+        var route = new UiVerticalScrollRoute(connected);
+        Frame(connected.Render);
+
+        (float Residual, float Offset, (double Consumed, double Available) Post, int Before, int After) Fling(
+            float offset, float velocity, float sampleDelay, bool reduceDuringMotion = false)
+        {
+            flingConnection.Reset();
+            connected.Offset = new(0, offset);
+            Frame(connected.Render);
+            var motion = route.FinishDrag(UiDragPhase.Released, velocity, reducedMotion: false);
+            var residual = 0f;
+            Frame(ui => motion.Advance(ui, route, false, out _));
+            context.State.AdvanceTime(sampleDelay);
+            Frame(ui => motion.Advance(ui, route, reduceDuringMotion, out residual));
+            return (residual, connected.Offset.Y, flingConnection.Post, flingConnection.BeforeCount, flingConnection.AfterCount);
+        }
+
+        var decay = new UiSplineFling(1000);
+        var edgeSpeed = decay.Velocity(decay.TimeAtDisplacement(15));
+        var nearEnd = connected.VerticalScrollRange - 15;
+        var forward = Fling(nearEnd, 1200, .06f);
+        var late = Fling(nearEnd, 1200, .14f);
+        check(forward.Before == 1 && forward.After == 1 && forward.Offset == connected.VerticalScrollRange &&
+              Math.Abs(forward.Post.Available - edgeSpeed) < .01 &&
+              Math.Abs(forward.Post.Consumed + forward.Post.Available - 1000) < .01 &&
+              Math.Abs(forward.Residual - (edgeSpeed - 75)) < .01 &&
+              forward.Post == late.Post,
+            $"A connected vertical fling offers a single budget and reports the same edge speed at different frame intervals ({forward.Post.Available:0.###}, {late.Post.Available:0.###})");
+
+        var backward = Fling(15, -1200, .10f);
+        check(backward.Before == 1 && backward.After == 1 && backward.Offset == 0 &&
+              Math.Abs(backward.Post.Available + edgeSpeed) < .01 &&
+              Math.Abs(backward.Residual + (edgeSpeed - 75)) < .01,
+            "A vertical fling toward the start offers negative velocity and passes on only the unconsumed remainder");
+
+        var interior = Fling(20, 1200, 2);
+        check(interior.Before == 1 && interior.After == 1 && interior.Post == (1000, 0) &&
+              interior.Residual == 0 && Math.Abs(interior.Offset - 20 - decay.Distance) < .001,
+            "A vertical fling that coasts to rest reports completion with no residual speed");
+
+        var reduced = Fling(20, 1200, .10f, reduceDuringMotion: true);
+        check(reduced.After == 1 && reduced.Post == (0, 0) && reduced.Offset == 20 && reduced.Residual == 0,
+            "Turning on reduced motion settles a connected vertical fling without transferring speed");
+
+        var callbacks = new List<(string Phase, string View, double Consumed, double Available)>();
+        var innerRouteView = new UiScrollView(new Probe(new(30, 100)), new(Height: 70))
+        {
+            VerticalScrollConnection = new RouteConnection(callbacks, "inner", 5, 7, 80, 150),
+        };
+        using var outerRouteView = new UiScrollView(Dux.Column(new UiFlexOptions(Spacing: 0, MainAxisSize: UiMainAxisSize.Min),
+            innerRouteView, new Probe(new(30, 60))), new(Width: 120, Height: 90))
+        {
+            VerticalScrollConnection = new RouteConnection(callbacks, "outer", 3, 11, 120, 75),
+        };
+        var nestedRoute = new UiVerticalScrollRoute(innerRouteView);
+        Frame(ui =>
+        {
+            using var tracking = nestedRoute.Track(ui, new(10, 10, 120, 90), acceptsPress: true);
+            outerRouteView.Render(ui);
+        }, idle with { LeftMousePressed = true, LeftMouseDown = true });
+        innerRouteView.Offset = new(0, innerRouteView.VerticalScrollRange - 5);
+        outerRouteView.Offset = new(0, outerRouteView.VerticalScrollRange - 10);
+        var scrollRemainder = nestedRoute.Scroll(50);
+        check(scrollRemainder == 9 && callbacks.SequenceEqual(new (string, string, double, double)[]
+            {
+                ("pre-scroll", "outer", 0, 50), ("pre-scroll", "inner", 0, 47),
+                ("post-scroll", "inner", 5, 37), ("post-scroll", "outer", 22, 20),
+            }), "Nested vertical connections get first offer outside-in and report cumulative consumption inside-out");
+
+        callbacks.Clear();
+        var acceptedVelocity = nestedRoute.BeforeFling(800);
+        var velocityRemainder = nestedRoute.AfterFling(100, 500);
+        check(acceptedVelocity == 600 && velocityRemainder == 275 && callbacks.SequenceEqual(new (string, string, double, double)[]
+            {
+                ("pre-fling", "outer", 0, 800), ("pre-fling", "inner", 0, 680),
+                ("post-fling", "inner", 100, 500), ("post-fling", "outer", 250, 350),
+            }), "Nested vertical fling connections share one signed speed budget without reusing consumed velocity");
+
+        using var customInner = Dux.ScrollView(new Probe(new(36, 104)), new(Width: 120, Height: 80));
+        var speedCallbacks = new List<(string Phase, string View, double Consumed, double Available)>();
+        using var custom = new UiVerticalScrollViewport { Connection = new RouteConnection(speedCallbacks, "custom", 0, 0, 0, 0) };
+        var customBounds = new UiRect(10, 10, 120, 62);
+        void RenderCustom(UiImmediateContext ui)
+        {
+            using var scope = custom.Begin(ui, customBounds, 210, allowMouseContentDrag: true);
+            ui.SetCursorScreenPos(new(10, 10 - scope.Offset));
+            customInner.Render(ui);
+        }
+
+        Frame(RenderCustom, idle with { MouseWheel = -1 });
+        check(customInner.Offset.Y == 24 && Math.Abs(custom.Offset - (wheelStep - 24)) < .001f,
+            $"An application viewport receives a standard descendant's remaining wheel distance ({customInner.Offset.Y}, {custom.Offset})");
+        custom.Offset = 0;
+        customInner.Offset = default;
+        Frame(RenderCustom);
+        speedCallbacks.Clear();
+        var pointer = new UiVector2(36, 46);
+        var moved = pointer with { Y = pointer.Y - 18 };
+        var gestureTime = context.State.InputTimeSeconds + 1;
+        Frame(RenderCustom, idle with { MousePosition = pointer, IsTouchContact = true, LeftMousePressed = true,
+            LeftMouseDown = true, EventTimeSeconds = gestureTime });
+        Frame(RenderCustom, idle with { MousePosition = moved, IsTouchContact = true, LeftMouseDown = true,
+            EventTimeSeconds = gestureTime + .036 });
+        check(customInner.Offset.Y == 18 && custom.Offset == 0, "The standard child receives the first drag in a custom parent");
+        Frame(RenderCustom, idle with { MousePosition = moved, IsTouchContact = true, LeftMouseReleased = true,
+            EventTimeSeconds = gestureTime + .046 });
+        Frame(RenderCustom);
+        context.State.AdvanceTime(.8f);
+        Frame(RenderCustom);
+        Frame(RenderCustom);
+        check(customInner.Offset.Y == 24 && Math.Abs(custom.Offset - 52.3223) < .01f &&
+            speedCallbacks.Count(callback => callback.Phase == "pre-fling") == 1 &&
+            speedCallbacks.Count(callback => callback.Phase == "post-fling") == 1,
+            $"The same release continues through the application viewport with one pre/post-fling pair ({custom.Offset:0.###})");
+
+        custom.Offset = 0;
+        customInner.Offset = default;
+        Frame(RenderCustom, idle with { MousePosition = pointer, LeftMousePressed = true, LeftMouseDown = true });
+        Frame(RenderCustom, idle with { MousePosition = pointer with { Y = pointer.Y - 40 }, LeftMouseDown = true });
+        check(customInner.Offset.Y == 24 && custom.Offset == 16 && context.State.ActiveId is not null,
+            "The custom viewport can opt in to mouse content dragging and receive the remaining drag distance");
+        custom.Dispose();
+        check(context.State.ActiveId is null, "Disposing a custom viewport releases its captured pointer");
+    }
+
+    private sealed class RouteConnection(List<(string, string, double, double)> calls, string view,
+        double before, double after, double beforeFling, double afterFling) : IUiVerticalScrollConnection
+    {
+        public void ContentOffsetChanged(float offset) { }
+
+        public double OnPreScroll(UiScrollAxis axis, UiNestedScrollSource source, double available)
+            => Record("pre-scroll", 0, available, before);
+
+        public double OnPostScroll(UiScrollAxis axis, UiNestedScrollSource source, double consumed, double available)
+            => Record("post-scroll", consumed, available, after);
+
+        public double OnPreFling(UiScrollAxis axis, double availableVelocity)
+            => Record("pre-fling", 0, availableVelocity, beforeFling);
+
+        public double OnPostFling(UiScrollAxis axis, double consumedVelocity, double availableVelocity)
+            => Record("post-fling", consumedVelocity, availableVelocity, afterFling);
+
+        private double Record(string phase, double consumed, double available, double take)
+        {
+            calls.Add((phase, view, consumed, available));
+            return Math.CopySign(take, available);
+        }
+    }
+
+    private sealed class VerticalFlingConnection : IUiVerticalScrollConnection
+    {
+        internal int BeforeCount { get; private set; }
+        internal int AfterCount { get; private set; }
+        internal (double Consumed, double Available) Post { get; private set; }
+
+        internal void Reset()
+        {
+            BeforeCount = AfterCount = 0;
+            Post = default;
+        }
+
+        public void ContentOffsetChanged(float offset) { }
+
+        public double OnPreFling(UiScrollAxis axis, double availableVelocity)
+        {
+            if (axis != UiScrollAxis.Vertical)
+                throw new InvalidOperationException("Expected a vertical fling.");
+            BeforeCount++;
+            return Math.CopySign(200, availableVelocity);
+        }
+
+        public double OnPostFling(UiScrollAxis axis, double consumedVelocity, double availableVelocity)
+        {
+            if (axis != UiScrollAxis.Vertical)
+                throw new InvalidOperationException("Expected a vertical fling.");
+            AfterCount++;
+            Post = (consumedVelocity, availableVelocity);
+            return Math.CopySign(75, availableVelocity);
+        }
     }
 
     private sealed class Pulse(Action action) : UiControlWidget

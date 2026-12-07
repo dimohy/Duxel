@@ -13,6 +13,7 @@ internal static class WindowsShapingTests
             if (!File.Exists(path))
                 throw new FileNotFoundException("Shaping fixture font is required.", path);
         var backend = WindowsPlatformTextBackend.Instance;
+        TextLetterSpacingChecks.Run(backend, latin, korean, check);
         void Test(Func<bool> probe, string name)
         {
             try

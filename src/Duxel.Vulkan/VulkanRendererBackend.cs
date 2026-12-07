@@ -121,15 +121,17 @@ public sealed unsafe partial class VulkanRendererBackend : IRendererBackend
     {
         if (_device.Handle is not 0)
         {
-            if (!TryWaitForDeviceIdle("DestroyDeviceResources", throwOnFailure: false))
+            if (!TryWaitForDeviceIdle("DestroyDeviceResources", finalCleanup: true))
             {
                 return;
             }
         }
 
+        _completedFrameSequence = _submittedFrameSequence;
         FlushPendingTextureDestroysAll();
         FlushPendingBufferDestroysAll();
         DestroyGpuParticleResources();
+        DestroyShaderBrushes();
         DestroyVectorScenes();
         DestroyProjectedGlyphBuffers();
 

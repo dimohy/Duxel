@@ -1345,7 +1345,7 @@ public sealed class DuxelControlFactory
 
     public IUiView Button(string label, Action? clicked = null, UiVector2 size = default)
     {
-        var button = Fluent.Button(label ?? "Button", clicked, UiWidgetIdentity.Parent);
+        var button = new UiFluentButton(label ?? "Button", clicked, UiWidgetIdentity.Parent);
         button.Size = size;
         return button;
     }
@@ -1360,31 +1360,34 @@ public sealed class DuxelControlFactory
         });
 
     public IUiView Checkbox(string label, UiBinding<bool> value)
-        => Fluent.Checkbox(label,value,UiWidgetIdentity.Parent);
+        => new UiToggle<bool, UiBooleanToggleValue, UiSpaceButtonBehavior, UiSkinCheckboxPresentation>(
+            label, value, UiWidgetIdentity.Parent);
 
     public IUiView Input(string label,UiBinding<string> value,int maxLength,float width=0,UiInputOptions options=default)
-    {var input=Fluent.Input(label,value,maxLength,width,UiWidgetIdentity.Parent);input.Options=options;return input;}
+    {var input=new UiFluentInput(label,value,maxLength,width,UiWidgetIdentity.Parent);input.Options=options;return input;}
 
-    public UiFluentField Field(UiWidget control,UiVector2 controlSize,UiFieldOptions options=default)=>Fluent.Field(control,controlSize,options);
-    public UiFluentField Field(UiWidget control)=>Fluent.Field(control);
+    public UiFluentField Field(UiWidget control,UiVector2 controlSize,UiFieldOptions options=default)=>new UiFluentField(control,controlSize,options);
+    public UiFluentField Field(UiWidget control)=>new UiFluentField(control);
 
     public IUiView Link(string label,Uri destination,Action<Uri> navigate,float width=0)=>
-        Fluent.Link(label,destination,navigate,width,UiWidgetIdentity.Parent);
+        new UiFluentLink(label,destination,navigate,width,UiWidgetIdentity.Parent);
 
     public IUiView RadioGroup(string label,UiBinding<string?> value,ReadOnlyMemory<UiRadioOption> items,float width=0)
-        =>Fluent.RadioGroup(label,value,items,width,UiWidgetIdentity.Parent);
+        =>new UiFluentRadioGroup(label,value,items,width,UiWidgetIdentity.Parent);
 
     public IUiView Checkbox(string label, UiBinding<bool?> value)
-        => Fluent.Checkbox(label,value,UiWidgetIdentity.Parent);
+        => new UiToggle<bool?, UiNullableToggleValue, UiSpaceButtonBehavior, UiSkinCheckboxPresentation>(
+            label, value, UiWidgetIdentity.Parent);
 
     public IUiView Checkbox(string label, Func<bool> getValue, Action<bool> setValue)
         => Checkbox(label, Dux.Bind(getValue, setValue));
 
     public IUiView Toggle(string id, UiBinding<bool> value)
-        => Fluent.Switch(HiddenControlLabel(id),value,UiWidgetIdentity.Parent);
+        => new UiToggle<bool, UiBooleanToggleValue, UiSpaceButtonBehavior, UiSkinSwitchPresentation>(
+            HiddenControlLabel(id), value, UiWidgetIdentity.Parent);
 
     public IUiView ToggleButton(string label, UiBinding<bool> value)
-        => Fluent.ToggleButton(label,value,UiWidgetIdentity.Parent);
+        => new UiFluentToggleButton(label,value,UiWidgetIdentity.Parent);
 
     public IUiView Toggle(string id, Func<bool> getValue, Action<bool> setValue)
         => Toggle(id, Dux.Bind(getValue, setValue));
@@ -1896,12 +1899,12 @@ public sealed class DuxelTextFactory
 {
     internal DuxelTextFactory() { }
 
-    public IUiView Block(string text) => Fluent.Text(text);
+    public IUiView Block(string text) => new UiFluentText(text);
 
     public IUiView Block(Func<string> text)
     {
         ArgumentNullException.ThrowIfNull(text);
-        return Fluent.Text(text);
+        return new UiFluentDynamicText(text);
     }
 
     public IUiView Wrapped(string text) => new UiFluentWrappedText(text);
@@ -1912,12 +1915,12 @@ public sealed class DuxelTextFactory
         return new UiFluentDynamicWrappedText(text);
     }
 
-    public IUiView Colored(UiColor color, string text) => Fluent.Text(text,color);
+    public IUiView Colored(UiColor color, string text) => new UiFluentText(text,color);
 
     public IUiView Colored(UiColor color, Func<string> text)
     {
         ArgumentNullException.ThrowIfNull(text);
-        return Fluent.Text(text,color);
+        return new UiFluentDynamicText(text,color);
     }
 
     public IUiView Heading(string text, float fontSize = 24f)
@@ -2006,9 +2009,9 @@ public sealed class DuxelDisplayFactory
     public IUiView Card(string id, IUiView content, UiVector2 size = default)
         => Surface(id, content, new UiSurfaceOptions(Size: size));
 
-    public UiFluentBadge Badge(string text)=>Fluent.Badge(text);
-    public UiFluentSpinner Spinner(string? label=null,UiSpinnerOptions options=default)=>Fluent.Spinner(label,options);
-    public UiFluentDynamicBadge Badge(Func<string> text)=>Fluent.Badge(text);
+    public UiFluentBadge Badge(string text)=>new UiFluentBadge(text);
+    public UiFluentSpinner Spinner(string? label=null,UiSpinnerOptions options=default)=>new UiFluentSpinner(label,options);
+    public UiFluentDynamicBadge Badge(Func<string> text)=>new UiFluentDynamicBadge(text);
 
     [UiComponent("LegacyBadge",UiComponentExposure.Legacy)]
     [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
@@ -3687,7 +3690,7 @@ public static partial class Dux
     public static IUiView MenuItem(string label, Action? clicked = null, Func<bool>? selected = null, Func<bool>? enabled = null) => DuxelView.Menus.MenuItem(label, clicked, selected, enabled);
     public static IUiView Spacer(float height = 0f) => DuxelView.Layout.Spacer(height);
     public static IUiView Separator() => DuxelView.Layout.Separator();
-    public static UiFluentDivider Divider(string text="",UiDividerOptions options=default)=>Fluent.Divider(text,options);
+    public static UiFluentDivider Divider(string text="",UiDividerOptions options=default)=>new UiFluentDivider(text,options);
     public static IUiView Separator(string text) => DuxelView.Layout.Separator(text);
     public static IUiView Column(params IUiView[] children) => DuxelView.Layout.Column(children);
     public static IUiView Column(float spacing, params IUiView[] children) => DuxelView.Layout.Column(spacing, children);

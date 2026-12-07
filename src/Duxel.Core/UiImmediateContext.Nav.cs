@@ -54,6 +54,9 @@ public sealed partial class UiImmediateContext
         var focusedSeen = _focusedControlSeen;
         var interactions = nav.Interactions;
         interactions.Clear();
+        var options = nav.EffectiveOptions(RightToLeft);
+        var inputClip = CurrentClipRect;
+        var pendingAccessibility = _accessibility?.HasPendingActions == true;
         string? invoked = null;
         foreach (var row in layout.Rows)
         {
@@ -62,10 +65,15 @@ public sealed partial class UiImmediateContext
             var category = row.Item < 0;
             var enabled = group.Enabled && (category ? group.Collapsible : group.Items.Span[row.Item].Enabled);
             var id = category ? nav.GroupIds[row.Group] : nav.ItemIds[row.Group][row.Item];
-            var scopedName = ResolveCachedIdentifier(name, category ? nav.GroupNames[row.Group] : nav.ItemNames[row.Group][row.Item], true);
             var bounds = OffsetFieldRect(row.Bounds, origin);
             var entry = category ? null : nav.Secondary.Entries[row.Group][row.Item];
-            var primaryBounds = NavPrimaryBounds<TPresentation>(bounds, entry is not null, nav.EffectiveOptions(RightToLeft));
+            // An offscreen row has no pointer work. Keep keyboard focus, captures and synchronous accessibility requests live.
+            if (!pendingAccessibility && IntersectRect(inputClip, bounds) is not { Width: > 0, Height: > 0 }
+                && id != _state.FocusedId && id != _state.ActiveId && id != nav.Secondary.ContextPress
+                && !(entry is { } action && (action.Id == _state.FocusedId || action.Id == _state.ActiveId)))
+                continue;
+            var scopedName = ResolveCachedIdentifier(name, category ? nav.GroupNames[row.Group] : nav.ItemNames[row.Group][row.Item], true);
+            var primaryBounds = NavPrimaryBounds<TPresentation>(bounds, entry is not null, options);
             BeginDisabled(!enabled);
             try
             {
@@ -106,6 +114,17 @@ public sealed partial class UiImmediateContext
                 FocusGroupControl(nav.GroupIds[g], true);
         layout = nav.Prepare(context, true);
         origin = AllocateLayoutBox(ConstrainToLayout(layout.Size));
+        if (nav.DestinationToReveal is { } reveal)
+        {
+            nav.DestinationToReveal = null;
+            foreach (var row in layout.Rows)
+                if (row.Item >= 0 && nav.Groups[row.Group].Items.Span[row.Item].Value == reveal)
+                {
+                    RequestScrollReveal(OffsetFieldRect(row.Bounds, origin));
+                    _requestFrame?.Invoke();
+                    break;
+                }
+        }
         var rootBounds = new UiRect(origin.X, origin.Y, layout.Size.X, layout.Size.Y);
         using var clip = context.Clip(rootBounds);
         var parent = _accessibilityParent;
@@ -140,6 +159,7 @@ public sealed partial class UiImmediateContext
             string? preferred = null;
             string? focusedPrimary = null;
             string? focusedAction = null;
+            var paintClip = CurrentClipRect;
             foreach (var row in layout.Rows)
             {
                 var group = nav.Groups[row.Group];
@@ -149,12 +169,13 @@ public sealed partial class UiImmediateContext
                 var enabled = group.Enabled && (category ? group.Collapsible : group.Items.Span[row.Item].Enabled);
                 var bounds = OffsetFieldRect(row.Bounds, origin);
                 var entry = category ? null : nav.Secondary.Entries[row.Group][row.Item];
-                var primaryBounds = NavPrimaryBounds<TPresentation>(bounds, entry is not null, nav.EffectiveOptions(RightToLeft));
-                var visible = IntersectRect(CurrentClipRect, primaryBounds);
+                var primaryBounds = NavPrimaryBounds<TPresentation>(bounds, entry is not null, options);
+                var visible = IntersectRect(paintClip, primaryBounds);
+                var rowVisible = entry is null ? visible : IntersectRect(paintClip, bounds);
                 var current = category ? !expanded && ContainsNavValue(group, selected)
                     : group.Items.Span[row.Item].Value == selected;
                 var focused = _state.FocusedId == id;
-                if (focused || entry?.Id == _state.FocusedId)
+                if (focused || entry is not null && entry.Id == _state.FocusedId)
                 {
                     focusedPrimary = id;
                     focusedAction = entry is { Action.Enabled : true } && enabled ? entry.Id : null;
@@ -171,11 +192,13 @@ public sealed partial class UiImmediateContext
                         if (oldFocus != id) RequestScrollReveal(bounds);
                     }
                 }
-                var interaction = interactions.GetValueOrDefault(id) with { Focused = focused,
-                    FocusVisible = focused && _state.NavCursorVisible };
-                BeginDisabled(!enabled && !category || !group.Enabled);
-                try { TPresentation.Paint(context with { MotionKey = id }, row.Content, row.Layout, bounds, current, expanded, interaction, nav.EffectiveOptions(RightToLeft)); }
-                finally { EndDisabled(); }
+                var interaction = interactions.GetValueOrDefault(id) with { Focused = focused, FocusVisible = focused && _state.NavCursorVisible };
+                if (rowVisible is { Width: > 0, Height: > 0 })
+                {
+                    BeginDisabled(!enabled && !category || !group.Enabled);
+                    try { TPresentation.Paint(context with { MotionKey = id }, row.Content, row.Layout, bounds, current, expanded, interaction, options); }
+                    finally { EndDisabled(); }
+                }
                 var groupItemsId = nav.GroupItemsIds[row.Group];
                 _accessibility?.Add(new(id, category ? root : groupItemsId,
                     category ? group.Collapsible ? UiAccessibilityRole.Button : UiAccessibilityRole.Label : UiAccessibilityRole.Link,

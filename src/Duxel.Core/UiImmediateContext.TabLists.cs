@@ -80,6 +80,7 @@ public sealed partial class UiImmediateContext
         {
             state.Select(items[hit].Value);
             focused = hit;
+            state.ActivatedIndex = hit;
         }
         if (options.Overflow is not null && state.Visibility is not null && state.Visibility.AsSpan().Contains(false)
             && state.HeaderClip is { } onlyAction && (onlyAction.Width <= 0 || onlyAction.Height <= 0))
@@ -127,7 +128,10 @@ public sealed partial class UiImmediateContext
                     else
                     {
                         if (state.KeyboardPressed)
+                        {
                             state.Select(items[focused].Value);
+                            state.ActivatedIndex = focused;
+                        }
                         state.KeyboardPressed = false;
                     }
                     continue;
@@ -145,6 +149,7 @@ public sealed partial class UiImmediateContext
                 if (key.Key == UiKey.Enter)
                 {
                     state.Select(items[focused].Value);
+                    state.ActivatedIndex = focused;
                     continue;
                 }
                 var direction = options.Vertical
@@ -209,7 +214,10 @@ public sealed partial class UiImmediateContext
                     selection.Result = !items[i].Enabled ? UiAccessibilityResult.Disabled
                         : clip.Width <= 0 || clip.Height <= 0 ? UiAccessibilityResult.Unavailable : UiAccessibilityResult.Success;
                     if (selection.Result == UiAccessibilityResult.Success)
+                    {
                         state.Select(items[i].Value);
+                        state.ActivatedIndex = i;
+                    }
                 }
                 if (tree.Take(itemId, UiAccessibilityAction.Deselect) is { } deselection)
                 {

@@ -34,6 +34,13 @@ public sealed partial class UiImmediateContext
             interaction = ApplyRadioAccessibility(id, label, bounds, content, interaction);
             value = content.Input.Value;
             TPresentation.PaintLabel(context, layoutRoot, bounds);
+            if (TPresentation.HasSelectionUnderlay && value is not null)
+                for (var i = 0; i < items.Length; i++)
+                    if (items[i].Value == value)
+                    {
+                        TPresentation.PaintSelectionUnderlay(context, layoutRoot, bounds, content.Layouts[i]);
+                        break;
+                    }
             for (var i = 0; i < items.Length; i++)
             {
                 var layout = content.Layouts[i];
@@ -63,7 +70,8 @@ public sealed partial class UiImmediateContext
     }
 
     internal UiRadioGroupInteraction ProcessRadioGroup(string id, UiRect bounds, ReadOnlySpan<UiRadioOption> items,
-        ReadOnlySpan<UiRadioOptionLayout> layouts, string? selected, UiRadioGroupInputState state, UiButtonActivation activation, bool rightToLeft = false, bool suppressPointerActivation = false)
+        ReadOnlySpan<UiRadioOptionLayout> layouts, string? selected, UiRadioGroupInputState state, UiButtonActivation activation,
+        bool rightToLeft = false, bool suppressPointerActivation = false, Func<UiVector2, UiVector2, int, int>? dragHitTest = null)
     {
         EnsureNotMeasuring();
         state.Begin(selected);
@@ -95,12 +103,18 @@ public sealed partial class UiImmediateContext
                 continue;
             if (string.Equals(items[i].Value, selected, StringComparison.Ordinal))
                 focused = i;
-            if (!control.Hovered)
+            if (!control.Hovered || dragHitTest is not null)
                 continue;
             var rect = layouts[i].Bounds;
             var clip = IntersectRect(CurrentClipRect, new(bounds.X + rect.X, bounds.Y + rect.Y, rect.Width, rect.Height));
             if (_mousePosition.X >= clip.X && _mousePosition.X < clip.X + clip.Width && _mousePosition.Y >= clip.Y && _mousePosition.Y < clip.Y + clip.Height)
                 hit = i;
+        }
+        if (dragHitTest is not null && (control.Hovered || control.Held))
+        {
+            var mapped = dragHitTest(new(_mousePosition.X - bounds.X, _mousePosition.Y - bounds.Y), new(bounds.Width, bounds.Height), items.Length);
+            if ((uint)mapped < (uint)items.Length && items[mapped].Enabled)
+                hit = mapped;
         }
         if (control.Focused && state.AccessibilityFocusedValue is { } accessibilityFocus)
             for (var i = 0; i < items.Length; i++)
@@ -117,6 +131,13 @@ public sealed partial class UiImmediateContext
         if (!suppressPointerActivation && control.Activated && pointerActivation && hit >= 0 && state.PressedValue == items[hit].Value)
         {
             state.Select(items[hit].Value);
+            focused = hit;
+            state.ActivatedIndex = hit;
+        }
+        if (dragHitTest is not null && !suppressPointerActivation && control.Held && _leftMouseDown && hit >= 0)
+        {
+            state.Select(items[hit].Value);
+            state.PressedValue = items[hit].Value;
             focused = hit;
         }
         if (control.Focused)
@@ -139,7 +160,10 @@ public sealed partial class UiImmediateContext
                     else
                     {
                         if (spaceActive && control.Activated)
+                        {
                             state.Select(items[focused].Value);
+                            state.ActivatedIndex = focused;
+                        }
                         spaceActive = false;
                     }
                 }
@@ -158,6 +182,8 @@ public sealed partial class UiImmediateContext
             }
         }
         var held = control.Held && hit >= 0 && state.PressedValue == items[hit].Value ? hit : -1;
+        if (control.Focused && spaceActive)
+            state.KeyboardHeldIndex = focused;
         if (!_leftMouseDown)
             state.PressedValue = null;
         _lastItemEdited = state.Changes.Length != 0;

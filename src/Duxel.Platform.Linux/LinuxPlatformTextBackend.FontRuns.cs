@@ -11,16 +11,30 @@ public sealed unsafe partial class LinuxPlatformTextBackend
     internal static LinuxFontResource SelectFont(LinuxFontResource primary, LinuxFontResource? secondary, Rune rune,
         LinuxFontResource? preceding)
     {
-        var codePoint = (nuint)rune.Value;
         if (preceding is not null && !ReferenceEquals(preceding, primary)
             && Rune.GetUnicodeCategory(rune) == UnicodeCategory.SpaceSeparator
-            && FT_Get_Char_Index(preceding.Face, codePoint) != 0)
+            && ContainsRune(preceding, rune))
             return preceding;
-        if (FT_Get_Char_Index(primary.Face, codePoint) != 0)
+        if (ContainsRune(primary, rune))
             return primary;
-        if (secondary is not null && FT_Get_Char_Index(secondary.Face, codePoint) != 0)
+        if (secondary is not null && ContainsRune(secondary, rune))
             return secondary;
         throw new NotSupportedException($"No explicitly supplied font contains U+{rune.Value:X4}.");
+    }
+
+    private static bool ContainsRune(LinuxFontResource font, Rune rune)
+        => FT_Get_Char_Index(font.Face, (nuint)rune.Value) != 0;
+
+    string IPlatformTextGlyphCoverageBackend.MaskMissingGlyphs(in PlatformTextMeasureRequest request, char preferredMask)
+    {
+        lock (_sync)
+        {
+            var primary = Font(request.FontPath, request.FontSize);
+            var secondary = request.SecondaryFontPath is { } second ? Font(second, request.FontSize, primary) : null;
+            return PlatformTextGlyphCoverage.MaskMissingGlyphs(request.Text, preferredMask, rune =>
+                Rune.GetUnicodeCategory(rune) == UnicodeCategory.Format || ContainsRune(primary, rune)
+                || secondary is not null && ContainsRune(secondary, rune));
+        }
     }
 
     public IReadOnlyList<PlatformTextFontRun> GetFontRuns(in PlatformTextMeasureRequest request, string nameLanguage)

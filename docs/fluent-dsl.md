@@ -2,6 +2,8 @@
 
 Write Fluent DSL views in YAML and save them as `.duxel` files. The compiler turns them into C# calls to the existing Fluent 2 controls and Dux layout widgets. The app uses the generated view and its typed state. The YAML parser is included with the build-time analyzer.
 
+The compiler also supports Material 3 and third-party widget sets. Add a reference to each set your YAML imports. [Widget set guide](widget-sets.md)
+
 ## Run Quick Note
 
 Install the [.NET 11 SDK](https://dotnet.microsoft.com/en-us/download/dotnet/11.0) and use a graphical desktop with Vulkan. Clone Duxel and run these commands from the repository root. Keep [the YAML view](../samples/fba/fluent_dsl_quickstart/QuickNote.duxel) beside [the C# entry file](../samples/fba/fluent_dsl_quickstart/app.cs). The `#:package` directive references [Duxel.FluentDsl on NuGet](https://www.nuget.org/packages/Duxel.FluentDsl). The package adds the adjacent `.duxel` files to the build and watcher. Its source generator compiles the views into C#.
@@ -42,6 +44,8 @@ In your own `app.cs`, use a floating version to get the latest package, includin
 
 Use `@*` when you want stable releases only. If only previews are available, use `@*-*`. The repository samples pin a tested version so you can reproduce the examples. [NuGet floating versions](https://learn.microsoft.com/en-us/nuget/concepts/dependency-resolution#floating-versions)
 
+For a release with separate widget packages, add a matching `Duxel.Fluent2` or `Duxel.Material3` reference according to the YAML imports. [Choose a widget set](widget-sets.md)
+
 The SDK can reuse an earlier restore. To check for a newer package, run this command from the folder that contains `app.cs`, then start the app again.
 
 ~~~sh
@@ -60,7 +64,7 @@ The [FBA entry](../samples/fba/fluent_dsl/app.cs) sets `DuxelViewFiles=Views/**/
 
 The same entry calls `FluentDslHost.Run(options, args)` on both platforms. During the build, the package selects the desktop host for the current operating system or the explicit runtime identifier. On Linux it takes the installed font path from the command line.
 
-The example pins the `0.4.4-fluentdsl.1` preview. It requires Windows and Linux hosts at version 0.4.4 or later, up to 0.5.0 exclusive. Both hosts use the shared Duxel.App runtime, which selects the highest supported Vulkan API through 1.4 and can use a render pass on Vulkan 1.2 when dynamic rendering is unavailable.
+The example pins `Duxel.FluentDsl` and `Duxel.Fluent2` to `0.4.349`. The DSL package resolves the matching Windows and Linux hosts. Both use the shared Duxel.App runtime, which selects the highest supported Vulkan API through 1.4 and can use a render pass on Vulkan 1.2 when dynamic rendering is unavailable.
 
 | Open | Try | YAML |
 | --- | --- | --- |
@@ -109,8 +113,11 @@ Starting with Fluent DSL `0.4.1-fluentdsl.9`, write a single child directly unde
 | `Dux.Padding` | `all`, `child` |
 | `Dux.Wrap` | `children`, optional `spacing` and `runSpacing` |
 | `Dux.UniformGrid` | `columns` (positive integer), `children`, optional `spacing` on both axes and `rowHeight` |
+| `Dux.Stack` | `children`, optional `fit` of `Loose`, `Expand`, or `Passthrough`. Give `Expand` a bounded width and height. Later children draw above earlier children. |
 | `Dux.SizedBox` | `child`, optional `width` and `height` |
-| `Dux.ScrollView` | `child`, scrolls vertically when the content exceeds the viewport |
+| `Dux.ScrollView` | `child`, optional `axis: Vertical`, `Horizontal`, or `Both`, optional `width` and `height`, and optional `allowMouseContentDrag: true` for vertical mouse dragging |
+| `Dux.PageSwitch` | `selected: { ref: Page }` references an integer state. `children` lists pages in order, starting at index 0. |
+| `Dux.Animate` | `active: { ref: Moving }` selects a visual pose for one child. See [Animate a widget](#animate-a-widget). |
 | `Fluent.Text` | `text` (literal or `read`), optional typography `style` |
 | `Fluent.Input`, `Fluent.Textarea` | `label`, `value` (string binding), optional `maxLength` and `width`; Textarea also accepts `height` |
 | `Fluent.Switch`, `Fluent.Checkbox` | `label`, `value` (bool binding) |
@@ -122,7 +129,9 @@ Starting with Fluent DSL `0.4.1-fluentdsl.9`, write a single child directly unde
 
 Layout sizes and gaps accept finite, nonnegative numbers. `UniformGrid` needs a bounded width from its parent. Use `SizedBox` to supply one when needed. The slider range must be finite with `maximum` greater than `minimum`.
 
-The generator creates a `SettingsState` type and a `SettingsView` factory in `Duxel.Generated.Views`. `value: { bind: Email }` on an `Input` introduces a `UiState<string>`. References to `Email` within the same view instance share that state. A widget can read an existing state with `{ read: Name }` when its value type matches. Use `state` to set an initial string, bool, or int. The mapping `{ type: float, initial: 35 }` declares a float even though the initial value is written as a whole number. A slider binding can also introduce a float state with an initial value of zero. The compiler reports schema and type errors at their YAML locations.
+`PageSwitch` creates the selected page on demand and disposes it when the selection changes. Bind a tab row or navigation control to the same state with `{ bind: Page }`. Store values that should survive navigation in the parent screen's `state`. [Working page switch example](../samples/Duxel.Material3.Sample/MaterialFilters.duxel)
+
+The generator creates a `SettingsState` type and a `SettingsView` factory in `Duxel.Generated.Views`. `value: { bind: Email }` on an `Input` introduces a `UiState<string>`. References to `Email` within the same view instance share that state. A widget can read an existing state with `{ read: Name }` when its value type matches. Use `state` to set an initial string, bool, or int. The mapping `{ type: float, initial: 35 }` declares a float even though the initial value is written as a whole number. A slider binding can also introduce a float state with an initial value of zero. A widget that accepts `UiBinding<string?>`, such as the Material 3 single-choice segmented row, can introduce a nullable string that starts at `null`. Declare it explicitly with `{ type: string?, initial: null }` to start with no selection. If the binding uses an existing non-nullable string state, a cleared selection stores an empty string. The compiler reports schema and type errors at their YAML locations.
 
 ```csharp
 using var settings = SettingsView.Create(
@@ -133,6 +142,34 @@ settings.State.Email.Value = "user@example.com";
 ```
 
 Mount `settings.View` in the app. The generated `onSave` callback receives the same state the widgets edit. App logic can live in another C# file in the same compilation.
+
+## Animate a widget
+
+`Animate` wraps one widget or an entire layout. A boolean state selects `from` when false and `to` when true. Duxel displays the initial pose immediately and animates subsequent state changes from the current pose.
+
+```yaml
+schema: 1
+screen: Motion
+using: [Dux, Fluent]
+state:
+  Moving: false
+view:
+  Column:
+    - Switch: { label: Move the preview, value: { bind: Moving } }
+    - Animate:
+        active: { ref: Moving }
+        durationMs: 480
+        easing: OutCubic
+        from: { scale: 0.92, opacity: 0.65 }
+        to: { x: 28, y: 6, scale: 1.04, rotation: -4 }
+        Text: { text: Preview }
+```
+
+`x` and `y` offset the widget in UI pixels. `scale` must be positive, `rotation` is clockwise in degrees, and `opacity` ranges from 0 to 1. Unspecified values use the original position and size, zero rotation, and full opacity. Rotation and scaling pivot around the center. Translation, scaling, and rotation also move the pointer hit area. Opacity controls painting and leaves the widget present for input and accessibility.
+
+By default, the animated widget can extend beyond its original layout bounds. Set `clipToBounds: true` under `Animate` to limit drawing and pointer input to those bounds. Parent clips and scroll viewports still apply. Pointer hits use the rotated widget's shape.
+
+The default duration is 160 ms. Choose `Linear`, `InOutSine`, or `OutCubic`, or use `curve: [x1, y1, x2, y2]` with four Bézier control coordinates between 0 and 1. A zero duration or the system's reduced-motion setting applies the target pose immediately. The generator emits `Dux.Animate` calls for either widget set. [Material 3 YAML example](../samples/Duxel.Material3.Sample/MaterialFilters.duxel)
 
 ## Frame updates
 

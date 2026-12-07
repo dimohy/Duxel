@@ -20,7 +20,7 @@ public sealed class UiCopyButton : UiWidget
             _hint.Visible = true;
             ui.RequestFrameAt(ui.GetTime());
         });
-        _hint = Fluent.Tooltip(button, _copyLabel, new()
+        _hint = new UiFluentTooltip(button, _copyLabel, new()
         {
             Positioning = new() { Position = position },
             ShowDelaySeconds = showHoverHint ? .65 : 0,

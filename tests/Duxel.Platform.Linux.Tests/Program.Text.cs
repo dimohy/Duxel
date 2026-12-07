@@ -35,6 +35,16 @@ internal static unsafe partial class Program
         }
 
         using var text = new LinuxPlatformTextBackend();
+        TextLetterSpacingChecks.Run(text, latinPath, cjkPath, Check);
+        var glyphCoverage = (IPlatformTextGlyphCoverageBackend)text;
+        var missingSecureGlyph = new PlatformTextMeasureRequest(latinPath, cjkPath, "A\U0010FFFF\u0301한", 24);
+        var maskedSecureGlyph = glyphCoverage.MaskMissingGlyphs(missingSecureGlyph, '\uE000');
+        Check(maskedSecureGlyph == "A•••한" && text.TryMeasure(missingSecureGlyph with { Text = maskedSecureGlyph }, out _),
+            "Linux masks a complete unsupported secure grapheme with a supported default mask and preserves Hangul");
+        Check(glyphCoverage.MaskMissingGlyphs(missingSecureGlyph with { Text = "A한" }, '◆') == "A한",
+            "Linux secure display preserves characters supported by either explicit font");
+        Throws<NotSupportedException>(() => text.TryLayout(missingSecureGlyph, out _),
+            "Ordinary native text still reports a missing explicitly selected glyph");
         Check(text.TryGetFontMetrics(cjkPath, 24, out var metrics) && metrics.Ascent > 0 && metrics.Descent > 0,
             "Real font metrics preserve native positive ascent and descent distances");
         var samples = new[] { "AV fi office", "정세일 한글", "e\u0301 A\u030a", "line one\n둘째 줄", "A\tB", "   ", "", "jÁgy" };

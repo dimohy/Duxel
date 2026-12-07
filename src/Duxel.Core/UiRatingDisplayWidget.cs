@@ -214,7 +214,3 @@ public class UiRatingDisplay<TPresentation> : UiControlWidget where TPresentatio
         base.ReleaseOwnedResources();
     }
 }
-
-[UiWidgetStyle(typeof(UiRatingDisplay<>), typeof(UiFluentRatingDisplayPresentation))]
-[UiComponent("RatingDisplay", UiComponentExposure.Fluent)]
-public partial class UiFluentRatingDisplay;

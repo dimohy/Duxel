@@ -19,10 +19,10 @@ public sealed partial class UiImmediateContext
             lineLayout = composition.Layout.Geometry is not null ? composition.Layout : null;
         }
         _accessibility!.CaptureTextViewport(id, layout.Content);
-        return CaptureTextLayout(id, info.Content, new(layout.Content.X - edit.ScrollX, layout.Content.Y),
+        return CaptureTextLayout(id, info.Content, new(layout.Content.X + edit.AlignmentOffset - edit.ScrollX, layout.Content.Y),
             IntersectRect(CurrentClipRect, layout.EditingBounds), layout.LineHeight,
-            composition: edit.CompositionText is { Length: > 0 } text ? new(edit.CaretIndex, text, edit.CompositionWidth) : null,
-            singleLine: lineLayout);
+            composition: edit.CompositionText is { Length: > 0 } text ? new(info.CaretUtf16, text, edit.CompositionWidth) : null,
+            singleLine: lineLayout, displayProjection: info.Content.DisplayProjection is null ? edit.DisplayProjection : null);
     }
 
     private UiAccessibilityTextLayout? CaptureMultilineTextLayout(string id, UiAccessibilityTextInfo? info,
@@ -46,13 +46,15 @@ public sealed partial class UiImmediateContext
             clip = IntersectRect(clip, content);
         return CaptureTextLayout(id, info.Content, new(content.X - edit.ScrollX, content.Y - edit.ScrollY),
             clip, layout.LineHeight, lines,
-            edit.CompositionText is { Length: > 0 } text ? new(edit.CaretIndex, text, edit.CompositionWidth) : null,
+            edit.CompositionText is { Length: > 0 } text
+                ? new(info.Content.DisplayProjection?.Display(edit.CaretIndex) ?? edit.CaretIndex, text, edit.CompositionWidth) : null,
             reusePositionIndependentGeometry: reusePositionIndependentGeometry);
     }
 
     private UiAccessibilityTextLayout CaptureTextLayout(string id, UiAccessibilityTextContent content, UiVector2 origin,
         UiRect clip, float height, UiVisualTextLines? visual = null, UiAccessibilityTextComposition? composition = null,
-        UiSingleLineTextLayout? singleLine = null, bool reusePositionIndependentGeometry = false)
+        UiSingleLineTextLayout? singleLine = null, bool reusePositionIndependentGeometry = false,
+        UiTextDisplayProjection? displayProjection = null)
     {
         var key = LayoutMeasurementKey;
         UiAccessibilityTextVisualKey? visualKey = visual is null ? null : new(visual.EffectiveWidth, visual.Wrap, visual.StyledSource?.Projection);
@@ -65,7 +67,7 @@ public sealed partial class UiImmediateContext
         if (previous is not null && ReferenceEquals(previous.Content, content) && previous.MeasurementKey == key
             && previous.LineHeight == height
             && previous.VisualKey == visualKey && previous.VisualVersion == (visual?.Version ?? singleLine?.Version ?? 0)
-            && previous.Composition == composition)
+            && previous.Composition == composition && ReferenceEquals(previous.DisplayProjection, displayProjection))
         {
             if (previous.Origin == origin && previous.ClipBounds == clip)
                 return previous;
@@ -73,34 +75,41 @@ public sealed partial class UiImmediateContext
                 return moved;
         }
         var text = content.Text;
-        var suffix = composition is { } composing ? text[composing.StartUtf16..] : null;
-        int Display(int offset, bool end = false) => composition is { } c
-            && (offset > c.StartUtf16 || offset == c.StartUtf16 && !end) ? offset + c.Text.Length : offset;
-        int Committed(int offset) => composition is not { } c || offset <= c.StartUtf16 ? offset
-            : offset <= c.StartUtf16 + c.Text.Length ? c.StartUtf16 : offset - c.Text.Length;
+        var projectedRows = visual is not null && content.DisplayProjection is not null;
+        var displayText = displayProjection?.Text ?? text;
+        var compositionDisplayStart = composition is { } composing
+            ? displayProjection?.Display(composing.StartUtf16) ?? composing.StartUtf16 : 0;
+        var compositionMap = new UiCompositionTextMap(compositionDisplayStart, composition?.Text.Length ?? 0);
+        var suffix = composition is not null ? displayText[compositionDisplayStart..] : null;
+        int Display(int offset, bool end = false) => compositionMap.Display(displayProjection?.Display(offset, end) ?? offset, end);
+        int Committed(int offset) => compositionMap.Source(offset);
         float SingleX(int offset, bool end = false) => singleLine is not null ? origin.X
             + (composition is { } preedit && offset == preedit.StartUtf16 && !end
                 ? singleLine.Geometry!.TrailingCaretX(Display(offset)) * singleLine.Scale : singleLine.X(Display(offset, end)))
             : composition is not { } c
-            || offset < c.StartUtf16 || offset == c.StartUtf16 && end ? origin.X + (singleLine?.X(offset) ?? MeasureTextWidth(text, offset))
-            : InputCompositionSuffixX(origin.X, text, c.StartUtf16, c.Width) + MeasureTextWidth(suffix!, offset - c.StartUtf16);
+            || offset < c.StartUtf16 || offset == c.StartUtf16 && end ? origin.X + MeasureTextWidth(displayText, Display(offset, end))
+            : InputCompositionSuffixX(origin.X, displayText, compositionDisplayStart, c.Width)
+                + MeasureTextWidth(suffix!, (displayProjection?.Display(offset, end) ?? offset) - compositionDisplayStart);
         var characters = new UiRect[content.CharacterCount];
         var carets = new UiRect[content.CharacterCount + 1];
         var lineRanges = new UiAccessibilityTextLine[visual?.Count ?? 1];
+        int RowStart(int line) => projectedRows ? visual![line].DisplayStart : visual![line].Start;
+        int RowEnd(int line) => projectedRows ? RowStart(line) + visual![line].Text.Length : visual![line].End;
         for (var index = 0; index < lineRanges.Length; index++)
             lineRanges[index] = visual is null ? new(0, content.CharacterCount, content.CharacterCount)
-                : new(content.GetCharacterOffset(Committed(visual[index].Start)), content.GetCharacterOffset(Committed(visual[index].End)), index + 1 < visual.Count
-                    ? content.GetCharacterOffset(Committed(visual[index + 1].Start)) : content.CharacterCount);
+                : new(content.GetCharacterOffset(Committed(RowStart(index))), content.GetCharacterOffset(Committed(RowEnd(index))), index + 1 < visual.Count
+                    ? content.GetCharacterOffset(Committed(RowStart(index + 1))) : content.CharacterCount);
         int LineInOrder(int index, ref int line)
         {
             if (visual is not null)
-                while (line + 1 < visual.Count && index >= visual[line + 1].Start)
+                while (line + 1 < visual.Count && index >= RowStart(line + 1))
                     line++;
             return line;
         }
+        float VisualX(int offset, int line) => projectedRows ? visual!.DisplayedCaretX(this, offset, line) : visual!.X(offset, line);
         UiRect Caret(int index, int display, int line)
             => visual is null ? new(SingleX(index), origin.Y, 0, height)
-                : new(origin.X + visual.X(display, line), origin.Y + visual.Y(line), 0, visual.LineHeight(line));
+                : new(origin.X + VisualX(display, line), origin.Y + visual.Y(line), 0, visual.LineHeight(line));
         var starts = StringInfo.ParseCombiningCharacters(text);
         var caretLine = 0;
         var elementLine = 0;
@@ -114,11 +123,11 @@ public sealed partial class UiImmediateContext
             var last = content.GetCharacterOffset(end);
             var display = Display(start);
             var caret = Caret(start, display, LineInOrder(display, ref caretLine));
-            var displayStart = visual?.SnapInOrder(display, ref startBoundary, forward: false) ?? start;
-            var displayEnd = visual?.SnapInOrder(Display(end, true), ref endBoundary, forward: true) ?? end;
+            var displayStart = projectedRows ? display : visual?.SnapInOrder(display, ref startBoundary, forward: false) ?? start;
+            var displayEnd = projectedRows ? Display(end, true) : visual?.SnapInOrder(Display(end, true), ref endBoundary, forward: true) ?? end;
             var line = LineInOrder(displayStart, ref elementLine);
             var right = text[start] is '\r' or '\n' ? caret.X : visual is null
-                ? SingleX(end, true) : origin.X + visual.X(displayEnd, line);
+                ? SingleX(end, true) : origin.X + VisualX(displayEnd, line);
             var box = caret with
             {
                 X = MathF.Min(caret.X, right),
@@ -138,6 +147,19 @@ public sealed partial class UiImmediateContext
                     };
                 }
             }
+            if (visual?.DisplayProjection is not null)
+            {
+                var firstInRow = Math.Max(RowStart(line), displayStart);
+                var lastInRow = Math.Min(RowEnd(line), displayEnd);
+                var fragments = projectedRows ? visual.DisplayedSelectionFragments(firstInRow, lastInRow, line)
+                    : visual.SelectionFragments(firstInRow, lastInRow, line);
+                if (fragments.Length > 0)
+                {
+                    var left = fragments.Min(fragment => fragment.Left);
+                    var edge = fragments.Max(fragment => fragment.Left + fragment.Width);
+                    box = box with { X = origin.X + left, Width = edge - left };
+                }
+            }
             if (visual?.StyledSource is not null)
                 box = CaptureStyledTextElement(visual, line, displayStart, displayEnd, origin, box);
             for (var scalar = first; scalar < last; scalar++)
@@ -151,7 +173,8 @@ public sealed partial class UiImmediateContext
         return new(content, key, origin, clip, height, visual?.Version ?? singleLine?.Version ?? 0, characters, carets, lineRanges)
         {
             Composition = composition,
-            VisualKey = visualKey
+            VisualKey = visualKey,
+            DisplayProjection = displayProjection,
         };
     }
 

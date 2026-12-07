@@ -112,7 +112,3 @@ public class UiCardHeaderWidget : UiMultiChildWidget
         base.ReleaseOwnedResources();
     }
 }
-
-[UiWidgetStyle(typeof(UiCardHeaderWidget))]
-[UiComponent("CardHeader", UiComponentExposure.Fluent)]
-public partial class UiFluentCardHeader;

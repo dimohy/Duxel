@@ -219,9 +219,6 @@ public class UiBreadcrumb<TPresentation>(string label, UiBreadcrumbOption[] item
     : UiBreadcrumb<UiDefaultBreadcrumbBehavior, TPresentation>(label, items, navigated, options, identity)
     where TPresentation : IUiBreadcrumbPresentation;
 
-[UiWidgetStyle(typeof(UiBreadcrumb<>), typeof(UiFluentBreadcrumbPresentation))]
-[UiComponent("Breadcrumb", UiComponentExposure.Fluent)]
-public partial class UiFluentBreadcrumb;
 
 internal sealed class UiBreadcrumbInputState : IDisposable
 {

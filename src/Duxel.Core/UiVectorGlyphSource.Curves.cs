@@ -131,7 +131,7 @@ internal sealed partial class UiVectorGlyphSource
                 var c = Position(curve.Control2);
                 data[at++] = new(a.X, a.Y, b.X, b.Y);
                 data[at++] = new(c.X, c.Y, d.X, d.Y);
-                var extrema = curve.IsCubic ? UiCubicBezierMath.YExtrema(a.Y, b.Y, c.Y, d.Y) : default;
+                var extrema = curve.IsCubic ? UiCubicBezierMath.Extrema(a.Y, b.Y, c.Y, d.Y) : default;
                 data[at++] = new(curve.IsCubic ? 1 : 0, extrema.First, extrema.Second, extrema.Count);
             }
         }

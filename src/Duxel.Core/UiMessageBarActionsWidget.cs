@@ -9,7 +9,3 @@ public class UiMessageBarActionsWidget : UiWrapWidget<UiHorizontalAxis>
     {
     }
 }
-
-[UiWidgetStyle(typeof(UiMessageBarActionsWidget))]
-[UiComponent("MessageBarActions", UiComponentExposure.Fluent)]
-public partial class UiFluentMessageBarActions;

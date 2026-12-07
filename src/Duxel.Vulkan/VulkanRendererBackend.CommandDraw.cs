@@ -61,7 +61,7 @@ public sealed unsafe partial class VulkanRendererBackend
             ref descriptorState);
 
         var cutoutOffset = CircleCutoutOffset(command, hasStaticBinding ? 0u : drawListContext.GlobalPrimitiveOffset,
-            !usesTriangleGeometry && command.UsesPairedPrimitiveRecords);
+            !usesTriangleGeometry && command.UsesRelativePrimitiveRecords);
         PushCircleCutoutIfNeeded(frameContext.CommandBuffer, cutoutOffset, ref bufferBindingState);
         if (usesTriangleGeometry && cutoutOffset != 0)
         {
@@ -123,7 +123,7 @@ public sealed unsafe partial class VulkanRendererBackend
         {
             throw new InvalidOperationException($"Primitive draw command has no instance buffer address: {command.Kind}.");
         }
-        if (command.UsesPairedPrimitiveRecords)
+        if (command.UsesRelativePrimitiveRecords)
         {
             var offset = command.IndexOffset + (hasStaticBinding ? 0u : drawListContext.GlobalPrimitiveOffset);
             primitiveAddress = checked(primitiveAddress + (ulong)offset * (ulong)sizeof(PrimitiveInstance));
@@ -223,7 +223,7 @@ public sealed unsafe partial class VulkanRendererBackend
             : (hasStaticBinding
                 ? command.IndexOffset + (uint)staticBinding.RectPrimitiveCount
                 : command.IndexOffset + globalPrimitiveOffset + (uint)drawListRectPrimitiveCount);
-        if (command.UsesPairedPrimitiveRecords)
+        if (command.UsesRelativePrimitiveRecords)
             firstInstance = 0;
         var vertexCount = command.PrimitiveVertexCount;
         var drawCallStart = BeginFrameProfileTiming(profileEnabled);

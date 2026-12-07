@@ -15,6 +15,27 @@ public sealed partial class UiImmediateContext
     private int _widgetPointerBlockedTier = -1;
     internal float WidgetRasterScale => _widgetRasterScale;
 
+    internal void RenderLayoutAffine<T>(Matrix3x2 matrix, T state, Action<T> render)
+    {
+        var parentClip = CurrentClipRect;
+        using var coordinates = BeginWidgetAffineSpace(matrix, 1, parentClip, rasterScale: 1);
+        var capture = BeginInputSlotCapture();
+        var parent = _builder;
+        var complete = false;
+        try
+        {
+            _builder = capture;
+            render(state);
+            parent.AppendTransformedWidget(capture, matrix, _displaySize, parentClip);
+            complete = true;
+        }
+        finally
+        {
+            _builder = parent;
+            EndInputSlotCapture(capture, complete);
+        }
+    }
+
     internal void RenderTransformedWidget(UiWidget widget, UiEdgeInsets margin, UiWidgetTransform transform)
     {
         var available = GetWidgetMeasureAvailable();
@@ -41,8 +62,19 @@ public sealed partial class UiImmediateContext
                 geometryScale *= fit;
             }
         }
-        var parentClip = CurrentClipRect;
-        using var coordinates = BeginWidgetAffineSpace(matrix, geometryScale, parentClip);
+        UiRect? layoutClip = transform.ClipToBounds
+            ? new(placement.X, placement.Y, MathF.Max(0, size.X - margin.Left - margin.Right),
+                MathF.Max(0, size.Y - margin.Top - margin.Bottom))
+            : null;
+        RenderWidgetInAffineSpace(widget, content, matrix, geometryScale, renderContentOnly: true, layoutClip: layoutClip);
+    }
+
+    private void RenderWidgetInAffineSpace(UiWidget widget, UiVector2 content, Matrix3x2 matrix, float geometryScale,
+        bool renderContentOnly, float opacity = 1, UiRect? layoutClip = null, UiWidgetFadePaint? fade = null)
+    {
+        var parentClip = layoutClip is { } clip ? IntersectRect(CurrentClipRect, clip) : CurrentClipRect;
+        using var coordinates = BeginWidgetAffineSpace(matrix, geometryScale, parentClip,
+            rasterScale: fade?.Group is null ? null : 1);
         var localClip = coordinates.LocalClip;
         var capture = BeginInputSlotCapture();
         capture.SetLayerScene3D(null);
@@ -50,15 +82,53 @@ public sealed partial class UiImmediateContext
         var complete = false;
         try
         {
-            RenderAllocatedChild(capture, widget, new(0, 0, content.X, content.Y), localClip,
-                constrainLayout: true, clipToAllocation: false, renderContentOnly: true);
-            _builder.AppendTransformedWidget(capture, matrix, _displaySize, parentClip);
+            var bounds = new UiRect(0, 0, content.X, content.Y);
+            if (fade is { } translucent)
+                opacity = RenderAffineFade(capture, widget, bounds, localClip, opacity, translucent);
+            else
+                RenderAllocatedChild(capture, widget, bounds, localClip,
+                    constrainLayout: true, clipToAllocation: false, renderContentOnly: renderContentOnly);
+            _builder.AppendTransformedWidget(capture, matrix, _displaySize, parentClip, opacity);
             complete = true;
         }
         finally
         {
             EndInputSlotCapture(capture, complete);
         }
+    }
+
+    private float RenderAffineFade(UiDrawListBuilder capture, UiWidget widget, UiRect bounds, UiRect clip,
+        float opacity, UiWidgetFadePaint fade)
+    {
+        var parent = _builder;
+        _builder = capture;
+        try
+        {
+            if (fade.Group is { } group && IsPresentationPass)
+            {
+                var outset = fade.PaintOutset;
+                var paint = new UiRect(-outset, -outset, bounds.Width + 2 * outset, bounds.Height + 2 * outset);
+                var visible = IntersectRect(clip, paint);
+                if (visible.Width > 0 && visible.Height > 0)
+                {
+                    PaintInteractiveContent(group, paint, opacity,
+                        (Owner: this, Widget: widget, Bounds: bounds, Clip: visible, fade.Interactive),
+                        static args => args.Owner.RenderAffineFadeBody(args.Widget, args.Bounds, args.Clip, args.Interactive));
+                    return 1;
+                }
+            }
+            RenderAffineFadeBody(widget, bounds, clip, fade.Interactive);
+            return opacity;
+        }
+        finally { _builder = parent; }
+    }
+
+    private void RenderAffineFadeBody(UiWidget widget, UiRect bounds, UiRect clip, bool interactive)
+    {
+        if (interactive)
+            RenderParentDataChild(widget, null, bounds, clip, clipToAllocation: false);
+        else
+            RenderLayoutDecoration(widget, bounds, paintClip: clip);
     }
 
     private sealed class WidgetImeHandler : IUiImeHandler

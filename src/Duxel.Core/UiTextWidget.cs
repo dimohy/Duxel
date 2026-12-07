@@ -35,7 +35,7 @@ public readonly struct UiContextTextPresentation : IUiTextPresentation
 {
     public static bool CanRetainMeasurement => true;
     public static bool CanArrange => true;
-    public static UiVector2 Measure(UiControlContext context, string text) => context.MeasureText(text);
+    public static UiVector2 Measure(UiControlContext context, string text) => context.MeasureContextText(text);
     public static void Render(UiControlContext context, string text, UiColor? color)
     {
         var layout = context.LayoutText(text);
@@ -48,7 +48,7 @@ public readonly struct UiContextWrappedTextPresentation : IUiTextPresentation
 {
     public static bool CanRetainMeasurement => true;
     public static bool CanArrange => true;
-    public static UiVector2 Measure(UiControlContext context, string text) => context.MeasureText(context.WrapText(text));
+    public static UiVector2 Measure(UiControlContext context, string text) => context.MeasureContextText(context.WrapText(text));
     public static void Render(UiControlContext context, string text, UiColor? color) =>
         UiContextTextPresentation.Render(context, context.WrapText(text), color);
 }

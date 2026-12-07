@@ -9,7 +9,7 @@ public sealed partial class UiImmediateContext
     private int _screenPortalLayerDepth;
     private bool HasWidgetCoordinates => _widgetToScreen != Matrix3x2.Identity || _widgetClipGeometry is not null || _widgetRasterScale != 1;
     private UiVector2 WidgetScreenPoint(UiVector2 point) => UiWidgetAffineLayout.MapPoint(point, _widgetToScreen);
-    private UiRect WidgetScreenBounds(UiRect bounds) => UiWidgetAffineLayout.MapBounds(bounds, _widgetToScreen);
+    internal UiRect WidgetScreenBounds(UiRect bounds) => UiWidgetAffineLayout.MapBounds(bounds, _widgetToScreen);
     private bool IsScreenHovering(UiRect rect)
     {
         var point = WidgetScreenPoint(_mousePosition);

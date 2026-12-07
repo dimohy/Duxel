@@ -6,6 +6,23 @@ namespace Duxel.Platform.Linux;
 
 public sealed unsafe partial class LinuxX11Clipboard
 {
+    public bool HasText()
+    {
+        using var operation = new ReadOperation(this);
+        var deadline = Deadline;
+        using var c = new XcbConnection(_display);
+        operation.Check(deadline);
+        if (c.Owner(_atoms.Selection) == 0)
+            return false;
+        try
+        {
+            var time = ServerTime(c, deadline, read: operation);
+            return ReadTextTarget(c, time, deadline, operation, requireValidTargets: false) != 0;
+        }
+        catch (NotSupportedException) { return false; }
+        catch (TimeoutException) { return false; }
+    }
+
     public string GetText()
     {
         using var operation = new ReadOperation(this);
@@ -15,14 +32,7 @@ public sealed unsafe partial class LinuxX11Clipboard
         if (c.Owner(_atoms.Selection) == 0)
             return string.Empty;
         var time = ServerTime(c, deadline, read: operation);
-        var targets = Receive(c, _atoms.Targets, time, deadline, operation);
-        if (targets.Type != _atoms.Atom || targets.Format != 32 || targets.Data.Length % 4 != 0)
-            throw new InvalidOperationException("The clipboard owner returned invalid TARGETS.");
-        var advertised = MemoryMarshal.Cast<byte, uint>(targets.Data);
-        var target = advertised.Contains(_atoms.Utf8) ? _atoms.Utf8
-            : advertised.Contains(_atoms.Mime) ? _atoms.Mime
-            : advertised.Contains(_atoms.Latin) ? _atoms.Latin
-            : advertised.Contains(_atoms.Text) ? _atoms.Text : 0;
+        var target = ReadTextTarget(c, time, deadline, operation, requireValidTargets: true);
         if (target == 0)
             return string.Empty;
         var value = Receive(c, target, time, deadline, operation);
@@ -33,6 +43,22 @@ public sealed unsafe partial class LinuxX11Clipboard
         if (value.Type == _atoms.Latin)
             return Encoding.Latin1.GetString(value.Data);
         throw new NotSupportedException("The clipboard owner returned an unsupported text encoding.");
+    }
+
+    private uint ReadTextTarget(XcbConnection c, uint time, long deadline, ReadOperation operation, bool requireValidTargets)
+    {
+        var targets = Receive(c, _atoms.Targets, time, deadline, operation);
+        if (targets.Type != _atoms.Atom || targets.Format != 32 || targets.Data.Length % 4 != 0)
+        {
+            if (requireValidTargets)
+                throw new InvalidOperationException("The clipboard owner returned invalid TARGETS.");
+            return 0;
+        }
+        var advertised = MemoryMarshal.Cast<byte, uint>(targets.Data);
+        return advertised.Contains(_atoms.Utf8) ? _atoms.Utf8
+            : advertised.Contains(_atoms.Mime) ? _atoms.Mime
+            : advertised.Contains(_atoms.Latin) ? _atoms.Latin
+            : advertised.Contains(_atoms.Text) ? _atoms.Text : 0;
     }
 
     private XcbConnection.Property Receive(XcbConnection c, uint target, uint time, long deadline, ReadOperation operation)

@@ -19,7 +19,7 @@ public sealed partial class UiImmediateContext
             Reject(UiAccessibilityResult.Unavailable);
             return false;
         }
-        if (request.TextEdit is not { } edit || edit.Content.Text != text)
+        if (request.TextEdit is not { } edit || !IsCurrentAccessibilityText(edit.Content, buffer))
         {
             Reject(UiAccessibilityResult.InvalidArgument);
             return false;
@@ -35,6 +35,10 @@ public sealed partial class UiImmediateContext
             return false;
         }
         var range = new UiTextSelection(edit.StartUtf16, edit.EndUtf16);
+        if (edit.ReplacesAll)
+            range = new(0, text.Length);
+        else if (edit.Content.DisplayProjection is { } projection)
+            range = projection.Source(range);
         if (buffer.AlignTextElements(range) != range)
         {
             Reject(UiAccessibilityResult.InvalidArgument);
@@ -46,6 +50,7 @@ public sealed partial class UiImmediateContext
             return false;
         }
         string replacement = edit.Replacement ?? "";
+        UiTextInputResult? transformed = null;
         try
         {
             if (edit.Kind == UiAccessibilityTextEditKind.Paste)
@@ -61,7 +66,16 @@ public sealed partial class UiImmediateContext
             }
             catch (ArgumentException) { Reject(UiAccessibilityResult.InvalidArgument); return false; }
             replacement = SanitizeText(replacement, multiline);
-            if (edit.Kind != UiAccessibilityTextEditKind.Copy && (long)text.Length - (edit.EndUtf16 - edit.StartUtf16) + replacement.Length > maxLength)
+            if (edit.Kind != UiAccessibilityTextEditKind.Copy && buffer.HasInputTransformation)
+            {
+                transformed = buffer.TransformInput(text, selection, range.Start, range.End, replacement);
+                if (transformed is null)
+                {
+                    Reject(UiAccessibilityResult.InvalidArgument);
+                    return false;
+                }
+            }
+            else if (edit.Kind != UiAccessibilityTextEditKind.Copy && (long)text.Length - (range.End - range.Start) + replacement.Length > maxLength)
             {
                 Reject(UiAccessibilityResult.InvalidArgument);
                 return false;
@@ -72,7 +86,7 @@ public sealed partial class UiImmediateContext
                 return false;
             }
             if (edit.Kind is UiAccessibilityTextEditKind.Copy or UiAccessibilityTextEditKind.Cut)
-                _clipboard!.SetText(text[edit.StartUtf16..edit.EndUtf16]);
+                _clipboard!.SetText(edit.Content.Text[edit.StartUtf16..edit.EndUtf16]);
         }
         catch (TimeoutException) { Reject(UiAccessibilityResult.Timeout); return false; }
         catch (IOException) { Reject(UiAccessibilityResult.Failed); return false; }
@@ -87,10 +101,20 @@ public sealed partial class UiImmediateContext
             return false;
         }
         var previous = text;
-        buffer.Replace(edit.StartUtf16, edit.EndUtf16 - edit.StartUtf16, replacement);
-        text = buffer.Text;
-        caret = edit.StartUtf16 + replacement.Length;
-        selection = new(caret, caret);
+        if (transformed is { } accepted)
+        {
+            buffer.Sync(accepted.Text);
+            text = accepted.Text;
+            selection = accepted.Selection;
+            caret = selection.End;
+        }
+        else
+        {
+            buffer.Replace(range.Start, range.End - range.Start, replacement);
+            text = buffer.Text;
+            caret = range.Start + replacement.Length;
+            selection = new(caret, caret);
+        }
         _state.SetCursor(id, caret);
         _state.SetSelection(id, selection);
         ResetCaretBlink();

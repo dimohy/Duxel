@@ -6,7 +6,36 @@ public sealed class UiPopupSurface : IDisposable
     private UiPopupSurfaceRaster? _source;
     private UiRasterTextureCache<UiPopupSurfaceRaster, UiPopupSurfaceTextureProvider>.Lease? _lease;
     private bool _disposed;
+    private UiBoxShadow? _shadow;
+    private readonly record struct CaretOutlineKey(UiVector2 Size, UiCornerRadii Corners, UiPopupArrow Arrow,
+        Func<UiVector2, UiCornerRadii, UiPopupArrow, UiRect, UiPolygon?>? Combine);
+    private CaretOutlineKey? _caretOutlineKey;
+    private UiPolygon? _caretOutline;
     internal UiPopupLayout? MotionRasterLayout;
+
+    internal UiPolygon? CaretOutline(UiRect body, UiCornerRadii corners, UiPopupArrow arrow,
+        Func<UiVector2, UiCornerRadii, UiPopupArrow, UiRect, UiPolygon?>? combine = null)
+    {
+        UiVector2 Local(UiVector2 point) => new(point.X - body.X, point.Y - body.Y);
+        var localArrow = new UiPopupArrow(Local(arrow.Tip), Local(arrow.BaseStart), Local(arrow.BaseEnd));
+        var size = new UiVector2(body.Width, body.Height);
+        var key = new CaretOutlineKey(size, corners, localArrow, combine);
+        if (key != _caretOutlineKey)
+        {
+            var bounds = UiPopupCaretOutline.IncludeTip(new(0, 0, size.X, size.Y), localArrow.Tip);
+            _caretOutline = combine is null ? UiPopupCaretOutline.Create(size, corners, localArrow, bounds)
+                : combine(size, corners, localArrow, bounds);
+            _caretOutlineKey = key;
+        }
+        return _caretOutline;
+    }
+    internal UiBoxShadow Shadow(UiBoxShadowOptions options)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        var shadow = _shadow ??= new(options);
+        shadow.Options = options;
+        return shadow;
+    }
     internal UiTextureId Acquire(UiRasterTextureCache<UiPopupSurfaceRaster, UiPopupSurfaceTextureProvider> cache,
         UiImmediateContext.FluentPopupSurfaceKey key, int margin)
     {
@@ -27,6 +56,10 @@ public sealed class UiPopupSurface : IDisposable
         _lease?.Dispose();
         _lease = null;
         _source = null;
+        _shadow?.Dispose();
+        _shadow = null;
+        _caretOutline = null;
+        _caretOutlineKey = null;
     }
 }
 

@@ -19,12 +19,14 @@ internal static unsafe partial class DirectWriteLongTextShaper
 
     internal static Paragraph ShapeParagraph(nint factory, string text, FontSpan[] spans, bool rtl = false,
         Action<nint>? inspectLayout = null, float? wrapWidth = null, InlineSpan[]? objects = null,
-        Dictionary<nint, ExplicitFontScope>? sharedFonts = null)
+        Dictionary<nint, ExplicitFontScope>? sharedFonts = null, float letterSpacing = 0)
     {
         if (spans.Length == 0)
             throw new ArgumentException("A paragraph requires a declared explicit font.");
         if (wrapWidth is { } width && (!float.IsFinite(width) || width < 0))
             throw new ArgumentOutOfRangeException(nameof(wrapWidth));
+        if (!float.IsFinite(letterSpacing))
+            throw new ArgumentOutOfRangeException(nameof(letterSpacing));
         var covered = 0;
         foreach (var span in spans)
         {
@@ -55,6 +57,8 @@ internal static unsafe partial class DirectWriteLongTextShaper
             foreach (var span in spans)
                 if (span.Face != defaultSpan.Face || span.Size != defaultSpan.Size)
                     fonts[span.Face].Apply(layout, span);
+            if (letterSpacing != 0 && text.Length != 0)
+                ApplyLetterSpacing(layout, text.Length, letterSpacing);
             if (spans.Any(span => span.PaintStyle != 0))
                 foreach (var span in spans)
                 {
@@ -120,6 +124,24 @@ internal static unsafe partial class DirectWriteLongTextShaper
                 throw new InvalidOperationException("DirectWrite retained a paint-style marker after layout disposal.");
             if (retainedObjects != 0)
                 throw new InvalidOperationException("DirectWrite retained an inline object after layout disposal.");
+        }
+    }
+
+    private static void ApplyLetterSpacing(nint layout, int length, float spacing)
+    {
+        var iid = new Guid("9064D822-80A7-465C-A986-DF65F78B8FEB");
+        nint extended = 0;
+        try
+        {
+            Check(((delegate* unmanaged[Stdcall]<nint, Guid*, nint*, int>)Method(layout, 0))
+                (layout, &iid, &extended), "QueryInterface IDWriteTextLayout1");
+            var half = spacing * .5f;
+            Check(((delegate* unmanaged[Stdcall]<nint, float, float, float, TextRange, int>)Method(extended, 69))
+                (extended, half, half, 0, new(0, (uint)length)), "SetCharacterSpacing");
+        }
+        finally
+        {
+            Release(ref extended);
         }
     }
 }

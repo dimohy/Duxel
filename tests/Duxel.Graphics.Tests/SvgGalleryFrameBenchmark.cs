@@ -663,6 +663,7 @@ internal static class SvgGalleryFrameBenchmark
             paragraphRasters = ui.ValidationParagraphRasterCounts;
         }
         using var result = new StreamWriter(Path.Combine(output, "pointer.tsv"));
+        float? previousArcZoomResolution = null;
         result.WriteLine("phase\tzoom\trotation\tpreview\tvector_updates\tvector_pixels\tcomposition_ms\trenderer_ms\tframe_id\tpresentation_sequence\treused\trepair_x\trepair_y\trepair_width\trepair_height\tdraws\tprojected\thighlight\tdiagnostic_redraw\tpost_to_input_ms\tpost_to_present_ms\tordered_steps\tcode_measurement_builds\tcode_paint_builds\tcode_parses\tparagraph_rasters\tempty_paragraph_rasters\tui_allocated_bytes\tcompose_start_ticks\tcompose_end_ticks");
         for (var frame = 0; frame < 96; frame++)
             Render("warmup");
@@ -818,7 +819,12 @@ internal static class SvgGalleryFrameBenchmark
             }
             var composed = Stopwatch.GetTimestamp();
             var uiAllocated = GC.GetAllocatedBytesForCurrentThread() - allocationStart;
-            if (!fixture.RenderSubmit(draw))
+            if (arc && phase == "zoom-hold")
+            {
+                var size = fixture.FrameInfo.DisplaySize;
+                BrowserPng.Write(Path.Combine(output, "zoom-held.png"), (int)size.X, (int)size.Y, fixture.Render(draw));
+            }
+            else if (!fixture.RenderSubmit(draw))
                 throw new InvalidOperationException($"The renderer rejected the {phase} frame.");
             var submitted = Stopwatch.GetTimestamp();
             if (desktopProbe is not null && (measureDesktop || phase.EndsWith("-press", StringComparison.Ordinal)))
@@ -839,6 +845,15 @@ internal static class SvgGalleryFrameBenchmark
             }
             var metrics = fixture.Renderer.LastFrameMetrics;
             var vector = Preview();
+            if (arc && phase == "zoom-move")
+            {
+                var resolution = vector.RasterScale * draw.FramebufferScale.X;
+                if (!vector.UseFixedResolutionPreview || resolution < vector.Zoom)
+                    throw new InvalidOperationException("The arc preview upscales its GPU texture during the zoom gesture.");
+                if (resolution == previousArcZoomResolution && updates != 0)
+                    throw new InvalidOperationException("The zoom gesture requested another GPU render within a stable preview resolution.");
+                previousArcZoomResolution = resolution;
+            }
             var repair = metrics.RepaintBounds;
             var projected = draw.DrawLists.Count(list => list.Scene3D is not null);
             var toInput = isPosted ? Stopwatch.GetElapsedTime(posted, captured).TotalMilliseconds : double.NaN;

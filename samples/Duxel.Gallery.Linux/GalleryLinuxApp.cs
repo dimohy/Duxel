@@ -2,6 +2,7 @@ using Duxel.App;
 using Duxel.Core;
 using Duxel.Linux.App;
 using Duxel.Platform.Linux;
+using Duxel.Samples;
 using Duxel.Svg;
 
 namespace Duxel.Gallery;
@@ -13,7 +14,7 @@ public static class GalleryLinuxApp
     {
         if (!OperatingSystem.IsLinux())
             throw new PlatformNotSupportedException("Run the Linux Gallery on Linux/X11.");
-        var (fontPaths, verifyMode, verifyOutput) = GalleryLinuxArguments.Parse(args);
+        var (fontPaths, verifyMode, verifyOutput, verifyPages) = GalleryLinuxArguments.Parse(args);
 
         var fonts = new DuxelFontOptions
         {
@@ -109,14 +110,15 @@ public static class GalleryLinuxApp
         var verification = verifyMode is not null && sliderVerification is null
             ? new ObserverPresentationVerificationScreen(observer!, session, verifyOutput!,
                 gpuCamera : verifyMode is "--verify-gpu-camera" or "--verify-gpu-camera-reuse", liveHoliday : verifyMode == "--verify-live-holidays",
-                highResolutionCamera : verifyMode != "--verify-gpu-camera-reuse") : null;
+                highResolutionCamera : verifyMode != "--verify-gpu-camera-reuse", pages: verifyPages) : null;
         var options = DuxelApp.Options<ObserverLinuxDesign>(sliderVerification ?? verification ?? (UiScreen)localized!,
-            title: "Duxel Gallery (Linux)", width: 1280, height: 900, vsync: false);
+            title: "Duxel Gallery (Linux)", width: GalleryNavigation.InitialWindowWidth, height: 900, vsync: false);
         try
         {
             DuxelLinuxApp.Run(options with
             {
                 Font = galleryFonts,
+                TextAutofillProvider = DemoTextAutofill.Instance,
                 Frame = options.Frame with
                 {
                     EnableIdleFrameSkip = sliderVerification is null,

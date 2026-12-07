@@ -7,6 +7,7 @@
     <IsAotCompatible>true</IsAotCompatible>
   </PropertyGroup>
   <ItemGroup>
+    <ProjectReference Include="../../src/Duxel.Fluent2/Duxel.Fluent2.csproj" />
     <None Include="../Duxel.Svg.Managed.Tests/Fixtures/Browser/*.svg" Link="Fixtures/Browser/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <ProjectReference Include="../../src/Duxel.Svg/Duxel.Svg.csproj" />
     <None Include="../Duxel.Graphics.Tests/Fixtures/SvgFontOutlineReference.svg" Link="Fixtures/SvgFontOutlineReference.svg" CopyToOutputDirectory="PreserveNewest" />

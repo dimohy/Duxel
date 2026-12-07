@@ -33,7 +33,9 @@ public sealed partial class UiImmediateContext
         var fontSize=TMetrics.FontSize*_textSettings.Scale;
         var lineHeight=TMetrics.LineHeight*_textSettings.Scale;
         var physicalFontSize=fontSize*_contentScale;
-        if(!float.IsFinite(physicalFontSize)||physicalFontSize<=0||!float.IsFinite(lineHeight)||lineHeight<=0)
+        var physicalLetterSpacing=TMetrics.LetterSpacing*_textSettings.Scale*_contentScale;
+        if(!float.IsFinite(physicalFontSize)||physicalFontSize<=0||!float.IsFinite(lineHeight)||lineHeight<=0||
+            !float.IsFinite(physicalLetterSpacing))
             throw new ArgumentOutOfRangeException(nameof(TMetrics),"Typography sizes must be finite and positive.");
         var vector=IsVectorTextLayer();
         if(!vector&&physicalFontSize>512)
@@ -44,9 +46,11 @@ public sealed partial class UiImmediateContext
         var previousPrimary=_directTextPrimaryFontPath;
         var previousSecondary=_directTextSecondaryFontPath;
         var previousSize=_pushedFontSize;
+        var previousLetterSpacing=_controlLetterSpacing;
         _directTextPrimaryFontPath=paths.Primary;
         _directTextSecondaryFontPath=paths.Secondary;
         _pushedFontSize=physicalFontSize;
+        _controlLetterSpacing=physicalLetterSpacing;
         try
         {
             var normalized=text.Replace("\r",string.Empty,StringComparison.Ordinal);
@@ -96,6 +100,7 @@ public sealed partial class UiImmediateContext
             _directTextPrimaryFontPath=previousPrimary;
             _directTextSecondaryFontPath=previousSecondary;
             _pushedFontSize=previousSize;
+            _controlLetterSpacing=previousLetterSpacing;
         }
     }
 }

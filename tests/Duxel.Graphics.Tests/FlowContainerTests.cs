@@ -28,6 +28,27 @@ internal static class FlowContainerTests
         var va=new FlexContainerTests.Probe(new(10,100));var vb=new FlexContainerTests.Probe(new(30,70));var vc=new FlexContainerTests.Probe(new(20,40));
         using var vertical=Dux.VerticalWrap(new(Spacing:10,RunSpacing:5,CrossAlignment:UiWrapCrossAlignment.End),va,vb,vc);Frame(vertical.Render);
         check(va.Position==new UiVector2(20,0)&&vb.Position==new UiVector2(0,110)&&vc.Position==new UiVector2(35,0),"statically selected vertical Wrap forms columns using the same measured run algorithm");
+        const float naturalMain = 136;
+        var fractionalExtent = MathF.BitIncrement(8);
+        var narrower = MathF.BitDecrement(naturalMain);
+        using var fractionalWrap = Dux.Wrap(new(Spacing: 8, RunSpacing: 5),
+            new FlexContainerTests.Probe(new(120, 10)), new FlexContainerTests.Probe(new(fractionalExtent, 12)));
+        using var fractionalVerticalWrap = Dux.VerticalWrap(new(Spacing: 8, RunSpacing: 5),
+            new FlexContainerTests.Probe(new(10, 120)), new FlexContainerTests.Probe(new(12, fractionalExtent)));
+        Frame(ui =>
+        {
+            var natural = fractionalWrap.MeasureConstrained(ui, new());
+            var naturalVertical = fractionalVerticalWrap.MeasureConstrained(ui, new());
+            check(natural == new UiVector2(naturalMain, 12)
+                && fractionalWrap.MeasureConstrained(ui, new(0, natural.X, 0, float.PositiveInfinity)) == natural,
+                "Wrap keeps one row when measured again at its representable natural width");
+            check(naturalVertical == new UiVector2(12, naturalMain)
+                && fractionalVerticalWrap.MeasureConstrained(ui, new(0, float.PositiveInfinity, 0, naturalVertical.Y)) == naturalVertical,
+                "VerticalWrap keeps one column when measured again at its representable natural height");
+            check(fractionalWrap.MeasureConstrained(ui, new(0, narrower, 0, float.PositiveInfinity)) == new UiVector2(120, 27)
+                && fractionalVerticalWrap.MeasureConstrained(ui, new(0, float.PositiveInfinity, 0, narrower)) == new UiVector2(27, 120),
+                "Wrap and VerticalWrap form a new run when the available extent is one representable step smaller");
+        });
         var ga=new FlexContainerTests.Probe(new(1,1));var gb=new FlexContainerTests.Probe(new(1,1));var gc=new FlexContainerTests.Probe(new(1,1));var gd=new FlexContainerTests.Probe(new(1,1));
         using var grid=Dux.UniformGrid(new(3,CrossAxisSpacing:6,MainAxisSpacing:8,ChildAspectRatio:2),ga,gb,gc,gd);Frame(grid.Render);
         check(ga.Size==new UiVector2(96,48)&&gb.Position==new UiVector2(102,0)&&gc.Position==new UiVector2(204,0)&&gd.Position==new UiVector2(0,56),"Grid allocates equal aspect-ratio cells and a partial final row");

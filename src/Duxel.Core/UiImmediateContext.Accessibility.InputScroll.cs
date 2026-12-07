@@ -2,31 +2,31 @@ namespace Duxel.Core;
 
 public sealed partial class UiAccessibilityTree
 {
-    private sealed record InputTextScrollRetention(UiAccessibilityTextInfo Text, float Width, float Offset,
+    private sealed record InputTextScrollRetention(string Text, int Caret, int Anchor, float Width, float Offset,
         UiLayoutMeasurementKey Measurement, bool Active);
 
     internal bool KeepInputTextScroll(string id, string text, int caret, int anchor, float width, float offset,
         UiLayoutMeasurementKey measurement, bool active, bool inputActivity)
     {
         var entry = GetEntry(id);
-        if (!inputActivity && entry.InputTextScroll is { } saved && saved.Text.Content.Text == text
-            && saved.Text.CaretUtf16 == caret && saved.Text.AnchorUtf16 == anchor
+        if (!inputActivity && entry.InputTextScroll is { } saved && saved.Text == text
+            && saved.Caret == caret && saved.Anchor == anchor
             && saved.Width == width && saved.Offset == offset && saved.Measurement == measurement && saved.Active == active)
             return true;
         entry.InputTextScroll = null;
         return false;
     }
 
-    internal void RetainInputTextScroll(string id, UiAccessibilityTextInfo text, float width, float offset,
+    internal void RetainInputTextScroll(string id, string text, int caret, int anchor, float width, float offset,
         UiLayoutMeasurementKey measurement, bool active)
-        => GetEntry(id).InputTextScroll = new(text, width, offset, measurement, active);
+        => GetEntry(id).InputTextScroll = new(text, caret, anchor, width, offset, measurement, active);
 
     internal void ClearInputTextScroll(string id) => GetEntry(id).InputTextScroll = null;
 }
 
 public sealed partial class UiImmediateContext
 {
-    private UiInputEditResult ApplyInputAccessibilityScroll(string id, in UiInputLayout layout, in UiInputEditResult edit)
+    private UiInputEditResult ApplyInputAccessibilityScroll(string id, in UiInputLayout layout, in UiInputEditResult edit, int caret, int anchor)
     {
         if (_accessibility is not { } tree || tree.Take(id, UiAccessibilityAction.ScrollText) is not { } request)
             return edit;
@@ -59,8 +59,8 @@ public sealed partial class UiImmediateContext
                 var offset = scroll.Align(bounds, local, new(edit.ScrollX, 0), new(maximum, 0),
                     useHorizontalPoint: !axes.Horizontal, useVerticalPoint: !axes.Vertical);
                 _state.SetScrollX(id, offset.X);
-                tree.RetainInputTextScroll(id, info, layout.Content.Width, offset.X, LayoutMeasurementKey, edit.Active);
-                UiAccessibilityTree.CompleteLocalTextScroll(request, edit.Text);
+                tree.RetainInputTextScroll(id, info.Content.SourceText, caret, anchor, layout.Content.Width, offset.X, LayoutMeasurementKey, edit.Active);
+                UiAccessibilityTree.CompleteLocalTextScroll(request, info.Content.SourceText);
                 return edit with
                 {
                     ScrollX = offset.X

@@ -17,10 +17,11 @@ public sealed unsafe partial class LinuxX11PlatformBackend
         private ulong _held;
         internal bool IsWindowInactive = true;
         internal bool HasPressedButton => _left || _right || _middle;
+        internal bool HasTouchContact { get; private set; }
 
         public InputSnapshot Snapshot => new(Position, _left, _right, _middle, _leftPressed, _leftReleased,
             _rightPressed, _rightReleased, _middlePressed, _middleReleased, _wheel, _horizontal, Keys, Characters, Repeat, Modifiers)
-            { IsWindowInactive = IsWindowInactive, OrderedInputs = _orderedInputs };
+            { IsWindowInactive = IsWindowInactive, IsTouchContact = HasTouchContact, OrderedInputs = _orderedInputs };
 
         internal void BeginFrame()
         {
@@ -32,26 +33,29 @@ public sealed unsafe partial class LinuxX11PlatformBackend
         }
 
         internal readonly record struct EventStart(UiVector2 Position, KeyModifiers Modifiers, bool Left, bool Right,
-            bool Middle, float Wheel, float Horizontal, int KeyCount, int CharacterCount);
+            bool Middle, bool Touch, float Wheel, float Horizontal, int KeyCount, int CharacterCount);
 
         internal EventStart BeginEvent() =>
-            new(Position, Modifiers, _left, _right, _middle, _wheel, _horizontal, Keys.Count, Characters.Count);
+            new(Position, Modifiers, _left, _right, _middle, HasTouchContact, _wheel, _horizontal, Keys.Count, Characters.Count);
 
-        internal void EndEvent(in EventStart before, float coordinateScale)
+        internal void EndEvent(in EventStart before, float coordinateScale, double? time = null, bool touchCancelled = false)
         {
             if (before.Position == Position && before.Modifiers == Modifiers && before.Left == _left
+                && before.Touch == HasTouchContact
                 && before.Right == _right && before.Middle == _middle && before.Wheel == _wheel
                 && before.Horizontal == _horizontal && before.KeyCount == Keys.Count && before.CharacterCount == Characters.Count)
                 return;
 
-            _orderedInputs.Add(new(Position, _left, _right, !before.Left && _left, before.Left && !_left,
+            _orderedInputs.Add(new(Position, _left, _right, !before.Left && _left, before.Left && !_left && !touchCancelled,
                 !before.Right && _right, before.Right && !_right, _wheel - before.Wheel, _horizontal - before.Horizontal,
                 CopyEventTail(Keys, before.KeyCount), CopyEventTail(Characters, before.CharacterCount), Repeat, Modifiers)
             {
+                IsTouchContact = HasTouchContact || before.Touch,
                 MiddleMouseDown = _middle,
                 MiddleMousePressed = !before.Middle && _middle,
                 MiddleMouseReleased = before.Middle && !_middle,
-                CoordinateScale = coordinateScale
+                CoordinateScale = coordinateScale,
+                EventTimeSeconds = time
             });
         }
 
@@ -101,6 +105,13 @@ public sealed unsafe partial class LinuxX11PlatformBackend
             }
         }
 
+        internal void TouchContact(bool down, UiVector2 position)
+        {
+            Position = position;
+            HasTouchContact = down;
+            Button(1, down);
+        }
+
         internal static KeyModifiers ModifiersFrom(uint state) =>
             ((state & 1) != 0 ? KeyModifiers.Shift : 0)
             | ((state & 4) != 0 ? KeyModifiers.Ctrl : 0)
@@ -136,6 +147,7 @@ public sealed unsafe partial class LinuxX11PlatformBackend
                 0xff0d or 0xff8d => UiKey.Enter,
                 0xff1b => UiKey.Escape,
                 0xff67 => UiKey.ContextMenu,
+                0x1008ff26 => UiKey.BrowserBack,
                 >= 0x61 and <= 0x7a => (UiKey)((int)UiKey.A + (int)(symbol - 0x61)),
                 >= 0x41 and <= 0x5a => (UiKey)((int)UiKey.A + (int)(symbol - 0x41)),
                 >= 0xffbe and <= 0xffc9 => (UiKey)((int)UiKey.F1 + (int)(symbol - 0xffbe)),
@@ -151,10 +163,11 @@ public sealed unsafe partial class LinuxX11PlatformBackend
         internal void LoseFocus()
         {
             Position = new(-1, -1);
+            HasTouchContact = false;
             _left = _right = _middle = false;
             _leftPressed = _rightPressed = _middlePressed = false;
             Modifiers = default;
-            for (var key = UiKey.Tab; key <= UiKey.ContextMenu; key++)
+            for (var key = UiKey.Tab; key <= UiKey.BrowserBack; key++)
                 if ((_held & (1UL << (int)key)) != 0)
                     Keys.Add(new(key, false, default));
             _held = 0;

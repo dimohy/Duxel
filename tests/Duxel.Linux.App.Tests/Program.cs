@@ -41,7 +41,9 @@ if (args is ["paragraph-source-map", var sourceMapOutput])
 
 if (args is ["atspi-gallery-time-picker" or "atspi-gallery-date-pickers" or "atspi-gallery-holidays" or "atspi-gallery-rating" or "atspi-gallery-navigation-bar" or "atspi-gallery-navigation-repaint"
     or "atspi-gallery-provider-direction" or "atspi-gallery-tree" or "atspi-gallery-virtual-list" or "atspi-gallery-virtual-horizontal" or "atspi-gallery-virtual-rtl" or "atspi-gallery-virtual-grid"
-    or "atspi-gallery-range-calendar" or "atspi-gallery-tooltip" or "atspi-gallery-carousel",
+    or "atspi-gallery-range-calendar" or "atspi-gallery-tooltip" or "atspi-gallery-carousel" or "atspi-gallery-inline-fab" or "atspi-gallery-toggle-fab"
+    or "atspi-gallery-extended-fab" or "atspi-gallery-visible-fab" or "atspi-gallery-button-group" or "atspi-gallery-connected-group"
+    or "atspi-gallery-custom-group-menu" or "atspi-gallery-floating-toolbar",
     var galleryPid, var galleryClientOutput])
 {
     var probe = args[0] switch
@@ -53,6 +55,14 @@ if (args is ["atspi-gallery-time-picker" or "atspi-gallery-date-pickers" or "ats
         "atspi-gallery-navigation-repaint" => AtSpiProbe.GalleryProbe.NavigationRepaint,
         "atspi-gallery-range-calendar" => AtSpiProbe.GalleryProbe.RangeCalendar,
         "atspi-gallery-tooltip" => AtSpiProbe.GalleryProbe.Tooltip,
+        "atspi-gallery-inline-fab" => AtSpiProbe.GalleryProbe.InlineFab,
+        "atspi-gallery-toggle-fab" => AtSpiProbe.GalleryProbe.ToggleFab,
+        "atspi-gallery-extended-fab" => AtSpiProbe.GalleryProbe.ExtendedFab,
+        "atspi-gallery-visible-fab" => AtSpiProbe.GalleryProbe.VisibleFab,
+        "atspi-gallery-button-group" => AtSpiProbe.GalleryProbe.ButtonGroup,
+        "atspi-gallery-connected-group" => AtSpiProbe.GalleryProbe.ConnectedGroup,
+        "atspi-gallery-custom-group-menu" => AtSpiProbe.GalleryProbe.CustomGroupMenu,
+        "atspi-gallery-floating-toolbar" => AtSpiProbe.GalleryProbe.FloatingToolbar,
         "atspi-gallery-carousel" => AtSpiProbe.GalleryProbe.Carousel,
         "atspi-gallery-provider-direction" => AtSpiProbe.GalleryProbe.ProviderDirection,
         "atspi-gallery-tree" => AtSpiProbe.GalleryProbe.Tree,
@@ -67,7 +77,7 @@ if (args is ["atspi-gallery-time-picker" or "atspi-gallery-date-pickers" or "ats
     return;
 }
 
-if (args is ["x11-gallery-time-picker-wheel" or "x11-gallery-scroll-view" or "x11-gallery-scroll-profile" or "x11-gallery-search-input" or "x11-gallery-pixels" or "x11-gallery-svg-pixels" or "x11-gallery-svg-thumb" or "x11-gallery-svg-layer-mix" or "x11-gallery-range-calendar" or "x11-gallery-range-calendar-pixels" or "x11-gallery-radio-group" or "x11-gallery-radio-allocation-pixels" or "x11-gallery-tree-actions" or "x11-gallery-tooltip" or "x11-gallery-provider-radio-direction" or "x11-gallery-fps" or "x11-gallery-drawer" or "x11-gallery-dialog" or "x11-gallery-card-nudge" or "x11-gallery-menu-subtext" or "x11-gallery-tag-picker" or "x11-gallery-select" or "x11-gallery-combobox" or "x11-gallery-dropdown",
+if (args is ["x11-gallery-time-picker-wheel" or "x11-gallery-scroll-view" or "x11-gallery-scroll-profile" or "x11-gallery-search-input" or "x11-gallery-pixels" or "x11-gallery-svg-pixels" or "x11-gallery-svg-thumb" or "x11-gallery-svg-layer-mix" or "x11-gallery-range-calendar" or "x11-gallery-range-calendar-pixels" or "x11-gallery-radio-group" or "x11-gallery-radio-allocation-pixels" or "x11-gallery-tree-actions" or "x11-gallery-tooltip" or "x11-gallery-provider-radio-direction" or "x11-gallery-fps" or "x11-gallery-drawer" or "x11-gallery-dialog" or "x11-gallery-card-nudge" or "x11-gallery-menu-subtext" or "x11-gallery-tag-picker" or "x11-gallery-select" or "x11-gallery-combobox" or "x11-gallery-dropdown" or "x11-gallery-floating-toolbar-scroll",
     var wheelGalleryPid, var wheelClientOutput, var wheelWindow])
 {
     NativeProbeFailure.Capture(wheelClientOutput, () => AtSpiProbe.RunGalleryControls(
@@ -92,6 +102,7 @@ if (args is ["x11-gallery-time-picker-wheel" or "x11-gallery-scroll-view" or "x1
             "x11-gallery-combobox" => AtSpiProbe.GalleryProbe.Combobox,
             "x11-gallery-dropdown" => AtSpiProbe.GalleryProbe.Dropdown,
             "x11-gallery-card-nudge" => AtSpiProbe.GalleryProbe.CardNudge,
+            "x11-gallery-floating-toolbar-scroll" => AtSpiProbe.GalleryProbe.FloatingToolbarScroll,
             "x11-gallery-search-input" or "x11-gallery-pixels" => AtSpiProbe.GalleryProbe.SearchInput,
             _ => AtSpiProbe.GalleryProbe.ScrollView
         },

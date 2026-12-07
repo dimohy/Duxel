@@ -40,6 +40,7 @@ public sealed partial class UiImmediateContext
     private int _focusedControlTier;
     private int _smallNavigationFrames;
     private int _blockingKeyboardTier;
+    private bool _pointerPressPreservesEditorFocus;
     internal (int References, int Capacity) ControlNavigationStorage =>
         (_previousTabStops.Count + _currentTabStops.Count, _previousTabStops.Capacity + _currentTabStops.Capacity);
 
@@ -61,26 +62,37 @@ public sealed partial class UiImmediateContext
             if (_state.PreviousPopupBlocksKeyboard(i))
                 _blockingKeyboardTier = Math.Max(_blockingKeyboardTier, _state.PreviousPopupBlockingRects[i].Tier);
         }
+        BeginLayoutBack();
         if (!_state.IsKeyDown(UiKey.Space))
             _spaceCanceled = false;
         if (_spacePressOwner != _state.FocusedId)
             CancelControlSpace();
         if (_leftMousePressed || _rightMousePressed || _middleMousePressed)
             _state.NavCursorVisible = false;
+        if (_rightMousePressed)
+            _textContextPressOwner = null;
         if (_leftMousePressed)
         {
             _pointerActivatedFocus = null;
-            if (_state.FocusedId == _ownedControlFocus)
-                _state.ClearControlFocusForPointer();
-            _ownedControlFocus = null;
+            _pointerPressPreservesEditorFocus = PointerTargetsNonFocusableMenu();
+            if (!_pointerPressPreservesEditorFocus && !PointerTargetsFocusedTouchToolbar() && !PointerTargetsFocusedAutofillSuggestion())
+            {
+                if (_state.FocusedId == _ownedControlFocus)
+                    _state.ClearControlFocusForPointer();
+                _ownedControlFocus = null;
+            }
             CancelControlSpace();
+        }
+        else
+        {
+            _pointerPressPreservesEditorFocus = false;
         }
         var sourceKeys = _keyEvents;
         List<UiKeyEvent>? remainingKeys = null;
         for (var keyIndex = 0; keyIndex < sourceKeys.Count; keyIndex++)
         {
             var input = sourceKeys[keyIndex];
-            if (TryNavigateFocusGroup(input))
+            if (TryTakeLayoutBackKey(input) || TryNavigateFocusGroup(input))
             {
                 if (remainingKeys is null)
                 {
@@ -94,6 +106,9 @@ public sealed partial class UiImmediateContext
             if (!input.IsDown || input.Key != UiKey.Tab ||
                 (input.Modifiers & (KeyModifiers.Ctrl | KeyModifiers.Alt | KeyModifiers.Super)) != 0)
                 continue;
+            var reverse = (input.Modifiers & KeyModifiers.Shift) != 0;
+            if (TryNavigateTooltipAction(reverse))
+                continue;
             if (_previousTabStops.Count == 0)
                 continue;
             var previous = -1;
@@ -103,7 +118,6 @@ public sealed partial class UiImmediateContext
                     previous = i;
                     break;
                 }
-            var reverse = (input.Modifiers & KeyModifiers.Shift) != 0;
             var next = NextControlTabStop(previous, reverse);
             _state.FocusedId = _previousTabStops[next].Id;
             if (_state.ActiveId is { } textId && _state.HasTextInputStorage(textId))
@@ -122,7 +136,13 @@ public sealed partial class UiImmediateContext
     internal void EndControlNavigation()
     {
         EndMenuFrame();
+        PaintClosingMenus();
+        if (_textContextMenu is { Menu.Open: false })
+            _textContextMenu = null;
+        if (!_rightMouseDown || _rightMouseReleased)
+            _textContextPressOwner = null;
         EndOverlayFrame();
+        EndLayoutBack();
         if (_ownedPointerControl is not null)
         {
             if (_state.ActiveId == _ownedPointerControl && !_ownedPointerControlSeen)
@@ -192,12 +212,16 @@ public sealed partial class UiImmediateContext
         _tooltipScrollbarMotions = null;
         ReleaseOverlays();
         ReleaseControlFocusGroups();
-        if (_activeMenu is { } menu)
+        for (var menu = _activeMenu; menu is not null; menu = menu.Child)
         {
+            CancelMenuMotion(menu);
             menu.Open = false;
             menu.ReturnStops = [];
-            _activeMenu = null;
         }
+        _activeMenu = null;
+        ClearClosingMenus();
+        _textContextMenu = null;
+        _textContextPressOwner = null;
         _editedSliderId = null;
         _previousTabStops.Clear();
         _previousTabStops.Capacity = 0;
@@ -233,6 +257,8 @@ public sealed partial class UiImmediateContext
     private UiButtonInteraction ProcessControlKeyboard<TKeys>(string id, UiRect bounds, UiButtonInteraction pointer, bool allowDisabledFocus = false)
         where TKeys : IControlKeys
     {
+        if (_state.PopupKeyboardSuppressed)
+            return pointer;
         ApplyAccessibilityFocus(id, bounds, allowDisabledFocus);
         ClaimFieldFocus(id, bounds, allowDisabledFocus);
         var clipped = IntersectRect(CurrentClipRect, bounds);

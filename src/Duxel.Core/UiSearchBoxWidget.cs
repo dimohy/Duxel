@@ -5,11 +5,17 @@ public enum UiSearchBoxSize
     Medium, Small, Large
 }
 
+internal sealed record UiSearchBoxConfiguration(UiInputOptions EditingOptions, UiInputSlot? BeforeSlot, UiInputSlot? AfterSlot);
+
 public readonly record struct UiSearchBoxOptions(float Width = 250, UiSearchBoxSize Size = UiSearchBoxSize.Medium,
     UiInputAppearance Appearance = UiInputAppearance.Outline, string? Placeholder = null,
     bool ReadOnly = false, bool Invalid = false, bool RightToLeft = false, string ClearLabel = "Clear search")
 {
     public UiSearchBoxOptions() : this(250, UiSearchBoxSize.Medium, UiInputAppearance.Outline, null, false, false, false, "Clear search") { }
+    internal object? PresentationData { get; init; }
+    internal UiSearchBoxConfiguration? Configuration { get; init; }
+    internal UiInputSlot? BeforeSlot => Configuration?.BeforeSlot;
+    internal UiInputSlot? AfterSlot => Configuration?.AfterSlot;
     internal UiSearchBoxOptions WithInheritedDirection(bool rightToLeft) =>
         rightToLeft && !RightToLeft ? this with { RightToLeft = true } : this;
 
@@ -20,6 +26,7 @@ public readonly record struct UiSearchBoxOptions(float Width = 250, UiSearchBoxS
         ArgumentException.ThrowIfNullOrWhiteSpace(ClearLabel);
         if (UiAccessibilityTree.ContainsControl(ClearLabel, false) || Placeholder is { } placeholder && UiAccessibilityTree.ContainsControl(placeholder, false))
             throw new ArgumentException("Search labels must be single-line text.");
+        Configuration?.EditingOptions.Validate();
     }
 }
 
@@ -27,6 +34,8 @@ public interface IUiSearchBoxPresentation
 {
     static virtual UiAccessibilityRole EditorRole => UiAccessibilityRole.SearchBox;
     static virtual bool KeepClearForText => false;
+    static virtual float MaximumWidth => 468;
+    static virtual UiColor? SlotColor(UiControlContext context, UiSearchBoxOptions options, UiInputEditResult edit, bool before) => null;
     static abstract UiControlTypographyScope BeginText(UiControlContext context, UiSearchBoxOptions options);
     static abstract UiVector2 Measure(UiControlContext context, UiSearchBoxOptions options);
     static abstract UiInputLayout Arrange(UiControlContext context, UiRect bounds, UiSearchBoxOptions options, bool focused);
@@ -42,6 +51,11 @@ public class UiSearchBox<TBehavior, TPresentation> : UiControlWidget, IUiLabelTa
     private UiBinding<string>? _text;
     private readonly UiTextInputOwner _editor = new();
     private UiSearchBoxOptions _options;
+    private bool _reportedFocus;
+    public Action<string>? Submitted { get; set; }
+    public Action<bool>? FocusChanged { get; set; }
+    public Action? EscapePressed { get; set; }
+    internal UiTextInputNavigation? SearchNavigation { get; set; }
     public string Label
     {
         get;
@@ -58,6 +72,8 @@ public class UiSearchBox<TBehavior, TPresentation> : UiControlWidget, IUiLabelTa
         {
             ThrowIfDisposed();
             value.Validate();
+            if (value.BeforeSlot != _options.BeforeSlot || value.AfterSlot != _options.AfterSlot)
+                throw new InvalidOperationException("Search slots are owned for the lifetime of their editor.");
             if (value == _options)
                 return;
             ThrowIfBuilding();
@@ -74,6 +90,17 @@ public class UiSearchBox<TBehavior, TPresentation> : UiControlWidget, IUiLabelTa
             throw new ArgumentOutOfRangeException(nameof(maxLength));
         _options = options ?? new();
         _options.Validate();
+        var before = _options.BeforeSlot;
+        var after = _options.AfterSlot;
+        UiInputChildren.Validate(before, after, supportsChildren: true);
+        if (before is { } first)
+            ValidateOwnedChild(first.Key, first.Content);
+        if (after is { } second)
+            ValidateOwnedChild(second.Key, second.Content);
+        if (before is { } adoptedBefore)
+            OwnChild(adoptedBefore.Key, adoptedBefore.Content);
+        if (after is { } adoptedAfter)
+            OwnChild(adoptedAfter.Key, adoptedAfter.Content);
         Label = label;
         _text = text;
         MaxLength = maxLength;
@@ -87,15 +114,31 @@ public class UiSearchBox<TBehavior, TPresentation> : UiControlWidget, IUiLabelTa
     protected override UiVector2 MeasureContent(UiControlContext context)
         => context.LayoutConstraints.Constrain(TPresentation.Measure(context, _options.WithInheritedDirection(context.RightToLeft)));
     protected override void RenderControl(UiImmediateContext ui)
-        => ui.RenderSearchBox<TPresentation>(PrimaryInputId(Label), Label, Text, MaxLength, _editor,
-            _options.WithInheritedDirection(ui.RightToLeft), TBehavior.PointerActivation);
+    {
+        var signal = ui.RenderSearchBox<TPresentation>(PrimaryInputId(Label), Label, Text, MaxLength, _editor,
+            _options.WithInheritedDirection(ui.RightToLeft), TBehavior.PointerActivation,
+            observeCommands: Submitted is not null || EscapePressed is not null, SearchNavigation);
+        if (_reportedFocus != signal.Focused)
+        {
+            _reportedFocus = signal.Focused;
+            FocusChanged?.Invoke(signal.Focused);
+        }
+        if (signal.Submit)
+            Submitted?.Invoke(Text.Value);
+        if (signal.Dismiss)
+            EscapePressed?.Invoke();
+    }
     private protected override void ReleaseOwnedResources()
     {
+        FocusChanged = null;
+        Submitted = null;
+        EscapePressed = null;
+        SearchNavigation = null;
         try
         {
             _editor.Dispose();
         }
-        finally { _text = null; base.ReleaseOwnedResources(); }
+        finally { _text = null; _options = default; base.ReleaseOwnedResources(); }
     }
 }
 
@@ -107,7 +150,3 @@ public class UiSearchBox<TPresentation> : UiSearchBox<UiReleaseButtonBehavior, T
         UiSearchBoxOptions? options = null, UiWidgetIdentity identity = UiWidgetIdentity.Instance)
         : base(label, text, maxLength, options, identity) { }
 }
-
-[UiWidgetStyle(typeof(UiSearchBox<>), typeof(UiFluentSearchBoxPresentation))]
-[UiComponent("SearchBox", UiComponentExposure.Fluent)]
-public partial class UiFluentSearchBox;

@@ -2,9 +2,15 @@
 
 # Duxel · Windows와 Linux용 C# 크로스플랫폼 데스크톱 UI
 
-**C# / .NET**으로 **Windows·Linux 데스크톱 앱**을 만듭니다. Duxel은 **Fluent 2** 컨트롤과 **Vulkan** 렌더러를 제공합니다. YAML이나 C#으로 화면을 작성하고 두 운영체제에서 같은 화면과 상태 코드를 씁니다.
+**C# / .NET**과 **Vulkan**으로 **Windows·Linux 데스크톱 앱**을 만듭니다. Fluent 2, Material 3 또는 Dux 공통 위젯을 선택해 YAML이나 C#으로 화면을 작성하고, 두 운영체제에서 같은 화면과 상태 코드를 씁니다.
 
 [English](README.md) · [문서](docs/README.ko.md) · [예제](docs/fba-run-samples.ko.md) · [버전 이력](docs/version-history.ko.md)
+
+## 위젯 세트 선택하기
+
+Duxel 0.4.349부터 Fluent 2와 Material 3를 각각 별도 NuGet 패키지로 제공합니다. Fluent 위젯과 아이콘 글꼴을 쓰려면 `Duxel.Fluent2`를, Material 위젯과 밝은·어두운·사용자 지정 테마를 쓰려면 `Duxel.Material3`를 참조하세요. `Duxel.FluentDsl`을 추가하면 두 세트 모두 YAML에서 사용할 수 있습니다. [패키지와 실행 예제](docs/widget-sets.ko.md)
+
+갤러리에서 개별 Material 3 위젯과 필터 종합 예제를 실행하고 C#·YAML 예제를 볼 수 있습니다. 지원 목록은 AndroidX Compose Material 3 1.5.0을 기준으로 삼으며, 위젯별 변형과 동작의 검증 상태를 정리합니다. [Material 3 지원 목록](docs/material3-coverage.ko.md)
 
 ## Fluent 2 YAML로 앱 시작하기
 
@@ -38,7 +44,8 @@ view:
 
 ~~~csharp
 #!/usr/bin/env dotnet
-#:package Duxel.FluentDsl@0.4.4-fluentdsl.1
+#:package Duxel.FluentDsl@0.4.349
+#:package Duxel.Fluent2@0.4.349
 
 using Duxel.App;
 using Duxel.Generated.Views;
@@ -58,7 +65,7 @@ FluentDslHost.Run(DuxelApp.Options(note.View, title: "Duxel Quick Note", width: 
 dotnet run --file samples/fba/fluent_dsl_quickstart/app.cs
 ~~~
 
-직접 만든 앱에서 미리 보기를 포함한 최신 버전을 쓰려면 `#:package Duxel.FluentDsl@*-*`를 넣으세요. [새 버전 가져오기](docs/fluent-dsl.ko.md#최신-패키지-사용)
+이 예제는 YAML 컴파일러와 Fluent 2의 버전을 맞춰 참조합니다. [새 버전 가져오기](docs/fluent-dsl.ko.md#최신-패키지-사용)
 
 ### GitHub에서 Quick Note 실행
 
@@ -149,7 +156,7 @@ Duxel 0.4.2는 창과 UI를 준비하는 동안 Vulkan을 함께 초기화하고
 
 웹을 읽을 수 있는 에이전트에게 [Duxel 문서 색인 `llms.txt`](https://raw.githubusercontent.com/dimohy/Duxel/main/llms.txt)를 전달하세요. 색인에서 가이드와 실행 예제의 원문을 바로 열 수 있습니다. 저장소를 열고 수정하는 에이전트는 [`AGENTS.md`](AGENTS.md)에서 빌드와 테스트 방법을 확인합니다. [AI 에이전트 안내와 API 소스 위치](docs/duxel-agent-reference.ko.md)
 
-## Duxel Gallery 0.4.4 실행하기
+## Duxel Gallery 0.4.349 실행하기
 
 [.NET 11 SDK](https://dotnet.microsoft.com/en-us/download/dotnet/11.0)와 Vulkan을 사용할 수 있는 그래픽 환경이 필요합니다. Gallery에서 컨트롤, 레이아웃, 이미지, SVG, Markdown을 직접 써 보고 C# 코드를 복사할 수 있습니다.
 
@@ -158,7 +165,7 @@ Duxel 0.4.2는 창과 UI를 준비하는 동안 Vulkan을 함께 초기화하고
 PowerShell 7에서 Gallery를 파일 기반 앱으로 실행합니다.
 
 ~~~powershell
-curl.exe -fsSLO https://raw.githubusercontent.com/dimohy/Duxel/v0.4.4/samples/fba/duxel_gallery.cs && dotnet run --file duxel_gallery.cs
+curl.exe -fsSLO https://raw.githubusercontent.com/dimohy/Duxel/v0.4.349/samples/fba/duxel_gallery.cs && dotnet run --file duxel_gallery.cs
 ~~~
 
 ### Linux에서 시작하기
@@ -166,16 +173,18 @@ curl.exe -fsSLO https://raw.githubusercontent.com/dimohy/Duxel/v0.4.4/samples/fb
 Linux의 Bash에서 실행합니다. X11/Xwayland와 Vulkan이 준비된 WSLg에서도 실행할 수 있습니다. [Linux 설치 안내](docs/linux-platform.ko.md)
 
 ~~~bash
-curl -fsSLO https://raw.githubusercontent.com/dimohy/Duxel/v0.4.4/samples/fba/duxel_gallery_linux.cs && dotnet run --file duxel_gallery_linux.cs
+curl -fsSLO https://raw.githubusercontent.com/dimohy/Duxel/v0.4.349/samples/fba/duxel_gallery_linux.cs && dotnet run --file duxel_gallery_linux.cs
 ~~~
 
 | Windows | Linux · Ubuntu 24.04, WSLg |
 | --- | --- |
 | ![Windows Gallery의 SizedBox 예제와 C# 코드](docs/images/duxel-0.4.0-gallery.png) | ![Ubuntu 24.04 WSLg에서 실행한 Linux Gallery 개요](docs/images/duxel-0.4.0-gallery-linux.png) |
 
-이 저장소의 라이브러리와 두 Gallery 프로젝트는 **.NET 8·9·10·11**을 대상으로 빌드합니다. 원하는 런타임을 골라 실행하는 방법은 [Gallery 사용법](docs/gallery-navigation.ko.md)에 있습니다. 위 다운로드 명령은 0.4.4 파일 기반 앱을 사용합니다.
+이 저장소의 라이브러리와 두 Gallery 프로젝트는 **.NET 8·9·10·11**을 대상으로 빌드합니다. 원하는 런타임을 골라 실행하는 방법은 [Gallery 사용법](docs/gallery-navigation.ko.md)에 있습니다. 위 다운로드 명령은 0.4.349 파일 기반 앱을 사용합니다.
 
 Windows 개발 환경에서는 `./run-gallery.ps1`로 Windows 창을, `./run-gallery-linux.ps1`로 WSLg의 Ubuntu 창을 엽니다. 두 실행기 모두 스크립트가 있는 저장소의 소스를 사용합니다. 기본 개발 경로는 저장소 루트의 `main`이며, 아직 커밋하지 않은 변경도 빌드에 반영합니다. 빌드 입력과 산출물이 그대로면 기존 Windows 빌드나 Linux 게시본으로 바로 실행합니다. 입력이 달라지거나 산출물이 없으면 컴파일 진행과 결과를 표시합니다. 창마다 사용한 임시 실행 사본은 종료할 때 정리합니다. 경로와 실행 진단을 자세히 보려면 `-Verbose`를 붙입니다. 특정 체크아웃은 `-SourceRoot`로 지정할 수 있습니다.
+
+특정 화면을 지정한 순서로 검사하려면 Windows에서 `./run-gallery.ps1 -VerifyPages @('Moonlake', 'Sprite throughput')`를 실행합니다. WSLg에서는 `./run-gallery-linux.ps1 -Managed -SampleArguments @('--verify-pages', 'artifacts/gallery-page-check', 'Moonlake', 'Sprite throughput')`를 실행합니다. 매번 새 결과 폴더를 사용하세요. `result.json`에는 Vulkan 표시가 끝난 화면과, 중간에 멈췄을 때 표시를 기다리던 화면이 기록됩니다.
 
 연속 렌더링 성능을 재려면 `DUXEL_GALLERY_CONTINUOUS=1`을 설정해 이벤트 대기 모드를 끈 상태로 시작합니다. 갤러리 도구 모음에서도 이 모드를 끌 수 있습니다. 화면 내용이 같은 프레임까지 매번 Vulkan에 표시를 요청하는 비용을 재려면 `DUXEL_VK_PRESENT_REUSE=0`을 함께 설정합니다.
 
@@ -199,7 +208,7 @@ Fluent 2 텍스트 컨트롤 하나를 띄우는 최소 앱을 용량 절약 옵
 ## 앱 만들기
 
 - `Dux`로 배치하고 `Fluent`로 컨트롤을 만듭니다. `UiState<T>`를 연결하면 컨트롤끼리 값을 공유할 수 있습니다.
-- Windows 또는 Linux 호스트를 프로젝트에서 참조하거나 파일 기반 앱에서 `#:package`로 지정합니다. 이 저장소는 .NET 8·9·10·11을 대상으로 빌드합니다. 0.4.4 호스트 패키지도 같은 네 버전을 지원합니다. 위 Gallery 실행 명령에는 .NET 11 SDK가 필요합니다.
+- Windows 또는 Linux 호스트를 프로젝트에서 참조하거나 파일 기반 앱에서 `#:package`로 지정합니다. 이 저장소는 .NET 8·9·10·11을 대상으로 빌드합니다. 0.4.349 호스트 패키지도 같은 네 버전을 지원합니다. 위 Gallery 실행 명령에는 .NET 11 SDK가 필요합니다.
 
 [C# 앱 시작하기](docs/getting-started-fba.ko.md)
 

@@ -1,11 +1,12 @@
 using System.Text;
 using System.Buffers;
+using System.Globalization;
 using Duxel.Core;
 
 namespace Duxel.Platform.Windows;
 
 /// <summary>Font textures encode coverage in RGB. Grayscale samples replicate alpha into every coverage channel.</summary>
-public sealed partial class WindowsPlatformTextBackend : IPlatformTextBackend, IPlatformVectorTextBackend, IPlatformFontMetricsBackend, IPlatformTextLayoutBackend, IPlatformFontVariantBackend, IPlatformTextGeometryBackend, IPlatformTextParagraphBackend
+public sealed partial class WindowsPlatformTextBackend : IPlatformTextBackend, IPlatformVectorTextBackend, IPlatformFontMetricsBackend, IPlatformTextLayoutBackend, IPlatformFontVariantBackend, IPlatformTextGeometryBackend, IPlatformTextParagraphBackend, IPlatformTextGlyphCoverageBackend
 {
     public string GetFontVariantResource(string fontResource, PlatformFontSimulation simulation) =>
         WindowsDirectWriteGlyphRasterizer.GetFontVariantResource(fontResource, simulation);
@@ -36,7 +37,7 @@ public sealed partial class WindowsPlatformTextBackend : IPlatformTextBackend, I
     {
         result = default;
         if (!TryRasterizeInternal(request.FontPath, request.SecondaryFontPath, request.Text, request.FontSize, out var line,
-            request.RightToLeft, rasterizePixels: false))
+            request.RightToLeft, request.LetterSpacing, rasterizePixels: false))
             return false;
         result = new(line.Width, line.Height, line.Baseline, line.FontAscent, line.Advance)
         {
@@ -48,7 +49,8 @@ public sealed partial class WindowsPlatformTextBackend : IPlatformTextBackend, I
     public bool TryRasterize(in PlatformTextRasterizeRequest request, out PlatformTextRasterizeResult result)
     {
         result = default;
-        if (!TryRasterizeInternal(request.FontPath, request.SecondaryFontPath, request.Text, request.FontSize, out var rasterized, request.RightToLeft))
+        if (!TryRasterizeInternal(request.FontPath, request.SecondaryFontPath, request.Text, request.FontSize, out var rasterized,
+            request.RightToLeft, request.LetterSpacing))
         {
             return false;
         }
@@ -68,7 +70,7 @@ public sealed partial class WindowsPlatformTextBackend : IPlatformTextBackend, I
     }
 
     private static bool TryRasterizeInternal(string fontPath, string? secondaryFontPath, string text, float fontSize,
-        out RasterizedLine line, bool rightToLeft, bool rasterizePixels = true)
+        out RasterizedLine line, bool rightToLeft, float letterSpacing, bool rasterizePixels = true)
     {
         line = default;
         if (string.IsNullOrWhiteSpace(fontPath) || string.IsNullOrEmpty(text) || fontSize <= 0f)
@@ -84,6 +86,7 @@ public sealed partial class WindowsPlatformTextBackend : IPlatformTextBackend, I
             var lines = text.Split('\n');
             var lineRasters = new List<RasterizedLine>(lines.Length);
             var maxWidth = 0;
+            var maxAdvance = 0f;
             var lineAdvance = Math.Max(1, (int)MathF.Ceiling(fontSize));
 
             for (var i = 0; i < lines.Length; i++)
@@ -95,12 +98,14 @@ public sealed partial class WindowsPlatformTextBackend : IPlatformTextBackend, I
                     continue;
                 }
 
-                if (!TryRasterizeInternal(fontPath, secondaryFontPath, segment, fontSize, out var segmentRaster, rightToLeft, rasterizePixels))
+                if (!TryRasterizeInternal(fontPath, secondaryFontPath, segment, fontSize, out var segmentRaster,
+                    rightToLeft, letterSpacing, rasterizePixels))
                 {
                     return false;
                 }
 
                 lineRasters.Add(segmentRaster);
+                maxAdvance = MathF.Max(maxAdvance, segmentRaster.Advance);
                 if (segmentRaster.Width > maxWidth)
                 {
                     maxWidth = segmentRaster.Width;
@@ -109,10 +114,11 @@ public sealed partial class WindowsPlatformTextBackend : IPlatformTextBackend, I
 
             var multilineWidth = Math.Max(1, maxWidth);
             var multilineHeight = Math.Max(1, lineAdvance * lines.Length);
+            var logicalAdvance = letterSpacing == 0 ? multilineWidth : maxAdvance;
             if (!rasterizePixels)
             {
                 line = new(multilineWidth, multilineHeight, ReadOnlyMemory<byte>.Empty, lineAdvance,
-                    lineRasters.Count > 0 ? lineRasters[0].FontAscent : 0f, multilineWidth);
+                    lineRasters.Count > 0 ? lineRasters[0].FontAscent : 0f, logicalAdvance);
                 return true;
             }
             var pixelOwner = new PooledRasterPixels(checked(multilineWidth * multilineHeight * 4));
@@ -162,7 +168,7 @@ public sealed partial class WindowsPlatformTextBackend : IPlatformTextBackend, I
                     }
                 }
 
-                line = new RasterizedLine(multilineWidth, multilineHeight, pixelOwner.Memory, lineAdvance, lineRasters.Count > 0 ? lineRasters[0].FontAscent : 0f, multilineWidth) { PixelOwner = pixelOwner };
+                line = new RasterizedLine(multilineWidth, multilineHeight, pixelOwner.Memory, lineAdvance, lineRasters.Count > 0 ? lineRasters[0].FontAscent : 0f, logicalAdvance) { PixelOwner = pixelOwner };
                 transferred = true;
                 return true;
             }
@@ -173,10 +179,12 @@ public sealed partial class WindowsPlatformTextBackend : IPlatformTextBackend, I
             }
         }
 
-        return TryRasterizeContextualLine(fontPath, secondaryFontPath, text, ResolveRasterFontSize(fontSize), out line, rightToLeft, rasterizePixels);
+        return TryRasterizeContextualLine(fontPath, secondaryFontPath, text, ResolveRasterFontSize(fontSize), out line,
+            rightToLeft, letterSpacing, rasterizePixels);
     }
 
-    private readonly record struct ContextualLineKey(string Primary, string? Secondary, string Text, int Size, bool RightToLeft);
+    private readonly record struct ContextualLineKey(string Primary, string? Secondary, string Text, int Size, bool RightToLeft,
+        float LetterSpacing);
     private readonly record struct ContextualLine(
         ContextualLineKey Key, string Text, string FirstFont, WindowsDirectWriteGlyphRasterizer.ContextualParagraph Paragraph);
 
@@ -184,10 +192,10 @@ public sealed partial class WindowsPlatformTextBackend : IPlatformTextBackend, I
     private static ContextualLine? _lastMeasuredLine;
 
     private static bool TryRasterizeContextualLine(string primary, string? secondary, string text, int size,
-        out RasterizedLine line, bool rightToLeft, bool rasterizePixels)
+        out RasterizedLine line, bool rightToLeft, float letterSpacing, bool rasterizePixels)
     {
         line = default;
-        var key = new ContextualLineKey(primary, secondary, text, size, rightToLeft);
+        var key = new ContextualLineKey(primary, secondary, text, size, rightToLeft, letterSpacing);
         var oversample = OversampleForSize(size);
         ContextualLine shaped;
         if (_lastMeasuredLine is { } measured && measured.Key == key)
@@ -201,7 +209,7 @@ public sealed partial class WindowsPlatformTextBackend : IPlatformTextBackend, I
                 return false;
             var selectedText = string.Concat(runs.Select(run => run.Text));
             var layout = WindowsDirectWriteGlyphRasterizer.ShapeContextualParagraph(primary, secondary,
-                selectedText, size * oversample, selectedFontRuns: runs, rightToLeft: rightToLeft);
+                selectedText, size * oversample, selectedFontRuns: runs, rightToLeft: rightToLeft, letterSpacing: letterSpacing * oversample);
             shaped = new(key, selectedText, runs[0].FontPath, layout);
         }
 
@@ -349,9 +357,8 @@ public sealed partial class WindowsPlatformTextBackend : IPlatformTextBackend, I
             var category = Rune.GetUnicodeCategory(rune);
             // Keep a space in its preceding face when available. An unsupported space
             // needs an explicit font range, just like any other missing glyph.
-            if (rune.Value < 0x20 || category == System.Globalization.UnicodeCategory.Format
-                || rune.Value is >= 0x180B and <= 0x180D or 0x180F or >= 0xFE00 and <= 0xFE0F or >= 0xE0100 and <= 0xE01EF
-                || Rune.IsWhiteSpace(rune) && (category != System.Globalization.UnicodeCategory.SpaceSeparator
+            if (UsesPrecedingFont(rune, category)
+                || Rune.IsWhiteSpace(rune) && (category != UnicodeCategory.SpaceSeparator
                     || WindowsDirectWriteGlyphRasterizer.Instance.HasGlyph(currentFontPath ?? primaryFontPath, rune.Value)))
             {
                 currentFontPath ??= primaryFontPath;
@@ -382,6 +389,22 @@ public sealed partial class WindowsPlatformTextBackend : IPlatformTextBackend, I
         }
 
         return runs;
+    }
+
+    private static bool UsesPrecedingFont(Rune rune, UnicodeCategory category)
+        => rune.Value < 0x20 || category == UnicodeCategory.Format
+            || rune.Value is >= 0x180B and <= 0x180D or 0x180F or >= 0xFE00 and <= 0xFE0F or >= 0xE0100 and <= 0xE01EF;
+
+    string IPlatformTextGlyphCoverageBackend.MaskMissingGlyphs(in PlatformTextMeasureRequest request, char preferredMask)
+    {
+        var primary = request.FontPath;
+        var secondary = request.SecondaryFontPath;
+        return PlatformTextGlyphCoverage.MaskMissingGlyphs(request.Text, preferredMask, rune =>
+        {
+            var category = Rune.GetUnicodeCategory(rune);
+            return UsesPrecedingFont(rune, category) || Rune.IsWhiteSpace(rune) && category != UnicodeCategory.SpaceSeparator
+                || TryResolveFontPathForRune(primary, secondary, rune.Value, out _);
+        });
     }
 
     private static bool TryResolveFontPathForRune(string primaryFontPath, string? secondaryFontPath, int codepoint, out string selectedFontPath)

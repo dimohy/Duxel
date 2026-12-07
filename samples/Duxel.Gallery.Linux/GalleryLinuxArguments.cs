@@ -3,21 +3,25 @@ using System.Diagnostics;
 
 namespace Duxel.Gallery;
 
-internal sealed record GalleryLinuxArguments(string[] Fonts, string? Verification, string? Output)
+internal sealed record GalleryLinuxArguments(string[] Fonts, string? Verification, string? Output, string[]? Pages)
 {
     internal static GalleryLinuxArguments Parse(string[] args)
     {
-        var fontCount = args.Length switch
+        var pageFlagPosition = Array.IndexOf(args, "--verify-pages");
+        var fontCount = pageFlagPosition is 0 or 5 ? pageFlagPosition : args.Length switch
         {
             0 or 2 => 0,
             5 or 7 => 5,
             _ => throw Usage()
         };
         var verification = args.Length == fontCount ? null : args[fontCount];
-        if (verification is not (null or "--verify" or "--verify-live-holidays" or "--verify-gpu-camera" or "--verify-gpu-camera-reuse" or "--verify-slider-performance" or
+        if (verification is not (null or "--verify" or "--verify-pages" or "--verify-live-holidays" or "--verify-gpu-camera" or "--verify-gpu-camera-reuse" or "--verify-slider-performance" or
             "--verify-pointer-performance" or "--verify-idle-pointer" or "--verify-stream-pointer" or "--verify-presentation-reuse"))
             throw Usage();
-        var output = verification is null ? null : args[^1];
+        var verifyPages = verification == "--verify-pages";
+        if (verifyPages && args.Length - fontCount < 3)
+            throw Usage();
+        var output = verification is null ? null : args[fontCount + 1];
         if (output is not null && string.IsNullOrWhiteSpace(output))
             throw Usage();
 
@@ -25,7 +29,7 @@ internal sealed record GalleryLinuxArguments(string[] Fonts, string? Verificatio
         foreach (var font in fonts)
             if (!File.Exists(font))
                 throw new FileNotFoundException("The Gallery font file is unavailable.", font);
-        return new(fonts, verification, output);
+        return new(fonts, verification, output, verifyPages ? args[(fontCount + 2)..] : null);
     }
 
     private static string[] DefaultFonts()
@@ -51,7 +55,7 @@ internal sealed record GalleryLinuxArguments(string[] Fonts, string? Verificatio
 
     private static ArgumentException Usage() => new(
         "Omit font arguments to use installed fonts, or specify Latin regular/bold, Korean regular/bold, and monospace. " +
-        "A verification flag requires a fresh output directory.");
+        "A verification flag requires a fresh output directory. --verify-pages also requires at least one page title.");
 
     private static (string File, bool SupportsKorean) MatchFont(string pattern)
     {

@@ -38,6 +38,8 @@ public sealed class UiRadioGroupInputState
         get; set;
     }
     internal string? AccessibilityFocusedValue;
+    internal int? ActivatedIndex;
+    internal int? KeyboardHeldIndex;
     private string? _accessibilityRoot;
     private string[]? _accessibilityIds;
     internal string AccessibilityId(string root, int index, ReadOnlySpan<UiRadioOption> items)
@@ -59,6 +61,7 @@ public sealed class UiRadioGroupInputState
         var small = _changes.Count <= 16;
         _changes.Clear();
         Value = selected;
+        ActivatedIndex = KeyboardHeldIndex = null;
         if (_changes.Capacity > 64 && small)
         {
             if (++_smallFrames >= 120)
@@ -85,6 +88,7 @@ public sealed class UiRadioGroupInputState
         _changes.Clear();
         _changes.Capacity = 0;
         Value = PressedValue = AccessibilityFocusedValue = null;
+        ActivatedIndex = KeyboardHeldIndex = null;
         _accessibilityRoot = null;
         _accessibilityIds = null;
     }
@@ -109,6 +113,9 @@ public interface IUiRadioGroupPresentation
     static virtual UiRadioGroupLayout Arrange(UiControlContext context, in UiRadioGroupLayout natural, UiVector2 allocatedSize)
         => throw new NotSupportedException("This RadioGroup presentation must implement Arrange to accept a different parent allocation.");
     static abstract void PaintLabel(UiControlContext context, UiRadioGroupLayout layout, UiRect bounds);
+    static virtual bool HasSelectionUnderlay => false;
+    static virtual void PaintSelectionUnderlay(UiControlContext context, UiRadioGroupLayout layout, UiRect bounds,
+        UiRadioOptionLayout selected) { }
     static abstract void PaintOption(UiControlContext context, UiRadioOptionLayout layout, bool selected, UiButtonInteraction interaction);
 }
 

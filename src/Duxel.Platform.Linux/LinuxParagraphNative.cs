@@ -106,6 +106,7 @@ internal static unsafe partial class LinuxParagraphNative
     [LibraryImport(Pango)] internal static partial nint pango_attr_list_new();
     [LibraryImport(Pango)] internal static partial void pango_attr_list_insert(nint attributes, Attribute* attribute);
     [LibraryImport(Pango)] internal static partial Attribute* pango_attr_font_desc_new(nint description);
+    [LibraryImport(Pango)] internal static partial Attribute* pango_attr_letter_spacing_new(int spacing);
     [LibraryImport(Pango)] internal static partial void pango_attr_list_unref(nint attributes);
     [LibraryImport(Pango)] internal static partial void pango_layout_set_attributes(nint layout, nint attributes);
     [LibraryImport(Pango)] internal static partial int pango_layout_get_unknown_glyphs_count(nint layout);

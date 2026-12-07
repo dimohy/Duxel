@@ -264,6 +264,7 @@ public static class DuxelApp
     internal static void ConfigureContext(UiContext context, DuxelAppOptions options, IPlatformBackend platform)
     {
         context.SetDesign(ResolveEffectiveDesign(options, platform));
+        context.SetTextAutofillProvider(options.TextAutofillProvider);
 
         context.SetPlatformTextBackend(platform.TextBackend);
         context.SetWindowTitleBarPlatform(platform.WindowTitleBar);
@@ -386,6 +387,7 @@ public sealed record class DuxelAppOptions
     {
         get; init;
     }
+    public IUiTextAutofillProvider? TextAutofillProvider { get; init; }
     public IUiImageDecoder? ImageDecoder
     {
         get; init;

@@ -8,7 +8,7 @@ public abstract partial class UiWidget
         out PlatformTextLayoutResult layout)
     {
         if (_identity is IdentityCache { TextLayout: { } memo } && memo.Size == request.FontSize && memo.Version == version
-            && memo.RightToLeft == request.RightToLeft
+            && memo.RightToLeft == request.RightToLeft && memo.LetterSpacing == request.LetterSpacing
             && memo.Backend.TryGetTarget(out var previous) && ReferenceEquals(previous, backend)
             && string.Equals(memo.Font, request.FontPath, StringComparison.Ordinal)
             && string.Equals(memo.Secondary, request.SecondaryFontPath, StringComparison.Ordinal)
@@ -38,13 +38,14 @@ public abstract partial class UiWidget
         memo.Font = request.FontPath; memo.Secondary = request.SecondaryFontPath; memo.Text = request.Text;
         memo.Size = request.FontSize; memo.Layout = layout; memo.Version = version;
         memo.RightToLeft = request.RightToLeft;
+        memo.LetterSpacing = request.LetterSpacing;
     }
 
     internal sealed class TextLayoutMemo(IPlatformTextBackend backend)
     {
         internal readonly WeakReference<IPlatformTextBackend> Backend = new(backend);
         internal string? Font, Secondary, Text;
-        internal float Size;
+        internal float Size, LetterSpacing;
         internal ulong Version;
         internal bool RightToLeft;
         internal PlatformTextLayoutResult Layout;

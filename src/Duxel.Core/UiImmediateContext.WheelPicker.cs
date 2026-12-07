@@ -7,6 +7,8 @@ public sealed partial class UiImmediateContext
         var context = new UiControlContext(this);
         using var typography = context.BeginTypography<UiRegularTypeface, UiFluentType300>();
         var options = wheel.Options;
+        var theme = context.Theme;
+        var appearance = options.Appearance?.Invoke(theme);
         var rowHeight = MathF.Max(options.RowHeight, typography.LineHeight + 8);
         var centerIndex = options.VisibleRows / 2;
         var size = context.ConstrainToLayout(new(options.Width, rowHeight * options.VisibleRows));
@@ -93,12 +95,13 @@ public sealed partial class UiImmediateContext
                 _accessibility?.SetListItem(cell, index == centerIndex, interaction.Focused && index == centerIndex, true);
                 if (index == centerIndex)
                 {
-                    context.Frame(row, context.Theme.FrameBgActive, default, 4, 0);
+                    context.Frame(row, appearance?.SelectedSurface ?? theme.FrameBgActive, default, appearance?.Radius ?? 4, 0);
                     if (interaction.Focused) (_accessibilityFocusOwner, _accessibilityFocusTarget) = (root, cell);
-                    if (interaction.FocusVisible) context.FocusOutline(row, 4);
+                    if (interaction.FocusVisible) context.FocusOutline(row, appearance?.Radius ?? 4);
                 }
+                var ink = index == centerIndex ? appearance?.SelectedText ?? theme.Text : appearance?.Text ?? theme.Text;
                 context.TypographyButtonText(item.Label!, row, context.MeasureText(item.Label!),
-                    ApplyAlpha(context.Theme.Text, 1 - MathF.Abs(index - centerIndex) / (centerIndex + 2f)));
+                    ApplyAlpha(ink, 1 - MathF.Abs(index - centerIndex) / (centerIndex + 2f)));
             }
         }
         finally { _accessibilityWidget = owner; }

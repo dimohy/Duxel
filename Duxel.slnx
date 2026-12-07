@@ -2,6 +2,7 @@
   <Folder Name="/samples/">
     <Project Path="samples/Duxel.Scenes/Duxel.Scenes.csproj" />
     <Project Path="samples/Duxel.Moonlake/Duxel.Moonlake.csproj" />
+    <Project Path="samples/Duxel.Material3.Sample/Duxel.Material3.Sample.csproj" />
     <Project Path="samples/Duxel.Gallery/Duxel.Gallery.csproj" />
     <Project Path="samples/Duxel.Gallery.Linux/Duxel.Gallery.Linux.csproj" />
   </Folder>
@@ -10,6 +11,8 @@
     <Project Path="src/Duxel.Core/Duxel.Core.csproj" />
     <Project Path="src/Duxel.Core.Dsl.Generator/Duxel.Core.Dsl.Generator.csproj" />
     <Project Path="src/Duxel.FluentDsl.Generator/Duxel.FluentDsl.Generator.csproj" />
+    <Project Path="src/Duxel.Fluent2/Duxel.Fluent2.csproj" />
+    <Project Path="src/Duxel.Material3/Duxel.Material3.csproj" />
     <Project Path="src/Duxel.Linux.App/Duxel.Linux.App.csproj" />
     <Project Path="src/Duxel.Platform.Linux/Duxel.Platform.Linux.csproj" />
     <Project Path="src/Duxel.Platform.Windows/Duxel.Platform.Windows.csproj" />

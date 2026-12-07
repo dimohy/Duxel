@@ -35,6 +35,7 @@ internal sealed class SvgBrowserGallery : IDisposable
         var directory = Path.Combine(AppContext.BaseDirectory, "Assets", "Svg", "Browser");
         if (group is not ("" or "ClipStorage" or "LayerOrigin" or "StrokeDomains" or "ArcGeometry"))
             throw new ArgumentOutOfRangeException(nameof(group));
+        var scalePreviewForZoom = group == "ArcGeometry";
         directory = Path.Combine(directory, group);
         using var manifest = JsonDocument.Parse(File.ReadAllText(Path.Combine(directory, "references.json")));
         _entries = group switch
@@ -100,7 +101,7 @@ internal sealed class SvgBrowserGallery : IDisposable
                 throw new InvalidDataException("Browser comparison reference has incompatible aspect ratio.");
             var vectorDefinition = GallerySample.Define("vector", () => new UiSvg(_store.Load(sourcePath)) { Size = size });
             var vector = vectorDefinition.Value;
-            var sample = GallerySample.Create(() => new SvgBrowserPair(reference, vector, rasterScale, () => _includeBackground));
+            var sample = GallerySample.Create(() => new SvgBrowserPair(reference, vector, rasterScale, () => _includeBackground, scalePreviewForZoom));
             var factory = sample.Source;
             sample.BindSource(() => (vector.Zoom, vector.RotationDegrees, vector.Margin, vector.CornerRadius, Background : _includeBackground, HighResolution : _highResolution), state =>
             {
@@ -108,7 +109,8 @@ internal sealed class SvgBrowserGallery : IDisposable
                     + $"var sourcePath = Path.Combine(directory, {GallerySample.String(name + ".svg")});\n"
                     + $"var referencePath = Path.Combine(directory, {GallerySample.String(name + ".image-canvas.browser.png")});\n"
                     + $"var size = new UiVector2({GallerySample.Number(size.X)}, {GallerySample.Number(size.Y)});\n"
-                    + $"float rasterScale = {GallerySample.Number(rasterScale)};\nbool _includeBackground = {GallerySample.Boolean(state.Background)};\n";
+                    + $"float rasterScale = {GallerySample.Number(rasterScale)};\nbool _includeBackground = {GallerySample.Boolean(state.Background)};\n"
+                    + $"bool scalePreviewForZoom = {GallerySample.Boolean(scalePreviewForZoom)};\n";
                 var body = bitmapDefinition.Source + "\n"
                     + $"SvgBrowserReference.Validate(sourcePath, bitmap.RgbaPixels, {GallerySample.String(sourceHash)}, {GallerySample.String(pixelHash)});\n\n"
                     + referenceDefinition.Source + "\nreference.Size = size;\nreference.CornerRadius = 0;\n\n"

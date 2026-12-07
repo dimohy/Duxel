@@ -23,7 +23,8 @@ public sealed partial class UiImmediateContext
 {
     internal double RenderVirtualViewport(string id, UiVector2 size, in UiVirtualListGeometry geometry, double requested,
         bool changed, bool horizontal, bool rightToLeft, UiScrollOwner owner, Action<UiImmediateContext, UiVirtualViewport> render,
-        UiVirtualItemContainer? virtualItems, Func<double, double>? restoreAnchor, out bool anchorDeferred, bool ownsWheelInput = false)
+        UiVirtualItemContainer? virtualItems, Func<double, double>? restoreAnchor, out bool anchorDeferred, bool ownsWheelInput = false,
+        IUiVerticalScrollNode? verticalNode = null, bool allowMouseContentDrag = false)
     {
         EnsureNotMeasuring();
         var contentExtent = geometry.ContentExtent;
@@ -56,47 +57,60 @@ public sealed partial class UiImmediateContext
                 horizontal ? _mouseWheel == 0 : _mouseWheelHorizontal == 0);
         var previousParent = _accessibilityParent;
         var tree = _accessibility;
+        var enabled = CanContinueViewportDrag;
+        var viewportSize = new UiVector2(viewport.Width, viewport.Height);
         UiAccessibilityTree.Request? virtualRequest = null;
-        if (tree is not null)
-        {
-            var enabled = IsControlEnabled && _popupTierDepth >= _blockingKeyboardTier;
-            if (enabled)
-                offset = tree.ApplyVirtualScrollIntoView(resolvedId, offset, maximum, horizontal);
-            var viewportSize = new UiVector2(viewport.Width, viewport.Height);
-            var range = UiAccessibilityScrollInfo.VirtualList(viewportSize, contentExtent, offset, horizontal, rightToLeft);
-            var scroll = TakeAccessibilityScrollRequest(tree, resolvedId, clippedViewport, range, enabled);
-            if (scroll is { Scroll : { } command })
-            {
-                var step = GetFrameHeight() * 3f;
-                offset = horizontal ? command.ApplyVirtualHorizontal(range, step) : command.ApplyVertical(range, step);
-                range = UiAccessibilityScrollInfo.VirtualList(viewportSize, contentExtent, offset, horizontal, rightToLeft);
-                scroll.Result = UiAccessibilityResult.Success;
-            }
-            else if (virtualItems is not null)
-            {
-                virtualRequest = virtualItems.Prepare(tree, resolvedId, geometry, virtualViewport, maximum, enabled, ref offset);
-                range = UiAccessibilityScrollInfo.VirtualList(viewportSize, contentExtent, offset, horizontal, rightToLeft);
-            }
-            ExposeAccessibility(resolvedId, previousParent, UiAccessibilityRole.Pane, "Virtual list", root,
-                focusable : false, valuePattern : false, scroll : CanPublishScroll(clippedViewport, range) ? range : null,
-                virtualItemContainer : virtualItems is not null);
-            tree.CaptureScrollViewport(resolvedId, viewport, enclosingClip, range);
-            _accessibilityParent = resolvedId;
-        }
+        var vertical = BeginVirtualVerticalScroll(verticalNode, owner, viewport, offset, allowMouseContentDrag, enabled,
+            interruptFling: changed || offset != initialOffset);
         try
         {
-            render(this, virtualViewport with { Offset = offset });
+            offset = vertical.OffsetOr(offset);
+            if (tree is not null)
+            {
+                if (enabled)
+                    offset = tree.ApplyVirtualScrollIntoView(resolvedId, offset, maximum, horizontal);
+                var range = UiAccessibilityScrollInfo.VirtualList(viewportSize, contentExtent, offset, horizontal, rightToLeft);
+                var scroll = TakeAccessibilityScrollRequest(tree, resolvedId, clippedViewport, range, enabled);
+                if (scroll is { Scroll : { } command })
+                {
+                    var step = GetFrameHeight() * 3f;
+                    offset = horizontal ? command.ApplyVirtualHorizontal(range, step) : command.ApplyVertical(range, step);
+                    scroll.Result = UiAccessibilityResult.Success;
+                }
+                else if (virtualItems is not null)
+                    virtualRequest = virtualItems.Prepare(tree, resolvedId, geometry, virtualViewport, maximum, enabled, ref offset);
+            }
+            vertical.SetLayoutOffset(offset);
+            using var scrollContent = BeginScrollContentViewport(root, viewport, horizontal ? UiScrollAxis.Horizontal : UiScrollAxis.Vertical,
+                owner, offset, maximum, rightToLeft, interruptedFling: offset != initialOffset);
+            scrollContent.AdvanceHorizontalFling();
+            if (tree is not null)
+            {
+                var range = UiAccessibilityScrollInfo.VirtualList(viewportSize, contentExtent, scrollContent.HorizontalOffsetOr(offset), horizontal, rightToLeft);
+                ExposeAccessibility(resolvedId, previousParent, UiAccessibilityRole.Pane, "Virtual list", root,
+                    focusable : false, valuePattern : false, scroll : CanPublishScroll(clippedViewport, range) ? range : null,
+                    virtualItemContainer : virtualItems is not null);
+                tree.CaptureScrollViewport(resolvedId, viewport, enclosingClip, range);
+                _accessibilityParent = resolvedId;
+            }
+            render(this, virtualViewport with { Offset = scrollContent.HorizontalOffsetOr(offset) });
+            offset = scrollContent.HorizontalOffsetOr(offset);
             if (tree is not null)
                 virtualItems?.Complete(tree, resolvedId, viewport, virtualRequest);
         }
         finally
         {
             _accessibilityParent = previousParent;
+            vertical.Dispose();
         }
+        vertical.EndDrag();
+        offset = vertical.OffsetOr(offset);
         var beforeWheel = offset;
         if (!ownsWheelInput && IsScrollHoverable(root, CurrentClipRect))
-            offset = ApplyScrollWheel(offset, maximum, GetFrameHeight() * (rightToLeft ? -3f : 3f),
-                ref (horizontal ? ref _mouseWheelHorizontal : ref _mouseWheel));
+            offset = verticalNode is not null
+                ? vertical.Wheel(offset, GetFrameHeight() * 3f)
+                : ApplyScrollWheel(offset, maximum, GetFrameHeight() * (rightToLeft ? -3f : 3f),
+                    ref (horizontal ? ref _mouseWheelHorizontal : ref _mouseWheel));
         offset = RenderVirtualScrollbar(owner, track, offset, maximum, contentExtent, horizontal, rightToLeft,
             changed || offset != beforeWheel || offset != requested);
         FinishLayoutBox(origin, size);
@@ -104,6 +118,35 @@ public sealed partial class UiImmediateContext
             _requestFrame?.Invoke();
         anchorDeferred = restoreAnchor is not null && !visible && offset == initialOffset;
         return offset;
+    }
+
+    private VirtualVerticalScrollScope BeginVirtualVerticalScroll(IUiVerticalScrollNode? node, UiScrollOwner owner,
+        UiRect viewport, double offset, bool allowMouseContentDrag, bool enabled, bool interruptFling)
+    {
+        if (node is null)
+            return default;
+        node.ScrollOffset = offset;
+        var press = IsVerticalContentPress(viewport, allowMouseContentDrag);
+        var drag = owner.GetVirtualVerticalDrag(node, this, press);
+        drag?.Advance(this, interruptFling || InterruptVerticalMotion(viewport));
+        var nesting = BeginVerticalNesting(node, viewport, drag, press, enabled);
+        return new(this, node, nesting, drag, ViewportClickRevision, press, enabled);
+    }
+
+    private readonly struct VirtualVerticalScrollScope(UiImmediateContext ui, IUiVerticalScrollNode node,
+        VerticalNestingScope nesting, UiVerticalContentScroll? drag, uint clickRevision, bool press, bool enabled) : IDisposable
+    {
+        internal IUiVerticalScrollNode? Parent => nesting.Parent;
+        internal double OffsetOr(double offset) => node?.ScrollOffset ?? offset;
+        internal void SetLayoutOffset(double offset)
+        {
+            if (node is not null)
+                node.ScrollOffset = offset;
+        }
+        internal double Wheel(double offset, float step)
+            => enabled && !ui._layoutPointerBlocked ? ui.ApplyRoutedVerticalWheel(node, nesting.Parent, offset, step) : offset;
+        internal void EndDrag() => drag?.End(ui, clickRevision, press);
+        public void Dispose() => nesting.Dispose();
     }
 
     private double RenderVirtualScrollbar(UiScrollOwner owner, UiRect track, double offset, double maximum, double contentExtent,

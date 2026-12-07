@@ -17,11 +17,8 @@ public sealed class FluentDslGenerator : IIncrementalGenerator
         var parsed = context.AdditionalTextsProvider
             .Where(file => file.Path.EndsWith(".duxel", StringComparison.OrdinalIgnoreCase))
             .Select(static (file, cancellationToken) => Parse(file, cancellationToken));
-        var typography = context.CompilationProvider.Select(static (compilation, _) =>
-            compilation.GetTypeByMetadataName("Duxel.Core.Text")?.GetMembers()
-                .OfType<IFieldSymbol>().Where(field => field.HasConstantValue).Select(field => field.Name)
-                .ToImmutableArray() ?? []);
-        var screens = parsed.Combine(typography).Select(static (input, _) => Compile(input.Left, input.Right));
+        var widgetSets = context.CompilationProvider.Select(static (compilation, _) => new DslWidgetSets(compilation));
+        var screens = parsed.Combine(widgetSets).Select(static (input, _) => Compile(input.Left, input.Right));
         context.RegisterSourceOutput(screens.Collect(), static (output, files) => Emit(output, files));
 
         var host = context.CompilationProvider.Select(static (compilation, _) =>
@@ -61,13 +58,13 @@ public sealed class FluentDslGenerator : IIncrementalGenerator
         }
     }
 
-    private static CompiledFile Compile(ParsedFile file, ImmutableArray<string> typography)
+    private static CompiledFile Compile(ParsedFile file, DslWidgetSets widgetSets)
     {
         if (file.Error is { } parseError)
             return new(file.Path, file.Text, null, parseError);
         try
         {
-            return new(file.Path, file.Text, new DslCompiler(typography).Compile(file.Document!), null);
+            return new(file.Path, file.Text, new DslCompiler(widgetSets).Compile(file.Document!), null);
         }
         catch (DslError error)
         {

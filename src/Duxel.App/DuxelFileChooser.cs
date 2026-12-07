@@ -1,6 +1,10 @@
 using System.Globalization;
 using System.IO.Enumeration;
 using Duxel.Core;
+using ChooserButton = Duxel.Core.UiButton<Duxel.Core.UiReleaseButtonBehavior, Duxel.Core.UiDefaultButtonPresentation>;
+using ChooserCheckbox = Duxel.Core.UiToggle<bool, Duxel.Core.UiBooleanToggleValue, Duxel.Core.UiSpaceButtonBehavior, Duxel.Core.UiSkinCheckboxPresentation>;
+using ChooserInput = Duxel.Core.UiInput<Duxel.Core.UiStandardTextInputBehavior, Duxel.Core.UiContextInputPresentation>;
+using ChooserText = Duxel.Core.UiText<System.Func<string>, Duxel.Core.UiGetterTextSource, Duxel.Core.UiContextWrappedTextPresentation>;
 
 namespace Duxel.App;
 
@@ -9,9 +13,9 @@ internal sealed class DuxelFileChooser : IDisposable
 {
     private readonly UiFileDialogRequest _request;
     private readonly Action _requestFrame;
-    private readonly UiFluentDialog _dialog;
+    private readonly UiDialog<ChooserDialogPresentation> _dialog;
     private readonly UiVirtualList<Rows> _list;
-    private readonly UiFluentButton _accept;
+    private readonly ChooserButton _accept;
     private readonly UiState<string> _location = new("");
     private readonly UiState<string> _fileName = new("");
     private readonly UiState<string> _message = new("");
@@ -36,17 +40,17 @@ internal sealed class DuxelFileChooser : IDisposable
         _fileName.Value = request.SuggestedFileName ?? "";
         _list = Dux.VirtualList(new Rows(this), 0, new(ItemExtent: 36, Width: 540, Height: 228));
         _list.AccessibleName = Text("Files and folders");
-        var path = Fluent.Input(Text("Current folder"), _location.Binding, 4096, 380);
+        var path = new ChooserInput(Text("Current folder"), _location.Binding, 4096, 380);
         var children = new List<UiWidget>
         {
             Dux.Row(new(Spacing: 8),
                 Dux.Expanded(path),
-                Fluent.Button(Text("Go"), () => Load(_location.Value)),
-                Fluent.Button(Text("Up"), () => Load(Directory.GetParent(_directory)?.FullName ?? _directory))),
+                new ChooserButton(Text("Go"), () => Load(_location.Value)),
+                new ChooserButton(Text("Up"), () => Load(Directory.GetParent(_directory)?.FullName ?? _directory))),
             _list
         };
         if (!FoldersOnly && !request.AllowMultiple)
-            children.Add(Fluent.Input(Text("File name"), new UiBinding<string>(() => _fileName.Value, name =>
+            children.Add(new ChooserInput(Text("File name"), new UiBinding<string>(() => _fileName.Value, name =>
             {
                 _fileName.Value = name;
                 ResetReplace();
@@ -63,13 +67,14 @@ internal sealed class DuxelFileChooser : IDisposable
                     Load(_directory);
                 }
             });
-            children.Add(Fluent.Select(Text("File type"), selected, options, new(ExpandLabel : Text("Show options"))));
+            children.Add(new UiSelect<ChooserSelectPresentation>(Text("File type"), selected, options,
+                new(ExpandLabel: Text("Show options"))));
         }
-        children.Add(Fluent.Body1(() => _message.Value));
-        _accept = Fluent.Button(AcceptLabel, Accept);
-        _dialog = Fluent.Dialog(request.Title ?? AcceptLabel,
+        children.Add(new ChooserText(() => _message.Value));
+        _accept = new ChooserButton(AcceptLabel, Accept);
+        _dialog = new UiDialog<ChooserDialogPresentation>(request.Title ?? AcceptLabel,
             new UiColumn(children.ToArray(), new(Spacing: 8, MainAxisSize: UiMainAxisSize.Min)),
-            [_accept, Fluent.Button(Text("Cancel"), Cancel)],
+            [_accept, new ChooserButton(Text("Cancel"), Cancel)],
             new(LightDismiss: false, MotionEnabled: false));
         _dialog.OpenChanged = open => { if (!open) complete(_result); };
         _dialog.Show();
@@ -214,19 +219,19 @@ internal sealed class DuxelFileChooser : IDisposable
             var entry = owner._entries[index];
             if (entry.Folder)
             {
-                var open = Fluent.Button(string.Format(owner._culture, owner.Text("Open folder {0}"), entry.Name), () => owner.Load(entry.Path));
+                var open = new ChooserButton(string.Format(owner._culture, owner.Text("Open folder {0}"), entry.Name), () => owner.Load(entry.Path));
                 return owner.FoldersOnly && owner._request.AllowMultiple
                     ? Dux.Row(new(Spacing: 8), Check(entry), open)
                     : open;
             }
-            return owner._request.AllowMultiple ? Check(entry) : Fluent.Button(entry.Name, () =>
+            return owner._request.AllowMultiple ? Check(entry) : new ChooserButton(entry.Name, () =>
             {
                 owner.ResetReplace();
                 owner._fileName.Value = entry.Name;
             });
         }
 
-        private UiWidget Check(Entry entry) => Fluent.Checkbox(entry.Name, new UiBinding<bool>(
+        private UiWidget Check(Entry entry) => new ChooserCheckbox(entry.Name, new UiBinding<bool>(
             () => owner._selected.Contains(entry.Path), selected => owner.Select(entry, selected)));
 
         public void Bind(UiWidget widget, int index) { }

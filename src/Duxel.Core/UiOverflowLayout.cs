@@ -7,9 +7,14 @@ public readonly record struct UiOverflowItem(float Extent, int Priority = 0);
 public readonly record struct UiOverflowOptions(float Spacing = 0, int MinimumVisible = 0,
     UiOverflowCollapseDirection CollapseFrom = UiOverflowCollapseDirection.End, bool RightToLeft = false)
 {
+    /// <summary>Optional count limit independent of the size available to the visible items.</summary>
+    public int? MaximumVisible { get; init; }
+    /// <summary>Uses the current control direction for leading-edge placement.</summary>
+    public bool MirrorInRightToLeft { get; init; }
     public UiOverflowOptions Validate()
     {
-        if (!float.IsFinite(Spacing) || Spacing < 0 || MinimumVisible < 0 || (uint)CollapseFrom > 1)
+        if (!float.IsFinite(Spacing) || Spacing < 0 || MinimumVisible < 0 || (uint)CollapseFrom > 1
+            || MaximumVisible is { } maximum && maximum < MinimumVisible)
             throw new ArgumentOutOfRangeException(nameof(UiOverflowOptions));
         return this;
     }
@@ -51,7 +56,8 @@ public static class UiOverflowLayout
             total += item.Extent;
         }
         visible[..items.Length].Fill(true);
-        if (total <= available)
+        var maximumVisible = options.MaximumVisible ?? items.Length;
+        if (items.Length <= maximumVisible && total <= available)
             return new(items.Length, 0, total, total, 0, false, true);
 
         Candidate[]? rented = null;
@@ -74,7 +80,8 @@ public static class UiOverflowLayout
             var removed = 0;
             while (removed < limit)
             {
-                if (candidates[removed].SuffixExtent + options.Spacing + indicator <= available) break;
+                if (items.Length - removed <= maximumVisible &&
+                    candidates[removed].SuffixExtent + options.Spacing + indicator <= available) break;
                 visible[candidates[removed].Index] = false;
                 removed++;
             }

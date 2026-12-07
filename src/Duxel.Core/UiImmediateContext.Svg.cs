@@ -29,24 +29,33 @@ public sealed partial class UiImmediateContext
     {
         ReleaseOwnedPaintGroups();
         _svgTextureCache?.Dispose();
+        _shaderBrushCache?.Dispose();
         _fontIconTextureCache?.Dispose();
         _imageTextureCache?.Dispose();
         _shadowTextureCache?.Dispose();
         _popupSurfaceTextureCache?.Dispose();
     }
-    internal void RenderSvg(UiSvg svg)
+    internal void RenderSvg(UiSvg svg, UiColor? tint = null, bool tintFromTextureAlpha = false, bool contain = false)
     {
         EnsureNotMeasuring();
         var size = ConstrainToLayout(svg.NaturalSize());
         var cursor = AdvanceCursor(size);
         var bounds = new UiRect(cursor.X, cursor.Y, size.X, size.Y);
-        PaintSvg(svg, bounds);
+        var contentBounds = bounds;
+        if (contain && size.X > 0 && size.Y > 0)
+        {
+            var natural = svg.Document.IntrinsicSize;
+            var scale = MathF.Min(size.X / natural.X, size.Y / natural.Y);
+            var fittedWidth = natural.X * scale;
+            var fittedHeight = natural.Y * scale;
+            contentBounds = new(bounds.X + (size.X - fittedWidth) / 2, bounds.Y + (size.Y - fittedHeight) / 2,
+                fittedWidth, fittedHeight);
+        }
+        PaintSvg(svg, contentBounds, tint, tintFromTextureAlpha);
         if (svg.AccessibleName is { Length : > 0 } name)
-            ExposeAccessibility(ResolveId(svg.AccessibilityInputId(name)), _accessibilityParent,
-                UiAccessibilityRole.Image, name, bounds, readOnly : true, focusable : false, valuePattern : false,
-                literalLabel : true, imageInfo : new(bounds, name));
+            ExposeImageAccessibility(svg.AccessibilityInputId(name), name, bounds);
     }
-    internal void PaintSvg(UiSvg svg, UiRect bounds, UiColor? tint = null)
+    internal void PaintSvg(UiSvg svg, UiRect bounds, UiColor? tint = null, bool tintFromTextureAlpha = false)
     {
         EnsureNotMeasuring();
         svg.ObservePaint(this);
@@ -70,12 +79,12 @@ public sealed partial class UiImmediateContext
         if (svg.CornerRadius > 0 && viewport.Camera is null)
         {
             _builder.AddImageRounded(texture, contentBounds, UiImageUvTransform.Identity, tint ?? svg.Tint, svg.CornerRadius,
-                CurrentClipRect, svg.NaturalSize());
+                CurrentClipRect, svg.NaturalSize(), tintFromTextureAlpha);
             return;
         }
         _builder.AddImageCamera(texture, contentBounds, viewport.UvMinimum,
             viewport.UvMaximum, tint ?? svg.Tint,
-            svg.CornerRadius, svg.NaturalSize(), CurrentClipRect);
+            svg.CornerRadius, svg.NaturalSize(), CurrentClipRect, tintFromTextureAlpha);
     }
     internal int TextureFrame => _state.FrameCount;
     internal bool IsTextureRetained(UiTextureId texture)

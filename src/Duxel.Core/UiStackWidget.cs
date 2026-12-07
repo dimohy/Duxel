@@ -1,5 +1,10 @@
 namespace Duxel.Core;
 
+internal interface IUiStackPointerBounds
+{
+    UiRect GetStackPointerBounds(UiImmediateContext ui, UiRect allocation);
+}
+
 public enum UiStackFit
 {
     Loose, Expand, Passthrough
@@ -17,6 +22,7 @@ public readonly record struct UiStackOptions(UiAlignment? Alignment = null, UiSt
 public readonly record struct UiPositionedOptions(float? Left = null, float? Top = null, float? Right = null,
     float? Bottom = null, float? Width = null, float? Height = null)
 {
+    internal bool ConstrainUnspecifiedSize { get; init; }
     public bool IsPositioned => Left.HasValue || Top.HasValue || Right.HasValue || Bottom.HasValue || Width.HasValue || Height.HasValue;
     public UiPositionedOptions Validate()
     {
@@ -43,6 +49,7 @@ public class UiPositionedWidget : UiControlWidget
         }
     }
     protected override bool CanRetainMeasurement => Child.RetainsMeasurement;
+    internal override bool AllowsVisualOverflow => Child.AllowsVisualOverflow;
     public UiPositionedOptions Options
     {
         get => _options;
@@ -77,7 +84,7 @@ public class UiPositionedWidget : UiControlWidget
         var size = context.AllocatedLayoutSize;
         var origin = ui.AllocateLayoutBox(size);
         var bounds = new UiRect(origin.X, origin.Y, size.X, size.Y);
-        ui.RenderLayoutChild(Child, bounds, bounds);
+        ui.RenderLayoutChild(Child, bounds, Child.AllowsVisualOverflow ? ui.ControlClipRect : bounds);
         ui.FinishLayoutBox(origin, size);
     }
     private protected override void ReleaseOwnedResources()
@@ -92,11 +99,13 @@ public class UiStackWidget : UiMultiChildWidget
 {
     private UiRect[] _rects;
     private UiPositionedWidget?[] _positioned;
+    private IUiStackPointerBounds?[]? _pointerBounds;
     private UiStackOptions _options;
     private UiRetainedLayout<UiVector2>? _retained;
     protected override bool CanRetainArrangement => true;
     protected override bool CanRetainMeasurement => _retained is { IsValid: true };
     internal override void InvalidateRetainedMeasurement() => _retained?.Invalidate();
+    internal void DiscardPreparedArrangement() => _retained?.Clear();
     public UiStackOptions Options
     {
         get => _options;
@@ -153,8 +162,12 @@ public class UiStackWidget : UiMultiChildWidget
         var ordinary = 0;
         for (var i = 0; i < Children.Length; i++)
         {
-            var positioned = context.ResolveLayoutRoot(Children[i]) as UiPositionedWidget;
+            var layoutRoot = context.ResolveLayoutRoot(Children[i]);
+            var positioned = layoutRoot as UiPositionedWidget;
             _positioned[i] = positioned;
+            var pointer = (positioned is null ? layoutRoot : context.ResolveLayoutRoot(positioned.Child)) as IUiStackPointerBounds;
+            if (pointer is not null || _pointerBounds is not null)
+                (_pointerBounds ??= new IUiStackPointerBounds?[Children.Length])[i] = pointer;
             if (positioned?.Options.IsPositioned == true)
                 continue;
             var size = context.MeasureParentDataChild(Children[i], positioned, childConstraints);
@@ -187,7 +200,8 @@ public class UiStackWidget : UiMultiChildWidget
                 }
                 var width = Extent(options.Left, options.Right, options.Width, stackSize.X);
                 var height = Extent(options.Top, options.Bottom, options.Height, stackSize.Y);
-                var size = context.MeasureParentDataChild(Children[i], p, new(width ?? 0, width ?? float.PositiveInfinity, height ?? 0, height ?? float.PositiveInfinity));
+                var max = options.ConstrainUnspecifiedSize ? stackSize : new UiVector2(float.PositiveInfinity, float.PositiveInfinity);
+                var size = context.MeasureParentDataChild(Children[i], p, new(width ?? 0, width ?? max.X, height ?? 0, height ?? max.Y));
                 rect = new(0, 0, size.X, size.Y);
             }
             var x = options.Left ?? (options.Right is { } right ? stackSize.X - right - rect.Width : (stackSize.X - rect.Width) * (alignment.X + 1) * .5f);
@@ -212,7 +226,9 @@ public class UiStackWidget : UiMultiChildWidget
         for (var i = Children.Length - 1; i >= 0; i--)
         {
             var rect = _rects[i];
-            if (ui.IsLayoutPointerInside(new(origin.X + rect.X, origin.Y + rect.Y, rect.Width, rect.Height), root))
+            var allocation = new UiRect(origin.X + rect.X, origin.Y + rect.Y, rect.Width, rect.Height);
+            var pointerBounds = _pointerBounds?[i]?.GetStackPointerBounds(ui, allocation) ?? allocation;
+            if (ui.IsLayoutPointerInside(pointerBounds, root))
             {
                 topmost = i;
                 break;
@@ -234,6 +250,7 @@ public class UiStackWidget : UiMultiChildWidget
     {
         _rects = [];
         _positioned = [];
+        _pointerBounds = null;
         _retained = null;
         base.ReleaseOwnedResources();
     }

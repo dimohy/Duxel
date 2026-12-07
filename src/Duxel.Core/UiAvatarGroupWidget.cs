@@ -132,7 +132,7 @@ public class UiAvatarGroup<TBehavior, TPresentation> : UiControlWidget
         _identifiers = Enumerable.Range(0, items.Length).Select(i => "##avatar-" + i).ToArray();
         for (var i = 0; i < items.Length; i++)
         {
-            var avatar = _avatars[i] = Fluent.Avatar(items[i].Name);
+            var avatar = _avatars[i] = new UiFluentAvatar(items[i].Name);
             avatar.Initials = items[i].Initials;
             avatar.Source = items[i].Source;
             avatar.Icon = items[i].Icon;
@@ -262,7 +262,3 @@ public class UiAvatarGroup<TPresentation> : UiAvatarGroup<UiDefaultMenuBehavior,
         Action<string>? selected = null, UiWidgetIdentity identity = UiWidgetIdentity.Instance)
         : base(label, items, options, selected, identity) { }
 }
-
-[UiWidgetStyle(typeof(UiAvatarGroup<>), typeof(UiFluentAvatarGroupPresentation))]
-[UiComponent("AvatarGroup", UiComponentExposure.Fluent)]
-public partial class UiFluentAvatarGroup;

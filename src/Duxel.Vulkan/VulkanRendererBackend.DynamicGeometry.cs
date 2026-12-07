@@ -8,6 +8,8 @@ namespace Duxel.Vulkan;
 
 public sealed unsafe partial class VulkanRendererBackend
 {
+    private const nuint DozenVertexBufferMinimumBytes = 64 * 1024;
+
     // Small layers do not need thousands of primitive slots. Grow from actual
     // demand, with headroom for incremental animation and a cap on unused space.
     private static nuint StreamBufferCapacity(nuint required, nuint previous, nuint maxPadding)
@@ -42,6 +44,10 @@ public sealed unsafe partial class VulkanRendererBackend
         }
 
         var newSize = StreamBufferCapacity(requiredSize, renderBuffers.VertexSize, (nuint)(5_000 * sizeof(UiVertex)));
+        // Fit the initial Dozen vertex stream in one D3D12 placement unit.
+        // This lets small geometry grow inside the same mapped Vulkan buffer.
+        if (_devicePolicy.DriverId == DriverId.MesaDozen)
+            newSize = Math.Max(newSize, DozenVertexBufferMinimumBytes);
 
         CreateBuffer(
             newSize,
@@ -52,9 +58,7 @@ public sealed unsafe partial class VulkanRendererBackend
             preferredProperties: MemoryPropertyFlags.DeviceLocalBit | MemoryPropertyFlags.HostVisibleBit | MemoryPropertyFlags.HostCoherentBit);
         renderBuffers.VertexAddress = GetBufferDeviceAddress(renderBuffers.VertexBuffer);
 
-        void* mapped;
-        Check(_vk.MapMemory(_device, renderBuffers.VertexMemory, 0, newSize, 0, &mapped));
-        renderBuffers.VertexMappedPtr = mapped;
+        renderBuffers.VertexMappedPtr = MapFrameGeometryMemory(renderBuffers.VertexMemory, frame, "vertex", renderBuffers.VertexSize, requiredSize, newSize);
 
         renderBuffers.VertexSize = newSize;
         frameData.RenderBuffers = renderBuffers;
@@ -93,9 +97,7 @@ public sealed unsafe partial class VulkanRendererBackend
             out renderBuffers.IndexBuffer,
             out renderBuffers.IndexMemory);
 
-        void* mapped;
-        Check(_vk.MapMemory(_device, renderBuffers.IndexMemory, 0, newSize, 0, &mapped));
-        renderBuffers.IndexMappedPtr = mapped;
+        renderBuffers.IndexMappedPtr = MapFrameGeometryMemory(renderBuffers.IndexMemory, frame, "index", renderBuffers.IndexSize, requiredSize, newSize);
 
         renderBuffers.IndexSize = newSize;
         frameData.RenderBuffers = renderBuffers;
@@ -142,12 +144,26 @@ public sealed unsafe partial class VulkanRendererBackend
             preferredProperties: MemoryPropertyFlags.DeviceLocalBit | MemoryPropertyFlags.HostVisibleBit | MemoryPropertyFlags.HostCoherentBit);
         renderBuffers.PrimitiveAddress = GetBufferDeviceAddress(renderBuffers.PrimitiveBuffer);
 
-        void* mapped;
-        Check(_vk.MapMemory(_device, renderBuffers.PrimitiveMemory, 0, newSize, 0, &mapped));
-        renderBuffers.PrimitiveMappedPtr = mapped;
+        renderBuffers.PrimitiveMappedPtr = MapFrameGeometryMemory(renderBuffers.PrimitiveMemory, frame, "primitive", renderBuffers.PrimitiveSize, requiredSize, newSize);
         renderBuffers.PrimitiveSize = newSize;
         frameData.RenderBuffers = renderBuffers;
         _frames[frame] = frameData;
+    }
+
+    private void* MapFrameGeometryMemory(DeviceMemory memory, int slot, string stream, nuint previous, nuint required, nuint size)
+    {
+        void* mapped;
+        var result = _vk.MapMemory(_device, memory, 0, size, 0, &mapped);
+        if (result != Result.Success)
+        {
+            TraceVulkanFailure(result);
+            throw new InvalidOperationException(
+                $"Vulkan vkMapMemory failed for the {stream} stream in frame {_frameIndex}, slot {slot}, on {_devicePolicy.DeviceName}. " +
+                $"Previous {previous} bytes, required {required} bytes, map size {size} bytes, result {result}.");
+        }
+        if (_profilingEnabled)
+            WriteVulkanProfileLine($"[duxel-vk-geometry] frame={_frameIndex} slot={slot} stream={stream} previous={previous} required={required} mapped={size}");
+        return mapped;
     }
 
     private void DestroyGeometryBuffers()

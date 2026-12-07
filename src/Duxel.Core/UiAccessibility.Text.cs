@@ -3,10 +3,14 @@ using System.Text;
 
 namespace Duxel.Core;
 
+internal readonly record struct UiAccessibilityTextRangeChange(UiAccessibilityElement Element, bool TextChanged, bool SelectionChanged);
+
 /// <summary>Immutable text and Unicode scalar offsets shared by published text states.</summary>
 public sealed class UiAccessibilityTextContent
 {
     private readonly int[]? _utf16Offsets;
+    internal string SourceText { get; }
+    internal UiTextDisplayProjection? DisplayProjection { get; }
     public string Text
     {
         get;
@@ -15,9 +19,14 @@ public sealed class UiAccessibilityTextContent
     {
         get;
     }
-    public UiAccessibilityTextContent(string text)
+    public UiAccessibilityTextContent(string text) : this(text, null) { }
+
+    internal UiAccessibilityTextContent(string sourceText, UiTextDisplayProjection? projection)
     {
-        ArgumentNullException.ThrowIfNull(text);
+        ArgumentNullException.ThrowIfNull(sourceText);
+        SourceText = sourceText;
+        DisplayProjection = projection;
+        var text = projection?.Text ?? sourceText;
         Text = text;
         var count = 0;
         for (var offset = 0; offset < text.Length; count++)

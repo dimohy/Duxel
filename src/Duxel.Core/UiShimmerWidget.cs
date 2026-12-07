@@ -88,9 +88,6 @@ public class UiShimmerWidget : UiArrangedChildrenWidget
     }
 }
 
-[UiWidgetStyle(typeof(UiShimmerWidget))]
-[UiComponent("Shimmer", UiComponentExposure.Fluent)]
-public partial class UiFluentShimmer;
 
 public sealed partial class UiImmediateContext
 {

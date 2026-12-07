@@ -56,17 +56,25 @@ public sealed unsafe partial class VulkanRendererBackend
 
     private void WaitForPresentationFencesAtShutdown()
     {
-        if(!_swapchainMaintenanceEnabled)return;
-        void Wait(List<Fence> fences)
+        if(!_swapchainMaintenanceEnabled||_deviceLostDuringCleanup)return;
+        bool Wait(List<Fence> fences)
         {
-            if(fences.Count==0)return;
+            if(fences.Count==0)return true;
             var last=fences[^1];
             if(_profilingEnabled)WriteVulkanProfileLine($"[duxel-vk-shutdown] presentation-wait fence={last.Handle} count={fences.Count}");
-            Check(_vk.WaitForFences(_device,1,&last,true,ulong.MaxValue));
+            var result=_vk.WaitForFences(_device,1,&last,true,ulong.MaxValue);
+            if(result==Result.ErrorDeviceLost)
+            {
+                _deviceLostDuringCleanup=true;
+                return false;
+            }
+            Check(result);
             if(_profilingEnabled)WriteVulkanProfileLine("[duxel-vk-shutdown] presentation-wait complete");
+            return true;
         }
-        Wait(_activePresentFences);
-        foreach(var retired in _retiredPresentations)Wait(retired.PresentFences);
+        if(!Wait(_activePresentFences))return;
+        foreach(var retired in _retiredPresentations)
+            if(!Wait(retired.PresentFences))return;
     }
 
     private void DestroyPresentationFencePool()

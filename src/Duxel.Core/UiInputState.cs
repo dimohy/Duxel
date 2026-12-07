@@ -25,6 +25,8 @@ public readonly record struct UiInputState(
     KeyModifiers Modifiers
 )
 {
+    /// <summary>The primary pointer sequence comes from direct contact, such as a finger or a pen tip.</summary>
+    public bool IsTouchContact { get; init; }
     public bool MiddleMouseDown
     {
         get; init;
@@ -72,6 +74,7 @@ public readonly record struct UiIO(
     KeyModifiers Modifiers
 )
 {
+    public bool IsTouchContact { get; init; }
     public bool MiddleMouseDown
     {
         get; init;

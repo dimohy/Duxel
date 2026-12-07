@@ -1,6 +1,8 @@
 // MessageBar layout follows Fluent UI (MIT, Microsoft Corporation); see Duxel.Core.ThirdPartyNotices.txt.
 namespace Duxel.Core;
 
+internal interface IUiMessageBarContent;
+
 public enum UiMessageBarIntent
 {
     Info, Success, Warning, Error
@@ -304,7 +306,3 @@ public class UiMessageBar<TPresentation> : UiMultiChildWidget, IUiMessageBarCont
         base.ReleaseOwnedResources();
     }
 }
-
-[UiWidgetStyle(typeof(UiMessageBar<>), typeof(UiFluentMessageBarPresentation))]
-[UiComponent("MessageBar", UiComponentExposure.Fluent)]
-public partial class UiFluentMessageBar;

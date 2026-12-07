@@ -8,10 +8,13 @@ public sealed record UiSegmentedControlOptions(float Width = 320, bool EqualWidt
     UiSegmentedControlStyle Style = UiSegmentedControlStyle.NeutralOverNavBarPill, float HorizontalInset = 16,
     string UnreadLabel = "Unread", bool IsFixedWidth = true)
 {
+    public float MinimumHeight { get; init; } = 32;
+
     internal void Validate()
     {
         if (!float.IsFinite(Width) || Width < 0) throw new ArgumentOutOfRangeException(nameof(Width));
         if (!float.IsFinite(HorizontalInset) || HorizontalInset < 0) throw new ArgumentOutOfRangeException(nameof(HorizontalInset));
+        if (!float.IsFinite(MinimumHeight) || MinimumHeight < 24) throw new ArgumentOutOfRangeException(nameof(MinimumHeight));
         if ((uint)Style > 3) throw new ArgumentOutOfRangeException(nameof(Style));
         ArgumentException.ThrowIfNullOrWhiteSpace(UnreadLabel);
     }
@@ -58,7 +61,7 @@ public partial class UiSegmentedControlWidget : UiControlWidget
             _options = value;
             if (previous.Width != value.Width || previous.EqualWidth != value.EqualWidth
                 || previous.RightToLeft != value.RightToLeft || previous.HorizontalInset != value.HorizontalInset
-                || previous.IsFixedWidth != value.IsFixedWidth)
+                || previous.IsFixedWidth != value.IsFixedWidth || previous.MinimumHeight != value.MinimumHeight)
                 _layoutValid = false;
             if (previous.UnreadLabel != value.UnreadLabel) RadioItems = ToRadios(_items);
             RequestRebuild();
@@ -146,17 +149,15 @@ public partial class UiSegmentedControlWidget : UiControlWidget
         }
         var maximum = 0f;
         var total = 0f;
-        var height = 32f;
+        var height = _options.MinimumHeight;
         for (var i = 0; i < _items.Length; i++)
         {
-            var item = _items[i];
-            var block = item.Icon.IsEmpty ? context.MeasureTextBlock(item.Label) : default;
-            var size = item.Icon.IsEmpty ? block.Size : new UiVector2(20, 20);
-            var natural = size.X + 32;
-            Layouts[i] = new(new(0, 0, natural, 0), default, default, default, item.Label, null) { LabelBlock = block };
+            var (size, layout) = MeasureSegment(context, i);
+            var natural = size.X;
+            Layouts[i] = layout with { Bounds = new(0, 0, natural, 0) };
             maximum = MathF.Max(maximum, natural);
             total += natural;
-            height = MathF.Max(height, size.Y + 12);
+            height = MathF.Max(height, size.Y);
         }
         var desired = _options.Width > 0 ? _options.Width
             : (_options.EqualWidth ? maximum * _items.Length : total) + _options.HorizontalInset * 2;
@@ -174,10 +175,7 @@ public partial class UiSegmentedControlWidget : UiControlWidget
         {
             var w = _options.EqualWidth ? available / Layouts.Length : total > 0 ? available * Layouts[i].Bounds.Width / total : 0;
             var left = inset + (rightToLeft ? available - x - w : x);
-            var block = _items[i].Icon.IsEmpty && w > 0
-                ? UiLimitedTextLayout.Measure<UiRegularTypeface, UiSegmentedControlTypography>(context, _items[i].Label,
-                    MathF.Max(1, w - 32), 1, 1).Block : default;
-            Layouts[i] = Layouts[i] with { Bounds = new(left, 0, w, height), LabelBlock = block };
+            Layouts[i] = ArrangeSegment(context, i, Layouts[i], new(left, 0, w, height));
             x += w;
         }
         _size = new(actual, _items.Length == 0 ? 0 : height);
@@ -185,9 +183,10 @@ public partial class UiSegmentedControlWidget : UiControlWidget
         _layoutRightToLeft = rightToLeft;
         _layoutDesiredWidth = _items.Length == 0 ? 0 : desired;
         _layoutContext.SetTarget(ui);
-        _layoutValid = ui.CanRetainControlTextLayout;
+        _layoutValid = CanRetainMeasurement && ui.CanRetainControlTextLayout;
         return _size;
     }
+    internal void InvalidateSegmentLayout() => _layoutValid = false;
     private void SynchronizeSelectionViewport()
     {
         if (Scroll.Selected == Value.Value) return;
@@ -219,10 +218,31 @@ public partial class UiSegmentedControlWidget : UiControlWidget
     protected override void RenderControl(UiImmediateContext ui) => ui.RenderSegments(this, PrimaryControlId);
     internal virtual UiRadioGroupInteraction ProcessInput(UiSegmentedControlInput input) =>
         UiSegmentedControlReleaseBehavior.Process(input);
+    internal virtual UiControlTypographyScope BeginSegmentTypography(UiControlContext context) =>
+        context.BeginTypography<UiRegularTypeface, UiSegmentedControlTypography>();
+    internal virtual (UiVector2 Size, UiRadioOptionLayout Layout) MeasureSegment(UiControlContext context, int index)
+    {
+        var item = _items[index];
+        var block = item.Icon.IsEmpty ? context.MeasureTextBlock(item.Label) : default;
+        var size = item.Icon.IsEmpty ? block.Size : new UiVector2(20, 20);
+        return (new(size.X + 32, size.Y + 12), new(default, default, default, default, item.Label, null));
+    }
+    internal virtual UiRadioOptionLayout ArrangeSegment(UiControlContext context, int index, UiRadioOptionLayout layout, UiRect bounds)
+    {
+        var item = _items[index];
+        var block = item.Icon.IsEmpty && bounds.Width > 0
+            ? UiLimitedTextLayout.Measure<UiRegularTypeface, UiSegmentedControlTypography>(context, item.Label,
+                MathF.Max(1, bounds.Width - 32), 1, 1).Block : default;
+        return layout with { Bounds = bounds, LabelBlock = block };
+    }
+    internal virtual bool AnimateSharedThumb => true;
     internal virtual bool CanRetainPaint => true;
     internal virtual void PaintSegments(UiControlContext context, UiRect bounds, UiRect thumb, int selected,
         UiRadioGroupInteraction interaction) =>
         UiFluentSegmentedControlPresentation.Paint(context, this, Layouts, bounds, thumb, selected, interaction);
+
+    internal virtual bool HasInteractiveSegmentChildren => false;
+    internal virtual void RenderSegmentChildren(UiControlContext context, string root, UiRect bounds, int selected) { }
 
     private protected override void ReleaseOwnedResources()
     {
@@ -312,12 +332,8 @@ public readonly partial struct UiControlContext
 {
     internal UiVector2 MeasureSegments(UiSegmentedControlWidget widget)
     {
-        using var font = BeginTypography<UiRegularTypeface, UiSegmentedControlTypography>();
+        using var font = widget.BeginSegmentTypography(this);
         var width = ConstrainToLayout(new(widget.Options.Width > 0 ? widget.Options.Width : float.MaxValue, 32)).X;
         return ConstrainToLayout(widget.Prepare(_ui, this, width));
     }
 }
-
-[UiWidgetStyle(typeof(UiSegmentedControlWidget<,>), typeof(UiSegmentedControlReleaseBehavior), typeof(UiFluentSegmentedControlPresentation))]
-[UiComponent("SegmentedControl", UiComponentExposure.Fluent)]
-public partial class UiFluentSegmentedControl;

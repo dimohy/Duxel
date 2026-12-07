@@ -38,6 +38,7 @@ public readonly struct UiMonospaceTypeface : IUiTypographyTypeface
 public interface IUiTypographyMetrics
 {
     static virtual bool CanRetainMeasurement => false;
+    static virtual float LetterSpacing => 0;
     static abstract float FontSize
     {
         get;

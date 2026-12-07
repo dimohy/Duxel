@@ -145,7 +145,7 @@ public partial class UiTabList<TBehavior, TPresentation> where TBehavior : IUiTa
                 ui.BeginDisabled(!_items[i].Enabled);
                 try
                 {
-                    PaintTab(context, _items[i], rect, visual);
+                    PaintTab(context, _items[i], rect, visual, i, _input.ActivatedIndex == i && !_scroll.Dragging);
                 }
                 finally { ui.EndDisabled(); }
             }

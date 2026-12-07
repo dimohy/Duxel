@@ -16,13 +16,19 @@ public sealed partial class UiImmediateContext
         ArgumentException.ThrowIfNullOrEmpty(id);
         return _accessibility is { } tree && tree.TryGetStaged(ResolveId(id), out var node) ? node.TextAppearance : null;
     }
-    private UiAccessibilityTextInfo? CaptureAccessibilityText(string id, string text, int caret, int anchor, bool canEditText = true)
+    private UiAccessibilityTextInfo? CaptureAccessibilityText(string id, string text, int caret, int anchor, bool canEditText = true,
+        UiTextDisplayProjection? projection = null)
     {
         if (_accessibility is not { } tree)
             return null;
         var previous = tree.TryGet(id, out var published) ? published.Node.TextInfo : null;
-        var content = previous is not null && string.Equals(previous.Content.Text, text, StringComparison.Ordinal)
-            ? previous.Content : new UiAccessibilityTextContent(text);
+        var content = previous is not null && previous.Content.SourceText == text && ReferenceEquals(previous.Content.DisplayProjection, projection)
+            ? previous.Content : new UiAccessibilityTextContent(text, projection);
+        if (projection is not null)
+        {
+            var range = projection.Display(new UiTextSelection(anchor, caret));
+            (anchor, caret) = (range.Start, range.End);
+        }
         return previous is { CanSetSelection: true } && ReferenceEquals(previous.Content, content)
             && previous.CaretUtf16 == caret && previous.AnchorUtf16 == anchor && previous.CanEditText == canEditText
             ? previous : new(content, caret, anchor, canSetSelection: true, canEditText: canEditText);
@@ -44,19 +50,21 @@ public sealed partial class UiImmediateContext
             request.Result = UiAccessibilityResult.Unavailable;
             return;
         }
-        if (request.TextSelection is not { } desired || !string.Equals(desired.Content.Text, buffer.Text, StringComparison.Ordinal))
+        if (request.TextSelection is not { } desired || !IsCurrentAccessibilityText(desired.Content, buffer))
         {
             request.Result = UiAccessibilityResult.InvalidArgument;
             return;
         }
         var next = new UiTextSelection(desired.AnchorUtf16, desired.CaretUtf16);
+        if (desired.Content.DisplayProjection is { } projection)
+            next = projection.Source(next);
         var aligned = visual is null ? buffer.AlignTextElements(next) : visual.AlignSelection(next);
         if (aligned != next)
         {
             request.Result = UiAccessibilityResult.InvalidArgument;
             return;
         }
-        caret = desired.CaretUtf16;
+        caret = next.End;
         selection = next;
         _state.SetCursor(id, caret);
         _state.SetSelection(id, selection);
@@ -64,4 +72,8 @@ public sealed partial class UiImmediateContext
         ResetCaretBlink();
         request.Result = UiAccessibilityResult.Success;
     }
+
+    private static bool IsCurrentAccessibilityText(UiAccessibilityTextContent content, UiTextEditBuffer buffer)
+        => content.SourceText == buffer.Text && (content.DisplayProjection is null
+            || ReferenceEquals(content.DisplayProjection, buffer.GetDisplayProjection(buffer.Text)));
 }

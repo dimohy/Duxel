@@ -48,7 +48,7 @@ internal static class ObserverGalleryTests
                 RenderFrame();
             }
         }
-        UiAccessibilityNode Find(string name, UiAccessibilityRole? role = null)
+        UiAccessibilityNode Find(string name, UiAccessibilityRole? role = null, bool currentOnly = false)
         {
             UiAccessibilityNode? found = null;
             var matches = 0;
@@ -56,7 +56,8 @@ internal static class ObserverGalleryTests
             {
                 while (id is not null && tree.TryGet(id, out var element))
                 {
-                    if (element.Node.Name == name && (role is null || element.Node.Role == role))
+                    if (element.Node.Name == name && (role is null || element.Node.Role == role)
+                        && (!currentOnly || element.Node.IsCurrent == true))
                     {
                         found = element.Node;
                         matches++;
@@ -70,12 +71,12 @@ internal static class ObserverGalleryTests
                 throw new InvalidOperationException("Observer control name is ambiguous; specify its role : " + name);
             return found ?? throw new InvalidOperationException("Observer control missing : " + name);
         }
-        foreach (var page in new[] { "개요", "기존 API", "Fluent", "타이포그래피", "입력·IME", "Tooltip", "컨테이너", "접기·펼치기", "가상 목록", "렌더링", "SVG", "카드", "경로", "선택 목록", "인물 정보", "관찰 범위" })
+        foreach (var page in new[] { "개요", "기존 API", "Fluent", "타이포그래피", "Material 3 / Text", "입력·IME", "Tooltip", "컨테이너", "접기·펼치기", "가상 목록", "렌더링", "SVG", "카드", "경로", "선택 목록", "인물 정보", "관찰 범위" })
         {
             Frame(page);
             check(screen.SelectedPage == page,
                 "observer renders its actual persistent page : " + page);
-            var pageHeader = Find(screen.SelectedNavigationLabel, UiAccessibilityRole.Link);
+            var pageHeader = Find(screen.SelectedNavigationLabel, UiAccessibilityRole.Link, currentOnly: true);
             var panel = Find(screen.SelectedNavigationLabel, UiAccessibilityRole.Pane);
             check(pageHeader.ControlledElementId == panel.Id && panel.LabeledBy == pageHeader.Id,
                 "observer actual page publishes reciprocal navigation and page relationships : " + page);
@@ -471,14 +472,17 @@ internal static class ObserverGalleryTests
         Click("선택 목록", "선택 폭 변경");
         Frame("개요");
         Frame("선택 목록");
-        check(screen.DropdownPage.Single.Options is { Size: UiDropdownSize.Small, Appearance: UiInputAppearance.Underline, RightToLeft: true, Width: 140 }
+        var cityWidth = Reveal("선택 목록", Find("도시 검색", UiAccessibilityRole.ComboBox)).Bounds.Width;
+        var countryWidth = Reveal("선택 목록", Find("작업 위치", UiAccessibilityRole.ComboBox)).Bounds.Width;
+        var featuresWidth = Reveal("선택 목록", Find("확인할 기능", UiAccessibilityRole.ComboBox)).Bounds.Width;
+        var dropdownOptions = screen.DropdownPage.Single.Options;
+        check(dropdownOptions is { Size: UiDropdownSize.Small, Appearance: UiInputAppearance.Underline, RightToLeft: true, Width: 140 }
             && screen.DropdownPage.Multiple.Options.RightToLeft
-            && Find("도시 검색", UiAccessibilityRole.ComboBox).Bounds.Width == 140
-            && Find("작업 위치", UiAccessibilityRole.ComboBox).Bounds.Width == 140
-            && Find("확인할 기능", UiAccessibilityRole.ComboBox).Bounds.Width == 140
+            && MathF.Abs(cityWidth - 140) < .001f && MathF.Abs(countryWidth - 140) < .001f && MathF.Abs(featuresWidth - 140) < .001f
             && Find("작업 위치", UiAccessibilityRole.ComboBox).Value == "한국"
             && Find("확인할 기능", UiAccessibilityRole.ComboBox).Value == "이미지, SVG 아이콘",
-            "observer Dropdown actual appearance buttons and both selections survive page switches");
+            $"observer Dropdown appearance and selections survive page switches ({dropdownOptions.Size}, {dropdownOptions.Appearance}, "
+            + $"RTL {dropdownOptions.RightToLeft}, requested width {dropdownOptions.Width}, visible widths {cityWidth}/{countryWidth}/{featuresWidth})");
         Click("선택 목록", "SVG 아이콘", UiAccessibilityRole.Button);
         check(Find("SVG 아이콘", UiAccessibilityRole.Button).ToggleState == UiAccessibilityToggleState.On
             && screen.DropdownPage.ActivatedTag == "svg" && Find("태그 확인 : svg", UiAccessibilityRole.Label).Name == "태그 확인 : svg"
@@ -1209,14 +1213,15 @@ internal static class ObserverGalleryTests
             Find("브라우저 비교", UiAccessibilityRole.TabPanel).LabeledBy == Find("브라우저 비교", UiAccessibilityRole.Tab).Id,
             "observer browser-comparison tab lazily compiles both unmodified complex originals");
         var browserStatistics = screen.SvgPage.Statistics;
-        var browserUploads = screen.SvgPage.TextureStatistics.GpuRenderRequests;
         context.State.AdvanceTime(.7f);
         Frame("SVG");
         GallerySampleTests.DrainSvgScheduledFrames(context, () => Frame("SVG"));
+        var browserUploads = screen.SvgPage.TextureStatistics.GpuRenderRequests;
         Frame("SVG");
-        check(screen.SvgPage.Statistics == browserStatistics && screen.SvgPage.TextureStatistics.GpuRenderRequests == browserUploads &&
+        check(screen.SvgPage.BrowserPreviews.All(svg => !svg.UseFixedResolutionPreview) &&
+            screen.SvgPage.Statistics == browserStatistics && screen.SvgPage.TextureStatistics.GpuRenderRequests == browserUploads &&
             context.State.NextScheduledFrameTimeSeconds is null,
-            "observer complex browser comparison reuses its retained scenes and rasters without scheduled frames");
+            "observer browser comparison defaults to full-resolution output and reuses it without scheduled frames");
         check(screen.SvgPage.BrowserPreviews.Count == 2 && screen.SvgPage.BrowserPreviews.All(svg => svg.Offset.X == 7),
             "observer both browser-comparison SVGs inherit the existing shared movement value on first display");
         SetSvgRange(1, .25f);
@@ -1241,15 +1246,21 @@ internal static class ObserverGalleryTests
             "observer rapid zoom and rotation reuse the same GPU preview textures");
         context.State.AdvanceTime(.2f);
         Frame("SVG");
+        GallerySampleTests.DrainSvgScheduledFrames(context, () => Frame("SVG"));
+        check(screen.SvgPage.BrowserPreviews.All(svg => !svg.UseFixedResolutionPreview)
+            && screen.SvgPage.TextureStatistics.GpuRenderRequests > interactionUploads
+            && screen.SvgPage.Samples.All(sample => !sample.Source.Contains("vector.UseFixedResolutionPreview = true;", StringComparison.Ordinal)),
+            "observer browser comparison redraws at the final resolution by default and shows the matching source");
+        Click("SVG", SvgPage.BrowserResolutionLabel);
+        Frame("SVG");
         check(screen.SvgPage.BrowserPreviews.All(svg => svg.UseFixedResolutionPreview)
-            && screen.SvgPage.TextureStatistics.GpuRenderRequests == interactionUploads
             && screen.SvgPage.Samples.Count(sample => sample.Source.Contains("vector.UseFixedResolutionPreview = true;", StringComparison.Ordinal)) == 2,
-            "observer browser comparison defaults to camera reuse after idle and shows the matching source");
+            "observer can opt in to camera reuse and see the matching fixed-resolution source");
         Click("SVG", SvgPage.BrowserResolutionLabel);
         Frame("SVG");
         check(screen.SvgPage.BrowserPreviews.All(svg => !svg.UseFixedResolutionPreview)
-            && screen.SvgPage.TextureStatistics.GpuRenderRequests > interactionUploads,
-            "observer can select high-resolution browser comparison from the Gallery");
+            && screen.SvgPage.Samples.All(sample => !sample.Source.Contains("vector.UseFixedResolutionPreview = true;", StringComparison.Ordinal)),
+            "observer can restore high-resolution browser comparison and its matching source");
         interactionUploads = screen.SvgPage.TextureStatistics.GpuRenderRequests;
         var zoomControl = Reveal("SVG", Find("SVG 확대", UiAccessibilityRole.Slider));
         var held = new UiVector2(zoomControl.Bounds.X + zoomControl.Bounds.Width / 2,
@@ -1318,8 +1329,9 @@ internal static class ObserverGalleryTests
         Frame("위젯 배치");
         check(screen.WidgetLayoutPage.AppliedTransform.RotationDegrees == 90, "observer common transform state survives tab changes");
         Click("위젯 배치", "공통 변환 초기화");
-        check(screen.WidgetLayoutPage.AppliedTransform.IsIdentity && Find("변환 버튼 실행", UiAccessibilityRole.Button).Bounds.Width == 140,
-            "observer transform reset restores the actual button's original layout");
+        var resetButton = Reveal("위젯 배치", Find("변환 버튼 실행", UiAccessibilityRole.Button));
+        check(screen.WidgetLayoutPage.AppliedTransform.IsIdentity && MathF.Abs(resetButton.Bounds.Width - 140) < .001f,
+            $"observer transform reset restores the actual button's original layout (width {resetButton.Bounds.Width}, transform {screen.WidgetLayoutPage.AppliedTransform})");
         Frame("SVG");
         var editingNavigation = screen.NavigationLabelForPage("입력·IME");
         var header = Find(editingNavigation, UiAccessibilityRole.Link);

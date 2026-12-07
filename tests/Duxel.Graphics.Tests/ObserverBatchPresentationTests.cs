@@ -35,6 +35,8 @@ internal static class ObserverBatchPresentationTests
         using var tree = new UiAccessibilityTree();
         context.SetAccessibilityTree(tree);
         var idle = new UiInputState(new(-100, -100), false, false, false, false, false, false, 0, 0, [], [], default, default);
+        var csharpSourceName = GalleryText.CodeViewLabels().AccessibleName;
+        var switchableSourceName = GalleryText.Get("Example source");
         foreach (var title in screen.PageTitles)
         {
             screen.SelectedPage = title;
@@ -59,8 +61,9 @@ internal static class ObserverBatchPresentationTests
                 check(heading.Bounds.Y + heading.Bounds.Height <= description.Bounds.Y && heading.Bounds.X == description.Bounds.X,
                     "Gallery displays its menu label and aligned description : " + title);
             }
-            var sources = tree.CaptureSnapshot().Elements.Where(element => element.Node.Role == UiAccessibilityRole.Edit && element.Node.Name == "C# 예제 소스").ToArray();
-            check(GalleryPageFrame.HasSource(title) ? sources.Length == screen.SourceCountForPage(title) && sources.All(source => source.Node.ReadOnly && source.Node.Value is { Length: > 0 })
+            var sources = nodes.Where(node => node.Role == UiAccessibilityRole.Edit
+                && (node.Name == csharpSourceName || node.Name == switchableSourceName)).ToArray();
+            check(GalleryPageFrame.HasSource(title) ? sources.Length == screen.SourceCountForPage(title) && sources.All(source => source.ReadOnly && source.Value is { Length: > 0 })
                 : sources.Length == 0, "Gallery page source policy matches its functional or informational role : " + title);
             Console.WriteLine("GALLERY_SOURCE_STATUS {\"page\":" + GallerySample.String(title)
                 + ",\"kind\":" + GallerySample.String(screen.SourceKindForPage(title))

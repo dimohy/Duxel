@@ -70,7 +70,3 @@ public class UiSelect<TPresentation>(string label, UiBinding<string?> selection,
     UiSelectOptions? options = null, UiWidgetIdentity identity = UiWidgetIdentity.Instance)
     : UiSelect<UiDefaultDropdownBehavior, TPresentation>(label, selection, items, options, identity)
     where TPresentation : IUiDropdownPresentation;
-
-[UiWidgetStyle(typeof(UiSelect<>), typeof(UiFluentSelectPresentation))]
-[UiComponent("Select", UiComponentExposure.Fluent)]
-public partial class UiFluentSelect;

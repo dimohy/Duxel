@@ -18,6 +18,14 @@
     <Compile Include="../Duxel.Core.Dsl.Generator/IsExternalInit.cs" Link="IsExternalInit.cs" />
     <AdditionalFiles Include="AnalyzerReleases.Shipped.md;AnalyzerReleases.Unshipped.md" />
   </ItemGroup>
+  <!-- Keep the parser beside the analyzer without adding it to consumer output. -->
+  <Target Name="CopyYamlAnalyzerDependency" AfterTargets="CopyFilesToOutputDirectory">
+    <Copy SourceFiles="$(PkgYamlDotNet)/lib/netstandard2.0/YamlDotNet.dll" DestinationFolder="$(TargetDir)"
+          SkipUnchangedFiles="true" />
+    <ItemGroup>
+      <FileWrites Include="$(TargetDir)YamlDotNet.dll" />
+    </ItemGroup>
+  </Target>
   <Target Name="SetFluentDslPackageFiles" BeforeTargets="GenerateNuspec" DependsOnTargets="InitializeSourceControlInformation">
     <PropertyGroup>
       <NuspecProperties>$(NuspecProperties);analyzer=$(TargetPath);yaml=$(PkgYamlDotNet)/lib/netstandard2.0/YamlDotNet.dll;commit=$(SourceRevisionId)</NuspecProperties>

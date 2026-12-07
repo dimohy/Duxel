@@ -73,7 +73,8 @@ internal sealed unsafe partial class LinuxAtSpiBridge
             if (HasSelection(element.Node)
                 && snapshot.CaptureSelection(element.Node.Id, element.RuntimeId, out selection) != UiAccessibilityResult.Success)
                 throw new InvalidOperationException("The published selection container is inconsistent.");
-            var node = new Node(path, element, Children(element.FirstChild), interfaces.ToArray(), Role(element.Node.Role))
+            var node = new Node(path, element, Children(element.FirstChild), interfaces.ToArray(),
+                element.Node.IsPassword ? 40u : Role(element.Node.Role))
             { Selection = selection, Table = table, TablePath = tablePath };
             if (_nodes.TryGetValue(path, out var old) && ReferenceEquals(old.TextBoundaries?.Content, element.Node.TextInfo?.Content))
                 node.TextBoundaries = old.TextBoundaries;
@@ -119,12 +120,15 @@ internal sealed unsafe partial class LinuxAtSpiBridge
                 g_dbus_connection_unregister_object(_connection, registration);
             _exports.Remove(node.Path);
         }
+        string? newFocusPath = null;
         foreach (var node in next.Values)
         {
             if (!previous.TryGetValue(node.Path, out var old))
             {
                 using var signal = GVariant.Tuple(CacheItem(node));
                 Emit(CachePath, Cache, "AddAccessible", signal);
+                if (_window.Focused && node.Element is { Node.Focused: true })
+                    newFocusPath = node.Path;
                 continue;
             }
             if (!old.Interfaces.AsSpan().SequenceEqual(node.Interfaces))
@@ -154,6 +158,9 @@ internal sealed unsafe partial class LinuxAtSpiBridge
         }
         PublishSelectionChanges(previous, next);
         PublishAnnouncements();
+        // The initial cache state alone does not notify clients that focus moved.
+        if (newFocusPath is not null)
+            Event(newFocusPath, "StateChanged", "focused", 1, GVariant.Int(0));
     }
 
     private void Register(string path, string[] interfaces)
@@ -244,7 +251,7 @@ internal sealed unsafe partial class LinuxAtSpiBridge
         Set(36, n.Invalid);
         Set(38, n.TextInfo?.CanSetSelection == true);
         Set(41, n.ToggleState.HasValue);
-        Set(9, n.Expansion is UiAccessibilityExpansionState.Collapsed or UiAccessibilityExpansionState.Expanded);
+        Set(9, n.Expansion is not (null or UiAccessibilityExpansionState.LeafNode));
         Set(10, n.Expansion == UiAccessibilityExpansionState.Expanded);
         Set(5, n.Expansion == UiAccessibilityExpansionState.Collapsed);
         return bits;
@@ -289,20 +296,22 @@ internal sealed unsafe partial class LinuxAtSpiBridge
         UiAccessibilityRole.MenuGroup or UiAccessibilityRole.RadioGroup or UiAccessibilityRole.AvatarGroup or UiAccessibilityRole.Group => 99,
         _ => throw new NotSupportedException("Unmapped AT-SPI role: " + role)
     };
-    private static (string Name, UiAccessibilityAction Action)[] Actions(UiAccessibilityNode node)
+    private static (string Name, UiAccessibilityAction Action, string Description)[] Actions(UiAccessibilityNode node)
     {
-        List<(string, UiAccessibilityAction)> actions = [];
+        List<(string, UiAccessibilityAction, string)> actions = [];
         if (node.SupportsInvoke)
-            actions.Add(("click", UiAccessibilityAction.Invoke));
+            actions.Add(node.DismissLabel is { } label ? ("dismiss", UiAccessibilityAction.Invoke, label)
+                : ("click", UiAccessibilityAction.Invoke, "click"));
         if (node.ToggleState.HasValue)
-            actions.Add(("toggle", UiAccessibilityAction.Toggle));
+            actions.Add(("toggle", UiAccessibilityAction.Toggle, "toggle"));
         if (node.SupportsSelectionItem)
-            actions.Add(("select", UiAccessibilityAction.Select));
-        if (node.Expansion is UiAccessibilityExpansionState.Collapsed or UiAccessibilityExpansionState.Expanded)
-        {
-            actions.Add(("expand", UiAccessibilityAction.Expand));
-            actions.Add(("collapse", UiAccessibilityAction.Collapse));
-        }
+            actions.Add(("select", UiAccessibilityAction.Select, "select"));
+        if (node.SupportsExpand)
+            actions.Add(("expand", UiAccessibilityAction.Expand, "expand"));
+        if (node.SupportsCollapse)
+            actions.Add(("collapse", UiAccessibilityAction.Collapse, "collapse"));
+        if (node.LongPressLabel is { } longPress)
+            actions.Add(("long-click", UiAccessibilityAction.LongPress, longPress));
         return actions.ToArray();
     }
 }

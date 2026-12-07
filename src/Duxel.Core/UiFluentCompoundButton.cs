@@ -41,9 +41,6 @@ public class UiCompoundButton<TBehavior> : UiButton<TBehavior, UiFluentButtonPre
     }
 }
 
-[UiWidgetStyle(typeof(UiCompoundButton<>), typeof(UiReleaseButtonBehavior))]
-[UiComponent("CompoundButton", UiComponentExposure.Fluent)]
-public partial class UiFluentCompoundButton;
 
 public sealed partial class UiImmediateContext
 {

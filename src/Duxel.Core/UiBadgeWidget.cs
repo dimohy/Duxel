@@ -293,11 +293,3 @@ public partial class UiFluentBadge;
 [UiWidgetStyle(typeof(UiBadge<,,>), typeof(Func<string>), typeof(UiGetterBadgeBehavior), typeof(UiFluentBadgePresentation))]
 [UiComponent("Badge", UiComponentExposure.Fluent)]
 public partial class UiFluentDynamicBadge;
-
-[UiWidgetStyle(typeof(UiCounterBadge<>), typeof(UiFluentBadgePresentation))]
-[UiComponent("CounterBadge", UiComponentExposure.Fluent)]
-public partial class UiFluentCounterBadge;
-
-[UiWidgetStyle(typeof(UiBadge<,,>), typeof(Func<UiCounterBadgeValue>), typeof(UiGetterCounterBadgeBehavior), typeof(UiFluentBadgePresentation))]
-[UiComponent("CounterBadge", UiComponentExposure.Fluent)]
-public partial class UiFluentDynamicCounterBadge;

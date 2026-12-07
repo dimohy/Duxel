@@ -48,7 +48,7 @@ internal readonly record struct SvgGpuCurve(Vector2 Start, Vector2 Control1, Vec
                     contour = true;
                     var b = Vector2.Transform(segment.Control1, transform);
                     var c = Vector2.Transform(segment.Control2, transform);
-                    var extrema = UiCubicBezierMath.YExtrema(point.Y, b.Y, c.Y, end.Y);
+                    var extrema = UiCubicBezierMath.Extrema(point.Y, b.Y, c.Y, end.Y);
                     var roots = new Vector4(1, extrema.First, extrema.Second, extrema.Count);
                     result.Add(new(point, b, c, end, roots));
                     point = end;

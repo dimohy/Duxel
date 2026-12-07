@@ -25,6 +25,8 @@ public readonly record struct UiVirtualListOptions(float ItemExtent = 32, float?
     public UiScrollAxis Axis { get; init; }
     /// <summary>Horizontal item order. Inherit follows the enclosing control's flow direction.</summary>
     public UiFlowDirection FlowDirection { get; init; }
+    /// <summary>Allows a mouse drag to pan a vertical list. Touch panning is enabled automatically.</summary>
+    public bool AllowMouseContentDrag { get; init; }
     public UiVirtualListOptions() : this(32, null, null, 1, 4096) { }
     public UiVirtualListOptions Validate()
     {
@@ -61,7 +63,7 @@ internal readonly record struct UiVirtualViewport(UiRect Bounds, UiRect Clip, do
 
 /// <summary>Realizes a bounded keyed range and rebases rows near the visible viewport.</summary>
 [UiComponent("VirtualList", UiComponentExposure.Infrastructure)]
-public class UiVirtualList<TSource> : UiWidget where TSource : class, IUiVirtualListSource
+public class UiVirtualList<TSource> : UiWidget, IUiVerticalScrollNode where TSource : class, IUiVirtualListSource
 {
     private TSource? _source;
     private int _itemCount;
@@ -81,6 +83,23 @@ public class UiVirtualList<TSource> : UiWidget where TSource : class, IUiVirtual
     private readonly UiScrollOwner _owner = new();
     private UiVirtualItemContainer? _automation;
     private UiVirtualViewport _viewport;
+    private double _verticalScrollRange;
+
+    IUiVerticalScrollNode? IUiVerticalScrollNode.ScrollParent { get; set; }
+    IUiNestedScrollConnection? IUiVerticalScrollNode.ScrollConnection => null;
+    bool IUiVerticalScrollNode.ScrollEnabled => !IsDisposed && _options.Axis == UiScrollAxis.Vertical;
+    double IUiVerticalScrollNode.ScrollRange => _verticalScrollRange;
+    double IUiVerticalScrollNode.ScrollOffset
+    {
+        get => _offset;
+        set
+        {
+            if (_offset == value)
+                return;
+            _offset = value;
+            RequestFrame();
+        }
+    }
 
     public UiVirtualList(TSource source, int itemCount, UiVirtualListOptions? options = null,
         UiWidgetIdentity identity = UiWidgetIdentity.Instance) : base(identity)
@@ -149,6 +168,8 @@ public class UiVirtualList<TSource> : UiWidget where TSource : class, IUiVirtual
             if (value == _offset)
                 return;
             ThrowIfBuilding();
+            _owner.StopHorizontalFling();
+            _owner.StopVirtualVerticalFling();
             _offset = value;
             _offsetChanged = true;
             unchecked
@@ -219,9 +240,11 @@ public class UiVirtualList<TSource> : UiWidget where TSource : class, IUiVirtual
                 || _options.FlowDirection == UiFlowDirection.Inherit && ui.RightToLeft);
             if (_viewport.RightToLeft != rightToLeft)
                 _owner.Release();
+            _verticalScrollRange = horizontal ? 0 : Math.Max(0, _geometry.ContentExtent - size.Y);
             offset = ui.RenderVirtualViewport("VirtualList", size, _geometry,
                 _offset, _offsetChanged, horizontal, rightToLeft, _owner, _renderViewport, _automation,
-                restoreAnchor, out var anchorDeferred);
+                restoreAnchor, out var anchorDeferred, verticalNode: horizontal ? null : this,
+                allowMouseContentDrag: _options.AllowMouseContentDrag);
             _preserveAnchor |= anchorDeferred;
             if (!anchorDeferred && _options.ExtentIndex is null)
                 _anchor = null;

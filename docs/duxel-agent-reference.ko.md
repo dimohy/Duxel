@@ -20,7 +20,7 @@
 | --- | --- |
 | 실행할 예제와 패키지 선택 | [FBA 시작하기](getting-started-fba.ko.md), [Fluent 2 예제 실행 명령](fba-run-samples.ko.md) |
 | 컨트롤과 레이아웃의 실제 사용 | [GalleryComponentExamples.cs](../samples/Duxel.Gallery/GalleryComponentExamples.cs), [Gallery navigation](../samples/Duxel.Gallery/GalleryNavigation.cs) |
-| Fluent 글꼴 스타일 | [Fluent.Text.cs](../src/Duxel.Core/Fluent.Text.cs), 예 `Fluent.Text(Text.Title2, "Title")` |
+| Fluent 글꼴 스타일 | [Fluent.Text.cs](../src/Duxel.Fluent2/Fluent.Text.cs), 예 `Fluent.Text(Text.Title2, "Title")` |
 | 상태, 위젯, 레이아웃 | [Duxel.Core](https://github.com/dimohy/Duxel/tree/main/src/Duxel.Core) |
 | 앱 옵션과 프레임 루프 | [Duxel.App](https://github.com/dimohy/Duxel/tree/main/src/Duxel.App) |
 | 운영체제별 창과 입력 | [Windows host](https://github.com/dimohy/Duxel/tree/main/src/Duxel.Windows.App), [Linux host](https://github.com/dimohy/Duxel/tree/main/src/Duxel.Linux.App) |

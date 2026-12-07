@@ -21,6 +21,7 @@ public sealed partial class UiImmediateContext
         input.Surface = surfaceId;
         input.SeenFrame = GetFrameCount();
         input.Parent = _drawingOverlay;
+        input.MenuParent = _drawingMenu;
         input.MotionEnabled = options.MotionEnabled;
         if (!options.MotionEnabled)
         {
@@ -211,7 +212,8 @@ public sealed partial class UiImmediateContext
         var titleY = origin.Y + layout.NavigationHeight;
         var titleWidth = MathF.Max(0, layout.ContentWidth - (body.HasClose ? 24 + gap : 0));
         var titleBounds = new UiRect(contentX + (body.HasClose && body.RightToLeft ? 24 + gap : 0), titleY, titleWidth, layout.Title.Y);
-        RenderParentDataChild(body.Title, null, titleBounds, clip);
+        if (titleBounds.Width > 0 && titleBounds.Height > 0)
+            RenderParentDataChild(body.Title, null, titleBounds, clip);
         if (body.HasClose)
             RenderParentDataChild(body.Close, null, new(body.RightToLeft ? contentX : contentX + layout.ContentWidth - 24, titleY, 24, 24), clip);
         if (body.HeaderActions is { } headerActions)

@@ -1,4 +1,7 @@
 #extension GL_EXT_nonuniform_qualifier : enable
+#extension GL_EXT_control_flow_attributes : require
+#include "imgui_gradient.glsl"
+#include "imgui_brush_stack.glsl"
 
 layout(location = 0) in vec2 fragUV;
 layout(location = 1) in vec4 fragColor;
@@ -8,9 +11,10 @@ layout(location = 4) in vec4 fragBorderColor;
 layout(location = 5) flat in uint fragPrimitiveKind;
 layout(location = 6) in vec2 fragLocalPosition;
 layout(location = 7) flat in vec4 fragLocalClip;
-layout(location = 8) in float fragGradientPosition;
+layout(location = 8) in vec3 fragGradientCoordinates;
 layout(location = 9) flat in vec4 fragGradientMiddleColor;
-layout(location = 10) flat in float fragGradientMiddleStop;
+layout(location = 10) flat in vec2 fragGradientSettings;
+layout(location = 14) flat in uvec3 fragGradientStops;
 #ifdef DUXEL_CIRCLE_CUTOUT
 #extension GL_EXT_buffer_reference : require
 #extension GL_EXT_buffer_reference_uvec2 : require
@@ -39,7 +43,8 @@ layout(constant_id = 4) const bool EnableOpaqueCoverage = false;
 
 const uint SubpixelCoverageModeBit = 0x80000000u;
 const uint PremultipliedImageModeBit = 0x40000000u;
-const uint TextureIndexMask = 0x3FFFFFFFu;
+const uint TintFromTextureAlphaModeBit = 0x20000000u;
+const uint TextureIndexMask = 0x1FFFFFFFu;
 
 float RoundedRectDistance(vec2 point, vec2 halfSize, float radius)
 {
@@ -47,6 +52,141 @@ float RoundedRectDistance(vec2 point, vec2 halfSize, float radius)
     vec2 outside = max(q, vec2(0.0));
     return length(outside) + min(max(q.x, q.y), 0.0) - radius;
 }
+
+#ifdef DUXEL_CIRCLE_CUTOUT
+// Polygon vertices follow the mask header and, for affine masks, the matrix record.
+float PolygonDistance(PaintClipData mask, vec4 bounds, vec2 point, bool transformed, bool compound)
+{
+    uint count = uint(uintBitsToFloat(mask.data[4]));
+    uint start = transformed ? 16u : 8u;
+    uint last = start + (count - 1u) * 8u;
+    vec2 a = uintBitsToFloat(uvec2(mask.data[last], mask.data[last + 1u])) * bounds.zw;
+    vec2 p = point - bounds.xy;
+    float nearest = 3.402823e38;
+    bool inside = false;
+    for (uint i = 0u; i < count; ++i)
+    {
+        uint index = start + i * 8u;
+        if (compound)
+        {
+            uint contourEnd = uint(uintBitsToFloat(mask.data[index + 2u]));
+            if (contourEnd != 0u)
+            {
+                uint closing = start + (contourEnd - 1u) * 8u;
+                a = uintBitsToFloat(uvec2(mask.data[closing], mask.data[closing + 1u])) * bounds.zw;
+            }
+        }
+        vec2 b = uintBitsToFloat(uvec2(mask.data[index], mask.data[index + 1u])) * bounds.zw;
+        vec2 edge = b - a;
+        vec2 relative = p - a;
+        vec2 delta = relative - edge * clamp(dot(relative, edge) / max(dot(edge, edge), 1e-30), 0.0, 1.0);
+        nearest = min(nearest, dot(delta, delta));
+        if ((a.y > p.y) != (b.y > p.y))
+            inside = inside != (relative.x < edge.x * relative.y / edge.y);
+        a = b;
+    }
+    return sqrt(nearest) * (inside ? -1.0 : 1.0);
+}
+#endif
+
+float SideSquared(vec2 p, float first, float last)
+{
+    vec2 delta = vec2(p.x - clamp(p.x, first, max(first, last)), p.y);
+    return dot(delta, delta);
+}
+
+void CornerDistance(vec2 p, float radius, inout float nearest, inout bool inside)
+{
+    // Outside the corner quadrant, the nearest arc points are its endpoints on the sides.
+    // The side segments already include both endpoints.
+    vec2 q = p - vec2(radius);
+    if (q.x < 0.0 && q.y < 0.0)
+    {
+        float distance = length(q) - radius;
+        nearest = min(nearest, distance * distance);
+        inside = inside && distance <= 0.0;
+    }
+}
+
+float RoundedCornerDistance(vec2 p, vec2 size, vec4 radii)
+{
+    vec2 reverse = size - p;
+    bool inside = all(greaterThanEqual(p, vec2(0.0))) && all(greaterThanEqual(reverse, vec2(0.0)));
+    float nearest = min(
+        min(SideSquared(p, radii.x, size.x - radii.y), SideSquared(vec2(p.x, reverse.y), radii.w, size.x - radii.z)),
+        min(SideSquared(p.yx, radii.x, size.y - radii.w), SideSquared(vec2(p.y, reverse.x), radii.y, size.y - radii.z)));
+    CornerDistance(p, radii.x, nearest, inside);
+    CornerDistance(vec2(reverse.x, p.y), radii.y, nearest, inside);
+    CornerDistance(reverse, radii.z, nearest, inside);
+    CornerDistance(vec2(p.x, reverse.y), radii.w, nearest, inside);
+    return sqrt(nearest) * (inside ? -1.0 : 1.0);
+}
+
+float CutSegmentSquared(vec2 p, float cut)
+{
+    float x = clamp((p.x - p.y + cut) * 0.5, 0.0, cut);
+    vec2 delta = p - vec2(x, cut - x);
+    return dot(delta, delta);
+}
+
+float CutCornerDistance(vec2 p, vec2 size, vec4 cuts)
+{
+    vec2 reverse = size - p;
+    vec2 topRight = vec2(reverse.x, p.y);
+    vec2 bottomLeft = vec2(p.x, reverse.y);
+    bool inside = all(greaterThanEqual(p, vec2(0.0))) && all(greaterThanEqual(reverse, vec2(0.0))) &&
+        all(greaterThanEqual(vec4(p.x + p.y, topRight.x + topRight.y,
+            reverse.x + reverse.y, bottomLeft.x + bottomLeft.y), cuts));
+    float nearestSide = min(
+        min(SideSquared(p, cuts.x, size.x - cuts.y), SideSquared(bottomLeft, cuts.w, size.x - cuts.z)),
+        min(SideSquared(p.yx, cuts.x, size.y - cuts.w), SideSquared(topRight.yx, cuts.y, size.y - cuts.z)));
+    float nearestCut = min(min(CutSegmentSquared(p, cuts.x), CutSegmentSquared(topRight, cuts.y)),
+        min(CutSegmentSquared(reverse, cuts.z), CutSegmentSquared(bottomLeft, cuts.w)));
+    return sqrt(min(nearestSide, nearestCut)) * (inside ? -1.0 : 1.0);
+}
+
+#ifdef DUXEL_CIRCLE_CUTOUT
+float CornerRadiiDistance(PaintClipData mask, vec4 bounds, vec2 point, bool transformed)
+{
+    uint offset = transformed ? 16u : 8u;
+    vec4 radii = uintBitsToFloat(uvec4(mask.data[offset], mask.data[offset + 1u], mask.data[offset + 2u], mask.data[offset + 3u]));
+    return mask.data[4] == 0u ? RoundedCornerDistance(point - bounds.xy, bounds.zw, radii)
+        : CutCornerDistance(point - bounds.xy, bounds.zw, radii);
+}
+#endif
+
+#ifndef DUXEL_BACKDROP_COMPOSITE
+vec3 AsymmetricShadowDistances(vec3 otherRadii, bool cutCorners)
+{
+    vec2 halfSize = fragPrimitiveData.zw;
+    vec4 radii = vec4(fragPrimitiveParams.x, otherRadii);
+    vec3 distances;
+    // Use the same contour code for the body and the two offset shadow layers.
+    [[dont_unroll]] for (int layer = 0; layer < 3; ++layer)
+    {
+        vec2 offset = layer == 0 ? vec2(0.0) : (layer == 1 ? fragGradientCoordinates.xy : fragGradientSettings);
+        vec2 position = fragPrimitiveData.xy + halfSize - offset;
+        distances[layer] = cutCorners ? CutCornerDistance(position, halfSize * 2.0, radii)
+            : RoundedCornerDistance(position, halfSize * 2.0, radii);
+    }
+    return distances;
+}
+
+float UniformShadowDistance(vec2 offset)
+{
+    return RoundedRectDistance(fragPrimitiveData.xy - offset, fragPrimitiveData.zw, fragPrimitiveParams.x);
+}
+
+float ShadowCoverage(float distance, float blur, float aaWidth)
+{
+    if (blur == 0.0)
+        return clamp(0.5 - distance / aaWidth, 0.0, 1.0);
+    // Approximate the normal CDF on the signed boundary distance. The support
+    // matches the four-sigma extent of the raster shadow.
+    float x = clamp(distance / (blur * 0.5), -4.0, 4.0);
+    return 0.5 - 0.5 * tanh(0.79788456 * (x + 0.044715 * x * x * x));
+}
+#endif
 
 void main()
 {
@@ -77,10 +217,35 @@ void main()
     // The push-constant index is dynamically uniform, so no nonuniformEXT is needed.
     vec4 texel = texture(uTextures[pc.texIndexAndMode & TextureIndexMask], fragUV);
     // Color images interpolate premultiplied texels. Decode after filtering for the shared tint/coverage path.
-    if ((pc.texIndexAndMode & PremultipliedImageModeBit) != 0u)
+    if ((pc.texIndexAndMode & TintFromTextureAlphaModeBit) != 0u)
+        texel.rgb = vec3(1.0);
+    else if ((pc.texIndexAndMode & PremultipliedImageModeBit) != 0u)
         texel.rgb /= max(texel.a, 0.00000001);
 
-    if (fragPrimitiveKind != 0u)
+    if (fragPrimitiveKind == 10u)
+    {
+        const uint asymmetricBit = 0x80000000u;
+        bool asymmetric = (fragGradientStops.x & asymmetricBit) != 0u;
+        bool cutCorners = (fragGradientStops.y & asymmetricBit) != 0u;
+        vec3 distances = asymmetric
+            ? AsymmetricShadowDistances(uintBitsToFloat(uvec3(fragGradientStops.xy & ~asymmetricBit, fragGradientStops.z)), cutCorners)
+            : vec3(UniformShadowDistance(vec2(0.0)), 0.0, 0.0);
+        float distance = distances.x;
+        float aaWidth = max(fwidthFine(distance), 0.0001);
+        float outside = clamp(0.5 + distance / aaWidth, 0.0, 1.0) * fragGradientMiddleColor.a;
+        if (outside <= 0.0) discard;
+        float front = fragColor.a == 0.0 ? 0.0
+            : fragColor.a * ShadowCoverage(asymmetric ? distances.y : UniformShadowDistance(fragGradientCoordinates.xy),
+                fragGradientCoordinates.z, aaWidth);
+        float back = fragBorderColor.a == 0.0 ? 0.0
+            : fragBorderColor.a * ShadowCoverage(asymmetric ? distances.z : UniformShadowDistance(fragGradientSettings),
+                fragPrimitiveParams.y, aaWidth) * (1.0 - front);
+        float alpha = (front + back) * outside;
+        if (alpha <= 0.0) discard;
+        outColor = vec4((fragColor.rgb * front + fragBorderColor.rgb * back) * outside, alpha);
+        outBlendFactor = vec4(alpha);
+    }
+    else if (fragPrimitiveKind != 0u)
     {
         float distance = fragPrimitiveKind == 1u
             ? length(fragPrimitiveData.xy) - fragPrimitiveParams.x
@@ -88,7 +253,8 @@ void main()
         // Use local derivatives for consistent analytic edge coverage across drivers.
         float aaWidth = max(fwidthFine(distance), 0.0001);
         float outerCoverage = clamp(0.5 - distance / aaWidth, 0.0, 1.0);
-        if (fragPrimitiveKind == 4u && fragPrimitiveParams.x == 0.0) outerCoverage = 1.0;
+        bool isGradient = IsGradientPrimitive(fragPrimitiveKind);
+        if ((isGradient || fragPrimitiveKind == 9u) && fragPrimitiveParams.x == 0.0) outerCoverage = 1.0;
         if (fragPrimitiveKind == 5u || fragPrimitiveKind == 6u)
         {
             vec2 edge = min(fragUV, vec2(1.0) - fragUV);
@@ -104,13 +270,11 @@ void main()
         }
 
         vec4 fillColor = fragColor;
-        if (fragPrimitiveKind == 4u)
-        {
-            float position = clamp(fragGradientPosition, 0.0, 1.0);
-            fillColor = position <= fragGradientMiddleStop
-                ? mix(fragColor, fragGradientMiddleColor, position / fragGradientMiddleStop)
-                : mix(fragGradientMiddleColor, fragBorderColor, (position - fragGradientMiddleStop) / (1.0 - fragGradientMiddleStop));
-        }
+        if (isGradient)
+            fillColor = GradientColor(fragPrimitiveKind, fragGradientCoordinates, fragColor,
+                fragGradientMiddleColor, fragBorderColor, fragGradientSettings, fragGradientStops);
+        else if (fragPrimitiveKind == 9u)
+            fillColor = BrushStackColor(fragGradientStops, fragGradientCoordinates.xy, fragGradientMiddleColor.a);
         vec4 fill = fillColor * texel;
         vec4 border = fragBorderColor * texel;
         float alpha = fill.a * innerCoverage + border.a * borderWeight;
@@ -175,7 +339,8 @@ void main()
             vec4 bounds = uintBitsToFloat(uvec4(mask.data[0], mask.data[1], mask.data[2], mask.data[3]));
             float kind = uintBitsToFloat(mask.data[5]);
             vec2 point = fragLocalPosition;
-            if (kind <= -3.0)
+            bool transformed = (kind <= -3.0 && kind >= -5.0) || kind == -7.0 || kind == -9.0 || kind == -11.0;
+            if (transformed)
             {
                 vec4 basis = uintBitsToFloat(uvec4(mask.data[8], mask.data[9], mask.data[10], mask.data[11]));
                 vec2 offset = uintBitsToFloat(uvec2(mask.data[12], mask.data[13]));
@@ -188,6 +353,19 @@ void main()
                     coverage = 0.0;
                     break;
                 }
+            }
+            else if (kind <= -6.0)
+            {
+                bool compound = kind == -10.0 || kind == -11.0;
+                float distance = kind >= -7.0 || compound
+                    ? PolygonDistance(mask, bounds, point, transformed, compound)
+                    : CornerRadiiDistance(mask, bounds, point, transformed);
+                float width = max(fwidth(distance), 0.0001);
+                float stroke = uintBitsToFloat(mask.data[7]);
+                float alpha = clamp(0.5 - distance / width, 0.0, 1.0);
+                if (stroke > 0.0)
+                    alpha = min(alpha, clamp(0.5 + (distance + stroke) / width, 0.0, 1.0));
+                coverage = min(coverage, alpha);
             }
             else
             {

@@ -77,11 +77,3 @@ public class UiSkeletonItem<TPresentation> : UiControlWidget where TPresentation
         context.ConstrainToLayout(TPresentation.Measure(context, _options.Resolve(context.SkeletonStyle), _options.Width));
     protected override void RenderControl(UiImmediateContext ui) => ui.RenderSkeletonItem<TPresentation>(_options);
 }
-
-[UiWidgetStyle(typeof(UiSkeletonWidget))]
-[UiComponent("Skeleton", UiComponentExposure.Fluent)]
-public partial class UiFluentSkeleton;
-
-[UiWidgetStyle(typeof(UiSkeletonItem<>), typeof(UiFluentSkeletonPresentation))]
-[UiComponent("SkeletonItem", UiComponentExposure.Fluent)]
-public partial class UiFluentSkeletonItem;

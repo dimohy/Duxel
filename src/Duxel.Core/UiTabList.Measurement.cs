@@ -9,7 +9,7 @@ public partial class UiTabList<TBehavior, TPresentation>
 
     private TabMeasurements? PrepareMeasurementCache(UiControlContext context, string? selected, out bool reuse)
     {
-        if (!TPresentation.CanRetainMeasurement || !context.CanRetainLayoutMeasurement || _items.Length > 256
+        if (!CanRetainTabMeasurement || !context.CanRetainLayoutMeasurement || _items.Length > 256
             || !Options.ReserveSelectedSpace && (selected?.Length ?? 0) > 1024
             || (Options.Overflow?.Label.Length ?? 0) > 1024)
         {

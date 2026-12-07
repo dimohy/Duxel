@@ -12,6 +12,7 @@ namespace Duxel.Core.Dsl.Generator;
 [Generator]
 public sealed class UiComponentCatalogSourceGenerator : IIncrementalGenerator
 {
+    private const string ComponentAttributeName = "Duxel.Core.UiComponentAttribute";
     private static readonly DiagnosticDescriptor Invalid = new("DUXWGT005", "Invalid component discovery declaration",
         "{0}", "UI.WidgetTheme", DiagnosticSeverity.Error, true);
     private static readonly DiagnosticDescriptor InvalidCatalog = new("DUXWGT006", "Invalid official component catalog",
@@ -21,25 +22,52 @@ public sealed class UiComponentCatalogSourceGenerator : IIncrementalGenerator
 
     public void Initialize(IncrementalGeneratorInitializationContext context)
     {
-        var components = context.SyntaxProvider.ForAttributeWithMetadataName("Duxel.Core.UiComponentAttribute",
+        var components = context.SyntaxProvider.ForAttributeWithMetadataName(ComponentAttributeName,
             static (node, _) => node is ClassDeclarationSyntax,
-            static (attribute, _) => attribute);
+            static (attribute, _) => new Component((INamedTypeSymbol)attribute.TargetSymbol, attribute.Attributes[0],
+                attribute.TargetNode.GetLocation()));
         var files = context.AdditionalTextsProvider.Where(static file =>
             string.Equals(System.IO.Path.GetFileName(file.Path), "FluentComponents.tsv", StringComparison.OrdinalIgnoreCase))
             .Select(static (file, token) => file.GetText(token)?.ToString()).Collect();
-        var strict = context.AnalyzerConfigOptionsProvider.Select(static (options, _) =>
-            options.GlobalOptions.TryGetValue("build_property.DuxelRequireCompleteFluentCatalog", out var value)
-            && string.Equals(value, "true", StringComparison.OrdinalIgnoreCase));
-        var owner = context.CompilationProvider.Select(static (compilation, _) =>
-            compilation.Assembly.GetTypeByMetadataName("Duxel.Core.UiComponentAttribute") is not null);
-        context.RegisterSourceOutput(components.Collect().Combine(files).Combine(strict).Combine(owner), static (production, input) =>
+        var settings = context.AnalyzerConfigOptionsProvider.Select(static (options, _) => (
+            Strict: options.GlobalOptions.TryGetValue("build_property.DuxelRequireCompleteFluentCatalog", out var strict)
+                && string.Equals(strict, "true", StringComparison.OrdinalIgnoreCase),
+            Catalog: options.GlobalOptions.TryGetValue("build_property.DuxelEmitFluentCatalog", out var catalog) ? catalog : null));
+        var inputs = components.Collect().Combine(files).Combine(settings).Combine(context.CompilationProvider);
+        context.RegisterSourceOutput(inputs, static (production, input) =>
         {
-            if (input.Right) Emit(production, input.Left.Left.Left, input.Left.Left.Right, input.Left.Right);
+            var (((declarations, files), settings), compilation) = input;
+            if (settings.Catalog == "false")
+                return;
+            if (settings.Catalog == "true")
+                declarations = declarations.AddRange(ReferencedComponents(compilation));
+            else if (compilation.Assembly.GetTypeByMetadataName(ComponentAttributeName) is null)
+                return;
+
+            Emit(production, declarations, files, settings.Strict, compilation);
         });
     }
 
-    private static void Emit(SourceProductionContext context, ImmutableArray<GeneratorAttributeSyntaxContext> declarations,
-        ImmutableArray<string?> files, bool strict)
+    private static System.Collections.Generic.IEnumerable<Component> ReferencedComponents(Compilation compilation)
+    {
+        var attribute = compilation.GetTypeByMetadataName(ComponentAttributeName);
+        if (attribute is null || SymbolEqualityComparer.Default.Equals(attribute.ContainingAssembly, compilation.Assembly))
+            yield break;
+
+        foreach (var type in attribute.ContainingNamespace.GetTypeMembers())
+        {
+            if (type.TypeKind != TypeKind.Class)
+                continue;
+            var metadata = type.GetAttributes().FirstOrDefault(item => SymbolEqualityComparer.Default.Equals(item.AttributeClass, attribute));
+            if (metadata is not null)
+                yield return new(type, metadata, Location.None);
+        }
+    }
+
+    private sealed record Component(INamedTypeSymbol Type, AttributeData Attribute, Location Location);
+
+    private static void Emit(SourceProductionContext context, ImmutableArray<Component> declarations,
+        ImmutableArray<string?> files, bool strict, Compilation compilation)
     {
         if (!FluentCatalogRequirements.TryRead(files.Length == 1 ? files[0] : null, out var requirements, out var error))
         {
@@ -51,11 +79,11 @@ public sealed class UiComponentCatalogSourceGenerator : IIncrementalGenerator
         var names = new System.Collections.Generic.Dictionary<string,int>(StringComparer.Ordinal);
         var signatures = new System.Collections.Generic.HashSet<string>(StringComparer.Ordinal);
         var exposed = new System.Collections.Generic.List<(string Name, INamedTypeSymbol Type,INamedTypeSymbol Implementation)>();
-        foreach (var declaration in declarations.OrderBy(item => item.TargetSymbol.ToDisplayString(), StringComparer.Ordinal))
+        foreach (var declaration in declarations.OrderBy(item => item.Type.ToDisplayString(), StringComparer.Ordinal))
         {
-            var arguments = declaration.Attributes[0].ConstructorArguments;
-            var type = (INamedTypeSymbol)declaration.TargetSymbol;
-            var location = declaration.TargetNode.GetLocation();
+            var arguments = declaration.Attribute.ConstructorArguments;
+            var type = declaration.Type;
+            var location = declaration.Location;
             if (arguments.Length != 2 || arguments[0].Value is not string name
                 || !SyntaxFacts.IsValidIdentifier(name) || name is "ComponentNames" or "__componentNames" or "Fluent"
                     or "RequiredComponentNames" or "MissingComponentNames" or "IsCatalogScopeComplete" or "__CatalogAudit"
@@ -75,7 +103,7 @@ public sealed class UiComponentCatalogSourceGenerator : IIncrementalGenerator
                 continue;
             }
             if (type.Arity != 0 || type.ContainingType is not null || type.IsAbstract || type.IsStatic || type.DeclaredAccessibility != Accessibility.Public
-                || !CompiledWidgetContract.TryResolve(type,declaration.SemanticModel.Compilation,out var implementation,out _))
+                || !CompiledWidgetContract.TryResolve(type,compilation,out var implementation,out _))
             {
                 context.ReportDiagnostic(Diagnostic.Create(Invalid, location, "A visible component requires a supported, public, compiled widget adapter."));
                 valid = false;

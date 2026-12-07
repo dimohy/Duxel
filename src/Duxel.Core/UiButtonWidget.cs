@@ -18,6 +18,9 @@ public readonly record struct UiButtonInteraction(bool Activated, bool Hovered, 
     }
 }
 
+/// <summary>Optional visual content. The control label remains available to accessibility when hidden visually.</summary>
+public readonly record struct UiButtonContent(UiMenuIcon Icon, bool IconOnly = false);
+
 /// <summary>A statically selected input policy. Implementations store state in the UI context, not in static fields.</summary>
 public interface IUiButtonBehavior
 {
@@ -46,7 +49,9 @@ public interface IUiButtonPresentation
 public readonly partial struct UiControlContext
 {
     private readonly UiImmediateContext _ui;
+    internal UiImmediateContext Immediate => _ui;
     internal string? MotionKey { get; init; }
+    internal UiControlWidget? PaintOwner { get; init; }
     internal bool ReducedToggleMotion { get; init; }
     internal UiSwitchIcons? SwitchIcons { get; init; }
     internal bool SeparateTabSelectionIndicator { get; init; }
@@ -54,6 +59,7 @@ public readonly partial struct UiControlContext
     {
         get;
     }
+    public UiMenuIcon ButtonIcon { get; internal init; }
     internal UiControlContext(UiImmediateContext ui, bool buttonHasText = false)
     {
         _ui = ui;
@@ -66,6 +72,8 @@ public readonly partial struct UiControlContext
     /// <summary>Scales font and line metrics together while preserving the surrounding typography on disposal.</summary>
     public UiControlTypographyScope BeginTypography<TTypeface, TMetrics>(float scale, bool hasText = true)
         where TTypeface : IUiTypographyTypeface where TMetrics : IUiTypographyMetrics => _ui.BeginControlTypography<TTypeface, TMetrics>(hasText, scale);
+    internal UiControlTypographyScope BeginTypography<TTypeface>(float size, float lineHeight, float letterSpacing)
+        where TTypeface : IUiTypographyTypeface => _ui.BeginControlTypography<TTypeface>(size, lineHeight, letterSpacing);
     public void TypographyButtonText(string text, UiRect bounds, UiVector2 textSize, UiColor color) => _ui.PaintTypographyButtonText(text, bounds, textSize, color);
     public void FluentDivider(string text, UiDividerOptions options = default) => _ui.RenderFluentDivider(text, options);
     public void FluentBadge<TIcon>(UiBadgeContent content, UiFluentBadgeOptions options = default) where TIcon : IUiBadgeIcon =>
@@ -103,6 +111,12 @@ public readonly partial struct UiControlContext
     public void Text(string text, UiVector2 position, UiColor color) => _ui.PaintButtonText(text, position, color);
     public UiTextLayout LayoutText(string text) => _ui.LayoutControlText(text);
     public UiVector2 MeasureText(string text) => _ui.MeasureControlText(text);
+    public UiVector2 MeasureText(string text, float fontSize)
+    {
+        _ui.PushFontSize(fontSize);
+        try { return MeasureContextText(text); }
+        finally { _ui.PopFontSize(); }
+    }
     public UiVector2 MeasureTypography<TTypeface, TMetrics>(string text, bool wrap = false)
         where TTypeface : IUiTypographyTypeface where TMetrics : IUiTypographyMetrics => _ui.MeasureControlTypography<TTypeface, TMetrics>(text, wrap);
     public UiTextLayout PlaceText(UiVector2 size) => _ui.PlaceControlText(size);
@@ -116,6 +130,10 @@ public readonly partial struct UiControlContext
     public UiRadioGroupInteraction RadioGroupInput(string id, UiRect bounds, ReadOnlySpan<UiRadioOption> items,
         ReadOnlySpan<UiRadioOptionLayout> layouts, string? selected, UiRadioGroupInputState state, UiButtonActivation activation = UiButtonActivation.Release) =>
         _ui.ProcessRadioGroup(id, bounds, items, layouts, selected, state, activation);
+    public UiRadioGroupInteraction DragSelectRadioGroup(string id, UiRect bounds, ReadOnlySpan<UiRadioOption> items,
+        ReadOnlySpan<UiRadioOptionLayout> layouts, string? selected, UiRadioGroupInputState state,
+        Func<UiVector2, UiVector2, int, int> hitTest)
+        => _ui.ProcessRadioGroup(id, bounds, items, layouts, selected, state, UiButtonActivation.Press, dragHitTest: hitTest);
     internal UiRadioGroupInteraction FluentRadioGroupInput(string id, UiRect bounds, ReadOnlySpan<UiRadioOption> items,
         ReadOnlySpan<UiRadioOptionLayout> layouts, string? selected, UiRadioGroupInputState state) =>
         _ui.ProcessRadioGroup(id, bounds, items, layouts, selected, state, UiButtonActivation.Release, rightToLeft : RightToLeft);
@@ -151,10 +169,12 @@ public readonly partial struct UiControlContext
         where TTypeface : IUiTypographyTypeface where TMetrics : IUiTypographyMetrics =>
         _ui.RenderTypography<TTypeface, TMetrics>(text, color, wrap: true);
     public void Line(UiVector2 start, UiVector2 end, UiColor color, float width) => _ui.PaintControlLine(start, end, color, width);
+    public void Polyline(ReadOnlySpan<UiVector2> points, UiColor color, float width, bool closed = false)
+        => _ui.PaintControlPolyline(points, color, width, closed);
     internal UiToggleSkin LegacyToggleSkin => _ui.ControlToggleSkin;
     internal UiToggleLayout MeasureLegacyCheckbox(UiVector2 textSize, bool hasLabel) => _ui.MeasureLegacyCheckbox(textSize, hasLabel);
     internal void PaintLegacyCheckbox(string text, UiVector2 textSize, UiRect bounds, UiToggleLayout layout, UiButtonInteraction interaction, bool? value) =>
-        _ui.PaintLegacyCheckbox(text, textSize, bounds, layout, interaction, value == true);
+        _ui.PaintLegacyCheckbox(text, textSize, bounds, layout, interaction, value);
     internal UiToggleLayout MeasureLegacySwitch(UiVector2 textSize, bool hasLabel) => _ui.MeasureLegacySwitch(textSize, hasLabel);
     internal void PaintLegacySwitch(string text, UiVector2 textSize, UiRect bounds, UiToggleLayout layout, UiButtonInteraction interaction, bool? value) =>
         _ui.PaintLegacySwitch(text, textSize, bounds, layout, interaction, value == true, SampleStateMotion(value == true));
@@ -293,8 +313,9 @@ public class UiButton<TBehavior, TPresentation> : UiControlWidget, IUiLabelTarge
         }
     }
     protected virtual void OnActivated() => Activated?.Invoke();
+    public UiButtonContent Content { get; init; }
     protected override bool CanRetainMeasurement => TPresentation.CanRetainMeasurement;
-    protected override UiVector2 MeasureContent(UiControlContext context) => context.MeasureButton<TPresentation>(Label, Size);
+    protected override UiVector2 MeasureContent(UiControlContext context) => context.MeasureButton<TPresentation>(Label, Size, Content, this);
     protected override void RenderControl(UiImmediateContext ui)
     {
         var id = PrimaryInputId(Label);
@@ -305,7 +326,7 @@ public class UiButton<TBehavior, TPresentation> : UiControlWidget, IUiLabelTarge
         }
     }
     private protected virtual bool RenderButton(UiImmediateContext ui, string id) =>
-        ui.Button<TBehavior, TPresentation>(id, Label, Size, constrainLayout : true);
+        ui.Button<TBehavior, TPresentation>(id, Label, Size, constrainLayout : true, content: Content, paintOwner: this);
     private protected override void ReleaseOwnedResources()
     {
         _label = string.Empty;

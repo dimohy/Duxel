@@ -243,9 +243,6 @@ public class UiSpinButton<TPresentation>(string label, UiBinding<double?> value,
     : UiSpinButton<UiDefaultSpinButtonBehavior, TPresentation>(label, value, options, maxLength, identity)
     where TPresentation : IUiSpinButtonPresentation;
 
-[UiWidgetStyle(typeof(UiSpinButton<>), typeof(UiFluentSpinButtonPresentation))]
-[UiComponent("SpinButton", UiComponentExposure.Fluent)]
-public partial class UiFluentSpinButton;
 
 internal sealed class UiSpinInputState : IDisposable
 {

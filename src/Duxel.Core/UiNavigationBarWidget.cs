@@ -41,7 +41,7 @@ public class UiNavigationBarWidget : UiControlWidget
         if (secondary is not null) ValidateOwnedChild("secondary", secondary);
         Label = label;
         _options = options;
-        _title = Fluent.Subtitle2(title ?? string.Empty);
+        _title = new UiFluentSubtitle2(title ?? string.Empty);
         _leading = leading;
         _trailing = trailing;
         _secondary = secondary;
@@ -183,9 +183,6 @@ public class UiNavigationBarWidget : UiControlWidget
     }
 }
 
-[UiWidgetStyle(typeof(UiNavigationBarWidget))]
-[UiComponent("NavigationBar", UiComponentExposure.Fluent)]
-public partial class UiFluentNavigationBar;
 
 public sealed partial class UiImmediateContext
 {

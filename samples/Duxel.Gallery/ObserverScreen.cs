@@ -229,6 +229,8 @@ internal sealed partial class ObserverScreen : UiScreen, IDisposable
             new WidgetPage("개요", string.Empty, CreateOverview()),
             new LegacyPage(),
             new FluentProviderPage(services.TypographyFonts),
+            new Material3Page(),
+            .. MaterialWidgetExamples.All.Select(static example => new MaterialWidgetPage(example)),
             new ShimmerPage(),
             new ProgressIndicatorPage(),
             new ActivityIndicatorPage(),
@@ -301,10 +303,11 @@ internal sealed partial class ObserverScreen : UiScreen, IDisposable
                     Fluent.Body1(GalleryText.Get("The official component catalog guides this roadmap. Design and accessibility checks continue for the available examples.")))))
         ];
         _navigation = new(PageTitles, Fluent.MissingComponentNames.ToArray(), new UiBinding<string?>(() => _selection.Value, SelectRoute),
-            showBrand : !controlsInTitleBar, layoutComponents : layoutExamples.Select(static page => page.Title));
+            showBrand : !controlsInTitleBar, layoutComponents : layoutExamples.Select(static page => page.Title),
+            openSearchResult: OpenSearchResult);
         catalog.Connect(_navigation.Destinations, SelectRoute);
         _navigationDrawer = Fluent.Drawer(GalleryText.Get("Gallery navigation"), _navigation.Content,
-            options : new(Extent : 320, CloseLabel : GalleryText.Get("Close navigation"), ScrollBody : false));
+            options : new(Extent : GalleryNavigation.PaneWidth, CloseLabel : GalleryText.Get("Close navigation"), ScrollBody : false));
         _compactHeader = Dux.Row(new(Spacing : 12, CrossAxisAlignment : UiCrossAxisAlignment.Center),
             Fluent.Button(GalleryText.Get("Open navigation"), OpenNavigation),
             Dux.Expanded(Fluent.Subtitle2(() => SelectedPage is null ? GalleryText.Get("Select a page") : _navigation.SelectedLabel)));
@@ -355,9 +358,17 @@ internal sealed partial class ObserverScreen : UiScreen, IDisposable
     {
         _updateOnlyOnChange = previous._updateOnlyOnChange;
         _repaintHighlights.Value = previous._repaintHighlights.Value;
+        _navigation.CopySearchFrom(previous._navigation);
     }
 
     private void OpenNavigation() => _navigationDrawer.Show();
+    private void OpenSearchResult(string key)
+    {
+        SelectRoute(key);
+        if (_compactNavigation && _navigationDrawer.IsOpen)
+            _navigationDrawer.Close();
+    }
+
     private void SelectRoute(string? value)
     {
         var changed = _selection.Value != value;
@@ -398,7 +409,7 @@ internal sealed partial class ObserverScreen : UiScreen, IDisposable
         else
         {
             if (_navigationDrawer.IsOpen) _navigationDrawer.Close();
-            var navigationWidth = MathF.Min(280, MathF.Max(112, available.X * .26f));
+            var navigationWidth = MathF.Min(GalleryNavigation.PaneWidth, MathF.Max(112, available.X * .27f));
             _navigation.Render(ui, new(navigationWidth, MathF.Max(0, available.Y)));
             var contentX = origin.X + navigationWidth + 28;
             ui.GetWindowDrawList().AddRectFilled(new(contentX - 14, origin.Y, 1, MathF.Max(0, available.Y)),

@@ -21,6 +21,8 @@ public readonly record struct UiVirtualGridOptions(float RowHeight = 32, float C
     public UiFlowDirection FlowDirection { get; init; }
     /// <summary>Routes wheel input directly to this grid. Leave unset when cells contain their own scrollable controls.</summary>
     public bool OwnsWheelInput { get; init; }
+    /// <summary>Allows a mouse drag to pan the grid vertically. Touch panning is enabled automatically.</summary>
+    public bool AllowMouseContentDrag { get; init; }
 
     public UiVirtualGridOptions() : this(32, 120, null, null, 1, 4096) { }
 
@@ -37,7 +39,7 @@ public readonly record struct UiVirtualGridOptions(float RowHeight = 32, float C
 
 /// <summary>Realizes only the viewport's rectangular cell range plus overscan on both axes.</summary>
 [UiComponent("VirtualGrid", UiComponentExposure.Infrastructure)]
-public sealed partial class UiVirtualGrid<TSource> : UiWidget where TSource : class, IUiVirtualGridSource
+public sealed partial class UiVirtualGrid<TSource> : UiWidget, IUiVerticalScrollNode where TSource : class, IUiVirtualGridSource
 {
     private TSource? _source;
     private readonly UiVirtualGridOptions _options;
@@ -55,6 +57,23 @@ public sealed partial class UiVirtualGrid<TSource> : UiWidget where TSource : cl
     private UiVirtualGridOffset _offset;
     private ulong _offsetRevision;
     private bool _offsetChanged;
+    internal double VerticalScrollRange { get; set; }
+
+    IUiVerticalScrollNode? IUiVerticalScrollNode.ScrollParent { get; set; }
+    IUiNestedScrollConnection? IUiVerticalScrollNode.ScrollConnection => null;
+    bool IUiVerticalScrollNode.ScrollEnabled => !IsDisposed;
+    double IUiVerticalScrollNode.ScrollRange => VerticalScrollRange;
+    double IUiVerticalScrollNode.ScrollOffset
+    {
+        get => _offset.Y;
+        set
+        {
+            if (_offset.Y == value)
+                return;
+            _offset = _offset with { Y = value };
+            RequestFrame();
+        }
+    }
 
     public UiVirtualGrid(TSource source, int rowCount, int columnCount, UiVirtualGridOptions? options = null)
     {
@@ -84,6 +103,10 @@ public sealed partial class UiVirtualGrid<TSource> : UiWidget where TSource : cl
             if (value == _offset)
                 return;
             ThrowIfBuilding();
+            if (value.X != _offset.X)
+                _owner.StopHorizontalFling();
+            if (value.Y != _offset.Y)
+                _owner.StopVirtualVerticalFling();
             _offset = value;
             _offsetChanged = true;
             unchecked { _offsetRevision++; }
@@ -174,7 +197,7 @@ public sealed partial class UiVirtualGrid<TSource> : UiWidget where TSource : cl
             _owner.Release();
         var revision = _offsetRevision;
         var next = ui.RenderVirtualGrid(size, _columns.ContentExtent, _rows.ContentExtent, _offset, _offsetChanged,
-            rtl, _options.OwnsWheelInput, _owner, this);
+            rtl, _options.OwnsWheelInput, _options.AllowMouseContentDrag, _owner, this);
         if (_offsetRevision == revision)
         {
             _offset = next;

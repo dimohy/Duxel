@@ -7,6 +7,41 @@ public enum UiFocusGroupMode
 
 public sealed partial class UiImmediateContext
 {
+    internal int LayoutFocusCheckpoint => _currentTabStops.Count;
+
+    internal string? FocusedLayoutControl => _state.FocusedId;
+
+    internal bool IsLayoutFocusStopFocused(int index) =>
+        (uint)index < (uint)_currentTabStops.Count && _currentTabStops[index].Id == _state.FocusedId;
+
+    internal bool HasLayoutFocusFrom(int firstTabStop)
+    {
+        for (var index = firstTabStop; index < _currentTabStops.Count; index++)
+            if (IsLayoutFocusStopFocused(index))
+                return true;
+        return false;
+    }
+
+    internal void TryFocusLayoutStop(int index)
+    {
+        if ((uint)index >= (uint)_currentTabStops.Count || _currentTabStops[index].PopupTier != _popupTierDepth ||
+            _popupTierDepth < _blockingKeyboardTier)
+            return;
+        FocusGroupControl(_currentTabStops[index].Id, keyboard: true, preserveFocusIndicator: true);
+        _focusedControlSeen = true;
+        _focusedControlTier = _popupTierDepth;
+    }
+
+    internal bool TryTakeFocusedLayoutEscape(int firstTabStop)
+    {
+        if (!IsControlEnabled || _popupTierDepth < _blockingKeyboardTier || _focusGroupEscapeConsumed || _tooltipEscapeConsumed ||
+            _state.Modifiers != KeyModifiers.None || !string.IsNullOrEmpty(_imeHandler?.GetCompositionText()) ||
+            !IsKeyPressed(UiKey.Escape, repeat: false))
+            return false;
+        if (!HasLayoutFocusFrom(firstTabStop))
+            return false;
+        return _focusGroupEscapeConsumed = true;
+    }
     private readonly record struct ControlFocusGroup(string Id, UiFocusGroupMode Mode, int Tier, int Start, int End, string LastId);
     private List<ControlFocusGroup> _previousFocusGroups = [], _currentFocusGroups = [];
     private Dictionary<string, int>? _focusGroupStopMap;

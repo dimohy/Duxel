@@ -1,4 +1,225 @@
 # English source	Korean	Japanese	Simplified Chinese
+Material 3	Material 3	Material 3	Material 3
+Widget motion	위젯 애니메이션	ウィジェットのアニメーション	控件动画
+Move the preview	미리보기 움직이기	プレビューを動かす	移动预览
+Switch effects on and off to combine them. The button still responds while it moves.	스위치를 켜고 끄면서 효과를 조합해 보세요. 버튼은 움직이는 중에도 누를 수 있습니다.	スイッチのオンとオフを切り替えて効果を組み合わせてください。移動中もボタンを押せます。	打开或关闭开关来组合效果。按钮移动时仍可点击。
+Allow overflow	영역 밖까지 표시	領域外も表示	显示溢出部分
+Clip to original bounds	원래 영역에서 자르기	元の領域で切り取る	按原始区域裁剪
+Move right	오른쪽으로 이동	右に移動	向右移动
+Scale up	확대	拡大	放大
+Tilt left	왼쪽으로 기울이기	左に傾ける	向左倾斜
+Reduce opacity	투명하게 만들기	不透明度を下げる	降低不透明度
+Button clicks: {0}	버튼을 누른 횟수 {0}회	ボタンを押した回数：{0} 回	按钮点击次数：{0}
+Dux.Animate combines movement, scale, rotation, and opacity. Toggle the switch and click the chip while it moves. The YAML example uses the same API.	Dux.Animate로 이동, 확대·축소, 회전, 투명도 효과를 조합합니다. 스위치를 바꾸고 칩이 움직일 때 눌러 보세요. YAML 예제도 같은 API를 씁니다.	Dux.Animate で移動、拡大縮小、回転、不透明度を組み合わせます。スイッチを切り替え、移動中のチップを押してみてください。YAML の例も同じ API を使います。	Dux.Animate 可以组合位移、缩放、旋转和透明度。切换开关，在信息块移动时点击它。YAML 示例也使用同一 API。
+Material 3 examples	Material 3 예제	Material 3 の例	Material 3 示例
+Combined Material 3 example	Material 3 종합 예제	Material 3 の総合例	Material 3 综合示例
+Open a Material 3 widget example	Material 3 위젯을 골라 실행해 보세요.	Material 3 のウィジェットを選んで試します。	选择一个 Material 3 控件示例。
+Material buttons and chips	버튼과 칩	ボタンとチップ	按钮和信息块
+Material input and selection	Material 입력과 선택	Material の入力と選択	Material 输入与选择
+Material navigation and app bars	탐색과 앱 바	ナビゲーションとアプリバー	导航和应用栏
+Material content and surfaces	콘텐츠와 표면	コンテンツとサーフェス	内容和表面
+Material feedback and progress	알림과 진행 표시	通知と進行状況	反馈和进度
+Material date and time	Material 날짜와 시간	Material の日付と時刻	Material 日期和时间
+Material theme and typography	테마와 타이포그래피	テーマとタイポグラフィ	主题和排版
+Activate the control to see its callback update the preview.	위젯을 조작하면 콜백이 미리보기를 어떻게 바꾸는지 볼 수 있습니다.	ウィジェットを操作するとコールバックによるプレビューの変化を確認できます。	操作控件，查看回调如何更新预览。
+Change the selection and watch the bound value update.	선택을 바꾸고 연결된 값이 어떻게 바뀌는지 확인하세요.	選択を変えて、バインドした値の変化を確認します。	更改选择并查看绑定值的变化。
+Select a destination with the pointer or keyboard.	마우스나 키보드로 이동할 항목을 선택하세요.	ポインターやキーボードで移動先を選びます。	用指针或键盘选择目标。
+Press near the edge of a tab to see the ripple spread across it.	탭의 가장자리를 눌러 물결이 탭 전체로 퍼지는 모습을 확인하세요.	タブの端を押して、波紋がタブ全体に広がる様子を確認します。	按下标签页的边缘，观察涟漪如何在整个标签页内扩散。
+Press the icon or label. The ripple stays inside the rounded selection indicator.	아이콘이나 글자를 눌러 보세요. 물결은 둥근 선택 표시 안에서 퍼집니다.	アイコンかラベルを押すと、丸い選択マークの内側に波紋が広がります。	按下图标或文字，涟漪会在圆角选中标记内扩散。
+Compare the content, spacing, and colors in both themes.	밝은 테마와 어두운 테마에서 콘텐츠와 간격, 색상을 비교하세요.	明暗のテーマで内容、間隔、配色を比べます。	对比明暗主题中的内容、间距和颜色。
+Compare nested surface colors with and without tonal elevation.	색조 높이 적용 여부에 따라 겹친 표면의 색이 어떻게 달라지는지 비교하세요.	色調エレベーションの有無で、重なったサーフェスの色を比較します。	对比启用和禁用色调高度时嵌套表面的颜色。
+Outer surface (+4)	바깥 표면 (+4)	外側のサーフェス (+4)	外层表面 (+4)
+Inner surface (+6)	안쪽 표면 (+6)	内側のサーフェス (+6)	内层表面 (+6)
+Tint disabled	색조 효과 끔	色調効果オフ	关闭色调效果
+Turn tint back on inside a scope that disables it.	색조를 끈 범위 안에서 안쪽 표면에만 색조를 다시 적용하는 예입니다.	色調効果を無効にした範囲の内側で、効果を再び有効にします。	在关闭色调效果的区域内重新启用色调效果。
+Tint enabled again	색조 효과 다시 켬	色調効果を再び有効化	重新开启色调效果
+Press near the edges to see how the ripple follows each surface outline.	가장자리 가까이를 눌러 물결이 각 표면의 경계 안에서 퍼지는 모습을 확인하세요.	端の近くを押して、波紋が各サーフェスの輪郭内に広がる様子を確認します。	按下靠近边缘的位置，观察涟漪如何在各表面的轮廓内扩散。
+Open folder summary	폴더 요약 열기	フォルダーの概要を開く	打开文件夹摘要
+Tap or hold the row. Its trailing button runs a separate action.	행을 짧게 누르거나 길게 눌러 보세요. 행 끝의 버튼은 별도로 동작합니다.	行をタップするか長押ししてください。行の末尾のボタンは別の操作を実行します。	轻触或长按列表项。末尾的按钮会执行独立操作。
+Select a row or toggle hidden files. Compare the corners within the group.	행을 선택하거나 숨김 파일 표시를 켜고 꺼 보세요. 묶음 안에서 행마다 모서리가 어떻게 달라지는지 확인할 수 있습니다.	行を選択するか、隠しファイルの表示を切り替えます。グループ内の行の角を比較できます。	选择一行或切换隐藏文件的显示，比较同组列表项的圆角。
+Row held	행을 길게 눌렀습니다	行を長押ししました	已长按列表项
+Show folder actions	폴더 작업 표시	フォルダーの操作を表示	显示文件夹操作
+Files recently downloaded to this folder also appear in search.	이 폴더에 최근 내려받은 파일은 검색 결과에도 표시됩니다.	このフォルダーに最近ダウンロードしたファイルは検索結果にも表示されます。	最近下载到此文件夹的文件也会显示在搜索结果中。
+Narrow list row	좁은 목록 행	幅の狭い一覧行	窄列表行
+Wide list row	넓은 목록 행	幅の広い一覧行	宽列表行
+Archived files	보관된 파일	アーカイブ済みファイル	已归档文件
+Folder summary opened	폴더 요약을 열었습니다	フォルダーの概要を開きました	已打开文件夹摘要
+Open folder details	폴더 세부 정보 열기	フォルダーの詳細を開く	打开文件夹详情
+Hexagonal surface	육각형 표면	六角形のサーフェス	六边形表面
+Notched surface	홈이 파인 표면	切り欠きのあるサーフェス	带缺口的表面
+Corners in left-to-right layout	왼쪽에서 오른쪽으로 배치한 모서리	左から右へ配置した角	从左到右布局的圆角
+Corners in right-to-left layout	오른쪽에서 왼쪽으로 배치한 모서리	右から左へ配置した角	从右到左布局的圆角
+Select downloads folder	다운로드 폴더 선택	ダウンロード フォルダーを選択	选择下载文件夹
+Preview dragged row	끌기 상태 미리 보기	ドラッグ中の行をプレビュー	预览拖动中的列表项
+Downloads folder selected	다운로드 폴더를 선택했습니다	ダウンロード フォルダーを選択しました	已选择下载文件夹
+Show hidden files	숨김 파일 표시	隠しファイルを表示	显示隐藏文件
+Hidden files shown	숨김 파일 표시 중	隠しファイルを表示中	正在显示隐藏文件
+Edit the value and compare the field's resting and focused states.	값을 편집하고 입력란에 포커스가 있을 때와 없을 때를 비교하세요.	値を編集して、フォーカスの有無による入力欄の違いを比べます。	编辑值，对比输入框获得焦点前后的状态。
+Enter a query and press Enter to submit it. Use the clear button to start over.	검색어를 입력하고 Enter를 눌러 제출하세요. 지우기 버튼을 누르면 다시 입력할 수 있습니다.	検索語を入力して Enter キーで送信します。クリアボタンで最初から入力できます。	输入搜索词并按 Enter 提交。使用清除按钮可重新输入。
+Focus the search field to show its results. Press Escape to close the results.	검색란에 포커스를 옮기면 결과가 나타납니다. Esc를 누르면 결과가 닫힙니다.	検索欄にフォーカスすると結果が表示されます。Esc キーで結果を閉じます。	聚焦搜索框即可显示结果。按 Esc 关闭结果。
+Open the surface and dismiss it with the available controls.	버튼으로 창을 열고 제공된 조작으로 닫아 보세요.	ボタンで開き、利用できる操作で閉じてみます。	打开面板，再用提供的控件将其关闭。
+Resize the panes by dragging or using the arrow keys. Both handles share their interaction state.	손잡이를 끌거나 방향키를 눌러 영역의 너비를 바꿔 보세요. 한 손잡이를 누르거나 끌면 다른 손잡이도 같은 상태를 표시합니다.	ハンドルをドラッグするか矢印キーを押して領域の幅を変えられます。二つのハンドルは操作状態を共有します。	拖动手柄或按方向键调整区域宽度。两个手柄共享交互状态。
+Default handle	기본 손잡이	既定のハンドル	默认手柄
+Custom handle	사용자 지정 손잡이	カスタムハンドル	自定义手柄
+Resize panes with the custom handle	사용자 지정 손잡이로 영역 너비 조절	カスタムハンドルで領域の幅を調整	使用自定义手柄调整区域宽度
+Left pane	왼쪽 영역	左の領域	左侧区域
+Right pane	오른쪽 영역	右の領域	右侧区域
+Resize panes	영역 너비 조절	領域の幅を調整	调整区域宽度
+Show the overlay, then click it to restore the background.	덮개를 표시한 뒤 덮개를 눌러 배경을 원래대로 되돌려 보세요.	オーバーレイを表示し、クリックして背景を元に戻します。	显示遮罩，再点击遮罩恢复背景。
+Show overlay	덮개 표시	オーバーレイを表示	显示遮罩
+Dismiss overlay	덮개 닫기	オーバーレイを閉じる	关闭遮罩
+Background content	배경 콘텐츠	背景のコンテンツ	背景内容
+Choose any combination of filters and watch the ripple stay in the segment you press.	필터를 원하는 만큼 선택해 보세요. 물결은 누른 항목 안에서만 퍼집니다.	フィルターを好きな組み合わせで選びます。波紋は押した項目の内側に広がります。	任选筛选条件，观察涟漪如何在按下的选项内扩散。
+Active filters: {0}	선택한 필터 {0}개	選択中のフィルター：{0}	已选筛选项：{0}
+Show a snackbar, then expand or collapse the sheets to compare the Standard and Expressive springs and see when the snackbar moves.	스낵바를 표시한 다음 시트를 펼치거나 접어 보세요. 표준과 Expressive 스프링의 움직임과 스낵바가 위치를 바꾸는 순간을 비교할 수 있습니다.	スナックバーを表示してからシートを展開したり閉じたりすると、標準と Expressive のスプリングの動きと、スナックバーが位置を変えるタイミングを比較できます。	先显示 Snackbar，再展开或收起面板，比较标准与 Expressive 弹簧的动作以及 Snackbar 改变位置的时机。
+Bottom sheet	하단 시트	ボトムシート	底部面板
+Standard sheet motion	표준 시트 모션	標準シートモーション	标准面板动画
+Drag handle	끌기 손잡이	ドラッグハンドル	拖动手柄
+Drag the sheet, then use the background button while the sheet is still open.	시트를 끌어 보세요. 시트가 열린 채로 바깥쪽 버튼도 누를 수 있습니다.	シートをドラッグしてから、開いたまま背面のボタンを操作してください。	拖动面板，然后在面板保持打开时使用背景按钮。
+Expressive sheet motion	Expressive 시트 모션	Expressive シートモーション	Expressive 面板动画
+Custom sheet surface	사용자 지정 시트 스타일	カスタムシートスタイル	自定义面板样式
+Open custom sheet	사용자 지정 시트 열기	カスタムシートを開く	打开自定义面板
+Preview window insets	창 여백 미리 보기	ウィンドウの余白を確認	预览窗口留白
+Sheet note	시트에 메모 입력	シートのメモ	面板备注
+Simulated system bar and keyboard	시스템 바와 화면 키보드 예시	システムバーとソフトウェアキーボードの例	系统栏与屏幕键盘示例
+Show sheet	시트 일부 펼치기	シートを一部展開	部分展开面板
+Completed dismissals: {0}	시트 닫기 완료 {0}회	シートを閉じた回数：{0}回	面板关闭次数：{0}
+Open the sheet fully and drag inward from either edge of the window. A short drag cancels. A longer drag first lowers the sheet and then closes it on the next gesture.	시트를 완전히 펼친 뒤 창의 왼쪽이나 오른쪽 끝에서 안쪽으로 끌어 보세요. 조금만 끌고 놓으면 원래대로 돌아옵니다. 더 멀리 끌면 시트가 절반 높이로 내려가고, 한 번 더 끌면 닫힙니다.	シートを完全に開き、ウィンドウの左右どちらかの端から内側へドラッグします。短くドラッグして離すと元に戻ります。長くドラッグすると半分の位置まで下がり、もう一度行うと閉じます。	完全展开面板后，从窗口任意一侧的边缘向内拖动。短距离拖动后松手即可取消，拖得更远会先将面板降低到半展开位置，再拖一次即可关闭。
+Hide sheet	시트 숨기기	シートを非表示	隐藏面板
+Change content height	콘텐츠 높이 바꾸기	コンテンツの高さを切り替え	切换内容高度
+Update background	본문 업데이트	ページを更新	更新页面
+Background updates: {0}	본문 업데이트 {0}회	ページの更新：{0}回	页面更新次数：{0}
+Expand sheet	시트 펼치기	シートを展開	展开底部面板
+Collapse sheet	시트 접기	シートを折りたたむ	收起底部面板
+Quick actions	빠른 작업	クイック操作	快捷操作
+More app bar actions	앱 바 작업 더 보기	アプリバーの操作をさらに表示	更多应用栏操作
+Toggle the button to see its shape, color, size, and icon change.	버튼을 켜고 끄면서 모양, 색, 크기, 아이콘이 바뀌는 모습을 확인하세요.	ボタンを切り替えて、形、色、サイズ、アイコンの変化を確認します。	切换按钮，观察形状、颜色、大小和图标的变化。
+Press both buttons to compare shape, color, ripple and shadow during the transition.	두 버튼을 각각 눌러 모양과 색이 바뀌고 리플과 그림자가 어떻게 움직이는지 비교해 보세요.	両方のボタンを押して、切り替え時の形、色、波紋、影を比べます。	分别按下两个按钮，比较切换时的形状、颜色、涟漪和阴影。
+Compare the standard FAB with a custom shape, colors, and lower elevation.	기본 FAB와 모양·색·그림자 깊이를 바꾼 FAB를 비교해 보세요.	標準の FAB と、形、色、影の高さを変えた FAB を比べます。	比较标准 FAB 与自定义形状、颜色和较低阴影的 FAB。
+Compare a text-only button with one whose label you can hide.	텍스트만 있는 버튼과 라벨을 접어 아이콘만 남길 수 있는 버튼을 비교해 보세요.	テキストだけのボタンと、ラベルを折りたたんでアイコンだけにできるボタンを比べます。	比较纯文字按钮与可收起标签、只保留图标的按钮。
+Show FAB label	FAB 라벨 표시	FAB ラベルを表示	显示 FAB 标签
+The 40 DIP surface has a 48 DIP target. Press just outside the colored edge.	버튼은 40 DIP로 보이지만 48 DIP까지 누를 수 있습니다. 색이 칠해진 경계 바로 바깥을 눌러 보세요.	40 DIP のボタンを 48 DIP の範囲で操作できます。色の付いた縁のすぐ外側を押してみてください。	按钮显示为 40 DIP，操作范围为 48 DIP。试着按下彩色边缘外侧。
+Show or hide the FAB to see it scale toward the trailing edge and fade out.	FAB 표시를 끄면 버튼이 끝쪽 아래로 줄어들며 사라집니다.	表示をオフにすると、FAB が末尾側の下に向かって縮みながら消えます。	隐藏 FAB 时，按钮向末端下方缩小并淡出。
+Show floating action button	FAB 표시	FAB を表示	显示 FAB
+Open the button menu and choose an action.	버튼을 눌러 메뉴를 열고 작업을 선택하세요.	ボタンのメニューを開いて操作を選びます。	打开按钮菜单并选择一项操作。
+Open the inline menu to see the actions appear one by one. Use Down Arrow or Tab to move to the actions.	메뉴를 열면 버튼에 가까운 항목부터 차례로 나타납니다. 아래쪽 화살표 키나 Tab 키로 항목에 이동할 수 있습니다.	メニューを開くとボタンに近い項目から順番に表示されます。下矢印キーまたは Tab キーで項目に移動できます。	打开菜单后，离按钮最近的操作会先出现。按下箭头键或 Tab 键可以移到操作项。
+Open the button menu and compare the available and disabled actions.	버튼 메뉴를 열어 선택할 수 있는 작업과 비활성 작업을 비교하세요.	ボタンのメニューを開いて、有効な操作と無効な操作を比べます。	打开按钮菜单，对比可用与已禁用的操作。
+Compare a full app bar with one that moves actions into its overflow menu.	모든 작업이 보이는 앱 바와 일부 작업이 더 보기 메뉴로 이동한 앱 바를 비교하세요.	すべての操作を表示するバーと、一部をオーバーフローに移すバーを比べます。	对比显示全部操作的应用栏与把部分操作移入溢出菜单的应用栏。
+Scrim	배경 덮개	スクリーンオーバーレイ	背景遮罩
+Vertical drag handle	세로형 드래그 손잡이	縦型ドラッグハンドル	垂直拖动手柄
+Use the calendar or clock to change the bound date or time.	달력이나 시계로 연결된 날짜나 시간을 바꿔 보세요.	カレンダーや時計でバインドした日付や時刻を変更します。	使用日历或时钟更改绑定的日期或时间。
+Move the slider to change progress. The second indicator runs without a fixed value.	슬라이더를 움직여 진행률을 바꿔 보세요. 두 번째 표시는 진행률을 알 수 없을 때의 동작입니다.	スライダーで進行率を変えます。二つ目は進行率が確定していない場合の表示です。	移动滑块更改进度。第二个指示器展示未确定进度的状态。
+Drag both range handles and see how their limits follow each other.	범위 손잡이 두 개를 끌어 한 손잡이의 위치가 다른 손잡이의 이동 한계를 어떻게 정하는지 확인하세요.	両方のつまみをドラッグして、互いの位置が移動範囲をどう制限するかを確認します。	拖动两个滑块，观察它们的位置如何限制彼此的移动范围。
+Hover over the button or focus it with the keyboard to open the tooltip.	버튼에 마우스를 올리거나 키보드로 포커스를 옮겨 도움말을 띄워 보세요.	ボタンにポインターを合わせるかキーボードでフォーカスすると、ツールチップが開きます。	将指针悬停在按钮上，或用键盘聚焦按钮以打开提示。
+Hover, focus with the keyboard, or touch and hold the icon to open the tooltip.	아이콘에 마우스를 올리거나 키보드로 초점을 옮기거나 화면에서 길게 눌러 도움말을 열어 보세요.	アイコンにポインターを合わせるか、キーボードでフォーカスするか、長押しするとツールチップが開きます。	将鼠标悬停在图标上、用键盘聚焦或在屏幕上长按图标，即可打开提示。
+Reset	초기화	リセット	重置
+Undo	실행 취소	元に戻す	撤销
+Filters reset.	필터를 초기화했습니다.	フィルターをリセットしました。	筛选条件已重置。
+Date selection	날짜 선택	日付の選択	选择日期
+Material button styles	Material 버튼 스타일	Material ボタンのスタイル	Material 按钮样式
+Material chip styles	Material 칩 스타일	Material チップのスタイル	Material 芯片样式
+Material navigation and feedback	Material 탐색과 알림	Material のナビゲーションとフィードバック	Material 导航和反馈
+Material app bars and menus	Material 앱 바와 메뉴	Material のアプリバーとメニュー	Material 应用栏和菜单
+Match range	일치율 범위	一致率の範囲	匹配率范围
+Lower value	하한값	下限値	下限值
+Upper value	상한값	上限値	上限值
+Date range	날짜 범위	日付範囲	日期范围
+Time selection	시간 선택	時刻の選択	选择时间
+Hours	시	時	小时
+Minutes	분	分	分钟
+Masked input	가려진 입력	マスク入力	掩码输入
+Enter an access code	접근 코드를 입력하세요	アクセスコードを入力	请输入访问码
+Enter a file name	파일 이름을 입력하세요	ファイル名を入力	请输入文件名
+The last character you type is visible briefly.	방금 입력한 글자가 잠깐 보입니다.	最後に入力した文字が短時間だけ表示されます。	刚输入的字符会短暂显示。
+Show access code	접근 코드 표시	アクセスコードを表示	显示访问码
+Typed letters are stored in uppercase.	입력한 영문자는 대문자로 저장됩니다.	入力した英字は大文字で保存されます。	输入的字母会以大写保存。
+Reference code	참조 코드	参照コード	参考代码
+Checker highlight	격자 강조	市松模様の強調	棋盘格高亮
+Save autofill values	자동 채우기 값 저장	自動入力の値を保存	保存自动填充数据
+Enter sample credentials, then submit the form or switch pages to review the save prompt.	예제 로그인 정보를 입력한 뒤 양식을 제출하거나 다른 화면으로 이동하면 저장 여부를 선택할 수 있습니다.	サンプルのログイン情報を入力して送信するか、別のページへ移動し、保存するか選びます。	输入示例登录信息后，提交表单或切换页面即可看到保存提示。
+Autofill pages	자동 채우기 화면	自動入力のページ	自动填充页面
+Credential form	로그인 양식	ログインフォーム	登录表单
+Password mode	비밀번호 입력 방식	パスワードの入力方法	密码输入方式
+Sign in	로그인	ログイン	登录
+Create password	비밀번호 만들기	パスワードを作成	创建密码
+New demo password	새 예제 비밀번호	新しいサンプルパスワード	新示例密码
+Use a strong password	강력한 비밀번호 사용	強力なパスワードを使用	使用强密码
+Review generated password	생성한 비밀번호 확인	生成したパスワードの確認	确认生成的密码
+Generated password	생성한 비밀번호	生成したパスワード	生成的密码
+Use password	이 비밀번호 사용	このパスワードを使用	使用此密码
+Other page	다른 화면	別のページ	其他页面
+You left the credential form.	로그인 양식에서 다른 화면으로 이동했습니다.	ログインフォームから別のページへ移動しました。	已离开登录表单。
+The example keeps these values until the app closes.	앱을 닫을 때까지 예제 값을 보관합니다.	アプリを閉じるまで例の値を保持します。	示例数据会保留到应用关闭。
+Demo username	예제 사용자 이름	サンプルのユーザー名	示例用户名
+Demo password	예제 비밀번호	サンプルのパスワード	示例密码
+Use sample values	예제 값 입력	サンプルの値を入力	填入示例值
+Submit demo form	예제 제출	サンプルフォームを送信	提交示例表单
+Clear and focus a field to see a saved value suggestion.	입력란을 비운 뒤 포커스를 두면 저장된 값의 자동 채우기 제안이 나타납니다.	入力欄を空にしてフォーカスすると、保存した値の候補が表示されます。	清空输入框并将焦点移入后，即可看到已保存值的填充建议。
+Use saved username	저장한 사용자 이름 채우기	保存したユーザー名を入力	填入已保存的用户名
+Use saved password	저장한 비밀번호 채우기	保存したパスワードを入力	填入已保存的密码
+Enter a reference code	참조 코드를 입력하세요.	参照コードを入力してください。	请输入参考代码。
+The display, clipboard, and screen reader include hyphens. The saved code stays the same.	화면과 복사한 값에는 붙임표가 나오고 화면 읽기 도구도 이를 읽습니다. 저장한 코드는 그대로입니다.	画面、コピーした値、スクリーンリーダーにはハイフンが含まれます。保存するコードは変わりません。	屏幕显示、剪贴板和屏幕阅读器均包含连字符。保存的代码保持原样。
+Code	코드	コード	代码
+Contains	포함	を含む	包含
+Clear access code	접근 코드 지우기	アクセスコードを消去	清除访问码
+RangeSlider binds both endpoints. DateRangePicker selects a start and end date. OutlinedSecureTextField masks input in the bottom sheet.	RangeSlider는 범위의 양 끝 값을 연결합니다. DateRangePicker로 시작일과 종료일을 고르고, 아래쪽 시트의 OutlinedSecureTextField에서 가려진 입력을 확인할 수 있습니다.	RangeSlider は範囲の両端をバインドします。DateRangePicker で開始日と終了日を選び、ボトムシートの OutlinedSecureTextField でマスク入力を試せます。	RangeSlider 绑定范围的两个端点。DateRangePicker 用于选择起止日期，底部面板中的 OutlinedSecureTextField 会隐藏输入内容。
+TextField and OutlinedTextField share the search value. CenterAlignedTopAppBar and BottomAppBar compose the menu, toggle, and floating action button. ModalDrawerSheet opens the navigation rail.	TextField와 OutlinedTextField는 같은 검색어를 보여 줍니다. CenterAlignedTopAppBar와 BottomAppBar에는 메뉴, 토글, 플로팅 버튼을 배치했습니다. ModalDrawerSheet에서 탐색 레일을 열어 보세요.	TextField と OutlinedTextField は同じ検索語を表示します。CenterAlignedTopAppBar と BottomAppBar にメニュー、トグル、フローティングボタンを配置しています。ModalDrawerSheet でナビゲーションレールを開けます。	TextField 和 OutlinedTextField 显示相同的搜索词。CenterAlignedTopAppBar 和 BottomAppBar 中放置了菜单、切换和悬浮按钮。ModalDrawerSheet 可打开导航栏。
+Material tabs	Material 탭	Material のタブ	Material 标签页
+Material destinations	Material 탐색 메뉴	Material のナビゲーション項目	Material 导航项
+Show a snackbar	스낵바 표시	スナックバーを表示	显示 Snackbar
+Show tooltip	도움말 표시	ツールチップを表示	显示提示
+Move between the buttons to switch tooltips.	두 버튼 사이로 마우스를 옮겨 도움말이 바뀌는 모습을 확인하세요.	ボタン間でポインターを移動すると、ツールチップが切り替わります。	在两个按钮之间移动鼠标，查看提示如何切换。
+Short notification	짧은 알림	短く表示する通知	短时通知
+Long notification	긴 알림	長く表示する通知	长时通知
+Notification with an action	버튼이 있는 알림	操作付きの通知	带操作的通知
+Queue several notifications and compare their transitions and dismissal.	알림을 여러 개 눌러 차례로 나타나고 닫히는 모습을 비교해 보세요.	通知をいくつかキューに入れて、順に表示されて閉じる動きを比べてください。	把多个通知加入队列，对比它们依次显示和关闭的过程。
+Hover over or focus the button, then move into the tooltip to use its action.	버튼에 마우스를 올리거나 키보드로 초점을 맞춘 다음, 툴팁 안의 버튼을 눌러 보세요.	ボタンにポインターを重ねるかフォーカスを移し、ツールチップ内のボタンを操作してください。	将鼠标悬停在按钮上或用键盘聚焦按钮，然后操作提示中的按钮。
+Changes saved	변경 사항을 저장했습니다	変更を保存しました	已保存更改
+Changes saved. You can restore the previous filters.	변경 사항을 저장했습니다. 이전 필터로 돌아갈 수 있습니다.	変更を保存しました。以前のフィルターに戻せます。	已保存更改。可以恢复之前的筛选条件。
+Compare inline actions, a separate action row, and custom snackbar content.	메시지 옆 버튼, 별도 줄의 버튼, 직접 구성한 스낵바를 비교해 보세요.	メッセージ横の操作、別の行の操作、独自の内容を表示するスナックバーを比較できます。	比较同一行的操作、单独一行的操作，以及自定义内容的 Snackbar。
+Show a timed notification	잠시 표시되는 알림을 엽니다	短時間表示される通知を開きます	打开定时消失的通知
+Open a dialog	대화 상자 열기	ダイアログを開く	打开对话框
+Confirm changes	변경 사항 확인	変更を確認	确认更改
+Apply these filter settings?	이 필터 설정을 적용할까요?	このフィルター設定を適用しますか？	要应用这些筛选设置吗？
+Tonal	톤 강조	トーン	色调
+Elevated	높이 강조	立体	凸起
+Outlined	외곽선	アウトライン	描边
+Assist chip	보조 동작 칩	アシストチップ	辅助芯片
+Selected: {0}	선택한 항목 · {0}	選択した項目 · {0}	所选项目 · {0}
+Themes and controls for Android-style apps	안드로이드 스타일의 테마와 위젯	Android スタイルのテーマとコントロール	Android 风格主题和控件
+Styles, controls, and navigation	스타일·입력·탐색	スタイル・入力・ナビゲーション	样式、输入和导航
+Drag both range handles and open the date picker, menus, and navigation drawer.	범위 손잡이 두 개를 끌어 보세요. 날짜 선택 창, 메뉴, 탐색 서랍도 열 수 있습니다.	範囲の両方のつまみをドラッグしてみてください。日付選択画面、メニュー、ナビゲーションドロワーも開けます。	拖动两个范围滑块，还可以打开日期选择器、菜单和导航抽屉。
+Choose filters before applying.	적용할 필터를 선택하세요.	適用するフィルターを選んでください。	请选择要应用的筛选条件。
+Search filters	검색 필터	検索フィルター	搜索筛选
+Downloaded only	다운로드한 항목만	ダウンロード済みのみ	仅已下载
+Notifications	알림	通知	通知
+Match threshold	일치 기준	一致度のしきい値	匹配阈值
+Filters applied at {0:P0}.	일치 기준을 {0:P0}로 적용했습니다.	一致度のしきい値を {0:P0} に設定しました。	已将匹配阈值设为 {0:P0}。
+More options	옵션 더 보기	その他のオプション	更多选项
+Filter options	필터 옵션	フィルターのオプション	筛选选项
+Add	추가	追加	添加
+Expand floating toolbars	플로팅 도구 모음 펼치기	フローティングツールバーを展開	展开浮动工具栏
+Toolbar with side actions	보조 버튼이 있는 도구 모음	補助ボタン付きツールバー	带辅助按钮的工具栏
+Toolbar with FAB	FAB가 있는 도구 모음	FAB 付きツールバー	带 FAB 的工具栏
+Toolbar with custom colors	색상을 지정한 도구 모음	配色を指定したツールバー	自定义配色的工具栏
+Collapse both toolbars to compare the actions that stay visible.	도구 모음을 접어서 어떤 버튼이 남는지 비교해 보세요.	両方のツールバーを折りたたんで、表示されたままのボタンを比べます。	收起两个工具栏，比较哪些按钮仍然可见。
+ScrollableFloatingToolbar	스크롤에 반응하는 플로팅 도구 모음	スクロールに反応するフローティングツールバー	随滚动变化的浮动工具栏
+Scroll each panel down and back up. Drag the second toolbar toward the edge to hide it.	두 영역에서 아래로 스크롤한 뒤 다시 위로 올려 보세요. 두 번째 도구 모음은 가장자리로 끌어서 숨길 수도 있습니다.	各パネルを下にスクロールしてから上に戻します。2 つ目のツールバーは端にドラッグすると隠れます。	分别向下滚动两个面板，再向上滚动。还可以将第二个工具栏拖向边缘以隐藏它。
+Collapse after scrolling	스크롤하면 접기	スクロールすると折りたたむ	滚动后收起
+Hide at the bottom edge	아래쪽 가장자리로 숨기기	下端に隠す	隐藏至底部边缘
+Button group width	버튼 그룹 너비	ボタングループの幅	按钮组宽度
+Split button width	분할 버튼 너비	分割ボタンの幅	拆分按钮宽度
+Hold a button to see its neighbors compress. Reduce the width to move actions into the menu.	버튼을 누르고 있으면 옆 버튼이 좁아집니다. 너비를 줄이면 일부 항목이 메뉴로 이동합니다.	ボタンを押し続けると隣のボタンが縮みます。幅を狭めると一部の項目がメニューに移ります。	按住按钮时，相邻按钮会缩窄。缩小宽度可将部分操作移入菜单。
+Hold a button to see its inner corners change. Choose one view or turn on several filters.	버튼을 누르고 있으면 맞닿는 쪽 모서리가 바뀝니다. 보기에서는 하나를 고르고 필터에서는 여러 항목을 켤 수 있습니다.	ボタンを押し続けると内側の角が変化します。ビューは一つ、フィルターは複数選択できます。	按住按钮时，内侧圆角会变化。视图可单选，筛选条件可多选。
+Choose one view	보기 하나 선택	ビューを一つ選択	选择一个视图
+Narrow the group	버튼 그룹 좁히기	グループの幅を狭める	缩小按钮组
+Choose one or more filters	필터 여러 개 선택	フィルターを一つ以上選択	选择一个或多个筛选条件
+More filter actions	필터 동작 더 보기	その他のフィルター操作	更多筛选操作
+Open the filter menu, change its switch, then widen the group to see the same value in the row.	필터 메뉴에서 스위치를 바꾼 뒤 그룹을 넓혀 행에서도 같은 상태인지 확인해 보세요.	フィルターメニューでスイッチを切り替え、グループを広げて行でも同じ状態を確認します。	打开筛选菜单并切换开关，随后加宽按钮组，查看行中是否保持相同状态。
+Downloads only in menu	메뉴에서 다운로드만	メニューのダウンロード済みのみ	菜单中仅显示下载项
+Saved files	저장한 파일	保存済みのファイル	已保存的文件
+Dark theme	어두운 테마	ダークテーマ	深色主题
+Material3Theme supplies the palette and shapes. FilterChip and Checkbox share a binding. BottomSheet uses Duxel's modal drawer for focus, dismissal, and motion.	Material3Theme에서 색과 모양을 지정합니다. FilterChip과 Checkbox는 같은 값에 연결됩니다. BottomSheet는 Duxel의 모달 드로어로 초점 이동, 닫기, 애니메이션을 처리합니다.	Material3Theme は配色と形状を設定します。FilterChip と Checkbox は値を共有します。BottomSheet は Duxel のモーダルドロワーでフォーカス、閉じる操作、アニメーションを処理します。	Material3Theme 设置配色和形状。FilterChip 和 Checkbox 共用同一绑定。BottomSheet 通过 Duxel 的模态抽屉处理焦点、关闭和动画。
 Settings	설정	設定	设置
 Gallery language	갤러리 언어	ギャラリーの言語	图库语言
 Show languages	언어 옵션 열기	言語の選択肢を開く	显示语言选项
@@ -7,6 +228,7 @@ Cancel	취소	キャンセル	取消
 Close	닫기	閉じる	关闭
 Could not save the language setting.	언어 설정을 저장할 수 없습니다.	言語設定を保存できませんでした。	无法保存语言设置。
 Light theme	밝은 테마	ライトテーマ	浅色主题
+Follow Gallery theme	갤러리 테마 따르기	ギャラリーのテーマに合わせる	跟随图库主题
 Toggle theme	테마 전환	テーマ切り替え	切换主题
 Theme preview	테마 미리 보기	テーマのプレビュー	主题预览
 Alignment frame {0}	{0} 정렬 영역	{0} の配置枠	{0} 对齐区域
@@ -76,7 +298,8 @@ Implemented features	구현 범위	実装範囲	实现范围
 Legacy API	기존 API	従来の API	旧版 API
 Planned	미구현	実装予定	计划实现
 NEW	NEW	新着	新增
-{0} components	{0}개 구성요소	コンポーネント {0} 件	{0} 个组件
+{0} Fluent 2 widgets	Fluent 2 위젯 {0}개	Fluent 2 ウィジェット {0} 件	{0} 个 Fluent 2 小部件
+{0} Material 3 widgets	Material 3 위젯 {0}개	Material 3 ウィジェット {0} 件	{0} 个 Material 3 小部件
 {0} planned	미구현 {0}	実装予定 {0} 件	{0} 个计划实现
 Components: {0}	구성요소 {0}	コンポーネント {0} 件	{0} 个组件
 {0} available examples	사용 가능한 예제 {0}	利用可能な例 {0} 件	{0} 个可用示例
@@ -395,6 +618,10 @@ Region	지역	地域	地区
 Size and appearance	크기와 모양	サイズと外観	大小和外观
 Appearance	표시 방식	外観	外观
 Validation and direction	입력 검증과 방향	検証と表示方向	验证和显示方向
+Show validation error	입력 오류 표시	入力エラーを表示	显示输入错误
+Compare standard and tonal inputs. Focus either one or toggle the error state.	기본형과 톤을 입힌 입력란에 포커스를 주거나 오류 표시를 켜고 끄며 비교해 보세요.	標準とトーナルの入力欄にフォーカスするか、エラー表示を切り替えて比べます。	聚焦标准或色调样式的输入框，或切换错误提示，比较两种样式。
+Tonal input	톤을 입힌 입력란	トーナル入力欄	色调输入框
+Clear tonal input	톤을 입힌 입력란 지우기	トーナル入力欄をクリア	清除色调输入框
 Region to validate	검증할 지역	検証する地域	要验证的地区
 Republic of Korea	대한민국	韓国	韩国
 Germany	독일	ドイツ	德国
@@ -549,6 +776,10 @@ Small	작게	小	小
 Medium	보통	中	中
 Large	크게	大	大
 Extra large	아주 크게	特大	特大
+Compare the five button sizes. Hold a button to see its corners change.	다섯 가지 버튼 크기를 비교해 보세요. 버튼을 누르고 있으면 모서리 모양이 바뀝니다.	5 種類のボタンサイズを比べます。ボタンを押し続けると角の形が変わります。	比较五种按钮尺寸。按住按钮时，圆角形状会变化。
+Custom button style	맞춤 버튼 스타일	カスタムボタンスタイル	自定义按钮样式
+Cut corners	잘라 낸 모서리	切り落とした角	切角
+Hold the square or cut-corner button to see both respond.	각진 버튼이나 모서리를 잘라 낸 버튼 중 하나를 누르고 있으면 두 버튼이 함께 반응합니다.	角のあるボタンか切り落とした角のボタンを押し続けると、両方が反応します。	按住方角或切角按钮，两个按钮会同时响应。
 File sync circular progress	파일 동기화 원형 진행률	ファイル同期の円形進行状況	文件同步环形进度
 Circular progress	원형 진행 표시	円形の進行状況	环形进度
 Increase circular progress	원형 진행률 증가	円形インジケーターの進捗を増やす	增加环形进度
@@ -833,6 +1064,7 @@ Reverse group direction	그룹 방향 전환	グループの左右を反転	反�
 Layout: {0}	배치 : {0}	配置：{0}	布局：{0}
 Side by side	펼침	横並び	并排
 Overlapping	겹침	重ね合わせ	重叠
+Overlap label	라벨과 겹치기	ラベルに重ねる	与标签重叠
 Pie	원 분할	円の分割	圆形分区
 Select the avatar with a number to open the hidden members. In the pie layout, select anywhere in the circle to open the full list.	숫자가 표시된 아바타를 누르면 숨겨진 구성원 목록이 열립니다. 원을 나눈 모양에서는 원 안의 어느 곳을 눌러도 전체 구성원 목록이 열립니다.	数字付きのアバターを選ぶと、非表示のメンバーが表示されます。円を分割した配置では、円内のどこを選んでも全員の一覧が開きます。	选择带数字的头像可打开隐藏成员列表。在圆形分区布局中，选择圆内任意位置可打开完整列表。
 Side-by-side avatars show both activity rings and status badges. Overlapping avatars show rings, and the pie layout hides both indicators.	나란히 놓으면 활동 링과 상태 배지가 모두 보이고, 겹쳐 놓으면 활동 링만 보입니다. 원을 나눈 모양에서는 둘 다 표시하지 않습니다.	横並びではアクティビティリングと状態バッジを表示します。重ねた配置ではリングを表示し、円の分割では両方を非表示にします。	并排布局显示活动圆环和状态徽章。重叠布局显示圆环，圆形分区布局隐藏这两种标记。
@@ -857,6 +1089,33 @@ Your edits and display options stay in place when you leave this page and return
 Navigation example	탐색 예제	ナビゲーションの例	导航示例
 Pin overview	개요 고정	概要をピン留め	固定概览
 Recent activity	최근 활동	最近のアクティビティ	最近活动
+Open the menu to see widgets in the label, supporting, leading, and trailing slots.	메뉴를 열어 제목, 설명, 앞쪽과 뒤쪽에 배치한 위젯을 확인하세요.	メニューを開くと、ラベル、補足、先頭、末尾の各位置に配置されたウィジェットを確認できます。	打开菜单，查看标题、辅助说明、前侧和后侧位置的组件。
+Move between groups to see their corners change. Click Update preview or reach it with Tab and press Enter. The menu stays open.	메뉴 그룹 사이로 마우스를 옮겨 모서리 변화를 살펴보세요. ‘미리보기 갱신’을 클릭하거나 Tab으로 이동한 뒤 Enter를 눌러도 메뉴는 열린 상태를 유지합니다.	グループ間でポインターを動かすと角の形が変わります。「プレビューを更新」をクリックするか、Tab で移動して Enter を押してもメニューは開いたままです。	在菜单组之间移动指针，观察圆角变化。点击“更新预览”，或用 Tab 移到按钮后按 Enter，菜单会保持打开。
+Update the preview or open Sort order inside the menu. Escape closes the inner menu first.	메뉴 안에서 미리보기를 갱신하거나 ‘정렬 기준’ 메뉴를 열어 보세요. Esc를 누르면 안쪽 메뉴부터 닫힙니다.	メニュー内でプレビューを更新するか「並べ替え順」を開いてください。Esc を押すと内側のメニューが先に閉じます。	在菜单中更新预览或打开“排序方式”。按 Esc 会先关闭内层菜单。
+Update preview	미리보기 갱신	プレビューを更新	更新预览
+Preview controls	미리보기 설정	プレビューの操作	预览控件
+Preview updated {0} times	미리보기 갱신 {0}회	プレビューの更新回数：{0}	预览已更新 {0} 次
+Open the pointer menu and keep typing in the field. Click an item to choose it.	포인터 메뉴를 연 상태에서도 입력란에 계속 입력할 수 있습니다. 메뉴 항목을 클릭하면 선택됩니다.	ポインターメニューを開いたまま入力欄に文字を入力できます。項目をクリックすると選択できます。	打开指针菜单后仍可在输入框中输入。点击菜单项即可选择。
+Pointer menu	포인터 메뉴	ポインターメニュー	指针菜单
+Unavailable choices	선택할 수 없는 항목	選択できない項目	不可选择的选项
+Scrollable folders	폴더 목록	フォルダーの一覧	文件夹列表
+Scroll to start	맨 위로 이동	先頭までスクロール	滚动到顶部
+Scroll to end	맨 아래로 이동	末尾までスクロール	滚动到底部
+Swipe the open list on a touchscreen.	터치스크린에서 열린 목록을 위아래로 밀어 보세요.	タッチ画面で、開いた一覧を上下にスワイプします。	在触摸屏上上下滑动已打开的列表。
+Scroll position {0:0} / {1:0}	스크롤 위치 {0:0} / {1:0}	スクロール位置 {0:0} / {1:0}	滚动位置 {0:0} / {1:0}
+Folder {0}	폴더 {0}	フォルダー {0}	文件夹 {0}
+Open from the input field	입력란으로 열기	入力欄で開く	通过输入框打开
+Open from the arrow	화살표로 열기	矢印で開く	通过箭头打开
+Click the field or its arrow to open the list and keep typing. Use Up or Down to move focus to the list, then Enter to choose. Escape returns focus to the field.	입력란이나 화살표를 클릭해 목록을 열고 계속 입력할 수 있습니다. 위·아래 방향키로 목록에 들어가 Enter로 선택합니다. Esc를 누르면 입력란으로 돌아옵니다.	入力欄または矢印をクリックしてリストを開くと、そのまま入力できます。上下キーでリストに移動し、Enter で選択します。Esc で入力欄に戻ります。	点击输入框或箭头打开列表后可继续输入。按上键或下键将焦点移到列表，再按 Enter 选择。按 Esc 返回输入框。
+Type with the menu open	메뉴를 열고 여기에 입력해 보세요	メニューを開いてここに入力	打开菜单后在此输入
+Custom menu surface	메뉴 모양 바꾸기	メニューの外観を変更	自定义菜单外观
+Keep menu open	메뉴 열린 상태 유지	メニューを開いたままにする	保持菜单打开
+Animated menu	전환 효과가 있는 메뉴	アニメーション付きメニュー	带动画的菜单
+Search gallery menu	갤러리 메뉴 검색	ギャラリーメニューを検索	搜索图库菜单
+Gallery menu search results	갤러리 메뉴 검색 결과	ギャラリーメニューの検索結果	图库菜单搜索结果
+No matching menu items	일치하는 메뉴가 없습니다	一致するメニューがありません	没有匹配的菜单
+File locations	파일 위치	ファイルの場所	文件位置
+Choose a menu item.	메뉴 항목을 선택하세요.	メニュー項目を選択してください。	请选择一个菜单项。
 What's new	새 소식	新着情報	最新动态
 Library	라이브러리	ライブラリ	资料库
 Documents	문서	ドキュメント	文档
@@ -1274,7 +1533,7 @@ Standard image uploads: {0} / Cached textures: {1} / Pixels: {2:F1} KB	일반 �
 Loaded fonts: {0} / Typeface requests: {1} / Glyph checks: {2}	등록 글꼴 : {0} / 글꼴 해석 : {1} / 글리프 확인 : {2}	読み込み済みフォント：{0} / 書体の要求：{1} / グリフの確認：{2}	已加载字体：{0} / 字体请求：{1} / 字形检查：{2}
 Standard image (left) and SVG widget (right)	일반 이미지 입력 (왼쪽) / 전용 SVG 위젯 (오른쪽)	通常の画像（左）と SVG ウィジェット（右）	常规图像（左）与 SVG 小部件（右）
 Look for repeating patterns, radial gradients, reused symbols, masks, dashes, and arrow markers. The white diamond is a visible child of a hidden group. Use the same controls to zoom, rotate, or add margin.	패턴 반복 / 방사형 그라디언트와 재사용 심볼 / 마스크 / 점선과 화살표 마커를 확인하세요. 흰 마름모는 숨긴 그룹의 자식만 다시 표시한 예제입니다. 같은 조절기로 확대·회전하고 여백을 확보합니다.	繰り返しパターン、放射状グラデーション、シンボルの再利用、マスク、破線、矢印マーカーを確認してください。白いひし形は非表示グループ内で表示している子要素です。同じ調整項目で拡大、回転、余白の追加ができます。	查看重复图案、径向渐变、复用符号、遮罩、虚线和箭头标记。白色菱形是隐藏组中单独可见的子元素。使用同一组控件可缩放、旋转或添加外边距。
-By default, the camera zooms and rotates the GPU-rendered image. Enable high-resolution redraw to compare the zoomed pixels.	기본 모드에서는 GPU가 그려 둔 이미지를 카메라로 확대·회전합니다. 확대된 픽셀까지 비교하려면 고해상도로 다시 그리기를 켜세요.	既定では GPU が描画した画像をカメラで拡大・回転します。拡大後のピクセルを比較するには、高解像度での描き直しを有効にしてください。	默认情况下，相机会缩放和旋转 GPU 渲染的图像。要比较放大后的像素，请启用高分辨率重绘。
+When you stop zooming or rotating, the GPU redraws the SVG at its display resolution. Turn off high-resolution redraw to keep reusing the original GPU texture.	확대나 회전을 멈추면 GPU가 화면 해상도에 맞춰 SVG를 다시 그립니다. 고해상도로 다시 그리기를 끄면 기존 GPU 텍스처를 계속 사용합니다.	拡大や回転を止めると、GPU が表示解像度に合わせて SVG を描き直します。高解像度での描き直しを無効にすると、既存の GPU テクスチャを再利用します。	停止缩放或旋转后，GPU 会按显示分辨率重绘 SVG。关闭高分辨率重绘可继续复用原有的 GPU 纹理。
 Include the white background in the SVG	흰색 배경을 SVG에 포함	SVG に白い背景を含める	将白色背景包含在 SVG 中
 Circular arc with background compositing	원형 호 · 배경 합성 비교	円弧と背景の合成比較	圆弧背景合成对比
 Elliptical arc with background compositing	타원 호 · 배경 합성 비교	楕円弧と背景の合成比較	椭圆弧背景合成对比
@@ -1380,12 +1639,23 @@ Name order	이름순	名前順	名称
 Date order	날짜순	日付順	日期
 Compact	간결하게	コンパクト	紧凑
 Wide	넓게	ワイド	宽
+Narrow icon button	좁은 아이콘 버튼	幅の狭いアイコンボタン	窄版图标按钮
+Custom button outline	사용자 지정 버튼 윤곽	ボタンのカスタム輪郭	自定义按钮轮廓
+Use Tab to see the focus ring follow the custom outline.	Tab 키로 이동하면 초점 표시가 버튼 윤곽을 따라가는 모습을 볼 수 있습니다.	Tab キーで移動すると、フォーカス表示がボタンの輪郭に沿って表示されます。	按 Tab 键移动焦点，查看焦点环如何沿按钮轮廓显示。
+Use Tab or hold either button to compare the two outlines.	Tab 키로 이동하거나 버튼을 누른 채로 두 모양을 비교해 보세요.	Tab キーで移動するか、いずれかのボタンを押したままにして、2 つの輪郭を比べてください。	按 Tab 键切换焦点，或按住任意按钮来比较两种轮廓。
+Use Tab to move between the text-only and expandable buttons.	Tab 키로 글자만 있는 버튼과 펼칠 수 있는 버튼 사이를 이동해 보세요.	Tab キーでテキストのみのボタンと展開可能なボタンの間を移動してください。	按 Tab 键在纯文本按钮和可展开按钮之间移动。
+Use Tab to move between halves. Hold the preview button to share its press.	Tab 키로 양쪽 버튼 사이를 이동할 수 있습니다. 미리 보기 버튼을 누르고 있으면 눌림 상태를 함께 볼 수 있습니다.	Tab キーで左右のボタンを移動できます。プレビューボタンを押し続けると押下状態が共有されます。	按 Tab 键在两半之间移动。按住预览按钮可共享按下状态。
+Preview shared press	공유 눌림 미리 보기	共有された押下状態のプレビュー	预览共享按下状态
+Apply preset	프리셋 적용	プリセットを適用	应用预设
+Include more options	추가 옵션 포함	追加オプションを含める	包含更多选项
+Compare icon sizes and widths. Hold a button to see its shape change.	아이콘 버튼의 크기와 너비를 비교해 보세요. 버튼을 누르고 있으면 모양이 바뀝니다.	アイコンボタンの大きさと幅を比べてください。ボタンを押し続けると形が変わります。	比较图标按钮的大小和宽度。按住按钮可查看形状变化。
 Select with the arrow keys, Enter, or Space. Close with Escape, Tab, or an outside click. Styling, icons, and event behavior are still under review.	방향키·Enter·Space로 선택하고 Escape·Tab·바깥 클릭으로 닫습니다. 디자인의 세부 표현과 메뉴 아이콘, 이벤트 동작은 계속 검증하고 있습니다.	矢印キー、Enter、Space で選択し、Escape、Tab、外側のクリックで閉じます。外観、アイコン、イベントの動作は引き続き検証しています。	使用方向键、Enter 或空格键选择，按 Escape、Tab 或单击外部可关闭。样式、图标和事件行为仍在验证中。
 Keep selected	선택 유지	選択を維持	保持选中
 Share the toggle button state	토글 버튼과 값 공유	トグルボタンと状態を共有	与切换按钮共享状态
 This is the default choice.	기본 선택입니다.	これが既定の選択です。	这是默认选项。
 Unavailable processing option	사용 불가	選択不可	不可用
 Progress value	진행률	進行率	进度值
+Move the slider to compare the default animation with rounded polygons and a custom Bézier path. The last indicator repeats the custom sequence.	슬라이더를 움직여 기본 애니메이션과 직접 지정한 둥근 다각형·베지어 경로의 전환을 비교해 보세요. 마지막 표시는 지정한 모양을 차례로 반복합니다.	スライダーを動かして、既定のアニメーションと、角を丸めた多角形やベジェパスの変化を見比べてください。最後のインジケーターでは指定した形が順番に繰り返されます。	拖动滑块，对比默认动画与圆角多边形和自定义贝塞尔路径之间的变化。最后一个指示器会依次循环显示自定义形状。
 Progress: {0:P0}	진행률 : {0:P0}	進行率：{0:P0}	进度：{0:P0}
 Choose an in-app destination	창 안에서 목적지 선택	画面内の移動先を選ぶ	选择应用内目标
 Selected destination: {0}	선택한 목적지 : {0}	選択したリンク先：{0}	所选目标：{0}
@@ -1508,6 +1778,17 @@ Single-line caret example	한 줄 커서 예제	1 行のカーソル例	单行�
 Sample text	한글	日本語	中文
 Name: {0}	이름 : {0}	名前：{0}	姓名：{0}
 Notes	메모	メモ	备注
+Enter a few lines of notes	메모를 여러 줄 입력하세요	メモを数行入力してください	请输入几行备注
+Autofill	자동 채우기	自動入力	自动填充
+Right-click an input or press Shift+F10 to open its editing menu.	입력란을 오른쪽 클릭하거나 Shift+F10을 누르면 편집 메뉴가 열립니다.	入力欄を右クリックするか Shift+F10 を押すと編集メニューが開きます。	右键单击输入框或按 Shift+F10 可打开编辑菜单。
+Tap the cursor handle and choose Autofill to insert the demo value. The highlight stays until the value changes.	커서 손잡이를 누른 뒤 자동 채우기를 선택하면 예제 값이 입력됩니다. 값을 바꿀 때까지 입력란이 강조됩니다.	カーソルハンドルをタップして「自動入力」を選ぶと、サンプル値が入力されます。値を変更するまでハイライトが残ります。	点按光标手柄并选择“自动填充”，即可输入示例值。修改值后会清除高亮。
+Touch and hold the access code to paste. Drag a handle to enlarge the displayed characters.	접근 코드를 길게 누르면 붙여넣을 수 있습니다. 손잡이를 끌면 화면에 보이는 문자가 확대됩니다.	アクセスコードを長押しすると貼り付けられます。ハンドルをドラッグすると表示中の文字が拡大されます。	长按访问码即可粘贴。拖动手柄可放大屏幕上显示的字符。
+Touch and hold a reference code to open editing actions. Drag a handle to see enlarged text.	참조 코드를 길게 누르면 편집 메뉴가 열립니다. 손잡이를 끌면 글자가 확대되어 보입니다.	参照コードを長押しすると編集メニューが開きます。ハンドルをドラッグすると文字が拡大されます。	长按参考代码可打开编辑菜单，拖动手柄可放大文字。
+Text editing	텍스트 편집	テキスト編集	文本编辑
+Cut	잘라내기	切り取り	剪切
+Paste	붙여넣기	貼り付け	粘贴
+Select all	모두 선택	すべて選択	全选
+The input grows up to four lines, then scrolls.	입력란은 네 줄까지 늘어납니다. 그다음부터는 스크롤할 수 있습니다.	入力欄は4行まで広がり、それ以上はスクロールできます。	输入框最多扩展到四行，超出后可以滚动。
 Clear notes	메모 지우기	メモを消去	清空备注
 Kerning and mixed-script example	커닝·혼합 문장 예제	カーニングと複数の文字体系の例	字距调整与混合文字示例
 Sample text and	한글과	日本語と	中文和
@@ -1743,6 +2024,100 @@ AddImage appends one quad per call. AddSprites accepts an ordered span with the 
 Click the swarm to play or pause. Drag the bright gate left to squeeze the swarm, or fill the arena to watch hundreds of particles collide.	입자 무리를 누르면 재생하거나 멈춥니다. 밝은 문을 왼쪽으로 끌어 영역을 좁히거나, 입자를 가득 채워 수백 개가 부딪치는 모습을 보세요.	粒子群をクリックして再生または停止します。明るいゲートを左にドラッグして領域を絞るか、粒子を満たして衝突を観察します。	点击粒子群播放或暂停。向左拖动亮色闸门缩小空间，或填满场地观察数百颗粒子碰撞。
 Append adds seeds while preserving the particles already in motion. Dragging the gate changes UiGpuParticleFrame.Bounds. AddGpuParticles sends the new bounds and time step to the Vulkan simulation.	Append는 이미 움직이는 입자를 유지하면서 새 입자를 추가합니다. 문을 끌면 UiGpuParticleFrame.Bounds가 바뀝니다. AddGpuParticles는 새 범위와 시간 간격을 Vulkan 시뮬레이션에 전달합니다.	Appendは動いている粒子を保ったまま粒子を追加します。ゲートのドラッグでUiGpuParticleFrame.Boundsが変わり、AddGpuParticlesが範囲と時間刻みをVulkanに送ります。	Append 增加种子并保留已在移动的粒子。拖动闸门会修改 UiGpuParticleFrame.Bounds，AddGpuParticles 将范围和时间步传给 Vulkan 模拟。
 Fill arena	입자 가득 채우기	粒子で満たす	填满场地
+HorizontalCenteredHeroCarousel	중앙 강조 캐러셀	中央強調カルーセル	居中主卡片轮播
+HorizontalMultiBrowseCarousel	여러 카드 보기 캐러셀	複数カードカルーセル	多卡片轮播
+HorizontalUncontainedCarousel	자유 스크롤 캐러셀	自由スクロールカルーセル	自由滚动轮播
+Drag the carousel to watch each outline and border follow the visible card. Release slowly or quickly to compare which card comes into focus.	캐러셀을 옆으로 끌면 카드가 보이는 너비에 맞춰 모양과 테두리가 바뀝니다. 천천히 놓을 때와 빠르게 밀고 놓을 때 어느 카드가 가운데에 오는지 비교해 보세요.	カルーセルをドラッグすると、表示幅に合わせてカードの形と枠線が変わります。ゆっくり離した場合と素早く離した場合を比べてください。	拖动轮播，观察卡片形状和边框如何随可见宽度变化。比较慢速松开和快速甩动后哪张卡片来到中央。
+Swipe between cards to compare curved corners, a polygon, and a square outline.	카드를 옆으로 넘기며 둥근 모서리, 다각형, 직각 테두리를 비교해 보세요.	カードをスワイプし、丸い角、多角形、直角の輪郭を比べてください。	滑动卡片，比较圆角、多边形和直角轮廓。
+Scroll either example and watch the contents of cards at the edge move at a different speed.	가로와 세로로 스크롤하며 가장자리 카드의 내용이 움직이는 속도를 살펴보세요.	横と縦にスクロールして、端にあるカードの中身が異なる速度で動く様子を確認してください。	横向或纵向滚动，观察边缘卡片的内容以不同的速度移动。
+Nested carousel scroll	캐러셀과 바깥 스크롤	カルーセルと親スクロール	轮播与外层滚动
+Carousel in a vertical scroll view	세로 스크롤 안의 캐러셀	縦スクロール内のカルーセル	纵向滚动中的轮播
+Drag a card sideways to browse photos, or drag upward to scroll the activity below it. Try the same gestures with a mouse or on a touch screen.	카드를 옆으로 끌면 사진이 바뀌고, 위로 끌면 아래의 활동 목록을 볼 수 있습니다. 마우스와 터치로 모두 해 보세요.	カードを横にドラッグすると写真を切り替えられます。上にドラッグすると下のアクティビティに移動します。マウスとタッチの両方でお試しください。	横向拖动卡片即可浏览照片，向上拖动即可查看下方的活动。鼠标和触摸屏均可操作。
+Virtual carousel scroll	가상 목록·그리드와 캐러셀	仮想リスト・グリッドとカルーセル	虚拟列表、网格与轮播
+Carousel in a custom viewport	사용자 정의 스크롤과 캐러셀	カスタムスクロールとカルーセル	自定义滚动与轮播
+Compare free scrolling and card snapping with the same release speed.	비슷한 속도로 밀어 놓고 자유 스크롤과 카드 맞춤의 차이를 확인하세요.	同じくらいの速さでスワイプし、自由スクロールとカードへのスナップを比べます。	以相近的速度滑动，比较自由滚动和卡片吸附效果。
+Custom viewport	사용자 정의 뷰포트	カスタムビューポート	自定义视口
+Offered: {0:0} px · Consumed: {1:0} px	들어온 이동 {0:0} px · 적용한 이동 {1:0} px	入力距離 {0:0} px · 適用距離 {1:0} px	输入位移 {0:0} px · 已应用位移 {1:0} px
+Release speed: {0:0} px/s · Remaining speed: {1:0} px/s	놓을 때 속도 {0:0} px/s · 남은 속도 {1:0} px/s	離したときの速度 {0:0} px/s · 残りの速度 {1:0} px/s	松开时速度 {0:0} px/s · 剩余速度 {1:0} px/s
+Let the outer viewport consume release speed	바깥 영역에서 놓는 속도 받기	外側の領域で離したときの速度を消費する	由外层视口消耗松开时的速度
+Free scrolling	자유 스크롤	自由スクロール	自由滚动
+Snap to cards	카드에 맞춰 정렬	カードにスナップ	吸附到卡片
+Show YAML source	YAML 소스 보기	YAML ソースを表示	显示 YAML 源码
+Example source	예제 소스	サンプルソース	示例源码
+Swipe the first carousel to scroll the list or grid. The count shows how many items the viewport has created.	첫 캐러셀을 밀면 목록이나 그리드가 이어서 움직입니다. 아래 숫자는 현재 유지 중인 항목 수입니다.	先頭のカルーセルをスワイプすると、リストやグリッドが続けてスクロールします。下の数字は現在保持している項目数です。	滑动第一个轮播，列表或网格会接着滚动。下方数字表示当前保留的项目数量。
+Horizontal virtual list	가로 가상 목록	横方向の仮想リスト	横向虚拟列表
+Virtual card {0:N0}	가상 카드 {0:N0}	仮想カード {0:N0}	虚拟卡片 {0:N0}
+Scroll: {0:0.0} px · Realized items: {1}	스크롤 위치 {0:0.0} px · 유지 중인 항목 {1}개	スクロール位置 {0:0.0} px · 保持中の項目 {1} 件	滚动位置 {0:0.0} px · 当前保留 {1} 项
+Swipe a card quickly and release before the end. The outer view keeps scrolling when the carousel reaches its edge.	카드를 빠르게 밀고 끝에 닿기 전에 놓아 보세요. 캐러셀이 끝에 닿으면 바깥 영역이 이어서 움직입니다.	カードを素早くスワイプして端に届く前に離します。カルーセルが端に達すると、外側のビューが続けてスクロールします。	快速滑动卡片，在到达末端前松开。轮播到达边缘时，外层视图会继续滚动。
+Outer scroll: {0:0} px	바깥 스크롤 이동 거리 {0:0} px	親スクロールの移動距離：{0:0} px	外层滚动距离：{0:0} px
+Swipe a short distance to compare slow and fast release while keeping several cards in view.	여러 카드가 보이는 상태에서 짧게 끌었다 놓거나 빠르게 밀었다 놓아 보세요. 어느 카드에서 멈추는지 비교할 수 있습니다.	複数のカードを表示したまま少しスワイプし、ゆっくり離した場合と素早く離した場合を比べてください。	在多张卡片可见时短距离滑动，比较慢速和快速松开后的停靠位置。
+Swipe sideways and release. The cards coast and stop between items, and the outer padding appears at the ends.	옆으로 밀고 놓으면 카드가 관성으로 움직이다가 카드 사이에서도 멈춥니다. 목록 처음과 끝에서는 바깥 여백을 확인할 수 있습니다.	横にスワイプして離すと、カードが惰性で動き、カードの途中でも止まります。リストの両端には余白が加わります。	横向滑动后松开，卡片会随惯性移动，也可停在两张卡片之间。列表两端会显示外边距。
+Photo collection	사진 모음	写真コレクション	照片集
+SwipeToDismissBox	밀어서 닫기	スワイプで閉じる	滑动关闭
+PullToRefreshBox	당겨서 새로고침	引っ張って更新	下拉刷新
+SplitButtonLayout	분할 버튼	分割ボタン	拆分按钮
+ProvideTextStyle	텍스트 스타일 상속	テキストスタイルの継承	继承文本样式
+MaterialExpressiveTheme	강조형 테마	エクスプレッシブテーマ	表现力主题
+Label	앵커 라벨	アンカーラベル	锚定标签
+Use the two halves independently with the mouse or keyboard.	마우스나 키보드로 버튼의 양쪽을 각각 조작해 보세요.	マウスまたはキーボードで左右のボタンを個別に操作できます。	用鼠标或键盘分别操作按钮的两侧。
+Compare inherited text with an explicitly chosen style.	상위 스타일을 따른 글과 스타일을 직접 고른 글을 비교해 보세요.	継承したスタイルと明示的に指定したスタイルを比べてください。	比较继承的文本样式和显式指定的样式。
+Inherited title	상위 스타일을 따르는 제목	スタイルを継承した見出し	继承样式的标题
+Nested body text	안쪽에 지정한 본문	内側で指定した本文	内层指定的正文
+Explicit caption	스타일을 직접 지정한 설명	スタイルを指定したキャプション	显式指定样式的说明
+Compare the standard and expressive surfaces in the same color mode.	같은 밝기에서 기본 테마와 강조형 테마를 비교해 보세요.	同じ配色モードで標準テーマとエクスプレッシブテーマを比べます。	在相同配色模式下比较标准主题和表现力主题。
+Standard theme	기본 테마	標準テーマ	标准主题
+Use dark theme in this panel	이 패널에 어두운 테마 적용	このパネルにダークテーマを適用	为此面板应用深色主题
+Expressive theme	강조형 테마	エクスプレッシブテーマ	表现力主题
+Hover over a button or drag a slider thumb to see its label.	버튼에 마우스를 올리거나 슬라이더 손잡이를 끌면 라벨이 나타납니다.	ボタンにマウスを重ねるかスライダーのつまみをドラッグすると、ラベルが表示されます。	将鼠标悬停在按钮上或拖动滑块手柄，即可显示标签。
+Slider	슬라이더	スライダー	滑块
+Range slider	범위 슬라이더	範囲スライダー	范围滑块
+Apply current filters	현재 필터 적용	現在のフィルターを適用	应用当前筛选条件
+Persistent label	항상 표시하는 라벨	常に表示するラベル	始终可见的标签
+Drag or turn the mouse wheel over the inner list. Watch the app bars collapse in order and the outer list pick up the remaining movement.	안쪽 목록을 끌거나 그 위에서 마우스 휠을 굴려 보세요. 앱 바가 차례로 접히고, 안쪽 목록이 끝에 닿으면 바깥 목록이 이어서 움직입니다.	内側のリストをドラッグするか、その上でマウスホイールを回してください。アプリバーが順に折りたたまれ、内側のリストが端に達すると外側のリストが動きます。	拖动内层列表或在上方滚动鼠标滚轮。应用栏会依次收起，内层列表到达边缘后，外层列表会接续滚动。
+Nested scrolling	중첩 스크롤	入れ子のスクロール	嵌套滚动
+Inner app bar	안쪽 앱 바	内側のアプリバー	内层应用栏
+Outer app bar	바깥 앱 바	外側のアプリバー	外层应用栏
+App bar in a custom vertical viewport	사용자 정의 세로 영역의 앱 바	カスタム縦スクロール内のアプリバー	自定义纵向滚动区域中的应用栏
+Custom vertical viewport	사용자 정의 세로 영역	カスタム縦ビューポート	自定义纵向视口
+Older activity	이전 활동	以前のアクティビティ	更早的活动
+Downloads	다운로드	ダウンロード	下载
+Available offline	오프라인에서 사용 가능	オフラインで利用可能	可离线使用
+Scroll the activity list, then watch the custom viewport bring the next card into view. Toggle the switch to stop the release speed at the custom viewport.	활동 목록을 스크롤하면 사용자 정의 영역에서 다음 카드가 나타납니다. 스위치를 켜면 손을 뗀 뒤의 관성 이동을 멈춥니다.	アクティビティをスクロールすると、カスタム領域に次のカードが表示されます。スイッチをオンにすると、指を離した後の慣性スクロールが止まります。	滚动活动列表后，自定义区域会显示下一张卡片。打开开关可在松手后停止惯性滚动。
+Custom app bar motion	앱 바 움직임 설정	アプリバーの動きを設定	自定义应用栏动画
+Pinned app bar	상단에 고정	上部に固定	固定在顶部
+Enter always	반대로 스크롤하면 바로 펼치기	逆にスクロールするとすぐ表示	反向滚动时立即展开
+Exit until collapsed	맨 위에서 다시 펼치기	先頭に戻ると展開	回到顶部后展开
+Compare the same text at the same width with and without Material letter spacing.	같은 너비에 같은 문장을 놓고 Material 자간에 따라 글자 배치가 어떻게 달라지는지 비교해 보세요.	同じ幅の文章で、Materialの字間による違いを比べてください。	在相同宽度下比较同一段文字使用 Material 字距和零字距时的排版。
+Recent downloads include reports, images, and notes from this week.	최근 다운로드에는 이번 주 보고서와 이미지, 메모가 들어 있습니다.	最近のダウンロードには今週の報告書、画像、メモが含まれています。	最近下载的内容包括本周的报告、图片和笔记。
+Body large · Material tracking	큰 본문 · Material 자간	本文大 · Material の字間	大号正文 · Material 字距
+Body large · Zero tracking	큰 본문 · 추가 자간 없음	本文大 · 追加の字間なし	大号正文 · 零附加字距
+Press either half to see the ripple follow its corners. Both halves support keyboard input.	두 버튼 중 하나를 눌러 물결이 모서리를 따라 퍼지는 모습을 확인하세요. 두 버튼 모두 키보드로 조작할 수 있습니다.	どちらかのボタンを押すと、波紋がその角の形に沿って広がります。両方ともキーボードで操作できます。	按下任一侧，观察涟漪如何沿圆角扩散。两侧均支持键盘操作。
+Filled tonal	톤 채움	トーン付き塗りつぶし	色调填充
+Swipe in either direction. Reverse before releasing to return to the center, or grab the card while it is moving.	카드를 좌우로 밀어 보세요. 손을 떼기 직전에 빠르게 반대로 밀면 가운데로 돌아옵니다. 움직이는 카드는 다시 잡을 수 있습니다.	カードを左右にスワイプします。指を離す直前に素早く切り返すと中央に戻ります。移動中のカードをつかむこともできます。	左右滑动卡片。松手前快速反向滑动可回到中央，也可以在卡片移动时再次按住。
+Swipe displacement {0:P0}	카드 이동량 {0:P0}	カードの移動量 {0:P0}	卡片位移 {0:P0}
+Pull past the top to compare the circular shadow, the flat expressive indicator, and the elevated hexagonal indicator.	목록 맨 위에서 당겨 원형의 그림자, 그림자 없는 강조형, 그림자를 넣은 육각형을 비교해 보세요.	リストの先頭から引き下げて、影のある円形、影のない表現豊かな図形、影のある六角形を見比べてください。	在列表顶部下拉，比较带阴影的圆形、无阴影的强调样式和带阴影的六边形。
+Swipe or press an arrow key	밀거나 방향키를 누르세요	スワイプするか矢印キーを押します	滑动或按方向键
+Start to end	읽는 방향으로 밀기	読み進める方向にスワイプ	沿阅读方向滑动
+End to start	읽는 방향과 반대로 밀기	読む方向と逆にスワイプ	逆阅读方向滑动
+Swipe preview	밀기 미리보기	スワイプのプレビュー	滑动预览
+Card dismissed	카드를 닫았습니다	カードを閉じました	卡片已关闭
+Use an arrow key to dismiss and Escape to restore.	방향키로 닫고 Esc로 되돌립니다.	矢印キーで閉じ、Esc キーで戻します。	按方向键关闭，按 Esc 恢复。
+Restore card	카드 되돌리기	カードを戻す	恢复卡片
+Activity {0}	활동 {0}	アクティビティ {0}	活动 {0}
+Circular refresh indicator	원형 새로고침 표시	円形の更新インジケーター	圆形刷新指示器
+Pull distance {0:P0}	당긴 거리 {0:P0}	引いた距離 {0:P0}	下拉距离 {0:P0}
+Expressive refresh indicator	강조형 새로고침 표시	表現豊かな更新インジケーター	强调型刷新指示器
+Press Enter to refresh.	Enter를 눌러 새로고침합니다.	Enter キーで更新します。	按 Enter 刷新。
+Refresh requests: {0}	새로고침 요청 {0}회	更新リクエスト {0} 回	刷新请求 {0} 次
+Finish refresh	새로고침 완료하기	更新を完了する	完成刷新
+Garden path	정원 산책길	庭の小道	花园小径
+Night sky	밤하늘	夜空	夜空
+Harbor	항구	港	港口
+Morning	아침	朝	早晨
+Afternoon	오후	午後	下午
+Evening	저녁	夕方	傍晚
+Night	밤	夜	夜晚
+Card {0} of {1}	카드 {0} / {1}	カード {0} / {1}	卡片 {0} / {1}
 Faster particles	입자 속도 높이기	粒子を速くする	加快粒子
 A draggable stack of three overlapping detector panels. The caller owns the preview bounds and clipping.	겹쳐 놓은 탐지 패널 세 장을 끌어 움직이는 장면입니다. 미리보기 범위와 클리핑은 호출하는 쪽에서 지정합니다.	重なった三つの探知パネルをドラッグする場面です。範囲とクリップは呼び出し側が指定します。	可以拖动三个重叠的探测面板。调用方指定预览范围和裁剪。
 Each detector fits inside its own cell.	탐지기마다 자기 칸 안에 들어갑니다.	各検出器は自分のセルに収まります。	每个探测器都位于自己的单元格内。
@@ -1750,3 +2125,36 @@ Group outlines and fills to reduce pipeline switches when moving a cached panel.
 Click a panel to bring it to the front. Drag it to move all 72 objects together. Reverse the order or dim the panels to see what's underneath.	패널을 누르면 맨 앞으로 옵니다. 패널을 끌면 내부 오브젝트 72개가 함께 움직입니다. 순서를 뒤집거나 비쳐 보이게 해서 아래쪽을 확인해 보세요.	パネルをクリックすると最前面に来ます。ドラッグすると中の72個のオブジェクトが一緒に動きます。順序や透明度を変えて下の層を確認できます。	点击面板将其移到最前面。拖动时，内部的 72 个对象会一起移动。反转顺序或调低不透明度可查看下方。
 CaptureLeftPointer tracks the drag. Selection changes the submission order of BeginLayer and EndLayer. ContentVersion and TryReplayLayer reuse geometry when order, Translation or Opacity changes.	CaptureLeftPointer로 드래그를 추적합니다. 패널을 선택하면 BeginLayer와 EndLayer의 제출 순서를 바꿉니다. 순서, Translation, Opacity가 달라져도 ContentVersion과 TryReplayLayer로 도형을 재사용합니다.	CaptureLeftPointerでドラッグを追跡します。選択するとBeginLayerとEndLayerの提出順を変更します。順序やTranslation、Opacityが変わっても、ContentVersionとTryReplayLayerで図形を再利用します。	CaptureLeftPointer 跟踪拖动。选择面板会改变 BeginLayer 和 EndLayer 的提交顺序。顺序、Translation 或 Opacity 变化时，ContentVersion 和 TryReplayLayer 会重用图形。
 Reorder the visible stack only. Cached geometry and any hidden panel keep their identities.	보이는 레이어의 순서만 바꿉니다. 캐시한 도형과 숨긴 패널의 식별자는 유지합니다.	表示中のレイヤーだけを並べ替えます。キャッシュした図形と非表示のパネルの識別子は維持します。	仅重新排列可见图层，保留缓存图形及隐藏面板的标识。
+Compare icons that follow the theme, use a custom tint, or keep the source colors.	테마 색을 따르는 아이콘, 지정한 색을 입힌 아이콘, 원본 색을 유지한 아이콘을 비교해 보세요.	テーマ色を使うアイコン、指定色で着色したアイコン、元の色を保つアイコンを比較できます。	比较使用主题颜色、指定颜色和原始颜色的图标。
+Source colors	원본 색	元の色	原始颜色
+Tinted image	색을 입힌 이미지	着色した画像	着色图像
+Change icon color	아이콘 색 바꾸기	アイコンの色を変える	更改图标颜色
+SVG source colors	SVG 원본 색	SVG の元の色	SVG 原始颜色
+Tinted SVG	색을 입힌 SVG	着色した SVG	着色 SVG
+Select a destination to reveal its label and move the icon.	항목을 선택하면 아이콘이 이동하고 이름이 나타납니다.	項目を選ぶとアイコンが移動し、ラベルが表示されます。	选择一个项目后，图标会移动并显示名称。
+Compare equal-width and centered items. The examples share the selection.	같은 너비로 채운 배치와 가운데 모은 배치를 비교해 보세요. 한 예제에서 항목을 선택하면 다른 예제에도 반영됩니다.	等幅と中央寄せの配置を比較できます。各例は選択状態を共有します。	比较等宽排列和居中排列。各个示例共享选中项。
+Centered destinations	가운데 모아 배치	中央に配置	居中排列
+Open navigation rail	탐색 레일 열기	ナビゲーションレールを開く	打开导航轨道
+Open either rail and drag inward from either edge of the window. Release early to cancel, or drag farther to close.	레일을 열고 창의 왼쪽이나 오른쪽 끝에서 안쪽으로 끌어 보세요. 조금만 끌고 놓으면 원래대로 돌아오고, 더 멀리 끌면 닫힙니다.	レールを開き、ウィンドウの左右どちらかの端から内側にドラッグします。短くドラッグして離すと元に戻り、長くドラッグすると閉じます。	打开导航轨，从窗口任意一侧的边缘向内拖动。短距离拖动后松手即可取消，拖得更远则关闭。
+Open standalone navigation rail	숨겨진 탐색 레일 열기	非表示のナビゲーションレールを開く	打开隐藏的导航轨道
+Icon above the label	라벨 위에 아이콘 표시	ラベルの上にアイコンを表示	图标在标签上方
+Icon before the label	라벨 앞에 아이콘 표시	ラベルの前にアイコンを表示	图标在标签前方
+Expand navigation rail	탐색 레일 펼치기	ナビゲーションレールを展開	展开导航轨道
+Expand the rail to move the icons next to their labels.	레일을 펼치면 아이콘이 라벨 옆으로 이동합니다.	レールを展開すると、アイコンがラベルの横に移動します。	展开导航轨道后，图标会移动到标签旁边。
+Use the button next to the search field to open results.	검색란 옆 버튼을 누르면 검색 결과가 열립니다.	検索欄の横のボタンを押すと、検索結果が開きます。	按搜索框旁的按钮可打开搜索结果。
+Show search results	검색 결과 열기	検索結果を開く	打开搜索结果
+Search results	검색 결과	検索結果	搜索结果
+Search preview stays in place	검색 결과를 열어도 이 문구는 같은 자리에 표시됩니다.	検索結果を開いても、この文は同じ位置に表示されます。	打开搜索结果时，这行文字仍位于原处。
+Scroll down to hide the search bar. Scroll up to reveal it.	아래로 스크롤하면 검색 바가 숨고, 위로 스크롤하면 다시 나타납니다.	下にスクロールすると検索バーが隠れ、上にスクロールすると再表示されます。	向下滚动可隐藏搜索栏，向上滚动可重新显示。
+Compare how the search bar and list move in each scroll order.	스크롤을 어디서 시작하느냐에 따라 검색 바와 목록이 어떻게 움직이는지 비교해 보세요.	スクロールの開始位置ごとに、検索バーとリストの動きを比べてください。	比较从不同位置开始滚动时搜索栏和列表的移动方式。
+Compare editable, read-only and disabled fields.	편집 가능한 검색란과 읽기 전용, 비활성 검색란을 비교해 보세요.	編集可能、読み取り専用、無効な検索欄を比較してください。	比较可编辑、只读和已禁用的搜索框。
+Read-only search field	읽기 전용 검색란	読み取り専用の検索欄	只读搜索框
+Disabled search field	비활성 검색란	無効な検索欄	已禁用的搜索框
+Search by reference code	참조 코드로 검색	参照コードで検索	按参考代码搜索
+Stored query: {0}	저장된 검색어 {0}	保存された検索語 {0}	已保存的搜索词 {0}
+Multiline search	여러 줄 검색	複数行検索	多行搜索
+Enter adds a line. Ctrl+Enter searches.	Enter로 줄을 바꾸고 Ctrl+Enter로 검색합니다.	Enter で改行し、Ctrl+Enter で検索します。	按 Enter 换行，按 Ctrl+Enter 搜索。
+Standard scroll order	위에서 시작	上から開始	从顶部开始
+Reverse scroll order	아래에서 시작	下から開始	从底部开始
+Click the field or press Down to open search, then drag inward from either window edge to preview going back.	검색란을 클릭하거나 ↓를 눌러 여세요. 창 가장자리에서 안쪽으로 끌면 뒤로 갈 때의 움직임을 미리 볼 수 있습니다.	検索欄をクリックするか ↓ キーで開き、ウィンドウの端から内側へドラッグすると戻る動きを確認できます。	点击搜索框或按 ↓ 打开搜索，再从窗口任一侧边缘向内拖动即可预览返回效果。
+Select part of the query, then press Down to open the results. The selection follows the field. Press Down again to focus Apply.	검색어의 일부를 선택하고 ↓를 눌러 보세요. 결과가 열려도 선택한 부분이 유지됩니다. ↓를 한 번 더 누르면 적용 버튼으로 이동합니다.	検索語の一部を選択して ↓ キーを押すと、選択を保ったまま結果が開きます。もう一度 ↓ を押すと適用ボタンに移動します。	选择部分搜索词后按 ↓，打开结果时会保留所选文字。再次按 ↓ 可将焦点移到应用按钮。

@@ -18,15 +18,21 @@ internal static class ObserverNarrowNavigationTests
             context.Render(screen);
             using var draw = context.GetDrawData();
         }
-        UiAccessibilityElement? Find(string name, UiAccessibilityRole role)
+        UiAccessibilityElement? Find(string name, UiAccessibilityRole role, string? group = null, bool currentOnly = false)
         {
             UiAccessibilityElement? result = null;
             void Visit(string? id)
             {
                 while (id is not null && tree.TryGet(id, out var entry))
                 {
-                    if (entry.Node.Name == name && entry.Node.Role == role)
+                    if (entry.Node.Name == name && entry.Node.Role == role && (!currentOnly || entry.Node.IsCurrent == true)
+                        && (group is null || (entry.Node.ParentId is { } parentId && tree.TryGet(parentId, out var parent)
+                            && parent.Node.Name == group)))
+                    {
+                        if (result is not null)
+                            throw new InvalidOperationException("Ambiguous Gallery control in compact navigation : " + name);
                         result = entry;
+                    }
                     Visit(entry.FirstChild);
                     id = entry.Next;
                 }
@@ -65,9 +71,19 @@ internal static class ObserverNarrowNavigationTests
             && !GalleryNavigation.IsNewMenu(added, added.AddDays(7))
             && !GalleryNavigation.IsNewMenu(null, added), "NEW badge lasts seven days from registration");
         var navigation = tree.CaptureSnapshot().Elements;
-        var componentTabs = navigation.Where(element => element.Node.Role == UiAccessibilityRole.Link && required.ContainsKey(element.Node.Name)).ToArray();
-        check(componentTabs.Length == required.Count && componentTabs.Select(static element => element.Node.Name).Distinct(StringComparer.Ordinal).Count() == required.Count,
-            "gallery lists every Fluent component exactly once using its canonical name");
+        var fluentWidgets = required.Keys.Concat(["DataGrid", "MenuBar"]).Count(name => name != "FluentProvider" && !missing.Contains(name));
+        var materialWidgets = MaterialWidgetExamples.All.Count(example => example.IsWidget);
+        bool Displays(string label) => navigation.Any(element => !element.Node.Offscreen && element.Node.Name == label);
+        check(Displays(GalleryText.Format("{0} Fluent 2 widgets", fluentWidgets)) &&
+            Displays(GalleryText.Format("{0} Material 3 widgets", materialWidgets)),
+            $"gallery shows separate widget catalog counts (Fluent 2={fluentWidgets}, Material 3={materialWidgets})");
+        var fluentGroups = new[] { "Actions and navigation", "Input and selection", "Content and lists", "People",
+            "Alerts and progress", "Text and graphics", "Themes and settings" }.Select(GalleryText.Get).ToHashSet(StringComparer.Ordinal);
+        var componentTabs = navigation.Where(element => element.Node.Role == UiAccessibilityRole.Link && required.ContainsKey(element.Node.Name)
+            && element.Node.ParentId is { } groupId && tree.TryGet(groupId, out var group) && fluentGroups.Contains(group.Node.Name)).ToArray();
+        var actualNames = componentTabs.Select(element => element.Node.Name).ToHashSet(StringComparer.Ordinal);
+        check(componentTabs.Length == required.Count && actualNames.SetEquals(required.Keys),
+            $"gallery lists every Fluent component exactly once using its canonical name ({componentTabs.Length}/{required.Count}; missing {string.Join(", ", required.Keys.Except(actualNames))})");
         check(componentTabs.All(element =>
         {
             var component = required[element.Node.Name];
@@ -99,11 +115,11 @@ internal static class ObserverNarrowNavigationTests
         check(Find("갤러리 탐색", UiAccessibilityRole.Navigation) is { } start && !start.Node.Offscreen
             && start.Node.Bounds.X < 120,
             "gallery narrow viewport exposes its grouped vertical navigation on the left");
-        void Navigate(string page)
+        void Navigate(string page, string? group = null)
         {
             OpenNavigation();
             var label = screen.NavigationLabelForPage(page);
-            var header = Find(label, UiAccessibilityRole.Link) ?? throw new InvalidOperationException("Missing page tab : " + page);
+            var header = Find(label, UiAccessibilityRole.Link, group) ?? throw new InvalidOperationException("Missing page tab : " + page);
             if (!header.Node.Offscreen)
             {
                 Click(header);
@@ -115,7 +131,7 @@ internal static class ObserverNarrowNavigationTests
                 throw new InvalidOperationException("Gallery page cannot scroll into view : " + page);
             Frame();
             Frame();
-            header = Find(label, UiAccessibilityRole.Link)!.Value;
+            header = Find(label, UiAccessibilityRole.Link, group)!.Value;
             if (header.Node.Offscreen)
                 throw new InvalidOperationException("Gallery page remained outside the navigation viewport : " + page);
             Click(header);
@@ -123,10 +139,13 @@ internal static class ObserverNarrowNavigationTests
                 "gallery compact destination selects its page and closes the modal navigation : " + page);
             OpenNavigation();
         }
-        foreach (var page in new[] { "컨테이너", "기존 API", "Fluent", "타이포그래피", "입력·IME", "Tooltip", "가상 목록", "렌더링", "SVG", "관찰 범위" })
+        (string Page, string? Group)[] routes = [("컨테이너", null), ("기존 API", null), ("Fluent", null),
+            ("타이포그래피", GalleryText.Get("Text and graphics")), ("Material 3 / Text", GalleryText.Get("Material theme and typography")),
+            ("입력·IME", null), ("Tooltip", null), ("가상 목록", null), ("렌더링", null), ("SVG", null), ("관찰 범위", null)];
+        foreach (var (page, group) in routes)
         {
-            Navigate(page);
-            check(screen.SelectedPage == page && Find(screen.SelectedNavigationLabel, UiAccessibilityRole.Link)!.Value.Node.IsCurrent == true
+            Navigate(page, group);
+            check(screen.SelectedPage == page && Find(screen.SelectedNavigationLabel, UiAccessibilityRole.Link, group, currentOnly: true) is not null
                 && Find(screen.SelectedNavigationLabel, UiAccessibilityRole.Pane)!.Value.Node.Bounds.Height > 0,
                 "gallery actual narrow sidebar navigation renders the persistent page in the same frame : " + page);
             Frame();

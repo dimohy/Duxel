@@ -6,6 +6,15 @@ namespace Duxel.Platform.Windows;
 
 public static partial class WindowsSystemTheme
 {
+    /// <summary>Reads the user's system notification duration in seconds.</summary>
+    internal static uint GetMinimumNotificationDurationSeconds()
+    {
+        const uint getMessageDuration = 0x2016;
+        if (!SystemParametersInfoW(getMessageDuration, 0, out uint duration, 0))
+            throw new Win32Exception(Marshal.GetLastPInvokeError(), "SPI_GETMESSAGEDURATION failed.");
+        return duration;
+    }
+
     /// <summary>Reads whether the user has disabled client-area animations.</summary>
     public static bool GetPrefersReducedMotion()
     {
@@ -13,6 +22,13 @@ public static partial class WindowsSystemTheme
         if (!SystemParametersInfoW(getClientAreaAnimation, 0, out int enabled, 0))
             throw new Win32Exception(Marshal.GetLastPInvokeError(), "SPI_GETCLIENTAREAANIMATION failed.");
         return enabled == 0;
+    }
+
+    internal static bool GetScreenReaderEnabled()
+    {
+        const uint getScreenReader = 0x0046;
+        // Narrator does not set this flag. Explicit UI Automation focus still works.
+        return SystemParametersInfoW(getScreenReader, 0, out int enabled, 0) && enabled != 0;
     }
 
     /// <summary>Reads the user's current contrast palette without changing system settings.</summary>
@@ -47,6 +63,9 @@ public static partial class WindowsSystemTheme
     [LibraryImport("user32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static partial bool SystemParametersInfoW(uint action, uint parameter, out int value, uint flags);
+    [LibraryImport("user32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool SystemParametersInfoW(uint action, uint parameter, out uint value, uint flags);
     [LibraryImport("user32.dll")]
     private static partial uint GetSysColor(int index);
 }

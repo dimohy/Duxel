@@ -11,6 +11,12 @@ public sealed partial class WindowsClipboard : IUiClipboard
     private const uint CF_UNICODETEXT = 13;
     private const uint GMEM_MOVEABLE = 0x0002;
 
+    public bool HasText() => IsClipboardFormatAvailable(CF_UNICODETEXT);
+
+    [LibraryImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool IsClipboardFormatAvailable(uint format);
+
     public string GetText()
     {
         if (!OpenClipboard(nint.Zero))

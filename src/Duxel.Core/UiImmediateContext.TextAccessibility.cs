@@ -31,7 +31,7 @@ public sealed partial class UiImmediateContext
         }
     }
 
-    private string? ExposePassiveText(ref string? identity, string text, UiRect bounds)
+    internal string? ExposePassiveText(ref string? identity, string text, UiRect bounds)
     {
         if (_accessibility is null)
             return null;

@@ -3,6 +3,25 @@ namespace Duxel.Core;
 public sealed partial class UiImmediateContext
 {
     private int _toolbarDepth;
+    internal bool? ApplyToolbarExpansion(UiRect bounds, bool expanded)
+    {
+        var id = ResolveId(UiControlWidget.PrimaryControlId);
+        var actions = new UiAccessibilitySurfaceActions(
+            expanded ? UiAccessibilityExpansionState.Expanded : UiAccessibilityExpansionState.Collapsed,
+            CanExpand: !expanded, CanCollapse: expanded, DismissLabel: null);
+        var request = TakeSurfaceAction(id, IntersectRect(CurrentClipRect, bounds), _popupTierDepth >= _blockingKeyboardTier, actions);
+        if (request is null)
+        {
+            _accessibility?.SetSurfaceActions(id, actions);
+            return null;
+        }
+        var open = request.Action == UiAccessibilityAction.Expand;
+        _accessibility?.SetSurfaceActions(id, new(
+            open ? UiAccessibilityExpansionState.Expanded : UiAccessibilityExpansionState.Collapsed, !open, open, null));
+        request.Result = UiAccessibilityResult.Success;
+        return open;
+    }
+
     internal readonly record struct ToolbarScope(string Parent, UiWidget? Widget, int TabStart, int Tier, IReadOnlyList<UiKeyEvent> Keys, string? FocusAtStart);
     internal ToolbarScope BeginToolbar<TBehavior>(string label, UiRect bounds, UiToolbarInputState input, UiToolbarOptions options)
         where TBehavior : IUiToolbarBehavior

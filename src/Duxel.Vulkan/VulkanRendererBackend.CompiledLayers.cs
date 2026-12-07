@@ -292,7 +292,8 @@ public sealed unsafe partial class VulkanRendererBackend
     }
 
     private bool TryGetCompiledListShape(UiDrawList list, int listIndex,
-        StaticGeometryFrameBindings bindings, out (UiTextureId Texture, bool Font, UiTextureId? WhiteBackdrop) material, out int indexCount)
+        StaticGeometryFrameBindings bindings,
+        out (UiTextureId Texture, bool Font, UiTextureId? WhiteBackdrop, bool TintFromTextureAlpha) material, out int indexCount)
     {
         material = default;
         indexCount = 0;
@@ -313,10 +314,12 @@ public sealed unsafe partial class VulkanRendererBackend
                 return false;
             if (!hasMaterial)
             {
-                material = (command.TextureId, command.Kind == UiDrawCommandKind.Triangles && IsFontTextureId(command.TextureId), command.WhiteBackdropTextureId);
+                material = (command.TextureId, command.Kind == UiDrawCommandKind.Triangles && IsFontTextureId(command.TextureId),
+                    command.WhiteBackdropTextureId, command.TintFromTextureAlpha);
                 hasMaterial = true;
             }
             if (command.WhiteBackdropTextureId != material.WhiteBackdrop || command.TextureId != material.Texture
+                || command.TintFromTextureAlpha != material.TintFromTextureAlpha
                 || (command.Kind == UiDrawCommandKind.Triangles && IsFontTextureId(command.TextureId)) != material.Font)
                 return false;
             var count = command.Kind == UiDrawCommandKind.Triangles ? (long)command.ElementCount
@@ -677,9 +680,9 @@ public sealed unsafe partial class VulkanRendererBackend
                         TranslateX = translateX,
                         TranslateY = translateY,
                         Clip = command.ClipRect,
-                        CircleCutoutOffset = CircleCutoutOffset(command, 0, command.UsesPairedPrimitiveRecords),
+                        CircleCutoutOffset = CircleCutoutOffset(command, 0, command.UsesRelativePrimitiveRecords),
                     };
-                    if (command.UsesPairedPrimitiveRecords)
+                    if (command.UsesRelativePrimitiveRecords)
                     {
                         value.PrimitiveAddress += checked((ulong)value.PrimitiveOffset * (ulong)sizeof(PrimitiveInstance));
                         value.PrimitiveOffset = 0;

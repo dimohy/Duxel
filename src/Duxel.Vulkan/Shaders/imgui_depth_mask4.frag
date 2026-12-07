@@ -1,5 +1,7 @@
 #version 450
 #extension GL_EXT_nonuniform_qualifier : enable
+#extension GL_GOOGLE_include_directive : require
+#include "imgui_gradient.glsl"
 
 layout(location = 0) in vec2 fragUV;
 layout(location = 1) in vec4 fragColor;
@@ -9,10 +11,11 @@ layout(location = 4) in vec4 fragBorderColor;
 layout(location = 5) flat in uint fragPrimitiveKind;
 layout(location = 6) in vec2 fragLocalPosition;
 layout(location = 7) flat in vec4 fragLocalClip;
-layout(location = 8) in float fragGradientPosition;
+layout(location = 8) in vec3 fragGradientCoordinates;
 layout(location = 9) flat in vec4 fragGradientMiddleColor;
-layout(location = 10) flat in float fragGradientMiddleStop;
+layout(location = 10) flat in vec2 fragGradientSettings;
 layout(location = 11) flat in mat3 depthSampleToShape;
+layout(location = 14) flat in uvec3 fragGradientStops;
 layout(location = 0, index = 0) out vec4 outColor;
 #ifdef DUXEL_SINGLE_SOURCE_BLEND
 vec4 outBlendFactor;
@@ -68,8 +71,10 @@ void main()
 {
     // The renderer requires opaque, borderless analytic geometry and texture.
     vec4 localClip = EnableCompiledLayers ? fragLocalClip : pc.localClip;
-    vec4 texel = texture(uTextures[pc.texIndexAndMode & 0x3fffffffu], fragUV);
-    if ((pc.texIndexAndMode & 0x40000000u) != 0u)
+    vec4 texel = texture(uTextures[pc.texIndexAndMode & 0x1fffffffu], fragUV);
+    if ((pc.texIndexAndMode & 0x20000000u) != 0u)
+        texel.rgb = vec3(1.0);
+    else if ((pc.texIndexAndMode & 0x40000000u) != 0u)
         texel.rgb /= max(texel.a, 0.00000001);
 
     gl_SampleMask[0] = PrimitiveSampleMask();
@@ -79,13 +84,9 @@ void main()
         discard;
     }
     vec3 fill = fragColor.rgb;
-    if (fragPrimitiveKind == 4u)
-    {
-        float position = clamp(fragGradientPosition, 0.0, 1.0);
-        fill = position <= fragGradientMiddleStop
-            ? mix(fill, fragGradientMiddleColor.rgb, position / fragGradientMiddleStop)
-            : mix(fragGradientMiddleColor.rgb, fragBorderColor.rgb, (position - fragGradientMiddleStop) / (1.0 - fragGradientMiddleStop));
-    }
+    if (IsGradientPrimitive(fragPrimitiveKind))
+        fill = GradientColor(fragPrimitiveKind, fragGradientCoordinates, fragColor,
+            fragGradientMiddleColor, fragBorderColor, fragGradientSettings, fragGradientStops).rgb;
     outColor = vec4(fill * texel.rgb, 1.0);
     outBlendFactor = vec4(1.0);
 }

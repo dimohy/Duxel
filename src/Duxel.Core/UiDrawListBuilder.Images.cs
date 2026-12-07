@@ -44,7 +44,7 @@ public readonly record struct UiImageUvTransform(UiVector2 Origin, UiVector2 Axi
 public sealed partial class UiDrawListBuilder
 {
     internal void AddImageCamera(UiTextureId texture, UiRect bounds, UiVector2 uvMin, UiVector2 uvMax,
-        UiColor tint, float radius, UiVector2 sourceSize, UiRect clip)
+        UiColor tint, float radius, UiVector2 sourceSize, UiRect clip, bool tintFromTextureAlpha = false)
     {
         if (!IsPresentationPass)
             return;
@@ -64,7 +64,8 @@ public sealed partial class UiDrawListBuilder
         }
         AddImageQuad(texture, new(bounds.X, bounds.Y), new(bounds.X + bounds.Width, bounds.Y),
             new(bounds.X + bounds.Width, bounds.Y + bounds.Height), new(bounds.X, bounds.Y + bounds.Height),
-            uvMin, new(uvMax.X, uvMin.Y), uvMax, new(uvMin.X, uvMax.Y), tint, Intersect(clip, _currentClipRect), mask);
+            uvMin, new(uvMax.X, uvMin.Y), uvMax, new(uvMin.X, uvMax.Y), tint, Intersect(clip, _currentClipRect),
+            mask, tintFromTextureAlpha);
     }
     /// <summary>Analytic rounded viewport with affine UVs.</summary>
     public void AddImageRounded(UiTextureId texture, UiRect rect, UiImageUvTransform uv,
@@ -73,6 +74,10 @@ public sealed partial class UiDrawListBuilder
     /// <summary>Optional content size makes the rounded source shape follow the affine UVs.</summary>
     public void AddImageRounded(UiTextureId texture, UiRect rect, UiImageUvTransform uv,
         UiColor tint, float radius, UiRect clip, UiVector2? contentSize)
+        => AddImageRounded(texture, rect, uv, tint, radius, clip, contentSize, tintFromTextureAlpha: false);
+
+    internal void AddImageRounded(UiTextureId texture, UiRect rect, UiImageUvTransform uv,
+        UiColor tint, float radius, UiRect clip, UiVector2? contentSize, bool tintFromTextureAlpha)
     {
         uv.Validate();
         if (!float.IsFinite(radius) || radius < 0)
@@ -97,6 +102,6 @@ public sealed partial class UiDrawListBuilder
         // to the texture. A viewport-space shape can also have a separate UV edge.
         var opaqueRange = radius > 0f && tint.Rgba >> 24 == 255 && (contentSize.HasValue || uv.IsInsideTexture);
         AddRectFilledPrimitiveCommand(Intersect(clip, _currentClipRect), texture, offset, rect,
-            (uint)UiRectGeometryVariant.Image, 2, opaqueRange);
+            (uint)UiRectGeometryVariant.Image, 2, opaqueRange, tintFromTextureAlpha);
     }
 }

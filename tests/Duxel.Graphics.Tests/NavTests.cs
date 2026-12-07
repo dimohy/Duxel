@@ -155,6 +155,49 @@ internal static class NavTests
         RunCustomPolicies(check);
     }
 
+    internal static void RunBadgeGpu(Action<bool, string> check)
+    {
+        using var fixture = new PresentationReuseTests.Fixture(1, true, PresentationTestPlatform.Create(420, 96));
+        fixture.Context.SetTheme(UiCompiledDesign.Windows11Dark.Theme);
+        foreach (var rtl in new[] { false, true })
+        foreach (var label in new[] { "CircularWavyProgressIndicator", "ContainedLoadingIndicator" })
+        foreach (var rowWidth in new[] { 180, 360 })
+        {
+            UiNavRowLayout layout = default;
+            UiRect bounds = new(16, 16, rowWidth, 36);
+            var options = new UiNavOptions(RightToLeft: rtl);
+            byte[] Capture(string text) => fixture.Capture(ui =>
+            {
+                ui.EnableRootViewportContentLayout(contentPadding: 0);
+                var context = new UiControlContext(ui);
+                var content = new UiNavRowContent(text, default, new("NEW"), Category: false);
+                layout = UiFluentNavPresentation.Measure(context, content, bounds.Width);
+                UiFluentNavPresentation.Paint(context, content, layout, bounds, true, false, default, options);
+            });
+
+            var reference = Capture("X");
+            var actual = Capture(label);
+            var (width, height) = fixture.LastCaptureSize;
+            var suffix = $"{label}, width {rowWidth}, RTL {rtl}";
+            check(layout.Text.LineCount == 1 && layout.Text.Size.X + layout.BadgeSize.X + 66 <= bounds.Width
+                && (rowWidth == 180 ? layout.Text.GetLine(0).Text.EndsWith('…') : layout.Text.GetLine(0).Text == label),
+                "Nav uses the available width beside NEW for long unbroken names: " + suffix);
+
+            var x = rtl ? bounds.X + 12 : bounds.X + bounds.Width - 12 - layout.BadgeSize.X;
+            var left = (int)MathF.Floor(x);
+            var right = (int)MathF.Ceiling(x + layout.BadgeSize.X);
+            bool SameBadgePixels() => Enumerable.Range((int)bounds.Y, (int)bounds.Height).All(y =>
+            {
+                var offset = (y * width + left) * 4;
+                var length = (right - left) * 4;
+                return reference.AsSpan(offset, length).SequenceEqual(actual.AsSpan(offset, length));
+            });
+            check(reference.Length == width * height * 4 && actual.Length == reference.Length
+                && !reference.AsSpan().SequenceEqual(actual) && SameBadgePixels(),
+                "Nav label ink leaves every NEW badge pixel intact: " + suffix);
+        }
+    }
+
     private static void RunCustomPolicies(Action<bool, string> check)
     {
         using var context = new UiContext(new(1, 1, UiTextureFormat.Rgba8Unorm, [255, 255, 255, 255]), new(1), new(2));

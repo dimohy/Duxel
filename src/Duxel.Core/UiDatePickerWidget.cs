@@ -47,7 +47,7 @@ internal sealed class UiDatePickerState : UiTemporalPickerState<DateOnly>
         Calendar = Dux.Calendar(new UiBinding<DateOnly?>(() => Value.Value, date => { if (Accept(date)) Popup!.Close(); }),
             new(System : System, Availability : options.Availability, Labels : options.CalendarLabels, Holidays : options.Holidays, HolidayProvider : options.HolidayProvider));
         Calendar.EmbeddedInPopup = true;
-        Popup = new(Labels.ChooseDate, Calendar, new(Width : 296, MaximumHeight : 440) { ContentPadding = 0 });
+        Popup = new(Labels.ChooseDate, Calendar, new(Width : 296, MaximumHeight : 440) { ContentPadding = new(0) });
         Initialize(Popup, options.Width);
     }
     private void Validate(UiDatePickerOptions options)

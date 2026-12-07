@@ -1,5 +1,3 @@
-using System.Security.Cryptography;
-
 namespace Duxel.Core;
 
 public enum UiFluentIconStyle
@@ -63,49 +61,9 @@ internal static class UiFluentFontAsset
 {
     internal static string GetPath(string name)
     {
-        using var font = typeof(UiFluentFontAsset).Assembly.GetManifestResourceStream("Duxel.Core.FluentIcons." + name);
-        if (font is null)
-        {
-            var external = System.IO.Path.Combine(AppContext.BaseDirectory, name);
-            return File.Exists(external) ? external : throw new FileNotFoundException(
-                "A Fluent icon requires its font. Embed the fonts or deploy the font beside the app.", external);
-        }
-        var hash = SHA256.HashData(font);
-        var directory = System.IO.Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData, Environment.SpecialFolderOption.DoNotVerify),
-            "Duxel", "Fonts", "FluentIcons", Convert.ToHexString(hash));
-        var path = System.IO.Path.Combine(directory, name);
-        if (Matches(path, hash))
-            return path;
-
-        Directory.CreateDirectory(directory);
-        var staging = System.IO.Path.Combine(directory, Guid.NewGuid().ToString("N") + ".tmp");
-        try
-        {
-            font.Position = 0;
-            using (var output = new FileStream(staging, FileMode.CreateNew, FileAccess.Write, FileShare.None))
-                font.CopyTo(output);
-            File.Move(staging, path, overwrite: true);
-        }
-        catch (IOException) when (Matches(path, hash))
-        {
-            // Another process materialized the same embedded font.
-        }
-        finally
-        {
-            File.Delete(staging);
-        }
-
-        return path;
-    }
-
-    private static bool Matches(string path, ReadOnlySpan<byte> expected)
-    {
-        if (!File.Exists(path))
-            return false;
-
-        using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
-        return expected.SequenceEqual(SHA256.HashData(file));
+        var path = System.IO.Path.Combine(AppContext.BaseDirectory, name);
+        return File.Exists(path) ? path : throw new FileNotFoundException(
+            "The Fluent 2 icon font is unavailable. Reference Duxel.Fluent2 or deploy the font beside the app.", path);
     }
 }
 
@@ -126,11 +84,12 @@ public sealed partial class UiImmediateContext
             throw new NotSupportedException("Font icon size is unsupported.");
         // The pinned Fluent fonts have unitsPerEm=500, ascent=500 and descent=0.
         using var scope = new UiControlTypographyScope(this, _directTextPrimaryFontPath, _directTextSecondaryFontPath, _pushedFontSize,
-            _controlTypographyHeight, _controlTypographyMetrics, bounds.Height);
+            _controlTypographyHeight, _controlLetterSpacing, _controlTypographyMetrics, bounds.Height);
         _directTextPrimaryFontPath = TFont.Path;
         _directTextSecondaryFontPath = null;
         _pushedFontSize = size;
         _controlTypographyHeight = bounds.Height;
+        _controlLetterSpacing = 0;
         _controlTypographyMetrics = new(size * TFont.AscentEm, size * TFont.DescentEm, 0);
         var previousVectorPaint = _fontIconVectorPaint;
         _fontIconVectorPaint = true;

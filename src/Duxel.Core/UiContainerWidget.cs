@@ -78,6 +78,20 @@ public readonly struct UiPlainContainerPresentation:IUiContainerPresentation
 public readonly struct UiBoxContainerLayout:IUiContainerLayout
 {
     public static bool CanRetainMeasurement=>true;
+    internal static UiContainerLayoutResult CenterInMinimumTarget(UiContainerLayoutResult layout, UiEdgeInsets padding, UiVector2 target)
+    {
+        var horizontal = MathF.Min(target.X, layout.Surface.Width) - padding.Left - padding.Right - layout.Child.Width;
+        var vertical = MathF.Min(target.Y, layout.Surface.Height) - padding.Top - padding.Bottom - layout.Child.Height;
+        return layout with
+        {
+            Child = layout.Child with
+            {
+                X = layout.Child.X + MathF.Max(0, horizontal) * .5f,
+                Y = layout.Child.Y + MathF.Max(0, vertical) * .5f
+            }
+        };
+    }
+
     public static UiContainerLayoutResult Measure(UiControlContext context,UiWidget child,UiContainerOptions options,UiBoxConstraints constraints)
     {
         options.Validate();constraints.Validate();
@@ -131,7 +145,9 @@ public sealed partial class UiImmediateContext
         ?_measureConstraints??UiBoxConstraints.Loose(GetContentRegionAvail())
         :_inputSlotBounds is {} slot&&_inputSlotBoundsTier==_popupTierDepth
             ?UiBoxConstraints.Tight(new(slot.Width,slot.Height)):UiBoxConstraints.Loose(GetContentRegionAvail());
-    internal void RenderContainer<TPresentation>(UiWidget? child,UiContainerLayoutResult layout)
+    internal void RenderContainer<TPresentation>(UiWidget? child,UiContainerLayoutResult layout,
+        UiRoundedSurfaceStyle? surfaceStyle = null, UiBoxShadow? shadow = null, IUiSurfaceInput? input = null,
+        float surfaceScaleY = 1, bool analyticShadow = false, System.Numerics.Matrix3x2? bodyTransform = null)
         where TPresentation:IUiContainerPresentation
     {
         EnsureNotMeasuring();
@@ -140,12 +156,34 @@ public sealed partial class UiImmediateContext
         var root = new UiRect(origin.X, origin.Y, layout.Size.X, layout.Size.Y);
         var surface = layout.Surface with { X = origin.X + layout.Surface.X, Y = origin.Y + layout.Surface.Y };
         var bounds = layout.Child with { X = origin.X + layout.Child.X, Y = origin.Y + layout.Child.Y };
+        var paintBounds = UiRoundedSurfaceStyle.ScaleVertical(surface, surface.Y, surfaceScaleY);
+        if (surfaceStyle is { } style && IntersectRect(CurrentClipRect, paintBounds) is { Width: > 0, Height: > 0 })
+        {
+            if (analyticShadow && style.Shadow != default && style.Polygon is null && surfaceScaleY == 1)
+                context.SoftBoxShadow(style.Shadow, style.ExtendedShape(surface), style.FitRadius(surface), style.Corners, style.CutCorners);
+            else if (shadow is not null)
+                style.PaintShadow(context, surface, shadow, surfaceScaleY);
+            style.Paint(context, surface, surfaceScaleY);
+        }
         using var clip = BeginControlClip(root);
         TPresentation.Paint(context, surface);
+        UiButtonInteraction interaction = default;
         if (child is not null)
         {
-            RenderAllocatedChild(_builder, child, bounds, surface, constrainLayout : true);
+            using var rounded = surfaceStyle is { } shape ? shape.ClipContents(context, surface, surfaceScaleY) : default;
+            var cornersExcludePointer = surfaceStyle is { } outline && !outline.ContainsPointer(surface, _mousePosition);
+            using var pointer = cornersExcludePointer ? new LayoutPointerBlockScope(this, true) : default;
+            if (bodyTransform is { IsIdentity: false } matrix)
+                RenderLayoutAffine(matrix, (Ui: this, Child: child, Bounds: bounds, Surface: surface),
+                    static args => args.Ui.RenderAllocatedChild(args.Ui._builder, args.Child, args.Bounds, args.Surface, constrainLayout: true));
+            else if (input is null)
+                RenderAllocatedChild(_builder, child, bounds, surface, constrainLayout: true);
+            else
+                interaction = RenderInteractiveSurfaceChild(input, child, context, surface, bounds);
         }
+        if (input is not null && surfaceStyle is { } interactiveStyle)
+            input.PaintInteraction(this, context, surface, interactiveStyle, interaction);
+        surfaceStyle?.PaintBorder(context, surface);
         _lastItemPos = origin;
         _lastItemSize = layout.Size;
         _lastItemId = null;

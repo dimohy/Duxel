@@ -1,0 +1,597 @@
+using System.Buffers.Binary;
+using Duxel.Core;
+using Duxel.Material3;
+
+internal static class Material3RippleRenderingTests
+{
+    internal static void Run(string output, Action<bool, string> check)
+    {
+        const int width = 500;
+        using var fixture = new PresentationReuseTests.Fixture(1, true, PresentationTestPlatform.CreatePixelSized(width, 120));
+        using var tree = new UiAccessibilityTree();
+        fixture.Context.SetAccessibilityTree(tree);
+        var clicks = 0;
+        var selected = new UiState<bool>(false);
+
+        foreach (var dark in new[] { false, true })
+        {
+            fixture.Context.SetDesign(dark ? Material3Theme.Dark : Material3Theme.Light);
+            const string label = "Open the shared folder report";
+            var previousClicks = clicks;
+            using var button = Material.Button(label, () => clicks++);
+            void Draw(UiImmediateContext ui)
+            {
+                ui.EnableRootViewportContentLayout(contentPadding: 8);
+                ui.GetWindowDrawList().AddRectFilled(new(0, 0, width, 120), ui.GetStyle().WindowBg, ui.WhiteTextureId);
+                button.Render(ui);
+            }
+            var rest = fixture.Capture(Draw);
+            var bounds = tree.CaptureSnapshot().Elements.Single(x => x.Node.Name == label).Node.Bounds;
+            var origin = new UiVector2(bounds.X + 13, bounds.Y + bounds.Height * .5f);
+            var opposite = new UiVector2(bounds.X + bounds.Width - 13, origin.Y);
+
+            using (fixture.Build(Draw, Pointer(origin, down: true, pressed: true))) { }
+            byte[] early;
+            UiRectFilledPrimitive wave;
+            using (var frame = fixture.Build(Draw, Pointer(origin, released: true)))
+            {
+                var waves = Waves(frame);
+                if (waves.Length != 1)
+                    throw new InvalidOperationException($"Expected one release wave at {origin} in {bounds}, got {waves.Length}. " +
+                        $"Activations={clicks - previousClicks}, deadline={fixture.Context.State.NextScheduledFrameTimeSeconds}. " +
+                        $"Primitive radii: {string.Join(", ", Primitives(frame).Select(item => item.CornerRadius))}.");
+                wave = waves[0];
+                early = fixture.Render(frame);
+            }
+            check(clicks == previousClicks + 1 && Center(wave).X > origin.X && Center(wave).X < origin.X + bounds.Width * .05f &&
+                ChannelAlpha(wave.Color) == 26, $"A quick tap shows the full press opacity at its interpolated origin (dark={dark})");
+            check(Pixel(early, (int)origin.X, (int)origin.Y - 10) != Pixel(rest, (int)origin.X, (int)origin.Y - 10) &&
+                Pixel(early, (int)opposite.X, (int)opposite.Y - 10) == Pixel(rest, (int)opposite.X, (int)opposite.Y - 10) &&
+                Pixel(early, (int)bounds.X + 1, (int)bounds.Y + 4) == Pixel(rest, (int)bounds.X + 1, (int)bounds.Y + 4),
+                $"The ripple starts at the touch and stays within the pill edge (dark={dark})");
+            fixture.WriteCapturePng(Path.Combine(output, dark ? "material-button-ripple-dark.png" : "material-button-ripple-light.png"), early);
+
+            using (fixture.Build(Draw, Pointer(opposite, down: true, pressed: true))) { }
+            using (var frame = fixture.Build(Draw, Pointer(opposite, released: true)))
+            {
+                var waves = Waves(frame);
+                check(waves.Length == 2 && Center(waves[0]).X < Center(waves[1]).X && clicks == previousClicks + 2,
+                    $"Rapid taps keep both waves and fire one action per tap (dark={dark})");
+            }
+            for (var i = 0; i < 9; i++)
+                using (fixture.Build(Draw)) { }
+            using (var frame = fixture.Build(Draw))
+                check(Waves(frame).All(item => ChannelAlpha(item.Color) == 26) && Waves(frame).Length == 2,
+                    $"Release keeps full opacity until expansion finishes (dark={dark})");
+            for (var i = 0; i < 7; i++)
+                using (fixture.Build(Draw)) { }
+            using (var frame = fixture.Build(Draw))
+                check(Waves(frame) is [var first, var second] && ChannelAlpha(first.Color) < 26 && ChannelAlpha(second.Color) < 26 &&
+                    Math.Abs(Center(second).X - (bounds.X + bounds.Width * .5f)) < .05f &&
+                    Math.Abs((-second.CornerRadius) - (float.Hypot(bounds.Width, bounds.Height - 8) * .5f + 10)) < .05f,
+                    $"Completed expansion reaches the center and reference radius before fading (dark={dark})");
+            for (var i = 0; i < 12; i++)
+                using (fixture.Build(Draw)) { }
+            using (var frame = fixture.Build(Draw))
+                check(Waves(frame).Length == 0 && fixture.Context.State.NextScheduledFrameTimeSeconds is null,
+                    $"The completed ripple returns to event waiting (dark={dark})");
+            using (var frame = fixture.Build(Draw, Pointer(origin, down: true, pressed: true), prefersReducedMotion: true))
+                check(Waves(frame).Length == 0 && fixture.Context.State.NextScheduledFrameTimeSeconds is null &&
+                    Pixel(fixture.Render(frame), (int)origin.X, (int)origin.Y - 10) != Pixel(rest, (int)origin.X, (int)origin.Y - 10),
+                    $"Reduced motion uses a static press layer and does not request animation (dark={dark})");
+            using (fixture.Build(Draw, Pointer(origin, released: true), prefersReducedMotion: true)) { }
+        }
+
+        CheckVariant(Material.FilledIconButton("Add report", Material3Symbol.Add, () => clicks++), "Add report");
+        CheckVariant(Material.OutlinedToggleButton("Keep reports", selected.Binding), "Keep reports", () => selected.Value);
+        CheckVariant(Material.SmallFloatingActionButton("Select report", Material3Symbol.Check, () => clicks++), "Select report");
+        CheckVariant(Material.Surface("Open report", Dux.SizedBox(Material.Text("Open report"), width: 196, height: 32),
+            () => clicks++, new(CornerRadius: 18)), "Open report");
+        CheckActionChip(nameof(Material.AssistChip), Material.AssistChip);
+        CheckActionChip(nameof(Material.ElevatedAssistChip), Material.ElevatedAssistChip);
+        CheckActionChip(nameof(Material.SuggestionChip), Material.SuggestionChip);
+        CheckActionChip(nameof(Material.ElevatedSuggestionChip), Material.ElevatedSuggestionChip);
+        CheckSelectionChip(nameof(Material.FilterChip), Material.FilterChip);
+        CheckSelectionChip(nameof(Material.ElevatedFilterChip), Material.ElevatedFilterChip);
+        CheckSelectionChip(nameof(Material.InputChip), Material.InputChip);
+        CheckFabElevation(extended: false);
+        CheckFabElevation(extended: true);
+        CheckToggleFabEffects();
+        CheckCustomFab();
+        CheckFabPolygon();
+        CheckTextOnlyFab(Material.ExtendedFloatingActionButton, 80, 56);
+        CheckTextOnlyFab(Material.SmallExtendedFloatingActionButton, 56, 56);
+        CheckTextOnlyFab(Material.MediumExtendedFloatingActionButton, 80, 80);
+        CheckTextOnlyFab(Material.LargeExtendedFloatingActionButton, 96, 96);
+        CheckSizedFabContent();
+        CheckBaselineFabMotion(rightToLeft: false);
+        CheckBaselineFabMotion(rightToLeft: true);
+        CheckExpandableFab(rightToLeft: false);
+        CheckExpandableFab(rightToLeft: true);
+        CheckFabMinimumTarget();
+        CheckFabVisibility(rightToLeft: false);
+        CheckFabVisibility(rightToLeft: true);
+
+        void CheckFabElevation(bool extended)
+        {
+            const string label = "Create report";
+            using var fab = extended
+                ? Material.ExtendedFloatingActionButton(label, Material3Symbol.Add, () => clicks++)
+                : Material.FloatingActionButton(label, Material3Symbol.Add, () => clicks++);
+            void Draw(UiImmediateContext ui)
+            {
+                ui.EnableRootViewportContentLayout(contentPadding: 22);
+                ui.GetWindowDrawList().AddRectFilled(new(0, 0, width, 120), new(215, 216, 227), ui.WhiteTextureId);
+                fab.Render(ui);
+            }
+
+            using var idle = fixture.Build(Draw);
+            var rest = fixture.Render(idle);
+            var bounds = tree.CaptureSnapshot().Elements.Single(x => x.Node.Name == label).Node.Bounds;
+            var shadow = Shadow(idle);
+            var x = (int)(bounds.X + bounds.Width / 2);
+            var bottom = (int)(bounds.Y + bounds.Height);
+            check(shadow.Rect == bounds && shadow.BorderThickness == 9 &&
+                Red(rest, x, bottom + 4) < Red(rest, x, bottom + 12) &&
+                Red(rest, x, bottom + 12) < Red(rest, x, bottom + 29),
+                $"FAB paints a soft 6 DIP shadow beyond its unchanged hit box (extended={extended})");
+            var mouse = Pointer(new(x, bounds.Y + 20)) with { IsTouchContact = false };
+            using (fixture.Build(Draw, mouse)) { }
+            byte[] hovering;
+            using (var halfway = fixture.Build(Draw, mouse, deltaTime: .05f))
+                check(Shadow(halfway).BorderThickness is > 9 and < 12 && halfway.TextureUpdates.Count == 0,
+                    $"FAB animates elevation without uploading a shadow texture (extended={extended})");
+            using (var elevated = fixture.Build(Draw, mouse, deltaTime: .15f))
+            {
+                hovering = fixture.Render(elevated);
+                check(Shadow(elevated).BorderThickness == 12 && Red(hovering, x, bottom + 9) < Red(rest, x, bottom + 9),
+                    $"Hover raises FAB shadow elevation to 8 DIP (extended={extended})");
+            }
+            fixture.WriteCapturePng(Path.Combine(output, $"fab-shadow-hover-{extended}.png"), hovering);
+            var previousClicks = clicks;
+            using (fixture.Build(Draw, mouse with { LeftMouseDown = true, LeftMousePressed = true })) { }
+            using (var held = fixture.Build(Draw, mouse with { LeftMouseDown = true }, deltaTime: .15f))
+                check(Shadow(held).BorderThickness == 9 && Waves(held).Length == 1,
+                    $"A held FAB returns to 6 DIP and draws a bounded ripple (extended={extended})");
+            using (fixture.Build(Draw, mouse with { LeftMouseReleased = true })) { }
+            var shadowPoint = new UiVector2(x, bottom + 7);
+            using (fixture.Build(Draw, Pointer(shadowPoint, down: true, pressed: true))) { }
+            using (var released = fixture.Build(Draw, Pointer(shadowPoint, released: true), prefersReducedMotion: true))
+                check(clicks == previousClicks + 1 && Shadow(released).BorderThickness == 9 &&
+                    fixture.Context.State.NextScheduledFrameTimeSeconds is null,
+                    $"The FAB shadow cannot be clicked and reduced motion settles its elevation (extended={extended})");
+        }
+
+        void CheckToggleFabEffects()
+        {
+            const string label = "Toggle file options";
+            var value = new UiState<bool>(false);
+            using var toggle = Material.ToggleFloatingActionButton(label, value.Binding, Material3FloatingActionButtonSize.Medium);
+            void Draw(UiImmediateContext ui)
+            {
+                ui.EnableRootViewportContentLayout(contentPadding: 22);
+                ui.GetWindowDrawList().AddRectFilled(new(0, 0, width, 120), new(215, 216, 227), ui.WhiteTextureId);
+                toggle.Render(ui);
+            }
+
+            using var idle = fixture.Build(Draw);
+            var bounds = tree.CaptureSnapshot().Elements.Single(x => x.Node.Name == label).Node.Bounds;
+            var shadow = Shadow(idle);
+            var origin = new UiVector2(bounds.X + bounds.Width / 2, bounds.Y + 12);
+            using (fixture.Build(Draw, Pointer(origin, down: true, pressed: true))) { }
+            using (fixture.Build(Draw, Pointer(origin, released: true))) { }
+            using (var animating = fixture.Build(Draw, null, deltaTime: .06f))
+            {
+                var moved = Shadow(animating);
+                check(moved.Rect.Width is > 56 and < 80 && moved.CornerRadius > shadow.CornerRadius &&
+                    moved.BorderThickness == shadow.BorderThickness && animating.TextureUpdates.Count == 0,
+                    "Toggle FAB shadow follows the intermediate shape at fixed elevation without texture updates");
+            }
+            using var settled = fixture.Build(Draw, null, deltaTime: .19f);
+            var checkedShadow = Shadow(settled);
+            var waves = Waves(settled);
+            check(value.Value && checkedShadow.Rect.Width == 56 && checkedShadow.CornerRadius == 28 &&
+                checkedShadow.BorderThickness == 9 && waves is [var wave] &&
+                MathF.Abs(-wave.CornerRadius - float.Hypot(40, 40)) < .05f,
+                "Toggle FAB retains its initial diagonal ripple radius while the checked shadow reshapes");
+            check(tree.CaptureSnapshot().Elements.Single(x => x.Node.Name == label).Node.Bounds == bounds,
+                "Toggle FAB retains its original accessible bounds when its shadow and ripple animate");
+            fixture.WriteCapturePng(Path.Combine(output, "toggle-fab-ripple-shadow.png"), fixture.Render(settled));
+        }
+
+        static UiRectFilledPrimitive Shadow(UiDrawData data)
+            => data.DrawLists.SelectMany(list => list.Commands
+                .Where(command => command.PrimitiveDrawMode == (uint)UiRectGeometryVariant.SoftShadow)
+                .Select(command => list.RectFilledPrimitives![(int)command.IndexOffset])).Single();
+
+        static byte Red(byte[] frame, int x, int y) => (byte)Pixel(frame, x, y);
+
+        void CheckCustomFab()
+        {
+            const string label = "Create a custom report";
+            var source = new UiInteractionSource();
+            var surface = new UiColor(27, 83, 103);
+            var content = new UiColor(241, 217, 122);
+            using var fab = Material.FloatingActionButton(label, () => clicks++, new Material3FabOptions(
+                Content: Material.Icon(Material3Symbol.Add, 28), CornerRadius: 26, ContainerColor: surface,
+                ContentColor: content, Elevation: new(2, 4, 5, 7), InteractionSource: source));
+            void Draw(UiImmediateContext ui)
+            {
+                ui.EnableRootViewportContentLayout(contentPadding: 22);
+                ui.GetWindowDrawList().AddRectFilled(new(0, 0, width, 120), new(201, 206, 220), ui.WhiteTextureId);
+                fab.Render(ui);
+            }
+            using var initial = fixture.Build(Draw);
+            var artwork = fixture.Render(initial);
+            var button = tree.CaptureSnapshot().Elements.Single(x => x.Node.Name == label);
+            var bounds = button.Node.Bounds;
+            var x = (int)bounds.X;
+            var y = (int)bounds.Y;
+            check(Shadow(initial) is { CornerRadius: 26, BorderThickness: 3 } &&
+                Pixel(artwork, x + 28, y + 28) == content.Rgba && Pixel(artwork, x + 12, y + 28) == surface.Rgba &&
+                Pixel(artwork, x + 1, y + 1) != surface.Rgba,
+                "Custom FAB inherits icon color and applies the configured silhouette and resting elevation");
+            fixture.WriteCapturePng(Path.Combine(output, "fab-custom-surface.png"), artwork);
+
+            using var hover = source.Begin(UiInteraction.Hover);
+            using (var raised = fixture.Build(Draw, null, prefersReducedMotion: true))
+                check(Shadow(raised).BorderThickness == 10.5f, "A hoisted hover uses the custom FAB hover elevation");
+            using (source.Begin(UiInteraction.Focus))
+            {
+                using (var focused = fixture.Build(Draw, null, prefersReducedMotion: true))
+                    check(Shadow(focused).BorderThickness == 7.5f, "The most recent FAB interaction selects the focus elevation");
+                using (source.Begin(UiInteraction.Press))
+                using (var pressed = fixture.Build(Draw, null, prefersReducedMotion: true))
+                    check(Shadow(pressed).BorderThickness == 6, "An overlapping press changes the custom FAB elevation");
+            }
+            using (var restored = fixture.Build(Draw, null, prefersReducedMotion: true))
+                check(Shadow(restored).BorderThickness == 10.5f, "Releasing overlapping interactions restores the previous FAB elevation");
+            var before = clicks;
+            var invoked = tree.RequestAction(button.Node.Id, button.RuntimeId, UiAccessibilityAction.Invoke, wait: false);
+            using (fixture.Build(Draw)) { }
+            check(invoked == UiAccessibilityResult.Success && clicks == before + 1,
+                "FAB custom content preserves the stock native button action");
+        }
+
+        void CheckTextOnlyFab(Func<string, Action, UiWidget> factory, int minimumWidth, int height)
+        {
+            const string label = "W";
+            using var fab = factory(label, () => clicks++);
+            var pixels = fixture.Capture(ui =>
+            {
+                ui.EnableRootViewportContentLayout(contentPadding: 8);
+                fab.Render(ui);
+            });
+            var button = tree.CaptureSnapshot().Elements.Single(x => x.Node.Name == label).Node;
+            var bounds = button.Bounds;
+            var y = (int)(bounds.Y + height * .5f);
+            var x = (int)(bounds.X + minimumWidth * .5f);
+            var fill = Pixel(pixels, x - 12, y);
+            check(bounds.Width == minimumWidth && bounds.Height == height &&
+                Enumerable.Range(x - 9, 19).Any(col => Pixel(pixels, col, y) != fill) &&
+                Pixel(pixels, (int)bounds.X + 7, y) == Pixel(pixels, (int)(bounds.X + bounds.Width) - 8, y),
+                $"The {minimumWidth}×{height} text-only extended FAB centers its text and preserves its minimum size");
+            fixture.WriteCapturePng(Path.Combine(output, $"fab-text-only-{minimumWidth}-{height}.png"), pixels);
+        }
+
+        void CheckSizedFabContent()
+        {
+            const string label = "Styled extended action";
+            UiWidget Content() => Dux.SizedBox(Material.Text("Apply"), width: 104, height: 24);
+            UiWidget[] buttons =
+            [
+                Material.ExtendedFloatingActionButton(label + " 1", () => { }, new(Content: Content())),
+                Material.SmallExtendedFloatingActionButton(label + " 2", () => { }, new(Content: Content()) { TextOnly = true }),
+                Material.MediumExtendedFloatingActionButton(label + " 3", () => { }, new(Content: Content()) { TextOnly = true }),
+                Material.LargeExtendedFloatingActionButton(label + " 4", () => { }, new(Content: Content()) { TextOnly = true }),
+            ];
+            var widths = new float[buttons.Length];
+            for (var i = 0; i < buttons.Length; i++)
+            {
+                using var button = buttons[i];
+                fixture.Capture(ui =>
+                {
+                    ui.EnableRootViewportContentLayout(contentPadding: 0);
+                    button.Render(ui);
+                });
+                widths[i] = tree.CaptureSnapshot().Elements.Single(x => x.Node.Name == $"{label} {i + 1}").Node.Bounds.Width;
+            }
+            check(widths is [144, 136, 156, 160],
+                $"Text content reserves 20, 16, 26 and 28 DIP on each side for the four extended sizes (widths: {string.Join(", ", widths)})");
+        }
+
+        void CheckBaselineFabMotion(bool rightToLeft)
+        {
+            const string label = "Show the complete filter settings";
+            var expanded = new UiState<bool>(true);
+            using var fab = Material.ExtendedFloatingActionButton(label, () => clicks++,
+                new Material3FabOptions(Symbol: Material3Symbol.Add, Content: Dux.SizedBox(Material.Text(label), width: 220, height: 26),
+                    Expanded: expanded.Binding));
+            void Draw(UiImmediateContext ui)
+            {
+                ui.EnableRootViewportContentLayout(contentPadding: 12);
+                using var direction = ui.BeginFluentProvider(null, direction: rightToLeft ? UiFlowDirection.RightToLeft : UiFlowDirection.Inherit);
+                fab.Render(ui);
+            }
+            float BoundsWidth() => tree.CaptureSnapshot().Elements.Single(x => x.Node.Name == label).Node.Bounds.Width;
+            fixture.Capture(Draw);
+            var full = BoundsWidth();
+            expanded.Value = false;
+            fixture.Capture(Draw);
+            var onExit = BoundsWidth();
+            byte[] mid;
+            using (var moving = fixture.Build(Draw, null, deltaTime: .065f))
+            {
+                var midWidth = BoundsWidth();
+                var curve = new MaterialSpringCurve(.9, 700);
+                var expected = 24 + 232 * (float)curve.Sample(1, 0, .065).Position;
+                check(full == 292 && onExit == 256 && MathF.Abs(midWidth - expected) < .2f && midWidth > 56,
+                    $"Baseline extended FAB switches padding and collapses the label using DefaultSpatial (RTL={rightToLeft}, width={midWidth:F1})");
+                mid = fixture.Render(moving);
+            }
+            fixture.WriteCapturePng(Path.Combine(output, $"fab-baseline-collapse-{rightToLeft}.png"), mid);
+            fixture.Capture(Draw, null, deltaTime: .6f);
+            var compact = BoundsWidth();
+            expanded.Value = true;
+            fixture.Capture(Draw);
+            var onEntry = BoundsWidth();
+            fixture.Capture(Draw, null, deltaTime: .6f);
+            check(compact == 56 && onEntry == 80 && BoundsWidth() == full &&
+                fixture.Context.State.NextScheduledFrameTimeSeconds is null,
+                $"Baseline extended FAB opens at its 80 DIP minimum and returns to event waiting (RTL={rightToLeft})");
+        }
+
+        void CheckExpandableFab(bool rightToLeft)
+        {
+            const string label = "More file actions";
+            const string customLabel = "선택한 파일에 적용할 작업";
+            var expanded = new UiState<bool>(true);
+            using var fab = Material.SmallExtendedFloatingActionButton(label, () => clicks++, new Material3FabOptions(
+                Icon: Material.Icon(Material3Symbol.More), Content: Material.Text(customLabel),
+                ContainerColor: new(86, 61, 114), ContentColor: new(255, 239, 255), Expanded: expanded.Binding));
+            using var row = Dux.Row(new UiFlexOptions(Spacing: 18, MainAxisSize: UiMainAxisSize.Min), fab,
+                Material.IconButton("Next action", Material3Symbol.Add, () => { }));
+            using var layout = Dux.Column(new UiFlexOptions(MainAxisSize: UiMainAxisSize.Min), row);
+            var background = new UiColor(218, 219, 229);
+            void DrawBackground(UiImmediateContext ui)
+            {
+                ui.EnableRootViewportContentLayout(contentPadding: 22);
+                ui.GetWindowDrawList().AddRectFilled(new(0, 0, width, 120), background, ui.WhiteTextureId);
+            }
+            void DrawRow(UiImmediateContext ui)
+            {
+                using var direction = ui.BeginFluentProvider(null, direction: rightToLeft ? UiFlowDirection.RightToLeft : UiFlowDirection.Inherit);
+                layout.Render(ui);
+            }
+            void Draw(UiImmediateContext ui)
+            {
+                DrawBackground(ui);
+                DrawRow(ui);
+            }
+
+            UiAccessibilityElement Find(string name) => tree.CaptureSnapshot().Elements.Single(x => x.Node.Name == name);
+            var full = fixture.Capture(Draw);
+            var wide = Find(label);
+            var sibling = Find("Next action").Node.Bounds;
+            var nestedName = tree.CaptureSnapshot().Elements.Any(x => x.Node.Name == customLabel);
+            var sampleX = (int)(wide.Node.Bounds.X + wide.Node.Bounds.Width / 2);
+            var bottom = (int)(wide.Node.Bounds.Y + wide.Node.Bounds.Height);
+            var clipped = fixture.Capture(ui =>
+            {
+                DrawBackground(ui);
+                using var clip = new UiControlContext(ui).Clip(new(0, 0, width, bottom + 2));
+                DrawRow(ui);
+            });
+            check(Red(full, sampleX, bottom + 4) < Red(full, sampleX, bottom + 29) &&
+                Pixel(clipped, sampleX, bottom + 4) == background.Rgba,
+                $"FAB shadow survives nested flex layouts and respects the inherited clip (RTL={rightToLeft})");
+            expanded.Value = false;
+            using (fixture.Build(Draw)) { }
+            using (var animating = fixture.Build(Draw, null, deltaTime: .035f))
+            {
+                var changing = Find(label).Node.Bounds;
+                check(changing.Width > 56 && changing.Width < wide.Node.Bounds.Width && Shadow(animating).Rect == changing,
+                    $"Extended FAB animates the layout and shadow together (RTL={rightToLeft})");
+            }
+            var collapsed = fixture.Capture(Draw, null, deltaTime: .6f);
+            var compact = Find(label);
+            check(compact.Node.Bounds.Width == 56 && compact.Node.Bounds.Height == 56 && compact.RuntimeId == wide.RuntimeId &&
+                sibling.X != Find("Next action").Node.Bounds.X && !nestedName,
+                $"The small extended FAB collapses to the official size and keeps one accessible name (RTL={rightToLeft})");
+            fixture.WriteCapturePng(Path.Combine(output, $"extended-fab-expanded-{rightToLeft}.png"), full);
+            fixture.WriteCapturePng(Path.Combine(output, $"extended-fab-collapsed-{rightToLeft}.png"), collapsed);
+            expanded.Value = true;
+            using (var instant = fixture.Build(Draw, null, prefersReducedMotion: true))
+            {
+                var actualWidth = Find(label).Node.Bounds.Width;
+                var creates = instant.TextureUpdates.Count(update => update.Kind == UiTextureUpdateKind.RenderPaintGroup);
+                var deadline = fixture.Context.State.NextScheduledFrameTimeSeconds;
+                check(actualWidth == wide.Node.Bounds.Width && creates == 0 && deadline is null,
+                    $"Reduced motion restores the extended layout in one frame (RTL={rightToLeft}, width={actualWidth}/{wide.Node.Bounds.Width}, paint groups={creates}, deadline={deadline})");
+            }
+        }
+
+        void CheckFabPolygon()
+        {
+            const string label = "Polygon file action";
+            var fill = new UiColor(41, 74, 129);
+            using var fab = Material.FloatingActionButton(label, () => { }, new Material3FabOptions(Icon:
+                Material.Icon(Material3Symbol.Add), ContainerColor: fill, Elevation: Material3FabElevation.BottomAppBar,
+                Polygon: Material3SurfacePolygon.FromVertices([new(0, 0), new(1, 0), new(1, .65f), new(.65f, 1), new(0, 1)])));
+            var pixels = fixture.Capture(ui =>
+            {
+                ui.EnableRootViewportContentLayout(contentPadding: 22);
+                ui.GetWindowDrawList().AddRectFilled(new(0, 0, width, 120), new(218, 219, 229), ui.WhiteTextureId);
+                fab.Render(ui);
+            });
+            var box = tree.CaptureSnapshot().Elements.Single(x => x.Node.Name == label).Node.Bounds;
+            check(Pixel(pixels, (int)box.X + 2, (int)box.Y + 2) == fill.Rgba &&
+                Pixel(pixels, (int)(box.X + box.Width) - 2, (int)(box.Y + box.Height) - 2) != fill.Rgba,
+                "A custom polygon keeps its square corners and clips the face along the declared outline");
+        }
+
+        void CheckFabMinimumTarget()
+        {
+            const string firstName = "Small touch FAB";
+            const string secondName = "Adjacent touch FAB";
+            var action = 0;
+            var fill = new UiColor(39, 68, 92);
+            var background = new UiColor(218, 220, 227);
+            using var row = Dux.Row(new UiFlexOptions(MainAxisSize: UiMainAxisSize.Min),
+                Material.SmallFloatingActionButton(firstName, () => action = 1,
+                    new Material3FabOptions(ContainerColor: fill, Elevation: Material3FabElevation.BottomAppBar)),
+                Material.SmallFloatingActionButton(secondName, Material3Symbol.Menu, () => action = 2),
+                Material.SmallFloatingActionButton("Unpadded FAB", () => action = 3,
+                    new Material3FabOptions { MinimumTargetSize = 0 }),
+                Material.ToggleFloatingActionButton("Small custom toggle", new UiState<bool>(false).Binding,
+                    new Material3ToggleFabOptions(Unchecked: new(Size: 32), Checked: new(Size: 32), LayoutSize: 32)));
+            void Draw(UiImmediateContext ui)
+            {
+                ui.EnableRootViewportContentLayout(contentPadding: 20);
+                ui.GetWindowDrawList().AddRectFilled(new(0, 0, width, 120), background, ui.WhiteTextureId);
+                row.Render(ui);
+            }
+            UiRect Bounds(string name) => tree.CaptureSnapshot().Elements.Single(x => x.Node.Name == name).Node.Bounds;
+            var pixels = fixture.Capture(Draw);
+            var first = Bounds(firstName);
+            var second = Bounds(secondName);
+            var centerY = (int)first.Y + 24;
+            check(first.Width == 48 && first.Height == 48 && second.X == first.X + 48 &&
+                Pixel(pixels, (int)first.X + 2, centerY) == background.Rgba &&
+                Pixel(pixels, (int)first.X + 5, centerY) == fill.Rgba,
+                "The 40 DIP small FAB face is centered in a 48 DIP target without overlapping the next control");
+            var inset = new UiVector2(first.X + 2, centerY);
+            using (fixture.Build(Draw, Pointer(inset, down: true, pressed: true))) { }
+            using (fixture.Build(Draw, Pointer(inset, released: true))) { }
+            check(action == 1, "A touch in the reserved FAB margin invokes only the nearest FAB");
+            var neighbor = new UiVector2(second.X + 1, centerY);
+            using (fixture.Build(Draw, Pointer(neighbor, down: true, pressed: true))) { }
+            using (fixture.Build(Draw, Pointer(neighbor, released: true))) { }
+            check(action == 2, "An adjacent FAB receives its own reserved target without taking the preceding touch");
+            check(Bounds("Unpadded FAB").Width == 40 && Bounds("Small custom toggle").Width == 48,
+                "An explicit zero preserves a compact target and a small toggle reserves the default minimum");
+            fixture.WriteCapturePng(Path.Combine(output, "small-fab-target.png"), pixels);
+        }
+
+        void CheckFabVisibility(bool rightToLeft)
+        {
+            const string label = "Animated file action";
+            const string sibling = "Next visible action";
+            var visible = new UiState<bool>(true);
+            var invoked = 0;
+            var background = new UiColor(215, 216, 227);
+            var ink = new UiColor(217, 48, 56);
+            var timing = new Material3FabMotionTiming(1, UiAnimationEasing.Linear);
+            using var row = Dux.Row(new UiFlexOptions(Spacing: 12, MainAxisSize: UiMainAxisSize.Min),
+                Material.AnimateFloatingActionButton(
+                    Material.SmallFloatingActionButton(label, () => invoked++, new Material3FabOptions(
+                        Icon: Material.Icon(Material3Symbol.Add), ContainerColor: new(35, 69, 90), ContentColor: ink,
+                        Elevation: Material3FabElevation.BottomAppBar)),
+                    visible.Binding, new Material3FabVisibilityOptions(new(1, 1), ScaleTiming: timing, AlphaTiming: timing)),
+                Material.IconButton(sibling, Material3Symbol.Menu, () => { }));
+            void Draw(UiImmediateContext ui)
+            {
+                ui.EnableRootViewportContentLayout(contentPadding: 22);
+                ui.GetWindowDrawList().AddRectFilled(new(0, 0, width, 120), background, ui.WhiteTextureId);
+                using var direction = ui.BeginFluentProvider(null, direction: rightToLeft ? UiFlowDirection.RightToLeft : UiFlowDirection.Inherit);
+                row.Render(ui);
+            }
+            UiAccessibilityElement Find(string name) => tree.CaptureSnapshot().Elements.FirstOrDefault(x => x.Node.Name == name);
+            using (fixture.Build(Draw)) { }
+            var original = Find(label);
+            var full = original.Node.Bounds;
+            var siblingFull = Find(sibling).Node.Bounds;
+            visible.Value = false;
+            using (fixture.Build(Draw)) { }
+            fixture.Context.State.AdvanceTime(.5f);
+            using (var exiting = fixture.Build(Draw, null, deltaTime: 0))
+            {
+                var pixels = fixture.Render(exiting);
+                var attempted = tree.RequestAction(original.Node.Id, original.RuntimeId, UiAccessibilityAction.Invoke, wait: false);
+                var originX = rightToLeft ? full.X : full.X + full.Width;
+                var centerX = (int)(originX + (rightToLeft ? 1 : -1) * full.Width * .3f);
+                var centerY = (int)(full.Y + full.Height * .7f);
+                var actual = Red(pixels, centerX, centerY);
+                check(Find(label).Node.Name != label && attempted != UiAccessibilityResult.Success &&
+                    Find(sibling).Node.Bounds == siblingFull && Math.Abs(actual - (ink.Rgba & 255) * .5 - 107.5) < 3,
+                    $"The fading FAB preserves its layout, leaves input, and applies opacity once (RTL={rightToLeft}, red={actual})");
+                fixture.WriteCapturePng(Path.Combine(output, $"fab-visibility-exit-{rightToLeft}.png"), pixels);
+            }
+            fixture.Context.State.AdvanceTime(.6f);
+            using (fixture.Build(Draw, null, deltaTime: 0)) { }
+            check(Find(sibling).Node.Bounds.X < siblingFull.X && invoked == 0 &&
+                fixture.Context.State.NextScheduledFrameTimeSeconds is null,
+                $"At zero opacity the FAB releases its layout and stops requesting frames (RTL={rightToLeft})");
+
+            visible.Value = true;
+            using (fixture.Build(Draw)) { }
+            fixture.Context.State.AdvanceTime(.5f);
+            using (var entering = fixture.Build(Draw, null, deltaTime: 0))
+            {
+                var actual = Find(label).Node.Bounds;
+                var anchored = rightToLeft ? actual.X - full.X : actual.X + actual.Width - full.X - full.Width;
+                check(actual.Width is > 28 and < 30 && MathF.Abs(anchored) < .03f &&
+                    MathF.Abs(actual.Y + actual.Height - full.Y - full.Height) < .03f &&
+                    Find(sibling).Node.Bounds == siblingFull,
+                    $"The entering FAB scales its reachable bounds about the logical bottom-end origin (RTL={rightToLeft})");
+                fixture.Render(entering);
+            }
+            using (var later = fixture.Build(Draw, null, deltaTime: .08f))
+                check(later.TextureUpdates.All(update => update.Kind != UiTextureUpdateKind.RenderPaintGroup),
+                    $"A scale-only update reuses the captured FAB paint (RTL={rightToLeft})");
+            using (var reduced = fixture.Build(Draw, null, prefersReducedMotion: true))
+                check(Find(label).Node.Bounds == full && fixture.Context.State.NextScheduledFrameTimeSeconds is null &&
+                    reduced.TextureUpdates.All(update => update.Kind != UiTextureUpdateKind.RenderPaintGroup),
+                    $"Reduced motion restores the full FAB in one frame (RTL={rightToLeft})");
+        }
+
+        void CheckActionChip(string label, Func<string, Action, UiWidget> create)
+            => CheckVariant(create(label, () => clicks++), label);
+
+        void CheckSelectionChip(string label, Func<string, UiBinding<bool>, UiWidget> create)
+        {
+            var value = new UiState<bool>(false);
+            CheckVariant(create(label, value.Binding), label, () => value.Value, UiAccessibilityRole.Checkbox);
+        }
+
+        void CheckVariant(UiWidget widget, string label, Func<bool>? toggled = null, UiAccessibilityRole role = UiAccessibilityRole.Button)
+        {
+            using (widget)
+            {
+                void Draw(UiImmediateContext ui)
+                {
+                    ui.EnableRootViewportContentLayout(contentPadding: 8);
+                    widget.Render(ui);
+                }
+                using (fixture.Build(Draw)) { }
+                var bounds = tree.CaptureSnapshot().Elements.Single(x => x.Node.Name == label && x.Node.Role == role).Node.Bounds;
+                var position = new UiVector2(bounds.X + bounds.Width * .4f, bounds.Y + bounds.Height * .5f);
+                var priorClicks = clicks;
+                using (fixture.Build(Draw, Pointer(position, down: true, pressed: true))) { }
+                using var release = fixture.Build(Draw, Pointer(position, released: true));
+                check(Waves(release) is [var wave] && Center(wave).X > position.X && (toggled?.Invoke() ?? clicks == priorClicks + 1),
+                    $"{label} uses the same bounded press animation and native activation");
+            }
+        }
+    }
+
+    private static UiInputState Pointer(UiVector2 position, bool down = false, bool pressed = false, bool released = false)
+        => new UiInputState(position, down, false, pressed, released, false, false, 0, 0, [], [], default, default)
+        { IsTouchContact = true };
+
+    private static IEnumerable<UiRectFilledPrimitive> Primitives(UiDrawData data) =>
+        data.DrawLists.Where(list => list.RectFilledPrimitives is not null)
+            .SelectMany(list => list.RectFilledPrimitives!);
+
+    private static UiRectFilledPrimitive[] Waves(UiDrawData data) =>
+        Primitives(data).Where(primitive => primitive.CornerRadius < -10).ToArray();
+
+    private static int ChannelAlpha(UiColor color) => (int)(color.Rgba >> 24);
+
+    private static UiVector2 Center(UiRectFilledPrimitive wave)
+        => new(wave.Rect.X + wave.Rect.Width * .5f, wave.Rect.Y + wave.Rect.Height * .5f);
+
+    private static uint Pixel(byte[] frame, int x, int y)
+        => BinaryPrimitives.ReadUInt32LittleEndian(frame.AsSpan((y * 500 + x) * 4, 4));
+}
+

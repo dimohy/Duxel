@@ -18,8 +18,8 @@
            Text="DUXEL-GENERATOR-MISSING: build the local Duxel source generator before compiling its consumer." />
     <ItemGroup Condition="'@(_DuxelWindowsAppReference)' != '' and '@(_DuxelGeneratorReference)' == ''">
       <Analyzer Include="@(_DuxelImplicitGeneratorPath)" />
-      <AdditionalFiles Include="$(MSBuildThisFileDirectory)src\Duxel.Core\Assets\FluentIcons\FluentSystemIcons-Regular.json" Exclude="@(AdditionalFiles)" />
-      <AdditionalFiles Include="$(MSBuildThisFileDirectory)src\Duxel.Core\Assets\FluentIcons\FluentSystemIcons-Filled.json" Exclude="@(AdditionalFiles)" />
+      <AdditionalFiles Include="$(MSBuildThisFileDirectory)src\Duxel.Fluent2\Assets\FluentIcons\FluentSystemIcons-Regular.json" Exclude="@(AdditionalFiles)" />
+      <AdditionalFiles Include="$(MSBuildThisFileDirectory)src\Duxel.Fluent2\Assets\FluentIcons\FluentSystemIcons-Filled.json" Exclude="@(AdditionalFiles)" />
     </ItemGroup>
   </Target>
 </Project>

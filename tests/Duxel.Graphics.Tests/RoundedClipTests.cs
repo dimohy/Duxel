@@ -121,5 +121,59 @@ internal static class RoundedClipTests
         try { check(Chain(clamped.Single(), clamped.Single().Commands.Single(command => command.ElementCount != 0)).Single().CornerRadius == 80,
             "rounded scope clamps radius to actual half extent using existing analytic shape policy"); }
         finally { foreach (var list in clamped) list.ReleasePooled(); }
+
+        var polygon = new UiPolygon([new(0, 0), new(1, 0), new(1, 1), new(.5f, .55f), new(0, 1)]);
+        var polygonBuilder = new UiDrawListBuilder(viewport);
+        using (polygonBuilder.RoundedClip(viewport, 8))
+        using (polygonBuilder.PolygonClip(inner, polygon))
+        {
+            polygonBuilder.AddRectFilled(viewport, new(255, 0, 0), texture);
+            using (polygonBuilder.PolygonClip(inner, polygon))
+                polygonBuilder.AddImage(texture, new(0, 0), new(viewport.Width, viewport.Height), new(0, 0), new(1, 1), new(255, 255, 255), viewport);
+        }
+        var polygonSource = polygonBuilder.Build().Single();
+        try
+        {
+            var copied = new UiDrawListBuilder(viewport);
+            copied.AddDrawList(polygonSource);
+            var lists = copied.Build();
+            try
+            {
+                var copies = lists.SelectMany(list => list.Commands.Where(command => command.ElementCount > 0)
+                    .Select(command => (Records: list.RectFilledPrimitives!, Head: (int)command.CircleCutoutIndexPlusOne - 1))).ToArray();
+                check(polygonSource.Commands.Where(command => command.ElementCount > 0)
+                    .Select(command => command.CircleCutoutIndexPlusOne).Distinct().Count() == 1,
+                    "Identical nested polygon clips share the same mask head");
+                check(copies.Length == 2 && copies.All(copy => copy.Head >= 0 &&
+                    Enumerable.Range(0, 5).All(index =>
+                        copy.Records[copy.Head + index + 1].Rect == new UiRect(polygon.Vertices[index].X, polygon.Vertices[index].Y, 0, 0))),
+                    "Copying polygon geometry retains every vertex payload record");
+            }
+            finally { foreach (var list in lists) list.ReleasePooled(); }
+        }
+        finally { polygonSource.ReleasePooled(); }
+
+        var asymmetric = new UiCornerRadii(80, 80, 0, 0).Fit(new(100, 80));
+        check(asymmetric == new UiCornerRadii(50, 50, 0, 0), "Independent radii fit opposing corners proportionally to the available edge");
+        var asymmetricBuilder = new UiDrawListBuilder(viewport);
+        using (asymmetricBuilder.RoundedClip(inner, asymmetric))
+            asymmetricBuilder.AddImage(texture, new(0, 0), new(viewport.Width, viewport.Height), new(0, 0), new(1, 1), new(255, 255, 255), viewport);
+        var asymmetricSource = asymmetricBuilder.Build().Single();
+        try
+        {
+            var target = new UiDrawListBuilder(viewport);
+            target.AddDrawList(asymmetricSource);
+            var lists = target.Build();
+            try
+            {
+                var list = lists.Single();
+                var command = list.Commands.Single(command => command.ElementCount > 0);
+                var head = (int)command.CircleCutoutIndexPlusOne - 1;
+                check(head >= 0 && list.RectFilledPrimitives![head + 1].Rect == new UiRect(50, 50, 0, 0),
+                    "Copying an independently rounded clip retains all four analytic radii");
+            }
+            finally { foreach (var list in lists) list.ReleasePooled(); }
+        }
+        finally { asymmetricSource.ReleasePooled(); }
     }
 }

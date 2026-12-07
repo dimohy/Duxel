@@ -23,6 +23,7 @@ public sealed partial class UiAccessibilityTextLayout
 {
     internal UiAccessibilityTextVisualKey? VisualKey { get; init; }
     internal UiAccessibilityTextComposition? Composition { get; init; }
+    internal UiTextDisplayProjection? DisplayProjection { get; init; }
     public bool HasComposition => Composition.HasValue;
     private readonly UiRect[] _characters, _carets;
     private readonly UiAccessibilityTextLine[] _lines;
@@ -80,7 +81,8 @@ public sealed partial class UiAccessibilityTextLayout
         ? new(Content, MeasurementKey, origin, clip, LineHeight, VisualVersion, _characters, _carets, _lines, _geometryOrigin)
         {
             VisualKey = VisualKey,
-            Composition = Composition
+            Composition = Composition,
+            DisplayProjection = DisplayProjection,
         } : null;
 
     internal bool CanRetainClippedGeometry => _widgetSource is null

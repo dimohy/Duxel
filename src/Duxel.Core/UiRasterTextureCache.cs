@@ -5,6 +5,7 @@ public readonly record struct UiRasterTextureStatistics(long Uploads, long Uploa
 
 internal interface IUiRasterTextureProvider<TSource> where TSource : class
 {
+    static virtual bool SourceEquals(TSource left, TSource right) => ReferenceEquals(left, right);
     static abstract long Revision(TSource source);
     static abstract UiTextureUpdate Prepare(TSource source, int width, int height, UiTextureId texture, UiGpuVectorCamera? camera);
 }
@@ -102,7 +103,7 @@ internal sealed class UiRasterTextureCache<TSource, TProvider>(UiImmediateContex
         _ui.QueueTextureUpdate(update);
         _entries.Add(entry);
         _bytes += bytes;
-        if (update.Kind == UiTextureUpdateKind.RenderVectorScene)
+        if (update.Kind is UiTextureUpdateKind.RenderVectorScene or UiTextureUpdateKind.RenderShaderBrush)
             _gpuRenderRequests++;
         else
         {
@@ -152,7 +153,8 @@ internal sealed class UiRasterTextureCache<TSource, TProvider>(UiImmediateContex
         internal int References;
         internal int LastFrame;
         internal bool Matches(TSource source, int w, int h, UiGpuVectorCamera? view, UiColor background) =>
-            ReferenceEquals(Document, source) && Revision == TProvider.Revision(source) && Width == w && Height == h && Camera == view && Background == background;
+            Width == w && Height == h && Camera == view && Background == background &&
+            TProvider.SourceEquals(Document, source) && Revision == TProvider.Revision(source);
     }
     internal sealed class Lease(UiRasterTextureCache<TSource, TProvider> owner, Entry entry) : IDisposable
     {

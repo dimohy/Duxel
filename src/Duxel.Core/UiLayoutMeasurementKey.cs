@@ -2,7 +2,8 @@ namespace Duxel.Core;
 
 internal readonly record struct UiLayoutMeasurementKey(object Resources, UiControlTextLayoutKey Text,
     UiLayoutCultureKey Culture, UiDesignTokens Tokens, UiTypographyFonts? Fonts,
-    float LineHeight, float BaseFontSize, bool DirectText, bool Fallback, bool RightToLeft);
+    float LineHeight, float BaseFontSize, bool DirectText, bool Fallback, bool RightToLeft, UiTextDefaults TextDefaults,
+    bool ClipsDecorationOverflow);
 
 // Equal culture names may still have different user-defined numeric formats.
 internal readonly record struct UiLayoutCultureKey(System.Globalization.CultureInfo Culture)
@@ -23,6 +24,7 @@ public sealed partial class UiImmediateContext
     private object _layoutMeasurementResources = new();
     internal UiLayoutMeasurementKey LayoutMeasurementKey => new(_layoutMeasurementResources, CurrentControlTextLayoutKey,
         new(System.Globalization.CultureInfo.CurrentCulture), _designTokens, _typographyFonts,
-        _lineHeight, _directTextBaseFontSize, _directTextEnabled, _directTextFallbackEnabled, RightToLeft);
+        _lineHeight, _directTextBaseFontSize, _directTextEnabled, _directTextFallbackEnabled, RightToLeft, TextDefaults,
+        ClipsDecorationOverflow);
     private void InvalidateLayoutMeasurementResources() => _layoutMeasurementResources = new();
 }

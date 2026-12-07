@@ -143,7 +143,7 @@ public sealed unsafe partial class VulkanRendererBackend
     private static bool HasPairedPrimitiveCommands(UiDrawList drawList)
     {
         foreach (ref readonly var command in drawList.Commands.AsSpan())
-            if (command.UsesPairedPrimitiveRecords || command.CircleCutoutIndexPlusOne != 0) return true;
+            if (command.UsesRelativePrimitiveRecords || command.CircleCutoutIndexPlusOne != 0) return true;
         return false;
     }
 

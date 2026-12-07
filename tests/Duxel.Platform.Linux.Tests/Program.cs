@@ -9,6 +9,16 @@ internal static unsafe partial class Program
 {
     private static void Main(string[] args)
     {
+        if (args is ["credential-store-only"])
+        {
+            if (!OperatingSystem.IsLinux()) throw new PlatformNotSupportedException("This probe requires Linux Secret Service.");
+            ProtectedCredentialChecks.Run(new LinuxSecretServiceCredentialStore(), (passed, label) =>
+            {
+                if (!passed) throw new InvalidOperationException(label);
+                Console.WriteLine("PASS " + label);
+            });
+            return;
+        }
         if (args is [var sliderOutput, "slider-direction"])
         {
             RunWidgetPixels(sliderOutput, args[1]);

@@ -597,7 +597,9 @@ internal static class PresentationReuseTests
             BrowserPng.Write(path, width, height, pixels);
         }
         internal VulkanRendererBackend Renderer => _renderer ?? throw new ObjectDisposedException(nameof(Fixture));
-        internal UiFrameInfo FrameInfo => new(1f / 60, new(_platform.FramebufferSize.Width, _platform.FramebufferSize.Height), new(1, 1));
+        internal UiWindowInsets WindowInsets { get; set; }
+        internal UiFrameInfo FrameInfo => new(1f / 60, new(_platform.FramebufferSize.Width, _platform.FramebufferSize.Height), new(1, 1))
+        { WindowInsets = WindowInsets };
 
         internal Fixture(int frameSlots, bool reuse, IPlatformBackend? platform = null, int msaaSamples = 1,
             bool useR8ParagraphCoverage = false, bool useProjectedGlyphText = false, bool fontLinearSampling = false)
@@ -626,19 +628,23 @@ internal static class PresentationReuseTests
 
         internal UiDrawData Build(Action<UiImmediateContext> draw) => Build(draw, null);
         internal UiDrawData Build(Action<UiImmediateContext> draw, UiInputState? input, bool pollEvents = true,
-            IReadOnlyList<UiInputState>? orderedInputs = null, double idleWaitSeconds = 0, bool prefersReducedMotion = false)
+            IReadOnlyList<UiInputState>? orderedInputs = null, double idleWaitSeconds = 0, bool prefersReducedMotion = false,
+            float? deltaTime = null, double minimumNotificationDuration = 0, bool screenReaderEnabled = false,
+            UiTextSettings? textSettings = null)
         {
             if (pollEvents)
                 _platform.PollEvents();
             var size = _platform.FramebufferSize;
             var clip = new UiRect(0, 0, size.Width, size.Height);
-            var frameInfo = FrameInfo with { IdleWaitSeconds = idleWaitSeconds, PrefersReducedMotion = prefersReducedMotion };
+            var frameInfo = FrameInfo with { IdleWaitSeconds = idleWaitSeconds, PrefersReducedMotion = prefersReducedMotion,
+                DeltaTime = deltaTime ?? FrameInfo.DeltaTime, MinimumNotificationDurationSeconds = minimumNotificationDuration,
+                ScreenReaderEnabled = screenReaderEnabled };
             if (orderedInputs is { Count: > 0 })
-                Context.NewInputBatch(frameInfo, orderedInputs, clip, UiTextSettings.Default);
+                Context.NewInputBatch(frameInfo, orderedInputs, clip, textSettings ?? UiTextSettings.Default);
             else
                 Context.NewFrame(frameInfo,
                     input ?? new(new(-100, -100), false, false, false, false, false, false, 0, 0, [], [], default, default),
-                    clip, UiTextSettings.Default);
+                    clip, textSettings ?? UiTextSettings.Default);
             if (_upload)
             {
                 Context.QueueTextureUpdate(new(UiTextureUpdateKind.Create, new(2), UiTextureFormat.Rgba8Unorm, 1, 1,
@@ -653,9 +659,13 @@ internal static class PresentationReuseTests
 
         internal byte[] Capture(Action<UiImmediateContext> draw) => Capture(draw, null);
         internal byte[] Capture(Action<UiImmediateContext> draw, UiInputState? input,
-            Action<UiPooledList<UiTextureUpdate>>? observeTextureUploads = null)
+            Action<UiPooledList<UiTextureUpdate>>? observeTextureUploads = null, bool prefersReducedMotion = false,
+            float? deltaTime = null, double minimumNotificationDuration = 0, bool screenReaderEnabled = false,
+            UiTextSettings? textSettings = null)
         {
-            using var data = Build(draw, input);
+            using var data = Build(draw, input, prefersReducedMotion: prefersReducedMotion, deltaTime: deltaTime,
+                minimumNotificationDuration: minimumNotificationDuration, screenReaderEnabled: screenReaderEnabled,
+                textSettings: textSettings);
             observeTextureUploads?.Invoke(data.TextureUpdates);
             var size = FrameInfo.DisplaySize;
             var pixels = Render(data);

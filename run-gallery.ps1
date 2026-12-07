@@ -4,6 +4,9 @@ param(
     [switch]$Verify,
     [Parameter(ParameterSetName = 'LiveHolidayVerification')]
     [switch]$VerifyLiveHolidays,
+    [Parameter(Mandatory, ParameterSetName = 'PageVerification')]
+    [ValidateNotNullOrEmpty()]
+    [string[]]$VerifyPages,
     [string]$VerificationOutput,
     [string]$SourceRoot,
     [ValidateSet('net8.0-windows', 'net9.0-windows', 'net10.0-windows', 'net11.0-windows')]
@@ -12,8 +15,8 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-$verificationMode = if ($VerifyLiveHolidays) { '--verify-live-holidays' } elseif ($Verify) { '--verify' }
-if ($VerificationOutput -and -not $verificationMode) { throw 'VerificationOutput requires Verify or VerifyLiveHolidays.' }
+$verificationMode = if ($VerifyLiveHolidays) { '--verify-live-holidays' } elseif ($Verify) { '--verify' } elseif ($VerifyPages) { '--verify-pages' }
+if ($VerificationOutput -and -not $verificationMode) { throw 'VerificationOutput requires Verify, VerifyLiveHolidays or VerifyPages.' }
 if ($VerificationOutput) {
     $VerificationOutput = [IO.Path]::GetFullPath($VerificationOutput)
     if (Test-Path -LiteralPath $VerificationOutput) { throw 'Use a fresh verification output directory.' }
@@ -74,6 +77,7 @@ if ($verificationMode) {
     if (Test-Path -LiteralPath $VerificationOutput) { throw 'Use a fresh verification output directory.' }
     $start.ArgumentList.Add($verificationMode)
     $start.ArgumentList.Add($VerificationOutput)
+    foreach ($page in $VerifyPages) { $start.ArgumentList.Add($page) }
 }
 # Each live window needs its own DLLs so another build can replace its output.
 $runtimeDirectory = New-Item -ItemType Directory -Path $runtime
@@ -115,7 +119,13 @@ finally {
     }
 }
 if ($exitCode -ne 0) {
-    $errorDetails = (Get-Content -LiteralPath $stderrPath -Tail 20 -Encoding utf8) -join [Environment]::NewLine
+    $errorLines = @(Get-Content -LiteralPath $stderrPath -Encoding utf8)
+    $exceptionStart = $errorLines | Select-String -Pattern '^(?:Unhandled exception\.|[\w.]+Exception:)' | Select-Object -First 1
+    $errorDetails = if ($exceptionStart) {
+        ($errorLines | Select-Object -Skip ($exceptionStart.LineNumber - 1) -First 12) -join [Environment]::NewLine
+    } else {
+        ($errorLines | Select-Object -Last 12) -join [Environment]::NewLine
+    }
     throw "Duxel Gallery exited with code : $exitCode`nError log : $stderrPath`n$errorDetails"
 }
 if ($verificationMode) { Write-Host "Gallery verification : $VerificationOutput" }

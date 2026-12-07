@@ -79,6 +79,7 @@ public class UiNav<TPresentation> : UiControlWidget where TPresentation : IUiNav
     private int _headerFrame, _pageFrame;
     private readonly string _pageIdentity = NewPassiveAccessibilityIdentity();
     private bool _pageRendered;
+    internal string? DestinationToReveal;
     internal readonly Dictionary<string, UiButtonInteraction> Interactions = new(StringComparer.Ordinal);
     internal readonly UiNavSecondaryState Secondary = new();
     internal string? RootId;
@@ -195,6 +196,21 @@ public class UiNav<TPresentation> : UiControlWidget where TPresentation : IUiNav
             RequestRebuild();
         }
     }
+    /// <summary>Expands a destination's category and reveals its row in the enclosing scroll view on the next render.</summary>
+    public void RevealDestination(string value)
+    {
+        ThrowIfDisposed();
+        foreach (var group in _groups)
+            foreach (var item in group.Items.Span)
+                if (item.Value == value)
+                {
+                    SetExpanded(group.Value, true);
+                    DestinationToReveal = value;
+                    RequestFrame();
+                    return;
+                }
+        throw new ArgumentException("Navigation destination is not declared : " + value, nameof(value));
+    }
     internal UiNavOptions EffectiveOptions(bool rightToLeft) =>
         _options with { RightToLeft = _options.RightToLeft || rightToLeft };
 
@@ -298,7 +314,3 @@ public class UiNav<TBehavior, TPresentation>(string label, UiBinding<string?> va
 {
     internal override UiButtonInteraction ProcessRowInput(UiNavInput input) => TBehavior.Process(input);
 }
-
-[UiWidgetStyle(typeof(UiNav<,>), typeof(UiFluentNavBehavior), typeof(UiFluentNavPresentation))]
-[UiComponent("Nav", UiComponentExposure.Fluent)]
-public partial class UiFluentNav;

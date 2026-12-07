@@ -6,6 +6,8 @@ public enum UiCrossAxisAlignment {Start,Center,End,Stretch}
 public readonly record struct UiFlexOptions(float Spacing=0,UiMainAxisSize MainAxisSize=UiMainAxisSize.Max,
     UiMainAxisAlignment MainAxisAlignment=UiMainAxisAlignment.Start,UiCrossAxisAlignment CrossAxisAlignment=UiCrossAxisAlignment.Start)
 {
+    /// <summary>Aligns horizontal children from the leading edge in right-to-left layouts.</summary>
+    public bool MirrorInRightToLeft { get; init; }
     public UiFlexOptions Validate()
     {if(!float.IsFinite(Spacing)||Spacing<0||(uint)MainAxisSize>1||(uint)MainAxisAlignment>5||(uint)CrossAxisAlignment>3)throw new ArgumentOutOfRangeException(nameof(UiFlexOptions));return this;}
 }
@@ -22,6 +24,8 @@ public class UiFlexWidget<TAxis>:UiMultiChildWidget where TAxis:IUiLayoutAxis
     private UiRetainedLayout<UiVector2>? _retained;
     protected override bool CanRetainArrangement=>TAxis.CanRetainMeasurement;
     protected override bool CanRetainMeasurement=>_retained is {IsValid:true};
+    // A flex layout draws no background. Each child still opts into painting beyond its allocation.
+    internal override bool AllowsVisualOverflow => true;
     internal override void InvalidateRetainedMeasurement()=>_retained?.Invalidate();
     public UiFlexWidget(UiWidget[] children,UiFlexOptions options=default,UiWidgetIdentity identity=UiWidgetIdentity.Instance):base(ValidateOptions(children,options),identity)
     {
@@ -69,7 +73,8 @@ public class UiFlexWidget<TAxis>:UiMultiChildWidget where TAxis:IUiLayoutAxis
             var size=context.MeasureFlexChild(Children[i],data??default,ChildConstraints(0,float.PositiveInfinity));_sizes[i]=size;
             main+=horizontal?size.X:size.Y;cross=MathF.Max(cross,horizontal?size.Y:size.X);
         }
-        if (bounded && (float)main > max)
+        var clipsOverflow = context.Immediate.ClipsDecorationOverflow;
+        if (!clipsOverflow && bounded && (float)main > max)
             throw new InvalidOperationException($"Non-flex children and spacing overflow the {(horizontal ? "horizontal" : "vertical")} main axis: children = {main}, maximum = {max}, constraints = {constraints}.");
         if(totalFlex>0)
         {
@@ -88,32 +93,69 @@ public class UiFlexWidget<TAxis>:UiMultiChildWidget where TAxis:IUiLayoutAxis
         var desiredMain=_options.MainAxisSize==UiMainAxisSize.Max&&bounded?max:(float)main;
         var result=constraints.Constrain(horizontal?new(desiredMain,cross):new(cross,desiredMain));
         var available=horizontal?result.X:result.Y;
-        if((float)main>available)throw new InvalidOperationException($"Flex children overflow the {(horizontal?"horizontal":"vertical")} constraint: children={main}, available={available}, constraints={constraints}.");
+        if(!clipsOverflow&&(float)main>available)throw new InvalidOperationException($"Flex children overflow the {(horizontal?"horizontal":"vertical")} constraint: children={main}, available={available}, constraints={constraints}.");
         return result;
     }
     protected override UiVector2 MeasureContent(UiControlContext context)=>MeasureLayout(context);
     private protected override void ReleaseOwnedResources(){_sizes=[];_flexData=null;_retained=null;base.ReleaseOwnedResources();}
+    private (float Start, float Gap) GetPlacement(UiVector2 size)
+    {
+        var total = _options.Spacing * Math.Max(0, Children.Length - 1);
+        foreach (var child in _sizes)
+            total += TAxis.Horizontal ? child.X : child.Y;
+        var free = MathF.Max(0, (TAxis.Horizontal ? size.X : size.Y) - total);
+        return UiLayoutDistribution.Distribute(_options.MainAxisAlignment, free, Children.Length, _options.Spacing);
+    }
+
+    private UiVector2 GetChildOffset(UiVector2 size, UiVector2 child, float start, bool rightToLeft)
+    {
+        var crossFree = TAxis.Horizontal ? size.Y - child.Y : size.X - child.X;
+        var cross = _options.CrossAxisAlignment switch
+        {
+            UiCrossAxisAlignment.Center => crossFree * .5f,
+            UiCrossAxisAlignment.End => crossFree,
+            _ => 0
+        };
+        return TAxis.Horizontal
+            ? new(_options.MirrorInRightToLeft && rightToLeft ? size.X - start - child.X : start, cross)
+            : new(cross, start);
+    }
+
+    internal override UiVector2? InteractiveContentOffset(UiVector2 size, bool rightToLeft)
+    {
+        var (start, gap) = GetPlacement(size);
+        UiVector2? offset = null;
+        for (var i = 0; i < Children.Length; i++)
+        {
+            var childSize = _sizes[i];
+            var child = _flexData?[i].Target ?? Children[i];
+            if (child.GetInteractiveContentOffset(childSize, rightToLeft) is { } childOffset)
+            {
+                var origin = GetChildOffset(size, childSize, start, rightToLeft);
+                var translated = new UiVector2(origin.X + childOffset.X, origin.Y + childOffset.Y);
+                offset = offset is { } current
+                    ? new(MathF.Min(current.X, translated.X), MathF.Min(current.Y, translated.Y))
+                    : translated;
+            }
+            start += (TAxis.Horizontal ? childSize.X : childSize.Y) + gap;
+        }
+        return offset;
+    }
+
     protected override void RenderControl(UiImmediateContext ui)
     {
         var context=new UiControlContext(ui);var size=MeasureLayout(context,render:true);var origin=ui.AllocateLayoutBox(size);
-        var horizontal=TAxis.Horizontal;var total=_options.Spacing*Math.Max(0,Children.Length-1);
-        foreach(var child in _sizes)total+=horizontal?child.X:child.Y;
-        var free=MathF.Max(0,(horizontal?size.X:size.Y)-total);var start=0f;var gap=_options.Spacing;
-        switch(_options.MainAxisAlignment)
-        {
-            case UiMainAxisAlignment.Center:start=free*.5f;break;
-            case UiMainAxisAlignment.End:start=free;break;
-            case UiMainAxisAlignment.SpaceBetween:if(Children.Length>1)gap+=free/(Children.Length-1);break;
-            case UiMainAxisAlignment.SpaceAround:if(Children.Length>0){var extra=free/Children.Length;gap+=extra;start=extra*.5f;}break;
-            case UiMainAxisAlignment.SpaceEvenly:var even=free/(Children.Length+1);gap+=even;start=even;break;
-        }
+        var (start, gap) = GetPlacement(size);
         var root=new UiRect(origin.X,origin.Y,size.X,size.Y);
+        var rightToLeft = context.RightToLeft;
         for(var i=0;i<Children.Length;i++)
         {
-            var child=_sizes[i];var crossFree=(horizontal?size.Y-child.Y:size.X-child.X);
-            var cross=_options.CrossAxisAlignment switch{UiCrossAxisAlignment.Center=>crossFree*.5f,UiCrossAxisAlignment.End=>crossFree,_=>0};
-            var bounds=new UiRect(origin.X+(horizontal?start:cross),origin.Y+(horizontal?cross:start),child.X,child.Y);
-            ui.RenderFlexChild(Children[i],_flexData?[i]??default,bounds,root);start+=(horizontal?child.X:child.Y)+gap;
+            var child = _sizes[i];
+            var offset = GetChildOffset(size, child, start, rightToLeft);
+            var bounds = new UiRect(origin.X + offset.X, origin.Y + offset.Y, child.X, child.Y);
+            var widget = Children[i];
+            ui.RenderFlexChild(widget,_flexData?[i]??default,bounds,widget.AllowsVisualOverflow ? context.ClipRect : root);
+            start += (TAxis.Horizontal ? child.X : child.Y) + gap;
         }
         ui.FinishLayoutBox(origin,size);
     }

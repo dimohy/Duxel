@@ -214,6 +214,8 @@ public enum UiFluentColorScheme
 public struct UiTheme
 {
     private UiThemeColors _colors;
+    /// <summary>Optional immutable palette data supplied by the design system that created this theme.</summary>
+    public object? DesignPalette { readonly get; init; }
     public UiForcedColorPalette? ForcedColors
     {
         get; set;
@@ -1848,6 +1850,7 @@ public enum UiKey
     F11,
     F12,
     ContextMenu,
+    BrowserBack,
 }
 
 public readonly record struct UiKeyEvent(UiKey Key, bool IsDown, KeyModifiers Modifiers)
@@ -1892,6 +1895,7 @@ public enum UiTextureUpdateKind
     Destroy,
     RenderPaintGroup,
     RenderVectorScene,
+    RenderShaderBrush,
 }
 
 public enum UiDir
@@ -2056,6 +2060,7 @@ public readonly record struct UiTextureUpdate(
     {
         get; init;
     }
+    internal UiShaderBrushDispatch? ShaderBrush { get; init; }
     public UiGpuVectorCamera? VectorCamera
     {
         get; init;
@@ -2103,13 +2108,20 @@ public readonly record struct UiDrawCommand(
 )
 {
     internal bool OpaqueAnalyticRange { get; init; }
+    internal bool TintFromTextureAlpha { get; init; }
     internal UiProjectedGlyphDraw? ProjectedGlyphs { get; init; }
     public bool IsBackdropComposite => WhiteBackdropTextureId.HasValue;
     public bool IsLinearGradientPrimitive => Kind == UiDrawCommandKind.RectFilledPrimitives && VertexOffset == (uint)UiRectGeometryVariant.LinearGradient;
     public bool IsImagePrimitive => Kind == UiDrawCommandKind.RectFilledPrimitives && VertexOffset == (uint)UiRectGeometryVariant.Image;
-    public bool UsesPairedPrimitiveRecords => IsLinearGradientPrimitive || IsImagePrimitive;
-    public uint PrimitiveDrawMode => Kind == UiDrawCommandKind.Triangles ? 0u : IsLinearGradientPrimitive ? 2u : IsImagePrimitive ? 3u : 1u;
-    public uint PrimitiveInstanceCount => UsesPairedPrimitiveRecords
+    public bool UsesPairedPrimitiveRecords => Kind == UiDrawCommandKind.RectFilledPrimitives
+        && VertexOffset is (uint)UiRectGeometryVariant.LinearGradient or (uint)UiRectGeometryVariant.Image
+            or (uint)UiRectGeometryVariant.RadialGradient or (uint)UiRectGeometryVariant.SweepGradient or (uint)UiRectGeometryVariant.SoftShadow;
+    internal bool UsesGradientStopRecords => Kind == UiDrawCommandKind.RectFilledPrimitives && VertexOffset == (uint)UiRectGeometryVariant.GradientStops;
+    internal bool UsesVariablePrimitiveRecords => Kind == UiDrawCommandKind.RectFilledPrimitives && IsVariablePrimitiveVariant(VertexOffset);
+    internal static bool IsVariablePrimitiveVariant(uint variant) => variant is (uint)UiRectGeometryVariant.GradientStops or (uint)UiRectGeometryVariant.BrushStack;
+    internal bool UsesRelativePrimitiveRecords => UsesPairedPrimitiveRecords || UsesVariablePrimitiveRecords;
+    public uint PrimitiveDrawMode => Kind == UiDrawCommandKind.Triangles ? 0u : UsesRelativePrimitiveRecords ? VertexOffset : 1u;
+    public uint PrimitiveInstanceCount => UsesVariablePrimitiveRecords ? 1u : UsesPairedPrimitiveRecords
         ? ElementCount % 2 == 0 ? ElementCount / 2 : throw new InvalidOperationException("A paired primitive command requires complete two-slot records.")
         : ElementCount;
     public uint PrimitiveVertexCount => Kind == UiDrawCommandKind.RectFilledPrimitives && VertexOffset == (uint)UiRectGeometryVariant.Border ? 48u : 6u;
@@ -2651,7 +2663,8 @@ public sealed partial record class UiDrawList(
             hash = HashStaticGeometryValue(hash, command.ClipRect.Width);
             hash = HashStaticGeometryValue(hash, command.ClipRect.Height);
             hash = HashStaticGeometryValue(hash, command.TextureId.Value);
-            hash = HashStaticGeometryValue(hash, command.WhiteBackdropTextureId.HasValue ? 1u : 0u);
+            hash = HashStaticGeometryValue(hash, (command.WhiteBackdropTextureId.HasValue ? 1u : 0u)
+                | (command.TintFromTextureAlpha ? 2u : 0u));
             hash = HashStaticGeometryValue(hash, command.WhiteBackdropTextureId?.Value ?? 0);
             hash = HashStaticGeometryValue(hash, command.ElementCount);
             hash = HashStaticGeometryValue(hash, command.IndexOffset);
@@ -2683,7 +2696,8 @@ public sealed partial record class UiDrawList(
             hash = (hash ^ (uint)command.Kind) * 1099511628211UL;
             hash = (hash ^ (command.CircleCutoutIndexPlusOne != 0 ? 1u : 0u)) * 1099511628211UL;
             hash = (hash ^ (ulong)command.TextureId.Value) * 1099511628211UL;
-            hash = (hash ^ (command.WhiteBackdropTextureId.HasValue ? 1u : 0u)) * 1099511628211UL;
+            hash = (hash ^ ((command.WhiteBackdropTextureId.HasValue ? 1u : 0u)
+                | (command.TintFromTextureAlpha ? 2u : 0u))) * 1099511628211UL;
             hash = (hash ^ (ulong)(command.WhiteBackdropTextureId?.Value ?? 0)) * 1099511628211UL;
             hash = (hash ^ (command.Callback is null ? 0u : 1u)) * 1099511628211UL;
         }
@@ -2729,7 +2743,8 @@ public sealed partial record class UiDrawList(
             hash = HashStaticGeometryValue(hash, command.ClipRect.Width);
             hash = HashStaticGeometryValue(hash, command.ClipRect.Height);
             hash = HashStaticGeometryValue(hash, command.TextureId.Value);
-            hash = HashStaticGeometryValue(hash, command.WhiteBackdropTextureId.HasValue ? 1u : 0u);
+            hash = HashStaticGeometryValue(hash, (command.WhiteBackdropTextureId.HasValue ? 1u : 0u)
+                | (command.TintFromTextureAlpha ? 2u : 0u));
             hash = HashStaticGeometryValue(hash, command.WhiteBackdropTextureId?.Value ?? 0);
             hash = HashStaticGeometryValue(hash, command.ElementCount);
             hash = HashStaticGeometryValue(hash, (uint)command.Kind);
@@ -3197,10 +3212,18 @@ public readonly record struct UiFrameInfo(
     UiVector2 DisplayFramebufferScale
 )
 {
+    /// <summary>Unobstructed region for viewport-constrained popups, in client logical coordinates. An empty region hides them.</summary>
+    public UiRect? PopupWorkArea { get; init; }
+    /// <summary>Client-edge obstructions in logical coordinates.</summary>
+    public UiWindowInsets WindowInsets { get; init; }
     /// <summary>Seconds the host parked the render loop between frames while awaiting work.</summary>
     public double IdleWaitSeconds { get; init; }
     /// <summary>The host requested immediate visual transitions for controls that support reduced motion.</summary>
     public bool PrefersReducedMotion { get; init; }
+    /// <summary>The host reports that a screen reader is enabled.</summary>
+    public bool ScreenReaderEnabled { get; init; }
+    /// <summary>The host's accessibility preference for how long notifications stay visible.</summary>
+    public double MinimumNotificationDurationSeconds { get; init; }
     /// <summary>The host woke only to erase an expired diagnostic outline, without new application work.</summary>
     public bool RepaintDiagnosticCleanup
     {

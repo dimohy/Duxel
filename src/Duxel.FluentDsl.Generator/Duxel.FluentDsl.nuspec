@@ -4,14 +4,14 @@
     <id>Duxel.FluentDsl</id>
     <version>$version$</version>
     <authors>dimohy</authors>
-    <description>Compile .duxel views into Fluent 2 widgets and run Duxel apps on Windows and Linux.</description>
+    <description>Compile .duxel views for Duxel on Windows and Linux. Add a compatible widget package to use its controls.</description>
     <license type="expression">MIT</license>
     <readme>README.md</readme>
     <repository type="git" url="https://github.com/dimohy/Duxel" commit="$commit$" />
     <developmentDependency>true</developmentDependency>
     <dependencies>
-      <dependency id="Duxel.Windows.App" version="[$runtimeVersion$,0.5.0)" />
-      <dependency id="Duxel.Linux.App" version="[$runtimeVersion$,0.5.0)" />
+      <dependency id="Duxel.Windows.App" version="[$runtimeVersion$]" />
+      <dependency id="Duxel.Linux.App" version="[$runtimeVersion$]" />
     </dependencies>
   </metadata>
   <files>

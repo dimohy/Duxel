@@ -41,9 +41,7 @@ public sealed partial class UiImmediateContext
         if (trigger is { } triggerBounds && Contains(triggerBounds, _mousePosition) && !IsMouseOverHigherTierPopup(owner.TriggerTier)
             || owner.ContainsScreenPoint(screenPoint) && !IsMouseOverHigherTierPopup(owner.Tier))
             return true;
-        if (_activeMenu is { Open: true } menu && OverlayContains(owner, menu.TriggerId)
-            && menu.BlockingFrame >= GetFrameCount() - 1 && Contains(menu.BlockingRect, screenPoint)
-            && !IsMouseOverHigherTierPopup(menu.BlockingTier))
+        if (FindMenuInOverlay(_activeMenu, owner) is { } menu && MenuContainsPoint(menu, screenPoint))
             return true;
         if (_overlays is null)
             return false;
@@ -57,7 +55,7 @@ public sealed partial class UiImmediateContext
         }
         return false;
     }
-    internal bool RequestOverlayChange(UiOverlayInputState input, bool open, bool restoreFocus)
+    internal bool RequestOverlayChange(UiOverlayInputState input, bool open, bool restoreFocus, bool animateClose = true)
     {
         input.CancelPendingDismissal();
         if (input.Open == open)
@@ -66,7 +64,7 @@ public sealed partial class UiImmediateContext
             return false;
         if (!open)
         {
-            CancelOverlay(input, restoreFocus, false, true);
+            CancelOverlay(input, restoreFocus, false, true, animateClose);
             return true;
         }
         input.PrepareOpening();
@@ -77,8 +75,14 @@ public sealed partial class UiImmediateContext
         _requestFrame?.Invoke();
         return true;
     }
-    internal void CancelOverlay(UiOverlayInputState input, bool restoreFocus, bool releaseResources, bool notify)
+    internal void CancelOverlay(UiOverlayInputState input, bool restoreFocus, bool releaseResources, bool notify, bool animateClose = true)
     {
+        if (input is UiPopoverInputState { TooltipPaint: { } paint } && paint.Frame == GetFrameCount())
+        {
+            paint.Builder.OmitSurfaceDrawRange(paint.Start, paint.Count);
+            if (input.Surface is { } tooltipSurface)
+                RetireOverlayAccessibility(tooltipSurface);
+        }
         if (_overlays is { } owners)
         {
             while (true)
@@ -98,7 +102,7 @@ public sealed partial class UiImmediateContext
             }
         }
         var hadFocus = OverlayContains(input, _state.FocusedId);
-        if (_activeMenu is { } menu && OverlayContains(input, menu.TriggerId))
+        if (FindMenuInOverlay(_activeMenu, input) is { } menu)
             CancelMenuPopup(menu);
         if (input.RegisteredFrame == GetFrameCount())
         {
@@ -114,7 +118,7 @@ public sealed partial class UiImmediateContext
             if (input.Members.Contains(_currentTabStops[i].Id) || _currentTabStops[i].Id == input.Surface)
                 _currentTabStops.RemoveAt(i);
         var wasOpen = input.Open;
-        if (releaseResources)
+        if (releaseResources || !animateClose)
             CancelOverlayExit(input);
         else if (wasOpen)
             input.PrepareClosing();
@@ -139,6 +143,7 @@ public sealed partial class UiImmediateContext
         }
         input.Members.Clear();
         input.Parent = null;
+        input.MenuParent = null;
         if (releaseResources)
         {
             input.ResetSurface();
@@ -190,7 +195,7 @@ public sealed partial class UiImmediateContext
         var focus = _state.FocusedId;
         if ((!includeTrigger || focus != input.Trigger) && focus != input.Surface && !input.Members.Contains(focus!))
             return false;
-        if (_activeMenu is { Open: true } menu && OverlayContains(input, menu.TriggerId))
+        if (FindMenuInOverlay(_activeMenu, input) is not null)
             return false;
         if (_overlays is not null)
         {
@@ -204,7 +209,7 @@ public sealed partial class UiImmediateContext
         return true;
     }
     private void CompleteOverlayFocus(UiOverlayInputState input, string surfaceId, UiRect bounds, int start, bool opened, bool autoFocus,
-        bool retainFocus = false, string? previousFocus = null)
+        bool retainFocus = false, string? previousFocus = null, bool allowSurfaceFocus = true)
     {
         if (!input.Open)
         {
@@ -217,7 +222,8 @@ public sealed partial class UiImmediateContext
         for (var i = start; i < _currentTabStops.Count; i++)
             if (_currentTabStops[i].PopupTier == input.Tier)
                 input.Members.Add(_currentTabStops[i].Id);
-        if (input.Members.Count == 0)
+        var focusableSurface = input.Members.Count == 0 && allowSurfaceFocus;
+        if (focusableSurface)
         {
             _currentTabStops.Add(new(surfaceId, input.Tier));
             ApplyAccessibilityFocus(surfaceId, bounds);
@@ -238,7 +244,7 @@ public sealed partial class UiImmediateContext
             _focusedControlSeen = true;
             _focusedControlTier = input.Tier;
         }
-        _accessibility?.SetOverlayFocusTarget(surfaceId, input.Members.Count == 0, _state.FocusedId == surfaceId);
+        _accessibility?.SetOverlayFocusTarget(surfaceId, focusableSurface, _state.FocusedId == surfaceId);
         input.HadFocusWithin = OverlayContains(input, _state.FocusedId);
         input.HadFocusInRegion = input.HadFocusWithin || _state.FocusedId == input.Trigger;
     }

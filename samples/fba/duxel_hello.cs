@@ -4,6 +4,7 @@
 #:include Host/$(DuxelHost).cs
 #:project ../../src/Duxel.Core/Duxel.Core.csproj
 #:project ../../src/Duxel.App/Duxel.App.csproj
+#:project ../../src/Duxel.Fluent2/Duxel.Fluent2.csproj
 #:project ../../src/Duxel.$(DuxelHost).App/Duxel.$(DuxelHost).App.csproj
 
 using Duxel.App;

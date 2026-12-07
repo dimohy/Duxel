@@ -252,7 +252,3 @@ public class UiAccordion<TPresentation>(string label, UiBinding<ImmutableArray<s
     float width = 320, UiAccordionOptions options = default, UiWidgetIdentity identity = UiWidgetIdentity.Instance)
     : UiAccordion<UiReleaseButtonBehavior, TPresentation>(label, value, items, width, options, identity)
     where TPresentation : IUiAccordionPresentation;
-
-[UiWidgetStyle(typeof(UiAccordion<>), typeof(UiFluentAccordionPresentation))]
-[UiComponent("Accordion", UiComponentExposure.Fluent)]
-public partial class UiFluentAccordion;

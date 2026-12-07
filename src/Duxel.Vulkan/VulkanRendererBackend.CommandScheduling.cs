@@ -80,7 +80,7 @@ public sealed unsafe partial class VulkanRendererBackend
         UiRect Bounds,
         bool HasBounds,
         bool HasCallback,
-        uint CircleCutoutIndexPlusOne, UiTextureId? WhiteBackdropTextureId);
+        uint CircleCutoutIndexPlusOne, UiTextureId? WhiteBackdropTextureId, bool TintFromTextureAlpha);
 
     private CommandScheduleResult TryGetScheduledCommandOrder(
         UiDrawList drawList,
@@ -300,7 +300,8 @@ public sealed unsafe partial class VulkanRendererBackend
             var key = CreateCommandScheduleCacheKey(in drawList.Commands.ItemRef(i));
             hash = HashScheduleValue(hash, key.ElementCount);
             hash = HashScheduleValue(hash, key.CircleCutoutIndexPlusOne);
-            hash = HashScheduleValue(hash, key.WhiteBackdropTextureId.HasValue ? 1u : 0u);
+            hash = HashScheduleValue(hash, (key.WhiteBackdropTextureId.HasValue ? 1u : 0u)
+                | (key.TintFromTextureAlpha ? 2u : 0u));
             if (key.WhiteBackdropTextureId is { } white)
                 hash = HashScheduleValue(hash, white.Value);
             hash = HashScheduleValue(hash, key.TextureId.Value);
@@ -363,7 +364,7 @@ public sealed unsafe partial class VulkanRendererBackend
             cmd.Bounds,
             cmd.HasBounds,
             cmd.Callback is not null,
-            cmd.CircleCutoutIndexPlusOne, cmd.WhiteBackdropTextureId);
+            cmd.CircleCutoutIndexPlusOne, cmd.WhiteBackdropTextureId, cmd.TintFromTextureAlpha);
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -615,6 +616,7 @@ public sealed unsafe partial class VulkanRendererBackend
     private static bool CanMergeScheduledCommands(in UiDrawCommand a, in UiDrawCommand b)
     {
         return a.Callback is null
+            && !a.UsesVariablePrimitiveRecords
             && b.Callback is null
             && a.TextureId == b.TextureId
             && a.ClipRect == b.ClipRect
@@ -623,6 +625,7 @@ public sealed unsafe partial class VulkanRendererBackend
             && a.VertexOffset == b.VertexOffset
             && a.CircleCutoutIndexPlusOne == b.CircleCutoutIndexPlusOne
             && a.WhiteBackdropTextureId == b.WhiteBackdropTextureId
+            && a.TintFromTextureAlpha == b.TintFromTextureAlpha
             && a.IndexOffset + a.ElementCount == b.IndexOffset
             && MathF.Abs(a.Opacity - b.Opacity) <= 0.000001f
             && a.UserData is not UiGpuParticleFrame && b.UserData is not UiGpuParticleFrame

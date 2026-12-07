@@ -10,6 +10,12 @@ public sealed partial class UiImmediateContext
         try{_builder.AddLine(start,end,color,width,_whiteTexture);}
         finally{_builder.PopClipRect();}
     }
+    internal void PaintControlPolyline(ReadOnlySpan<UiVector2> points, UiColor color, float width, bool closed)
+    {
+        _builder.PushClipRect(CurrentClipRect);
+        try { _builder.AddPolyline(points, closed, color, width); }
+        finally { _builder.PopClipRect(); }
+    }
     public bool Toggle<TValue,TValuePolicy,TBehavior,TPresentation>(string label,ref TValue value)
         where TValuePolicy:IUiToggleValue<TValue>
         where TBehavior:IUiButtonBehavior
@@ -26,39 +32,51 @@ public sealed partial class UiImmediateContext
         =>Toggle<TValue,TValuePolicy,TBehavior,TPresentation>(label,label,ref value,constrainLayout);
 
     internal bool Toggle<TValue,TValuePolicy,TBehavior,TPresentation>(string id,string label,ref TValue value,bool constrainLayout=false,
-        bool focusOnly = false, bool reducedMotion = false, UiSwitchIcons? switchIcons = null)
+        bool focusOnly = false, bool reducedMotion = false, UiSwitchIcons? switchIcons = null, UiButtonContent content = default,
+        UiControlWidget? paintOwner = null)
         where TValuePolicy:IUiToggleValue<TValue>
         where TBehavior:IUiButtonBehavior
         where TPresentation:IUiTogglePresentation
     {
         label??="Checkbox";
         id??=label;
-        var text=GetDisplayLabel(label);
-        var context=new UiControlContext(this);
+        var text=content.IconOnly ? string.Empty : GetDisplayLabel(label);
+        var context=new UiControlContext(this, text.Length > 0) { ButtonIcon = content.Icon, PaintOwner = paintOwner };
         using var typography=TPresentation.BeginText(context,text.Length!=0);
         var (displayText, textSize, layout) = MeasureToggleLocal<TPresentation>(context, text, typography.LineHeight, constrainLayout);
         var cursor=AdvanceCursor(layout.Size);
         var bounds=new UiRect(cursor.X,cursor.Y,layout.Size.X,layout.Size.Y);
-        var resolvedId = ResolveId(id);
         var disabledFocusable = focusOnly && TBehavior.AccessibilityFocus;
-        var interaction = focusOnly ? ProcessFocusOnlyToggle(id, resolvedId, bounds, disabledFocusable)
-            : TBehavior.Process(context, id, bounds);
-        ClaimAccessibilityField(resolvedId);
-        if (!interaction.Activated && ApplyAccessibilityToggle(resolvedId, bounds))
-            interaction = interaction with { Activated = true };
+        var interaction = ProcessPlacedToggle<TBehavior>(context, id, bounds, out var resolvedId, focusOnly);
         if(interaction.Activated)value=TValuePolicy.Activate(value);
         var checkedValue = TValuePolicy.Checked(value);
         TPresentation.Paint(context with { MotionKey = resolvedId, ReducedToggleMotion = reducedMotion, SwitchIcons = switchIcons },
             displayText, textSize, bounds, layout, interaction, checkedValue);
+        PublishPlacedToggle<TBehavior>(resolvedId, label, bounds, TPresentation.AccessibilityRole, checkedValue, disabledFocusable);
+        return interaction.Activated;
+    }
+
+    internal UiButtonInteraction ProcessPlacedToggle<TBehavior>(UiControlContext context, string id, UiRect bounds,
+        out string resolvedId, bool focusOnly = false) where TBehavior : IUiButtonBehavior
+    {
+        resolvedId = ResolveId(id);
+        var interaction = focusOnly ? ProcessFocusOnlyToggle(id, resolvedId, bounds, TBehavior.AccessibilityFocus)
+            : TBehavior.Process(context, id, bounds);
+        ClaimAccessibilityField(resolvedId);
+        return !interaction.Activated && ApplyAccessibilityToggle(resolvedId, bounds) ? interaction with { Activated = true } : interaction;
+    }
+
+    internal void PublishPlacedToggle<TBehavior>(string resolvedId, string label, UiRect bounds, UiAccessibilityRole role,
+        bool? checkedValue, bool disabledFocusable = false) where TBehavior : IUiButtonBehavior
+    {
         var state = checkedValue switch
         {
             true => UiAccessibilityToggleState.On,
             false => UiAccessibilityToggleState.Off,
             null => UiAccessibilityToggleState.Indeterminate
         };
-        ExposeAccessibility(resolvedId, _accessibilityParent, TPresentation.AccessibilityRole, label, bounds,
+        ExposeAccessibility(resolvedId, _accessibilityParent, role, label, bounds,
             focusable : TBehavior.AccessibilityFocus, valuePattern : false, toggleState : state, disabledFocusable : disabledFocusable);
-        return interaction.Activated;
     }
 
     private UiButtonInteraction ProcessFocusOnlyToggle(string id, string resolvedId, UiRect bounds, bool focusable)
@@ -129,7 +147,7 @@ public sealed partial class UiImmediateContext
         _builder.AddCircleFilled(center,diameter/2,value?_theme.ButtonText:_theme.CheckboxText,_whiteTexture,CurrentClipRect);
         PaintButtonText(text,new(bounds.X+layout.LabelOffset.X,bounds.Y+(bounds.Height-textSize.Y)/2),_theme.CheckboxText);
     }
-    internal void PaintLegacyCheckbox(string text,UiVector2 textSize,UiRect bounds,UiToggleLayout layout,UiButtonInteraction interaction,bool value)
+    internal void PaintLegacyCheckbox(string text,UiVector2 textSize,UiRect bounds,UiToggleLayout layout,UiButtonInteraction interaction,bool? value)
     {
         var skin=_controlSkins.Toggle;
         var x=bounds.X+layout.Indicator.X;var y=bounds.Y+layout.Indicator.Y;
@@ -139,13 +157,14 @@ public sealed partial class UiImmediateContext
         var border=interaction.Held?_theme.CheckboxBorderActive:interaction.Hovered?_theme.CheckboxBorderHovered:_theme.CheckboxBorder;
         var radius=skin.CornerRadius??_designTokens.ToggleCornerRadius;
         var inner=AddDesignedFrame(box,fill,border,radius,skin.BorderWidth??_designTokens.ControlBorderWidth);
-        if(value)
+        if(value != false)
         {
             var inset=MathF.Max(2,MathF.Round(box.Width/5.75f));
             var size=MathF.Max(0,MathF.Min(inner.Width,inner.Height)-inset*2);
             var checkX=inner.X+(inner.Width-size)*.5f;var checkY=inner.Y+(inner.Height-size)*.5f;
             if(_textSettings.PixelSnap){checkX=MathF.Round(checkX);checkY=MathF.Round(checkY);size=MathF.Round(size);}
-            AddRectFilledRounded(new(checkX,checkY,size,size),_theme.CheckMark,_whiteTexture,MathF.Max(0,radius-1));
+            var height = value == true ? size : MathF.Min(2, size);
+            AddRectFilledRounded(new(checkX,checkY+(size-height)/2,size,height),_theme.CheckMark,_whiteTexture,MathF.Max(0,radius-1));
         }
         if(text.Length!=0)
         {

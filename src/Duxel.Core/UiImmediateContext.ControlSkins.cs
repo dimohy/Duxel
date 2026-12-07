@@ -56,7 +56,7 @@ public sealed partial class UiImmediateContext
     {
         if (_controlSkins.Toggle.Appearance == UiToggleAppearance.Checkbox) return Checkbox(label, ref value);
         ArgumentNullException.ThrowIfNull(label);
-        return Toggle<bool, UiBooleanToggleValue, UiConfiguredToggleBehavior, UiLegacySwitchPresentation>(label, ref value);
+        return Toggle<bool, UiBooleanToggleValue, UiConfiguredToggleBehavior, UiSkinSwitchPresentation>(label, ref value);
     }
 
     private void AddButtonFrame(UiRect rect, bool hovered, bool held, in UiButtonSkin skin)

@@ -1,4 +1,5 @@
 using Duxel.Core;
+using Duxel.Material3;
 using Duxel.Svg;
 
 namespace Duxel.Gallery;
@@ -25,15 +26,15 @@ internal sealed record GalleryDestination(string Key, string Label, string Page,
 /// <summary>Canonical component routes borrow persistent example pages; menu state never owns those pages.</summary>
 internal sealed class GalleryNavigation : IDisposable
 {
-    // Increase once for each fix or feature delivered in the Gallery.
-    private const int GalleryRevision = 107;
+    internal const int InitialWindowWidth = 1440;
+    internal const float PaneWidth = 360;
     internal static string DisplayVersion { get; } = FormatVersion();
 
     private static string FormatVersion()
     {
-        var version = typeof(Duxel.App.DuxelAppSession).Assembly.GetName().Version
-            ?? throw new InvalidOperationException("The Duxel App assembly must provide its version.");
-        return FormattableString.Invariant($"{version.Major}.{version.Minor}.{GalleryRevision}");
+        var version = typeof(GalleryNavigation).Assembly.GetName().Version
+            ?? throw new InvalidOperationException("The Gallery assembly must provide its version.");
+        return version.ToString(3);
     }
 
     private sealed record Route(string Key, string Label, string Page, DateTimeOffset? RegisteredAt = null);
@@ -44,6 +45,9 @@ internal sealed class GalleryNavigation : IDisposable
     private readonly Dictionary<string, Route> _routes = new(StringComparer.Ordinal);
     private readonly Dictionary<string, string> _pageKeys = new(StringComparer.Ordinal);
     private readonly UiFluentNav _navigation;
+    private readonly GalleryMenuSearch _search;
+    private readonly Action<string> _openSearchResult;
+    private bool _clearSearchAfterSelection;
     private readonly Dictionary<string, GalleryDestinationKind> _pageKinds = new(StringComparer.Ordinal);
     private readonly List<GalleryDestination> _destinations = [];
 
@@ -59,10 +63,45 @@ internal sealed class GalleryNavigation : IDisposable
         _ => null
     };
 
+    internal static DateTimeOffset MaterialMenuRegisteredAt(string component) => component switch
+    {
+        nameof(Material.TonalElevationScope)
+            => new(2026, 12, 4, 7, 32, 45, TimeSpan.FromHours(9)),
+        nameof(Material.ExposedDropdownMenuBox) or nameof(Material.ExposedDropdownMenu)
+            or nameof(Material.DropdownMenuGroup) or nameof(Material.DropdownMenuPopup)
+            => new(2026, 12, 4, 0, 16, 14, TimeSpan.FromHours(9)),
+        nameof(Material.Scrim) or nameof(Material.VerticalDragHandle)
+            => new(2026, 12, 4, 0, 30, 23, TimeSpan.FromHours(9)),
+        nameof(Material.MultiChoiceSegmentedButtonRow) or nameof(Material.MultiChoiceSegmentedButton) or nameof(Material.BottomSheetScaffold)
+            => new(2026, 12, 4, 0, 48, 43, TimeSpan.FromHours(9)),
+        nameof(Material.ToggleFloatingActionButton) or nameof(Material.FloatingActionButtonMenu)
+            or nameof(Material.FloatingActionButtonMenuItem) or nameof(Material.AppBarOverflowIndicator)
+            => new(2026, 12, 4, 1, 3, 34, TimeSpan.FromHours(9)),
+        nameof(Material.HorizontalCenteredHeroCarousel) or nameof(Material.HorizontalMultiBrowseCarousel)
+            or nameof(Material.HorizontalUncontainedCarousel)
+            => new(2026, 12, 4, 1, 29, 6, TimeSpan.FromHours(9)),
+        nameof(Material.CarouselItem) => new(2026, 12, 5, 9, 46, 56, TimeSpan.FromHours(9)),
+        nameof(Material.CarouselParallaxScrollEffect) => new(2026, 12, 5, 9, 55, 24, TimeSpan.FromHours(9)),
+        "Nested carousel scroll" => new(2026, 12, 5, 10, 20, 34, TimeSpan.FromHours(9)),
+        "Virtual carousel scroll" => new(2026, 12, 5, 13, 43, 54, TimeSpan.FromHours(9)),
+        "Carousel in a custom viewport" => new(2026, 12, 5, 14, 2, 57, TimeSpan.FromHours(9)),
+        nameof(Material.SwipeToDismissBox) or nameof(Material.PullToRefreshBox)
+            => new(2026, 12, 4, 1, 47, 52, TimeSpan.FromHours(9)),
+        nameof(Material.Label) or nameof(Material.ProvideTextStyle) or nameof(Material.MaterialExpressiveTheme)
+            or nameof(Material.SplitButtonLayout)
+            => new(2026, 12, 4, 2, 16, 36, TimeSpan.FromHours(9)),
+        nameof(Material.ScrollableAppBars)
+            => new(2026, 12, 4, 3, 31, 31, TimeSpan.FromHours(9)),
+        nameof(Material.ScrollableFloatingToolbar)
+            => new(2026, 12, 6, 7, 28, 22, TimeSpan.FromHours(9)),
+        _ => new(2026, 12, 3, 22, 55, 0, TimeSpan.FromHours(9))
+    };
+
     internal GalleryNavigation(IEnumerable<string> pages, string[] planned, UiBinding<string?> selection, bool showBrand,
-        IEnumerable<string> layoutComponents)
+        IEnumerable<string> layoutComponents, Action<string>? openSearchResult = null)
     {
         _selection = selection;
+        _openSearchResult = openSearchResult ?? (key => _selection.Value = key);
         var registered = pages.ToArray();
         var available = registered.ToHashSet(StringComparer.Ordinal);
         if (available.Count != registered.Length)
@@ -141,6 +180,15 @@ internal sealed class GalleryNavigation : IDisposable
             AddSection(group.Label, group.Description, group.Icon, group.Components.Order(StringComparer.Ordinal).Select(component =>
                 new Route(component, component, available.Contains(component) ? component
                     : component is "TabList" or "Menu" ? "컨테이너" : componentPages[component], FluentMenuRegisteredAt(component))));
+        AddHeader("section-material", "Material 3");
+        AddSection("Material 3 examples", "Themes and controls for Android-style apps", content,
+            [new("Material 3", "Combined Material 3 example", "Material 3", new(2026, 12, 3, 21, 18, 0, TimeSpan.FromHours(9)))],
+            preferredPage: true, kind: GalleryDestinationKind.Duxel);
+        foreach (var group in MaterialWidgetExamples.All.GroupBy(static example => example.Group, StringComparer.Ordinal))
+            AddSection(group.Key, "Open a Material 3 widget example", content,
+                group.OrderBy(static example => example.Name, StringComparer.Ordinal)
+                    .Select(example => new Route(example.Page, example.Name, example.Page, MaterialMenuRegisteredAt(example.Name))),
+                preferredPage: true, kind: GalleryDestinationKind.Duxel, labelsLocalized: true);
         AddHeader("section-duxel", "Duxel widgets");
         AddSection("Layout widgets", "Layout, transforms, virtualization, and input", content,
             layoutComponents.Select(static name => new Route(name, name, name)),
@@ -179,15 +227,26 @@ internal sealed class GalleryNavigation : IDisposable
             throw new InvalidOperationException("Each Gallery destination must have its own example page.");
         if (!available.SetEquals(_pageKeys.Keys))
             throw new InvalidOperationException("Every persistent gallery page must have a navigation route.");
-        _navigation = Fluent.Nav(GalleryText.Get("Gallery navigation"), selection, sections.ToArray());
+        _navigation = Fluent.Nav(GalleryText.Get("Gallery navigation"), selection, sections.ToArray(), new(Width: PaneWidth));
         var scroll = Dux.ScrollView(_navigation);
         scroll.AccessibleName = GalleryText.Get("Gallery navigation");
-        var componentCount = Fluent.Badge(GalleryText.Format("{0} components", components.Length), new(UiBadgeSize.Small, Appearance : UiBadgeAppearance.Ghost, Color : UiBadgeColor.Informative));
-        var counts = planned.Length == 0 ? (UiWidget)componentCount : Dux.Wrap(new(Spacing : 8, RunSpacing : 6),
-            componentCount,
-            Fluent.Badge(GalleryText.Format("{0} planned", planned.Length), new(UiBadgeSize.Small, Appearance : UiBadgeAppearance.Tint, Color : UiBadgeColor.Severe)));
+        var apiNames = MaterialWidgetExamples.All.ToDictionary(example => example.Page,
+            example => $"Material.{example.Name} {example.ApiText}", StringComparer.Ordinal);
+        foreach (var destination in _destinations)
+            if (_pageKinds[destination.Page] == GalleryDestinationKind.Fluent)
+                apiNames.Add(destination.Page, "Fluent." + destination.Key);
+        _search = new(scroll, _destinations, apiNames, OpenSearchResult);
+        var searchLabel = GalleryText.Get("Search gallery menu");
+        var searchBox = Fluent.SearchBox(searchLabel, new UiBinding<string>(() => _search.Query, _search.SetQuery),
+            options: new(Width: PaneWidth - 16, Placeholder: searchLabel, ClearLabel: GalleryText.Get("Clear search")));
+        searchBox.Submitted = _search.OpenFirst;
+        searchBox.EscapePressed = () => _search.SetQuery(string.Empty);
+        var fluentCount = components.Count(name => name != nameof(Fluent.FluentProvider) && !pending.Contains(name));
+        var materialCount = MaterialWidgetExamples.All.Count(example => example.IsWidget && !pending.Contains(example.Page));
         UiWidget header = Dux.Wrap(new(Spacing : 10, RunSpacing : 4, CrossAlignment : UiWrapCrossAlignment.Center),
-            counts, Fluent.Caption1(GalleryText.Format("Version {0}", DisplayVersion)));
+            Fluent.Caption1(GalleryText.Format("{0} Fluent 2 widgets", fluentCount)),
+            Fluent.Caption1(GalleryText.Format("{0} Material 3 widgets", materialCount)),
+            Fluent.Caption1(GalleryText.Format("Version {0}", DisplayVersion)));
         if (showBrand)
         {
             _logoStore = new();
@@ -202,7 +261,7 @@ internal sealed class GalleryNavigation : IDisposable
             header = Dux.Column(new(Spacing : 10, MainAxisSize : UiMainAxisSize.Min), brand, header);
         }
         _root = Dux.SizedBox(Dux.Column(new(Spacing : 8, CrossAxisAlignment : UiCrossAxisAlignment.Stretch),
-            Dux.Padding(header, new(8)), Dux.Expanded(scroll)));
+            Dux.Padding(header, new(8)), Dux.Padding(searchBox, new(8, 0)), Dux.Expanded(_search)));
     }
 
     internal GalleryDestinationKind KindForPage(string page) => _pageKinds[page];
@@ -212,11 +271,32 @@ internal sealed class GalleryNavigation : IDisposable
     internal string SelectedLabel => _routes[_selection.Value ?? throw new InvalidOperationException("No gallery route is selected.")].Label;
 
     internal UiWidget Content => _root;
-    internal void PrepareOverlay() => _root.Options = default;
+    internal void CopySearchFrom(GalleryNavigation previous) => _search.SetQuery(previous._search.Query);
+    internal void PrepareOverlay()
+    {
+        ClearSearchAfterSelection();
+        _root.Options = default;
+    }
     internal void Render(UiImmediateContext ui, UiVector2 size)
     {
+        ClearSearchAfterSelection();
         _root.Options = new(size.X, size.Y);
         _root.Render(ui);
+    }
+
+    private void OpenSearchResult(string key)
+    {
+        _navigation.RevealDestination(key);
+        _clearSearchAfterSelection = true;
+        _openSearchResult(key);
+    }
+
+    private void ClearSearchAfterSelection()
+    {
+        if (!_clearSearchAfterSelection)
+            return;
+        _clearSearchAfterSelection = false;
+        _search.SetQuery(string.Empty);
     }
 
     internal void RenderPanel(UiImmediateContext ui, string page, Action<UiImmediateContext> render, bool navigationVisible = true)
@@ -224,7 +304,7 @@ internal sealed class GalleryNavigation : IDisposable
         var key = _selection.Value ?? throw new InvalidOperationException("No gallery route is selected.");
         if (_routes[key].Page != page)
             throw new InvalidOperationException("Gallery content does not match the selected route.");
-        _navigation.RenderPage(ui, key, render, navigationVisible : navigationVisible);
+        _navigation.RenderPage(ui, key, render, navigationVisible : navigationVisible && !_search.IsSearching);
     }
 
     public void Dispose() { _root.Dispose(); _logoStore?.Dispose(); }

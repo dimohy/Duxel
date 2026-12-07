@@ -3,7 +3,7 @@ namespace Duxel.Core;
 public sealed partial class UiImmediateContext
 {
     internal void RenderDropdown<TBehavior, TPresentation>(string id, string label, UiOptionSelection selection,
-        UiMenuInputState state, UiDropdownOptions options, Func<string> countText, bool commitClosedSelection = false)
+        UiMenuInputState state, UiDropdownOptions options, Func<string> countText, bool commitClosedSelection = false, bool? controlledOpen = null)
         where TBehavior : IUiMenuBehavior
         where TPresentation : IUiDropdownPresentation
     {
@@ -22,6 +22,8 @@ public sealed partial class UiImmediateContext
         ClaimFieldFocus(root, bounds);
         var parent = _accessibilityParent;
         var widget = _accessibilityWidget;
+        var menuEnabled = options.IsPrimaryMenuAnchorEnabled;
+        state.TriggerMenuActivationDisabled = !menuEnabled;
         using var clip = context.Clip(bounds);
         var interaction = ProcessMenuTrigger(id, label, selection.MenuItems, state, bounds,
             triggerRole: UiAccessibilityRole.ComboBox, triggerValue: selection.Text, multipleSelection: selection.Multiple,
@@ -31,8 +33,8 @@ public sealed partial class UiImmediateContext
         try
         {
             _accessibilityWidget = null;
-            var available = IsControlEnabled && (_popupTierDepth >= _blockingKeyboardTier || ReferenceEquals(_activeMenu, state));
-            if (_accessibility?.Take(expandId, UiAccessibilityAction.Invoke) is { } invoke)
+            var available = IsControlEnabled && (_popupTierDepth >= _blockingKeyboardTier || IsRegisteredMenu(state));
+            if (menuEnabled && _accessibility?.Take(expandId, UiAccessibilityAction.Invoke) is { } invoke)
             {
                 var visible = IntersectRect(CurrentClipRect, expand);
                 invoke.Result = !available ? UiAccessibilityResult.Disabled : visible.Width <= 0 || visible.Height <= 0
@@ -43,30 +45,32 @@ public sealed partial class UiImmediateContext
                         Activated = true
                     };
             }
-            ProcessOptionSelectionRequests(selection, state, available);
+            if (menuEnabled || state.Open)
+                ProcessOptionSelectionRequests(selection, state, available);
             var visibleRoot = IntersectRect(CurrentClipRect, bounds);
             if (visibleRoot.Width <= 0 || visibleRoot.Height <= 0)
                 CancelMenuPopup(state);
-            if (commitClosedSelection && !state.Open && interaction.Focused && available
+            if (menuEnabled && commitClosedSelection && !state.Open && interaction.Focused && available
                 && visibleRoot.Width > 0 && visibleRoot.Height > 0 && ProcessClosedSelectNavigation(selection, options))
                 interaction = interaction with { Focused = false, Activated = false };
             _accessibilityParent = root;
             RenderMenuPopup<TPresentation>(id, label, selection.MenuItems,
-                new UiMenuOptions(MathF.Max(1, bounds.Width), 32, 4, options.RightToLeft)
-                {
-                    MaximumHeight = options.MaximumPopupHeight ?? MathF.Max(40, _displaySize.Y * .8f)
-                }, state, bounds, interaction, selection, optionActivation: TBehavior.OptionActivation);
-            if (state.PublishedFrame != GetFrameCount() || state.PublishedRoot != state.Root)
+                SelectionMenuOptions<TPresentation>(bounds.Width, options), state, bounds, interaction, selection,
+                visibleRoot.Width > 0 && visibleRoot.Height > 0 ? controlledOpen : false, optionActivation: TBehavior.OptionActivation);
+            if (menuEnabled && (state.PublishedFrame != GetFrameCount() || state.PublishedRoot != state.Root))
                 PublishClosedOptionList(selection, state, root, label, available);
-            _accessibility?.SetSelectionPolicy(root, selection.Multiple, selection.Required);
             _accessibility?.SetSelectionPolicy(state.Root!, selection.Multiple, selection.Required);
             _accessibility?.SetControlValue(root, selection.Text);
-            _accessibility?.SetControlledElement(root, state.Root!);
-            var expandClip = IntersectRect(CurrentClipRect, expand);
-            _accessibility?.Add(new(expandId, root, UiAccessibilityRole.Button, options.ExpandLabel, expandClip,
-                available, expandClip.Width <= 0 || expandClip.Height <= 0, false, Focusable: false, ValuePattern: false), expand);
+            if (menuEnabled)
+            {
+                _accessibility?.SetSelectionPolicy(root, selection.Multiple, selection.Required);
+                _accessibility?.SetControlledElement(root, state.Root!);
+                var expandClip = IntersectRect(CurrentClipRect, expand);
+                _accessibility?.Add(new(expandId, root, UiAccessibilityRole.Button, options.ExpandLabel, expandClip,
+                    available, expandClip.Width <= 0 || expandClip.Height <= 0, false, Focusable: false, ValuePattern: false), expand);
+            }
             var text = selection.Count == 0 ? options.Placeholder ?? string.Empty : selection.Text;
-            TPresentation.Paint(context with { MotionKey = root }, bounds, text, selection.Count == 0, options,
+            TPresentation.PaintField<TPresentation>(context with { MotionKey = root }, bounds, label, text, selection.Count == 0, options,
                 interaction with
                 {
                     Focused = _state.FocusedId == root
@@ -78,6 +82,24 @@ public sealed partial class UiImmediateContext
             _accessibilityParent = parent;
             FinishLayoutBox(origin, size);
         }
+    }
+
+    private UiMenuOptions SelectionMenuOptions<TPresentation>(float anchorWidth, UiDropdownOptions options)
+        where TPresentation : IUiMenuPresentation
+    {
+        var metrics = TPresentation.DefaultOptions;
+        var width = options.UseNaturalPopupWidth ? metrics.MinimumWidth : MathF.Max(1, anchorWidth);
+        return metrics with
+        {
+            MinimumWidth = width,
+            MaximumWidth = options.MatchAnchorWidth ? width : metrics.MaximumWidth is { } maximum ? MathF.Max(maximum, width) : null,
+            MaximumHeight = options.MaximumPopupHeight ??
+                (metrics.MeasurePopupHeightLimit is null ? MathF.Max(40, _displaySize.Y * .8f) : null),
+            ScrollOffsetBinding = options.ScrollOffsetBinding,
+            Scroll = options.Scroll,
+            RightToLeft = options.RightToLeft,
+            Surface = options.MenuSurface ?? metrics.Surface
+        };
     }
     private bool ProcessOptionSelectionRequests(UiOptionSelection selection, UiMenuInputState state, bool available)
     {

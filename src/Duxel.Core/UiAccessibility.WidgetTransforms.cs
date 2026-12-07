@@ -72,6 +72,7 @@ public sealed partial class UiAccessibilityTextLayout
         {
             VisualKey = VisualKey,
             Composition = Composition,
+            DisplayProjection = DisplayProjection,
             _widgetSource = this,
             _widgetMapping = matrix,
             _widgetInverse = inverse,

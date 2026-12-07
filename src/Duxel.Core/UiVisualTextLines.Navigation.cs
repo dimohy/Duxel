@@ -18,8 +18,14 @@ internal sealed partial class UiVisualTextLines
         if (_geometry.Count <= line || _geometry[line] is not { } geometry)
             return right ? Next(index) : Previous(index);
         var x = (physicalX ?? X(index, line)) / geometry.Scale;
-        if (geometry.Layout.MoveVisualCaret(x, right) is { } target)
+        while (geometry.Layout.MoveVisualCaret(x, right) is { } target)
         {
+            if (DisplayProjection is { } projection
+                && Snap(Math.Clamp(projection.Source(target.Position + geometry.DisplayStart), _lines[line].Start, _lines[line].End)) == index)
+            {
+                x = target.X;
+                continue;
+            }
             var result = AcceptGeometryHit(target, line, geometry);
             _affinityIndex = result == _lines[line].End ? result : -1;
             return result;

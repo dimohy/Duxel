@@ -99,7 +99,7 @@ public sealed class UiBoxShadow : IDisposable
         }
     }
     internal UiTextureId Acquire(UiRasterTextureCache<UiShadowRasterSource, UiShadowTextureProvider> cache,
-        UiVector2 body, float radius, float resolution)
+        UiVector2 body, float radius, float resolution, UiPolygon? polygon, UiCornerRadii? corners)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         for (var i = _leases.Count - 1; i >= 0; i--)
@@ -112,12 +112,12 @@ public sealed class UiBoxShadow : IDisposable
             }
             if (!ReferenceEquals(lease.Texture.Owner, cache))
                 continue;
-            if (lease.Source.Matches(body, radius, resolution, _options))
+            if (lease.Source.Matches(body, radius, resolution, _options, polygon, corners))
                 return lease.Texture.Use();
             lease.Texture.Dispose();
             _leases.RemoveAt(i);
         }
-        var source = new UiShadowRasterSource(body, radius, resolution, _options);
+        var source = new UiShadowRasterSource(body, radius, resolution, _options, polygon, corners);
         var created = cache.Acquire(source, source.Width, source.Height);
         _leases.Add(new(source, created));
         return created.Use();
@@ -140,6 +140,7 @@ public sealed class UiBoxShadow : IDisposable
 
 internal readonly struct UiShadowTextureProvider : IUiRasterTextureProvider<UiShadowRasterSource>
 {
+    public static bool SourceEquals(UiShadowRasterSource left, UiShadowRasterSource right) => left.Matches(right);
     public static long Revision(UiShadowRasterSource source) => 0;
     public static UiTextureUpdate Prepare(UiShadowRasterSource source, int width, int height, UiTextureId texture, UiGpuVectorCamera? camera)
         => source.Rasterize().CreateTextureUpdate(texture, width, height);
@@ -150,6 +151,41 @@ public readonly partial struct UiControlContext
     /// <summary>Paint only. Callers reserve Options.PaintBounds and retain the shadow owner.</summary>
     public void BoxShadow(UiBoxShadow shadow, UiRect bounds, float cornerRadius = 0) =>
         _ui.PaintBoxShadow(shadow, bounds, cornerRadius);
+
+    internal void BoxShadowFittingBudget(UiBoxShadow shadow, UiRect bounds, float cornerRadius,
+        UiPolygon? polygon = null, UiCornerRadii? corners = null, float scaleY = 1) =>
+        _ui.PaintBoxShadow(shadow, bounds, cornerRadius, fitBudget: true, polygon, corners, scaleY);
+
+    internal void SoftBoxShadow(UiBoxShadowOptions options, UiRect bounds, float cornerRadius, UiCornerRadii? corners = null,
+        bool cutCorners = false)
+        => _ui.PaintSoftBoxShadow(options, bounds, cornerRadius, corners, cutCorners);
+}
+
+public sealed partial class UiDrawListBuilder
+{
+    internal void AddSoftBoxShadow(UiBoxShadowOptions shadow, UiRect bounds, UiRect paint, float radius,
+        UiTextureId texture, UiRect clip, UiCornerRadii? corners, bool cutCorners)
+    {
+        if (!IsPresentationPass)
+            return;
+        var offset = checked((uint)_rectFilledPrimitives.Count);
+        var first = shadow.First;
+        var second = shadow.Second;
+        var layers = new UiRect(first.Offset.X, first.Offset.Y, second.Offset.X, second.Offset.Y);
+        _rectFilledPrimitives.Add(new(bounds, ShadowColor(first), corners?.TopLeft ?? radius, first.BlurRadius, ShadowColor(second)));
+        // The paired shadow record already has room for the remaining three radii.
+        // The sign bits mark the custom contour and whether its corners are cut.
+        _rectFilledPrimitives.Add(corners is { } custom
+            ? new(layers, new(BitConverter.SingleToUInt32Bits(custom.BottomRight) | (cutCorners ? 0x80000000u : 0u)), second.BlurRadius,
+                BitConverter.UInt32BitsToSingle(BitConverter.SingleToUInt32Bits(custom.TopRight) | 0x80000000u),
+                new(BitConverter.SingleToUInt32Bits(custom.BottomLeft)))
+            : new(layers, default, second.BlurRadius));
+        AddRectFilledPrimitiveCommand(Intersect(clip, _currentClipRect), texture, offset, paint,
+            (uint)UiRectGeometryVariant.SoftShadow, 2);
+    }
+
+    private static UiColor ShadowColor(UiShadowLayer layer)
+        => new((layer.Color.Rgba & 0xffffffu) | ((uint)MathF.Round((layer.Color.Rgba >> 24) * layer.Opacity) << 24));
 }
 
 public sealed partial class UiImmediateContext
@@ -157,7 +193,8 @@ public sealed partial class UiImmediateContext
     private UiRasterTextureCache<UiShadowRasterSource, UiShadowTextureProvider>? _shadowTextureCache;
     private UiDrawListBuilder? _shadowDepthBuilder;
     public UiRasterTextureStatistics ShadowTextureStatistics => _shadowTextureCache?.Statistics ?? default;
-    internal void PaintBoxShadow(UiBoxShadow shadow, UiRect bounds, float radius)
+    internal void PaintBoxShadow(UiBoxShadow shadow, UiRect bounds, float radius, bool fitBudget = false,
+        UiPolygon? polygon = null, UiCornerRadii? corners = null, float scaleY = 1)
     {
         EnsureNotMeasuring();
         ArgumentNullException.ThrowIfNull(shadow);
@@ -168,26 +205,46 @@ public sealed partial class UiImmediateContext
         if (bounds.Width == 0 || bounds.Height == 0 || (!shadow.Options.First.Visible && !shadow.Options.Second.Visible))
             return;
         var paint = shadow.Options.PaintBounds(bounds);
-        var clip = IntersectRect(CurrentClipRect, paint);
+        var target = UiRoundedSurfaceStyle.ScaleVertical(paint, bounds.Y, scaleY);
+        var clip = IntersectRect(CurrentClipRect, target);
         if (clip.Width <= 0 || clip.Height <= 0)
             return;
-        var texture = shadow.Acquire(_shadowTextureCache ??= new(this), new(bounds.Width, bounds.Height), radius, ContentScale);
-        var destination = _builder;
-        if (_builder.LayerScene3D is { WriteDepth: true } scene)
-        {
-            // Soft coverage is translucent material, never an opaque depth-writing sample mask.
-            destination = _shadowDepthBuilder ??= new(CurrentClipRect);
-            destination._SetClipRect(CurrentClipRect);
-            destination._ResetForNewFrame();
-            destination.SetLayerScene3D(scene with
-            {
-                WriteDepth = false
-            });
-            destination._SetDrawListSharedData(GetDrawListSharedData());
-        }
-        destination.AddImage(texture, new(paint.X, paint.Y), new(paint.X + paint.Width, paint.Y + paint.Height),
+        var resolution = fitBudget ? UiShadowRasterSource.FitResolution(paint, ContentScale) : ContentScale;
+        var texture = shadow.Acquire(_shadowTextureCache ??= new(this), new(bounds.Width, bounds.Height), radius, resolution, polygon, corners);
+        var destination = ShadowDestination();
+        destination.AddImage(texture, new(target.X, target.Y), new(target.X + target.Width, target.Y + target.Height),
             new(0, 0), new(1, 1), new(255, 255, 255), CurrentClipRect);
         if (!ReferenceEquals(destination, _builder))
             _builder.AppendDeferredFrom(destination);
+    }
+
+    internal void PaintSoftBoxShadow(UiBoxShadowOptions options, UiRect bounds, float radius, UiCornerRadii? corners, bool cutCorners = false)
+    {
+        EnsureNotMeasuring();
+        if (!IsPresentationPass || bounds.Width <= 0 || bounds.Height <= 0 ||
+            (!options.First.Visible && !options.Second.Visible))
+            return;
+        var paint = options.PaintBounds(bounds);
+        var clip = IntersectRect(CurrentClipRect, paint);
+        if (clip.Width <= 0 || clip.Height <= 0)
+            return;
+        var destination = ShadowDestination();
+        destination.AddSoftBoxShadow(options, bounds, paint, MathF.Min(radius, MathF.Min(bounds.Width, bounds.Height) * .5f),
+            _whiteTexture, CurrentClipRect, corners?.Fit(new(bounds.Width, bounds.Height)), cutCorners);
+        if (!ReferenceEquals(destination, _builder))
+            _builder.AppendDeferredFrom(destination);
+    }
+
+    private UiDrawListBuilder ShadowDestination()
+    {
+        if (_builder.LayerScene3D is not { WriteDepth: true } scene)
+            return _builder;
+        // Soft coverage is translucent material, never an opaque depth-writing sample mask.
+        var destination = _shadowDepthBuilder ??= new(CurrentClipRect);
+        destination._SetClipRect(CurrentClipRect);
+        destination._ResetForNewFrame();
+        destination.SetLayerScene3D(scene with { WriteDepth = false });
+        destination._SetDrawListSharedData(GetDrawListSharedData());
+        return destination;
     }
 }
