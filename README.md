@@ -165,7 +165,7 @@ Install the [.NET 11 SDK](https://dotnet.microsoft.com/en-us/download/dotnet/11.
 Paste this line into PowerShell to download and launch Gallery.
 
 ~~~powershell
-curl.exe --fail-early -fsSLO https://github.com/dimohy/Duxel/releases/download/v0.4.349/duxel_gallery.cs -fsSLO https://github.com/dimohy/Duxel/releases/download/v0.4.349/duxel-gallery.nuget.config; if ($LASTEXITCODE -eq 0) { dotnet restore duxel_gallery.cs --configfile duxel-gallery.nuget.config --force-evaluate --no-http-cache; if ($LASTEXITCODE -eq 0) { dotnet run --file duxel_gallery.cs --no-restore } }
+curl.exe -fsSLO https://github.com/dimohy/Duxel/releases/download/v0.4.349/duxel_gallery.cs; if ($?) { dotnet run --file duxel_gallery.cs }
 ~~~
 
 ### Start a Linux app
@@ -173,7 +173,7 @@ curl.exe --fail-early -fsSLO https://github.com/dimohy/Duxel/releases/download/v
 Use Bash on Linux or WSLg with X11/Xwayland and Vulkan. [Linux setup](docs/linux-platform.md)
 
 ~~~bash
-curl --fail-early -fsSLO https://github.com/dimohy/Duxel/releases/download/v0.4.349/duxel_gallery_linux.cs -fsSLO https://github.com/dimohy/Duxel/releases/download/v0.4.349/duxel-gallery.nuget.config && dotnet restore duxel_gallery_linux.cs --configfile duxel-gallery.nuget.config --force-evaluate --no-http-cache && dotnet run --file duxel_gallery_linux.cs --no-restore
+curl -fsSLO https://github.com/dimohy/Duxel/releases/download/v0.4.349/duxel_gallery_linux.cs && dotnet run --file duxel_gallery_linux.cs
 ~~~
 
 | Windows | Linux · Ubuntu 24.04 on WSLg |

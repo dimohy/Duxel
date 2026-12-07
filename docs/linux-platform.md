@@ -18,7 +18,7 @@ Run `dotnet --version`, `echo "$DISPLAY"`, and `vulkaninfo --summary` to check t
 ## Run the 0.4.349 Gallery
 
 ~~~bash
-curl --fail-early -fsSLO https://github.com/dimohy/Duxel/releases/download/v0.4.349/duxel_gallery_linux.cs -fsSLO https://github.com/dimohy/Duxel/releases/download/v0.4.349/duxel-gallery.nuget.config && dotnet restore duxel_gallery_linux.cs --configfile duxel-gallery.nuget.config --force-evaluate --no-http-cache && dotnet run --file duxel_gallery_linux.cs --no-restore
+curl -fsSLO https://github.com/dimohy/Duxel/releases/download/v0.4.349/duxel_gallery_linux.cs && dotnet run --file duxel_gallery_linux.cs
 ~~~
 
 The file restores [Duxel.Gallery.Linux 0.4.349](https://www.nuget.org/packages/Duxel.Gallery.Linux/0.4.349) and launches the Gallery. It uses Fontconfig to select installed fonts. Ubuntu 24.04 x64 on WSLg was checked with Mesa software Vulkan and Mesa Dozen. GPU and native Linux results can vary with the driver and window system.
