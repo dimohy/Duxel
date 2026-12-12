@@ -33,23 +33,37 @@ internal sealed partial class WindowsDirectWriteGlyphRasterizer : IPlatformGlyph
         ArgumentException.ThrowIfNullOrWhiteSpace(resource);
         if (simulation == PlatformFontSimulation.None)
             return resource;
-        if (simulation != PlatformFontSimulation.Oblique)
+        if ((simulation & ~PlatformFontSimulation.BoldOblique) != 0)
             throw new ArgumentOutOfRangeException(nameof(simulation));
         lock (Sync)
         {
-            var source = FontVariants.TryGetValue(resource, out var existing) ? existing.Source : resource;
-            var key = source + "|duxel-font:oblique";
+            var simulations = (simulation & PlatformFontSimulation.Bold) != 0 ? 1u : 0;
+            if ((simulation & PlatformFontSimulation.Oblique) != 0)
+                simulations |= 2u;
+            var source = resource;
+            if (FontVariants.TryGetValue(resource, out var existing))
+            {
+                source = existing.Source;
+                simulations |= existing.Simulations;
+            }
+            var key = source + (simulations switch
+            {
+                1 => "|duxel-font:bold",
+                2 => "|duxel-font:oblique",
+                _ => "|duxel-font:bold-oblique"
+            });
             if (!FontVariants.ContainsKey(key))
-                FontVariants.Add(key, (source, 2u)); // DWRITE_FONT_SIMULATIONS_OBLIQUE
+                FontVariants.Add(key, (source, simulations));
             if (!TryGetFontFace(key, out _))
             {
                 FontVariants.Remove(key);
-                throw new InvalidOperationException("The requested oblique font resource could not be created: " + source);
+                throw new InvalidOperationException("The requested font variant could not be created: " + source);
             }
             return key;
         }
     }
-    private static readonly Dictionary<string, DWriteFontMetrics> FontMetricsCache = new(StringComparer.OrdinalIgnoreCase);
+    private static readonly Dictionary<string, (DWriteFontMetrics Metrics, PlatformFontVerticalBounds? Bounds)> FontMetricsCache =
+        new(StringComparer.OrdinalIgnoreCase);
 
     internal static bool TryGetFontMetrics(string fontPath, float fontSize, out PlatformFontMetrics metrics)
     {
@@ -58,19 +72,44 @@ internal sealed partial class WindowsDirectWriteGlyphRasterizer : IPlatformGlyph
             metrics = default;
             if (!float.IsFinite(fontSize) || fontSize <= 0)
                 return false;
-            if (!FontMetricsCache.TryGetValue(fontPath, out var design))
+            if (!FontMetricsCache.TryGetValue(fontPath, out var data))
             {
                 if (!TryGetFontFace(fontPath, out var face) || face == 0)
                     return false;
-                GetMethod<GetFontMetricsDelegate>(face, 8)(face, out design);
-                if (design.DesignUnitsPerEm == 0)
+                GetMethod<GetFontMetricsDelegate>(face, 8)(face, out var fontMetrics);
+                if (fontMetrics.DesignUnitsPerEm == 0)
                     return false;
+                data = (fontMetrics, ReadFontVerticalBounds(face, fontMetrics.DesignUnitsPerEm));
                 if (FontMetricsCache.Count < 64 && fontPath.Length <= 2048)
-                    FontMetricsCache.Add(fontPath, design);
+                    FontMetricsCache.Add(fontPath, data);
             }
+            var design = data.Metrics;
             var scale = fontSize / design.DesignUnitsPerEm;
-            metrics = new(design.Ascent * scale, design.Descent * scale, design.LineGap * scale);
+            metrics = new(design.Ascent * scale, design.Descent * scale, design.LineGap * scale)
+            {
+                Underline = new(design.UnderlinePosition * scale, design.UnderlineThickness * scale),
+                LineThrough = new(design.StrikethroughPosition * scale, design.StrikethroughThickness * scale),
+                VerticalBounds = data.Bounds is { } bounds ? new(bounds.Above * scale, bounds.Below * scale) : null
+            };
             return true;
+        }
+    }
+
+    private static unsafe PlatformFontVerticalBounds? ReadFontVerticalBounds(nint face, ushort unitsPerEm)
+    {
+        // DirectWrite accepts a little-endian tag; OpenType table fields are big-endian.
+        var tag = System.Buffers.Binary.BinaryPrimitives.ReverseEndianness(PlatformFontVerticalBounds.OpenTypeTag);
+        if (GetMethod<TryGetFontTableDelegate>(face, 12)(face, tag, out var table, out var size, out var context, out var exists) < 0 || !exists)
+            return null;
+        try
+        {
+            return table != 0 && size >= 44
+                ? PlatformFontVerticalBounds.FromOpenTypeHead(new((void*)table, 44), unitsPerEm)
+                : null;
+        }
+        finally
+        {
+            GetMethod<ReleaseFontTableDelegate>(face, 13)(face, context);
         }
     }
 
@@ -965,6 +1004,13 @@ internal sealed partial class WindowsDirectWriteGlyphRasterizer : IPlatformGlyph
 
     [UnmanagedFunctionPointer(CallingConvention.StdCall)]
     private delegate void GetFontMetricsDelegate(nint self, out DWriteFontMetrics fontMetrics);
+
+    [UnmanagedFunctionPointer(CallingConvention.StdCall)]
+    private delegate int TryGetFontTableDelegate(nint self, uint tag, out nint table, out uint size, out nint context,
+        [MarshalAs(UnmanagedType.Bool)] out bool exists);
+
+    [UnmanagedFunctionPointer(CallingConvention.StdCall)]
+    private delegate void ReleaseFontTableDelegate(nint self, nint context);
 
     [UnmanagedFunctionPointer(CallingConvention.StdCall)]
     private delegate int GetDesignGlyphMetricsDelegate(nint self, nint glyphIndices, uint glyphCount, nint glyphMetrics, [MarshalAs(UnmanagedType.Bool)] bool isSideways);

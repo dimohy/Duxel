@@ -109,6 +109,11 @@ internal static unsafe partial class AccessibilityClientTests
                 CheckFields(window, found, fields, owned, check);
                 return;
             }
+            if (found.ContainsKey("Native caret C#"))
+            {
+                CheckTextPattern2(found, owned, check);
+                return;
+            }
             if (found.ContainsKey("Send polite announcement") || found.ContainsKey("Mount message"))
             {
                 CheckAnnouncements(window, found, owned, check);
@@ -859,6 +864,8 @@ internal static unsafe partial class AccessibilityClientTests
                 10003 => "59213f4f-7346-49e5-b120-80555987a148",
                 10004 => "88f4d42a-e881-459d-a77c-73bbbb7e02dc",
                 10010 => "a8efa66a-0fda-421a-9194-38021f3578ea",
+                10014 => "32eba289-3583-42c9-9c59-3b6d9a1e9b6a",
+                10024 => "506a921a-fcc9-409f-b23b-37eb74106872",
                 10017 => "b488300f-d015-4f19-9c29-bb595e3645ef",
                 10005 => "619be086-1f4e-4ee4-bafa-210128738730",
                 10006 => "414c3cdc-856b-4f5b-8538-3131c6302550",

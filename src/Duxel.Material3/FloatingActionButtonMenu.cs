@@ -41,22 +41,15 @@ public static partial class Material
         public static void PaintSurface(UiControlContext context, UiRect bounds) { }
         public static float MeasureItem(UiControlContext context, string label) => MeasureItem(context, new UiMenuItemContent(label, null, false));
         public static float MeasureItem(UiControlContext context, UiMenuItemContent content)
-        {
-            using var type = context.BeginTypography<UiSemiboldTypeface, TitleMediumScale>();
-            return UiMenuContentLayout.Measure(context, content, 24);
-        }
+            => UiMenuContentLayout.Measure(context, content, 24, FabMenuTypography(context.Theme));
         public static float MeasureItemHeight(UiControlContext context, UiMenuItemContent content, float width, UiMenuOptions options)
-        {
-            using var type = context.BeginTypography<UiSemiboldTypeface, TitleMediumScale>();
-            return UiMenuContentLayout.MeasureHeight(context, content, width, options, 24, 24, wrapLabel: true);
-        }
+            => UiMenuContentLayout.MeasureHeight(context, content, width, options, 24, 24, true, FabMenuTypography(context.Theme), 12);
         public static void PaintItem(UiControlContext context, string label, UiRect bounds, UiButtonInteraction interaction, UiMenuOptions options)
             => PaintItem(context, new UiMenuItemContent(label, null, false), bounds, interaction, options);
 
         public static void PaintItem(UiControlContext context, UiMenuItemContent content, UiRect bounds,
             UiButtonInteraction interaction, UiMenuOptions options)
         {
-            using var type = context.BeginTypography<UiSemiboldTypeface, TitleMediumScale>();
             var theme = context.Theme;
             var palette = Material3Theme.Colors(theme);
             var highlighted = context.IsEnabled && (interaction.Held || interaction.Hovered || interaction.FocusVisible);
@@ -72,7 +65,7 @@ public static partial class Material
             }
             context.Frame(bounds, fill, foreground, MathF.Min(bounds.Width, bounds.Height) / 2, border);
             UiMenuContentLayout.Paint(context, content, bounds, interaction, options, foreground, foreground,
-                foreground, foreground, 24, 24, wrapLabel: true, subTextColor: foreground, default,
+                foreground, foreground, 24, 24, true, foreground, FabMenuTypography(theme),
                 MaterialMenuCheck, MaterialSubmenuMarker(options.RightToLeft));
         }
 

@@ -32,6 +32,8 @@ public static class GalleryApp
             {
                 Font = GalleryText.ConfigureFonts(options.Font),
                 TextAutofillProvider = DemoTextAutofill.Instance,
+                TextProcessingActions = MaterialWidgetExamples.CreateTextProcessingActions(),
+                SmartTextSelectionProvider = MaterialWidgetExamples.CreateSmartTextClassifier(),
                 Window = options.Window with
                 {
                     MinWidth = 1120,

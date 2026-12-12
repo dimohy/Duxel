@@ -5,7 +5,11 @@ namespace Duxel.Gallery;
 internal sealed class CameraPickingPage : RenderLabPage
 {
     public override string Title => "Camera and picking";
-    public override string Description => GalleryText.Get("Drag the scene to pan and use the wheel to zoom around the pointer. Select a beacon, or drag the minimap in the top right to jump around the world.");
+    public override string Description => "Check that picking and visible-world calculations stay in sync as the camera moves.";
+    protected override string ComparisonSteps =>
+        "Drag to pan, roll the wheel over a beacon to zoom around that point, and click to select it. Toggle offscreen culling at the same camera position. Compare candidate counts while looking for any change in the visible scene.";
+    protected override string DuxelAdvantage =>
+        "UiCamera2D converts screen positions to world coordinates for selection and uses the same transform for the visible area and minimap. Culling leaves offscreen beacons out of the draw list, and layer replay can reuse an unchanged beacon batch.";
     protected override string ApiNotes => GalleryText.Get("PanByScreenDelta moves the camera and WithZoomAt zooms around the pointer. ScreenToWorld locates beacons. GetVisibleWorld supplies both the culling range and the minimap outline, while TryReplayLayer keeps the beacon geometry.");
     protected override string ApiSource => nameof(UiCamera2D);
     private const int Columns = 41, Rows = 9;
@@ -132,7 +136,8 @@ internal sealed class CameraPickingPage : RenderLabPage
         if (status != _lastStatus)
         {
             _lastStatus = status;
-            Status = GalleryText.Format("Zoom {0}× · submitted {1}/{2} · selected {3}", _zoom, range.Count, Columns * Rows,
+            Status = GalleryText.Format("Zoom {0}× · draw candidates {1}/{2} · outside view skipped {3} · selected {4}",
+                _zoom, range.Count, Columns * Rows, Columns * Rows - range.Count,
                 _selected < 0 ? "—" : _selected.ToString());
         }
     }

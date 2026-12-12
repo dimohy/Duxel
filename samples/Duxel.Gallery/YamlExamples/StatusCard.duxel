@@ -1,0 +1,22 @@
+schema: 1
+component: StatusCard
+using: [Dux, Fluent]
+inputs:
+  Title: string
+  Description: string
+  Enabled: { type: bool, bind: true }
+state:
+  Pinned: false
+view:
+  SizedBox:
+    $width: 216
+    Card:
+      title: Connection
+      child:
+        Column:
+          - $spacing: 8
+          - Text: { style: Subtitle2, text: { read: Title } }
+          - Text: { style: Caption1, text: { read: Description } }
+          - Divider: {}
+          - Switch: { label: On / Off, value: { bind: Enabled } }
+          - Switch: { label: Pin, value: { bind: Pinned } }

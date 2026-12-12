@@ -12,6 +12,7 @@ public readonly record struct UiInputOptions(UiInputTextFlags Flags = UiInputTex
     public bool ObscuredText { get; init; }
     public UiTextObfuscationMode ObfuscationMode { get; init; }
     public char? ObfuscationCharacter { get; init; }
+    internal bool AndroidLastTypedReveal { get; init; }
     public UiTextInputRules? InputRules { get; init; }
     public string? AutofillHint { get; init; }
     public string? AutofillSuggestionLabel { get; init; }
@@ -21,6 +22,10 @@ public readonly record struct UiInputOptions(UiInputTextFlags Flags = UiInputTex
     public UiTextInputTransformation? InputTransformation { get; init; }
     public UiTextDisplayGrouping? DisplayGrouping { get; init; }
     public UiTextDisplayTransformation? DisplayTransformation { get; init; }
+    public UiTextDisplayStyling? DisplayStyling { get; init; }
+    public UiTextDisplayParagraphStyling? DisplayParagraphStyling { get; init; }
+    /// <summary>Keeps CR and LF in the value while displaying them on one line.</summary>
+    public bool PreserveLineBreaks { get; init; }
     internal UiBinding<bool>? ShowSecureText { get; init; }
     public string? ContentBefore
     {
@@ -31,12 +36,34 @@ public readonly record struct UiInputOptions(UiInputTextFlags Flags = UiInputTex
         get; init;
     }
     internal IUiInputPresentationData? PresentationData { get; init; }
+    internal UiTextInputLayoutObserver? LayoutObserver { get; init; }
+    /// <summary>Observes the displayed line geometry of a mounted input widget.</summary>
+    public UiTextInputLayoutState? TextLayoutState { get; init; }
+    /// <summary>Runs after a new layout is published.</summary>
+    public Action? OnTextLayout { get; init; }
     internal UiBinding<bool>? ValidationState { get; init; }
+    internal string? ValidationMessage { get; init; }
+    internal string? AccessibilityHint { get; init; }
+    internal bool BeginEditing { get; init; }
+    internal Func<bool>? Submit { get; init; }
     internal bool PublishDisplayText { get; init; }
     internal bool TouchSelectionHandles { get; init; }
+    internal bool UseParagraphCaretNavigation { get; init; }
     internal bool ImeOwnsSearchKeys { get; init; }
+    /// <summary>Controls and observes the horizontal text viewport.</summary>
+    public UiTextScrollState? ScrollState { get; init; }
+    public UiTextKeyboardOptions? KeyboardOptions { get; init; }
+    /// <summary>Horizontal scale and shear for the displayed editor text.</summary>
+    public UiTextGeometricTransform? TextGeometricTransform { get; init; }
+    public UiTextShapingOptions Shaping { get; init; }
+    public UiTextMotion? TextMotion { get; init; }
     internal void Validate()
     {
+        KeyboardOptions?.Validate();
+        TextGeometricTransform?.Validate();
+        Shaping.ParagraphStyle?.Validate();
+        if (TextMotion is { } motion && !Enum.IsDefined(motion))
+            throw new ArgumentOutOfRangeException(nameof(TextMotion));
         if (AutofillHint is not null)
             ArgumentException.ThrowIfNullOrWhiteSpace(AutofillHint);
         UiTextAutofillSuggestion.ValidateLabel(AutofillSuggestionLabel, AutofillHint);
@@ -48,7 +75,8 @@ public readonly record struct UiInputOptions(UiInputTextFlags Flags = UiInputTex
         DisplayGrouping?.Validate();
         if (DisplayGrouping is not null && DisplayTransformation is not null)
             throw new ArgumentException("Choose either display grouping or a display transformation.");
-        if (ObscuredText && (DisplayGrouping is not null || DisplayTransformation is not null))
+        if (ObscuredText && (DisplayGrouping is not null || DisplayTransformation is not null || DisplayStyling is not null ||
+            DisplayParagraphStyling is not null))
             throw new ArgumentException("Secure inputs use their own visual projection.");
         if ((Flags & ~(UiInputTextFlags.ReadOnly | UiInputTextFlags.AutoSelectAll)) != 0)
             throw new ArgumentOutOfRangeException(nameof(Flags));
@@ -95,6 +123,10 @@ public readonly record struct UiInputLayout(UiVector2 Size, UiRect Field, UiRect
     internal UiRect? Interaction { get; init; }
     internal UiRect InteractionBounds => Interaction ?? EditingBounds;
     internal bool AlignTextRight { get; init; }
+    internal bool CenterText { get; init; }
+    internal float TextAlignmentOffset(float advance)
+        => CenterText ? MathF.Max(0, Content.Width - advance) / 2
+            : AlignTextRight ? MathF.Max(0, Content.Width - advance) : 0;
     internal UiRect? LabelLane { get; init; }
     internal void Validate()
     {
@@ -131,7 +163,12 @@ public readonly record struct UiInputLayout(UiVector2 Size, UiRect Field, UiRect
 public readonly record struct UiInputEditResult(string Id, string Text, UiTextSelection Selection, int CaretIndex, float ScrollX,
     string? CompositionText, float CompositionWidth, bool Active, bool Hovered, bool Changed)
 {
+    internal UiInteraction ExternalInteractions { get; init; }
+    internal float MaximumScrollX { get; init; }
     internal bool HadImeCommit { get; init; }
+    internal int CompositionCaretOffset { get; init; }
+    internal int LineShapeRevision { get; init; }
+    internal float TextAdvance { get; init; }
     internal UiSingleLineTextLayout? LineLayout
     {
         get; init;
@@ -161,6 +198,8 @@ public readonly record struct UiInputTextPaint(UiColor Text, UiColor Selection, 
 {
     internal UiTouchTextToolbarStyle? TouchToolbar { get; init; }
     internal UiTouchTextMagnifierStyle? TouchMagnifier { get; init; }
+    internal UiColor? TouchHandleColor { get; init; }
+    internal UiTextDefaults? PlaceholderTypography { get; init; }
     public bool Typography
     {
         get; init;
@@ -178,6 +217,8 @@ public interface IUiInputPresentation
     /// <summary>Promises measurement from options, declared slot sizes and the text environment, independently of editor state.</summary>
     static virtual bool CanRetainMeasurement => false;
     static virtual UiControlTypographyScope BeginText(UiControlContext context) => default;
+    static virtual UiControlTypographyScope BeginText<TPresentation>(UiControlContext context, UiInputOptions options)
+        where TPresentation : IUiInputPresentation => TPresentation.BeginText(context);
     static virtual bool SupportsChildren => false;
     static abstract UiInputLayout Measure(UiControlContext context, string label, float width);
     static virtual UiInputLayout MeasureContent(UiControlContext context, in UiInputLayout local, UiInputOptions options) => local;
@@ -221,22 +262,55 @@ public sealed class UiTextInputOwner : IDisposable
     internal Action<UiImmediateContext, string, string?>? FocusLost;
     private readonly WeakReference<UiImmediateContext> _context = new(null!);
     private string? _id;
+    private UiTextScrollState? _scrollState;
+    internal UiInteractionSource? InteractionSource { get; private set; }
+    internal UiControlInteraction? Interaction { get; private set; }
+    internal UiTextInputLayoutObserver? LayoutObserver { get; private set; }
+    private bool ObservesFocus => FocusLost is not null || Interaction is not null;
     private bool _disposed;
     internal bool IsDisposed => _disposed;
     internal void Validate() => ObjectDisposedException.ThrowIf(_disposed, this);
+    internal void SetInteractionSource(UiWidget widget, UiInteractionSource? source)
+    {
+        Validate();
+        if (ReferenceEquals(InteractionSource, source))
+            return;
+        var previous = Interaction;
+        InteractionSource = source;
+        Interaction = source is null ? null : new(source, widget.RequestFrame);
+        if (!ObservesFocus && _id is { } id && _context.TryGetTarget(out var context))
+            context.UnregisterTextFocusOwner(id, this);
+        previous?.Dispose();
+        widget.RequestFrame();
+    }
+    internal void SetScrollState(UiWidget widget, UiTextScrollState? state, bool rendering = false)
+    {
+        if (ReferenceEquals(_scrollState, state) || (!rendering && _id is null))
+            return;
+        state?.Attach(widget.RequestFrame);
+        _scrollState?.Detach();
+        _scrollState = state;
+    }
+    internal void SetLayoutObserver(UiTextInputLayoutState? state, Action? callback)
+    {
+        if (LayoutObserver?.Matches(state, callback) == true)
+            return;
+        LayoutObserver?.Dispose();
+        LayoutObserver = state is null && callback is null ? null : new(state, callback);
+    }
     internal void Bind(UiImmediateContext context, string id)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         if (_id == id && _context.TryGetTarget(out var previous) && ReferenceEquals(previous, context))
         {
-            if (FocusLost is not null)
+            if (ObservesFocus)
                 context.RegisterTextFocusOwner(id, this);
             return;
         }
         Release();
         _id = id;
         _context.SetTarget(context);
-        if (FocusLost is not null)
+        if (ObservesFocus)
             context.RegisterTextFocusOwner(id, this);
     }
     private void Release()
@@ -257,7 +331,15 @@ public sealed class UiTextInputOwner : IDisposable
             return;
         _disposed = true;
         FocusLost = null;
-        Release();
+        _scrollState?.Detach();
+        _scrollState = null;
+        LayoutObserver?.Dispose();
+        LayoutObserver = null;
+        var interaction = Interaction;
+        Interaction = null;
+        InteractionSource = null;
+        try { interaction?.Dispose(); }
+        finally { Release(); }
     }
 }
 
@@ -345,6 +427,12 @@ public class UiInput<TBehavior, TPresentation> : UiControlWidget, IUiLabelTarget
         }
     }
     public UiBinding<string> Value => _value ?? throw new ObjectDisposedException(nameof(UiInput<TBehavior, TPresentation>));
+    /// <summary>Shares this editor's hover, press and focus with external observers.</summary>
+    public UiInteractionSource? InteractionSource
+    {
+        get => _owner.InteractionSource;
+        set => _owner.SetInteractionSource(this, value);
+    }
     public UiInputOptions Options
     {
         get => _options; set
@@ -353,6 +441,8 @@ public class UiInput<TBehavior, TPresentation> : UiControlWidget, IUiLabelTarget
             value.Validate();
             if (_options == value)
                 return;
+            _owner.SetScrollState(this, value.ScrollState);
+            _owner.SetLayoutObserver(value.TextLayoutState, value.OnTextLayout);
             _options = value;
             RequestRebuild();
         }
@@ -388,9 +478,16 @@ public class UiInput<TBehavior, TPresentation> : UiControlWidget, IUiLabelTarget
     protected override UiVector2 MeasureContent(UiControlContext context) => context.MeasureInput<TPresentation>(Label, Width, Options, _children);
     protected override void RenderControl(UiImmediateContext ui)
     {
+        _owner.SetScrollState(this, Options.ScrollState, rendering: true);
         var value = Value.Value;
-        if (ui.InputText<TBehavior, TPresentation>(PrimaryInputId(Label), Label, ref value, MaxLength, Width, _owner, Options, _children, constrainLayout: true))
+        var inputId = PrimaryInputId(Label);
+        var editing = _owner.LayoutObserver is { } observer ? Options with { LayoutObserver = observer } : Options;
+        if (ui.InputText<TBehavior, TPresentation>(inputId, Label, ref value, MaxLength, Width, _owner, editing, _children, constrainLayout: true))
+        {
             OnChanged(value);
+            if (editing.KeyboardOptions?.SubmittedQuery is not null)
+                ui.UseAcceptedTextKeyboardQuery(ui.GetID(inputId), Value.Value);
+        }
     }
     private protected override void ReleaseOwnedResources()
     {

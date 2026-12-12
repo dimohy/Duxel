@@ -9,6 +9,9 @@ internal static class ObserverNarrowNavigationTests
         using var tree = new UiAccessibilityTree();
         using var screen = new ObserverScreen(ObserverServices.CreateWindows());
         ControlFontFixture.Configure(context);
+        var fonts = GalleryText.ConfigureFonts(new());
+        context.SetDirectTextSecondaryFontPath(fonts.DirectTextSecondaryFontPath);
+        context.SetTypographyFonts(fonts.Typography);
         context.SetAccessibilityTree(tree);
         UiInputState Input(UiVector2? point = null, bool down = false, bool pressed = false, bool released = false) =>
             new(point ?? new(-100, -100), down, false, pressed, released, false, false, 0, 0, [], [], default, default);

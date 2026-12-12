@@ -22,10 +22,10 @@ internal static class ImeSelectionColorTests
         if (mode is "Input" or "Segmented Input")
             initial = initial.Split('\n')[0];
         const string preedit = "한";
-        var insertion = reverse ? 4 : 10;
-        var display = initial.Insert(insertion, preedit);
+        const int insertion = 4;
+        var display = initial.Remove(insertion, 6).Insert(insertion, preedit);
         var candidateText = new UiState<string>(initial);
-        var referenceText = new UiState<string>(display);
+        var referenceText = new UiState<string>(initial);
         var ime = new MarkdownLifetimeTests.Ime();
         var referenceIme = new MarkdownLifetimeTests.Ime();
         // Compare selected text at a stable hidden-caret phase, rather than mixing caret color into glyph alpha.
@@ -101,17 +101,15 @@ internal static class ImeSelectionColorTests
         NavigateTo(reverse ? 10 : 4, UiKey.RightArrow);
         NavigateTo(reverse ? 4 : 10, reverse ? UiKey.LeftArrow : UiKey.RightArrow, KeyModifiers.Shift);
         var sourceSelection = reverse ? new UiTextSelection(10, 4) : new(4, 10);
-        // The reference is committed display text with declared indices, not the production IME map.
-        var displaySelection = reverse ? new UiTextSelection(11, 5) : new(4, 10);
-        var referenceCaret = displaySelection.End;
+        var referenceCaret = sourceSelection.End;
         reference.Context.State.SetCursor(expectedId, referenceCaret);
         reference.Context.State.SetSelection(expectedId, new(referenceCaret, referenceCaret));
         var unselectedReference = Frame(reference, expectedWidget, referenceText);
-        reference.Context.State.SetSelection(expectedId, displaySelection);
+        reference.Context.State.SetSelection(expectedId, sourceSelection);
         var selectedReference = Frame(reference, expectedWidget, referenceText);
         var changedColor = new UiColor(190, 30, 80);
         reference.Context.SetTheme((palette with { CanvasText = changedColor }).Apply(UiCompiledDesign.Windows11Dark.Theme));
-        var changedReference = Frame(reference, expectedWidget, referenceText);
+        var changedSelection = Frame(reference, expectedWidget, referenceText);
         if (selectedReference.Length != candidate.FrameInfo.DisplaySize.X * candidate.FrameInfo.DisplaySize.Y * 4)
             throw new InvalidOperationException("IME comparison requires matching framebuffer extents.");
         var mask = new List<int>();
@@ -119,6 +117,15 @@ internal static class ImeSelectionColorTests
             if (BitConverter.ToUInt32(unselectedReference, offset) != BitConverter.ToUInt32(selectedReference, offset))
                 mask.Add(offset);
         var before = Frame(candidate, actualWidget, candidateText);
+        // Draw the provisional text with a separate ordinary editor. The IME map is not used for this reference.
+        referenceText.Value = display;
+        referenceCaret = insertion + preedit.Length;
+        reference.Context.State.SetCursor(expectedId, referenceCaret);
+        reference.Context.State.SetSelection(expectedId, new(referenceCaret, referenceCaret));
+        reference.Context.SetTheme(palette.Apply(UiCompiledDesign.Windows11Dark.Theme));
+        var provisionalReference = Frame(reference, expectedWidget, referenceText);
+        reference.Context.SetTheme((palette with { CanvasText = changedColor }).Apply(UiCompiledDesign.Windows11Dark.Theme));
+        var changedReference = Frame(reference, expectedWidget, referenceText);
         var parsed = actualWidget is UiMarkdownEditor markdown ? markdown.Document.ParseCount : 0;
         ime.Composition = preedit;
         var actual = Frame(candidate, actualWidget, candidateText);
@@ -126,16 +133,13 @@ internal static class ImeSelectionColorTests
         check(candidateText.Value == initial && candidate.Context.State.GetSelection(actualId) == sourceSelection
             && (actualWidget is not UiMarkdownEditor editor || editor.Document.ParseCount == parsed),
             label + " / preedit preserves committed source, real Shift selection and original syntax parse");
-        check(mask.Count > 20 && mask.All(offset => BitConverter.ToUInt32(actual, offset) == BitConverter.ToUInt32(selectedReference, offset)),
-            label + " / actual selected pixels equal the independently selected committed display reference");
+        check(mask.Count > 20 && mask.All(offset => BitConverter.ToUInt32(before, offset) == BitConverter.ToUInt32(selectedReference, offset)),
+            label + " / selection before composition matches the independent committed display");
         candidate.Context.SetTheme((palette with { CanvasText = changedColor }).Apply(UiCompiledDesign.Windows11Dark.Theme));
         var changed = Frame(candidate, actualWidget, candidateText);
-        var mismatch = mask.FirstOrDefault(offset => BitConverter.ToUInt32(changed, offset) != BitConverter.ToUInt32(selectedReference, offset), -1);
-        var detail = mismatch < 0 ? string.Empty : $" / first=({mismatch / 4 % (int)candidate.FrameInfo.DisplaySize.X},{mismatch / 4 / (int)candidate.FrameInfo.DisplaySize.X}),"
-            + $" before={BitConverter.ToUInt32(actual, mismatch):X8}, changed={BitConverter.ToUInt32(changed, mismatch):X8}, expected={BitConverter.ToUInt32(selectedReference, mismatch):X8}";
-        check(mask.Count > 20 && mask.All(offset => BitConverter.ToUInt32(changed, offset) == BitConverter.ToUInt32(selectedReference, offset)),
-            label + " / selected glyph antialiasing does not retain ordinary text color during preedit" + detail);
-        check(mask.Count > 20 && mask.All(offset => BitConverter.ToUInt32(changedReference, offset) == BitConverter.ToUInt32(selectedReference, offset)),
+        check(mask.Count > 20 && mask.All(offset => BitConverter.ToUInt32(actual, offset) != palette.Highlight.Rgba),
+            label + " / the replaced selection no longer paints its highlight while composing");
+        check(mask.Count > 20 && mask.All(offset => BitConverter.ToUInt32(changedSelection, offset) == BitConverter.ToUInt32(selectedReference, offset)),
             label + " / the independent non-IME reference also has isolated selected glyph alpha");
         UiRect bounds;
         if (mode == "Hard lines")
@@ -152,7 +156,7 @@ internal static class ImeSelectionColorTests
             for (var x = Math.Max(0, (int)MathF.Ceiling(bounds.X) + 1); x < Math.Min(candidate.FrameInfo.DisplaySize.X, bounds.X + bounds.Width - 1); x++)
             {
                 var offset = (y * (int)candidate.FrameInfo.DisplaySize.X + x) * 4;
-                var oldPixel = BitConverter.ToUInt32(selectedReference, offset);
+                var oldPixel = BitConverter.ToUInt32(provisionalReference, offset);
                 var newPixel = BitConverter.ToUInt32(changedReference, offset);
                 if (oldPixel == newPixel)
                     continue;

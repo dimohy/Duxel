@@ -15,7 +15,11 @@ public sealed record Material3TextFieldStateColors(UiColor? Text = null, UiColor
 public sealed record Material3TextFieldColors(Material3TextFieldStateColors? Focused = null,
     Material3TextFieldStateColors? Unfocused = null, Material3TextFieldStateColors? Disabled = null,
     Material3TextFieldStateColors? Error = null, UiColor? Cursor = null, UiColor? ErrorCursor = null,
-    UiColor? SelectionBackground = null);
+    UiColor? SelectionBackground = null)
+{
+    [UiDslOptions]
+    public UiColor? SelectionHandle { get; init; }
+}
 
 public static partial class Material
 {
@@ -82,7 +86,7 @@ public static partial class Material
         var palette = options.Colors;
         var state = !enabled ? palette?.Disabled : invalid ? palette?.Error : focused ? palette?.Focused : palette?.Unfocused;
         return new(new(state?.Label ?? label, state?.Indicator ?? border, state?.Container ?? container),
-            new(state?.Text ?? text, palette?.SelectionBackground ?? WithFieldAlpha(primary, 102),
+            new(state?.Text ?? text, palette?.SelectionBackground ?? Material3Theme.SelectionBackground(primary),
                 (invalid ? palette?.ErrorCursor ?? error : palette?.Cursor ?? primary)) { Typography = true },
             state?.Placeholder ?? hint, state?.LeadingIcon ?? leading, state?.TrailingIcon ?? trailing,
             state?.SupportingText ?? supporting, state?.Prefix ?? affix, state?.Suffix ?? affix);

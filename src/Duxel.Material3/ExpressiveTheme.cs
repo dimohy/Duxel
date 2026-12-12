@@ -3,14 +3,25 @@ using Duxel.Core;
 namespace Duxel.Material3;
 
 /// <summary>Timing choices for spatial movement and changes in color or opacity.</summary>
+[UiDslOptions]
 public readonly record struct Material3ExpressiveMotion(UiTransitionOptions Spatial, UiTransitionOptions Effects)
 {
     public static Material3ExpressiveMotion Default { get; } = new(new(.26, UiAnimationEasing.OutCubic), new(.18, UiAnimationEasing.OutCubic));
 }
 
+[UiDslOptions]
 public sealed record Material3ExpressiveOptions(Material3ColorScheme? Colors = null, bool? Dark = null,
     UiDesignTokens? DesignTokens = null, UiTypographyFonts? Fonts = null,
-    Material3ExpressiveMotion? Motion = null, UiTextDefaults? DefaultTextStyle = null);
+    Material3ExpressiveMotion? Motion = null, UiTextDefaults? DefaultTextStyle = null)
+{
+    [UiDslOptions] public Material3ThemeShapes? Shapes { get; init; }
+    [UiDslOptions] public Material3ThemeTextRole[]? Typography { get; init; }
+    [UiDslOptions] public Material3MotionPreset? MotionPreset { get; init; }
+    [UiDslOptions] public Material3MotionScheme? SpringScheme { get; init; }
+    [UiDslOptions] public Material3TypographyPreset? TypographyPreset { get; init; }
+    [UiDslOptions] public bool? PrecisionPointerSizing { get; init; }
+    [UiDslOptions] public Material3PointerSizing? PointerSizing { get; init; }
+}
 
 public static partial class Material
 {
@@ -20,8 +31,42 @@ public static partial class Material
     public static UiWidget MaterialExpressiveTheme(UiWidget content, bool? dark = null)
         => MaterialExpressiveTheme(content, new Material3ExpressiveOptions(Dark: dark));
 
+    /// <summary>Scopes the Expressive theme with overrides for its spring motion roles.</summary>
+    public static UiWidget MaterialExpressiveTheme(UiWidget content, Material3MotionScheme springScheme, bool? dark = null)
+    {
+        ArgumentNullException.ThrowIfNull(springScheme);
+        return MaterialExpressiveTheme(content, new Material3ExpressiveOptions(Dark: dark) { SpringScheme = springScheme });
+    }
+
+    /// <summary>Starts an Expressive theme with the same scoped color, shape, typography and motion options as MaterialTheme.</summary>
+    public static UiWidget MaterialExpressiveTheme(UiWidget content, Material3ThemeOptions themeOptions)
+    {
+        ArgumentNullException.ThrowIfNull(themeOptions);
+        return Material3Theme.CreateScope(content, themeOptions, startsExpressive: true);
+    }
+
     public static UiWidget MaterialExpressiveTheme(UiWidget content, Material3ExpressiveOptions options)
-        => Material3Theme.CreateExpressiveScope(content, options);
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        return Material3Theme.CreateScope(content,
+            new(options.Colors, options.Dark, options.Shapes, options.Typography, options.MotionPreset)
+            {
+                DesignTokens = options.DesignTokens,
+                Fonts = options.Fonts,
+                Motion = options.Motion,
+                SpringScheme = options.SpringScheme,
+                TypographyPreset = options.TypographyPreset,
+                PrecisionPointerSizing = options.PrecisionPointerSizing,
+                PointerSizing = options.PointerSizing
+            }, startsExpressive: true, defaultTextStyle: options.DefaultTextStyle);
+    }
+
+    /// <summary>Scopes the Expressive theme with separately timed movement and visual effects.</summary>
+    public static UiWidget MaterialExpressiveTheme(UiWidget content, float spatialDurationSeconds, float effectsDurationSeconds,
+        UiAnimationEasing spatialEasing = UiAnimationEasing.OutCubic, UiAnimationEasing effectsEasing = UiAnimationEasing.OutCubic,
+        bool? dark = null)
+        => MaterialExpressiveTheme(content, new Material3ExpressiveOptions(Dark: dark,
+            Motion: new(new(spatialDurationSeconds, spatialEasing), new(effectsDurationSeconds, effectsEasing))));
 }
 
 public static partial class Material3Theme
@@ -35,26 +80,16 @@ public static partial class Material3Theme
         OnErrorContainer = new(140, 29, 24),
     };
 
-    public static UiCompiledDesign ExpressiveLight => CreateExpressive(ExpressiveLightColors, false, Material3ExpressiveMotion.Default);
-    public static UiCompiledDesign ExpressiveDark => CreateExpressive(DarkColors, true, Material3ExpressiveMotion.Default);
+    public static UiCompiledDesign ExpressiveLight => CreateExpressive(ExpressiveLightColors, false);
+    public static UiCompiledDesign ExpressiveDark => CreateExpressive(DarkColors, true);
 
-    internal static UiWidget CreateExpressiveScope(UiWidget content, Material3ExpressiveOptions options)
-    {
-        ArgumentNullException.ThrowIfNull(options);
-        if (options.Motion is { } motion)
-        {
-            motion.Spatial.Validate();
-            motion.Effects.Validate();
-        }
-        var text = options.DefaultTextStyle is { } selected ? new UiTextDefaultsProvider(content, selected) : content;
-        return new ExpressiveScope(Material.ProvideTextStyle(text, Material3TextStyle.BodyLarge), options) { Fonts = options.Fonts };
-    }
-
-    private static UiCompiledDesign CreateExpressive(Material3ColorScheme colors, bool dark, Material3ExpressiveMotion motion,
-        bool customMotion = false)
+    private static UiCompiledDesign CreateExpressive(Material3ColorScheme colors, bool dark)
     {
         var design = Create(colors, dark);
-        return design with { Theme = design.Theme with { DesignPalette = new Palette(colors, motion, customMotion) } };
+        return design with
+        {
+            Theme = design.Theme with { DesignPalette = new Palette(colors, expressive: true, Material3MotionPreset.Expressive) }
+        };
     }
 
     internal static UiTransitionOptions SpatialMotion(UiControlContext context, double standardSeconds, bool reducedMotion)
@@ -62,13 +97,15 @@ public static partial class Material3Theme
     internal static UiTransitionOptions EffectsMotion(UiControlContext context, double standardSeconds, bool reducedMotion)
         => Motion(context, standardSeconds, reducedMotion, spatial: false);
 
-    internal static bool IsExpressive(UiTheme theme) => theme.DesignPalette is Palette { Motion: not null };
-    internal static Material3ExpressiveMotion? CustomSheetMotion(UiTheme theme) =>
-        theme.DesignPalette is Palette { CustomMotion: true } palette ? palette.Motion : null;
+    internal static bool IsExpressive(UiTheme theme) => theme.DesignPalette is Palette { Expressive: true };
+    internal static bool UsesExpressiveMotion(UiTheme theme) =>
+        theme.DesignPalette is Palette { MotionPreset: Material3MotionPreset.Expressive };
+    internal static Material3ExpressiveMotion? CustomMotion(UiTheme theme) => (theme.DesignPalette as Palette)?.Motion;
 
     private static UiTransitionOptions Motion(UiControlContext context, double seconds, bool reducedMotion, bool spatial)
     {
-        if (context.Theme.DesignPalette is Palette { Motion: { } expressive })
+        var motion = CustomMotion(context.Theme) ?? (UsesExpressiveMotion(context.Theme) ? Material3ExpressiveMotion.Default : null);
+        if (motion is { } expressive)
         {
             var timing = spatial ? expressive.Spatial : expressive.Effects;
             return timing with { ReducedMotion = reducedMotion || timing.ReducedMotion };
@@ -76,34 +113,4 @@ public static partial class Material3Theme
         return new(seconds, UiAnimationEasing.OutCubic, reducedMotion);
     }
 
-    private sealed class ExpressiveScope(UiWidget content, Material3ExpressiveOptions options) : UiThemeProvider(content)
-    {
-        private Palette? _parent;
-        private UiDesignTokens _tokens;
-        private UiFluentProviderTheme? _resolved;
-        private bool _dark;
-
-        protected override UiFluentProviderTheme? ResolveTheme(UiTheme inherited, UiDesignTokens inheritedTokens)
-        {
-            var parent = inherited.DesignPalette as Palette;
-            var nested = parent?.Motion is not null;
-            if (nested && options is { Colors: null, Dark: null, DesignTokens: null, Motion: null })
-                return null;
-            var dark = options.Dark ?? (inherited.FluentColorScheme == UiFluentColorScheme.Dark);
-            if (_resolved is not null && ReferenceEquals(parent, _parent) && inheritedTokens == _tokens && dark == _dark)
-                return _resolved;
-
-            var colors = options.Colors ?? (nested && !options.Dark.HasValue ? parent!.Colors : dark ? DarkColors : ExpressiveLightColors);
-            var motion = options.Motion ?? parent?.Motion ?? Material3ExpressiveMotion.Default;
-            var design = CreateExpressive(colors, dark, motion, options.Motion.HasValue || parent?.CustomMotion == true);
-            _resolved = new(design.Theme, options.DesignTokens ?? (nested ? inheritedTokens : design.Tokens))
-            {
-                ControlSkins = design.ControlSkins,
-            };
-            _parent = parent;
-            _tokens = inheritedTokens;
-            _dark = dark;
-            return _resolved;
-        }
-    }
 }

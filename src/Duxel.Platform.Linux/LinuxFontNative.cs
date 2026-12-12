@@ -40,6 +40,7 @@ internal static unsafe partial class LinuxFontNative
     [LibraryImport(FreeType)] internal static partial uint FT_Get_Char_Index(nint face, nuint codepoint);
 
     [LibraryImport(Cairo)] internal static partial nint cairo_ft_font_face_create_for_ft_face(nint face, int flags);
+    [LibraryImport(Cairo)] internal static partial void cairo_ft_font_face_set_synthesize(nint face, uint flags);
     [LibraryImport(Cairo)] internal static partial int cairo_font_face_status(nint face);
     [LibraryImport(Cairo)] internal static partial int cairo_font_face_set_user_data(nint face, void* key, void* data, delegate* unmanaged[Cdecl]<void*, void> destroy);
     [LibraryImport(Cairo)] internal static partial void cairo_font_face_destroy(nint face);
@@ -75,9 +76,11 @@ internal static unsafe partial class LinuxFontNative
     [LibraryImport(HarfBuzz)] internal static partial nint hb_font_get_empty();
     [LibraryImport(HarfBuzz)] internal static partial void hb_face_destroy(nint face);
     [LibraryImport(HarfBuzz)] internal static partial void hb_ot_font_set_funcs(nint font);
+    [LibraryImport(HarfBuzz)] internal static partial int hb_ot_metrics_get_position(nint font, uint tag, out int position);
     [LibraryImport(HarfBuzz)] internal static partial void hb_font_set_scale(nint font, int x, int y);
     [LibraryImport(HarfBuzz)] internal static partial int hb_version_atleast(uint major, uint minor, uint micro);
     [LibraryImport(HarfBuzz)] internal static partial void hb_font_set_synthetic_slant(nint font, float slant);
+    [LibraryImport(HarfBuzz)] internal static partial void hb_font_set_synthetic_bold(nint font, float x, float y, int inPlace);
     [LibraryImport(HarfBuzz)] internal static partial nint hb_draw_funcs_create();
     [LibraryImport(HarfBuzz)] internal static partial nint hb_draw_funcs_get_empty();
     [LibraryImport(HarfBuzz)] internal static partial void hb_draw_funcs_destroy(nint funcs);

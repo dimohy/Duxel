@@ -64,12 +64,18 @@ public sealed partial class UiImmediateContext
     private string? _directTextSecondaryFontPath;
     private IPlatformTextBackend? _platformTextBackend;
     private IWindowTitleBarPlatform? _windowTitleBar;
+
+    /// <summary>Whether the native host window is configured for exclusion from operating-system capture.</summary>
+    public bool IsWindowCaptureExcluded { get; internal set; }
     private UiImageTexture? _windowIcon;
     private float _directTextBaseFontSize;
     private bool _directTextEnabled;
     private bool _directTextFallbackEnabled;
     private float _contentScale = 1f;
     public float ContentScale => _contentScale;
+    /// <summary>The text scale applied separately from the window content scale.</summary>
+    public float TextScale => _textSettings.Scale;
+    public UiInputDevices InputDevices { get; internal set; }
     internal UiVector2 DisplayFramebufferScale => _displayFramebufferScale;
     private readonly Dictionary<DirectTextCacheKey, DirectTextCacheEntry> _directTextCache = new();
     private readonly HashSet<DirectTextCacheKey> _directTextPaintedKeys = new();
@@ -103,7 +109,7 @@ public sealed partial class UiImmediateContext
 
     private readonly UiDrawListBuilder _baseBuilder;
     private readonly UiPresentationLayers _presentationLayers = new();
-    private UiDrawListBuilder _overlayBuilder => _presentationLayers.Get(0);
+    private UiDrawListBuilder _overlayBuilder => ActivePresentationLayers.Get(0);
 
     private readonly UiDrawListSharedData _drawListSharedData = new(null!, UiTextSettings.Default, 0f);
     private UiDrawListBuilder _builder;
@@ -192,6 +198,7 @@ public sealed partial class UiImmediateContext
         internal bool ShortLived { get; init; }
         internal bool RightToLeft { get; init; }
         internal float LetterSpacing { get; init; }
+        internal float? ShadowSigma { get; init; }
         internal int MaxIdleFrames => ShortLived ? ShortDirectTextCacheMaxIdleFrames : DirectTextCacheMaxIdleFrames;
 
         private object? ParagraphIdentity { get; init; }
@@ -208,15 +215,16 @@ public sealed partial class UiImmediateContext
         public bool Equals(DirectTextCacheKey other) => FontPath == other.FontPath && SecondaryFontPath == other.SecondaryFontPath
             && Text == other.Text && FontSize == other.FontSize && BackendGeneration == other.BackendGeneration
             && ShortLived == other.ShortLived && RightToLeft == other.RightToLeft && LetterSpacing == other.LetterSpacing
+            && ShadowSigma == other.ShadowSigma
             && (ReferenceEquals(ParagraphIdentity, other.ParagraphIdentity)
                 || ParagraphRun is { } run && other.ParagraphRun is { } otherRun && run.RasterEquals(otherRun)
                 || WholeParagraph is { } paragraph && other.WholeParagraph is { } otherParagraph
                     && paragraph.RasterEquals(otherParagraph));
         public override int GetHashCode() => ParagraphRun is { } run
             // The immutable raster hash already includes the font path and size.
-            ? HashCode.Combine(run.RasterHash, BackendGeneration, ShortLived)
+            ? HashCode.Combine(run.RasterHash, BackendGeneration, ShortLived, ShadowSigma)
             : HashCode.Combine(FontPath, SecondaryFontPath, Text, FontSize, BackendGeneration,
-                WholeParagraph?.RasterHash ?? 0, ShortLived, HashCode.Combine(RightToLeft, LetterSpacing));
+                WholeParagraph?.RasterHash ?? 0, ShortLived, HashCode.Combine(RightToLeft, LetterSpacing, ShadowSigma));
     }
     private long _directTextBackendGeneration;
     private ulong _directTextBackendRevision;
@@ -240,7 +248,8 @@ public sealed partial class UiImmediateContext
         UiVector2 ParagraphOrigin = default,
         PlatformShapedGlyphRun? ShapedGlyphs = null,
         UiTextureFormat TextureFormat = UiTextureFormat.Rgba8Unorm,
-        double KeepAliveUntilSeconds = 0);
+        double KeepAliveUntilSeconds = 0,
+        UiTextBaselines LineBaselines = default);
     private readonly record struct UiWindowCanvasState(UiDrawListBuilder DrawList, UiVector2 Origin, UiRect Rect, bool HasClipRect);
     private readonly record struct StyleColorEntry(UiStyleColor Color, UiColor Previous);
     private readonly record struct StyleVarEntry(UiStyleVar Var, float PrevX, float PrevY, bool IsVector);
@@ -1336,7 +1345,8 @@ public sealed partial class UiImmediateContext
             if (!retained)
                 _identityWidget?.RememberTextLayout(_platformTextBackend, _directTextBackendRevision, request, layout);
             entry = new(null, layout.Width, layout.Height, layoutAdvance, layout.Baseline, layout.FontAscent,
-                _state.FrameCount, ReadOnlyMemory<byte>.Empty, HasRasterPixels: false, OriginX: layout.OriginX);
+                _state.FrameCount, ReadOnlyMemory<byte>.Empty, HasRasterPixels: false, OriginX: layout.OriginX,
+                LineBaselines: layout.LineBaselines);
             StoreDirectTextEntry(key, entry, retainInContext: !retained);
             return true;
         }
@@ -1353,7 +1363,8 @@ public sealed partial class UiImmediateContext
         {
             var advance = ValidateDirectTextAdvance(result.Advance);
             entry = new DirectTextCacheEntry(null, result.Width, result.Height, advance, result.Baseline, result.FontAscent,
-                _state.FrameCount, result.RgbaPixels, PixelOwner: result.PixelOwner, OriginX: result.OriginX);
+                _state.FrameCount, result.RgbaPixels, PixelOwner: result.PixelOwner, OriginX: result.OriginX,
+                LineBaselines: result.LineBaselines);
             StoreDirectTextEntry(key, entry);
             transferred = true;
             return true;
@@ -1502,11 +1513,17 @@ public sealed partial class UiImmediateContext
         UiColor color,
         UiRect clipRect,
         UiTextSettings settings,
-        out UiVector2 size)
+        out UiVector2 size,
+        UiTextGeometricTransform? geometry = null,
+        UiTextShadow? shadow = null,
+        UiTextDrawStyle? drawStyle = null,
+        UiTextBrush? brush = null)
     {
         size = default;
         // Painting is handled without rasterization; input layout was measured independently.
         if (!drawList.IsPresentationPass)
+            return true;
+        if (geometry is { ScaleX: 0 })
             return true;
         if (string.IsNullOrEmpty(text) || !ShouldUseDirectTextForText(text, settings))
         {
@@ -1515,14 +1532,27 @@ public sealed partial class UiImmediateContext
 
         var fontSize = ResolveDirectTextFontSize(settings);
         var sizeQuarter = (int)MathF.Round(fontSize * 4f);
+        color = brush?.ResolveColor(color) ?? color;
 
-        if (IsVectorTextLayer())
+        if (IsVectorTextLayer() && (brush?.UsesMask != true || drawStyle is { IsStroke: true }))
         {
-            if (TryRenderProjectedGlyphs(drawList, text, sizeQuarter, fontSize, position, color, clipRect, settings, out size))
+            if (drawStyle is not { IsStroke: true } && shadow is { IsVisible: true } vectorShadow)
+            {
+                var shadowSource = CreateDirectTextCacheKey(text, fontSize) with { ShortLived = _useShortDirectTextCache };
+                PaintTextShadow(drawList, shadowSource, vectorShadow, position, clipRect, geometry, null);
+            }
+            if (drawStyle is not { IsStroke: true } && geometry is null &&
+                TryRenderProjectedGlyphs(drawList, text, sizeQuarter, fontSize, position, color, clipRect, settings, out size))
                 return true;
             var mesh = GetVectorTextMesh(text, sizeQuarter, fontSize, TrackProjectedText(drawList));
             size = MeasureVectorText(mesh, settings);
-            RenderVectorText(drawList, mesh, position, color, clipRect);
+            if (geometry is not null)
+                size = size with { X = size.X * geometry.AdvanceScale };
+            if (drawStyle is { IsStroke: true } vectorStroke)
+                PaintDirectTextStroke(drawList, text, fontSize, sizeQuarter, mesh.Baseline, position, color, clipRect, vectorStroke, geometry,
+                    ResolveTextBrush(brush, position, size, clipRect), shadow);
+            else
+                RenderVectorText(drawList, mesh, position, color, clipRect, geometry, geometry is not null);
             return true;
         }
 
@@ -1532,23 +1562,44 @@ public sealed partial class UiImmediateContext
         }
 
         var logicalScale = 1f / _contentScale;
-        size = new(entry.Advance * logicalScale, MathF.Max(entry.Height * logicalScale, _lineHeight * settings.LineHeightScale));
+        size = new(entry.Advance * logicalScale * (geometry?.AdvanceScale ?? 1),
+            MathF.Max(entry.Height * logicalScale, _lineHeight * settings.LineHeightScale));
+        if (brush?.UsesMask == true && IsVectorTextLayer())
+        {
+            var mesh = GetVectorTextMesh(text, sizeQuarter, fontSize, TrackProjectedText(drawList));
+            size = MeasureVectorText(mesh, settings);
+            size = size with { X = size.X * (geometry?.AdvanceScale ?? 1) };
+            position = position with { Y = position.Y + (mesh.Baseline - entry.FontAscent) * logicalScale };
+        }
+        var gradient = ResolveTextBrush(brush, position, size, clipRect);
 
+        if (drawStyle is { IsStroke: true } rasterStroke)
+        {
+            PaintDirectTextStroke(drawList, text, fontSize, sizeQuarter, entry.FontAscent, position, color, clipRect, rasterStroke,
+                geometry, gradient, shadow);
+            return true;
+        }
+
+        var renderKey = CreateDirectTextCacheKey(text, fontSize) with { ShortLived = _useShortDirectTextCache };
+        if (shadow is { IsVisible: true } rasterShadow)
+        {
+            entry = EnsureDirectTextPixels(renderKey, entry, fontSize);
+            PaintTextShadow(drawList, renderKey, rasterShadow, position, clipRect, geometry, null);
+        }
         // Clip check: skip GPU texture creation and rendering if entirely outside clipRect
         // Baseline-align: use font ascent to position all words with baselines at the same Y
         var yOffset = (entry.FontAscent - entry.Baseline) * logicalScale;
         var rasterOrigin = RasterTextOrigin(position.X + entry.OriginX * logicalScale, position.Y + yOffset, settings.PixelSnap);
         var rasterX = rasterOrigin.X;
-        if (rasterX + entry.Width * logicalScale <= clipRect.X
+        if (geometry is null && (rasterX + entry.Width * logicalScale <= clipRect.X
             || rasterX >= clipRect.X + clipRect.Width
             || rasterOrigin.Y + entry.Height * logicalScale <= clipRect.Y
-            || rasterOrigin.Y >= clipRect.Y + clipRect.Height)
+            || rasterOrigin.Y >= clipRect.Y + clipRect.Height))
         {
             return true;
         }
 
-        var renderKey = CreateDirectTextCacheKey(text, fontSize) with { ShortLived = _useShortDirectTextCache };
-        if (TryDrawShapedGlyphs(drawList, renderKey, entry, rasterOrigin, color, clipRect))
+        if (gradient is null && geometry is null && TryDrawShapedGlyphs(drawList, renderKey, entry, rasterOrigin, color, clipRect))
         {
             _directTextPaintedKeys.Add(renderKey);
             return true;
@@ -1561,6 +1612,15 @@ public sealed partial class UiImmediateContext
             if (_retainCodeLineNumbers && !renderKey.ShortLived && entry.KeepAliveUntilSeconds == 0)
                 StoreDirectTextEntry(renderKey, entry with { KeepAliveUntilSeconds = _state.TimeSeconds + DirectTextDocumentMaxIdleSeconds });
             _directTextPaintedKeys.Add(renderKey);
+            if (geometry is not null)
+            {
+                var baseline = RasterTextOrigin(position.X, position.Y + entry.FontAscent * logicalScale, settings.PixelSnap);
+                var a = new UiVector2(entry.OriginX * logicalScale, -entry.Baseline * logicalScale);
+                var b = new UiVector2(a.X + entry.Width * logicalScale, a.Y + entry.Height * logicalScale);
+                drawList.AddGeometricTextImage(texId, baseline, a, b,
+                    new(entry.U0, entry.V0), new(entry.U1, entry.V1), color, clipRect, geometry, gradient);
+                return true;
+            }
             drawList.AddTextImage(
                 texId,
                 rasterOrigin,
@@ -1568,7 +1628,7 @@ public sealed partial class UiImmediateContext
                 new UiVector2(entry.U0, entry.V0),
                 new UiVector2(entry.U1, entry.V1),
                 color,
-                clipRect);
+                clipRect, gradient);
         }
 
         return true;
@@ -1720,9 +1780,11 @@ public sealed partial class UiImmediateContext
         }
     }
 
-    public UiPooledList<UiDrawList> BuildDrawLists()
+    public UiPooledList<UiDrawList> BuildDrawLists() => BuildDrawLists(null);
+
+    internal UiPooledList<UiDrawList> BuildDrawLists(UiThemeRevealFrame? reveal)
     {
-        var lists = _presentationLayers.Build(_baseBuilder);
+        var lists = _presentationLayers.Build(_baseBuilder, reveal);
         if (_presentationLayers.HasResidentFrame)
             _pendingLayerFrameLease ??= LayerCache.Lifetime.Acquire();
         return lists;
@@ -2099,6 +2161,8 @@ public sealed partial class UiImmediateContext
         if (rects.Count == 0)
             return _hoveredPopupTier;
         var screenPoint = WidgetScreenPoint(_mousePosition);
+        _hoveredPopupTier = ScreenReaderModalMenuTier(screenPoint);
+        _mouseOverPopup = _hoveredPopupTier != int.MinValue;
         for (var i = 0; i < rects.Count; i++)
         {
             if (_state.PreviousPopupContains(i, screenPoint))
@@ -2235,7 +2299,7 @@ public sealed partial class UiImmediateContext
     private const int CaptionButtonLayerCount = 3;
 
     private UiDrawListBuilder GetOrCreatePopupBuilder(int depth) =>
-        _presentationLayers.Get(depth + 1 + CaptionButtonLayerCount);
+        ActivePresentationLayers.Get(Math.Max(0, depth - (_ownedSurfaceCapture?.Tier ?? 0)) + 1 + CaptionButtonLayerCount);
 
     private void AddRectFilled(UiRect rect, UiColor color, UiTextureId textureId) =>
         _builder.AddRectFilled(rect, color, textureId, CurrentClipRect);
@@ -2631,9 +2695,12 @@ public sealed partial class UiImmediateContext
         _theme[color] = value;
     }
 
-    public void RequestTheme(UiTheme theme)
+    public void RequestTheme(UiTheme theme) => RequestTheme(theme, default);
+
+    /// <summary>Applies the theme on the next frame and optionally reveals it from a window-client point.</summary>
+    public void RequestTheme(UiTheme theme, UiThemeTransition transition)
     {
-        _state.RequestTheme(theme);
+        _state.RequestTheme(theme, transition);
         _requestFrame?.Invoke();
     }
 
@@ -2725,12 +2792,12 @@ public sealed partial class UiImmediateContext
     public float GetRenderTimeMs() => _state.RenderTimeMs;
     public float GetSubmitTimeMs() => _state.SubmitTimeMs;
 
-    public UiDrawListBuilder GetBackgroundDrawList() => _baseBuilder;
+    public UiDrawListBuilder GetBackgroundDrawList() => _ownedSurfaceCapture?.Paint.Binding.Builder ?? _baseBuilder;
 
     public UiDrawListBuilder GetForegroundDrawList() => _overlayBuilder;
 
     // Each caption button has its own retained damage boundary, below popups.
-    internal UiDrawListBuilder GetCaptionButtonDrawList(int index) => _presentationLayers.Get(index + 1);
+    internal UiDrawListBuilder GetCaptionButtonDrawList(int index) => ActivePresentationLayers.Get(index + 1);
 
     public UiDrawListSharedData GetDrawListSharedData()
     {
@@ -2865,7 +2932,10 @@ public sealed partial class UiImmediateContext
         return new UiRect(x, y, rect.Width, height);
     }
 
-    private bool ItemHoverable(string id, UiRect rect, bool allowDisabled = false, bool setHovered = true)
+    internal bool IsPointerOverPassiveControl(string id, UiRect bounds)
+        => ItemHoverable(ResolveId(id), bounds, setHovered: false);
+
+    private bool ItemHoverable(string id, UiRect rect, bool allowDisabled = false, bool setHovered = true, UiRect? pointerClip = null)
     {
         if (_layoutPointerBlocked)
             return false;
@@ -2895,7 +2965,7 @@ public sealed partial class UiImmediateContext
             return false;
         }
 
-        var clip = CurrentClipRect;
+        var clip = pointerClip ?? CurrentClipRect;
         if (_mousePosition.X < clip.X || _mousePosition.X > clip.X + clip.Width || _mousePosition.Y < clip.Y || _mousePosition.Y > clip.Y + clip.Height)
         {
             return false;
@@ -2935,17 +3005,17 @@ public sealed partial class UiImmediateContext
     private bool ButtonBehavior(string id, UiRect rect, out bool hovered, out bool held)
         => ButtonBehavior<ReleaseActivation>(id, rect, out hovered, out held);
 
-    private bool ButtonBehavior(string id, UiRect rect, out bool hovered, out bool held, UiButtonActivation activation)
+    private bool ButtonBehavior(string id, UiRect rect, out bool hovered, out bool held, UiButtonActivation activation, bool allowHit = true)
     {
         return activation switch
         {
-            UiButtonActivation.Release => ButtonBehavior<ReleaseActivation>(id, rect, out hovered, out held),
-            UiButtonActivation.Press => ButtonBehavior<PressActivation>(id, rect, out hovered, out held),
+            UiButtonActivation.Release => ButtonBehavior<ReleaseActivation>(id, rect, out hovered, out held, allowHit),
+            UiButtonActivation.Press => ButtonBehavior<PressActivation>(id, rect, out hovered, out held, allowHit),
             _ => throw new ArgumentOutOfRangeException(nameof(activation)),
         };
     }
 
-    private bool ButtonBehavior<TActivation>(string id, UiRect rect, out bool hovered, out bool held)
+    private bool ButtonBehavior<TActivation>(string id, UiRect rect, out bool hovered, out bool held, bool allowHit = true)
         where TActivation : struct, IButtonActivationPolicy
     {
         var resolvedId = ResolveId(id);
@@ -2975,9 +3045,11 @@ public sealed partial class UiImmediateContext
             }
             return false;
         }
-        hovered = ItemHoverable(resolvedId, rect);
+        var target = allowHit ? DirectContactPointerBounds(rect) : null;
+        var pointerBounds = target?.Bounds ?? rect;
+        hovered = allowHit && ItemHoverable(resolvedId, pointerBounds, pointerClip: target?.Clip);
         if (hovered)
-            ClaimFocusGroupPointer(rect);
+            ClaimFocusGroupPointer(pointerBounds, target?.Clip);
         _lastItemId = resolvedId;
         _lastItemFlags = _currentItemFlags;
         if (_hasNextItemAllowOverlap)
@@ -3091,7 +3163,7 @@ public sealed partial class UiImmediateContext
         }
 
         var measured = MeasureTextInternal(line.ToString(), _textSettings, _lineHeight);
-        return measured.X;
+        return measured.X * (_editorTextGeometry?.AdvanceScale ?? 1);
     }
 
     private float MeasureMaxLineWidth(string value)
@@ -3123,12 +3195,18 @@ public sealed partial class UiImmediateContext
         return max;
     }
 
-    private static string SanitizeText(string text, bool multiline)
+    private static string SanitizeText(string text, bool multiline, UiTextEditBuffer? target = null, bool preserveLineBreaks = false)
     {
         if (string.IsNullOrEmpty(text))
         {
             return string.Empty;
         }
+
+        if (target?.ValidatesUnnormalizedInput == true)
+            return text;
+
+        if (preserveLineBreaks || target?.PreserveLineBreaks == true)
+            return text.Replace("\t", TabSpacesString, StringComparison.Ordinal);
 
         if (multiline)
         {
@@ -3635,7 +3713,7 @@ public sealed partial class UiImmediateContext
 
         if (insert.Length > allowed)
         {
-            insert = insert[..GetTextElementPrefixLength(insert, allowed)];
+            insert = insert[..GetTextElementPrefixLength(insert, allowed, buffer.SeparatesCrLf)];
             if (insert.Length == 0)
                 return false;
         }
@@ -3670,15 +3748,15 @@ public sealed partial class UiImmediateContext
         if (!display || buffer.GetDisplayProjection(text) is not { } projection)
             return text[start..end];
         var range = projection.Display(new UiTextSelection(start, end));
-        return projection.Text[range.Start..range.End];
+        return projection.PublishedText[range.Start..range.End];
     }
 
-    private static int GetTextElementPrefixLength(string text, int maximum)
+    private static int GetTextElementPrefixLength(string text, int maximum, bool separateCrLf = false)
     {
         var length = 0;
         while (length < text.Length)
         {
-            var elementLength = StringInfo.GetNextTextElementLength(text.AsSpan(length));
+            var elementLength = separateCrLf && text[length] == '\r' ? 1 : StringInfo.GetNextTextElementLength(text.AsSpan(length));
             if (elementLength > maximum - length)
                 break;
             length += elementLength;

@@ -3,6 +3,7 @@ namespace Duxel.Core;
 public readonly struct UiFluentDropdownPresentation : IUiDropdownPresentation
 {
     public static bool CanRetainMeasurement => true;
+    public static UiMenuOptions DefaultOptions => new() { UseWindowWorkArea = true };
     public static UiVector2 Measure(UiControlContext context, UiDropdownOptions options)
     {
         using var typography = Typography(context, options);
@@ -58,6 +59,8 @@ public readonly struct UiFluentDropdownPresentation : IUiDropdownPresentation
         => Paint(context, bounds, label, false, new(), interaction, false, string.Empty);
     public static float MeasureItem(UiControlContext context, string label) => UiFluentMenuPresentation.MeasureItem(context, label);
     public static float MeasureItem(UiControlContext context, UiMenuItemContent content) => UiFluentMenuPresentation.MeasureItem(context, content);
+    public static float MeasureItemHeight(UiControlContext context, UiMenuItemContent content, float width, UiMenuOptions options)
+        => UiMenuContentLayout.MeasureHeight(context, content, width, options, 8, 6, wrapLabel: false);
     public static void PaintSurface(UiControlContext context, UiRect bounds) => UiFluentMenuPresentation.PaintSurface(context, bounds);
     public static void PaintItem(UiControlContext context, string label, UiRect bounds, UiButtonInteraction interaction, UiMenuOptions options)
         => PaintItem(context, new UiMenuItemContent(label, null, false), bounds, interaction, options);

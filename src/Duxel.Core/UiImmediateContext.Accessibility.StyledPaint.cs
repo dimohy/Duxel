@@ -6,16 +6,20 @@ public sealed partial class UiImmediateContext
         => UiStyledTextPalette.Resolve(dark, _theme.ForcedColors, foreground, IsControlEnabled);
 
     private UiColor StyledTextColor(UiStyledTextStyle style, UiColor foreground, bool dark)
-        => StyledPalette(foreground, dark).Text(style);
+        => StyledPalette((style.EditorDisplay ? style.Defaults?.Value.Color : style.Defaults?.Resolve(TextDefaults).Color) ?? foreground,
+            dark).Text(style);
 
     private void CaptureStyledTextPaint(string id, UiAccessibilityTextInfo info, UiVisualTextLines visual, UiColor foreground)
     {
         if (_accessibility is not { } tree)
             return;
         var projection = visual.StyledSource!.Projection;
+        var displayOffsets = visual.StyledSource is UiDisplayStyledTextSource;
+        if (displayOffsets && info.Content.Text != (visual.DisplayProjection?.PublishedText ?? projection.Text))
+            return;
         var dark = new UiControlContext(this).FluentColorScheme == UiFluentColorScheme.Dark;
         var key = new UiAccessibilityStyledPaintKey(LayoutMeasurementKey, projection, tree.FontNameLanguage,
-            foreground, dark, _theme.ForcedColors, IsControlEnabled);
+            foreground, TextDefaults.Color, dark, _theme.ForcedColors, IsControlEnabled);
         if (tree.RetainStyledTextPaint(id, info.Content, key))
             return;
         var output = new List<UiAccessibilityTextSourcePaintRun>();
@@ -35,8 +39,8 @@ public sealed partial class UiImmediateContext
             {
                 var start = info.Content.GetUtf16Offset(scalar);
                 var end = info.Content.GetUtf16Offset(scalar + 1);
-                var first = projection.SourceToDisplay[start];
-                var last = projection.SourceToDisplay[end];
+                var first = displayOffsets ? start : projection.SourceToDisplay[start];
+                var last = displayOffsets ? end : projection.SourceToDisplay[end];
                 if (first >= run.Start + run.Length)
                     break;
                 scalar++;

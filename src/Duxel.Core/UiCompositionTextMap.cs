@@ -1,13 +1,38 @@
 namespace Duxel.Core;
 
-/// <summary>Maps committed UTF-16 boundaries around an inserted, uncommitted preedit span.</summary>
-internal readonly record struct UiCompositionTextMap(int Start, int Length)
+/// <summary>Maps committed UTF-16 boundaries around an uncommitted replacement.</summary>
+internal readonly record struct UiCompositionTextMap(int Start, int Length, int ReplacedLength = 0)
 {
+    internal int SourceEnd => Start + ReplacedLength;
+    internal int DisplayEnd => Start + Length;
+
+    internal static UiCompositionTextMap FromSelection(UiTextSelection selection, int caret, int length)
+        => length > 0 && selection.HasSelection
+            ? new(Math.Min(selection.Start, selection.End), length, Math.Abs(selection.End - selection.Start))
+            : new(caret, length);
+
+    internal string Apply(string source, string? preedit)
+        => Length == 0 ? source : string.Concat(source.AsSpan(0, Start), preedit, source.AsSpan(SourceEnd));
+
+    internal static int CaretOffset(UiImeComposition composition)
+    {
+        if (composition.Text is not { Length: > 0 } text)
+            return 0;
+        var offset = Math.Clamp(composition.CaretOffset ?? text.Length, 0, text.Length);
+        return offset > 0 && offset < text.Length && char.IsSurrogatePair(text, offset - 1) ? offset - 1 : offset;
+    }
+
     internal int Display(int source, bool end = false)
-        => source > Start || source == Start && !end ? source + Length : source;
+    {
+        if (source < Start)
+            return source;
+        if (source < SourceEnd || source == SourceEnd && end)
+            return Start;
+        return source + Length - ReplacedLength;
+    }
 
     internal int Source(int display)
-        => display <= Start ? display : display <= Start + Length ? Start : display - Length;
+        => display < Start ? display : display < DisplayEnd ? Start : display - Length + ReplacedLength;
 
     internal UiTextSelection Display(UiTextSelection selection)
     {

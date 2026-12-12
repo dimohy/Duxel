@@ -4,6 +4,7 @@ namespace Duxel.Core;
 public readonly struct UiFluentSelectPresentation : IUiDropdownPresentation
 {
     public static bool CanRetainMeasurement => true;
+    public static UiMenuOptions DefaultOptions => UiFluentDropdownPresentation.DefaultOptions;
     public static UiVector2 Measure(UiControlContext context, UiDropdownOptions options)
         => UiFluentDropdownPresentation.Measure(context, options);
     public static UiRect ExpandBounds(UiRect bounds, UiDropdownOptions options)

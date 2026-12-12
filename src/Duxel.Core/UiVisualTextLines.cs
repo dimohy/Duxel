@@ -1,9 +1,10 @@
-using System.Globalization;
-
 namespace Duxel.Core;
 
 internal readonly record struct UiVisualTextLine(int Start, int End, string Text, float Width, float Y = 0, float Height = 0,
-    int DisplayStart = -1);
+    int DisplayStart = -1, float HorizontalOffset = 0)
+{
+    internal float? FormattedOrigin { get; init; }
+}
 
 internal sealed partial class UiVisualTextLines
 {
@@ -28,11 +29,14 @@ internal sealed partial class UiVisualTextLines
     private UiVisualTextLines? _composition;
     private UiVisualTextLines? _placeholder;
     private UiStyledTextSource? _styledSource;
+    private UiDisplayStyledTextSource? _plainEditorSource;
+    private bool _shapeEditor;
     private UiTextDisplayFormatter? _displayFormatter;
     internal UiTextDisplayProjection? DisplayProjection { get; private set; }
     private long _styledRevision;
     private int _activeSourceIndex = -1;
     private bool _preserveStyledBlock;
+    private bool _measureInlineFit;
     private (UiLayoutMeasurementKey Key, long Revision, float Width, float LineHeight, float Height)? _codeMeasurement;
     internal UiStyledTextSource? StyledSource => _styledSource;
     internal bool HasUnwrappedOverflow
@@ -110,10 +114,30 @@ internal sealed partial class UiVisualTextLines
 
     internal void Prepare(UiImmediateContext ui, string text, float width, float height, float lineHeight,
         float gutter, bool wrap = true, float horizontalGutter = 0, UiStyledTextSource? styled = null, int activeSourceIndex = -1,
-        bool preserveActiveBlock = false, UiTextDisplayFormatter? formatter = null, UiTextDisplayProjection? projection = null)
+        bool preserveActiveBlock = false, UiTextDisplayFormatter? formatter = null, UiTextDisplayProjection? projection = null,
+        bool measureInlineFit = false, bool shapeEditor = false)
     {
-        styled?.Prepare(text, activeSourceIndex, preserveActiveBlock);
         projection ??= formatter?.Project(text);
+        styled ??= projection?.Styling;
+        _shapeEditor = shapeEditor;
+        var paragraphStyle = shapeEditor ? ui.EditorParagraphStyle : null;
+        if (styled is UiDisplayStyledTextSource display && paragraphStyle is { } format)
+            styled = display.WithDefaultParagraph(format);
+        if (styled is null && shapeEditor && (ui.EditorUsesParagraphLayout || paragraphStyle.HasValue) && (projection?.Text ?? text).Length > 0)
+        {
+            if (projection is not null)
+                styled = projection.PlainStyling(text, paragraphStyle);
+            else
+            {
+                if (_plainEditorSource?.Source != text || _plainEditorSource.Paragraph != paragraphStyle)
+                    _plainEditorSource = UiDisplayStyledTextSource.Plain(text, text, paragraph: paragraphStyle);
+                styled = _plainEditorSource;
+            }
+        }
+        if (!ReferenceEquals(styled, _plainEditorSource))
+            _plainEditorSource = null;
+        using var textMotion = ui.BeginParagraphTextMotion((styled as UiStyledTextSliceSource)?.TextMotion);
+        styled?.Prepare(text, activeSourceIndex, preserveActiveBlock);
         _displayFormatter = formatter;
         _activeSourceIndex = activeSourceIndex;
         _preserveStyledBlock = preserveActiveBlock;
@@ -121,8 +145,8 @@ internal sealed partial class UiVisualTextLines
         var frame = ui.GetFrameCount();
         var same = _text == text && _key == key && _requestedWidth == width && _requestedHeight == height
             && _lineHeight == lineHeight && _gutter == gutter && _wrap == wrap && _horizontalGutter == horizontalGutter
-            && ReferenceEquals(_styledSource, styled) && _styledRevision == (styled?.Revision ?? 0)
-            && ReferenceEquals(DisplayProjection, projection);
+            && ReferenceEquals(_styledSource, styled) && _styledRevision == (styled?.StyleLayoutRevision ?? 0)
+            && ReferenceEquals(DisplayProjection, projection) && _measureInlineFit == measureInlineFit;
         var retain = ui.CanRetainControlTextLayout;
         if (same && (_valid && retain || _frame == frame && _valid == retain))
             return;
@@ -132,7 +156,7 @@ internal sealed partial class UiVisualTextLines
             && horizontalGutter == 0 && _horizontalGutter == 0 && height == _requestedHeight
             && styled is UiInlineFlowTextSource { RightToLeft: false, Objects.Count: 0 }
             && _text == text && _key == key && _lineHeight == lineHeight
-            && ReferenceEquals(_styledSource, styled) && _styledRevision == styled.Revision
+            && ReferenceEquals(_styledSource, styled) && _styledRevision == styled.StyleLayoutRevision
             && _nativeParagraph is { Lines.Length: 1 } paragraph
             && paragraph.Lines.Span[0].Advance * _nativeParagraphScale < MathF.Min(_requestedWidth, width))
         {
@@ -140,14 +164,14 @@ internal sealed partial class UiVisualTextLines
             _frame = frame;
             return;
         }
-        // Plain/code geometry depends on width, not the clipping height. A code
-        // view measures its natural height first, then paints that same layout.
+        // Editors can measure the natural height and arrange the same wrapped lines in a viewport.
+        // Keep the physical bidi caret edge when this changes only the clipping height.
         if (retain && _valid && wrap && _wrap && _requestedWidth == width
             && EffectiveWidth == width && (gutter == 0 || Height <= height)
             && (horizontalGutter == 0 || Width <= width)
-            && (styled is null || styled is UiCodeDocument)
+            && (styled is null or UiCodeDocument or UiDisplayStyledTextSource)
             && _text == text && _key == key && _lineHeight == lineHeight
-            && ReferenceEquals(_styledSource, styled) && _styledRevision == (styled?.Revision ?? 0)
+            && ReferenceEquals(_styledSource, styled) && _styledRevision == (styled?.StyleLayoutRevision ?? 0)
             && ReferenceEquals(DisplayProjection, projection))
         {
             _requestedHeight = height;
@@ -160,7 +184,7 @@ internal sealed partial class UiVisualTextLines
         // Unwrapped plain/code paragraphs have no width-dependent objects or line breaks.
         if (!wrap && !_wrap && retain && _valid && (styled is null || styled is UiCodeDocument)
             && _text == text && _key == key && _lineHeight == lineHeight
-            && ReferenceEquals(_styledSource, styled) && _styledRevision == (styled?.Revision ?? 0)
+            && ReferenceEquals(_styledSource, styled) && _styledRevision == (styled?.StyleLayoutRevision ?? 0)
             && ReferenceEquals(DisplayProjection, projection))
         {
             _requestedWidth = width;
@@ -179,10 +203,11 @@ internal sealed partial class UiVisualTextLines
         _valid = false;
         _frame = -1;
         _styledSource = styled;
-        _styledRevision = styled?.Revision ?? 0;
+        _styledRevision = styled?.StyleLayoutRevision ?? 0;
+        _measureInlineFit = measureInlineFit;
         DisplayProjection = projection;
         _lineHeight = lineHeight;
-        var starts = StringInfo.ParseCombiningCharacters(text);
+        var starts = UiTextDisplayProjection.SourceElementStarts(text, projection?.KeepsCarriageReturns == true);
         _boundaries = new int[starts.Length + 1];
         starts.CopyTo(_boundaries, 0);
         _boundaries[^1] = text.Length;
@@ -212,7 +237,12 @@ internal sealed partial class UiVisualTextLines
         {
             UpdateUnwrappedViewport(width, height, gutter, horizontalGutter);
         }
-        PrepareGeometry(ui);
+        if (!measureInlineFit)
+        {
+            PrepareGeometry(ui);
+            if (styled is UiInlineTextSource { Paragraph: { } inlineOptions } inline)
+                ApplyInlineParagraphOptions(ui, inline, inlineOptions, width, height, wrap);
+        }
         if (_lines.Capacity > Math.Max(64, _lines.Count * 4L))
             _lines.Capacity = Math.Max(64, _lines.Count);
         _text = text;
@@ -246,6 +276,16 @@ internal sealed partial class UiVisualTextLines
     private void Build(UiImmediateContext ui, string text, float width, bool wrap)
     {
         ClearNativeParagraph();
+        if (_styledSource is UiInlineTextSource { ParagraphRanges.Length: > 0, Paragraph: { } options } inline)
+        {
+            BuildInlineParagraphRows(ui, inline, options, width, wrap);
+            return;
+        }
+        if (_styledSource is UiDisplayStyledTextSource { Paragraphs.Length: > 0 } editor)
+        {
+            BuildEditorParagraphRows(ui, editor, width, wrap);
+            return;
+        }
         if (_styledSource is not null)
         {
             BuildStyled(ui, text, width, wrap);
@@ -257,16 +297,18 @@ internal sealed partial class UiVisualTextLines
         EffectiveWidth = width;
         var projection = DisplayProjection;
         var display = projection?.Text ?? text;
+        var keepsCarriageReturns = projection?.KeepsCarriageReturns == true;
+        wrap &= ui.EditorTextWraps;
         var begin = 0;
         while (true)
         {
             var start = _boundaries[begin];
-            var startsHardLine = start == 0 || text[start - 1] is '\r' or '\n';
+            var startsHardLine = start == 0 || IsLineBreak(text[start - 1]);
             var displayStart = projection?.Display(start, end: startsHardLine) ?? start;
             var end = begin;
             var whitespace = -1;
             var measured = 0f;
-            while (end < _boundaries.Length - 1 && text[_boundaries[end]] is not ('\r' or '\n'))
+            while (end < _boundaries.Length - 1 && !IsLineBreak(text[_boundaries[end]]))
             {
                 var next = end + 1;
                 var visualEnd = projection?.Display(_boundaries[next]) ?? _boundaries[next];
@@ -283,7 +325,7 @@ internal sealed partial class UiVisualTextLines
                 if (wrap && candidate > width)
                     break;
             }
-            if (wrap && end < _boundaries.Length - 1 && text[_boundaries[end]] is not ('\r' or '\n')
+            if (wrap && end < _boundaries.Length - 1 && !IsLineBreak(text[_boundaries[end]])
                 && whitespace > begin && whitespace < end)
             {
                 end = whitespace;
@@ -298,11 +340,13 @@ internal sealed partial class UiVisualTextLines
             Width = MathF.Max(Width, measured);
             if (end == _boundaries.Length - 1)
                 break;
-            begin = text[_boundaries[end]] is '\r' or '\n' ? end + 1 : end;
+            begin = IsLineBreak(text[_boundaries[end]]) ? end + 1 : end;
         }
         Height = Count * _lineHeight;
         if (projection is not null && Width > width + .5f)
             HasUnwrappedOverflow = true;
+
+        bool IsLineBreak(char character) => character == '\n' || !keepsCarriageReturns && character == '\r';
     }
 
     internal int FindLine(int index)
@@ -325,31 +369,33 @@ internal sealed partial class UiVisualTextLines
         if (_hitAffinityIndex == index && _hitAffinityLine == line)
             return _hitAffinityX;
         if (_geometry.Count > line && _geometry[line] is { } geometry)
-            return geometry.Layout.CaretX(GeometryPosition(Math.Clamp(index, row.Start, row.End), geometry)) * geometry.Scale;
+            return row.HorizontalOffset + geometry.Layout.CaretX(GeometryPosition(Math.Clamp(index, row.Start, row.End), geometry,
+                end: DisplayProjection is not null)) * geometry.Scale;
         if (index <= row.Start)
-            return 0;
+            return row.HorizontalOffset;
         var boundary = Array.BinarySearch(_boundaries, Math.Min(index, row.End));
         if (boundary < 0)
             boundary = ~boundary - 1;
-        return _advances[Math.Max(0, boundary)];
+        return row.HorizontalOffset + _advances[Math.Max(0, boundary)];
     }
 
-    internal int Hit(float x, float y, float lineHeight)
+    internal int Hit(float x, float y, float lineHeight, bool primaryCaret = false)
     {
         var line = LineAtY(y);
         ClearAffinity();
-        var index = HitLine(x, line);
+        var index = HitLine(x, line, primaryCaret);
         _affinityIndex = index == _lines[line].End ? index : -1;
         return index;
     }
 
-    private int HitLine(float x, int line)
+    private int HitLine(float x, int line, bool primaryCaret = false)
     {
         if (StyledTableRows.TryGetValue(line, out var table))
             return AtomicBoundary(HitStyledTableCell(x, line, table), forward: true);
         if (_geometry.Count > line && _geometry[line] is { } geometry)
-            return HitGeometry(x, line, geometry);
+            return HitGeometry(x, line, geometry, primaryCaret);
         var row = _lines[line];
+        x -= row.HorizontalOffset;
         var first = Array.BinarySearch(_boundaries, row.Start);
         var last = Array.BinarySearch(_boundaries, row.End);
         var previous = 0f;
@@ -381,7 +427,7 @@ internal sealed partial class UiVisualTextLines
     {
         var result = _lines[FindLine(index)].Start;
         ClearAffinity();
-        return result;
+        return DisplayProjection is { } projection ? projection.Source(projection.Display(result, end: true)) : result;
     }
     internal (int Start, int End) HardLineRange(int index)
     {
@@ -434,14 +480,16 @@ internal sealed partial class UiVisualTextLines
     }
     internal void ClearAffinity()
     {
-        _hitAffinityIndex = _hitAffinityLine = -1;
+        _hitAffinityIndex = _hitAffinityLine = _hitAffinityDisplay = -1;
         _affinityIndex = -1;
         _verticalX = null;
         _verticalCaret = -1;
     }
     internal void Refresh(UiImmediateContext ui, string text, int caretIndex) =>
-        Prepare(ui, text, _requestedWidth, _requestedHeight, _lineHeight, _gutter, _wrap, _horizontalGutter, _styledSource,
-            _activeSourceIndex < 0 ? -1 : caretIndex, _preserveStyledBlock, _displayFormatter);
+        Prepare(ui, text, _requestedWidth, _requestedHeight, _lineHeight, _gutter, _wrap, _horizontalGutter,
+            _styledSource is UiDisplayStyledTextSource && (_displayFormatter is not null || ReferenceEquals(_styledSource, _plainEditorSource))
+                ? null : _styledSource,
+            _activeSourceIndex < 0 ? -1 : caretIndex, _preserveStyledBlock, _displayFormatter, shapeEditor: _shapeEditor);
     internal int Snap(int index)
     {
         var position = Array.BinarySearch(_boundaries, index);
@@ -478,6 +526,8 @@ internal sealed partial class UiVisualTextLines
         _geometry.Clear();
         _text = null;
         _styledSource = null;
+        _plainEditorSource = null;
+        _shapeEditor = false;
         DisplayProjection = null;
         _displayFormatter = null;
         ClearStyledTables();
@@ -485,6 +535,8 @@ internal sealed partial class UiVisualTextLines
         _codeMeasurement = null;
         _activeSourceIndex = -1;
         _preserveStyledBlock = false;
+        _measureInlineFit = false;
+        InlineAutoSize = null;
         Height = 0;
         _key = default;
         _valid = false;

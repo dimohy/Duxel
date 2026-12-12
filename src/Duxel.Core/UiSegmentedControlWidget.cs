@@ -39,6 +39,7 @@ public partial class UiSegmentedControlWidget : UiControlWidget
     private bool _layoutRightToLeft;
     private readonly WeakReference<UiImmediateContext> _layoutContext = new(null!);
     private float _layoutDesiredWidth;
+    private float _layoutHeightLimit;
     private bool _layoutValid;
     private UiVector2 _size;
     internal int LayoutBuildCount { get; private set; }
@@ -134,10 +135,12 @@ public partial class UiSegmentedControlWidget : UiControlWidget
     internal UiVector2 Prepare(UiImmediateContext ui, UiControlContext context, float width)
     {
         var key = ui.CurrentControlTextLayoutKey;
+        var joinedSpace = _options.EqualWidth ? JoinedSegmentSpace : null;
+        var heightLimit = joinedSpace.HasValue ? context.LayoutConstraints.MaxHeight : float.PositiveInfinity;
         var rightToLeft = _options.RightToLeft || context.RightToLeft;
         var sameContext = _layoutContext.TryGetTarget(out var prior) && ReferenceEquals(prior, ui);
         var directionChanged = _layoutRightToLeft != rightToLeft;
-        if (_layoutValid && sameContext && _layoutKey == key && !directionChanged
+        if (_layoutValid && sameContext && _layoutKey == key && !directionChanged && _layoutHeightLimit == heightLimit
             && _size.X == MathF.Min(_layoutDesiredWidth, width))
             return _size;
         LayoutBuildCount++;
@@ -154,16 +157,19 @@ public partial class UiSegmentedControlWidget : UiControlWidget
         {
             var (size, layout) = MeasureSegment(context, i);
             var natural = size.X;
-            Layouts[i] = layout with { Bounds = new(0, 0, natural, 0) };
+            Layouts[i] = layout with { Bounds = new(0, 0, natural, size.Y) };
             maximum = MathF.Max(maximum, natural);
             total += natural;
             height = MathF.Max(height, size.Y);
         }
-        var desired = _options.Width > 0 ? _options.Width
-            : (_options.EqualWidth ? maximum * _items.Length : total) + _options.HorizontalInset * 2;
+        height = MathF.Min(height, heightLimit);
+        var naturalWidth = joinedSpace is { } space ? UiJoinedSegmentRow.NaturalWidth(maximum, _items.Length, space)
+            : _options.EqualWidth ? maximum * _items.Length : total;
+        naturalWidth += _options.HorizontalInset * 2;
+        var desired = _options.Width > 0 ? _options.Width : naturalWidth;
         var actual = _items.Length == 0 ? 0 : MathF.Min(desired, width);
         ContentWidth = _options.IsFixedWidth || _items.Length == 0 ? actual
-            : MathF.Max(actual, (_options.EqualWidth ? maximum * _items.Length : total) + _options.HorizontalInset * 2);
+            : MathF.Max(actual, naturalWidth);
         var inset = MathF.Min(_options.HorizontalInset, ContentWidth / 2);
         var available = MathF.Max(0, ContentWidth - inset * 2);
         var wasScrollable = Scroll.Maximum > 0;
@@ -171,8 +177,15 @@ public partial class UiSegmentedControlWidget : UiControlWidget
         Scroll.ContentWidth = ContentWidth;
         Scroll.SetOffset(directionChanged || !wasScrollable ? rightToLeft ? Scroll.Maximum : 0 : Scroll.Offset);
         var x = 0f;
+        var joined = new UiJoinedSegmentRow(available, Layouts.Length, joinedSpace.GetValueOrDefault());
         for (var i = 0; i < Layouts.Length; i++)
         {
+            if (joinedSpace.HasValue)
+            {
+                var slot = joined.Slot(i, Layouts[i].Bounds.Height, height, rightToLeft);
+                Layouts[i] = ArrangeSegment(context, i, Layouts[i], slot with { X = slot.X + inset });
+                continue;
+            }
             var w = _options.EqualWidth ? available / Layouts.Length : total > 0 ? available * Layouts[i].Bounds.Width / total : 0;
             var left = inset + (rightToLeft ? available - x - w : x);
             Layouts[i] = ArrangeSegment(context, i, Layouts[i], new(left, 0, w, height));
@@ -182,6 +195,7 @@ public partial class UiSegmentedControlWidget : UiControlWidget
         _layoutKey = key;
         _layoutRightToLeft = rightToLeft;
         _layoutDesiredWidth = _items.Length == 0 ? 0 : desired;
+        _layoutHeightLimit = heightLimit;
         _layoutContext.SetTarget(ui);
         _layoutValid = CanRetainMeasurement && ui.CanRetainControlTextLayout;
         return _size;
@@ -220,6 +234,7 @@ public partial class UiSegmentedControlWidget : UiControlWidget
         UiSegmentedControlReleaseBehavior.Process(input);
     internal virtual UiControlTypographyScope BeginSegmentTypography(UiControlContext context) =>
         context.BeginTypography<UiRegularTypeface, UiSegmentedControlTypography>();
+    internal virtual float? JoinedSegmentSpace => null;
     internal virtual (UiVector2 Size, UiRadioOptionLayout Layout) MeasureSegment(UiControlContext context, int index)
     {
         var item = _items[index];

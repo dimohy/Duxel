@@ -18,6 +18,14 @@ public sealed partial class UiImmediateContext
     private int _resolvedIdentifierCharacters;
     private UiWidget? _identityWidget;
 
+    internal string WidgetIdentityPrefix => _idPrefix;
+
+    internal void PushWidgetIdentityPrefix(string prefix)
+    {
+        _idStack.Push(_idPrefix);
+        _idPrefix = prefix;
+    }
+
     internal UiWidget? PushWidgetIdentity(UiWidget widget,string scope)
     {
         var previous=_identityWidget;

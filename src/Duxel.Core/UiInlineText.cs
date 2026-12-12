@@ -6,16 +6,24 @@ public enum UiInlineTextWeight
 }
 
 /// <summary>Literal text with an explicit face; no Markdown or markup is interpreted.</summary>
-public readonly record struct UiInlineTextRun(string Text, UiInlineTextWeight Weight = UiInlineTextWeight.Regular);
+public readonly record struct UiInlineTextRun(string Text, UiInlineTextWeight Weight = UiInlineTextWeight.Regular)
+{
+    internal UiTextDefaults? Defaults { get; init; }
+    internal UiInlineLinkStyle? LinkStyle { get; init; }
+}
 
 /// <summary>One Body1 text root with retained, mixed-weight wrapping and passive accessibility.</summary>
 [UiComponent("InlineText", UiComponentExposure.Infrastructure)]
 public class UiInlineText : UiControlWidget
 {
     private readonly UiInlineTextSource _source;
+    private readonly UiInlineLinkSet? _links;
+    private readonly Func<string>? _getText;
+    private readonly UiParagraphLayoutObserver? _observeLayout;
     // Nested scroll and flex containers may measure a probe width at each level.
     private readonly UiVisualTextVariants _layouts = new(capacity: 4);
     private bool _wrap;
+    private bool _declaredRightToLeft;
     private UiColor? _color;
     private UiItemHorizontalAlign _horizontalAlignment;
     private string? _accessibilityIdentity;
@@ -25,10 +33,17 @@ public class UiInlineText : UiControlWidget
         : this(runs, wrap, color, identity, UiStyledTextFlags.None) { }
 
     internal UiInlineText(IReadOnlyList<UiInlineTextRun> runs, bool wrap, UiColor? color,
-        UiWidgetIdentity identity, UiStyledTextFlags baseFlags) : base(identity)
+        UiWidgetIdentity identity, UiStyledTextFlags baseFlags, bool inheritTextDefaults = false, UiInlineLinkSet? links = null,
+        UiInlineParagraphOptions? paragraph = null, Func<string>? getText = null, UiTextDefaults? paragraphStyle = null,
+        UiParagraphLayoutObserver? observeLayout = null,
+        UiParagraphStyleInterval<UiInlineParagraphRangeStyle>[]? paragraphRanges = null) : base(identity)
     {
-        _source = new(baseFlags);
-        _source.Replace(runs);
+        _source = new(baseFlags, inheritTextDefaults, paragraph, paragraphStyle, paragraphRanges);
+        if (getText is null)
+            _source.Replace(runs);
+        _links = links;
+        _getText = getText;
+        _observeLayout = observeLayout;
         _wrap = wrap;
         _color = color;
     }
@@ -45,6 +60,8 @@ public class UiInlineText : UiControlWidget
         {
             ThrowIfDisposed();
             ThrowIfBuilding();
+            if (_links is not null)
+                throw new InvalidOperationException("Text with links has fixed source ranges.");
             if (_source.Replace(value))
                 RequestRebuild();
         }
@@ -83,9 +100,10 @@ public class UiInlineText : UiControlWidget
         set
         {
             ThrowIfDisposed();
-            if (_source.RightToLeft == value)
+            if (_declaredRightToLeft == value)
                 return;
             ThrowIfBuilding();
+            _declaredRightToLeft = value;
             _source.SetRightToLeft(value);
             RequestRebuild();
         }
@@ -121,27 +139,118 @@ public class UiInlineText : UiControlWidget
         }
     }
 
+    /// <summary>Supplies the default foreground during drawing, before per-span colors are applied.</summary>
+    public Func<UiColor>? ForegroundProvider { get; init; }
+
     internal UiVisualTextLines VisualLines => _layouts.Latest;
+    internal bool HasAuthoredParagraphRanges => _source.HasAuthoredParagraphRanges;
     internal int LayoutBuilds => _layouts.Builds;
-    protected override bool CanRetainMeasurement => true;
+    protected override bool CanRetainMeasurement => _getText is null;
+    internal override bool AllowsContentOverflow => _source.Paragraph is { Overflow: UiInlineTextOverflow.Visible };
     protected override UiVector2 MeasureContent(UiControlContext context)
-        => context.MeasureInlineText(_source, _layouts.ForWidth(_wrap ? context.InlineTextLayoutWidth : 0), _wrap);
+    {
+        PrepareSource(context);
+        return context.MeasureInlineText(_source, ChooseLayout(context), _wrap);
+    }
     protected override void RenderControl(UiImmediateContext ui)
-        => ui.RenderInlineText(_source, _layouts.ForWidth(_wrap ? ui.InlineTextLayoutWidth : 0), _wrap, _color,
-            ref _accessibilityIdentity, alignment : HorizontalAlignment);
+    {
+        var context = new UiControlContext(ui);
+        PrepareSource(context);
+        var alignment = _source.Paragraph?.PhysicalAlignment(_source.RightToLeft) ?? HorizontalAlignment;
+        ui.RenderInlineText(_source, ChooseLayout(context), _wrap, _color,
+            ref _accessibilityIdentity, alignment: alignment, links: _links, observeLayout: _observeLayout, foreground: ForegroundProvider);
+        if (_links?.TakeStyleChange() is not { } change || change == UiInlineLinkStyle.Change.None || IsDisposed)
+            return;
+        if (change == UiInlineLinkStyle.Change.Layout)
+        {
+            _source.InvalidateStyleLayout();
+            RequestRebuild();
+        }
+        else
+            RequestFrame();
+    }
+
+    private UiVisualTextLines ChooseLayout(UiControlContext context)
+        => _layouts.ForWidth(_wrap || _source.Paragraph.HasValue ? context.InlineTextLayoutWidth : 0,
+            _source.Paragraph is { Ellipsis: true } or { UsesAutoSize: true } ? context.LayoutConstraints.MaxHeight : 0);
+
+    private void PrepareSource(UiControlContext context)
+    {
+        if (_getText is { } getText)
+        {
+            var text = getText() ?? string.Empty;
+            if (text != _source.Source || _source.InlineRuns.Count == 0)
+                _source.Replace([new(text)]);
+        }
+        _source.PrepareParagraph(context, _declaredRightToLeft);
+    }
 
     private protected override void ReleaseOwnedResources()
     {
         _layouts.Clear();
         _source.Clear();
+        _links?.Release();
+        _observeLayout?.Dispose();
         _accessibilityIdentity = null;
         base.ReleaseOwnedResources();
     }
 }
 
-internal sealed class UiInlineTextSource(UiStyledTextFlags baseFlags = UiStyledTextFlags.None) : UiStyledTextSource
+internal sealed class UiInlineTextSource(UiStyledTextFlags baseFlags = UiStyledTextFlags.None, bool inheritTextDefaults = false,
+    UiInlineParagraphOptions? paragraph = null, UiTextDefaults? paragraphStyle = null,
+    UiParagraphStyleInterval<UiInlineParagraphRangeStyle>[]? paragraphRanges = null) : UiStyledTextSource
 {
-    internal UiStyledTextStyle BaseStyle => new(Flags : baseFlags);
+    internal bool HasAuthoredParagraphRanges { get; } = paragraphRanges is { Length: > 0 };
+    internal UiParagraphStyleInterval<UiInlineParagraphRangeStyle>[] ParagraphRanges { get; private set; } = [];
+    private readonly UiInlineParagraphOptions? _authoredParagraph = paragraph;
+    internal UiInlineParagraphOptions? Paragraph { get; private set; } = paragraph;
+    internal float? AutoSizeLineHeight { get; } = paragraphStyle?.LineHeight;
+    internal UiStyledTextStyle BaseStyle { get; } = new(Flags : baseFlags)
+    {
+        Defaults = inheritTextDefaults ? new(ResolveBaseDefaults(paragraph, paragraphStyle)) : null
+    };
+
+    private static UiTextDefaults ResolveBaseDefaults(UiInlineParagraphOptions? paragraph, UiTextDefaults? style)
+    {
+        var validated = style?.Validate() ?? default;
+        return paragraph is { UsesAutoSize: true } ? validated with { FontSize = null, LineHeight = null } : validated;
+    }
+
+    internal void PrepareParagraph(UiControlContext context, bool? legacyRightToLeft = null,
+        bool applyScopedStyle = true)
+    {
+        var resolved = _authoredParagraph;
+        if (inheritTextDefaults && applyScopedStyle)
+        {
+            var style = paragraphStyle?.Merge(context.TextDefaults) ?? context.TextDefaults;
+            if (style.HasParagraphStyle)
+            {
+                var options = _authoredParagraph ?? new UiInlineParagraphOptions(1, int.MaxValue, UiInlineTextOverflow.Clip,
+                    UiParagraphAlignment.Unspecified, legacyRightToLeft == true ? true : null);
+                var (rightToLeft, resolveDirection) = UnicodeParagraphDirection.Resolve(
+                    style.TextDirection ?? UiTextParagraphDirection.Unspecified, null);
+                var explicitDirection = options.RightToLeft.HasValue || options.ResolveDirection is not null;
+                resolved = options with
+                {
+                    Alignment = options.Alignment == UiParagraphAlignment.Unspecified
+                        ? style.TextAlign ?? UiParagraphAlignment.Start : options.Alignment,
+                    RightToLeft = explicitDirection ? options.RightToLeft : rightToLeft,
+                    ResolveDirection = explicitDirection ? options.ResolveDirection : resolveDirection,
+                    Indent = options.Indent ?? style.TextIndent,
+                    LineHeightStyle = options.LineHeightStyle ?? style.LineHeightStyle,
+                    IncludeFontPadding = options.IncludeFontPadding ?? style.IncludeFontPadding,
+                    Wrapping = _authoredParagraph.HasValue ? options.Wrapping.WithDefaults(style.ParagraphWrapping)
+                        : style.ParagraphWrapping.GetValueOrDefault()
+                };
+            }
+        }
+        if (Paragraph != resolved)
+        {
+            Paragraph = resolved;
+            InvalidateStyleLayout();
+        }
+        SetRightToLeft(resolved.HasValue ? resolved.Value.RightToLeft ?? context.RightToLeft : legacyRightToLeft ?? context.RightToLeft);
+    }
     internal bool RightToLeft
     {
         get; private set;
@@ -149,16 +258,22 @@ internal sealed class UiInlineTextSource(UiStyledTextFlags baseFlags = UiStyledT
 
     internal void SetRightToLeft(bool value)
     {
+        if (RightToLeft == value)
+            return;
         RightToLeft = value;
         _revision++;
+        InvalidateStyleLayout();
         ReleaseProjection();
     }
     private IReadOnlyList<UiInlineTextRun> _inlineRuns = Array.AsReadOnly(Array.Empty<UiInlineTextRun>());
     private UiStyledSourceRun[] _runs = [];
     private string _source = string.Empty;
     private long _revision;
+    private long _layoutRevision;
     internal IReadOnlyList<UiInlineTextRun> InlineRuns => _inlineRuns;
     internal override long Revision => _revision;
+    internal override long StyleLayoutRevision => _layoutRevision;
+    internal void InvalidateStyleLayout() => _layoutRevision++;
     internal override string Source => _source;
     internal override IReadOnlyList<UiStyledSourceRun> Runs => _runs;
     internal override UiSourceTextRange? ActiveBlock => null;
@@ -176,6 +291,7 @@ internal sealed class UiInlineTextSource(UiStyledTextFlags baseFlags = UiStyledT
             ArgumentNullException.ThrowIfNull(run.Text);
             if ((uint)run.Weight > (uint)UiInlineTextWeight.Bold)
                 throw new ArgumentOutOfRangeException(nameof(runs), "Inline text requires a supported face.");
+            run.Defaults?.Validate();
             snapshot[i] = run;
             length = checked(length + run.Text.Length);
         }
@@ -194,7 +310,12 @@ internal sealed class UiInlineTextSource(UiStyledTextFlags baseFlags = UiStyledT
                 UiInlineTextWeight.Bold => UiStyledTextFlags.Bold,
                 _ => throw new InvalidOperationException("Inline face was not validated.")
             };
-            var style = new UiStyledTextStyle(Flags : flags | baseFlags);
+            var style = BaseStyle with
+            {
+                Flags = flags | baseFlags,
+                Defaults = run.LinkStyle is { } link ? new(run.Defaults ?? default, link)
+                    : run.Defaults is { } defaults && defaults != default ? new(defaults) : BaseStyle.Defaults
+            };
             if (styled.Count > 0 && styled[^1].Style == style)
             {
                 var previous = styled[^1];
@@ -211,21 +332,26 @@ internal sealed class UiInlineTextSource(UiStyledTextFlags baseFlags = UiStyledT
             source.Append(run.Text);
         }
         var literal = source.ToString();
+        var normalized = paragraphRanges is { Length: > 0 }
+            ? UiParagraphStyleInterval<UiInlineParagraphRangeStyle>.Resolve(literal, paragraphRanges,
+                static (child, parent) => child.NestIn(parent)) : [];
         var boundaries = System.Globalization.StringInfo.ParseCombiningCharacters(literal);
         for (var i = 0; i < styled.Count; i++)
         {
             var run = styled[i];
             if (i > 0 && Array.BinarySearch(boundaries, run.Source.Start) < 0)
-                throw new ArgumentException("An inline face change cannot split a Unicode text element.", nameof(runs));
+                throw new ArgumentException("An inline style change cannot split a Unicode text element.", nameof(runs));
             styled[i] = run with
             {
                 Display = literal.Substring(run.Source.Start, run.Source.Length)
             };
         }
         _inlineRuns = Array.AsReadOnly(snapshot);
+        ParagraphRanges = normalized;
         _source = literal;
         _runs = styled.ToArray();
         _revision++;
+        InvalidateStyleLayout();
         ReleaseProjection();
         return true;
     }
@@ -239,9 +365,11 @@ internal sealed class UiInlineTextSource(UiStyledTextFlags baseFlags = UiStyledT
     internal void Clear()
     {
         _inlineRuns = Array.AsReadOnly(Array.Empty<UiInlineTextRun>());
+        ParagraphRanges = [];
         _source = string.Empty;
         _runs = [];
         _revision++;
+        InvalidateStyleLayout();
         ReleaseProjection();
     }
 }

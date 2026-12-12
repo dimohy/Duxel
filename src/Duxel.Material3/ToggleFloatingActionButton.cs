@@ -1,4 +1,3 @@
-using System.Numerics;
 using Duxel.Core;
 
 namespace Duxel.Material3;
@@ -18,6 +17,10 @@ public sealed record Material3ToggleFabOptions(Material3ToggleFabState? Unchecke
     /// <summary>Minimum reserved input size in layout units. Zero uses the configured footprint.</summary>
     [UiDslOptions]
     public float MinimumTargetSize { get; init; } = 48;
+
+    /// <summary>Follows the animated face for input and accessibility while keeping the layout footprint.</summary>
+    [UiDslOptions]
+    public bool UseAnimatedTarget { get; init; }
 }
 
 /// <summary>The sampled FAB style that a C# appearance function can customize.</summary>
@@ -74,7 +77,8 @@ public static partial class Material
             throw new ArgumentOutOfRangeException(nameof(options), "The FAB icon switches at a progress greater than 0 and at most 1.");
         if (!ValidSurfaceDimension(minimumTargetSize))
             throw new ArgumentOutOfRangeException(nameof(options), "The minimum FAB target size must be finite and nonnegative.");
-        return new ToggleFabButton(label, value, off, on, alignment, footprint, minimumTargetSize, switchAt, appearance)
+        return new ToggleFabButton(label, value, off, on, alignment, footprint, minimumTargetSize, switchAt,
+            options?.UseAnimatedTarget == true, appearance)
         {
             Content = new(default, IconOnly: true),
             ReducedMotion = reducedMotion
@@ -107,18 +111,24 @@ public static partial class Material
         private readonly float _switchAt;
         private readonly Func<float, Material3ToggleFabAppearance, Material3ToggleFabAppearance>? _appearance;
         private MaterialEffectsSpring _progress;
-        private FabColors _fill, _ink;
+        private MaterialColorInterpolation _fill, _ink;
+        private WeakReference<UiImmediateContext>? _sampleContext;
+        private int _sampleFrame;
+        private bool _sampleChecked;
+        private (Material3ToggleFabAppearance Appearance, UiWidget? Icon) _sample;
         internal float Footprint { get; }
         internal float MinimumTargetSize { get; }
+        internal bool UseAnimatedTarget { get; }
         internal override bool AllowsVisualOverflow => true;
 
         internal ToggleFabButton(string label, UiBinding<bool> value, FabState off, FabState on, UiAlignment alignment,
-            float footprint, float minimumTargetSize, float switchAt,
+            float footprint, float minimumTargetSize, float switchAt, bool useAnimatedTarget,
             Func<float, Material3ToggleFabAppearance, Material3ToggleFabAppearance>? appearance)
             : base(label, value)
         {
             (_off, _on, _alignment, Footprint, MinimumTargetSize, _switchAt, _appearance) =
                 (off, on, alignment, footprint, minimumTargetSize, switchAt, appearance);
+            UseAnimatedTarget = useAnimatedTarget;
             if (off.Widget is { } resting)
                 ValidateOwnedChild("unchecked", resting);
             if (on.Widget is { } checkedIcon && !ReferenceEquals(checkedIcon, off.Widget))
@@ -129,23 +139,27 @@ public static partial class Material
                 OwnChild("checked", checkedContent);
         }
 
-        internal void Paint(UiControlContext context, UiRect allocation, UiButtonInteraction interaction, bool isChecked)
+        private (Material3ToggleFabAppearance Appearance, UiWidget? Icon) Sample(UiControlContext context, bool isChecked)
         {
             var ui = context.Immediate;
+            if (_sampleContext is { } reference && reference.TryGetTarget(out var previous) && ReferenceEquals(previous, ui))
+            {
+                if (_sampleFrame == context.LayoutFrame)
+                    return _sample;
+            }
+            else
+            {
+                (_sampleContext ??= new(ui)).SetTarget(ui);
+                _progress = default;
+            }
+
             var theme = context.Theme;
             var colors = Material3Theme.Colors(theme);
-            var expressive = Material3Theme.IsExpressive(theme);
             var now = context.TimeSeconds;
             var target = isChecked ? 1f : 0f;
             var instant = context.ReducedToggleMotion || ui.HostPrefersReducedMotion || theme.ForcedColors.HasValue;
-            var progress = Math.Clamp(_progress.Advance(now, target, instant, expressive ? .6 : .9,
-                expressive ? 800 : 1400, .001, .02), 0, 1);
-            if (!_progress.Settled)
-                ui.RequestFrameAt(now + 1d / 60);
-            if (!context.IsPresentationPass || allocation.Width <= 0 || allocation.Height <= 0)
-                return;
-
-            allocation = CenterFabFace(allocation, new(Footprint, Footprint), MinimumTargetSize);
+            var progress = Math.Clamp(_progress.Advance(now, target, instant,
+                Material3Theme.Spring(theme, Material3SpringRole.FastSpatial), .001, .02), 0, 1);
             var icon = progress >= _switchAt ? _on : _off;
             var frame = new Material3ToggleFabAppearance(
                 Mix(_off.Size, _on.Size, progress), Mix(_off.Radius, _on.Radius, progress),
@@ -158,12 +172,43 @@ public static partial class Material
                 frame = custom(progress, frame);
                 ValidateFabAppearance(frame.Size, frame.CornerRadius, frame.IconSize, frame.Symbol, "appearance");
             }
+            (_sampleFrame, _sampleChecked) = (context.LayoutFrame, isChecked);
+            return _sample = (frame, icon.Widget);
+        }
 
-            var size = MathF.Min(frame.Size, MathF.Min(allocation.Width, allocation.Height));
+        private UiRect Face(UiControlContext context, UiRect allocation, float naturalSize)
+        {
+            allocation = CenterFabFace(allocation, new(Footprint, Footprint), InteractiveLayoutSize(context, MinimumTargetSize));
+            var size = MathF.Min(naturalSize, MathF.Min(allocation.Width, allocation.Height));
             var alignX = context.RightToLeft ? -_alignment.X : _alignment.X;
-            var surface = new UiRect(allocation.X + (allocation.Width - size) * (1 + alignX) * .5f,
+            return new(allocation.X + (allocation.Width - size) * (1 + alignX) * .5f,
                 allocation.Y + (allocation.Height - size) * (1 + _alignment.Y) * .5f, size, size);
-            var radius = MathF.Min(size * .5f, frame.CornerRadius);
+        }
+
+        internal UiRect AnimatedTarget(UiControlContext context, UiRect allocation, bool isChecked)
+        {
+            var surface = Face(context, allocation, Sample(context, isChecked).Appearance.Size);
+            var minimum = InteractiveLayoutSize(context, MinimumTargetSize);
+            var width = MathF.Min(allocation.Width, MathF.Max(surface.Width, minimum));
+            var height = MathF.Min(allocation.Height, MathF.Max(surface.Height, minimum));
+            return new(Math.Clamp(surface.X - (width - surface.Width) * .5f, allocation.X, allocation.X + allocation.Width - width),
+                Math.Clamp(surface.Y - (height - surface.Height) * .5f, allocation.Y, allocation.Y + allocation.Height - height),
+                width, height);
+        }
+
+        internal void Paint(UiControlContext context, UiRect allocation, UiButtonInteraction interaction, bool isChecked)
+        {
+            var ui = context.Immediate;
+            var (frame, icon) = Sample(context, isChecked);
+            if (!_progress.Settled || _sampleChecked != isChecked)
+                ui.RequestFrameAt(context.TimeSeconds + UiTransitionOptions.DefaultFrameIntervalSeconds);
+            if (!context.IsPresentationPass || allocation.Width <= 0 || allocation.Height <= 0)
+                return;
+
+            var theme = context.Theme;
+            var colors = Material3Theme.Colors(theme);
+            var surface = Face(context, allocation, frame.Size);
+            var radius = MathF.Min(surface.Width * .5f, frame.CornerRadius);
             var fill = frame.ContainerColor;
             var ink = frame.IconColor;
             var outline = 0f;
@@ -184,12 +229,12 @@ public static partial class Material
             context.Frame(surface, fill, ink, radius, outline);
             PaintOwnedRipple(context, surface, radius, ink, interaction, pressRadius: _off.Size * .70710678f);
 
-            var iconSize = MathF.Min(size, frame.IconSize);
+            var iconSize = MathF.Min(surface.Width, frame.IconSize);
             if (iconSize > 0)
             {
-                var inset = (size - iconSize) * .5f;
+                var inset = (surface.Width - iconSize) * .5f;
                 var iconBounds = new UiRect(surface.X + inset, surface.Y + inset, iconSize, iconSize);
-                if (icon.Widget is { } widget)
+                if (icon is { } widget)
                 {
                     using var shape = radius > 0 ? context.RoundedClip(surface, radius) : default;
                     UiMenuSlotLayout.RenderWidget(context, widget, iconBounds, ink);
@@ -197,32 +242,13 @@ public static partial class Material
                 else
                     Symbol(frame.Symbol).Paint(context, iconBounds, ink, interaction);
             }
-            if (interaction.FocusVisible)
+            if (interaction.FocusVisible && theme.ForcedColors.HasValue)
                 context.FocusOutline(surface, radius, ink);
         }
 
         private static float Mix(float from, float to, float progress)
             => (float)(from + ((double)to - from) * progress);
 
-        private struct FabColors
-        {
-            private UiColor _from, _to;
-            private Vector4 _fromLab, _toLab;
-
-            internal UiColor Sample(UiColor from, UiColor to, float progress)
-            {
-                if (progress <= 0 || from == to)
-                    return from;
-                if (progress >= 1)
-                    return to;
-                if (_from != from || _to != to)
-                {
-                    (_from, _to) = (from, to);
-                    (_fromLab, _toLab) = (ToOklab(from), ToOklab(to));
-                }
-                return FromOklab(Vector4.Lerp(_fromLab, _toLab, progress));
-            }
-        }
     }
 
     private readonly struct ToggleFabPresentation : IUiTogglePresentation
@@ -233,12 +259,18 @@ public static partial class Material
         public static UiToggleLayout Measure(UiControlContext context, UiVector2 textSize, bool hasLabel)
         {
             var owner = (ToggleFabButton)context.PaintOwner!;
-            var size = MathF.Max(owner.Footprint, owner.MinimumTargetSize);
+            var size = MathF.Max(owner.Footprint, InteractiveLayoutSize(context, owner.MinimumTargetSize));
             return new(new(size, size), default, default);
         }
 
         public static UiToggleLayout Arrange(UiControlContext context, UiToggleLayout layout, UiVector2 allocatedSize)
             => layout with { Size = allocatedSize };
+
+        public static UiRect InputBounds(UiControlContext context, UiRect allocation, bool? value)
+        {
+            var owner = (ToggleFabButton)context.PaintOwner!;
+            return owner.UseAnimatedTarget ? owner.AnimatedTarget(context, allocation, value == true) : allocation;
+        }
 
         public static void Paint(UiControlContext context, string text, UiVector2 textSize, UiRect bounds,
             UiToggleLayout layout, UiButtonInteraction interaction, bool? value)

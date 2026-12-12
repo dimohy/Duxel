@@ -10,14 +10,14 @@ namespace Duxel.Platform.Linux;
 public sealed unsafe partial class LinuxPlatformTextBackend : IPlatformTextBackend, IPlatformTextLayoutBackend,
     IPlatformFontMetricsBackend, IPlatformGlyphBitmapRasterizer, IPlatformVectorTextBackend, IPlatformFontVariantBackend,
     IPlatformTextFontRunBackend, IPlatformTextGeometryBackend, IPlatformTextParagraphBackend, IPlatformTextParagraphWidthReuseBackend,
-    IPlatformTextGlyphCoverageBackend, IDisposable
+    IPlatformTextGlyphCoverageBackend, IPlatformTextParagraphOutlineBackend, IDisposable
 {
     private const int FontCapacity = 32;
     private static readonly UnicodeEncoding StrictUtf16 = new(false, false, true);
     private static readonly LinuxPlatformTextBackend AtlasRasterizer = new(false);
     private readonly object _sync = new();
-    private readonly Dictionary<(string Path, float Size, bool Oblique), LinuxFontResource> _fonts = [];
-    private readonly Queue<(string Path, float Size, bool Oblique)> _order = new();
+    private readonly Dictionary<(string Path, float Size, PlatformFontSimulation Simulation), LinuxFontResource> _fonts = [];
+    private readonly Queue<(string Path, float Size, PlatformFontSimulation Simulation)> _order = new();
     private bool _disposed;
     private int _fontLeaseDepth;
 
@@ -42,12 +42,12 @@ public sealed unsafe partial class LinuxPlatformTextBackend : IPlatformTextBacke
         if (!float.IsFinite(size) || size < 1f / 64 || size > int.MaxValue / 64d)
             throw new ArgumentOutOfRangeException(nameof(size));
         var resource = ResolveResource(path);
-        var key = (resource.Path, size, resource.Oblique);
+        var key = (resource.Path, size, resource.Simulation);
         if (_fonts.TryGetValue(key, out var font))
             return font;
         if (!File.Exists(key.Item1))
             throw new FileNotFoundException("The requested font file does not exist.", key.Item1);
-        font = new(key.Item1, size, resource.Oblique);
+        font = new(key.Item1, size, resource.Simulation);
         if (_fonts.Count >= FontCapacity && _fontLeaseDepth == 0)
         {
             var oldest = _order.Dequeue();
@@ -68,9 +68,15 @@ public sealed unsafe partial class LinuxPlatformTextBackend : IPlatformTextBacke
     {
         lock (_sync)
         {
-            var value = Font(fontPath, fontSize).Metrics;
+            var font = Font(fontPath, fontSize);
+            var value = font.Metrics;
             // Cairo and the shared contract both report descent as a distance below the baseline.
-            metrics = new((float)value.Ascent, (float)value.Descent, (float)(value.Height - value.Ascent - value.Descent));
+            metrics = new((float)value.Ascent, (float)value.Descent, (float)(value.Height - value.Ascent - value.Descent))
+            {
+                Underline = font.Underline,
+                LineThrough = font.LineThrough,
+                VerticalBounds = font.VerticalBounds
+            };
             return true;
         }
     }
@@ -113,7 +119,8 @@ public sealed unsafe partial class LinuxPlatformTextBackend : IPlatformTextBacke
                 expandToRgba: true);
             result = new(metrics.Width, metrics.Height, rgba, metrics.Baseline, metrics.FontAscent, metrics.Advance)
             {
-                OriginX = metrics.OriginX
+                OriginX = metrics.OriginX,
+                LineBaselines = metrics.LineBaselines
             };
             return true;
         }
@@ -143,12 +150,13 @@ public sealed unsafe partial class LinuxPlatformTextBackend : IPlatformTextBacke
         var lineHeight = Math.Max(primary.Metrics.Height, secondary?.Metrics.Height ?? 0);
         var ascent = Math.Max(primary.Metrics.Ascent, secondary?.Metrics.Ascent ?? 0);
         var runs = new List<Run>();
-        double y = 0, advance = 0;
+        double y = 0, lastLineOrigin = 0, advance = 0;
         foreach (var line in request.Text.Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n').Split('\n'))
         {
             var text = line.Replace("\t", "    ", StringComparison.Ordinal);
             runs.AddRange(ShapeParagraph(text, primary, secondary, y, out var lineAdvance, request.RightToLeft, request.LetterSpacing));
             advance = Math.Max(advance, lineAdvance);
+            lastLineOrigin = y;
             y += lineHeight;
         }
         double left = 0, top = 0, right = 0, bottom = 0;
@@ -176,7 +184,8 @@ public sealed unsafe partial class LinuxPlatformTextBackend : IPlatformTextBacke
         var height = ink ? checked((int)(Math.Ceiling(bottom) + coverageSample - originY)) : 0;
         return new(paintRuns, new(width, height, -originY, (float)ascent, (float)advance)
         {
-            OriginX = originX
+            OriginX = originX,
+            LineBaselines = new(-originY, (float)lastLineOrigin - originY)
         }, (float)y);
     }
 

@@ -30,6 +30,20 @@ public sealed class UiGpuVectorScene
 {
     internal const int PlacedCurvePath = 256;
     internal const int GlyphCoverageBounds = 512;
+
+    internal UiGpuVectorScene WithGaussianBlur(float sigma)
+    {
+        var extent = new UiRect(0, 0, Size.X, Size.Y);
+        var filter = new UiGpuVectorFilter(this, extent, new(sigma, 0), new(0, sigma), LinearRgb: false);
+        Span<Vector4> command = stackalloc Vector4[6];
+        command[0] = new(0, 0, Size.X, Size.Y);
+        command[1] = new(0, 0, 5, 16); // Filter paint over an analytic rectangle.
+        command[2] = Vector4.Zero;
+        command[3] = Vector4.Zero; // The single filter dependency has index zero.
+        command[4] = new(1, 0, 0, 1);
+        command[5] = new(0, 0, 1, 0);
+        return new(Size, command, 1, [filter]);
+    }
     public IReadOnlyList<UiGpuVectorStroke> Strokes
     {
         get;

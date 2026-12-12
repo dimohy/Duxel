@@ -13,15 +13,17 @@ public enum UiPopoverAppearance
     Neutral, Inverted, Brand
 }
 internal readonly record struct UiTooltipPopoverBehavior(bool Persistent, bool EnableUserInput, double HoverDelaySeconds,
-    bool FitContent = true, bool HasAction = false);
+    bool FitContent = true, bool HasAction = false, bool DismissOnTouchRelease = false);
 internal enum UiTooltipOpenPriority { Programmatic, Hover, DirectInput }
+internal readonly record struct UiPopoverOutline(UiCornerRadii? Corners, UiPolygon? Polygon = null,
+    Func<UiVector2, UiCornerRadii, UiPopupArrow, UiRect, UiPolygon?>? CombineCaret = null);
+
 internal readonly record struct UiPopoverSurfaceOverrides(UiColor? Background, UiColor? Foreground, float CornerRadius,
     UiBoxShadowOptions Shadow, float TonalElevation = 0)
 {
-    internal Func<UiVector2, bool, UiCornerRadii>? ResolveCorners { get; init; }
+    internal Func<UiControlContext, UiVector2, bool, UiPopoverOutline>? ResolveOutline { get; init; }
     internal UiCornerRadii? Corners { get; init; }
     internal UiPolygon? Polygon { get; init; }
-    internal Func<UiVector2, UiCornerRadii, UiPopupArrow, UiRect, UiPolygon?>? CombineCaret { get; init; }
     internal UiPolygon? JoinedPolygon { get; init; }
 }
 
@@ -44,6 +46,9 @@ public readonly record struct UiPopoverOptions(float Width = 280, UiPopoverSize 
     internal UiEdgeInsets? ContentPadding { get; init; }
     internal UiTooltipPopoverBehavior? TooltipBehavior { get; init; }
     internal string? TooltipAnchorDescription { get; init; }
+    internal string? TooltipShowActionLabel { get; init; }
+    internal bool UseDesktopTooltipPlacement { get; init; }
+    internal bool TooltipContentOwnsSurface { get; init; }
     internal Func<UiControlContext, IUiOverlayMotion>? TooltipMotion { get; init; }
     internal UiPopoverSurfaceOverrides? SurfaceOverrides { get; init; }
 
@@ -75,16 +80,20 @@ internal sealed class UiPopoverInputState : UiOverlayInputState
 {
     internal object? TooltipGroup;
     internal Func<long>? TooltipRequestOrder;
+    internal Action? BeginTooltipShowRequest;
     internal UiTooltipOpenPriority TooltipPriority;
     internal long TooltipOrder;
     internal (UiDrawListBuilder Builder, int Frame, int Start, int Count)? TooltipPaint;
     internal IUiOverlayMotion? TooltipMotion;
     internal UiPaintGroup? TooltipSurfacePaint;
+    internal UiOwnedMenuPopupLayout? NativeTooltip;
+    internal UiOwnedPopupPresentationState? NativePresentation;
     internal UiRect TooltipNaturalBounds;
     internal UiOverlayMotionSample TooltipEntryFrom, TooltipLastMotion;
     internal override void PrepareOpening() => Context?.PrepareTooltipOpening(this);
     internal override void PrepareClosing() => Context?.PrepareTooltipClosing(this);
     internal (UiVector2 Origin, double Deadline, string? YieldingChild)? TooltipContact;
+    internal UiVector2? TooltipHeldAt;
     internal UiVector2? LastTooltipContact;
     internal bool HoverInside, ContextPress;
     internal UiPopoverTriggerMode TriggerMode;
@@ -122,11 +131,14 @@ internal sealed class UiPopoverInputState : UiOverlayInputState
     internal override void CancelPendingDismissal() => HoverCloseAt = HoverOpenAt = ProgrammaticCloseAt = null;
     internal override void ResetInteraction(bool releaseResources)
     {
+        TooltipHeldAt = null;
         HoverCloseAt = HoverOpenAt = ProgrammaticCloseAt = null;
         AutomaticFocus = false;
         ContextPress = false;
         ContextPoint = null;
         TooltipPaint = null;
+        NativeTooltip = null;
+        NativePresentation = null;
         TooltipSurfacePaint?.Dispose();
         TooltipSurfacePaint = null;
         if (releaseResources)
@@ -222,10 +234,11 @@ public class UiPopover<TBehavior, TPresentation> : UiControlWidget, IUiLabelTarg
         OwnChild("anchor", anchor);
         _anchor = anchor;
     }
-    internal void SetTooltipGroup(object group, Func<long> requestOrder)
+    internal void SetTooltipGroup(object group, Func<long> requestOrder, Action beginShowRequest)
     {
         _input.TooltipGroup = group;
         _input.TooltipRequestOrder = requestOrder;
+        _input.BeginTooltipShowRequest = beginShowRequest;
     }
     private bool RequestChange(bool value)
     {

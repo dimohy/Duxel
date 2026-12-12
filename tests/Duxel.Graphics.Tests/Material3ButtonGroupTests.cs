@@ -118,7 +118,73 @@ internal static class Material3ButtonGroupTests
             MathF.Abs(Bounds("Large share").Width + Bounds("Small share").Width + 12 - 373) < .05f,
             "Weighted group items divide the available row after reserving the gap");
 
+        CheckEdgeMotion();
+        CheckHorizontalAlignment();
         CheckConnected();
+
+        void CheckHorizontalAlignment()
+        {
+            using var spread = Dux.SizedBox(Material.ButtonGroup("Spread options",
+            [
+                new("First action", () => { }),
+                new("Last action", () => { }),
+            ], new(ExpandedRatio: 0) { HorizontalAlignment = UiMainAxisAlignment.SpaceBetween }), width: 440);
+            active = spread;
+            foreach (var reverse in new[] { false, true })
+            {
+                rtl = reverse;
+                fixture.Capture(Draw);
+                var first = Bounds("First action");
+                var last = Bounds("Last action");
+                var extent = reverse ? first.X + first.Width - last.X : last.X + last.Width - first.X;
+                check(MathF.Abs(extent - 440) < .05f && Find("Spread options").Node.Name is null,
+                    $"ButtonGroup distributes unused row space between actions (RTL={rtl})");
+            }
+            rtl = false;
+        }
+
+        void CheckEdgeMotion()
+        {
+            var source = new UiInteractionSource();
+            var selected = new UiState<bool>(false);
+            using var limited = Material.ButtonGroup("Limited group options",
+            [
+                new("Much wider first action", () => { }, InteractionSource: source)
+                {
+                    VerticalAlignment = UiCrossAxisAlignment.End
+                },
+                new("Short neighbor", Checked: selected.Binding, CompressionLimit: 8),
+                new("Tall inline action", () => { }, Content: Dux.SizedBox(Material.Button("Tall inline action", () => { }), width: 115, height: 84))
+            ], new(ExpandedRatio: 1));
+            active = limited;
+            var initial = fixture.Capture(Draw);
+            var first = Bounds("Much wider first action");
+            var neighbor = Bounds("Short neighbor");
+            var tall = Bounds("Tall inline action");
+            check(first.Y > neighbor.Y && MathF.Abs(first.Y + first.Height - tall.Y - tall.Height) < .05f,
+                "ButtonGroup applies an individual item's vertical alignment against the tallest child");
+
+            using (source.Begin(UiInteraction.Press))
+            {
+                fixture.Capture(Draw);
+                fixture.Capture(Draw, null, deltaTime: .025f);
+                var growth = Bounds("Much wider first action").Width - first.Width;
+                var loss = neighbor.Width - Bounds("Short neighbor").Width;
+                check(growth is > 0 and < 8 && MathF.Abs(growth - loss) < .05f,
+                    $"An edge button animates toward the neighbor's compression limit (growth={growth:F2})");
+                fixture.Capture(Draw, null, deltaTime: .45f);
+                check(MathF.Abs(Bounds("Much wider first action").Width - first.Width - 8) < .05f,
+                    "An edge button settles at the adjacent item's compression cap");
+            }
+            selected.Value = true;
+            var toggled = fixture.Capture(Draw, null, deltaTime: .45f);
+            var pointX = (int)(neighbor.X + neighbor.Width * .5f);
+            var pointY = (int)(neighbor.Y + 11);
+            int offset = (pointY * 600 + pointX) * 4;
+            check(BinaryPrimitives.ReadUInt32LittleEndian(initial.AsSpan(offset, 4)) == Material3Theme.LightColors.SurfaceContainer.Rgba &&
+                  BinaryPrimitives.ReadUInt32LittleEndian(toggled.AsSpan(offset, 4)) == Material3Theme.LightColors.Primary.Rgba,
+                "An independent group toggle uses the filled-toggle palette before and after selection");
+        }
 
         void CheckConnected()
         {

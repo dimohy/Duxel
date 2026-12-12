@@ -17,6 +17,7 @@ public sealed partial class WindowsImeHandler
         if (_orderedInput is null || message is not (WmChar or WmImeChar or WmImeStartComposition or WmImeComposition or WmImeEndComposition or WmKillFocus))
             return false;
         string? result = null, composition = null;
+        int? caret = null;
         // IMM data belongs to this notification, not to the eventual UI dispatch time.
         if (message == WmImeComposition)
         {
@@ -24,6 +25,8 @@ public sealed partial class WindowsImeHandler
                 result = ReadCompositionString(GcsResultStr);
             if (((nuint)flags & GcsCompStr) != 0)
                 composition = ReadCompositionString(GcsCompStr);
+            if (((nuint)flags & GcsCursorPos) != 0)
+                caret = ReadCompositionCaret();
         }
         uint session;
         lock (_imeStateLock)
@@ -41,18 +44,18 @@ public sealed partial class WindowsImeHandler
             || (message == WmImeComposition && ((nuint)flags & GcsNotificationMask) == 0))
             _resetCharacterSequence?.Invoke();
         var glyphText = result is null ? composition : composition is null ? result : string.Concat(result, composition);
-        _orderedInput(message, (uint)character, new CapturedInput(this, message, (uint)character, (nuint)flags, session, result, composition), glyphText);
+        _orderedInput(message, (uint)character, new CapturedInput(this, message, (uint)character, (nuint)flags, session, result, composition, caret), glyphText);
         RequestFrame();
         return true;
     }
 
-    private sealed class CapturedInput(WindowsImeHandler owner, uint message, uint character, nuint flags, uint session, string? result, string? composition) : IUiInputDispatch
+    private sealed class CapturedInput(WindowsImeHandler owner, uint message, uint character, nuint flags, uint session, string? result, string? composition, int? caret) : IUiInputDispatch
     {
         public IUiImeHandler RequiredImeHandler => owner;
-        public void Dispatch() => owner.DispatchCapturedInput(message, character, flags, session, result, composition);
+        public void Dispatch() => owner.DispatchCapturedInput(message, character, flags, session, result, composition, caret);
     }
 
-    private void DispatchCapturedInput(uint message, uint character, nuint flags, uint session, string? result, string? composition)
+    private void DispatchCapturedInput(uint message, uint character, nuint flags, uint session, string? result, string? composition, int? caret)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         ThrowIfImeOperationFailed();
@@ -74,11 +77,12 @@ public sealed partial class WindowsImeHandler
                     _compositionHadResult = false;
                     _lastCompositionResultText = null;
                     _compositionText = string.Empty;
+                    _compositionCaret = null;
                     _compositionOwnerId = _activeInputId;
                 }
                 break;
             case WmImeComposition:
-                ApplyComposition(flags, result, composition);
+                ApplyComposition(flags, result, composition, caret);
                 break;
             case WmImeEndComposition:
                 lock (_imeStateLock)
@@ -88,6 +92,7 @@ public sealed partial class WindowsImeHandler
                     _compositionHadResult = false;
                     _lastCompositionResultText = null;
                     _compositionText = null;
+                    _compositionCaret = null;
                     _compositionOwnerId = null;
                     _completionRequestedSession = null;
                 }

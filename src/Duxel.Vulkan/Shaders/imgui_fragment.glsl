@@ -156,6 +156,8 @@ float CornerRadiiDistance(PaintClipData mask, vec4 bounds, vec2 point, bool tran
 #endif
 
 #ifndef DUXEL_BACKDROP_COMPOSITE
+#include "imgui_patterned_ripple.glsl"
+
 vec3 AsymmetricShadowDistances(vec3 otherRadii, bool cutCorners)
 {
     vec2 halfSize = fragPrimitiveData.zw;
@@ -165,20 +167,26 @@ vec3 AsymmetricShadowDistances(vec3 otherRadii, bool cutCorners)
     [[dont_unroll]] for (int layer = 0; layer < 3; ++layer)
     {
         vec2 offset = layer == 0 ? vec2(0.0) : (layer == 1 ? fragGradientCoordinates.xy : fragGradientSettings);
-        vec2 position = fragPrimitiveData.xy + halfSize - offset;
-        distances[layer] = cutCorners ? CutCornerDistance(position, halfSize * 2.0, radii)
-            : RoundedCornerDistance(position, halfSize * 2.0, radii);
+        float scale = layer == 0 ? 1.0 : fragGradientMiddleColor[layer - 1];
+        vec2 position = (fragPrimitiveData.xy - offset) / scale + halfSize;
+        distances[layer] = scale * (cutCorners ? CutCornerDistance(position, halfSize * 2.0, radii)
+            : RoundedCornerDistance(position, halfSize * 2.0, radii));
     }
     return distances;
 }
 
-float UniformShadowDistance(vec2 offset)
+float UniformShadowDistance(vec2 offset, float scale)
 {
-    return RoundedRectDistance(fragPrimitiveData.xy - offset, fragPrimitiveData.zw, fragPrimitiveParams.x);
+    return RoundedRectDistance(fragPrimitiveData.xy - offset, fragPrimitiveData.zw * scale, fragPrimitiveParams.x * scale);
 }
 
-float ShadowCoverage(float distance, float blur, float aaWidth)
+float ShadowCoverage(float distance, float blur, float aaWidth, float penumbraInset)
 {
+    if (penumbraInset > 0.0)
+    {
+        float progress = clamp((distance + penumbraInset) / (blur + penumbraInset), 0.0, 1.0);
+        return max(exp(-4.0 * progress * progress) - 0.01831564, 0.0);
+    }
     if (blur == 0.0)
         return clamp(0.5 - distance / aaWidth, 0.0, 1.0);
     // Approximate the normal CDF on the signed boundary distance. The support
@@ -215,35 +223,57 @@ void main()
 #endif
 #else
     // The push-constant index is dynamically uniform, so no nonuniformEXT is needed.
-    vec4 texel = texture(uTextures[pc.texIndexAndMode & TextureIndexMask], fragUV);
+    bool shaderText = fragPrimitiveKind == 12u;
+    uint mask = shaderText ? 0xFFFFu : TextureIndexMask;
+    vec4 texel = texture(uTextures[pc.texIndexAndMode & mask], fragUV);
     // Color images interpolate premultiplied texels. Decode after filtering for the shared tint/coverage path.
     if ((pc.texIndexAndMode & TintFromTextureAlphaModeBit) != 0u)
         texel.rgb = vec3(1.0);
     else if ((pc.texIndexAndMode & PremultipliedImageModeBit) != 0u)
         texel.rgb /= max(texel.a, 0.00000001);
 
-    if (fragPrimitiveKind == 10u)
+    if (shaderText)
+    {
+        vec2 coverage = fragPrimitiveData.xy;
+        if (any(lessThan(coverage, vec2(0.0))) || any(greaterThan(coverage, vec2(1.0)))) discard;
+        // Shader brush output is already premultiplied. Apply glyph and style opacity once.
+        vec4 paint = texture(uTextures[pc.texIndexAndMode >> 16], fragGradientCoordinates.xy);
+        outColor = paint * (texel.a * fragGradientMiddleColor.a);
+        if (outColor.a <= 0.0) discard;
+        outBlendFactor = vec4(outColor.a);
+    }
+    else if (fragPrimitiveKind == 10u)
     {
         const uint asymmetricBit = 0x80000000u;
         bool asymmetric = (fragGradientStops.x & asymmetricBit) != 0u;
         bool cutCorners = (fragGradientStops.y & asymmetricBit) != 0u;
         vec3 distances = asymmetric
             ? AsymmetricShadowDistances(uintBitsToFloat(uvec3(fragGradientStops.xy & ~asymmetricBit, fragGradientStops.z)), cutCorners)
-            : vec3(UniformShadowDistance(vec2(0.0)), 0.0, 0.0);
+            : vec3(UniformShadowDistance(vec2(0.0), 1.0), 0.0, 0.0);
         float distance = distances.x;
         float aaWidth = max(fwidthFine(distance), 0.0001);
         float outside = clamp(0.5 + distance / aaWidth, 0.0, 1.0) * fragGradientMiddleColor.a;
         if (outside <= 0.0) discard;
+        float ambientInset = fragGradientMiddleColor.z;
+        float spotInset = ambientInset > 0.0 ? fragPrimitiveParams.y : 0.0;
         float front = fragColor.a == 0.0 ? 0.0
-            : fragColor.a * ShadowCoverage(asymmetric ? distances.y : UniformShadowDistance(fragGradientCoordinates.xy),
-                fragGradientCoordinates.z, aaWidth);
+            : fragColor.a * ShadowCoverage(asymmetric ? distances.y : UniformShadowDistance(fragGradientCoordinates.xy, fragGradientMiddleColor.x),
+                fragGradientCoordinates.z, aaWidth, ambientInset);
         float back = fragBorderColor.a == 0.0 ? 0.0
-            : fragBorderColor.a * ShadowCoverage(asymmetric ? distances.z : UniformShadowDistance(fragGradientSettings),
-                fragPrimitiveParams.y, aaWidth) * (1.0 - front);
+            : fragBorderColor.a * ShadowCoverage(asymmetric ? distances.z : UniformShadowDistance(fragGradientSettings, fragGradientMiddleColor.y),
+                fragPrimitiveParams.y, aaWidth, spotInset) * (1.0 - front);
         float alpha = (front + back) * outside;
         if (alpha <= 0.0) discard;
         outColor = vec4((fragColor.rgb * front + fragBorderColor.rgb * back) * outside, alpha);
         outBlendFactor = vec4(alpha);
+    }
+    else if (fragPrimitiveKind == 11u)
+    {
+        outColor = PatternedRippleColor(fragGradientCoordinates.xy, fragGradientSettings, fragPrimitiveData.zw,
+            fragPrimitiveParams.x, fragPrimitiveParams.y, fragGradientMiddleColor.xy, fragColor)
+            * fragGradientMiddleColor.a;
+        if (outColor.a <= 0.0) discard;
+        outBlendFactor = vec4(outColor.a);
     }
     else if (fragPrimitiveKind != 0u)
     {
@@ -255,6 +285,9 @@ void main()
         float outerCoverage = clamp(0.5 - distance / aaWidth, 0.0, 1.0);
         bool isGradient = IsGradientPrimitive(fragPrimitiveKind);
         if ((isGradient || fragPrimitiveKind == 9u) && fragPrimitiveParams.x == 0.0) outerCoverage = 1.0;
+        if (isGradient && fragPrimitiveParams.y < 0.0 &&
+            (any(lessThan(fragPrimitiveData.xy, vec2(0.0))) || any(greaterThan(fragPrimitiveData.xy, vec2(1.0)))))
+            discard;
         if (fragPrimitiveKind == 5u || fragPrimitiveKind == 6u)
         {
             vec2 edge = min(fragUV, vec2(1.0) - fragUV);
@@ -357,11 +390,14 @@ void main()
             else if (kind <= -6.0)
             {
                 bool compound = kind == -10.0 || kind == -11.0;
-                float distance = kind >= -7.0 || compound
+                bool polygon = kind >= -7.0 || compound;
+                float distance = polygon
                     ? PolygonDistance(mask, bounds, point, transformed, compound)
                     : CornerRadiiDistance(mask, bounds, point, transformed);
                 float width = max(fwidth(distance), 0.0001);
                 float stroke = uintBitsToFloat(mask.data[7]);
+                uint payload = transformed ? 16u : 8u;
+                distance += uintBitsToFloat(mask.data[payload + (polygon ? 3u : 4u)]);
                 float alpha = clamp(0.5 - distance / width, 0.0, 1.0);
                 if (stroke > 0.0)
                     alpha = min(alpha, clamp(0.5 + (distance + stroke) / width, 0.0, 1.0));

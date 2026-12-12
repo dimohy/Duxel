@@ -9,33 +9,35 @@ public sealed record Material3ConnectedButtonShapes(Material3SurfaceCorners? Res
 
 public static partial class Material
 {
-    private sealed class ConnectedButtonFace(Material3ConnectedButtonShapes? shapes, bool reducedMotion)
+    private sealed class GroupButtonFace(Material3ConnectedButtonShapes? shapes, bool connected, bool reducedMotion)
     {
-        private MaterialEffectsSpring _topLeft, _topRight, _bottomRight, _bottomLeft;
+        private MaterialEffectsSpring _topStart, _topEnd, _bottomEnd, _bottomStart;
         internal bool AtStart { get; set; }
         internal bool AtEnd { get; set; }
 
-        internal UiCornerRadii Sample(UiControlContext context, UiRect bounds, bool pressed, bool selected)
+        internal UiCornerRadii Sample(UiControlContext context, UiRect bounds, bool pressed, bool? selection)
         {
             var inset = MathF.Min(4, bounds.Height * .5f);
             var size = new UiVector2(bounds.Width, bounds.Height - inset * 2);
             var full = MathF.Min(size.X, size.Y) * .5f;
+            var selected = selection == true;
             var custom = pressed ? shapes?.Pressed : selected ? shapes?.Checked : shapes?.Rest;
             var rtl = context.RightToLeft;
-            var inner = pressed ? 4 : selected ? full : 8;
-            var left = (rtl ? AtEnd : AtStart) ? full : inner;
-            var right = (rtl ? AtStart : AtEnd) ? full : inner;
-            var target = custom?.Resolve(size, rtl) ?? new UiCornerRadii(left, right, right, left).Fit(size);
+            var inner = connected ? pressed ? 4 : selected ? full : 8
+                : selection.HasValue ? pressed ? 8 : selected ? 12 : full : full;
+            var start = connected && AtStart ? full : inner;
+            var end = connected && AtEnd ? full : inner;
+            var target = custom?.Resolve(size, rightToLeft: false) ?? new UiCornerRadii(start, end, end, start).Fit(size);
             var ui = context.Immediate;
             var now = ui.GetTime();
             var snap = reducedMotion || context.ReducedToggleMotion || ui.HostPrefersReducedMotion || context.Theme.ForcedColors.HasValue;
-            var expressive = Material3Theme.IsExpressive(context.Theme);
-            var damping = expressive ? .6 : .9;
-            var stiffness = expressive ? 800 : 1400;
-            var result = new UiCornerRadii(Advance(ref _topLeft, target.TopLeft), Advance(ref _topRight, target.TopRight),
-                Advance(ref _bottomRight, target.BottomRight), Advance(ref _bottomLeft, target.BottomLeft));
-            if (!_topLeft.Settled || !_topRight.Settled || !_bottomRight.Settled || !_bottomLeft.Settled)
+            var (damping, stiffness) = Material3Theme.Spring(context.Theme, Material3SpringRole.FastSpatial);
+            var result = new UiCornerRadii(Advance(ref _topStart, target.TopLeft), Advance(ref _topEnd, target.TopRight),
+                Advance(ref _bottomEnd, target.BottomRight), Advance(ref _bottomStart, target.BottomLeft));
+            if (!_topStart.Settled || !_topEnd.Settled || !_bottomEnd.Settled || !_bottomStart.Settled)
                 ui.RequestFrameAt(now + UiTransitionOptions.DefaultFrameIntervalSeconds);
+            if (rtl && custom?.MirrorInRightToLeft != false)
+                result = new(result.TopRight, result.TopLeft, result.BottomLeft, result.BottomRight);
             return result.Fit(size);
 
             float Advance(ref MaterialEffectsSpring spring, float radius)

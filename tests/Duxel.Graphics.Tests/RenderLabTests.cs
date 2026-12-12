@@ -33,6 +33,9 @@ internal static class RenderLabTests
             Frame(); Frame();
             var page = gallery.RenderLabForPage(id);
             Check(page.Samples.Single().Source == GallerySample.LocalizeSource(GalleryPageSource.ReadRaw(page.GetType().Name)), "compiled source on " + id);
+            var headings = tree.CaptureSnapshot().Elements.Select(element => element.Node.Name).ToHashSet(StringComparer.Ordinal);
+            Check(headings.Contains(GalleryText.Get("How to compare")) && headings.Contains(GalleryText.Get("What Duxel provides")),
+                "comparison instructions and Duxel advantage on " + id);
             return page;
         }
         void Act(string key, UiAccessibilityAction action = UiAccessibilityAction.Invoke)
@@ -46,7 +49,7 @@ internal static class RenderLabTests
             && e.Node.Role == UiAccessibilityRole.Pane).Node.Bounds;
         byte[] Region(byte[] pixels, UiRect area)
         {
-            int width = (int)area.Width, height = (int)area.Height - 39;
+            int width = (int)area.Width, height = (int)area.Height;
             var result = new byte[width * height * 4];
             for (int i = 0; i < height; i++)
                 Array.Copy(pixels, (((int)area.Y + i) * fixture.LastCaptureSize.Width + (int)area.X) * 4, result, i * width * 4, width * 4);
@@ -54,7 +57,7 @@ internal static class RenderLabTests
         }
 
         UiInputState Pointer(UiRect view, float x = .5f, float y = .5f) => new(
-            new(view.X + x * view.Width, view.Y + y * (view.Height - 39)), false, false, false, false, false, false, 0, 0, [], [], default, default);
+            new(view.X + x * view.Width, view.Y + y * view.Height), false, false, false, false, false, false, 0, 0, [], [], default, default);
         void ClickScene(UiInputState point)
         {
             Frame(point with { LeftMouseDown = true, LeftMousePressed = true });
@@ -155,7 +158,7 @@ internal static class RenderLabTests
         Frame(mouse with { LeftMouseDown = true, LeftMousePressed = true });
         Frame(mouse with { LeftMouseReleased = true });
         Check(picking.Observation.EndsWith("184", StringComparison.Ordinal), "pointer picks center beacon");
-        Check(area.Height - 39 > 166, "preview grows with the page");
+        Check(area.Height > 166, "preview grows with the page");
         using (var batch = fixture.Build(Draw, null, orderedInputs:
             [mouse with { MouseWheel = -1 }, mouse]))
             fixture.RenderSubmit(batch);
@@ -226,7 +229,8 @@ internal static class RenderLabTests
         Act("Slow motion", UiAccessibilityAction.Toggle);
         Frame(Pointer(area, .2f) with { LeftMouseDown = true, LeftMousePressed = true });
         Frame(Pointer(area, .78f) with { LeftMouseDown = true });
-        Check(motion.Target > .7f, "dragging the target updates all easing tracks");
+        Check(motion.Target > .7f && motion.Observation.Contains("InOutSine", StringComparison.Ordinal) &&
+              motion.Observation.Contains("OutCubic", StringComparison.Ordinal), "dragging the target updates the readout for all easing tracks");
         Frame(Pointer(area, .78f) with { LeftMouseReleased = true });
         fixture.WriteCapturePng(Path.Combine(output, "easing.png"), Frame());
 

@@ -3,6 +3,7 @@ namespace Duxel.Core;
 public enum UiDrawerType { Overlay, Inline }
 public enum UiDrawerPosition { Start, End, Bottom }
 public enum UiDrawerSize { Small, Medium, Large, Full }
+internal enum UiDrawerSwipeArea { None, Viewport, Surface }
 /// <summary>The title and optional owned action content in a Drawer header.</summary>
 public readonly record struct UiDrawerHeader(string Title, UiWidget? Actions = null)
 {
@@ -53,34 +54,55 @@ public interface IUiDrawerPresentation : IUiSurfacePresentation
 internal sealed class UiDrawerInputState : UiOverlayInputState
 {
     internal bool BackdropPressed, MotionEnabled, Inline, AutoFocusPending;
+    internal bool RetainModalInputDuringExit;
     internal UiBoxShadow? Shadow;
-    internal UiPaintGroup? SurfacePaint, BackBodyPaint;
+    internal UiPaintGroup? SurfacePaint, BackBodyPaint, OwnedSurfacePaint;
+    internal UiOwnedPopupCapturePolicy RequestedCapturePolicy;
     internal UiRect NaturalBounds;
+    internal UiRect? ViewportClip;
     internal UiDrawerInlineMotion InlineMotion;
+    internal UiDrawerHorizontalSwipe OverlaySwipe = new(screenSpace: true);
+    internal float? OverlaySwipeReveal;
     internal UiColor BackdropColor;
+    internal UiDrawerOutline? Outline;
     internal UiVector2 ClosedOffset;
     internal IUiOverlayMotion? OverlayMotion;
     internal UiDrawerBackGesture BackGesture;
+    internal bool? FocusPreservingBackWithMouse;
+    internal UiWindowBarAppearance? BarAppearance;
+    internal (float Progress, bool FromLeft, double StartedAt)? InlineBackExit;
     internal System.Numerics.Matrix3x2 BackTransform = System.Numerics.Matrix3x2.Identity;
     internal UiOverlayMotionSample EntryFrom = new(1, 1, 0), LastMotion = new(1, 1, 1);
     internal override void PrepareOpening() => Context?.PrepareDrawerOpening(this);
     internal override void PrepareClosing() => Context?.PrepareDrawerClosing(this);
     internal override double? InteractionDeadline => null;
-    internal override bool ContainsScreenPoint(UiVector2 point) => point.X >= Bounds.X && point.X < Bounds.X + Bounds.Width
-        && point.Y >= Bounds.Y && point.Y < Bounds.Y + Bounds.Height;
+    internal override bool ContainsScreenPoint(UiVector2 point) => Outline is { } outline
+        ? outline.ContainsPoint(point.X, point.Y) : UiWidgetClipGeometry.Contains(Bounds, point);
     internal override void CancelPendingDismissal() { }
     internal override void ResetInteraction(bool releaseResources)
     {
         BackdropPressed = false;
+        OwnedSurfacePaint?.Dispose();
+        OwnedSurfacePaint = null;
+        Outline = null;
         BackGesture = default;
+        FocusPreservingBackWithMouse = null;
+        BarAppearance = null;
+        InlineBackExit = null;
         BackTransform = System.Numerics.Matrix3x2.Identity;
-        ReleaseBackBodyPaint();
-        if (!releaseResources) return;
+        OverlaySwipe = new(screenSpace: true);
+        OverlaySwipeReveal = null;
+        if (!releaseResources)
+        {
+            // The inline exit still composites the last surface, which can sample the Back body.
+            if (!Inline || !MotionEnabled || SurfacePaint is null)
+                ReleaseBackBodyPaint();
+            return;
+        }
         InlineMotion.Reset();
         Shadow?.Dispose();
         Shadow = null;
-        SurfacePaint?.Dispose();
-        SurfacePaint = null;
+        ReleaseSurfacePaint();
     }
 
     internal void ReleaseBackBodyPaint()
@@ -88,7 +110,16 @@ internal sealed class UiDrawerInputState : UiOverlayInputState
         BackBodyPaint?.Dispose();
         BackBodyPaint = null;
     }
+
+    internal void ReleaseSurfacePaint()
+    {
+        SurfacePaint?.Dispose();
+        SurfacePaint = null;
+        ReleaseBackBodyPaint();
+    }
 }
+
+internal readonly record struct UiDrawerViewport(UiRect Bounds, UiRect Clip);
 
 /// <summary>Owns an edge surface with shared focus/visibility, a scrolling body and retained header/footer slots.</summary>
 public class UiDrawer<TCloseBehavior, TPresentation> : UiControlWidget
@@ -195,8 +226,7 @@ public class UiDrawer<TCloseBehavior, TPresentation> : UiControlWidget
             if (_options.Type != value.Type)
             {
                 Input.InlineMotion.Reset();
-                Input.SurfacePaint?.Dispose();
-                Input.SurfacePaint = null;
+                Input.ReleaseSurfacePaint();
                 _inlineMeasurement = null;
             }
             _options = value;
@@ -224,7 +254,7 @@ public class UiDrawer<TCloseBehavior, TPresentation> : UiControlWidget
     protected override UiVector2 MeasureContent(UiControlContext context)
     {
         if (Options.Type == UiDrawerType.Overlay) return default;
-        var progress = Input.InlineMotion.Sample(_visibility.DesiredOpen, Options.MotionEnabled, context.TimeSeconds);
+        var progress = Input.InlineMotion.Sample(_visibility.DesiredOpen, IsMotionEnabled(context), context.TimeSeconds);
         if (progress <= 0 && !_visibility.DesiredOpen) return default;
         var natural = InlineSize(context);
         _inlineMeasurement = (context.LayoutMeasurementKey.Resources, context.LayoutFrame, Options, natural);
@@ -239,13 +269,29 @@ public class UiDrawer<TCloseBehavior, TPresentation> : UiControlWidget
         var bottom = Options.Position == UiDrawerPosition.Bottom;
         var available = bottom ? constraints.MaxHeight : constraints.MaxWidth;
         var cross = Options.InlineCrossExtent ?? (bottom ? constraints.MaxWidth : constraints.MaxHeight);
-        var extent = Options.ResolveExtent(available);
+        var extent = ResolveExtent(context, available);
         if (!float.IsFinite(extent) || !float.IsFinite(cross))
             throw new InvalidOperationException("An inline drawer requires finite axis constraints or an explicit cross extent.");
         return constraints.Constrain(bottom ? new(cross, extent) : new(extent, cross));
     }
+    internal virtual float ResolveExtent(UiControlContext context, float available) =>
+        Options.ResolveExtent(available);
     internal virtual UiRect ArrangeOverlay(UiImmediateContext ui, UiRect viewport, UiRect bounds) => bounds;
     internal virtual bool SlideInlineFromOutside => false;
+    internal virtual bool FillOpeningOvershoot => false;
+    internal virtual bool FocusInlineOnOpen => false;
+    internal virtual bool PointerOnlyOverlay => false;
+    internal virtual bool DismissOnOutsidePointerDown => false;
+    internal virtual bool RetainModalInputDuringExit => false;
+    internal virtual bool CaptureOverlayBackdropWithSurface => false;
+    internal virtual UiWindowBarAppearance? WindowBars(UiColor foreground) => null;
+    internal virtual bool SuspendOverlayContentInput => false;
+    internal virtual UiRect GetOverlayClip(UiImmediateContext ui, UiRect hostClip) => hostClip;
+    internal virtual UiRect? GetOverlayOverflowClip(UiImmediateContext ui, UiRect viewport) => null;
+    internal virtual bool DismissOnEscapeRelease => false;
+    internal UiDrawerSwipeArea OverlaySwipeArea { get; init; }
+    internal bool OverlaySwipeWithMouse { get; init; } = true;
+    internal UiDrawerViewport? HostViewport { get; set; }
     internal virtual UiRect ArrangeBackOverlay(UiImmediateContext ui, UiRect viewport, UiRect bounds, UiDrawerBackPreview preview)
         => ArrangeOverlay(ui, viewport, bounds);
     internal virtual float OverlaySurfaceScaleY(UiRect viewport, UiRect bounds, UiVector2 translation) => 1;
@@ -253,15 +299,29 @@ public class UiDrawer<TCloseBehavior, TPresentation> : UiControlWidget
     internal virtual (UiRect Bounds, UiRoundedSurfaceStyle? Style) ArrangeOverlayShadow(
         UiRect surface, UiRoundedSurfaceStyle? style) => (surface, style);
     internal virtual UiEdgeInsets GetBodyInsets(UiControlContext context) => default;
+    internal virtual UiEdgeInsets GetOverlayBodyInsets(UiControlContext context, UiRect viewport, UiRect bounds, float slideY)
+        => GetBodyInsets(context);
+    internal virtual UiEdgeInsets? ConsumedBodyWindowInsets => null;
+    internal virtual UiDialogMetrics GetDrawerMetrics() => TPresentation.Metrics;
+    internal virtual bool ShowHeaderTitle => true;
+    internal virtual bool IsMotionEnabled(UiControlContext context) => Options.MotionEnabled;
+    internal virtual IUiDrawerAnchorMotion? GetInlineMotion(UiControlContext context) => null;
     internal virtual IUiOverlayMotion? GetOverlayMotion(UiControlContext context) => null;
     internal virtual UiVector2 OverlayClosedOffset(UiRect viewport, UiRect natural, UiVector2 fallback) => fallback;
     internal virtual bool ShouldCloseOnEscape() => true;
-    internal virtual bool RestoreFocusOnControlledClose => true;
+    internal virtual bool ShapeDefinesOverlayHitTarget => false;
+    internal virtual string? BackdropDismissLabel => null;
+    internal virtual bool RestoreTriggerFocusOnClose => true;
     internal virtual bool IsAdditionalDismissKey(UiKeyEvent key) => false;
     internal virtual bool ShouldCloseOnBack() => true;
+    internal virtual bool KeyboardBackTakesPriority => false;
+    internal virtual bool TryHandleBack(UiImmediateContext ui) =>
+        KeyboardBackTakesPriority && ui.TryDismissOverlaySoftwareKeyboard(Input);
     internal virtual UiDrawerBackMotion? PredictiveBackMotion => null;
     internal virtual UiAccessibilitySurfaceActions? SurfaceActions => null;
-    internal virtual UiAccessibilityResult ApplySurfaceAction(UiAccessibilityAction action) => UiAccessibilityResult.InvalidOperation;
+    internal virtual UiAccessibilityResult ApplySurfaceAction(UiAccessibilityAction action) =>
+        action == UiAccessibilityAction.Invoke && SurfaceActions is { DismissLabel: not null } && Close()
+            ? UiAccessibilityResult.Success : UiAccessibilityResult.InvalidOperation;
     protected override void RenderControl(UiImmediateContext ui)
     {
         Input.Attach(ui);

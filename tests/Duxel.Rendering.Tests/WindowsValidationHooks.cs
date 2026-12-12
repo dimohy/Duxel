@@ -31,8 +31,9 @@ public sealed partial class WindowsImeHandler
     }
     private bool _validationCompositionStrings;
     private string? _validationPreedit, _validationResult;
+    private int? _validationCompositionCaret;
     // Injects only IMM extraction data; lifecycle/result messages still traverse the real HWND hook.
-    internal void ValidationSetCompositionStrings(string preedit, string result)
+    internal void ValidationSetCompositionStrings(string preedit, string result, int? caret = null)
     {
         lock (_imeStateLock)
         {
@@ -41,6 +42,7 @@ public sealed partial class WindowsImeHandler
             _validationCompositionStrings = true;
             _validationPreedit = preedit;
             _validationResult = result;
+            _validationCompositionCaret = caret;
         }
     }
     partial void ReadValidationCompositionString(uint index, ref bool handled, ref string? text)
@@ -56,6 +58,14 @@ public sealed partial class WindowsImeHandler
                 GcsResultStr => _validationResult,
                 _ => throw new NotSupportedException("Unsupported validation IMM string.")
             };
+        }
+    }
+    partial void ReadValidationCompositionCaret(ref bool handled, ref int? caret)
+    {
+        lock (_imeStateLock)
+        {
+            handled = _validationCompositionStrings;
+            caret = _validationCompositionCaret;
         }
     }
 }

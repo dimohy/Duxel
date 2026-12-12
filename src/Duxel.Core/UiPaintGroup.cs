@@ -33,6 +33,7 @@ public sealed class UiPaintGroup : IDisposable
         internal readonly UiTextureId Black = black, White = white;
         internal UiPaintGroupContent? Content;
         internal UiDrawListBuilder? Builder;
+        internal UiPresentationLayers? OwnedSurfaceLayers;
         internal ulong Version;
         internal long CapturedTextureRevision;
         internal long[]? CapturedTextureVersions;
@@ -50,6 +51,8 @@ public sealed class UiPaintGroup : IDisposable
             Content = null;
             CapturedTextureVersions = null;
             Builder = null;
+            OwnedSurfaceLayers?.Release();
+            OwnedSurfaceLayers = null;
         }
         public void Dispose()
         {

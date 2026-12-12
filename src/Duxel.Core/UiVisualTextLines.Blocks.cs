@@ -1,6 +1,7 @@
 namespace Duxel.Core;
 
-internal sealed record UiVisualStyledParagraphRow(int SourceStart, int DisplayStart, UiVisualTextLines Layout, int Line);
+internal sealed record UiVisualStyledParagraphRow(int SourceStart, int DisplayStart, UiVisualTextLines Layout, int Line,
+    float? Baseline = null);
 
 internal sealed partial class UiVisualTextLines
 {
@@ -9,10 +10,14 @@ internal sealed partial class UiVisualTextLines
 
     private void ClearStyledParagraphs()
     {
+        _ellipsisLine = null;
         foreach (var layout in _paragraphSlices)
             layout.Clear();
         _paragraphSlices.Clear();
         StyledParagraphRows.Clear();
+        _inlineParagraphRows.Clear();
+        HasRangedInlineIndent = false;
+        HasRangedInlineJustification = false;
     }
 
     private bool BuildStyledParagraphRows(UiImmediateContext ui, string text, float width, bool wrap, ref int begin)

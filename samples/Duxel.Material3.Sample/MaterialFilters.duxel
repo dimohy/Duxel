@@ -3,11 +3,17 @@ screen: MaterialFilters
 using: [Material, Dux, DemoScroll]
 state:
   NavigationDestination: { type: 'string?', initial: all }
+  DirectAllSelected: true
+  DirectRecentSelected: false
+  PrimaryTabSelected: true
+  LeadingTabSelected: false
   NavigationRailExpanded: false
   ModalNavigationRailOpen: false
+  DirectModalRailOpen: false
   ModalDestinationDrawerOpen: false
   InlineDestinationDrawerOpen: false
   Artwork: { type: Material.SvgDocument }
+  ArtworkTint: { type: color, initial: '#346656' }
   SummaryInteraction: { type: interactionSource }
   FilterButtonInteraction: { type: interactionSource }
   SplitPreviewInteraction: { type: interactionSource }
@@ -15,23 +21,45 @@ state:
   Threshold: { type: float, initial: 0.35 }
   Notifications: true
   OptionsOpen: false
+  CustomPresetOpen: false
+  CustomPreset: ""
+  CustomFolderSearch: ""
+  CustomFolderMenuOpen: false
+  CustomFolderChoice: ""
   ActiveSection: 0
   TabSelection: { type: 'string?', initial: all }
+  TabScrollOffset: { type: float, initial: 0 }
+  TabScrollTarget: { type: 'float?', initial: null }
+  TabScrollMaximum: { type: float, initial: 0 }
+  RecentTabInteraction: { type: interactionSource }
+  FilterTabIndicator: { type: Material.TabIndicatorLayout }
   GalleryItem: 1
+  GalleryHero: { type: Material.CarouselState }
+  GalleryHeroItems: { type: Material.CarouselItems }
   GalleryBrowseItem: 0
   GalleryFreeItem: 0
-  SwipeAnchor: 0
-  SwipeSettledAnchor: 0
+  SwipePreviewState: { type: Material.SwipeToDismissBoxState }
   Refreshing: false
   RefreshDistance: { type: float, initial: 0 }
-  MinimumMatch: { type: float, initial: 0.2 }
-  MaximumMatch: { type: float, initial: 0.8 }
+  MatchRange: { type: Material.RangeSliderState }
+  LowerMatchInteraction: { type: interactionSource }
+  UpperMatchInteraction: { type: interactionSource }
   SelectedDate: ""
+  ReminderMinutes: { type: Material.ScrollFieldState }
+  ReminderItems: { type: Material.ScrollFieldItems }
+  ReminderInteraction: { type: interactionSource }
   MaskedInput: ""
+  MaskedInputEnabled: true
   ShowMaskedInput: false
   SearchInvalid: false
-  Reference: "AB12345678\nCD98765432"
-  Notes: ""
+  TonalTextLayout: { type: Dux.TextInputLayoutState }
+  TonalLayoutSummary: ""
+  PreviewFont: { type: Dux.TypographyFonts }
+  PresetLabelProgress: { type: float, initial: 0 }
+  SampleParagraphLayout: { type: Dux.ParagraphLayoutState }
+  SampleParagraphSummary: ""
+  Reference: "AB12345678\r\nCD98765432\rEF12"
+  Notes: Meet at North Square tomorrow.
   DemoUsername: ""
   DemoPassword: ""
   CredentialSheet: 0
@@ -41,32 +69,53 @@ state:
   Preset: ""
   MenuLocation: All files
   MenuSortOrder: Sort by name
+  MenuLockedChoice: true
   PresetMenuOpen: false
   PresetExpanded: false
   PresetQuery: ""
   SearchPreviewOpen: false
+  InlineDockedOpen: false
   SearchReferenceCode: AB123456
+  ProcessedSelection: ""
+  SearchFieldInteraction: { type: interactionSource }
   MultilineQuery: ""
+  SubmittedMultilineQuery: ""
+  MultilineSearchScroll: { type: Dux.TextScrollState }
+  NotesScroll: { type: Dux.TextScrollState }
+  NotesParagraph: { type: Dux.TextDisplayParagraphStyling }
+  ReferenceCodeInteraction: { type: interactionSource }
+  ReferenceCodeStyling: { type: Dux.TextDisplayStyling }
   SearchTransition: { type: Material.SearchBarState }
   ContainedSearchTransition: { type: Material.SearchBarState }
   DockedSearchTransition: { type: Material.SearchBarState }
   GappedSearchTransition: { type: Material.SearchBarState }
+  SearchBarOffset: { type: float, initial: 0 }
+  SearchBarContentPosition: { type: float, initial: 0 }
+  ReportBarState: { type: Material.AppBarState }
+  ReportBarOffset: { type: float, initial: -12 }
+  ReportBodyPosition: { type: float, initial: 0 }
+  ReportBarMoves: true
+  ExploreBottomBar: false
+  StandaloneBarBehavior: { type: Material.AppBarScrollBehavior }
   PresetScroll: { type: float, initial: 0 }
   PresetScrollTarget: { type: float, initial: 0 }
   PresetScrollMaximum: { type: float, initial: 0 }
   PreviewWidth: { type: float, initial: 0.5 }
   PreviewGrip: { type: interactionSource }
-  FilterNotifications: { type: Material.SnackbarHostState }
+  ScaffoldNotifications: { type: Material.SnackbarHostState }
   FilterHelp: { type: Material.TooltipState }
   FilterHelpPlacement: { type: Dux.PopupPositionProvider }
-  StandardSheetState: 1
-  InlineSheetState: 0
-  ModalSheetState: 0
+  StandardSheetState: { type: Material.BottomSheetScaffoldState }
+  InlineSheetState: { type: Material.SheetState }
+  ModalSheetState: { type: Material.SheetState }
   QuickActionsOpen: false
   FabPreviewChecked: false
   FabLabelExpanded: true
   FabVisible: true
   ToolbarsExpanded: true
+  FilterToolbarAccessibilityCollapsed: false
+  ToolbarExit: { type: Material.FloatingToolbarState }
+  ToolbarScroll: { type: Material.FloatingToolbarScrollBehavior }
   SplitOptionsSelected: false
   SurfaceSelected: false
   SurfaceChecked: false
@@ -75,8 +124,21 @@ state:
   FilterActionMenuOpen: false
   ShowHiddenRows: false
   SegmentView: { type: string?, initial: recent }
+  SegmentInteraction: { type: interactionSource }
   QuickAction: ""
-  Time: 865
+  QuickActionChecked: false
+  QuickAppBarMenu: { type: Material.AppBarMenuState }
+  Date: { type: Material.DatePickerState }
+  DateRange: { type: Material.DateRangePickerState }
+  DialogDate: { type: Material.DatePickerState }
+  DateDialogOpen: false
+  AlertOpen: false
+  BasicAlertOpen: false
+  Time: { type: Material.TimePickerState }
+  DialogTime: { type: Material.TimePickerState }
+  TimeDialogOpen: false
+  VibrantTimeDialogOpen: false
+  TimeDialogMode: 0
   Status: Choose the filters you want to apply.
 view:
   ScrollView:
@@ -88,11 +150,17 @@ view:
           Column:
             - spacing: 14
             - ElevatedCard:
-                title: Apply preset
+                label: Apply preset
                 onClick: Apply
                 options:
+                  padding: { left: 12, top: 12, right: 12, bottom: 12 }
+                  cutCorners: true
+                  corners: { topStart: { radius: 12 }, bottomEnd: { radius: 12 } }
                   elevation: { resting: 1, pressed: 2, focused: 2, hovered: 3, dragged: 8, disabled: 1 }
                 content: { OutlinedButton: { label: Filter options, onClick: ShowOptions } }
+            - Card:
+                content:
+                  Padding: { all: 12, child: { Text: { text: Changes apply to all selected files. } } }
             - OutlinedCard:
                 title: Unavailable action
                 onClick: Apply
@@ -111,8 +179,22 @@ view:
                     Badge:
                       content: { Text: { text: Unread } }
                       options: { containerColor: '#346656', contentColor: '#FFFFFF' }
+            - SizedBox:
+                width: 32
+                height: 18
+                child:
+                  BadgedBox:
+                    content: { Icon: { symbol: Check, size: 12, options: { contentDescription: Done } } }
+                    badge: { Badge: { options: { containerColor: '#346656' } } }
             - Row:
-                - spacing: 12
+                - { spacing: 24, crossAxisAlignment: LastBaseline }
+                - BadgedBox:
+                    content:
+                      Text: { text: "Notifications\nRecent activity" }
+                    badge: { Badge: { text: '99+' } }
+                - Text: { text: Settings, style: TitleLarge }
+            - Wrap:
+                - { spacing: 12, runSpacing: 8 }
                 - Icon:
                     document: { ref: Artwork }
                     size: 48
@@ -120,7 +202,11 @@ view:
                 - Icon:
                     document: { ref: Artwork }
                     size: 48
-                    options: { contentDescription: Tinted SVG, tint: '#346656' }
+                    options: { contentDescription: Tinted SVG, tintProvider: { read: ArtworkTint } }
+                - TextWithLayout:
+                    text: Live foreground
+                    layout: { foregroundProvider: { read: ArtworkTint } }
+                - TextButton: { label: Change icon and text color, onClick: ChangeArtworkTint }
             - NavigationBar:
                 label: File destinations
                 selected: { bind: NavigationDestination }
@@ -135,17 +221,117 @@ view:
                     symbol: More
                     alwaysShowLabel: false
                     colors: { indicator: '#C4EAD8' }
+                    iconContent:
+                      BadgedBox:
+                        content: { Icon: { symbol: More, size: 18 } }
+                        badge: { Badge: { text: "12" } }
+                    selectedIconContent:
+                      BadgedBox:
+                        content: { Icon: { symbol: Check, size: 36 } }
+                        badge: { Badge: { text: "12" } }
+                    labelContent:
+                      Row:
+                        - { spacing: 4, crossAxisAlignment: Center }
+                        - Text: { text: Recent activity }
+                        - Badge: {}
                   - value: downloaded
                     label: Downloaded only
                     symbol: Add
                     enabled: false
+            - NavigationBar:
+                options:
+                  containerColor: '#DCEBE8'
+                  contentColor: '#194D41'
+                  windowInsets: { left: 12, right: 12, bottom: 14 }
+                content: { Text: { text: File destinations } }
+            - NavigationBar:
+                label: Direct navigation bar
+                children:
+                  - NavigationBarItem:
+                      label: All files
+                      icon: { Icon: { symbol: Menu, size: 20 } }
+                      selected: { bind: DirectAllSelected }
+                      onClick: SelectDirectAll
+                      options: { alwaysShowLabel: false }
+                  - NavigationBarItem:
+                      label: Recent activity
+                      icon: { Icon: { symbol: More, size: 32 } }
+                      labelContent: { Text: { text: Recent activity } }
+                      selected: { bind: DirectRecentSelected }
+                      onClick: SelectDirectRecent
+                      options:
+                        alwaysShowLabel: false
+                        colors: { selectedLabel: '#275358' }
             - ShortNavigationBar:
                 label: Short file destinations
                 selected: { bind: NavigationDestination }
                 arrangement: Centered
+                options:
+                  containerColor: '#DCEBE8'
+                  contentColor: '#194D41'
+                  windowInsets: { left: 12, right: 12, bottom: 8 }
                 destinations:
                   - { value: all, label: All files, symbol: Menu }
-                  - { value: recent, label: Recent activity, symbol: More, iconPosition: Start }
+                  - value: recent
+                    label: Recent activity
+                    symbol: More
+                    iconPosition: Start
+                    iconContent: { Icon: { symbol: More, size: 18 } }
+                    selectedIconContent: { Icon: { symbol: Check, size: 36 } }
+            - ShortNavigationBar:
+                label: Direct file destinations
+                arrangement: Centered
+                children:
+                  - ShortNavigationBarItem:
+                      label: All files
+                      icon: { Icon: { symbol: Menu } }
+                      selected: { bind: DirectAllSelected }
+                      onClick: SelectDirectAll
+                  - ShortNavigationBarItem:
+                      label: Recent activity
+                      icon: { Icon: { symbol: More } }
+                      labelContent: { Text: { text: Recent activity } }
+                      selected: { bind: DirectRecentSelected }
+                      onClick: SelectDirectRecent
+                      options:
+                        iconPosition: Start
+                        colors: { selectedStartLabel: '#275358', indicator: '#C6DFE2' }
+            - SizedBox:
+                height: 206
+                child:
+                  NavigationRail:
+                    label: File rail destinations
+                    selected: { bind: NavigationDestination }
+                    options:
+                      windowInsets: { left: 8, right: 8, bottom: 12 }
+                      header: { IconButton: { label: Apply filters, symbol: Check, onClick: Apply } }
+                    destinations:
+                      - { value: all, label: All files, symbol: Menu }
+                      - value: recent
+                        label: Recent activity
+                        symbol: More
+                        iconContent: { Icon: { symbol: More, size: 18 } }
+                        selectedIconContent: { Icon: { symbol: Check, size: 36 } }
+            - SizedBox:
+                height: 206
+                child:
+                  NavigationRail:
+                    label: Direct navigation rail
+                    options:
+                      header: { IconButton: { label: Apply filters, symbol: Check, onClick: Apply } }
+                    children:
+                      - NavigationRailItem:
+                          label: All files
+                          icon: { Icon: { symbol: Menu } }
+                          selected: { bind: DirectAllSelected }
+                          onClick: SelectDirectAll
+                          options: { iconOnly: true }
+                      - NavigationRailItem:
+                          label: Recent activity
+                          icon: { Icon: { symbol: More } }
+                          selected: { bind: DirectRecentSelected }
+                          onClick: SelectDirectRecent
+                          options: { alwaysShowLabel: false }
             - Switch: { label: Expand navigation rail, value: { bind: NavigationRailExpanded } }
             - WideNavigationRail:
                 label: Wide file destinations
@@ -153,7 +339,39 @@ view:
                 expanded: { bind: NavigationRailExpanded }
                 destinations:
                   - { value: all, label: All files, symbol: Menu }
-                  - { value: recent, label: Recent activity, symbol: More }
+                  - value: recent
+                    label: Recent activity
+                    symbol: More
+                    iconContent: { Icon: { symbol: More, size: 18 } }
+                    selectedIconContent: { Icon: { symbol: Check, size: 36 } }
+            - SizedBox:
+                height: 244
+                child:
+                  WideNavigationRail:
+                    label: Direct wide file destinations
+                    expanded: { bind: NavigationRailExpanded }
+                    options:
+                      contentPadding: { top: 8 }
+                      arrangement: SpaceAround
+                      header: { Text: { text: File destinations } }
+                    children:
+                      - WideNavigationRailItem:
+                          label: All files
+                          selected: { bind: DirectAllSelected }
+                          onClick: SelectDirectAll
+                          icon: { Icon: { symbol: Menu } }
+                          railExpanded: { bind: NavigationRailExpanded }
+                      - WideNavigationRailItem:
+                          label: Recent activity
+                          selected: { bind: DirectRecentSelected }
+                          onClick: SelectDirectRecent
+                          icon: { Icon: { symbol: More, size: 32 } }
+                          railExpanded: { bind: NavigationRailExpanded }
+                          options:
+                            indicatorPadding:
+                              collapsed: { left: 12, top: 5, right: 8, bottom: 9 }
+                              expanded: { left: 28, top: 11, right: 6, bottom: 5 }
+                            colors: { selectedStartLabel: '#275358', indicator: '#C6DFE2' }
             - PermanentDrawerSheet:
                 options:
                   paneTitle: File destinations drawer
@@ -184,18 +402,22 @@ view:
                         value: downloaded
                         selection: { bind: NavigationDestination }
                         enabled: false
-            - ModalNavigationDrawer:
-                title: Modal navigation
-                open: { bind: ModalDestinationDrawerOpen }
-                width: 280
-                scrimColor: '#2C203A66'
-                options:
-                  paneTitle: Modal file drawer
-                  surface:
-                    corners: { topEnd: { radius: 24 }, bottomEnd: { radius: 24 } }
-                  contentPadding: { left: 4, top: 4, right: 4, bottom: 4 }
-                drawerContent: { Text: { text: Recent activity } }
-                content: { Switch: { label: Open modal file drawer, value: { bind: ModalDestinationDrawerOpen } } }
+            - SizedBox:
+                height: 200
+                child:
+                  ModalNavigationDrawer:
+                    title: Modal navigation
+                    open: { bind: ModalDestinationDrawerOpen }
+                    gesturesEnabled: true
+                    width: 280
+                    scrimColor: '#2C203A66'
+                    options:
+                      paneTitle: Modal file drawer
+                      surface:
+                        corners: { topEnd: { radius: 24 }, bottomEnd: { radius: 24 } }
+                      contentPadding: { left: 4, top: 4, right: 4, bottom: 4 }
+                    drawerContent: { Text: { text: Recent activity } }
+                    content: { Switch: { label: Open modal file drawer, value: { bind: ModalDestinationDrawerOpen } } }
             - SizedBox:
                 height: 180
                 child:
@@ -203,9 +425,9 @@ view:
                     title: Inline navigation
                     open: { bind: InlineDestinationDrawerOpen }
                     gesturesEnabled: true
-                    width: 240
                     options:
                       paneTitle: Inline file drawer
+                      allowMouseBackGesture: true
                       surface:
                         tonalElevation: 3
                       windowInsets: { left: 0, top: 8, right: 0, bottom: 4 }
@@ -224,6 +446,34 @@ view:
                     destinations:
                       - { value: all, label: All files, symbol: Menu }
                       - { value: recent, label: Recent activity, symbol: More }
+            - SizedBox:
+                height: 248
+                child:
+                  ModalWideNavigationRail:
+                    title: Direct modal file destinations
+                    open: { bind: DirectModalRailOpen }
+                    expandLabel: Expand file destinations
+                    options:
+                      contentPadding: { top: 8 }
+                      windowInsets: { left: 8, top: 12 }
+                      expandedHeaderTopPadding: 12
+                      header: { Text: { text: File destinations } }
+                      modalScrimColor: '#30283B70'
+                      modalCorners: { topEnd: { radius: 24 }, bottomEnd: { radius: 24 } }
+                    children:
+                      - WideNavigationRailItem:
+                          label: All files
+                          selected: { bind: DirectAllSelected }
+                          onClick: SelectDirectAll
+                          icon: { Icon: { symbol: Menu } }
+                          railExpanded: { bind: DirectModalRailOpen }
+                          options: { iconOnly: true }
+                      - WideNavigationRailItem:
+                          label: Recent activity
+                          selected: { bind: DirectRecentSelected }
+                          onClick: SelectDirectRecent
+                          icon: { Icon: { symbol: More } }
+                          railExpanded: { bind: DirectModalRailOpen }
             - SizedBox:
                 height: 44
                 child:
@@ -274,30 +524,88 @@ view:
                 curve: [0.2, 0, 0, 1]
                 from: { scale: 0.92, opacity: 0.65 }
                 to: { x: 28, y: 6, scale: 1.04, rotation: -4 }
-                AssistChip: { label: Apply, onClick: Apply }
+                AssistChip:
+                  label: Apply
+                  onClick: Apply
+                  options:
+                    leadingIcon: { Icon: { symbol: Add, size: 18 } }
             - PrimaryTabRow:
                 label: Filter views
                 selected: { bind: ActiveSection }
                 labels: [All files, Downloads, Recent]
+                appearance:
+                  containerColor: '#EEE8FA'
+                  contentColor: '#373052'
+                  dividerColor: '#BCB2CE'
+                  indicatorColor: '#69499B'
+                  indicatorHeight: 4
             - PrimaryTabRow:
                 label: Filter views with icons
                 selected: { bind: TabSelection }
                 items:
-                  - { value: all, label: All files, symbol: Menu }
-                  - { value: recent, label: Recent activity, symbol: More, leadingIcon: true }
+                  - value: all
+                    label: All files
+                    content:
+                      Dux.Row:
+                        - spacing: 4
+                          crossAxisAlignment: Center
+                        - Text: { text: All files }
+                        - Badge: { text: "2" }
+                  - value: recent
+                    label: Recent activity
+                    symbol: More
+                    leadingIcon: true
+                    textContent: { Text: { text: Recent activity } }
+                    selectedContentColor: '#69499B'
+                    unselectedContentColor: '#373052'
+                    interactionSource: { ref: RecentTabInteraction }
                   - { value: downloads, label: Downloads, enabled: false }
-                  - { value: alerts, label: Notifications, symbol: Check, iconOnly: true }
+                  - value: alerts
+                    label: Notifications
+                    iconOnly: true
+                    iconContent:
+                      BadgedBox:
+                        content: { Icon: { symbol: Check } }
+                        badge: { Badge: { text: "99+" } }
+            - Dux.Row:
+                - spacing: 8
+                - Tab:
+                    label: All files
+                    selected: { bind: PrimaryTabSelected }
+                    onClick: SelectPrimaryTab
+                    symbol: Menu
+                    options: { unselectedContentColor: '#5B5868' }
+                - LeadingIconTab:
+                    label: Recent activity
+                    selected: { bind: LeadingTabSelected }
+                    onClick: SelectLeadingTab
+                    iconContent: { Icon: { symbol: More, size: 20 } }
+                    options: { unselectedContentColor: '#5B5868' }
             - SizedBox:
                 width: 280
                 child:
                   SecondaryScrollableTabRow:
                     label: Scrollable filter views
                     selected: { bind: TabSelection }
+                    scroll:
+                      edgePadding: 28
+                      minimumTabWidth: 96
+                      offset: { bind: TabScrollOffset }
+                      animatedTarget: { bind: TabScrollTarget }
+                      maximumOffset: { bind: TabScrollMaximum }
+                    appearance:
+                      divider: { HorizontalDivider: { options: { thickness: 2 } } }
+                      indicator: { HorizontalDivider: { options: { thickness: 4, color: '#69499B' } } }
+                      indicatorLayout: { ref: FilterTabIndicator }
                     items:
                       - { value: all, label: All files, symbol: Menu }
                       - { value: recent, label: Recent activity, symbol: More, leadingIcon: true }
                       - { value: downloads, label: Downloads, enabled: false }
                       - { value: alerts, label: Notifications, symbol: Check, iconOnly: true }
+            - Dux.Row:
+                - spacing: 8
+                - OutlinedButton: { label: Scroll to start, onClick: ScrollTabsToStart }
+                - OutlinedButton: { label: Scroll to end, onClick: ScrollTabsToEnd }
             - OutlinedTextField:
                 label: Search
                 value: { bind: Query }
@@ -318,13 +626,17 @@ view:
                     options: { anchorPosition: Below, hoverDelaySeconds: 0.2 }
             - Switch: { label: Show validation error, value: { bind: SearchInvalid } }
             - AppBarWithSearch:
-                colors:
-                  searchBarContainer: '#E5F4F7'
-                  scrolledSearchBarContainer: '#C3E7ED'
-                  appBarContainer: '#354751'
-                  scrolledAppBarContainer: '#1C5161'
-                  navigationIcon: '#EAFAFE'
-                  actionIcon: '#EAFAFE'
+                options:
+                  colors:
+                    searchBarContainer: '#E5F4F7'
+                    scrolledSearchBarContainer: '#C3E7ED'
+                    appBarContainer: '#354751'
+                    scrolledAppBarContainer: '#1C5161'
+                    navigationIcon: '#EAFAFE'
+                    actionIcon: '#EAFAFE'
+                  cornerRadius: 14
+                  contentPadding: { left: 4, top: 3, right: 8, bottom: 3 }
+                  shadowElevation: 4
                 navigationIcon: { IconButton: { label: Clear search, symbol: Close, onClick: ClearSearch } }
                 inputField:
                   SearchInputField:
@@ -333,6 +645,7 @@ view:
                     placeholder: File name
                     options:
                       prefix: 'name:'
+                      interactionSource: { ref: SearchFieldInteraction }
                       colors:
                         unfocused: { text: '#0D313C', placeholder: '#224B59', leadingIcon: '#10596A', prefix: '#10596A' }
                         focused: { container: '#D1EFF3', text: '#0D313C', placeholder: '#224B59', trailingIcon: '#10596A' }
@@ -362,9 +675,12 @@ view:
                     onSearch: SubmitMultilineQuery
                     options:
                       textStyle: BodyMedium
+                      keyboardOptions: { imeAction: Search, submittedQuery: { bind: SubmittedMultilineQuery } }
                       polygon: { vertices: [{ x: 0.04, y: 0 }, { x: 1, y: 0 }, { x: 1, y: 0.78 }, { x: 0.96, y: 1 }, { x: 0, y: 1 }, { x: 0, y: 0.22 }] }
                       lineLimits: { minLines: 1, maxLines: 3 }
+                      scrollState: { ref: MultilineSearchScroll }
                       placeholderContent: { Text: { text: Enter adds a line. Ctrl+Enter searches., style: BodySmall } }
+            - TextButton: { label: Scroll to end, onClick: ScrollMultilineQueryToEnd }
             - SizedBox:
                 width: 360
                 child:
@@ -383,6 +699,18 @@ view:
                         - spacing: 8
                         - Text: { text: All files }
                         - Text: { text: Recent activity }
+            - Switch: { label: Show results below the search field, value: { bind: InlineDockedOpen } }
+            - MaterialTheme:
+                options:
+                  shapes: { extraLarge: { radius: 20, cutCorners: true } }
+                  springScheme: { slowSpatial: { dampingRatio: 0.85, stiffness: 160 }, defaultSpatial: { dampingRatio: 0.9, stiffness: 520 } }
+                content:
+                  DockedSearchBar:
+                    label: Inline document search
+                    expanded: { bind: InlineDockedOpen }
+                    surface: { dividerColor: '#6196A1', shadowElevation: 4 }
+                    inputField: { SearchInputField: { label: Inline query, value: { bind: Query }, placeholder: File name } }
+                    results: { Text: { text: Recent activity } }
             - SizedBox:
                 width: 360
                 child:
@@ -394,6 +722,7 @@ view:
                 state: { ref: SearchTransition }
                 window:
                   allowMouseBackGesture: true
+                  showCloseButton: true
                   surface: { dividerColor: '#6196A1', tonalElevation: 3 }
                 inputField: { SearchInputField: { state: { ref: SearchTransition }, label: Find documents, value: { bind: Query }, placeholder: File name } }
                 results:
@@ -409,7 +738,10 @@ view:
             - ExpandedFullScreenContainedSearchBar:
                 label: Contained search results
                 state: { ref: ContainedSearchTransition }
-                window: { allowMouseBackGesture: true }
+                window:
+                  allowMouseBackGesture: true
+                  showCloseButton: true
+                  collapsedShape: { cornerRadius: 12 }
                 inputField: { SearchInputField: { state: { ref: ContainedSearchTransition }, label: Find documents, value: { bind: Query }, placeholder: File name } }
                 results: { Text: { text: Recent activity } }
             - SizedBox:
@@ -417,10 +749,15 @@ view:
                 child:
                   SearchBar:
                     state: { ref: DockedSearchTransition }
+                    surface:
+                      shadowElevation: 4
+                      corners: { topStart: { radius: 16 }, topEnd: { radius: 8 }, bottomEnd: { radius: 16 }, bottomStart: { radius: 8 } }
                     inputField: { SearchInputField: { state: { ref: DockedSearchTransition }, label: Docked query, value: { bind: Query }, placeholder: File name } }
             - ExpandedDockedSearchBar:
                 label: Docked search results
                 state: { ref: DockedSearchTransition }
+                popup: { clippingEnabled: true }
+                surface: { shape: { cornerRadius: 20 }, dividerColor: '#6196A1' }
                 inputField: { SearchInputField: { state: { ref: DockedSearchTransition }, label: Find documents, value: { bind: Query }, placeholder: File name } }
                 results: { TextButton: { label: Recent activity, onClick: UseDockedSuggestion } }
             - SizedBox:
@@ -429,18 +766,60 @@ view:
                   SearchBar:
                     state: { ref: GappedSearchTransition }
                     inputField: { SearchInputField: { state: { ref: GappedSearchTransition }, label: Gapped query, value: { bind: Query }, placeholder: File name } }
-            - ExpandedDockedSearchBarWithGap:
-                label: Gapped search results
-                state: { ref: GappedSearchTransition }
-                gap: 8
-                surface: { resultsContainerColor: '#244856', resultsContentColor: '#F2FCFF', shadowElevation: 6 }
-                inputField: { SearchInputField: { state: { ref: GappedSearchTransition }, label: Find documents, value: { bind: Query }, placeholder: File name } }
-                results: { Text: { text: Recent activity } }
+            - MaterialTheme:
+                options:
+                  fonts: { ref: PreviewFont }
+                  motion:
+                    spatial: { durationSeconds: 0.26 }
+                    effects: { durationSeconds: 0.18 }
+                  shapes:
+                    extraLarge: { cutCorners: true, corners: { topStart: { radius: 24 }, topEnd: { radius: 4 }, bottomEnd: { radius: 16 }, bottomStart: { radius: 8 } } }
+                content:
+                  ExpandedDockedSearchBarWithGap:
+                    label: Gapped search results
+                    state: { ref: GappedSearchTransition }
+                    popup: { clippingEnabled: true, showCloseButton: true }
+                    gap: 8
+                    surface: { resultsContainerColor: '#244856', resultsContentColor: '#F2FCFF', shadowElevation: 6, resultsShape: { cornerRadius: 20, cutCorners: true } }
+                    inputField: { SearchInputField: { state: { ref: GappedSearchTransition }, label: Find documents, value: { bind: Query }, placeholder: File name } }
+                    results: { Text: { text: Recent activity } }
             - OutlinedTextField:
                 label: Tonal search
                 value: { bind: Query }
                 width: 320
-                options: { colorStyle: Tonal, labelPosition: Inside, invalidState: { bind: SearchInvalid } }
+                options:
+                  colorStyle: Tonal
+                  labelPosition: Inside
+                  invalidState: { bind: SearchInvalid }
+                  textStyle: { fontSize: 20, lineHeight: 28, letterSpacing: 0.5, textGeometricTransform: { scaleX: 1.35, skewX: -0.25 } }
+                  textLayoutState: { ref: TonalTextLayout }
+                  onTextLayout: ReportTonalLayout
+            - Text: { text: { read: TonalLayoutSummary } }
+            - OutlinedTextField:
+                label: Saved preset
+                value: { bind: PresetQuery }
+                placeholder: Preset name
+                width: 320
+                options:
+                  labelPosition: Cutout
+                  labelMinimizedProgress: { bind: PresetLabelProgress }
+                  labelContent:
+                    Row:
+                      - $spacing: 4
+                      - $crossAxisAlignment: Center
+                      - Icon: { symbol: Edit, size: 12 }
+                      - Text: { text: Saved preset }
+                      - SizedBox:
+                          width: 34
+                          child: { LinearProgressIndicator: { progress: { read: PresetLabelProgress } } }
+                  placeholderContent: { Text: { text: Preset name, style: BodyMedium } }
+                  prefixContent: { Badge: { text: ID } }
+                  suffixContent: { Text: { text: Preset, style: LabelMedium } }
+                  supportingContent: { Text: { text: Use this name to find the preset later. } }
+            - TextField:
+                label: Reference code in one line
+                value: { bind: Reference }
+                width: 320
             - OutlinedTextField:
                 label: Reference code
                 value: { bind: Reference }
@@ -448,7 +827,12 @@ view:
                 supportingText: Hyphens appear when reading or copying the code. The saved value stays the same.
                 options:
                   lineLimits: { minLines: 2, maxLines: 3 }
+                  contentPadding: { start: 28, top: 16, end: 16, bottom: 12 }
+                  interactionSource: { ref: ReferenceCodeInteraction }
+                  corners: { topStart: { radius: 20 }, topEnd: { radius: 6 }, bottomStart: { radius: 20 } }
+                  cutCorners: true
                   displayGrouping: { groupSize: 4, separator: '-' }
+                  displayStyling: { ref: ReferenceCodeStyling }
                   autofillHint: demo.reference
                   autofillHighlightBrush:
                     layers:
@@ -466,18 +850,22 @@ view:
                             - { color: '#9DD8AF58', position: 0.32 }
                             - { color: '#69C4F258', position: 0.76 }
                             - { color: '#6691F458', position: 1 }
-                  toolbarLabels: { name: Edit reference code, copy: Copy displayed code }
+                  toolbarLabels: { name: Edit reference code, copy: Copy displayed code, textActions: Code actions }
             - OutlinedTextField:
                 label: Notes
                 value: { bind: Notes }
                 width: 320
                 placeholder: Enter notes
+                supportingText: Double-click North or select North Square and open the editing menu.
                 options:
                   lineLimits: { minLines: 2, maxLines: 4 }
+                  scrollState: { ref: NotesScroll }
+                  displayParagraphStyling: { ref: NotesParagraph }
                   autofillHint: demo.reference
                   autofillHighlightBrush:
                     checker: { first: '#FFD75D50', second: '#69C4F264', cellSize: 20, rotationDegrees: 15, offsetX: 4 }
                 trailingContent: { IconButton: { label: Clear notes, symbol: Close, onClick: ClearNotes } }
+            - Text: { text: { read: ProcessedSelection } }
             - PrimaryTabRow:
                 label: Autofill pages
                 selected: { bind: CredentialPage }
@@ -490,7 +878,7 @@ view:
                         label: Demo username
                         value: { bind: DemoUsername }
                         width: 320
-                        options: { autofillHint: demo.username, autofillSuggestionLabel: Use saved username }
+                        options: { autofillHint: demo.username, autofillSuggestionLabel: Use saved username, keyboardOptions: { imeAction: Next, showKeyboardOnFocus: false } }
                     - PrimaryTabRow:
                         label: Password mode
                         selected: { bind: PasswordMode }
@@ -501,7 +889,7 @@ view:
                             label: Demo password
                             value: { bind: DemoPassword }
                             width: 320
-                            options: { autofillHint: demo.password, autofillSuggestionLabel: Use saved password }
+                            options: { autofillHint: demo.password, autofillSuggestionLabel: Use saved password, keyboardOptions: { imeAction: Done } }
                         - OutlinedSecureTextField:
                             label: New demo password
                             value: { bind: DemoPassword }
@@ -509,6 +897,7 @@ view:
                             options:
                               autofillHint: demo.new-password
                               autofillSuggestionLabel: Use a strong password
+                              keyboardOptions: { imeAction: Done }
                               generatePassword: true
                               passwordReview: { title: Review generated password, acceptLabel: Use password }
                     - Wrap:
@@ -531,7 +920,28 @@ view:
                         - spacing: 8
                         - TextButton: { label: Cancel, onClick: CancelCredentialSave }
                         - Button: { label: Save, onClick: ConfirmCredentialSave }
-            - FilterChip: { label: Downloaded, selected: { bind: Downloaded } }
+            - FilterChip:
+                label: Downloaded
+                selected: { bind: Downloaded }
+                options:
+                  showSelectionIcon: true
+                  shapes: {}
+                  trailingIcon: { Icon: { symbol: More, size: 18 } }
+                  trailingIconVisible: { bind: Downloaded }
+            - InputChip:
+                label: Notifications
+                selected: { bind: Notifications }
+                options:
+                  avatar:
+                    SizedBox:
+                      width: 24
+                      height: 24
+                      Badge: { text: AD }
+                  leadingContentVisible: { bind: Notifications }
+                  trailingIcon: { Icon: { symbol: Close, size: 18 } }
+            - ListItem:
+                headline: Scan history
+                options: { tonalElevation: 3, shadowElevation: 2 }
             - ListItem:
                 headline: Open folder summary
                 supportingText: Recent activity
@@ -575,9 +985,13 @@ view:
                     headline: Show hidden files
                     isChecked: { bind: ShowHiddenRows }
                     options: { position: Last }
-            - Switch: { label: Notifications, value: { bind: Notifications } }
+            - Switch:
+                label: Notifications
+                value: { bind: Notifications }
+                options:
+                  thumbContent: { Icon: { symbol: Check, size: 16 } }
             - MultiChoiceSegmentedButtonRow:
-                width: 320
+                width: 0
                 space: 2
                 segments:
                   - MultiChoiceSegmentedButton:
@@ -608,12 +1022,14 @@ view:
             - SingleChoiceSegmentedButtonRow:
                 label: Filter mode
                 selected: { bind: SegmentView }
-                width: 320
+                width: 0
                 space: 2
                 items:
                   - value: recent
                     label: Recent
+                    interactionSource: { ref: SegmentInteraction }
                     options:
+                      precisionPointerSizing: true
                       colors: { active: { container: '#19685D', content: '#FFFFFF', border: '#71DEBC' } }
                       contentPadding: { left: 12, top: 8, right: 12, bottom: 8 }
                       border: { width: 2 }
@@ -645,19 +1061,66 @@ view:
                         label:
                           TextButton: { label: More options, onClick: ShowOptions }
             - Slider: { label: Threshold, value: { bind: Threshold }, minimum: 0, maximum: 1, step: 0.05, valueLabel: OnInteraction }
-            - RangeSlider:
-                label: Match range
-                lower: { bind: MinimumMatch }
-                upper: { bind: MaximumMatch }
+            - Slider:
+                label: Legacy threshold track
+                value: { bind: Threshold }
                 minimum: 0
                 maximum: 1
                 step: 0.05
-                valueLabel: Always
-            - LinearProgressIndicator: { progress: { read: Threshold } }
+                appearance: { trackStyle: Legacy }
+            - VerticalSlider:
+                label: Vertical threshold
+                value: { bind: Threshold }
+                minimum: 0
+                maximum: 1
+                step: 0.05
+                valueLabel: OnInteraction
+                topToBottom: false
+                appearance:
+                  thumb:
+                    SliderThumb: { options: { mainAxisSize: 10, crossAxisSize: 28, colors: { thumb: '#41807B' } } }
+                  track: { VerticalDivider: { options: { thickness: 8, color: '#8DA6A6' } } }
+            - RippleTheme:
+                options: { focus: InsetRing }
+                content:
+                  RangeSlider:
+                    label: Match range
+                    state: { ref: MatchRange }
+                    valueLabel: OnInteraction
+                    appearance:
+                      interactionSource: { ref: LowerMatchInteraction }
+                      upperInteractionSource: { ref: UpperMatchInteraction }
+                      upperThumb: { SliderThumb: { options: { mainAxisSize: 12, crossAxisSize: 32 } } }
+            - SliderTrack:
+                rangeState: { ref: MatchRange }
+                options: { trackThickness: 10 }
+            - SliderTrack:
+                positions: { startFraction: 0.15, endFraction: 0.65, tickFractions: [0, 0.15, 0.3, 0.65, 0.9, 1] }
+                options: { trackThickness: 10 }
+            - LinearProgressIndicator:
+                progress: { read: Threshold }
+                options: { accessibleLabel: Filter threshold, gapSize: 8, thickness: 6, strokeCap: Square, animateChanges: true }
             - CircularProgressIndicator: { progress: { read: Threshold } }
+            - CircularProgressIndicator:
+                options: { accessibleLabel: Loading filters, reducedMotion: true }
+            - LinearWavyProgressIndicator:
+                progress: { read: Threshold }
+                options:
+                  accessibleLabel: Wavy filter threshold
+                  stroke: { thickness: 3, cap: Square }
+                  trackStroke: { thickness: 2, cap: Round }
+                  gapSize: 6
+                  amplitude: 0.7
+                  wavelength: 32
+                  waveSpeed: 18
+            - CircularWavyProgressIndicator:
+                options: { accessibleLabel: Updating filters, wavelength: 15, reducedMotion: true }
+            - LoadingIndicator:
+                options: { accessibleLabel: Loading filters, reducedMotion: true }
             - ContainedLoadingIndicator:
                 progress: { read: Threshold }
                 options:
+                  accessibleLabel: Loading filter progress
                   containerColor: '#1D6158'
                   indicatorColor: '#FFEDB5'
                   containerShape: { sides: 6 }
@@ -716,11 +1179,35 @@ view:
                         shapes:
                           restOutline:
                             vertices: [{ x: 0, y: 0.30 }, { x: 0.14, y: 0 }, { x: 1, y: 0 }, { x: 1, y: 0.70 }, { x: 0.86, y: 1 }, { x: 0, y: 1 }]
-                  - OutlinedIconButton:
-                      label: More options icon
-                      symbol: More
-                      onClick: ShowOptions
-                      options: { size: Medium, width: Narrow, interactionSource: { ref: FilterButtonInteraction } }
+                  - RippleTheme:
+                      options:
+                        focus: InsetRing
+                        pressOpacity: 0.14
+                        outerStrokeInset: 1
+                        outerStrokeWidth: 2
+                        innerStrokeInset: 5
+                        innerStrokeWidth: 2
+                      content:
+                        OutlinedIconButton:
+                          label: More options icon
+                          symbol: More
+                          onClick: ShowOptions
+                          options: { size: Medium, width: Narrow, minimumTargetSize: 64, interactionSource: { ref: FilterButtonInteraction } }
+                  - ToggleButton:
+                      label: Include preview
+                      selected: { bind: Notifications }
+                      options:
+                        size: Medium
+                        leadingIcon: Check
+                        shapes: { checked: { topStart: { radius: 12 }, bottomEnd: { radius: 8 } } }
+                  - OutlinedToggleButton:
+                      label: Show notification details
+                      selected: { bind: Notifications }
+                      options:
+                        size: Small
+                        leadingIcon: Check
+                        precisionPointerSizing: true
+                        checkedColors: { container: '#284B59', content: '#FFF0CB' }
                   - FilledIconToggleButton:
                       label: Toggle notifications
                       symbol: Close
@@ -733,7 +1220,16 @@ view:
                           pressedOutline: { sides: 5, rotationDegrees: -72 }
                           checkedOutline: { sides: 4, rotationDegrees: 0 }
             - TopAppBar:
-                title: Filter shortcuts
+                titleContent:
+                  title: { Text: { text: Filter shortcuts } }
+                  subtitle: { Text: { text: Saved document views } }
+                options:
+                  windowInsets: {}
+                  contentPadding: { left: 4, right: 4 }
+                  titleAlignment: Center
+                  containerColor: '#2A435B'
+                  titleColor: '#F1F5FF'
+                  actionIconColor: '#C9DDF1'
                 actions:
                   DropdownMenu:
                     label: Presets
@@ -793,12 +1289,13 @@ view:
                               supporting: { Text: { text: Show alerts for matching files } }
                               selectedLeading: { Icon: { symbol: Check } }
                             options: { contentPadding: { left: 14, top: 10, right: 14, bottom: 10 } }
-            - ScrollableAppBars:
+            - ScrollableSearchAppBar:
                 height: 225
-                scrollMode: EnterAlways
-                motion: FlingAndSnap
                 allowMouseContentDrag: true
-                topBar:
+                options:
+                  scrollOffset: { bind: SearchBarOffset }
+                  contentPosition: { bind: SearchBarContentPosition }
+                bar:
                   AppBarWithSearch: { title: Search documents, value: { bind: Query }, placeholder: File name }
                 content:
                   Column:
@@ -807,12 +1304,11 @@ view:
                     - ListItem: { headline: Documents, supportingText: Updated today }
                     - ListItem: { headline: Recent files, supportingText: Updated yesterday }
                     - ListItem: { headline: Archived files, supportingText: Updated last month }
-            - ScrollableAppBars:
+            - ScrollableSearchAppBar:
                 height: 225
-                scrollMode: EnterAlways
                 reverseLayout: true
                 allowMouseContentDrag: true
-                topBar:
+                bar:
                   AppBarWithSearch: { title: Search history, value: { bind: Query }, placeholder: File name }
                 content:
                   Column:
@@ -821,8 +1317,30 @@ view:
                     - ListItem: { headline: Work files, supportingText: Yesterday }
                     - ListItem: { headline: Current search, supportingText: Today }
             - ScrollableAppBars:
-                height: 196
+                height: 190
+                scrollMode: EnterAlways
+                reverseLayout: true
+                options: { shareReverseScroll: false }
+                topBar: { MediumTopAppBar: { title: Recent reports } }
+                content:
+                  Column:
+                    - ListItem: { headline: Quarterly planning, supportingText: Last month }
+                    - ListItem: { headline: Work files, supportingText: Last week }
+                    - ListItem: { headline: Latest report, supportingText: Today }
+            - Switch: { label: Move app bars when the list scrolls, value: { bind: ReportBarMoves } }
+            - Switch: { label: Keep the bottom app bar visible, value: { bind: ExploreBottomBar } }
+            - ScrollableAppBars:
+                height: 276
                 scrollMode: ExitUntilCollapsed
+                hideBottomBarOnScroll: true
+                bottomBar: { BottomAppBar: { actions: { Text: { text: Report actions } } } }
+                options:
+                  topState: { ref: ReportBarState }
+                  topHeightOffset: { bind: ReportBarOffset }
+                  contentPosition: { bind: ReportBodyPosition }
+                  topCanScroll: { bind: ReportBarMoves }
+                  bottomCanScroll: { bind: ReportBarMoves }
+                  bottomTouchExploration: { bind: ExploreBottomBar }
                 animations:
                   top:
                     fling: { decay: Exponential, frictionMultiplier: 2 }
@@ -840,6 +1358,22 @@ view:
                             - ListItem: { headline: Documents, supportingText: Updated today }
                     - ListItem: { headline: Recent files, supportingText: Updated yesterday }
                     - ListItem: { headline: Archived files, supportingText: Updated last month }
+            - ConnectTopAppBar:
+                behavior: { ref: StandaloneBarBehavior }
+                bar: { MediumTopAppBar: { title: Reports } }
+            - AppBarScrollView:
+                behavior: { ref: StandaloneBarBehavior }
+                height: 144
+                allowMouseContentDrag: true
+                content:
+                  Column:
+                    - ListItem: { headline: Weekly overview, supportingText: Operations }
+                    - ListItem: { headline: Completed reports, supportingText: This week }
+                    - ListItem: { headline: Needs attention, supportingText: Drafts }
+                    - ListItem: { headline: Archived reports, supportingText: Last week }
+            - ConnectBottomAppBar:
+                behavior: { ref: StandaloneBarBehavior }
+                bar: { BottomAppBar: { actions: { Text: { text: Report actions } } } }
             - ScrollableAppBars:
                 height: 340
                 scrollMode: ExitUntilCollapsed
@@ -863,12 +1397,38 @@ view:
                     - ListItem: { headline: Recent folders, supportingText: Updated today }
                     - ListItem: { headline: Archive, supportingText: Updated last month }
                     - ListItem: { headline: Backups, supportingText: Updated last year }
+            - BottomAppBar:
+                content:
+                  - IconButton: { label: Apply, symbol: Check, onClick: Apply }
+                  - FlexSpacer: {}
+                  - IconButton: { label: Filter options, symbol: Menu, onClick: ShowOptions }
+            - FlexibleBottomAppBar:
+                content:
+                  - Text: { text: All files }
+                  - Text: { text: Downloads }
+                  - Text: { text: Recent }
+                options:
+                  windowInsets: {}
+                  horizontalArrangement: SpaceBetween
+                  containerColor: '#DAE6F2'
+                  contentColor: '#243B52'
             - AppBarRow:
                 label: More app bar actions
-                actions: [All files, Downloads, Recent]
+                commands:
+                  - { value: files, label: All files, symbol: Menu, checked: { bind: QuickActionChecked } }
+                  - value: downloads
+                    label: Downloads
+                    inlineContent: { TextButton: { label: Downloads, onClick: Apply } }
+                    menuContent: { Switch: { label: Include downloads, value: { bind: QuickActionChecked } } }
+                  - { value: recent, label: Recent, symbol: Check }
                 selected: { bind: QuickAction }
-                maxItemCount: 1
-                width: 260
+                maxItemCount: 2
+                overflow:
+                  state: { ref: QuickAppBarMenu }
+                  trigger:
+                    AppBarOverflowIndicator:
+                      label: More app bar actions
+                      state: { ref: QuickAppBarMenu }
             - FloatingActionButtonMenu:
                 label: Quick actions
                 expanded: { bind: QuickActionsOpen }
@@ -891,6 +1451,7 @@ view:
                 label: More file options
                 checkedState: { bind: FabPreviewChecked }
                 options:
+                  useAnimatedTarget: true
                   alignment: { x: -1, y: 1 }
                   unchecked:
                     size: 76
@@ -935,28 +1496,61 @@ view:
                   contentColor: '#FFF1FF'
                   expanded: { bind: FabLabelExpanded }
                   interactionSource: { ref: FilterButtonInteraction }
+            - MediumExtendedFloatingActionButton:
+                label: Review selected filters
+                onClick: Apply
+                options:
+                  symbol: More
+                  expanded: { bind: FabLabelExpanded }
             - Switch: { label: Show floating action button, value: { bind: FabVisible } }
             - AnimateFloatingActionButton:
                 visible: { bind: FabVisible }
                 options:
                   alignment: { x: 1, y: 1 }
+                  scaleTiming:
+                    durationSeconds: 0.3
+                    curve: { x1: 0.2, y1: 0, x2: 0, y2: 1 }
+                  alphaTiming:
+                    durationSeconds: 0.24
+                    keyframes:
+                      - { fraction: 0, progress: 0, curve: { x1: 0.2, y1: 0, x2: 0, y2: 1 } }
+                      - { fraction: 0.4, progress: 0.6, easing: Linear }
                 child:
                   SmallFloatingActionButton:
                     label: Apply compact filters
                     symbol: Check
                     onClick: Apply
             - Switch: { label: Expand floating toolbars, value: { bind: ToolbarsExpanded } }
-            - HorizontalFloatingToolbar:
-                label: Filter actions with side buttons
-                expanded: { bind: ToolbarsExpanded }
-                actions: [{ FilledTonalButton: { label: Apply, onClick: Apply } }]
-                options:
-                  expandedElevation: 6
-                  collapsedElevation: 2
-                  containerColor: '#194840'
-                  contentColor: '#EEF6BD'
-                  leading: [{ IconButton: { label: Reset filters, symbol: Close, onClick: Reset } }]
-                  trailing: [{ IconButton: { label: Apply filters, symbol: More, onClick: Apply } }]
+            - MaterialExpressiveTheme:
+                spatialDurationSeconds: 0.48
+                effectsDurationSeconds: 0.22
+                content:
+                  HorizontalFloatingToolbar:
+                    label: Filter actions with side buttons
+                    expanded: { bind: ToolbarsExpanded }
+                    actions: [{ FilledTonalButton: { label: Apply, onClick: Apply } }]
+                    options:
+                      accessibilityCollapsed: { bind: FilterToolbarAccessibilityCollapsed }
+                      expandedElevation: 6
+                      collapsedElevation: 2
+                      timing:
+                        durationSeconds: 0.24
+                        delaySeconds: 0.06
+                        keyframeInterpolation: MonotoneSpline
+                        keyframeValues: Absolute
+                        repeat: { iterations: 3, mode: Reverse }
+                        keyframes:
+                          - { fraction: 0.35, progress: 0.2 }
+                      containerColor: '#194840'
+                      contentColor: '#EEF6BD'
+                      polygon:
+                        vertices: [{ x: 0.12, y: 0 }, { x: 1, y: 0 }, { x: 1, y: 0.76 }, { x: 0.88, y: 1 }, { x: 0, y: 1 }, { x: 0, y: 0.24 }]
+                      leading:
+                        - IconButton: { label: Reset filters, symbol: Close, onClick: Reset }
+                        - IconButton: { label: Edit filters, symbol: Edit, onClick: Apply }
+                      trailing:
+                        - IconButton: { label: Review scheduled filters, symbol: Calendar, onClick: Apply }
+                        - IconButton: { label: Apply filters, symbol: More, onClick: Apply }
             - VerticalFloatingToolbar:
                 label: Filter actions with FAB
                 expanded: { bind: ToolbarsExpanded }
@@ -964,23 +1558,31 @@ view:
                 options:
                   fabPosition: Start
                   vibrant: true
+                  spring: { stiffness: 100, dampingRatio: 0.55, visibilityThreshold: 0.01 }
+                  cornerRadius: 18
+                  cutCorners: true
                   floatingActionButton: { FloatingActionButton: { label: Apply filters, symbol: Check, onClick: Apply } }
-            - ScrollableFloatingToolbar:
-                options: { height: 190, expandCollapse: false, exitDirection: Bottom, allowMouseContentDrag: true }
+            - ConnectFloatingToolbar:
+                behavior: { ref: ToolbarScroll }
+                options: { height: 190, expandCollapse: false, exitDirection: Bottom, state: { ref: ToolbarExit } }
                 toolbar:
                   HorizontalFloatingToolbar:
                     label: Scroll to hide filter actions
                     actions: [{ IconButton: { label: Apply filters, symbol: Check, onClick: Apply } }]
                 content:
-                  Column:
-                    spacing: 22
-                    children:
-                      - Text: { text: Scroll down to hide the toolbar. }
-                      - Text: { text: Scroll back up to bring it back. }
-                      - Text: { text: All files }
-                      - Text: { text: Recently updated }
-                      - Text: { text: Downloaded only }
-                      - Text: { text: Archived }
+                  FloatingToolbarScrollView:
+                    behavior: { ref: ToolbarScroll }
+                    allowMouseContentDrag: true
+                    content:
+                      Column:
+                        spacing: 22
+                        children:
+                          - Text: { text: Scroll down to hide the toolbar. }
+                          - Text: { text: Scroll back up to bring it back. }
+                          - Text: { text: All files }
+                          - Text: { text: Recently updated }
+                          - Text: { text: Downloaded only }
+                          - Text: { text: Archived }
             - Text: { text: { read: QuickAction } }
             - Text: { text: { read: Status } }
             - SizedBox:
@@ -988,10 +1590,10 @@ view:
                 child:
                   ButtonGroup:
                     overflowLabel: More filter actions
-                    options: { spacing: 12, expandedRatio: 0.15 }
+                    options: { spacing: 12, expandedRatio: 0.15, horizontalAlignment: SpaceBetween }
                     items:
                       - { label: Apply, onClick: Apply, symbol: Check }
-                      - { label: Reset filters, onClick: Reset }
+                      - { label: Reset filters, onClick: Reset, verticalAlignment: Center }
                       - { label: Downloaded only, checked: { bind: DownloadsRowSelected } }
             - ConnectedButtonGroup:
                 overflowLabel: More views
@@ -1050,7 +1652,12 @@ view:
                   trailing:
                     border: { width: 1 }
                     elevation: { resting: 1, pressed: 2, hovered: 4 }
-                    shapes: { checkedOutline: { sides: 6, rotationDegrees: 0 } }
+                    shapes:
+                      restKind: Cut
+                      rest: { topStart: { radius: 8 }, bottomStart: { radius: 8 } }
+                      checkedOutline: { sides: 6, rotationDegrees: 0 }
+                    content:
+                      SizedBox: { height: 64, child: { Text: { text: More options } } }
             - OutlinedButton:
                 label: Preview shared press
                 onClick: ShowOptions
@@ -1063,6 +1670,158 @@ view:
             - ProvideTextStyle:
                 style: TitleMediumEmphasized
                 content: { Text: { text: Inherited Material typography } }
+            - ProvideTextStyle:
+                style: { fontSize: 16, lineHeight: 24, decoration: Underline }
+                content: { Text: { text: Inherited underline } }
+            - TextWithLayout:
+                text: Shadowed text
+                style: { fontSize: 20, shadow: { color: '#8557C1D2', offset: { x: 3, y: 3 }, blurRadius: 4 } }
+                layout: {}
+            - ProvideTextStyle:
+                style:
+                  fontSize: 28
+                  weight: Bold
+                  drawStyle: { strokeWidth: 1.5, join: Round, cap: Round, pathEffect: { dashes: [3, 2.5] } }
+                  shadow: { color: '#4639829B', offset: { x: 4, y: 4 }, blurRadius: 3 }
+                content: { Text: { text: Outlined text } }
+            - TextWithLayout:
+                text: Gradient text
+                layout: {}
+                style:
+                  fontSize: 28
+                  weight: Bold
+                  brush:
+                    stops: [{ color: '#DC4B97' }, { color: '#706FE3' }, { color: '#2EB0CC' }]
+            - SizedBox:
+                width: 134
+                child:
+                  ProvideTextStyle:
+                    style: { fontSize: 16, lineHeight: 24, localeList: en-GB }
+                    paragraphStyle: { lineBreak: { preset: Paragraph, locale: en-GB }, hyphens: Auto }
+                    content: { TextWithLayout: { text: International communication, layout: {} } }
+            - SizedBox:
+                width: 260
+                child:
+                  ProvideTextStyle:
+                    style:
+                      fontSize: 16
+                      lineHeight: 28
+                      textAlign: Start
+                      textDirection: ContentOrLtr
+                      textIndent: { first: 24, rest: 8 }
+                      lineHeightStyle: { alignment: Center, trim: None }
+                      includeFontPadding: true
+                    content: { Text: { text: "שלום 12!\nHelp (34)" } }
+            - SizedBox:
+                width: 260
+                child:
+                  TextWithLayout:
+                    text: Englishשלום日本語
+                    style: { fontSize: 16, lineHeight: 24 }
+                    layout:
+                      textDirection: Ltr
+                      paragraphRanges:
+                        - { start: 0, end: 11, style: { alignment: End, textDirection: Rtl, lineHeight: 32 } }
+                        - { start: 7, end: 11, style: { alignment: Center } }
+                        - { start: 11, end: 14, style: { alignment: Center } }
+            - TextWithLayout:
+                text: "ภาษาไทย · Noto Sans Thai"
+                style: { fontFamily: { ref: PreviewFont }, fontSize: 20 }
+                layout: {}
+            - TextWithLayout:
+                text: "1 - \u2067שלום (123 + DEF) : 2"
+                layout: { textDirection: Ltr }
+            - SizedBox:
+                width: 60
+                child:
+                  TextWithLayout:
+                    text: universityuniversity
+                    style: { fontSize: 20, lineHeight: 28 }
+                    layout:
+                      paragraphRanges:
+                        - { start: 0, end: 10, style: { hyphens: Auto, hyphenationLocale: en-GB } }
+            - TextWithLayout:
+                text: Static Office TaleAnimated Office Tale
+                style: { fontSize: 13.25, lineHeight: 23 }
+                layout:
+                  paragraphRanges:
+                    - { start: 18, end: 38, style: { textMotion: Animated } }
+            - SizedBox:
+                width: 70
+                child:
+                  TextWithLayout:
+                    text: Office TaleOffice Tale
+                    style: { fontSize: 13.25, lineHeight: 24, textMotion: Animated }
+                    layout: { maxLines: 1, overflow: Ellipsis }
+            - TextWithLayout:
+                text: Latin مرحبا 123
+                layout: { softWrap: false }
+                ranges:
+                  - { start: 0, end: 9, style: { background: '#CE8A1260' } }
+            - Text:
+                text: Raised strikethrough
+                style: { fontSize: 16, lineHeight: 24, decoration: LineThrough, baselineShift: 0.2 }
+            - ProvideTextStyle:
+                style: { fontSize: 22, lineHeight: 28, fontFeatureSettings: '"liga" off', fontStyle: Italic, fontSynthesis: Style }
+                content:
+                  TextWithLayout:
+                    text: office efficient
+                    layout: { softWrap: false }
+                    ranges:
+                      - { start: 0, end: 6, style: { fontFeatureSettings: normal, fontStyle: Normal } }
+            - ProvideTextStyle:
+                style: { fontSize: 24, localeList: 'en-US,ja-JP' }
+                content:
+                  TextWithLayout:
+                    text: 骨直令葛骨直令葛
+                    layout: { softWrap: false }
+                    ranges:
+                      - { start: 4, end: 8, style: { localeList: 'en-US,zh-CN' } }
+            - SizedBox:
+                width: 170
+                child:
+                  TextWithLayout:
+                    text: Office Tale · Office Tale
+                    layout: { softWrap: true }
+                    ranges:
+                      - { start: 0, end: 11, style: { textGeometricTransform: { scaleX: 1.35, skewX: -0.25 } } }
+            - SizedBox:
+                width: 130
+                height: 36
+                child:
+                  TextWithLayout:
+                    text: Images and text
+                    layout:
+                      softWrap: false
+                      overflow: Ellipsis
+                      fontSizeCandidates: [12, 17, 28]
+                      layoutState: { ref: SampleParagraphLayout }
+                      onTextLayout: ReportSampleParagraph
+            - Text: { text: { read: SampleParagraphSummary } }
+            - TextWithLayout:
+                text: "First line\nLast line"
+                layout: { includeFontPadding: true, lineHeightStyle: { alignment: Center, trim: Both } }
+                style: { fontSize: 16, lineHeight: 28 }
+            - SizedBox:
+                width: 180
+                child:
+                  TextWithLayout:
+                    text: "English 123\nمرحبا 123\n(456)"
+                    layout: { textDirection: ContentOrRtl, alignment: Start }
+            - SizedBox:
+                width: 100
+                child:
+                  TextWithLayout:
+                    text: "Latin مرحبا + 123 : مرحبا END"
+                    layout: { breakStrategy: HighQuality }
+                    style: { fontSize: 20, lineHeight: 28 }
+            - SizedBox:
+                width: 120
+                child:
+                  TextWithLayout:
+                    text: "Latin مرحبا + 123 : inter\u00adnational مرحبا END"
+                    layout: { breakStrategy: HighQuality, alignment: Justify }
+                    style: { fontSize: 20, lineHeight: 28 }
             - SizedBox:
                 width: 220
                 child:
@@ -1070,6 +1829,69 @@ view:
             - MaterialExpressiveTheme:
                 content:
                   Surface: { content: { FilledTonalButton: { label: Expressive theme, onClick: Apply } } }
+            - MaterialTheme:
+                options:
+                  shapes:
+                    extraSmall: { radius: 14, cutCorners: true }
+                    small: { radius: 13, cutCorners: true }
+                    medium: { radius: 24 }
+                    large: { radius: 28 }
+                  typography:
+                    - { role: BodyLarge, style: { fontSize: 24, lineHeight: 32 } }
+                    - { role: LabelLarge, style: { fontSize: 18, lineHeight: 26 } }
+                content:
+                  MaterialTheme:
+                    content:
+                      Column:
+                        - spacing: 8
+                        - Card:
+                            options: { padding: { left: 12, top: 12, right: 12, bottom: 12 } }
+                            content:
+                              Column:
+                                - spacing: 8
+                                - Text: { text: Inherited Material theme }
+                                - Button: { label: Apply, onClick: Apply }
+                        - Column:
+                            - spacing: 2
+                            - SegmentedListItem: { headline: All files, options: { position: First } }
+                            - SegmentedListItem:
+                                headline: Show hidden files
+                                isChecked: { bind: ShowHiddenRows }
+                                options: { position: Last }
+                        - DropdownMenu:
+                            label: Sort order
+                            selected: { bind: MenuSortOrder }
+                            groups:
+                              - label: Sort order presets
+                                items:
+                                  - { value: Sort by name, label: Sort by name }
+                                  - { value: Sort by date, label: Sort by date }
+            - MaterialExpressiveTheme:
+                themeOptions:
+                  fonts: { ref: PreviewFont }
+                  shapes:
+                    extraSmall: { radius: 16, cutCorners: true }
+                  typography:
+                    - { role: BodyLarge, style: { fontSize: 22, lineHeight: 30 } }
+                content:
+                  Snackbar:
+                    content: { Text: { text: Expressive theme } }
+            - MaterialExpressiveTheme:
+                themeOptions:
+                  shapes:
+                    small: { radius: 5, cutCorners: true }
+                    medium: { radius: 9 }
+                  springScheme:
+                    defaultEffects: { dampingRatio: 1, stiffness: 40 }
+                content:
+                  Row:
+                    - spacing: 8
+                    - FilledIconButton:
+                        label: More options
+                        symbol: More
+                        onClick: ShowOptions
+                        options: { shapes: { preset: Square } }
+                    - SplitButtonLayout: { leadingLabel: Apply, onLeading: Apply, trailingLabel: More options, onTrailing: ShowOptions }
             - Surface:
                 padding: 12
                 options:
@@ -1121,6 +1943,11 @@ view:
                 options: { cornerRadius: 16 }
                 content: { Text: { text: Show hidden files } }
             - Surface:
+                label: Cut corners
+                onClick: OpenSurfaceSummary
+                options: { cornerRadius: 18, cutCorners: true, border: { width: 1 }, shadowElevation: 3 }
+                content: { Dux.SizedBox: { width: 125, height: 48, child: { Text: { text: Cut corners } } } }
+            - Surface:
                 label: Hexagonal surface
                 onClick: OpenSurfaceSummary
                 options: { polygon: { sides: 6 }, border: { width: 1 }, shadowElevation: 3 }
@@ -1155,40 +1982,50 @@ view:
                 content: { Dux.SizedBox: { width: 180, height: 48, child: { Text: { text: Individually rounded corners } } } }
             - SwipeToDismissBox:
                 label: Dismiss the suggestion
-                value: { bind: SwipeAnchor }
-                settledValue: { bind: SwipeSettledAnchor }
+                state: { ref: SwipePreviewState }
                 onDismiss: DismissSuggestion
                 content:
-                  Card: { title: Filter suggestion, content: { Text: { text: Swipe sideways to dismiss } } }
+                  Row:
+                    - SizedBox:
+                        width: 240
+                        child: { Card: { title: Filter suggestion, content: { Text: { text: Swipe sideways to dismiss } } } }
                 background:
-                  Surface: { content: { Text: { text: Suggestion dismissed } }, padding: 16 }
+                  Surface:
+                    padding: 16
+                    options: { tonalElevation: 4 }
+                    content:
+                      Row:
+                        - SizedBox: { width: 225, child: { Text: { text: "" } } }
+                        - Text: { text: Suggestion actions }
+            - OutlinedButton: { label: Restore suggestion, onClick: RestoreSuggestion }
             - PullToRefreshBox:
                 label: Refresh filter history
                 isRefreshing: { bind: Refreshing }
                 distanceFraction: { bind: RefreshDistance }
                 onRefresh: RefreshFilters
                 indicatorStyle: Expressive
-                indicatorOptions: { elevation: 6, maxDistance: 100, shape: { sides: 6 } }
+                indicatorOptions: { elevation: 6, maxDistance: 100, width: 60, height: 48, shape: { sides: 6 } }
                 height: 140
                 content:
                   DemoScroll.RefreshGrid: { cellFormat: 'Row {0:N0}, column {1:N0}' }
             - TextButton: { label: Finish refresh, onClick: FinishRefresh }
             - HorizontalCenteredHeroCarousel:
                 label: Filter examples
-                selected: { bind: GalleryItem }
+                state: { ref: GalleryHero }
+                source: { ref: GalleryHeroItems }
+                flingMode: MultiBrowse
+                motion:
+                  snap: { kind: Tween, durationSeconds: 0.28, easing: OutCubic }
+                  decay: { kind: Exponential, frictionMultiplier: 1.15 }
+                directionalPadding: { start: 12, top: 6, end: 24, bottom: 10 }
                 width: 340
                 height: 136
                 itemSpacing: 6
-                items:
-                  - Card: { title: All files, content: { Text: { text: Browse the library } } }
-                  - CarouselItem:
-                      corners: { topStart: { radius: 26 }, bottomEnd: { radius: 26 } }
-                      border: { width: 2 }
-                      content: { ElevatedCard: { title: Downloads, content: { Text: { text: Available offline } } } }
-                  - CarouselItem:
-                      polygon: { sides: 6 }
-                      border: { width: 2 }
-                      content: { Card: { title: Recent, content: { Text: { text: Opened recently } } } }
+            - Wrap:
+                - { spacing: 8, runSpacing: 8 }
+                - OutlinedButton: { label: Jump to all files, onClick: JumpToGalleryStart }
+                - OutlinedButton: { label: Animate to recent files, onClick: AnimateToGalleryEnd }
+                - OutlinedButton: { label: Scroll 48 pixels, onClick: ScrollGalleryByPixels }
             - ScrollView:
                 width: 350
                 height: 184
@@ -1268,14 +2105,29 @@ view:
             - ExposedDropdownMenuBox:
                 label: Preset
                 items:
-                  - { value: All files, text: All files }
+                  - value: All files
+                    text: All files
+                    slots:
+                      label: { Text: { text: All files, style: TitleSmall } }
+                      leading: { Icon: { symbol: Menu } }
+                      selectedLeading: { Icon: { symbol: Check } }
+                      trailing: { Badge: { text: '3' } }
+                    options:
+                      contentPadding: { left: 14, top: 10, right: 14, bottom: 10 }
                   - { value: Downloads, text: Downloads, enabled: false }
                   - { value: Recent, text: Recent }
                   - { value: Shared, text: Shared }
                   - { value: Archived, text: Archived }
+                content:
+                  - key: heading
+                    before: All files
+                    label: Available presets
+                    content: { Text: { text: Available presets, style: TitleSmall } }
+                  - { key: divider, before: Recent }
                 selected: { bind: Preset }
                 text: { bind: PresetQuery }
                 expanded: { bind: PresetExpanded }
+                onDismissRequest: DismissPresetList
                 outlined: true
                 anchors: { primaryEnabled: false }
                 matchAnchorWidth: false
@@ -1286,15 +2138,76 @@ view:
                   maximumOffset: { bind: PresetScrollMaximum }
                 surface:
                   corners: { topStart: { radius: 4 }, bottomEnd: { radius: 16 } }
+                  cutCorners: true
                   border: { width: 1 }
-            - DropdownMenuPopup:
+            - ExposedDropdownMenuBox:
+                label: Folder preset
+                anchor: { OutlinedButton: { label: Show folder presets, onClick: ToggleCustomPreset } }
+                expanded: { bind: CustomPresetOpen }
+                selected: { bind: CustomPreset }
+                items:
+                  - { value: all, text: All files }
+                  - { value: recent, text: Recent activity }
+                matchAnchorWidth: false
+            - ExposedDropdownMenuBox:
+                label: Folder choices
+                anchor: { OutlinedTextField: { label: Search folders, value: { bind: CustomFolderSearch } } }
+                expanded: { bind: CustomFolderMenuOpen }
+                selected: { bind: CustomFolderChoice }
+                editableAnchor: true
+                items:
+                  - { value: all, text: All files }
+                  - { value: recent, text: Recent activity }
+            - DropdownMenu:
                 label: Sort order
                 anchor: { OutlinedButton: { label: Show sort order, onClick: TogglePresetMenu } }
                 expanded: { bind: PresetMenuOpen }
-                choices: [Sort by name, Sort by date]
                 selected: { bind: MenuSortOrder }
+                groups:
+                  - label: Sort order presets
+                    options:
+                      polygon: { sides: 6 }
+                      inactivePolygon: { sides: 8, rotationDegrees: -67.5 }
+                      contentPadding: { left: 10, right: 10, top: 6, bottom: 6 }
+                    items:
+                      - value: Sort by name
+                        label: Sort by name
+                        slots:
+                          leading: { Icon: { symbol: Menu } }
+                          trailing: { Badge: { text: '1' } }
+                        options: { leadingSpacing: 12, trailingSpacing: 16 }
+                      - { value: Sort by date, label: Sort by date }
+                  - label: Notifications
+                    options: { color: Vibrant }
+                    items:
+                      - { value: downloaded, label: Downloaded only, enabled: false, checked: { bind: MenuLockedChoice } }
                 surface: { cornerRadius: 16, shadowElevation: 6, border: { width: 1 } }
-                popup: { position: End, offsetX: 6, dismissOnOutsidePress: false, focusable: false }
+                popup:
+                  position: End
+                  offsetX: 6
+                  matchExposedAnchorWidth: false
+                  dismissOnBack: true
+                  onDismissRequest: DismissPresetMenu
+                  maximumWidth: 192
+                  horizontalCandidates: [390, 48]
+            - DropdownMenu:
+                label: Unavailable choices
+                selected: { bind: MenuSortOrder }
+                groups:
+                  - label: Unavailable sort order
+                    items:
+                      - { value: unavailable, label: Downloaded only, enabled: false }
+            - DropdownMenuPopup:
+                label: Menu near window edge
+                anchor: { Switch: { label: Show edge menu, value: { bind: EdgeMenuOpen } } }
+                expanded: { bind: EdgeMenuOpen }
+                selected: { bind: MenuSortOrder }
+                choices: [Sort by name, Sort by date]
+                popup:
+                  windowPosition: { x: 10000, y: 144 }
+                  clippingEnabled: true
+                  maximumWidth: 192
+                  useWindowWorkArea: true
             - VerticalDragHandle:
                 label: Preview width
                 value: { bind: PreviewWidth }
@@ -1305,6 +2218,11 @@ view:
                   rest: { width: 8, color: '#7265B4' }
                   pressed: { width: 18, color: '#1F7385', cornerRadius: 4 }
                   dragged: { width: 26, color: '#AF5532', polygon: { sides: 4 } }
+            - VerticalDragHandle:
+                interactionSource: { ref: PreviewGrip }
+                options:
+                  pressed: { width: 16, height: 54 }
+                  dragged: { width: 20, height: 60 }
             - LinearProgressIndicator: { progress: { read: PreviewWidth } }
             - Text: { text: The threshold slider also adjusts this scrim preview. }
             - SizedBox:
@@ -1312,30 +2230,55 @@ view:
                 height: 72
                 child:
                   Scrim: { alpha: { read: Threshold } }
-            - TextButton: { label: Show bottom sheet, onClick: ShowStandardSheet }
-            - BottomSheetScaffold:
-                state: { bind: StandardSheetState }
+            - Scaffold:
                 options:
                   height: 300
-                  peekHeight: 80
-                  allowHidden: true
-                  accessibilityLabel: Standard filter sheet
-                  surface: { topCornerRadius: 12, containerColor: '#DAEDF7', contentColor: '#143841', shadowElevation: 4 }
-                content:
-                  Text: { text: Drag the sheet or the list upwards. }
-                snackbarHost:
-                  SnackbarHost:
-                    state: { ref: FilterNotifications }
-                    options: { cornerRadius: 12, accessibilityDismissLabel: Close filter notification }
-                sheetContent:
-                  Column:
-                    - SizedBox:
-                        height: 96
-                        ScrollView:
-                          Column:
-                            - Checkbox: { label: Downloaded only, value: { bind: Downloaded } }
-                            - ListItem: { headline: Archived files, supportingText: Include previous matches }
-                            - ListItem: { headline: Local files, supportingText: Available offline }
+                  fabPosition: EndOverlay
+                  contentWindowInsets: { left: 12, right: 20, bottom: 12 }
+                topBar: { TopAppBar: { title: Filter layout } }
+                bottomBar: { BottomAppBar: { content: [{ Text: { text: Saved filters } }] } }
+                snackbarHost: { SnackbarHost: { state: { ref: ScaffoldNotifications } } }
+                floatingAction:
+                  FloatingActionButton: { label: Add filter, symbol: Add, onClick: ShowScaffoldSnackbar }
+                content: { Text: { text: The action button shows a snackbar. } }
+            - TextButton: { label: Show bottom sheet, onClick: ShowStandardSheet }
+            - SizedBox:
+                height: 300
+                child:
+                  BottomSheetScaffold:
+                    scaffoldState: { ref: StandardSheetState }
+                    options:
+                      peekHeight: 80
+                      accessibilityLabel: Standard filter sheet
+                      dragHandleTooltip: Drag handle
+                      containerColor: '#E2ECDD'
+                      contentColor: '#203E2E'
+                      surface:
+                        corners: { topStart: { radius: 38 }, topEnd: { radius: 16 } }
+                        containerColor: '#DAEDF7'
+                        contentColor: '#143841'
+                        shadowElevation: 4
+                    content:
+                      Text: { text: Drag the sheet or the list upwards. }
+                    sheetContent:
+                      Column:
+                        - SizedBox:
+                            height: 96
+                            ScrollView:
+                              Column:
+                                - Checkbox:
+                                    label: Downloaded only
+                                    value: { bind: Downloaded }
+                                    options:
+                                      markStroke:
+                                        width: 2.5
+                                        cap: Round
+                                        pathEffects:
+                                          - { cornerRadius: 1.5 }
+                                          - stamp: { shape: { sides: 4 }, width: 3, height: 3, advance: 4, style: Rotate }
+                                      outlineStroke: { cap: Butt, dashes: [4, 2] }
+                                - ListItem: { headline: Archived files, supportingText: Include previous matches }
+                                - ListItem: { headline: Local files, supportingText: Available offline }
             - TextButton: { label: Open modal sheet, onClick: ShowModalSheet }
             - TextButton: { label: Show the in-page sheet, onClick: ShowInlineSheet }
             - SizedBox:
@@ -1348,10 +2291,11 @@ view:
                         content:
                           TextButton: { label: Use the background, onClick: UseInlineSheetBackground }
                     - BottomSheet:
-                        state: { bind: InlineSheetState }
+                        state: { ref: InlineSheetState }
                         onDismiss: ReportInlineSheetDismiss
                         options:
                           accessibilityLabel: In-page filter sheet
+                          dragHandleTooltip: Drag handle
                           maxWidth: 360
                           dismissOnBack: true
                           contentInsets: { left: 12, top: 8, right: 12, bottom: 16 }
@@ -1368,13 +2312,22 @@ view:
                             - ListItem: { headline: Recent files, supportingText: Include recent matches }
             - ModalBottomSheet:
                 title: Scan history
-                state: { bind: ModalSheetState }
+                state: { ref: ModalSheetState }
                 options:
                   maxWidth: 480
+                  dragHandleTooltip: Drag handle
                   dismissOnBack: true
                   allowMouseBackGesture: true
-                  surface: { topCornerRadius: 16, containerColor: '#E9E4F4', contentColor: '#3D2852' }
+                  gestureThresholds: { position: 72, velocity: 160 }
+                  isAppearanceLightStatusBars: false
+                  isAppearanceLightNavigationBars: true
+                  surface:
+                    corners: { topStart: { radius: 48 }, topEnd: { radius: 12 } }
+                    cutCorners: true
+                    containerColor: '#E9E4F4'
+                    contentColor: '#3D2852'
                   scrimColor: '#160A2E69'
+                  scrimDismissLabel: Close scan history
                   contentInsets: { left: 8, top: 6, right: 8, bottom: 12 }
                   windowInsets: { top: 24, bottom: 72 }
                 dragHandle: { Text: { text: Drag to move } }
@@ -1388,9 +2341,128 @@ view:
                     - ListItem: { headline: Archived files, supportingText: This month }
                     - ListItem: { headline: Local files, supportingText: Available offline }
             - DatePicker: { label: Date filter, selected: { bind: SelectedDate } }
-            - TimePicker: { value: { bind: Time } }
-            - TimeInput: { value: { bind: Time } }
-            - TimeScroll: { value: { bind: Time } }
+            - DatePicker:
+                label: Date selection
+                state: { ref: Date }
+                options:
+                  labels: { yearSelection: Travel years, navigateToYear: 'Go to {0}' }
+                  format: { monthYearPattern: 'MMMM yyyy', selectedDatePattern: 'yyyy-MM-dd', dateDescriptionPattern: 'dddd, d MMMM yyyy' }
+                  colors:
+                    selectedDayContainer: '#4D4787'
+                    selectedDayContent: '#FFFFFF'
+                    todayDateBorder: '#6D62AB'
+                    dateTextFieldColors: { focused: { indicator: '#6D62AB' } }
+            - DateRangePicker:
+                label: Date range
+                state: { ref: DateRange }
+                options:
+                  titleContent: { Text: { text: Travel dates } }
+                  labels:
+                    startDate: Departure
+                    endDate: Return
+                    inRange: During the trip
+                    rangeMonths: Travel months
+                    previousRangeMonth: Show the previous travel month
+                    nextRangeMonth: Show the next travel month
+                    rangeInputTitle: Enter travel dates
+                    inputFormatHint: 'Type dates as {0}.'
+            - Button: { label: Open date picker dialog, onClick: OpenDateDialog }
+            - DatePickerDialog:
+                title: Select date
+                open: { bind: DateDialogOpen }
+                content: { DatePicker: { label: Select date, state: { ref: DialogDate } } }
+                confirmButton: { TextButton: { label: Apply date, onClick: ApplyDialogDate } }
+                dismissButton: { TextButton: { label: Cancel, onClick: CloseDateDialog } }
+                options: { dismissOnOutside: true, dismissOnEscape: true }
+                onDismissRequest: CloseDateDialog
+            - Button: { label: Review filter changes, onClick: OpenAlert }
+            - AlertDialog:
+                title: Review changes
+                open: { bind: AlertOpen }
+                icon: { Icon: { symbol: Check } }
+                titleContent: { Text: { text: Apply filter settings? } }
+                textContent: { Text: { text: These options affect the current view. } }
+                confirmButton: { TextButton: { label: Apply, onClick: CloseAlert } }
+                dismissButton: { TextButton: { label: Cancel, onClick: CloseAlert } }
+                options: { properties: { dismissOnOutside: false } }
+                onDismissRequest: CloseAlert
+            - Button: { label: Show custom filter dialog, onClick: OpenBasicAlert }
+            - BasicAlertDialog:
+                title: Custom filter dialog
+                open: { bind: BasicAlertOpen }
+                properties: { dismissOnOutside: false }
+                content:
+                  Surface:
+                    padding: 20
+                    options: { cornerRadius: 16 }
+                    content:
+                      Column:
+                        - spacing: 12
+                        - Text: { text: Filter options, style: TitleLarge }
+                        - TextButton: { label: Close, onClick: CloseBasicAlert }
+            - TimePicker:
+                state: { ref: Time }
+                options:
+                  style: Vibrant
+                  layout: Vertical
+                  shapes: { timeField: { topStart: { radius: 24 }, bottomEnd: { radius: 24 } } }
+            - TimeInput:
+                state: { ref: Time }
+                options:
+                  style: Vibrant
+                  messages: { hour24: Enter an hour from 0 to 23, minute: Enter a minute from 0 to 59 }
+            - TimeScroll:
+                state: { ref: Time }
+                options:
+                  shapes: { timeField: { topStart: { radius: 24 }, bottomEnd: { radius: 24 } } }
+            - Button: { label: Open time picker dialog, onClick: OpenTimeDialog }
+            - TimePickerDialog:
+                title: Select time
+                open: { bind: TimeDialogOpen }
+                titleContent:
+                  PageSwitch:
+                    - selected: { ref: TimeDialogMode }
+                    - TimePickerDialogTitle: { title: Select time }
+                    - TimePickerDialogTitle: { title: Enter time }
+                content:
+                  PageSwitch:
+                    - selected: { ref: TimeDialogMode }
+                    - TimePicker: { state: { ref: DialogTime } }
+                    - TimeInput: { state: { ref: DialogTime } }
+                modeToggleButton:
+                  PageSwitch:
+                    - selected: { ref: TimeDialogMode }
+                    - TimePickerDisplayModeToggle: { mode: Picker, onClick: EditDialogTime }
+                    - TimePickerDisplayModeToggle: { mode: Input, onClick: PickDialogTime }
+                confirmButton: { TextButton: { label: Apply time, onClick: ApplyDialogTime } }
+                dismissButton: { TextButton: { label: Cancel, onClick: CloseTimeDialogs } }
+                onDismissRequest: CloseTimeDialogs
+            - Button: { label: Open vibrant time picker dialog, onClick: OpenVibrantTimeDialog }
+            - VibrantTimePickerDialog:
+                title: Select time with the wheel
+                open: { bind: VibrantTimeDialogOpen }
+                content:
+                  PageSwitch:
+                    - selected: { ref: TimeDialogMode }
+                    - TimeScroll: { state: { ref: DialogTime }, options: {} }
+                    - TimeInput:
+                        state: { ref: DialogTime }
+                        options: { style: Vibrant }
+                modeToggleButton:
+                  PageSwitch:
+                    - selected: { ref: TimeDialogMode }
+                    - TimePickerScrollDisplayModeToggle: { mode: Scroll, onClick: EditDialogTime }
+                    - TimePickerScrollDisplayModeToggle: { mode: Input, onClick: PickDialogTime }
+                confirmButton: { FilledTonalButton: { label: Apply time, onClick: ApplyDialogTime } }
+                dismissButton: { OutlinedButton: { label: Cancel, onClick: CloseTimeDialogs } }
+                onDismissRequest: CloseTimeDialogs
+            - ScrollField:
+                label: Reminder minutes
+                state: { ref: ReminderMinutes }
+                items: { ref: ReminderItems }
+                options:
+                  interactionSource: { ref: ReminderInteraction }
+            - Button: { label: Reset reminder, onClick: ResetReminder }
             - BottomSheet:
                 title: Filter options
                 open: { bind: OptionsOpen }
@@ -1398,6 +2470,7 @@ view:
                   Column:
                     - spacing: 8
                     - Checkbox: { label: Downloaded only, value: { bind: Downloaded } }
+                    - Switch: { label: Enable masked input, value: { bind: MaskedInputEnabled } }
                     - OutlinedSecureTextField:
                         label: Masked input
                         value: { bind: MaskedInput }
@@ -1407,7 +2480,9 @@ view:
                           trailingIcon: Check
                           labelPosition: Above
                           reducedMotion: true
+                          enabledState: { bind: MaskedInputEnabled }
                           obfuscationMode: RevealLastTyped
+                          androidLastTypedReveal: true
                           obfuscationCharacter: '◆'
                           autofillHint: demo.access-code
                           autofillHighlightGradient:

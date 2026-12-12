@@ -11,7 +11,8 @@ public sealed class Material3SegmentedButtonItem
     internal UiSegmentOption Item { get; }
     internal Material3SegmentedButtonOptions Options { get; }
     internal MaterialSegmentIcons Icons { get; }
-    internal UiInteractionSource? InteractionSource { get; }
+    /// <summary>Shares this item's press and focus feedback with other controls.</summary>
+    [UiDslOptions] public UiInteractionSource? InteractionSource { get; init; }
 
     public Material3SegmentedButtonItem(string value, string label, Material3SegmentedButtonOptions options, bool enabled = true)
         : this(value, label, options, enabled, null, default) { }
@@ -91,7 +92,7 @@ public static partial class Material
         private readonly bool _hasContent;
         private readonly bool _hasInteractiveContent;
         private SegmentMotion[] _motion = [];
-        private (int Index, int Depth)[] _order = [];
+        private (int Depth, int Index)[] _order = [];
         private UiVector2 _contentPointer;
         private float _overlap;
 
@@ -128,7 +129,6 @@ public static partial class Material
             internal UiControlInteraction? Source;
             internal UiInteraction External;
             internal UiButtonInteraction Interaction;
-            internal UiFloatTransition Selection;
             internal MaterialSegmentIconMotion IconMotion;
             internal SegmentPolygonBand PolygonBand;
             internal MaterialRipple? Ripple;
@@ -142,6 +142,7 @@ public static partial class Material
 
         internal override bool AnimateSharedThumb => false;
         internal override bool CanRetainPaint => false;
+        internal override float? JoinedSegmentSpace => _space;
         internal override bool HasInteractiveSegmentChildren => _hasInteractiveContent;
         internal override UiControlTypographyScope BeginSegmentTypography(UiControlContext context) => SegmentPresentation.BeginText(context, true);
 
@@ -152,8 +153,8 @@ public static partial class Material
             var text = style?.Options.Content?.Label is not null || style is null && !item.Icon.IsEmpty
                 ? string.Empty : UiImmediateContext.GetDisplayLabel(item.Label);
             var size = text.Length == 0 ? default : context.MeasureText(text);
-            return (SegmentPresentation.MeasureFace(context, size, style?.Options ?? DefaultSegment, style?.Icons.HasIcon ?? true),
-                new(default, default, new(0, 0, size.X, size.Y), default, text, null));
+            var target = SegmentPresentation.MeasureFace(context, size, style?.Options ?? DefaultSegment, out var faceHeight);
+            return (target, new(default, new(0, 0, 0, faceHeight), new(0, 0, size.X, size.Y), default, text, null));
         }
 
         internal override UiRadioOptionLayout ArrangeSegment(UiControlContext context, int index, UiRadioOptionLayout layout, UiRect bounds)
@@ -171,7 +172,8 @@ public static partial class Material
             var ui = input.Context.Immediate;
             var pointer = ui.GetMousePos();
             _contentPointer = new(pointer.X - input.Bounds.X + ScrollOffset, pointer.Y - input.Bounds.Y);
-            _overlap = SegmentOverlap(ContentWidth, Items.Length, _space);
+            var innerWidth = MathF.Max(0, ContentWidth - Options.HorizontalInset * 2);
+            _overlap = new UiJoinedSegmentRow(innerWidth, Items.Length, _space).Overlap;
             foreach (var layout in Layouts)
                 _overlap = MathF.Min(_overlap, layout.Bounds.Width);
             var blocked = _styles is not null && BlocksSegmentPointer(input, pointer);
@@ -194,15 +196,16 @@ public static partial class Material
                     return false;
                 var first = i == 0;
                 var last = i == layouts.Length - 1;
+                var faceHeight = layouts[i].Indicator.Height;
                 if (style.Options.Polygon?.ForDirection(rtl) is { } polygon &&
-                    !polygon.Contains(SegmentPresentation.SurfaceBounds(slot, rtl ? last : first, rtl ? first : last, _overlap), local))
+                    !polygon.Contains(SegmentPresentation.SurfaceBounds(slot, rtl ? last : first, rtl ? first : last, _overlap, faceHeight), local))
                     return true;
                 if (style.Options.Content is not { HasInteractiveContent: true } content)
                     return false;
                 var bounds = slot with { X = input.Bounds.X + slot.X, Y = input.Bounds.Y + slot.Y };
                 var band = default(SegmentPolygonBand);
                 var slots = SegmentPresentation.MeasureInteractiveSlots(input.Context, bounds, style.Options, style.Icons,
-                    content, layouts[i].Label, rtl, first, last, _overlap, ref band);
+                    content, layouts[i].Label, rtl, first, last, _overlap, faceHeight, ref band);
                 return slots.ContainsPointer(input.Context.Immediate, bounds, content, input.SelectedValue == Items[i].Value);
             }
             return false;
@@ -219,9 +222,10 @@ public static partial class Material
                 if (motion.Style is not { Options.Content: { HasInteractiveContent: true } content } style)
                     continue;
                 var local = InputLayouts[index].Bounds;
-                var item = local with { X = bounds.X + local.X, Y = bounds.Y + local.Y, Height = bounds.Height };
+                var item = local with { X = bounds.X + local.X, Y = bounds.Y + local.Y };
                 var slots = SegmentPresentation.MeasureInteractiveSlots(context, item, style.Options, style.Icons, content,
-                    InputLayouts[index].Label, rtl, index == 0, index == Items.Length - 1, _overlap, ref motion.PolygonBand);
+                    InputLayouts[index].Label, rtl, index == 0, index == Items.Length - 1, _overlap,
+                    InputLayouts[index].Indicator.Height, ref motion.PolygonBand);
                 var parent = Input.AccessibilityId(root, index, RadioItems);
                 var restored = SegmentPresentation.RenderInteractiveSlots(context, content, slots, parent, root, style.Options,
                     context.IsEnabled && Items[index].Enabled, index == selected, rtl, reducedMotion, style.Icons, ref motion.IconMotion);
@@ -277,22 +281,21 @@ public static partial class Material
                 ref var motion = ref _motion[index];
                 var interactions = motion.Style?.InteractionSource?.PressAndFocusCount
                     ?? ((motion.Interaction.Held ? 1 : 0) + (motion.Interaction.Focused ? 1 : 0));
-                InsertSegmentPaint(_order, index, index, (index == selected ? 5 : 0) + interactions);
+                _order[index] = ((index == selected ? 5 : 0) + interactions, index);
             }
+            _order.AsSpan().Sort();
             var rtl = context.RightToLeft || Options.RightToLeft;
             var reducedMotion = Options.ReducedMotion || context.Immediate.HostPrefersReducedMotion || context.Theme.ForcedColors.HasValue;
-            var timing = UiDisclosureMotion.Timing(reducedMotion: reducedMotion);
-            foreach (var (index, _) in _order)
+            foreach (var (_, index) in _order)
             {
                 ref var motion = ref _motion[index];
                 var item = current[index];
                 var layout = Layouts[index];
-                var rect = layout.Bounds with { X = bounds.X + layout.Bounds.X, Y = bounds.Y, Height = bounds.Height };
-                var selection = context.Immediate.AnimateFloat(ref motion.Selection, index == selected ? 1 : 0, timing);
+                var rect = layout.Bounds with { X = bounds.X + layout.Bounds.X, Y = bounds.Y + layout.Bounds.Y };
                 var face = new SegmentFace(rect, layout.Label, new(layout.LabelBounds.Width, layout.LabelBounds.Height),
                     motion.Style?.Options ?? DefaultSegment, motion.Style?.Icons ?? SegmentIconsForFixedOrDefault(item.Icon), motion.Interaction, motion.External,
                     index == selected, rowEnabled && item.Enabled, rtl, index == 0, index == current.Length - 1,
-                    reducedMotion, selection, _overlap, Options.IsFixedWidth ? null : _contentPointer);
+                    reducedMotion, _overlap, layout.Indicator.Height, Options.IsFixedWidth ? null : _contentPointer);
                 SegmentPresentation.DrawFace(context, face, ref motion.Ripple, ref motion.IconMotion, ref motion.PolygonBand);
             }
         }

@@ -145,9 +145,10 @@ public readonly struct UiFluentInputPresentation<TSize,TAppearance,TBefore,TAfte
     }
     public static void Paint(UiControlContext context,string label,in UiInputLayout layout,in UiInputEditResult edit)
     {
-        var state=!context.IsEnabled?UiButtonVisualState.Disabled:(edit.Active||edit.FocusWithin)?UiButtonVisualState.Pressed:edit.Hovered?UiButtonVisualState.Hover:UiButtonVisualState.Rest;
+        var focused=edit.Active||edit.FocusWithin||(edit.ExternalInteractions&UiInteraction.Focus)!=0;
+        var state=!context.IsEnabled?UiButtonVisualState.Disabled:focused?UiButtonVisualState.Pressed:edit.Hovered?UiButtonVisualState.Hover:UiButtonVisualState.Rest;
         var paint=UiFluentInputPalette.Resolve(context,state,TAppearance.Kind,layout.Options.Invalid,edit.Hovered&&edit.Held);
-        TAppearance.Paint(context,layout.Field,paint,(edit.Active||edit.FocusWithin)&&context.IsEnabled);
+        TAppearance.Paint(context,layout.Field,paint,focused&&context.IsEnabled);
         context.PaintEditableText(layout,edit,new(paint.Text,context.Theme.InputSelectionBg,paint.Text){Typography=true});
         var adornment=UiFluentInputPalette.Adornment(context);
         using var rootClip=context.Clip(layout.Field);

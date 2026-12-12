@@ -70,6 +70,9 @@ public sealed partial class UiState
     private string? _pendingTextInputFocusId;
     private string? _textDragId;
     internal UiTouchTextSelection TouchTextSelection;
+    internal Action<UiHapticFeedbackKind>? HapticFeedback { get; set; }
+    internal UiTextProcessingAction[] TextProcessingActions { get; set; } = [];
+    internal IUiTextProcessingActionSource? TextProcessingActionSource { get; set; }
     private int _textDragFrame;
     private double _textDragTime;
 
@@ -168,7 +171,7 @@ public sealed partial class UiState
         get => _focusedId;
         set => SetControlFocus(value);
     }
-    internal bool ProgrammaticFocusWithoutKeyboard { get; private set; }
+    internal bool FocusWithoutKeyboard { get; private set; }
     internal bool PopupKeyboardSuppressed { get; set; }
 
     internal readonly record struct PopupPointerState(string? Active, string? TextDrag, string? PendingTextFocus,
@@ -182,7 +185,7 @@ public sealed partial class UiState
         return previous;
     }
 
-    internal void SetControlFocus(string? id, bool programmaticWithoutKeyboard = false)
+    internal void SetControlFocus(string? id, bool withoutKeyboard = false)
     {
         if (PopupKeyboardSuppressed || _focusedId == id)
             return;
@@ -196,9 +199,19 @@ public sealed partial class UiState
             _pointerFocusOrigin = null;
             _pointerFocusPending = false;
         }
-        ProgrammaticFocusWithoutKeyboard = programmaticWithoutKeyboard;
+        FocusWithoutKeyboard = withoutKeyboard;
         if (previous != id)
             ControlFocusChanged?.Invoke(previous, id);
+    }
+
+    internal void SetPointerControlFocus(string id)
+    {
+        if (PopupKeyboardSuppressed)
+            return;
+        if (_focusedId == id)
+            FocusWithoutKeyboard = true;
+        else
+            SetControlFocus(id, withoutKeyboard: true);
     }
     internal event Action<string?, string?>? ControlFocusChanged;
 
@@ -219,7 +232,7 @@ public sealed partial class UiState
         var previous = _pointerFocusOrigin;
         _pointerFocusOrigin = null;
         _pointerFocusPending = false;
-        ProgrammaticFocusWithoutKeyboard = false;
+        FocusWithoutKeyboard = false;
         if (previous != _focusedId)
             ControlFocusChanged?.Invoke(previous, _focusedId);
     }
@@ -287,7 +300,7 @@ public sealed partial class UiState
         {
             _navCursorVisible = value;
             if (value)
-                ProgrammaticFocusWithoutKeyboard = false;
+                FocusWithoutKeyboard = false;
         }
     }
 
@@ -557,6 +570,12 @@ public sealed partial class UiState
         if (TextAutofillSuggestion is { } suggestion &&
             (suggestion.LastFrame != _frameCount || suggestion.Id != _activeId || suggestion.Id != FocusedId))
             CancelTextAutofillSuggestion();
+        if (SmartTextSelection is { } smart && (smart.LastFrame != _frameCount || smart.Menu is null && smart.Editor != FocusedId))
+            CancelSmartTextSelection();
+        if (SmartTextSelectionActions is { } actions && actions.LastFrame != _frameCount)
+            SmartTextSelectionActions = null;
+        if (SmartTextSelectionGesture is { } gesture && gesture.Editor != FocusedId)
+            SmartTextSelectionGesture = null;
         if (_textDragFrame != _frameCount)
             _textDragId = null;
         if (_hoverLoggedThisFrame)
@@ -585,7 +604,15 @@ public sealed partial class UiState
 
     public void ClearDebugLog() => _debugLogEntries.Clear();
 
-    public void RequestTheme(UiTheme theme) => _requestedTheme = theme;
+    public void RequestTheme(UiTheme theme) => RequestTheme(theme, default);
+
+    internal UiThemeTransition RequestedThemeTransition { get; private set; }
+
+    internal void RequestTheme(UiTheme theme, UiThemeTransition transition)
+    {
+        _requestedTheme = theme;
+        RequestedThemeTransition = transition;
+    }
 
     internal UiTheme? RequestedTheme => _requestedTheme;
 
@@ -595,6 +622,7 @@ public sealed partial class UiState
         {
             theme = _requestedTheme.Value;
             _requestedTheme = null;
+            RequestedThemeTransition = default;
             return true;
         }
 
@@ -1329,11 +1357,11 @@ public sealed partial class UiTextEditBuffer
         if (_elementKind != 0)
             return;
         var text = Text;
-        if (Ascii.IsValid(text) && !text.Contains('\r'))
+        if (Ascii.IsValid(text) && (SeparatesCrLf || !text.Contains('\r')))
             _elementKind = 1;
         else
         {
-            _elementStarts = StringInfo.ParseCombiningCharacters(text);
+            _elementStarts = UiTextDisplayProjection.SourceElementStarts(text, SeparatesCrLf);
             _elementKind = 2;
         }
     }

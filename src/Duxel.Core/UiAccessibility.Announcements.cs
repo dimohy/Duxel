@@ -49,6 +49,14 @@ public sealed partial class UiAccessibilityTree
         (_announcements ??= []).Add(announcement);
     }
 
+    internal void QueueLiveLabelChange(string id)
+    {
+        if (TryGetStaged(id, out var current) && !current.Offscreen && current.Name.Length != 0
+            && _entries[id] is { HasPublished: true } entry
+            && entry.Published.Node is { Offscreen: false } previous && previous.Name != current.Name)
+            QueueAnnouncement(new(current.Name, id, UiAnnouncementPriority.Polite));
+    }
+
     private void ClearAnnouncements()
     {
         if (_announcements?.Capacity > 256)

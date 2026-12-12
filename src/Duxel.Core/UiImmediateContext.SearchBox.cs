@@ -7,7 +7,7 @@ public sealed partial class UiImmediateContext
         UiButtonActivation clearPointerActivation, bool observeCommands, UiTextInputNavigation? navigation)
         where TPresentation : IUiSearchBoxPresentation
     {
-        var text = UiSearchBox<TPresentation>.ValidateText(binding.Value, maxLength);
+        var text = UiSearchBox<TPresentation>.ValidateText(binding.Value, maxLength, options.PreserveLineBreaks);
         var initial = text;
         if (_currentField is { Invalid: true })
             options = options with
@@ -24,6 +24,9 @@ public sealed partial class UiImmediateContext
         var clearId = ResolveId(clearName);
         using var clip = context.Clip(bounds);
         using var typography = TPresentation.BeginText(context, options);
+        using var textGeometry = BeginTextEditorGeometry(options.TextGeometricTransform
+            ?? options.Configuration?.EditingOptions.TextGeometricTransform);
+        using var shaping = BeginEditorShaping(options.Configuration?.EditingOptions.Shaping ?? options.Shaping);
         try
         {
             owner.Bind(this, root);
@@ -37,19 +40,7 @@ public sealed partial class UiImmediateContext
             layout.Validate();
             var clear = default(UiButtonInteraction);
             if (showClear && layout.After is { } clearBounds)
-            {
-                clear = ProcessButton(clearName, clearBounds, clearPointerActivation);
-                clear = ApplyAccessibilityInvoke(clearId, clearBounds, clear);
-                _currentTabStops.RemoveAll(stop => stop.Id == clearId);
-                if (_state.FocusedId == clearId || clear.Activated)
-                {
-                    _state.FocusedId = _ownedControlFocus = root;
-                    // The clear button retains the opening press until release.
-                    if (clear.Activated && !(clearPointerActivation == UiButtonActivation.Press
-                        && _leftMouseDown && _state.ActiveId == clearId))
-                        _state.ActiveId = root;
-                }
-            }
+                clear = ProcessSearchClear(root, clearName, clearId, clearBounds, clearPointerActivation);
             var clearOwnsPress = clear.Activated && clearPointerActivation == UiButtonActivation.Press
                 && clear.Hovered && _leftMousePressed;
             RestoreTextInputPosition(navigation, root, text);
@@ -66,37 +57,41 @@ public sealed partial class UiImmediateContext
             if (text != initial)
             {
                 binding.Value = text;
-                text = UiSearchBox<TPresentation>.ValidateText(binding.Value, maxLength);
+                text = UiSearchBox<TPresentation>.ValidateText(binding.Value, maxLength, options.PreserveLineBreaks);
             }
+            var cleared = clear.Activated && text.Length == 0;
+            var clearedComposition = cleared && !string.IsNullOrEmpty(edit.CompositionText);
+            if (cleared)
+            {
+                if (clearedComposition || !string.IsNullOrEmpty(_imeHandler?.GetCompositionText()))
+                    _imeHandler?.DiscardComposition(root);
+                CancelTextKeyboardAction(root);
+            }
+            else
+                UseAcceptedTextKeyboardQuery(root, text);
             focused = edit.Active || _state.FocusedId == root;
             clearSlot = ClearSlot(focused, text);
             showClear = options.AfterSlot is null && !options.ReadOnly && clearSlot;
             var finalLayout = Arrange(clearSlot);
             finalLayout.Validate();
-            edit = ReconcileInputEdit(root, text, edit, preserveHistory: clear.Activated && text != initial,
-                editedSource: editedSource, searchLayout: finalLayout) with
+            edit = ReconcileInputEdit(root, text, edit, finalLayout, preserveHistory: clear.Activated && text != initial,
+                editedSource: editedSource, clearedComposition: clearedComposition) with
             {
-                FocusWithin = _state.FocusedId == root
+                FocusWithin = _state.FocusedId == root,
+                ExternalInteractions = ObserveTextInteraction(owner.Interaction, root, edit.Hovered),
             };
+            finalLayout.Options.ScrollState?.Publish(edit.ScrollX, edit.MaximumScrollX, finalLayout.Content.Width);
             TPresentation.Paint(context, finalLayout, edit, options, clear, showClear);
             ExposeAccessibility(root, _accessibilityParent, TPresentation.EditorRole, label, bounds, edit.AccessibilityText?.Content.Text ?? text,
                 options.ReadOnly, maxLength, invalid: options.Invalid, textInfo: edit.AccessibilityText,
-                textLayout: CaptureInputTextLayout(root, edit.AccessibilityText, finalLayout, edit));
+                textLayout: CaptureInputTextLayout(root, edit.AccessibilityText, finalLayout, edit),
+                acceptsLineBreaks: options.PreserveLineBreaks, itemStatus: navigation?.ItemStatus);
             if (options.BeforeSlot is { } before && finalLayout.Before is { } leading)
                 RenderAdornment(before, leading, edit, before: true);
             if (options.AfterSlot is { } after && finalLayout.After is { } trailing)
                 RenderAdornment(after, trailing, edit, before: false);
             if (showClear && finalLayout.After is { } finalClear)
-            {
-                var widget = _accessibilityWidget;
-                try
-                {
-                    _accessibilityWidget = null;
-                    ExposeAccessibility(clearId, root, UiAccessibilityRole.Button, options.ClearLabel, finalClear,
-                        focusable: false, valuePattern: false);
-                }
-                finally { _accessibilityWidget = widget; }
-            }
+                ExposeSearchClear(root, clearId, options.ClearLabel, finalClear);
             var submit = false;
             var dismiss = false;
             if (observeCommands && focused && IsControlEnabled && !edit.HadImeCommit && string.IsNullOrEmpty(edit.CompositionText))
@@ -104,28 +99,30 @@ public sealed partial class UiImmediateContext
                 {
                     if (!key.IsDown || key.Modifiers != KeyModifiers.None)
                         continue;
-                    submit |= key.Key == UiKey.Enter;
+                    submit |= key.Key == UiKey.Enter && options.KeyboardOptions?.HasAction != true;
                     dismiss |= key.Key == UiKey.Escape;
                 }
             RememberTextInputPosition(navigation, root, text);
             ObserveTextInputNavigation(navigation, root, layout.InteractionBounds, down && !edit.HadImeCommit);
-            if (navigation is { WasFocused: true } && text.Length > initial.Length)
-                navigation.Activate(UiTextInputActivation.TextGrowth);
+            ObserveTextGrowth(navigation, root, initial.Length, text.Length);
             return (focused, submit, dismiss);
         }
         finally { FinishLayoutBox(origin, size); }
 
         UiInputLayout Arrange(bool clearSlot)
         {
-            var layout = TPresentation.Arrange(context, bounds, options, clearSlot);
-            if (options.Configuration is not { EditingOptions: var input })
-                return layout;
+            var layout = AlignEditorPlaceholder(TPresentation.Arrange(context, bounds, options, clearSlot));
+            var input = options.Configuration?.EditingOptions ?? layout.Options;
             return layout with { Options = input with
             {
                 Flags = layout.Options.Flags,
                 Placeholder = layout.Options.Placeholder,
                 Invalid = layout.Options.Invalid,
-                ImeOwnsSearchKeys = layout.Options.ImeOwnsSearchKeys
+                ImeOwnsSearchKeys = layout.Options.ImeOwnsSearchKeys,
+                ScrollState = options.ScrollState,
+                KeyboardOptions = options.KeyboardOptions,
+                PreserveLineBreaks = options.PreserveLineBreaks,
+                PublishDisplayText = options.PreserveLineBreaks || input.PublishDisplayText
             } };
         }
 
@@ -144,11 +141,37 @@ public sealed partial class UiImmediateContext
         }
     }
 
-    private UiInputEditResult ReconcileInputEdit(string id, string text, UiInputEditResult edit, bool preserveHistory = false,
-        string? editedSource = null, UiInputLayout? searchLayout = null)
+    private UiButtonInteraction ProcessSearchClear(string editor, string name, string id, UiRect bounds, UiButtonActivation activation)
+    {
+        var pointer = ProcessControlPointer(name, bounds, activation, retainedTextInput: editor);
+        var clear = ApplyAccessibilityInvoke(id, bounds, ProcessControlKeyboard<ActionControlKeys>(bounds, pointer));
+        _currentTabStops.RemoveAll(stop => stop.Id == id);
+        if (_state.FocusedId == id || clear.Activated)
+        {
+            _state.FocusedId = _ownedControlFocus = editor;
+            // Leave pointer capture on the button until release.
+            if (clear.Activated && !(activation == UiButtonActivation.Press && _leftMouseDown && _state.ActiveId == id))
+                _state.ActiveId = editor;
+        }
+        return clear;
+    }
+
+    private void ExposeSearchClear(string editor, string id, string label, UiRect bounds)
+    {
+        var widget = _accessibilityWidget;
+        try
+        {
+            _accessibilityWidget = null;
+            ExposeAccessibility(id, editor, UiAccessibilityRole.Button, label, bounds, focusable: false, valuePattern: false);
+        }
+        finally { _accessibilityWidget = widget; }
+    }
+
+    private UiInputEditResult ReconcileInputEdit(string id, string text, UiInputEditResult edit, in UiInputLayout layout,
+        bool preserveHistory = false, string? editedSource = null, bool clearedComposition = false)
     {
         editedSource ??= edit.Text;
-        if (text == editedSource)
+        if (text == editedSource && !clearedComposition)
             return edit;
         // An accepted auxiliary edit must not be mistaken for an external model replacement.
         var previous = preserveHistory ? editedSource : text;
@@ -158,23 +181,31 @@ public sealed partial class UiImmediateContext
         _state.SetSelection(id, new(text.Length, text.Length));
         _state.SetCursor(id, text.Length);
         _state.SetScrollX(id, 0);
-        var projection = searchLayout.HasValue ? buffer.GetDisplayProjection(text) : null;
+        var projection = buffer.SingleLineProjection(text, this);
         var rendered = projection?.Text ?? text;
         var caret = projection?.Display(text.Length) ?? text.Length;
-        var align = searchLayout is { AlignTextRight: true } layout
-            ? MathF.Max(0, layout.Content.Width - MeasureTextWidth(rendered, rendered.Length)) : 0;
+        var line = buffer.SingleLine;
+        line.SetViewportWidth(layout.Content.Width);
+        buffer.PrepareSingleLine(this, text);
+        var advance = InputRunAdvance(line, rendered, null);
         return edit with
         {
             Text = rendered,
             CaretIndex = caret,
             Selection = new(caret, caret),
             ScrollX = 0,
-            AlignmentOffset = align,
-            LineLayout = null,
+            MaximumScrollX = MathF.Max(0, advance - layout.Content.Width),
+            AlignmentOffset = line.HasParagraphFormatting ? 0 : layout.TextAlignmentOffset(advance),
+            TextAdvance = advance,
+            LineShapeRevision = line.ShapeRevision,
+            LineLayout = line.Geometry is not null || line.StyledLines is not null ? line : null,
+            CompositionText = clearedComposition ? null : edit.CompositionText,
+            CompositionWidth = clearedComposition ? 0 : edit.CompositionWidth,
+            CompositionCaretOffset = clearedComposition ? 0 : edit.CompositionCaretOffset,
             CompositionLayout = null,
             DisplayProjection = projection,
             AccessibilityText = CaptureAccessibilityText(id, text, text.Length, text.Length,
-                projection: searchLayout is { Options.PublishDisplayText: true } ? projection : null)
+                projection: layout.Options.PublishDisplayText ? projection : null, projectedCaret: caret)
         };
     }
 }

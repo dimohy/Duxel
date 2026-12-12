@@ -14,7 +14,7 @@ internal sealed partial class UiShadowRasterSource
         var scratch = pool.Rent(count);
         try
         {
-            RasterizeOutline(default, body.AsSpan(0, count));
+            RasterizeOutline(default, 1, body.AsSpan(0, count));
             RasterizeLayer(_options.First, first.AsSpan(0, count), scratch);
             if (second is not null)
                 RasterizeLayer(_options.Second, second.AsSpan(0, count), scratch);
@@ -49,43 +49,33 @@ internal sealed partial class UiShadowRasterSource
         }
     }
 
-    private void RasterizeOutline(UiVector2 offset, Span<float> coverage)
+    private void RasterizeOutline(UiVector2 offset, float scale, Span<float> coverage)
     {
         coverage.Clear();
         var vertices = _polygon is { } polygon ? polygon.Vertices : default;
         Span<float> intersections = vertices.Length <= UiPolygon.MaximumVertices
             ? stackalloc float[vertices.Length] : new float[vertices.Length];
         const int rowSamples = 4;
-        var originX = offset.X - _paint.X;
+        var originX = offset.X - _paint.X - _body.X * (scale - 1) * .5f;
+        var offsetY = offset.Y - _body.Y * (scale - 1) * .5f;
         for (var y = 0; y < Height; y++)
         {
             for (var sample = 0; sample < rowSamples; sample++)
             {
-                var localY = (y + (sample + .5f) / rowSamples) / _resolution + _paint.Y - offset.Y;
+                var localY = ((y + (sample + .5f) / rowSamples) / _resolution + _paint.Y - offsetY) / scale;
                 if (localY < 0 || localY > _body.Y)
                     continue;
                 var row = coverage.Slice(y * Width, Width);
                 if (_corners is { } corners)
                 {
-                    var (left, right) = corners.RowInsets(localY, _body.Y);
-                    AddSpan(row, (originX + left) * _resolution, (originX + _body.X - right) * _resolution, rowSamples);
+                    var (left, right) = corners.RowInsets(localY, _body.Y, _cutCorners);
+                    AddSpan(row, (originX + left * scale) * _resolution, (originX + (_body.X - right) * scale) * _resolution, rowSamples);
                     continue;
                 }
-                var py = localY / _body.Y;
-                var count = 0;
-                for (var index = 0; index < vertices.Length; index++)
-                {
-                    var first = _polygon!.PreviousVertex(index);
-                    var last = vertices[index];
-                    if ((first.Y > py) != (last.Y > py))
-                    {
-                        var x = first.X + (last.X - first.X) * (py - first.Y) / (last.Y - first.Y);
-                        intersections[count++] = (originX + x * _body.X) * _resolution;
-                    }
-                }
-                intersections[..count].Sort();
-                for (var pair = 0; pair + 1 < count; pair += 2)
-                    AddSpan(row, intersections[pair], intersections[pair + 1], rowSamples);
+                var edges = _polygon!.ScanlineCrossings(localY / _body.Y, intersections);
+                for (var pair = 0; pair + 1 < edges.Length; pair += 2)
+                    AddSpan(row, (originX + edges[pair] * _body.X * scale) * _resolution,
+                        (originX + edges[pair + 1] * _body.X * scale) * _resolution, rowSamples);
             }
         }
     }
@@ -105,7 +95,12 @@ internal sealed partial class UiShadowRasterSource
             pixels.Clear();
             return;
         }
-        RasterizeOutline(layer.Offset, pixels);
+        RasterizeOutline(layer.Offset, layer.Scale, pixels);
+        if (layer.PenumbraInset > 0)
+        {
+            RasterizePenumbra(layer, pixels, scratch);
+            return;
+        }
         var sigma = layer.BlurRadius * _resolution * .5;
         // Three separable box passes approximate a Gaussian using constant work per pixel.
         const int passes = 3;

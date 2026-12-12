@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Text;
+using Duxel.Core;
 using static Duxel.Platform.Linux.LinuxParagraphNative;
 using static Duxel.Platform.Linux.LinuxFontNative;
 
@@ -10,9 +11,12 @@ namespace Duxel.Platform.Linux;
 internal sealed unsafe partial class LinuxParagraphFontSet : IDisposable
 {
     internal readonly record struct Selection(int Start, int End, LinuxFontResource Font);
+    internal readonly record struct Tracking(int Start, int End, int Spacing);
+    internal readonly record struct FeatureRange(int Start, int End, string Settings);
+    internal readonly record struct LanguageRange(int Start, int End, string LanguageTag);
     private nint _map, _context, _primaryDescription, _secondaryDescription;
-    private readonly Dictionary<(string Path, bool Oblique), nint> _descriptions = [];
-    private readonly Dictionary<(string Path, bool Oblique), nint> _projectedDescriptions = [];
+    private readonly Dictionary<(string Path, PlatformFontSimulation Simulation), nint> _descriptions = [];
+    private readonly Dictionary<(string Path, PlatformFontSimulation Simulation), nint> _projectedDescriptions = [];
 
     internal LinuxParagraphFontSet(LinuxFontResource primary, LinuxFontResource? secondary)
         : this(secondary is null ? [primary] : [primary, secondary]) { }
@@ -28,6 +32,7 @@ internal sealed unsafe partial class LinuxParagraphFontSet : IDisposable
             foreach (var path in fonts.ToArray().Select(font => font.Path).Distinct(StringComparer.Ordinal))
                 if (FcConfigAppFontAddFile(config, path) == 0)
                     throw new InvalidOperationException("Cannot register an explicit paragraph font in the private config.");
+            var aliases = BindExplicitFaces(config);
             if (FcConfigBuildFonts(config) == 0)
                 throw new InvalidOperationException("Cannot register the explicit paragraph fonts in the private config.");
             _map = Require(pango_cairo_font_map_new_for_font_type(1), "FreeType Cairo font map");
@@ -44,8 +49,8 @@ internal sealed unsafe partial class LinuxParagraphFontSet : IDisposable
             cairo_font_options_set_hint_metrics(options, 1);
             pango_cairo_context_set_font_options(_context, options);
             foreach (var font in fonts)
-                if (!_descriptions.ContainsKey((font.Path, font.Oblique)))
-                    _descriptions.Add((font.Path, font.Oblique), Description(font));
+                if (!_descriptions.ContainsKey((font.Path, font.Simulation)))
+                    _descriptions.Add((font.Path, font.Simulation), Description(font, aliases[font.Path]));
             _primaryDescription = FontDescription(fonts[0]);
             if (fonts.Length > 1)
                 _secondaryDescription = FontDescription(fonts[1]);
@@ -60,26 +65,54 @@ internal sealed unsafe partial class LinuxParagraphFontSet : IDisposable
         }
     }
 
-    private static nint Description(LinuxFontResource font)
+    private static Dictionary<string, string> BindExplicitFaces(nint config)
+    {
+        var fonts = FcConfigGetFonts(config, 1); // FcSetApplication
+        if (fonts == null)
+            throw new InvalidOperationException("The private config has no explicit font set.");
+        var aliases = new Dictionary<string, string>(StringComparer.Ordinal);
+        for (var index = 0; index < fonts->Count; index++)
+        {
+            var pattern = fonts->Patterns[index];
+            if (FcPatternGetString(pattern, "file", 0, out var file) != 0)
+                throw new InvalidOperationException("An explicit font pattern has no file.");
+            var path = Marshal.PtrToStringUTF8(file) ?? throw new InvalidOperationException("The explicit font file is absent.");
+            if (!aliases.TryGetValue(path, out var alias))
+            {
+                alias = "DuxelExplicitFace" + aliases.Count.ToString(CultureInfo.InvariantCulture);
+                aliases.Add(path, alias);
+            }
+            // A requested synthetic weight must stay on this file even if a different
+            // explicit face with the same family name is present in the paragraph.
+            if (FcPatternAddString(pattern, "family", alias) == 0)
+                throw new InvalidOperationException("Cannot bind the private font family to its explicit file.");
+        }
+        return aliases;
+    }
+
+    private static nint Description(LinuxFontResource font, string family)
     {
         var pattern = Require(FcFreeTypeQuery(font.Path, 0, 0, out _), "explicit font pattern");
         try
         {
             var description = Require(pango_fc_font_description_from_pattern(pattern, 0), "explicit font description");
+            pango_font_description_set_family(description, family);
             if (font.Oblique)
                 pango_font_description_set_style(description, 1);
+            if (font.Bold)
+                pango_font_description_set_weight(description, 700);
             return description;
         }
         finally { FcPatternDestroy(pattern); }
     }
 
-    private nint FontDescription(LinuxFontResource font) => _descriptions[(font.Path, font.Oblique)];
+    private nint FontDescription(LinuxFontResource font) => _descriptions[(font.Path, font.Simulation)];
 
     private nint ProjectedDescription(LinuxFontResource font)
     {
         if (font.ProjectedVariations.Length == 0)
             return FontDescription(font);
-        var key = (font.Path, font.Oblique);
+        var key = (font.Path, font.Simulation);
         if (_projectedDescriptions.TryGetValue(key, out var description))
             return description;
         description = Require(pango_font_description_copy(FontDescription(font)), "projected font description");
@@ -89,7 +122,9 @@ internal sealed unsafe partial class LinuxParagraphFontSet : IDisposable
     }
 
     internal nint CreateStyledLayout(string text, ReadOnlySpan<Selection> selections, LinuxFontResource emptyFont,
-        float width, bool rightToLeft, ReadOnlySpan<Shape> shapes = default)
+        float width, bool rightToLeft, ReadOnlySpan<Shape> shapes = default, ReadOnlySpan<Tracking> tracking = default,
+        bool justify = false, ReadOnlySpan<FeatureRange> features = default, ReadOnlySpan<LanguageRange> languages = default,
+        bool suppressNativeHyphens = false)
     {
         ObjectDisposedException.ThrowIf(_context == 0, this);
         if (pango_version_check(1, 50, 0) != 0)
@@ -106,7 +141,21 @@ internal sealed unsafe partial class LinuxParagraphFontSet : IDisposable
             pango_layout_set_single_paragraph_mode(layout, 0);
             pango_layout_set_width(layout, float.IsPositiveInfinity(width) ? -1 : checked((int)Math.Round(width * Scale)));
             pango_layout_set_wrap(layout, 2); // WORD_CHAR: words first, graphemes for an overlong word.
+            if (justify && float.IsFinite(width))
+            {
+                pango_layout_set_justify(layout, 1);
+                if (rightToLeft)
+                    pango_layout_set_alignment(layout, 2); // PANGO_ALIGN_RIGHT for the last line.
+            }
             attributes = Require(pango_attr_list_new(), "styled paragraph attributes");
+            if (suppressNativeHyphens)
+            {
+                // The shared line planner supplies every selected discretionary marker explicitly.
+                var attribute = pango_attr_insert_hyphens_new(0);
+                if (attribute == null)
+                    throw new OutOfMemoryException("Cannot allocate a paragraph hyphenation attribute.");
+                pango_attr_list_insert(attributes, attribute);
+            }
             foreach (var selection in selections)
             {
                 var description = FontDescription(selection.Font);
@@ -127,6 +176,34 @@ internal sealed unsafe partial class LinuxParagraphFontSet : IDisposable
                     throw new OutOfMemoryException("Cannot allocate a native inline object shape.");
                 attribute->Start = (uint)shape.Start;
                 attribute->End = (uint)shape.End;
+                pango_attr_list_insert(attributes, attribute);
+            }
+            foreach (var range in tracking)
+            {
+                var attribute = pango_attr_letter_spacing_new(range.Spacing);
+                if (attribute == null)
+                    throw new OutOfMemoryException("Cannot allocate a styled paragraph letter spacing range.");
+                attribute->Start = (uint)range.Start;
+                attribute->End = (uint)range.End;
+                pango_attr_list_insert(attributes, attribute);
+            }
+            foreach (var range in features)
+            {
+                var attribute = pango_attr_font_features_new(range.Settings);
+                if (attribute == null)
+                    throw new OutOfMemoryException("Cannot allocate a styled paragraph font feature range.");
+                attribute->Start = (uint)range.Start;
+                attribute->End = (uint)range.End;
+                pango_attr_list_insert(attributes, attribute);
+            }
+            foreach (var range in languages)
+            {
+                var language = pango_language_from_string(range.LanguageTag);
+                var attribute = pango_attr_language_new(language);
+                if (attribute == null)
+                    throw new OutOfMemoryException("Cannot allocate a paragraph language attribute.");
+                attribute->Start = (uint)range.Start;
+                attribute->End = (uint)range.End;
                 pango_attr_list_insert(attributes, attribute);
             }
             pango_layout_set_attributes(layout, attributes);

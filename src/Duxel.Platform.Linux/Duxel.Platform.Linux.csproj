@@ -13,5 +13,6 @@
     <InternalsVisibleTo Include="Duxel.Vulkan.Linux.Tests" />
     <ProjectReference Include="../Duxel.Core/Duxel.Core.csproj" />
     <PackageReference Include="LibTessDotNet" Version="$(DuxelLibTessVersion)" />
+    <Compile Include="../Shared/FreeTypeParagraphHintFonts.cs" Link="Interop/FreeTypeParagraphHintFonts.cs" />
   </ItemGroup>
 </Project>

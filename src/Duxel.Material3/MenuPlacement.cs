@@ -10,6 +10,13 @@ public enum Material3MenuAnchorPosition
 /// <summary>Parameters for computing a custom menu position in window coordinates.</summary>
 public readonly record struct Material3MenuPlacementContext(UiRect Anchor, UiVector2 MenuSize, UiRect Window, bool RightToLeft);
 
+/// <summary>Ordered window-relative coordinates for the two independent placement axes.</summary>
+public readonly record struct Material3MenuPlacementCandidates(ReadOnlyMemory<float> Horizontal, ReadOnlyMemory<float> Vertical);
+
+/// <summary>An explicit top-left position measured from the available window area's origin.</summary>
+[UiDslOptions]
+public readonly record struct Material3MenuWindowPosition(float X, float Y);
+
 /// <summary>Position, offsets and dismissal for a Material menu.</summary>
 [UiDslOptions]
 public sealed record Material3MenuPopupOptions(Material3MenuAnchorPosition Position = Material3MenuAnchorPosition.Below,
@@ -17,10 +24,43 @@ public sealed record Material3MenuPopupOptions(Material3MenuAnchorPosition Posit
     UiBinding<float>? ScrollOffset = null, UiMenuScrollOptions? Scroll = null)
 {
     private Func<Material3MenuPlacementContext, UiVector2>? CustomPlacement { get; init; }
+    private Func<Material3MenuPlacementContext, Material3MenuPlacementCandidates>? CandidateProvider { get; init; }
+
+    /// <summary>Caps the measured menu width in logical units before laying out its rows.</summary>
+    [UiDslOptions] public float? MaximumWidth { get; init; }
+
+    /// <summary>Sets ordered horizontal coordinates relative to the available window area.</summary>
+    [UiDslOptions] public float[]? HorizontalCandidates { get; init; }
+
+    /// <summary>Sets ordered vertical coordinates relative to the available window area.</summary>
+    [UiDslOptions] public float[]? VerticalCandidates { get; init; }
+
+    /// <summary>Uses the host work area and excludes system and keyboard insets from the popup viewport.</summary>
+    [UiDslOptions] public bool UseWindowWorkArea { get; init; }
+
+    /// <summary>Uses the top-left position before applying the offsets and clipping settings.</summary>
+    [UiDslOptions] public Material3MenuWindowPosition? WindowPosition { get; init; }
+
+    /// <summary>Fits explicit positions inside the available area and clips menu paint to that area.</summary>
+    [UiDslOptions] public bool ClippingEnabled { get; init; } = true;
+
+    /// <summary>Fits the menu on one side of the anchor within the usable window. True matches the anchor width; false measures the content.</summary>
+    [UiDslOptions] public bool? MatchExposedAnchorWidth { get; init; }
+
+    /// <summary>Requests dismissal on the desktop Back command independently of Escape.</summary>
+    [UiDslOptions] public bool DismissOnBack { get; init; } = true;
+
+    /// <summary>Handles outside presses, Escape, Back and accessible collapse. For a controlled menu, update its open binding to accept the request.</summary>
+    [UiDslOptions] public Action? OnDismissRequest { get; init; }
 
     /// <summary>Uses a custom window-relative top-left position. The configured offsets are still applied.</summary>
     public Material3MenuPopupOptions WithPlacement(Func<Material3MenuPlacementContext, UiVector2> placement)
-        => this with { CustomPlacement = placement ?? throw new ArgumentNullException(nameof(placement)) };
+        => this with { CustomPlacement = placement ?? throw new ArgumentNullException(nameof(placement)), CandidateProvider = null, WindowPosition = null };
+
+    /// <summary>Recalculates ordered placement candidates from the current anchor, menu and window bounds.</summary>
+    public Material3MenuPopupOptions WithPlacementCandidates(
+        Func<Material3MenuPlacementContext, Material3MenuPlacementCandidates> candidates)
+        => this with { CandidateProvider = candidates ?? throw new ArgumentNullException(nameof(candidates)), CustomPlacement = null, WindowPosition = null };
 
     internal UiMenuOptions Apply(UiMenuOptions existing, bool anchored)
     {
@@ -28,23 +68,56 @@ public sealed record Material3MenuPopupOptions(Material3MenuAnchorPosition Posit
             throw new ArgumentOutOfRangeException(nameof(Material3MenuPopupOptions));
         if (existing.Positioning is not null)
             throw new ArgumentException("Specify either Material popup options or Core positioning.", nameof(existing));
-        return existing with
+        var horizontal = HorizontalCandidates?.ToArray();
+        var vertical = VerticalCandidates?.ToArray();
+        if ((horizontal is not null || vertical is not null) && (CustomPlacement is not null || CandidateProvider is not null))
+            throw new ArgumentException("Specify static placement candidates or a placement callback.");
+        if (WindowPosition is { } position &&
+            (!float.IsFinite(position.X) || !float.IsFinite(position.Y) || CustomPlacement is not null ||
+                CandidateProvider is not null || horizontal is not null || vertical is not null))
+            throw new ArgumentException("Specify one finite window position or a candidate-based placement.", nameof(WindowPosition));
+        MaterialMenuPlacement.ValidateCandidates(horizontal);
+        MaterialMenuPlacement.ValidateCandidates(vertical);
+        var exposed = MatchExposedAnchorWidth.HasValue;
+        return existing.WithWidthLimit(MaximumWidth) with
         {
             ArrangePopup = (target, size, window, rtl) =>
             {
                 var offset = new UiVector2(rtl ? -OffsetX : OffsetX, OffsetY);
-                if (CustomPlacement is not { } place)
-                    return MaterialMenuPlacement.Arrange(target, size, window, rtl, Position, offset, anchored ? 8 : 0);
-                var origin = place(new(target, size, window, rtl));
-                var bounds = new UiRect(origin.X + offset.X, origin.Y + offset.Y, size.X, size.Y);
-                UiPopupPlacement.ValidateRect(bounds);
-                return bounds;
+                var context = new Material3MenuPlacementContext(target, size, window, rtl);
+                if (CustomPlacement is not null || WindowPosition.HasValue)
+                {
+                    var origin = CustomPlacement is { } place ? place(context)
+                        : new UiVector2(window.X + WindowPosition!.Value.X, window.Y + WindowPosition.Value.Y);
+                    var bounds = new UiRect(origin.X + offset.X, origin.Y + offset.Y, size.X, size.Y);
+                    UiPopupPlacement.ValidateRect(bounds);
+                    return ClippingEnabled ? MaterialMenuPlacement.Fit(bounds, window) : bounds;
+                }
+                var margin = anchored && !exposed ? 8 : 0;
+                var fallback = MaterialMenuPlacement.Arrange(target, size, window, rtl, Position, offset, margin, exposed);
+                if (CandidateProvider is { } provider)
+                {
+                    var candidates = provider(context);
+                    return MaterialMenuPlacement.ApplyCandidates(fallback, window, offset, margin, candidates.Horizontal, candidates.Vertical);
+                }
+                if (horizontal is null && vertical is null)
+                    return fallback;
+                return MaterialMenuPlacement.ApplyCandidates(fallback, window, offset, margin,
+                    horizontal is null ? null : new ReadOnlyMemory<float>(horizontal),
+                    vertical is null ? null : new ReadOnlyMemory<float>(vertical));
             },
             KeepOpenOnOutsidePress = !DismissOnOutsidePress,
             KeepOpenOnEscape = !DismissOnEscape,
+            DismissOnBack = DismissOnBack,
             PointerOnly = !Focusable,
             ScrollOffsetBinding = ScrollOffset,
-            Scroll = Scroll
+            Scroll = Scroll,
+            UseWindowWorkArea = UseWindowWorkArea,
+            AllowPopupOutsideWorkArea = !ClippingEnabled,
+            MatchAnchorWidth = MatchExposedAnchorWidth == true,
+            MeasurePopupHeightLimit = exposed ? MaterialMenuPlacement.ExposedHeightLimit : existing.MeasurePopupHeightLimit,
+            AllowMenusWithOnlyDisabledItems = exposed || existing.AllowMenusWithOnlyDisabledItems,
+            OnDismissRequest = OnDismissRequest
         };
     }
 }
@@ -52,6 +125,44 @@ public sealed record Material3MenuPopupOptions(Material3MenuAnchorPosition Posit
 internal static class MaterialMenuPlacement
 {
     private const float VerticalMargin = 48;
+
+    internal static UiRect Fit(UiRect bounds, UiRect window)
+        => bounds with
+        {
+            X = Math.Clamp(bounds.X, window.X, window.X + MathF.Max(0, window.Width - bounds.Width)),
+            Y = Math.Clamp(bounds.Y, window.Y, window.Y + MathF.Max(0, window.Height - bounds.Height))
+        };
+
+    internal static void ValidateCandidates(ReadOnlySpan<float> candidates)
+    {
+        foreach (var candidate in candidates)
+            if (!float.IsFinite(candidate))
+                throw new ArgumentOutOfRangeException(nameof(candidates), "Menu placement coordinates must be finite.");
+    }
+
+    internal static UiRect ApplyCandidates(UiRect proposed, UiRect window, UiVector2 offset, float horizontalMargin,
+        ReadOnlyMemory<float>? horizontal, ReadOnlyMemory<float>? vertical) => proposed with
+    {
+        X = horizontal is { } xs ? ResolveCandidates(xs.Span, window.X, window.Width, proposed.Width, horizontalMargin, offset.X) : proposed.X,
+        Y = vertical is { } ys ? ResolveCandidates(ys.Span, window.Y, window.Height, proposed.Height, VerticalMargin, offset.Y) : proposed.Y
+    };
+
+    private static float ResolveCandidates(ReadOnlySpan<float> candidates, float origin, float extent, float size, float margin, float offset)
+    {
+        ValidateCandidates(candidates);
+        if (candidates.IsEmpty)
+            return origin;
+        var maximum = extent - margin - size;
+        if (maximum <= margin)
+            return origin + (extent - size) * .5f;
+        foreach (var position in candidates)
+        {
+            var candidate = position + offset;
+            if (candidate >= margin && candidate <= maximum)
+                return origin + candidate;
+        }
+        return origin + Math.Clamp(candidates[^1] + offset, margin, maximum);
+    }
 
     internal static UiRect Dropdown(UiRect target, UiVector2 size, UiRect window, bool rightToLeft)
         => Arrange(target, size, window, rightToLeft, Material3MenuAnchorPosition.Below, default, 0);
@@ -62,14 +173,15 @@ internal static class MaterialMenuPlacement
     internal static UiRect Exposed(UiRect target, UiVector2 size, UiRect window, bool rightToLeft)
         => Arrange(target, size, window, rightToLeft, Material3MenuAnchorPosition.Below, default, 0, exposed: true);
 
-    internal static float ExposedHeightLimit(UiRect anchor, UiRect window)
+    internal static float ExposedHeightLimit(UiRect anchor, UiRect window, float verticalScale)
     {
+        var margin = UiMenuOptions.RoundLayoutLength(VerticalMargin, verticalScale);
         var end = window.Y + window.Height;
         var anchorEnd = anchor.Y + anchor.Height;
         if (anchor.Y > end || anchorEnd < window.Y)
-            return MathF.Max(0, window.Height - 2 * VerticalMargin);
-        var above = anchor.Y - (window.Y + VerticalMargin);
-        var below = end - VerticalMargin - anchorEnd;
+            return MathF.Max(0, window.Height - 2 * margin);
+        var above = anchor.Y - (window.Y + margin);
+        var below = end - margin - anchorEnd;
         return MathF.Max(0, MathF.Max(above, below));
     }
 

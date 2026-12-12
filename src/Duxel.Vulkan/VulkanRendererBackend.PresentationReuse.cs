@@ -59,7 +59,7 @@ public sealed unsafe partial class VulkanRendererBackend
                 return false;
 
         PrepareLogicalDamageSnapshot(data);
-        if (!_damageSnapshotUsable || _damageEpoch != _presentedDamageEpoch
+        if (!_damageSnapshotUsable || _damageEpoch != _presentedDamageEpoch || _damageLatestImage.Cameras.Count != 0
             || _damageCurrent.Count != _damageLatest.Count)
             return false;
         for (var i = 0; i < _damageCurrent.Count; i++)

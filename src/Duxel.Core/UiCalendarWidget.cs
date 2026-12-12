@@ -1,5 +1,6 @@
 namespace Duxel.Core;
 
+[UiDslOptions]
 public sealed record UiCalendarLabels(string PreviousMonth = "Previous month", string NextMonth = "Next month",
     string Today = "Today", string ChooseRangeEnd = "Choose the end date",
     string ChooseYear = "Choose year", string ChooseMonth = "Choose month");
@@ -15,7 +16,12 @@ public sealed record UiCalendarOptions(IUiCalendarSystem? System = null, DayOfWe
 /// <summary>Calendar surface, active-day and range colors with geometry independent of input and date rules.</summary>
 public readonly record struct UiCalendarAppearance(UiColor Surface, UiColor Text, UiColor DisabledText,
     UiColor Hover, UiColor Selected, UiColor SelectedText, UiColor Range, UiColor RangeText, UiColor Today,
-    float SurfaceRadius, float DayRadius, UiColor? Border = null);
+    float SurfaceRadius, float DayRadius, UiColor? Border = null)
+{
+    internal UiColor? TodayText { get; init; }
+    internal UiColor? DisabledSelectedFill { get; init; }
+    internal UiColor? DisabledSelectedText { get; init; }
+}
 
 /// <summary>Shared view state for single dates and committed ranges. Locale/month data is prepared only on navigation.</summary>
 public abstract partial class UiCalendarView : UiControlWidget
@@ -36,14 +42,24 @@ public abstract partial class UiCalendarView : UiControlWidget
     internal UiPopover<UiCalendarPeriodPresentation> YearPicker { get; }
     private readonly UiRetainedLayout<UiCalendarLayout> _layout = new();
     internal IUiCalendarSystem System => _options.System ?? _defaultSystem;
-    internal DateOnly Minimum => _options.Availability is { } available && available.Minimum > System.MinimumDate ? available.Minimum : System.MinimumDate;
-    internal DateOnly Maximum => _options.Availability is { } available && available.Maximum < System.MaximumDate ? available.Maximum : System.MaximumDate;
+    internal virtual DateOnly Minimum => _options.Availability is { } available && available.Minimum > System.MinimumDate ? available.Minimum : System.MinimumDate;
+    internal virtual DateOnly Maximum => _options.Availability is { } available && available.Maximum < System.MaximumDate ? available.Maximum : System.MaximumDate;
     internal UiCalendarWeekend Weekend => _options.Weekend ?? (System as IUiCalendarWeekendSystem)?.Weekend ?? UiCalendarWeekend.SaturdaySunday;
     internal DateOnly Today => _options.Today ?? _today;
     internal UiCalendarLabels Labels => _options.Labels ?? DefaultLabels;
     private static readonly UiCalendarLabels DefaultLabels = new();
     internal abstract UiCalendarDateRange? Selection { get; }
     internal virtual DateOnly? PendingStart => null;
+    internal virtual bool PreviewPendingRange => true;
+    internal virtual bool HasStandaloneChrome => true;
+    internal virtual bool IncludesWeekdayHeader => true;
+    internal virtual bool IncludesAdjacentDates => true;
+    internal virtual float DayFaceInset => 2;
+    internal virtual (UiColor Fill, UiColor Ink) ResolveDayPaint(UiControlContext context, int index, DateOnly date,
+        UiColor fill, UiColor ink) => (fill, ink);
+    internal virtual UiControlTypographyScope BeginCalendarText(UiControlContext context)
+        => context.BeginTypography<UiRegularTypeface, UiFluentType300>();
+    internal virtual DateOnly InitialFocusDate => Selection?.Start ?? Today;
     internal abstract bool Multiple { get; }
     internal abstract bool Commit(DateOnly date);
     internal abstract bool AccessibleSelect(DateOnly date, UiAccessibilityAction action);
@@ -101,7 +117,7 @@ public abstract partial class UiCalendarView : UiControlWidget
         {
             if (_focus is null)
             {
-                var date = Selection?.Start ?? Today;
+                var date = InitialFocusDate;
                 _focus = date < Minimum ? Minimum : date > Maximum ? Maximum : date;
                 _preferredDay = System.GetParts(_focus.Value).Day;
             }
@@ -122,6 +138,8 @@ public abstract partial class UiCalendarView : UiControlWidget
         }
     }
     internal ReadOnlyMemory<string> CellNames => _cellNames;
+    internal virtual ReadOnlyMemory<string> FormatAccessibleCellNames(UiCalendarMonth month, ReadOnlyMemory<string> names,
+        UiCalendarDateRange? selection) => names;
     internal UiControlTooltip HolidayTip(int index)
     {
         if (_holidayTips.Length < Month.Cells.Length) Array.Resize(ref _holidayTips, Month.Cells.Length);
@@ -136,12 +154,13 @@ public abstract partial class UiCalendarView : UiControlWidget
     }
     internal ReadOnlyMemory<string> CellKeys => _cellKeys;
     internal bool WithinBounds(DateOnly date) => date >= Minimum && date <= Maximum;
-    internal bool Available(DateOnly date) => WithinBounds(date) && (_options.Availability?.ContainsDate(date) ?? true);
-    internal bool Available(UiCalendarDateRange range) => WithinBounds(range.Start) && WithinBounds(range.End)
+    internal virtual bool Available(DateOnly date) => WithinBounds(date) && (_options.Availability?.ContainsDate(date) ?? true);
+    internal virtual bool Available(UiCalendarDateRange range) => WithinBounds(range.Start) && WithinBounds(range.End)
         && (_options.Availability?.ContainsRange(range) ?? true);
+    internal virtual bool CanDisplaySelection(UiCalendarDateRange range) => Available(range);
     private void ValidateSelection()
     {
-        if (Selection is { } range && !Available(range))
+        if (Selection is { } range && !CanDisplaySelection(range))
             throw new ArgumentOutOfRangeException(nameof(Selection), "The bound selection is outside the selectable dates.");
     }
     internal void Focus(DateOnly date, bool preservePreferredDay = false)
@@ -156,7 +175,9 @@ public abstract partial class UiCalendarView : UiControlWidget
             _month = null;
             RequestRebuild();
         }
+        OnFocusedDateChanged(date);
     }
+    internal virtual void OnFocusedDateChanged(DateOnly date) { }
     internal bool NavigationDate(int direction, out DateOnly date)
     {
         if (!Month.TryGetAdjacentMonth(direction, out var anchor)) { date = default; return false; }
@@ -210,8 +231,16 @@ public abstract partial class UiCalendarView : UiControlWidget
         _ = FocusedDate;
         if (_layout.TryGet(context, render, out var cached, context.CanRetainLayoutMeasurement)) return cached;
         var attempt = _layout.Begin(context);
-        using var font = context.BeginTypography<UiRegularTypeface, UiFluentType300>();
-        var edge = MathF.Max(_options.CellSize, font.LineHeight + 12);
+        using var font = BeginCalendarText(context);
+        var edge = HasStandaloneChrome ? MathF.Max(_options.CellSize, font.LineHeight + 12) : _options.CellSize;
+        if (!HasStandaloneChrome)
+        {
+            var weekdays = IncludesWeekdayHeader ? edge : 0;
+            var embedded = new UiCalendarLayout(context.ConstrainToLayout(new(edge * 7 + 16, weekdays + Month.WeekCount * edge)),
+                edge, 0, weekdays, default);
+            _layout.Commit(context, attempt, embedded, embedded.Size, context.CanRetainLayoutMeasurement);
+            return embedded;
+        }
         if (System is IUiCalendarPeriodSystem periods)
         {
             MonthPicker.Label = periods.FormatMonth(FocusedDate);

@@ -12,7 +12,7 @@
 
 Duxel is a fit for small utilities, tools, and custom desktop UI that share C# code across Windows and Linux. File-based apps let you start with a small, runnable example. The Vulkan renderer and C# APIs also let retained widgets and immediate-mode drawing share a window. WPF fits existing Windows XAML code and teams that depend on the WPF tooling and control ecosystem. Avalonia is a fit when macOS, mobile, or browser targets belong in the same product, or when a team wants a cross-platform XAML model.
 
-[Duxel YAML guide](fluent-dsl.md) · [Duxel Linux guide](linux-platform.md) · [WPF overview](https://learn.microsoft.com/en-us/dotnet/desktop/wpf/overview) · [Microsoft trimming compatibility](https://learn.microsoft.com/en-us/dotnet/core/deploying/trimming/incompatibilities#wpf) · [Avalonia platform support](https://docs.avaloniaui.net/docs/supported-platforms) · [Avalonia compiled bindings](https://docs.avaloniaui.net/docs/data-binding/compiled-bindings) · [Avalonia Native AOT](https://docs.avaloniaui.net/docs/deployment/native-aot)
+[Duxel YAML guide](dsl.md) · [Duxel Linux guide](linux-platform.md) · [WPF overview](https://learn.microsoft.com/en-us/dotnet/desktop/wpf/overview) · [Microsoft trimming compatibility](https://learn.microsoft.com/en-us/dotnet/core/deploying/trimming/incompatibilities#wpf) · [Avalonia platform support](https://docs.avaloniaui.net/docs/supported-platforms) · [Avalonia compiled bindings](https://docs.avaloniaui.net/docs/data-binding/compiled-bindings) · [Avalonia Native AOT](https://docs.avaloniaui.net/docs/deployment/native-aot)
 
 ## Windows startup in 0.4.2
 

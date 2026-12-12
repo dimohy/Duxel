@@ -1,5 +1,6 @@
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
+using Duxel.Core;
 using static Duxel.Platform.Linux.LinuxFontNative;
 
 namespace Duxel.Platform.Linux;
@@ -35,20 +36,22 @@ internal sealed unsafe partial class LinuxFontResource : IDisposable
     {
         get;
     }
-    internal bool Oblique
-    {
-        get;
-    }
+    internal PlatformFontSimulation Simulation { get; }
+    internal bool Oblique => (Simulation & PlatformFontSimulation.Oblique) != 0;
+    internal bool Bold => (Simulation & PlatformFontSimulation.Bold) != 0;
     internal FontExtents Metrics
     {
         get;
     }
+    internal PlatformFontLineMetrics Underline { get; }
+    internal PlatformFontLineMetrics LineThrough { get; }
+    internal PlatformFontVerticalBounds? VerticalBounds { get; }
 
-    internal LinuxFontResource(string path, float size, bool oblique)
+    internal LinuxFontResource(string path, float size, PlatformFontSimulation simulation)
     {
         Path = path;
         Size = size;
-        Oblique = oblique;
+        Simulation = simulation;
         FaceOwner* owner = (FaceOwner*)NativeMemory.AllocZeroed((nuint)sizeof(FaceOwner));
         var attached = false;
         nint options = 0, shapingFace = 0;
@@ -60,13 +63,15 @@ internal sealed unsafe partial class LinuxFontResource : IDisposable
             CheckFreeType(FT_Set_Char_Size(Face, 0, checked((nint)Math.Round(size * 64d)), 72, 72), "set size");
             _cairoFace = cairo_ft_font_face_create_for_ft_face(Face, 2); // FT_LOAD_NO_HINTING
             CheckCairo(cairo_font_face_status(_cairoFace), "create FreeType face");
+            if (Bold)
+                cairo_ft_font_face_set_synthesize(_cairoFace, 1); // CAIRO_FT_SYNTHESIZE_BOLD
             CheckCairo(cairo_font_face_set_user_data(_cairoFace, &owner->Key, owner, &ReleaseFace), "attach face lifetime");
             attached = true;
             options = cairo_font_options_create();
             cairo_font_options_set_antialias(options, 2); // GRAY
             cairo_font_options_set_hint_style(options, 1); // NONE
             cairo_font_options_set_hint_metrics(options, 1); // OFF
-            var matrix = new Matrix(size) { Xy = oblique ? -size * LinuxPlatformTextBackend.ObliqueSlant : 0 };
+            var matrix = new Matrix(size) { Xy = Oblique ? -size * LinuxPlatformTextBackend.ObliqueSlant : 0 };
             Scaled = cairo_scaled_font_create(_cairoFace, matrix, new Matrix(1), options);
             CheckCairo(cairo_scaled_font_status(Scaled), "create scaled font");
             cairo_scaled_font_extents(Scaled, out var metrics);
@@ -83,8 +88,13 @@ internal sealed unsafe partial class LinuxFontResource : IDisposable
             hb_ot_font_set_funcs(Shaper);
             var scale = checked((int)Math.Round(size * 64d));
             hb_font_set_scale(Shaper, scale, scale);
-            if (oblique)
+            Underline = ReadLineMetrics(0x756e646f, 0x756e6473); // undo, unds
+            LineThrough = ReadLineMetrics(0x7374726f, 0x73747273); // stro, strs
+            VerticalBounds = ReadFontVerticalBounds(shapingFace);
+            if (Oblique)
                 hb_font_set_synthetic_slant(Shaper, LinuxPlatformTextBackend.ObliqueSlant);
+            if (Bold)
+                hb_font_set_synthetic_bold(Shaper, .03f, .03f, inPlace: 1);
         }
         catch
         {
@@ -104,6 +114,28 @@ internal sealed unsafe partial class LinuxFontResource : IDisposable
                 cairo_font_options_destroy(options);
             if (shapingFace != 0)
                 hb_face_destroy(shapingFace);
+        }
+    }
+
+    private PlatformFontLineMetrics ReadLineMetrics(uint positionTag, uint sizeTag)
+        => hb_ot_metrics_get_position(Shaper, positionTag, out var position) != 0
+        && hb_ot_metrics_get_position(Shaper, sizeTag, out var size) != 0 && size > 0
+            ? new(position / 64f, size / 64f)
+            : default;
+
+    private PlatformFontVerticalBounds? ReadFontVerticalBounds(nint face)
+    {
+        var table = hb_face_reference_table(face, PlatformFontVerticalBounds.OpenTypeTag);
+        if (table == 0)
+            return null;
+        try
+        {
+            var data = hb_blob_get_data(table, out var length);
+            return data != null && length >= 44 ? PlatformFontVerticalBounds.FromOpenTypeHead(new(data, 44), Size) : null;
+        }
+        finally
+        {
+            hb_blob_destroy(table);
         }
     }
 

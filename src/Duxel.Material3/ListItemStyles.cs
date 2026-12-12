@@ -69,12 +69,12 @@ public static partial class Material
 
         internal ListItemPaint Sample(UiImmediateContext ui, ListItemPaint target, bool snap)
         {
-            const float decay = 40;
+            var spring = Material3Theme.Spring(new UiControlContext(ui).Theme, Material3SpringRole.DefaultEffects);
             var now = ui.GetTime();
-            var painted = new ListItemPaint(_container.Advance(now, target.Container, snap, decay),
-                _headline.Advance(now, target.Headline, snap, decay), _leading.Advance(now, target.Leading, snap, decay),
-                _trailing.Advance(now, target.Trailing, snap, decay), _overline.Advance(now, target.Overline, snap, decay),
-                _supporting.Advance(now, target.Supporting, snap, decay));
+            var painted = new ListItemPaint(_container.Advance(now, target.Container, spring, snap),
+                _headline.Advance(now, target.Headline, spring, snap), _leading.Advance(now, target.Leading, spring, snap),
+                _trailing.Advance(now, target.Trailing, spring, snap), _overline.Advance(now, target.Overline, spring, snap),
+                _supporting.Advance(now, target.Supporting, spring, snap));
             if (!_container.Settled || !_headline.Settled || !_leading.Settled || !_trailing.Settled ||
                 !_overline.Settled || !_supporting.Settled)
                 ui.RequestFrameAt(now + UiTransitionOptions.DefaultFrameIntervalSeconds);

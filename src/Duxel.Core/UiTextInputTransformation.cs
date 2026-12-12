@@ -12,6 +12,8 @@ public enum UiTextInputCharacters { Any, LettersAndDigits, Digits }
 public sealed record UiTextInputRules(UiTextInputCharacters Characters = UiTextInputCharacters.Any,
     UiTextInputCase LetterCase = UiTextInputCase.Preserve)
 {
+    internal bool ValidateBeforeNormalization { get; init; }
+
     internal void Validate()
     {
         if (!Enum.IsDefined(Characters) || !Enum.IsDefined(LetterCase))
@@ -53,6 +55,8 @@ public sealed partial class UiTextEditBuffer
     private int _inputMaxLength;
     private bool _multilineInput;
     internal bool HasInputTransformation => _inputRules is not null || _inputTransformation is not null;
+    internal bool ValidatesUnnormalizedInput =>
+        _inputRules is { Characters: not UiTextInputCharacters.Any, ValidateBeforeNormalization: true };
 
     internal void ConfigureInputTransformation(UiTextInputRules? rules, UiTextInputTransformation? transformation,
         int maxLength, bool multiline = false)
@@ -67,38 +71,41 @@ public sealed partial class UiTextEditBuffer
     {
         if (_inputRules is { } rules && !rules.TryApply(ref replacement))
             return null;
+        if (_inputTransformation is null && replacement.Length > _inputMaxLength - (text.Length - (end - start)))
+            return null;
         var proposed = string.Concat(text.AsSpan(0, start), replacement, text.AsSpan(end));
-        var caret = SnapForward(proposed, start + replacement.Length);
+        var caret = SnapForward(proposed, start + replacement.Length, SeparatesCrLf);
         var proposedSelection = new UiTextSelection(caret, caret);
         if (_inputTransformation is { } transform)
         {
             var change = new UiTextInputChange(text, selection, new(start, end), replacement, proposed, proposedSelection);
             if (transform(change) is not { } result)
                 return null;
-            if (result.Text is null || result.Text.Contains('\r') || UiAccessibilityTree.ContainsControl(result.Text, _multilineInput))
+            if (result.Text is null || !PreserveLineBreaks && result.Text.Contains('\r') ||
+                UiAccessibilityTree.ContainsControl(result.Text, _multilineInput || PreserveLineBreaks))
                 throw new InvalidOperationException("The input transformation returned text that this editor cannot store.");
             if ((uint)result.Selection.Start > (uint)result.Text.Length || (uint)result.Selection.End > (uint)result.Text.Length)
                 throw new InvalidOperationException("The input transformation returned an out-of-range selection.");
             proposed = result.Text;
             proposedSelection = result.Selection;
-            ValidateSelection(proposed, proposedSelection);
+            ValidateSelection(proposed, proposedSelection, SeparatesCrLf);
         }
         if (proposed.Length > _inputMaxLength)
             return null;
         return new(proposed, proposedSelection);
     }
 
-    private static int SnapForward(string text, int position)
+    private static int SnapForward(string text, int position, bool separateCrLf)
     {
         if (position == 0 || position == text.Length || Ascii.IsValid(text))
             return position;
         var offset = 0;
         while (offset < position)
-            offset += StringInfo.GetNextTextElementLength(text.AsSpan(offset));
+            offset += separateCrLf && text[offset] == '\r' ? 1 : StringInfo.GetNextTextElementLength(text.AsSpan(offset));
         return offset;
     }
 
-    private static void ValidateSelection(string text, UiTextSelection selection)
+    private static void ValidateSelection(string text, UiTextSelection selection, bool separateCrLf)
     {
         if (Ascii.IsValid(text))
             return;
@@ -108,7 +115,8 @@ public sealed partial class UiTextEditBuffer
                 throw new InvalidOperationException("The input transformation returned malformed UTF-16.");
             offset += consumed;
         }
-        if (SnapForward(text, selection.Start) != selection.Start || SnapForward(text, selection.End) != selection.End)
+        if (SnapForward(text, selection.Start, separateCrLf) != selection.Start ||
+            SnapForward(text, selection.End, separateCrLf) != selection.End)
             throw new InvalidOperationException("The input transformation selection must follow text element boundaries.");
     }
 }

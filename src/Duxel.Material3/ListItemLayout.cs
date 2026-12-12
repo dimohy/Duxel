@@ -18,15 +18,12 @@ public static partial class Material
     }
 
     private sealed class ListItemSlots(UiWidget[] children, bool leading, bool trailing, int titleIndex,
-        bool classic, UiEdgeInsets? paddingOverride, Material3ListItemVerticalAlignment alignment, bool precisionPointer,
+        bool classic, bool interactive, UiEdgeInsets? paddingOverride, Material3ListItemVerticalAlignment alignment, bool precisionPointer,
         bool widgetContent)
         : UiArrangedChildrenWidget(children)
     {
         private const float OneLineHeight = 56, TwoLineHeight = 72, ThreeLineHeight = 88;
-        private static readonly UiTextDefaults LeadingStyle = ToTextDefaults(Material3TextStyle.TitleMedium);
-        private static readonly UiTextDefaults HeadlineStyle = ToTextDefaults(Material3TextStyle.BodyLarge);
-        private static readonly UiTextDefaults SupportingStyle = ToTextDefaults(Material3TextStyle.BodyMedium);
-        private static readonly UiTextDefaults LabelStyle = ToTextDefaults(Material3TextStyle.LabelSmall);
+        private const float InteractiveSlotGap = 12;
         private readonly int _textStart = leading ? 1 : 0;
         private readonly int _textEnd = children.Length - (trailing ? 1 : 0);
         private float _textWrapWidth;
@@ -41,7 +38,7 @@ public static partial class Material
             var supporting = titleIndex + 1 < _textEnd;
             var overline = titleIndex > _textStart;
             var threeLines = supporting && overline;
-            var defaultPadding = precisionPointer ? 12 : 10;
+            var defaultPadding = precisionPointer || Material3Theme.UsesPrecisionPointerSizing(context) ? 12 : 10;
             var verticalPadding = classic ? threeLines ? 12 : 8 : defaultPadding;
             var padding = paddingOverride ?? new UiEdgeInsets(16, verticalPadding, 16, verticalPadding);
             var slots = MeasureSlots(context, bounds, padding, checkSupportingLines: supporting && !threeLines);
@@ -62,7 +59,14 @@ public static partial class Material
             var naturalHeight = UiLayoutDistribution.Finite((double)contentHeight + verticalInsets);
             var width = float.IsFinite(constraints.MaxWidth) ? constraints.MaxWidth : UiLayoutDistribution.Finite(
                 (double)padding.Left + slots.Start + slots.TextWidth + slots.End + padding.Right);
-            var size = constraints.Constrain(new(width, MathF.Max(minimum, naturalHeight)));
+            var height = MathF.Max(minimum, naturalHeight);
+            if (interactive)
+            {
+                var target = InteractiveLayoutSize(context);
+                width = MathF.Max(width, target);
+                height = MathF.Max(height, target);
+            }
+            var size = constraints.Constrain(new(width, height));
             var innerHeight = MathF.Max(0, size.Y - verticalInsets);
             var breakpoint = (TwoLineHeight + ThreeLineHeight) / 2 - 2 * defaultPadding;
             var vertical = alignment switch
@@ -96,58 +100,65 @@ public static partial class Material
         {
             var limits = context.LayoutConstraints.Deflate(padding);
             var room = limits.MaxWidth;
-            var gap = classic ? 16 : 12;
+            var gap = classic ? 16 : InteractiveSlotGap;
             var startGap = leading ? MathF.Min(room, gap) : 0;
-            var leadingSize = leading ? Measure(context, 0, room - startGap, limits.MaxHeight) : default;
+            var leadingSize = leading ? Measure(context, 0, room - startGap, limits.MaxHeight, out _) : default;
             var start = startGap + leadingSize.X;
             room = MathF.Max(0, room - start);
             var endGap = trailing ? MathF.Min(room, gap) : 0;
-            var trailingSize = trailing ? Measure(context, Children.Length - 1, room - endGap, limits.MaxHeight) : default;
+            var trailingSize = trailing ? Measure(context, Children.Length - 1, room - endGap, limits.MaxHeight, out _) : default;
             var end = endGap + trailingSize.X;
             room = MathF.Max(0, room - end);
             var textWidth = 0f;
             var textHeight = 0f;
+            UiTextBaselines supportingBaselines = default;
             for (var i = _textStart; i < _textEnd; i++)
             {
-                var size = Measure(context, i, room, MathF.Max(0, limits.MaxHeight - textHeight));
+                var measureSupportingLines = checkSupportingLines && i == titleIndex + 1;
+                var size = Measure(context, i, room, MathF.Max(0, limits.MaxHeight - textHeight), out var baselines,
+                    measureSupportingLines);
+                if (measureSupportingLines)
+                    supportingBaselines = baselines;
                 bounds[i] = new(0, textHeight, size.X, size.Y);
                 textWidth = MathF.Max(textWidth, size.X);
                 textHeight = UiLayoutDistribution.Finite((double)textHeight + size.Y);
             }
-            var multiline = checkSupportingLines && IsMultiline(context, bounds[titleIndex + 1].Height);
+            var multiline = supportingBaselines.First != supportingBaselines.Last;
             return new(leadingSize, trailingSize, start, end, textWidth, textHeight, room, multiline);
         }
 
-        private UiVector2 Measure(UiControlContext context, int index, float width, float height)
+        private UiVector2 Measure(UiControlContext context, int index, float width, float height,
+            out UiTextBaselines baselines, bool measureBaselines = false)
         {
+            baselines = default;
             if (width <= 0 || height <= 0)
                 return default;
             var constraints = new UiBoxConstraints(0, width, 0, height);
-            if (!widgetContent)
-                return context.MeasureConstrained(Children[index], constraints);
-            using var typography = context.BeginTextDefaults(GetSlotStyle(index));
-            return context.MeasureConstrained(Children[index], constraints);
+            using var target = context.Immediate.BeginMinimumInteractiveLayout(SlotInteractiveLayoutSize(context, index));
+            using var typography = widgetContent ? context.BeginTextDefaults(GetSlotStyle(context.Theme, index)) : (UiTextDefaultsScope?)null;
+            return measureBaselines ? context.MeasureConstrained(Children[index], constraints, out baselines)
+                : context.MeasureConstrained(Children[index], constraints);
         }
 
-        private UiTextDefaults GetSlotStyle(int index)
+        private float? SlotInteractiveLayoutSize(UiControlContext context, int index)
         {
-            if (index == titleIndex)
-                return HeadlineStyle;
-            if (index < _textStart)
-                return LeadingStyle;
-            return index > titleIndex && index < _textEnd ? SupportingStyle : LabelStyle;
+            if (classic || index >= _textStart && index < _textEnd)
+                return null;
+            var leadingSlot = index < _textStart;
+            var inset = paddingOverride is not { } padding ? 16
+                : leadingSlot != context.RightToLeft ? padding.Left : padding.Right;
+            // The interactive row already reserves the outer inset and the gap beside this slot.
+            return MathF.Max(0, InteractiveLayoutSize(context) - inset - InteractiveSlotGap);
         }
 
-        private static bool IsMultiline(UiControlContext context, float measuredHeight)
-        {
-            if (measuredHeight <= 0)
-                return false;
-            using var typography = context.BeginTypography<UiRegularTypeface, BodyMediumScale>();
-            return measuredHeight > typography.LineHeight + .01f;
-        }
+        private UiTextDefaults GetSlotStyle(in UiTheme theme, int index)
+            => ToTextDefaults(theme, index == titleIndex ? Material3TextStyle.BodyLarge
+                : index < _textStart ? Material3TextStyle.TitleMedium
+                : index > titleIndex && index < _textEnd ? Material3TextStyle.BodyMedium : Material3TextStyle.LabelSmall);
 
         protected override void RenderArrangedChildren(UiImmediateContext ui, ReadOnlySpan<UiRect> layout, UiRect root)
         {
+            var context = new UiControlContext(ui);
             for (var i = 0; i < Children.Length; i++)
             {
                 var local = layout[i];
@@ -160,12 +171,17 @@ public static partial class Material
                 using var wrap = !widgetContent && isText && _textWrapWidth != local.Width && float.IsFinite(_textWrapWidth)
                     ? ui.BeginControlTextWrapWidth(_textWrapWidth) : default;
                 var bounds = local with { X = root.X + local.X, Y = root.Y + local.Y };
+                var minimum = SlotInteractiveLayoutSize(context, i);
+                using var target = ui.BeginMinimumInteractiveLayout(minimum);
+                using var directContact = ui.BeginDirectContactTargets(
+                    minimum.HasValue && ui.IsTouchContact ? SlotDirectContactCell(context, i, bounds, root) : null,
+                    DefaultInteractiveLayoutSize);
                 ui.PushStyleColor(UiStyleColor.Text, ink);
                 try
                 {
                     if (widgetContent)
                     {
-                        using var typography = ui.BeginTextDefaults(GetSlotStyle(i) with { Color = ink });
+                        using var typography = ui.BeginTextDefaults(GetSlotStyle(context.Theme, i) with { Color = ink });
                         ui.RenderParentDataChild(Children[i], null, bounds, root);
                     }
                     else
@@ -173,6 +189,15 @@ public static partial class Material
                 }
                 finally { ui.PopStyleColor(); }
             }
+        }
+
+        private UiRect SlotDirectContactCell(UiControlContext context, int index, UiRect slot, UiRect row)
+        {
+            var onLeft = (index < _textStart) != context.RightToLeft;
+            if (onLeft)
+                return row with { Width = MathF.Min(row.Width, slot.X + slot.Width + InteractiveSlotGap - row.X) };
+            var left = MathF.Max(row.X, slot.X - InteractiveSlotGap);
+            return row with { X = left, Width = row.X + row.Width - left };
         }
     }
 }

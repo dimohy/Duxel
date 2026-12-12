@@ -9,7 +9,6 @@ internal interface IMaterialSheetDrag
     bool MotionReduced(UiImmediateContext ui);
     float MoveSheet(float delta);
     void EndDrag(bool released, float velocity);
-    void SettleFromContent(float velocity);
 }
 
 internal sealed class MaterialSheetViewport(IMaterialSheetDrag sheet, UiScrollView scroll, bool swipeEnabled)
@@ -59,15 +58,23 @@ internal sealed class MaterialSheetViewport(IMaterialSheetDrag sheet, UiScrollVi
             return;
         }
         _fling = _route.FinishDrag(drag.Phase, velocity, _motionReduced);
-        if (swipeEnabled && !_fling.IsActive)
-            sheet.SettleFromContent(velocity < 0 && _route.CanScrollBackward() ? 0 : velocity);
+        if (!swipeEnabled)
+            return;
+        var atStart = velocity < 0 && !_route.CanScrollBackward();
+        if (_fling.IsActive)
+        {
+            if (atStart)
+                sheet.EndDrag(released: true, _fling.TransferAtStart(_route));
+        }
+        else
+            sheet.EndDrag(released: true, velocity < 0 && !atStart ? 0 : velocity);
     }
 
     protected override void RenderViewport(UiImmediateContext ui, UiControlContext context, UiRect bounds)
     {
         _motionReduced = sheet.MotionReduced(ui);
         if (_fling.IsActive && _fling.Advance(ui, _route, _motionReduced, out var edgeVelocity) && swipeEnabled)
-            sheet.SettleFromContent(edgeVelocity);
+            sheet.EndDrag(released: true, edgeVelocity);
         using var route = _route.Track(ui, bounds, acceptsPress: true);
         RenderChild(ui, 0, bounds, bounds);
     }

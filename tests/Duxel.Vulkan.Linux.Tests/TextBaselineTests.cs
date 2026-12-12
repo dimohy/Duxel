@@ -22,6 +22,7 @@ internal static class TextBaselineTests
             Console.WriteLine("PASS " + name);
         }
         using var native = new LinuxPlatformTextBackend();
+        DirectTextLineBaselineChecks.Run(native, PresentationTestPlatform.Fonts[0], Check);
         using var correct = new NativeMetricOracle(native, priorMapping: false);
         using var prior = new NativeMetricOracle(native, priorMapping: true);
         foreach (var path in PresentationTestPlatform.Fonts)
@@ -123,7 +124,7 @@ internal static class TextBaselineTests
         public bool TryGetFontMetrics(string path, float size, out PlatformFontMetrics result)
         {
             if (!_resources.TryGetValue((path, size), out var font))
-                _resources.Add((path, size), font = new(path, size, false));
+                _resources.Add((path, size), font = new(path, size, PlatformFontSimulation.None));
             var raw = font.Metrics;
             result = new((float)raw.Ascent, (float)(priorMapping ? -raw.Descent : raw.Descent), (float)(raw.Height - raw.Ascent - raw.Descent));
             return true;

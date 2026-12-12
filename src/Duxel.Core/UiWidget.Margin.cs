@@ -26,8 +26,12 @@ public abstract partial class UiWidget
         }
     }
 
-    internal virtual bool AllowsVisualOverflow => (_identity as IdentityCache)?.Presentation?.Transform is
+    internal virtual bool AllowsContentOverflow => false;
+    internal virtual bool AllowsVisualOverflow => AllowsContentOverflow || (_identity as IdentityCache)?.Presentation?.Transform is
     { Mode: UiWidgetTransformMode.Visual, IsIdentity: false, ClipToBounds: false };
+
+    internal virtual bool WillPaintAboveSiblings(UiImmediateContext ui) => false;
+    internal virtual bool HasDirectContactLayoutBounds => false;
 
     // Physical left and top offsets of the visual face inside a minimum-size hit target.
     internal virtual UiVector2? InteractiveContentOffset(UiVector2 size, bool rightToLeft) => null;
@@ -82,8 +86,17 @@ public abstract partial class UiWidget
         var transformed = !transform.IsIdentity;
         if (transformed)
             inner = transform.ContentMaximum(inner);
-        var content = context.MeasureWidgetContent(this, inner,
-            context.HasBoxConstraints ? transformed ? UiBoxConstraints.Loose(inner) : context.LayoutConstraints.Deflate(margin) : null, transformed);
+        UiBoxConstraints? constraints = context.HasBoxConstraints
+            ? transformed ? UiBoxConstraints.Loose(inner) : context.LayoutConstraints.Deflate(margin)
+            : null;
+        UiVector2 content;
+        if (!transformed && context.MeasuresTextBaselines)
+        {
+            content = context.Immediate.MeasureWidgetContentWithBaselines(this, inner, constraints, out var baselines);
+            context.SetMeasuredTextBaselines(baselines.Translate(margin.Top));
+        }
+        else
+            content = context.MeasureWidgetContent(this, inner, constraints, transformed);
         return MarginExtent(transform.IsIdentity ? content : transform.Arrange(content, default).Extent, margin);
     }
 

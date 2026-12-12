@@ -56,6 +56,18 @@ internal static unsafe partial class X11OrderedInputTests
             Check(platform.Input.Snapshot.OrderedInputs is { Count: 0 }
                 && platform.Input.Snapshot.KeyEvents.Count == 0 && platform.Input.Snapshot.CharEvents.Count == 0,
                 "The next idle poll does not replay events.");
+
+            var ime = platform.ImeHandler;
+            Check(!ime.SuppliesCommittedText, "X11 keeps using committed character events when it supplies an input-session handler.");
+            ime.SetCompositionOwner("expanded-search");
+            Task.Run(() => ime.EndInputSession("expanded-search")).GetAwaiter().GetResult();
+            ime.SetCompositionOwner("collapsed-search");
+            Send(2, 1, Keycode('z'));
+            Send(3, 2, Keycode('z'));
+            _ = XSync(display, 0);
+            platform.PollEvents();
+            Check(platform.Input.Snapshot.CharEvents is [{ CodePoint: 'z' }],
+                "The X11 owner thread accepts new committed text after a queued search input reset.");
         }
         finally { _ = X11Native.XCloseDisplay(display); }
 

@@ -15,6 +15,8 @@ public sealed partial class WindowsPlatformBackend
         var previous = _inputBackend.BeginMessageTime(message.time);
         try
         {
+            if (TryDispatchOwnedPopupInput(in message))
+                return;
             _ = TranslateMessage(ref message);
             _ = DispatchMessageW(ref message);
         }

@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<package>
+  <metadata>
+    <id>Duxel.Dsl</id>
+    <version>$version$</version>
+    <authors>dimohy</authors>
+    <description>Compile .duxel YAML views with Fluent 2 or Material 3 on Windows and Linux. Reference the widget packages used by the app separately.</description>
+    <license type="expression">MIT</license>
+    <readme>README.md</readme>
+    <repository type="git" url="https://github.com/dimohy/Duxel" commit="$commit$" />
+    <developmentDependency>true</developmentDependency>
+    <dependencies>
+      <dependency id="Duxel.Windows.App" version="[$runtimeVersion$]" />
+      <dependency id="Duxel.Linux.App" version="[$runtimeVersion$]" />
+    </dependencies>
+  </metadata>
+  <files>
+    <file src="$analyzer$" target="analyzers/dotnet/cs" />
+    <file src="$yaml$" target="analyzers/dotnet/cs" />
+    <file src="Duxel.Dsl.targets" target="buildTransitive" />
+    <file src="YamlDotNet.LICENSE.txt" target="licenses/YamlDotNet/LICENSE.txt" />
+    <file src="README.md" target="README.md" />
+  </files>
+</package>

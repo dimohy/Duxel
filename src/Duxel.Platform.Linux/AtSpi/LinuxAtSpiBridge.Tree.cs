@@ -198,7 +198,17 @@ internal sealed unsafe partial class LinuxAtSpiBridge
     }
     private static string Name(Node node) => node.Element?.Node.Name ?? "";
     private string DisplayName(Node node) => node.Element is null ? _title : Name(node);
-    private static string Description(Node node) => node.Element?.Node.GetHelpText() ?? "";
+    private static string Description(Node node)
+    {
+        if (node.Element is not { } element)
+            return "";
+        var accessible = element.Node;
+        var help = accessible.GetHelpText();
+        if (accessible.ItemStatus is not { Length: > 0 } status || status == help ||
+            (accessible.Range.HasValue && status == accessible.Value))
+            return help;
+        return help.Length == 0 ? status : help + " " + status;
+    }
     private GVariant Parent(Node node) => node.Path == RootPath ? ExternalReference(Volatile.Read(ref _parent)) : ObjectReference(node.ParentPath);
     private static int Index(Node node) => node.IndexInParent;
     private GVariant CacheItem(Node node) => GVariant.Tuple(ObjectReference(node.Path), ObjectReference(RootPath), Parent(node),
@@ -296,22 +306,34 @@ internal sealed unsafe partial class LinuxAtSpiBridge
         UiAccessibilityRole.MenuGroup or UiAccessibilityRole.RadioGroup or UiAccessibilityRole.AvatarGroup or UiAccessibilityRole.Group => 99,
         _ => throw new NotSupportedException("Unmapped AT-SPI role: " + role)
     };
-    private static (string Name, UiAccessibilityAction Action, string Description)[] Actions(UiAccessibilityNode node)
+    private readonly record struct AccessibleAction(string Name, UiAccessibilityAction Action, string Description,
+        UiAccessibilityScrollCommand? Scroll = null);
+
+    private static AccessibleAction[] Actions(UiAccessibilityNode node)
     {
-        List<(string, UiAccessibilityAction, string)> actions = [];
+        List<AccessibleAction> actions = [];
         if (node.SupportsInvoke)
-            actions.Add(node.DismissLabel is { } label ? ("dismiss", UiAccessibilityAction.Invoke, label)
-                : ("click", UiAccessibilityAction.Invoke, "click"));
+            actions.Add(node.DismissLabel is { } label ? new("dismiss", UiAccessibilityAction.Invoke, label)
+                : new("click", UiAccessibilityAction.Invoke, "click"));
         if (node.ToggleState.HasValue)
-            actions.Add(("toggle", UiAccessibilityAction.Toggle, "toggle"));
+            actions.Add(new("toggle", UiAccessibilityAction.Toggle, "toggle"));
         if (node.SupportsSelectionItem)
-            actions.Add(("select", UiAccessibilityAction.Select, "select"));
+            actions.Add(new("select", UiAccessibilityAction.Select, "select"));
         if (node.SupportsExpand)
-            actions.Add(("expand", UiAccessibilityAction.Expand, "expand"));
+            actions.Add(new("expand", UiAccessibilityAction.Expand, "expand"));
         if (node.SupportsCollapse)
-            actions.Add(("collapse", UiAccessibilityAction.Collapse, "collapse"));
+            actions.Add(new("collapse", UiAccessibilityAction.Collapse, "collapse"));
         if (node.LongPressLabel is { } longPress)
-            actions.Add(("long-click", UiAccessibilityAction.LongPress, longPress));
+            actions.Add(new("long-click", UiAccessibilityAction.LongPress, longPress));
+        if (node.ItemScroll is { } navigation && !node.Offscreen && node.Enabled)
+        {
+            if (navigation.CanGoBack)
+                actions.Add(new("scroll-backward", UiAccessibilityAction.Scroll, navigation.Labels.Previous,
+                    UiAccessibilityScrollCommand.ByAmount(UiAccessibilityScrollAmount.NoAmount, UiAccessibilityScrollAmount.LargeDecrement)));
+            if (navigation.CanGoForward)
+                actions.Add(new("scroll-forward", UiAccessibilityAction.Scroll, navigation.Labels.Next,
+                    UiAccessibilityScrollCommand.ByAmount(UiAccessibilityScrollAmount.NoAmount, UiAccessibilityScrollAmount.LargeIncrement)));
+        }
         return actions.ToArray();
     }
 }

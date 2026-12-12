@@ -9,10 +9,15 @@ public static class UiLinkNavigation
 {
     public static void OpenExternal(Uri destination)
     {
+        ValidateExternal(destination);
+        using var process = Process.Start(new ProcessStartInfo(destination.AbsoluteUri) { UseShellExecute = true });
+    }
+
+    internal static void ValidateExternal(Uri destination)
+    {
         ArgumentNullException.ThrowIfNull(destination);
         if (!destination.IsAbsoluteUri || destination.Scheme is not ("http" or "https" or "mailto"))
             throw new ArgumentException("External links require an absolute HTTP, HTTPS or mailto URI. Use a navigation callback for application routes.", nameof(destination));
-        using var process = Process.Start(new ProcessStartInfo(destination.AbsoluteUri) { UseShellExecute = true });
     }
 }
 

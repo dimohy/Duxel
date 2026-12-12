@@ -6,10 +6,13 @@ internal static class DialogTests
     {
         SurfaceClosePolicyTests.Run(check);
         DialogAccessibilityContractTests.Run(check);
+        Material3AlertDialogTests.Run(check);
         using var context = new UiContext(new(1, 1, UiTextureFormat.Rgba8Unorm, [255, 255, 255, 255]), new(1), new(2));
         ControlFontFixture.Configure(context);
         using var tree = new UiAccessibilityTree();
         context.SetAccessibilityTree(tree);
+        var inputSession = new SingleLineImeTests.Handler { SuppliesCommittedText = false };
+        context.SetImeHandler(inputSession);
         var name = new UiState<string>("");
         var content = new UiState<string>("Short content");
         var opened = new UiState<bool>(false);
@@ -27,11 +30,13 @@ internal static class DialogTests
         dialog.OpenChanged = changes.Add;
         using var trigger = Fluent.Button("Open", dialog.Show);
         using var other = Fluent.Button("Outside", () => outside++);
+        using var outsideInput = Fluent.Input("Outside editor", new UiState<string>("").Binding, 100, 220);
         UiWidget current = dialog;
         var visible = true;
         var triggerVisible = true;
         var triggerEnabled = true;
         var triggerAfterDialog = false;
+        var showOutsideInput = false;
         var measureClosed = true;
         var display = new UiVector2(640, 480);
         var idle = new UiInputState(new(-100, -100), false, false, false, false, false, false, 0, 0, [], [], default, default);
@@ -56,6 +61,8 @@ internal static class DialogTests
                 if (visible)
                     current.Render(ui);
                 other.Render(ui);
+                if (showOutsideInput)
+                    outsideInput.Render(ui);
                 if (triggerVisible && triggerAfterDialog)
                 {
                     ui.BeginDisabled(!triggerEnabled);
@@ -127,6 +134,7 @@ internal static class DialogTests
         check(Find("Name", UiAccessibilityRole.Edit).Node.Focused, "Modal Tab wraps inside the Dialog");
         Key(UiKey.Tab, KeyModifiers.Shift);
         check(Find("Cancel", UiAccessibilityRole.Button).Node.Focused, "Modal Shift+Tab wraps to the last Dialog action");
+        var dialogEditor = Find("Name", UiAccessibilityRole.Edit).Node.Id;
         var oldRequests = requests;
         Frame();
         Frame();
@@ -135,6 +143,8 @@ internal static class DialogTests
         check(!dialog.IsOpen && !opened.Value && !HasDialog() && outside == 0,
             "Modal backdrop press/release dismisses without activating background content");
         check(Find("Open", UiAccessibilityRole.Button).Node.Focused, "Dismissed Dialog restores its opener");
+        check(inputSession.EndedSessions == 1 && inputSession.EndedInput == dialogEditor,
+            "Dismissed Fluent Dialog ends its editor session after focus moves to a Dialog action");
         Open();
         check(name.Value == "X", "Reopened Dialog retains its content model");
         Key(UiKey.Escape);
@@ -152,6 +162,20 @@ internal static class DialogTests
         check(outside == 1 && dialog.IsOpen, "Non-modal outside click does not dismiss the surface");
         Key(UiKey.Escape);
         check(dialog.IsOpen, "Escape outside a non-modal Dialog does not close it");
+        showOutsideInput = true;
+        Frame();
+        Click(Center(Find("Name", UiAccessibilityRole.Edit)));
+        var beforeOutsideClose = inputSession.EndedSessions;
+        var backgroundEditor = Find("Outside editor", UiAccessibilityRole.Edit).Node.Id;
+        Click(Center(Find("Outside editor", UiAccessibilityRole.Edit)));
+        opened.Value = false;
+        Frame();
+        check(!dialog.IsOpen && inputSession.EndedSessions == beforeOutsideClose && inputSession.Owner == backgroundEditor &&
+            Find("Outside editor", UiAccessibilityRole.Edit).Node.Focused,
+            "Closing a non-modal Fluent Dialog preserves the session in a focused background editor");
+        showOutsideInput = false;
+        Frame();
+        Open();
         dialog.Options = dialog.Options with
         {
             Type = UiDialogType.Modal
@@ -208,7 +232,7 @@ internal static class DialogTests
         Open();
         var titleY = Find("Profile", UiAccessibilityRole.Label).Node.Bounds.Y;
         var actionY = Find("Save", UiAccessibilityRole.Button).Node.Bounds.Y;
-        var body = dialog.Body.Content;
+        var body = dialog.Body?.Content ?? throw new InvalidOperationException("The Fluent dialog must retain its standard content.");
         var contentBounds = tree.CaptureSnapshot().Elements.First(x => x.Node.Scroll is { } && x.Node.Bounds.Y > titleY).Node.Bounds;
         Frame(idle with
         {

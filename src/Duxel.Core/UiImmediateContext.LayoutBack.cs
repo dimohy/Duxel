@@ -51,14 +51,15 @@ public sealed partial class UiImmediateContext
         return true;
     }
 
-    internal bool RegisterLayoutBack(UiWidget owner, bool withMouse, out float commitProgress)
+    internal bool RegisterLayoutBack(UiWidget owner, bool withMouse, out float commitProgress, bool keepOnCommit = true)
     {
         commitProgress = 0;
         if (!CanContinueViewportDrag)
             return false;
-        if (_currentLayoutBack is not { } target || target.Tier <= _popupTierDepth)
+        var committed = ReferenceEquals(owner, _layoutBackCommit);
+        if ((!committed || keepOnCommit) && (_currentLayoutBack is not { } target || target.Tier <= _popupTierDepth))
             _currentLayoutBack = new(owner, _popupTierDepth, withMouse);
-        if (!ReferenceEquals(owner, _layoutBackCommit))
+        if (!committed)
             return false;
         _layoutBackCommit = null;
         commitProgress = _layoutBackCommitProgress;
@@ -66,9 +67,9 @@ public sealed partial class UiImmediateContext
     }
 
     internal (Matrix3x2 Surface, Matrix3x2 Body) SampleLayoutBack(UiWidget owner, UiDrawerBackMotion motion,
-        UiRect viewport, UiRect bounds, bool animate)
+        UiRect viewport, UiRect bounds, bool animate, bool bottom = true, bool drawerOnLeft = false)
         => ReferenceEquals(owner, _previousLayoutBack?.Owner)
-            ? _layoutBackGesture.Sample(this, motion, viewport, bounds, bottom: true, drawerOnLeft: false, animate)
+            ? _layoutBackGesture.Sample(this, motion, viewport, bounds, bottom, drawerOnLeft, animate)
             : (Matrix3x2.Identity, Matrix3x2.Identity);
 
     private void EndLayoutBack()

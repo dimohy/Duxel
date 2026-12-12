@@ -4,29 +4,32 @@ public enum UiFieldValidationState
 {
     None, Error, Warning, Success
 }
+[UiDslOptions]
 public readonly record struct UiFieldOptions
 {
-    public string? Label
+    public UiFieldOptions() { }
+
+    [UiDslOptions] public string? Label
     {
         get; init;
     }
-    public string? Hint
+    [UiDslOptions] public string? Hint
     {
         get; init;
     }
-    public string? ValidationMessage
+    [UiDslOptions] public string? ValidationMessage
     {
         get; init;
     }
-    public UiFieldValidationState? ValidationState
+    [UiDslOptions] public UiFieldValidationState? ValidationState
     {
         get; init;
     }
-    public bool Required
+    [UiDslOptions] public bool Required
     {
         get; init;
     }
-    public bool Disabled
+    [UiDslOptions] public bool Disabled
     {
         get; init;
     }
@@ -111,7 +114,9 @@ public sealed class UiFieldContent<TPresentation> : IDisposable where TPresentat
             Clear();
     }
     private static bool BoundedFonts(UiTypographyFonts? fonts) => fonts is null || fonts.Regular.Length <= 1024 && fonts.Semibold.Length <= 1024 && fonts.Bold.Length <= 1024
-        && (fonts.SecondaryRegular?.Length ?? 0) <= 1024 && (fonts.SecondarySemibold?.Length ?? 0) <= 1024 && (fonts.SecondaryBold?.Length ?? 0) <= 1024;
+        && (fonts.SecondaryRegular?.Length ?? 0) <= 1024 && (fonts.SecondarySemibold?.Length ?? 0) <= 1024 && (fonts.SecondaryBold?.Length ?? 0) <= 1024
+        && (fonts.Medium?.Length ?? 0) <= 1024 && (fonts.SecondaryMedium?.Length ?? 0) <= 1024
+        && (fonts.MediumItalic?.Length ?? 0) <= 1024 && (fonts.SecondaryMediumItalic?.Length ?? 0) <= 1024;
     private void Clear()
     {
         _valid = false;

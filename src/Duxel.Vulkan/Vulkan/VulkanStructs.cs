@@ -678,6 +678,15 @@ public struct ImageSubresourceLayers
 }
 
 [StructLayout(LayoutKind.Sequential)]
+public struct ImageBlit
+{
+    public ImageSubresourceLayers SrcSubresource;
+    public Offset3D SrcStart, SrcEnd;
+    public ImageSubresourceLayers DstSubresource;
+    public Offset3D DstStart, DstEnd;
+}
+
+[StructLayout(LayoutKind.Sequential)]
 public struct ImageCopy
 {
     public ImageSubresourceLayers SrcSubresource;

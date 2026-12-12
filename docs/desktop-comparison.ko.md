@@ -12,7 +12,7 @@
 
 Duxel은 Windows와 Linux에서 C#을 공유하는 작은 유틸리티나 도구, 직접 그리는 화면에 잘 맞습니다. 파일 기반 앱으로 실행 가능한 예제부터 시작할 수 있고, Vulkan을 쓰는 한 창에서 일반 위젯과 즉시 그리기를 함께 쓸 수 있습니다. Windows 전용 XAML 코드와 기존 컨트롤·개발 도구를 활용한다면 WPF가 잘 맞습니다. macOS나 모바일, 웹까지 같은 제품의 대상으로 삼거나 여러 플랫폼에서 XAML 방식을 유지하려면 Avalonia를 살펴보세요.
 
-[Duxel YAML 가이드](fluent-dsl.ko.md) · [Duxel Linux 가이드](linux-platform.ko.md) · [WPF 개요](https://learn.microsoft.com/en-us/dotnet/desktop/wpf/overview) · [Microsoft 트리밍 호환성 문서](https://learn.microsoft.com/en-us/dotnet/core/deploying/trimming/incompatibilities#wpf) · [Avalonia 지원 플랫폼](https://docs.avaloniaui.net/docs/supported-platforms) · [Avalonia 컴파일된 바인딩](https://docs.avaloniaui.net/docs/data-binding/compiled-bindings) · [Avalonia Native AOT](https://docs.avaloniaui.net/docs/deployment/native-aot)
+[Duxel YAML 가이드](dsl.ko.md) · [Duxel Linux 가이드](linux-platform.ko.md) · [WPF 개요](https://learn.microsoft.com/en-us/dotnet/desktop/wpf/overview) · [Microsoft 트리밍 호환성 문서](https://learn.microsoft.com/en-us/dotnet/core/deploying/trimming/incompatibilities#wpf) · [Avalonia 지원 플랫폼](https://docs.avaloniaui.net/docs/supported-platforms) · [Avalonia 컴파일된 바인딩](https://docs.avaloniaui.net/docs/data-binding/compiled-bindings) · [Avalonia Native AOT](https://docs.avaloniaui.net/docs/deployment/native-aot)
 
 ## 0.4.2의 Windows 시작 시간
 

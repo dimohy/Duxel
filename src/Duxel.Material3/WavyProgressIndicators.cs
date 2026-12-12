@@ -2,28 +2,75 @@ using Duxel.Core;
 
 namespace Duxel.Material3;
 
+/// <summary>Independently configures the active and track strokes of a wavy progress indicator.</summary>
+[UiDslOptions]
+public sealed record Material3ProgressStroke(float Thickness = 4, Material3ProgressStrokeCap Cap = Material3ProgressStrokeCap.Round);
+
+/// <summary>Appearance, accessibility and timing of a wavy Material progress indicator.</summary>
+[UiDslOptions]
+public sealed record Material3WavyProgressOptions(UiColor? Color = null, UiColor? TrackColor = null,
+    Material3ProgressStroke? Stroke = null, Material3ProgressStroke? TrackStroke = null, float GapSize = 4,
+    float? Amplitude = null, float? Wavelength = null, float? WaveSpeed = null, bool ReducedMotion = false)
+{
+    [UiDslOptions] public string? AccessibleLabel { get; init; }
+    [UiDslOptions] public bool AnimateChanges { get; init; }
+    [UiDslOptions] public float StopSize { get; init; } = 4;
+    [UiDslOptions] public UiColor? StopColor { get; init; }
+
+    /// <summary>Chooses the amplitude fraction for each determinate value. The result is clamped to zero through one.</summary>
+    public Func<float, float>? AmplitudeSelector { get; init; }
+}
+
 public static partial class Material
 {
+    private static readonly Material3ProgressStroke DefaultWaveStroke = new();
+    private static readonly UiCubicBezier WaveAmplitudeDecrease = new(.3, 0, .8, .15);
+
     public static UiWidget LinearWavyProgressIndicator(Func<float> progress, bool reducedMotion = false)
-        => Progress<LinearWavyProgress>(progress, reducedMotion);
+        => LinearWavyProgressIndicator(progress, new Material3WavyProgressOptions(ReducedMotion: reducedMotion));
 
     public static UiWidget LinearWavyProgressIndicator(bool reducedMotion = false)
-        => new UiProgress<LinearWavyProgress>(null) { ReducedMotion = reducedMotion, AccessibleName = "Loading" };
+        => LinearWavyProgressIndicator(new Material3WavyProgressOptions(ReducedMotion: reducedMotion));
+
+    public static UiWidget LinearWavyProgressIndicator(Func<float> progress, Material3WavyProgressOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(progress);
+        return CreateWavyProgress(progress, options, linear: true);
+    }
+
+    public static UiWidget LinearWavyProgressIndicator(Material3WavyProgressOptions options)
+        => CreateWavyProgress(null, options, linear: true);
 
     public static UiWidget CircularWavyProgressIndicator(Func<float> progress, bool reducedMotion = false)
-        => Progress<CircularWavyProgress>(progress, reducedMotion);
+        => CircularWavyProgressIndicator(progress, new Material3WavyProgressOptions(ReducedMotion: reducedMotion));
 
     public static UiWidget CircularWavyProgressIndicator(bool reducedMotion = false)
-        => new UiProgress<CircularWavyProgress>(null) { ReducedMotion = reducedMotion, AccessibleName = "Loading" };
+        => CircularWavyProgressIndicator(new Material3WavyProgressOptions(ReducedMotion: reducedMotion));
 
-    private static float WaveAmplitude(float? progress) => progress is <= .1f or >= .95f ? 0 : 1;
-
-    private static float WaveTime(UiControlContext context, UiProgressValue value, UiRect bounds, bool moving)
+    public static UiWidget CircularWavyProgressIndicator(Func<float> progress, Material3WavyProgressOptions options)
     {
-        if (value.ReducedMotion || !moving)
-            return 0;
-        context.RequestAnimation(bounds);
-        return (float)(context.TimeSeconds % 12);
+        ArgumentNullException.ThrowIfNull(progress);
+        return CreateWavyProgress(progress, options, linear: false);
+    }
+
+    public static UiWidget CircularWavyProgressIndicator(Material3WavyProgressOptions options)
+        => CreateWavyProgress(null, options, linear: false);
+
+    private static UiWidget CreateWavyProgress(Func<float>? progress, Material3WavyProgressOptions options, bool linear)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        var stroke = options.Stroke ?? DefaultWaveStroke;
+        var track = options.TrackStroke ?? DefaultWaveStroke;
+        var wavelength = options.Wavelength ?? (linear ? progress is null ? 20 : 40 : 15);
+        var speed = options.WaveSpeed ?? wavelength;
+        if (!Valid(stroke) || !Valid(track) || !ValidSurfaceDimension(options.GapSize) ||
+            !ValidSurfaceDimension(options.StopSize) || !float.IsFinite(wavelength) || wavelength <= 0 ||
+            !ValidSurfaceDimension(speed) || options.Amplitude is { } amplitude && !float.IsFinite(amplitude))
+            throw new ArgumentOutOfRangeException(nameof(options), "Wavy progress requires finite dimensions and positive stroke thickness and wavelength.");
+        return new WavyProgress(progress, options, new(stroke, track, linear ? MathF.Max(1, wavelength) : wavelength, speed), linear);
+
+        static bool Valid(Material3ProgressStroke stroke)
+            => ValidSurfaceDimension(stroke.Thickness) && stroke.Thickness > 0 && Enum.IsDefined(stroke.Cap);
     }
 
     private static (UiColor Active, UiColor Track) ProgressColors(UiControlContext context)
@@ -34,114 +81,133 @@ public static partial class Material
             theme.ForcedColors?.CanvasText ?? palette.SecondaryContainer ?? palette.SurfaceContainer);
     }
 
-    private readonly struct LinearWavyProgress : IUiProgressPresentation
+    private readonly record struct WavyStrokes(Material3ProgressStroke Active, Material3ProgressStroke Track,
+        float Wavelength, float Speed);
+
+    private sealed class WavyProgress : UiControlWidget
     {
-        public static bool CanRetainMeasurement => true;
-        public static UiVector2 Measure(UiControlContext context, UiVector2 requestedSize)
-            => LinearProgress.Measure(context, requestedSize with { Y = requestedSize.Y > 0 ? requestedSize.Y : 10 });
-        public static UiVector2 Measure(UiControlContext context, UiProgressValue value, UiVector2 requestedSize)
-            => Measure(context, requestedSize);
-        public static UiVector2 Arrange(UiControlContext context, UiVector2 naturalSize, UiVector2 allocatedSize) => allocatedSize;
+        private Func<float>? _progress;
+        private readonly Material3WavyProgressOptions _options;
+        private readonly WavyStrokes _strokes;
+        private readonly bool _linear;
+        private readonly UiVector2 _size;
+        private readonly Action<UiControlContext, UiProgressValue, UiRect> _paint;
+        private LinearWavyGeometry? _line;
+        private CircularWavyGeometry? _circle;
+        private UiFloatTransition _progressMotion;
+        private UiFloatTransition _amplitudeMotion;
+        private float? _lastAmplitude;
+        private UiCubicBezier _amplitudeCurve = CircularProgressEasing;
+        private double? _visibleSince;
+        private double? _lastMotionTime;
+        private double _wavePeriods;
 
-        public static void Paint(UiControlContext context, UiProgressValue value, UiRect bounds)
+        internal WavyProgress(Func<float>? progress, Material3WavyProgressOptions options, WavyStrokes strokes, bool linear)
         {
-            if (bounds.Width <= 0 || bounds.Height <= 0)
-                return;
-            var (active, track) = ProgressColors(context);
-            var thickness = MathF.Min(4, bounds.Height);
-            var middle = bounds.Y + bounds.Height / 2;
-            var amplitude = MathF.Min(3, (bounds.Height - thickness) / 2) * WaveAmplitude(value.Fraction);
-            var time = WaveTime(context, value, bounds, amplitude > 0 || value.Fraction is null);
-            var phase = value.ReducedMotion ? .54f : time % 2 / 2;
-            var trail = value.Fraction.HasValue ? 0 : Math.Clamp((phase - .24f) * 1.4f, 0, 1);
-            var lead = value.Fraction ?? Math.Clamp(phase * 1.55f, 0, 1);
-            var rtl = value.RightToLeft || context.RightToLeft;
-            var radius = thickness / 2;
-            var width = MathF.Max(0, bounds.Width - thickness);
-            float X(float fraction) => bounds.X + radius + (rtl ? 1 - fraction : fraction) * width;
-            void Track(float start, float end)
-            {
-                if (start > end)
-                    return;
-                var first = X(start);
-                var last = X(end);
-                context.Frame(new(MathF.Min(first, last) - radius, middle - radius, MathF.Abs(last - first) + thickness, thickness),
-                    track, default, radius, 0);
-            }
-            if (lead <= trail || width <= 0)
-            {
-                Track(0, 1);
-                return;
-            }
-            var gap = (4 + thickness) / width;
-            Track(0, trail - gap);
-            Track(lead + gap, 1);
-            if (value.Fraction is < 1)
-                context.Circle(new(X(1), middle), radius, active);
+            _progress = progress;
+            _options = options;
+            _strokes = strokes;
+            _linear = linear;
+            _size = linear ? new(240, 10) : new(48, 48);
+            _paint = Paint;
+            AccessibleName = options.AccessibleLabel ?? (progress is null ? "Loading" : "Progress");
+        }
 
-            var wavelength = value.Fraction.HasValue ? 40 : 20;
-            var segments = Math.Max(1, (int)MathF.Min(256, MathF.Ceiling((lead - trail) * width / (wavelength / 12f))));
-            Span<UiVector2> points = stackalloc UiVector2[segments + 1];
-            for (var index = 0; index <= segments; index++)
+        protected override bool CanRetainMeasurement => true;
+        protected override UiVector2 MeasureContent(UiControlContext context)
+            // Both supplied dimensions are explicit. This presentation is only used for layout.
+            => context.MeasureProgress<LinearProgress>(_size);
+
+        protected override void RenderControl(UiImmediateContext ui)
+        {
+            var reduced = _options.ReducedMotion || ui.HostPrefersReducedMotion;
+            var now = ui.GetTime();
+            float? fraction = _progress is { } read ? NormalizeProgress(read()) : null;
+            var value = new UiProgressValue(fraction, ReducedMotion: reduced);
+            var visual = value;
+            var animating = false;
+            if (_options.AnimateChanges && fraction is { } target)
             {
-                var fraction = trail + (lead - trail) * index / segments;
-                var offset = MathF.Sin((fraction * width / wavelength - time) * MathF.Tau) * amplitude;
-                points[index] = new(X(fraction), middle + offset);
+                var frame = _progressMotion.Update(target, now, new(.5, UiAnimationEasing.Linear, reduced));
+                visual = value with { Value = frame.Value };
+                animating = frame.Running;
             }
-            using var clip = context.Clip(bounds);
-            context.Polyline(points, active, thickness);
-            context.Circle(points[0], radius, active);
-            context.Circle(points[^1], radius, active);
+
+            ui.RenderProgress<LinearProgress>(visual, _size, animating, constrainLayout: true,
+                accessibilityId: PrimaryControlId, semanticValue: value, paint: _paint,
+                accessibilityVerticalPadding: _linear ? 10 : 0);
+        }
+
+        private void Paint(UiControlContext context, UiProgressValue value, UiRect bounds)
+        {
+            if (!context.IsPresentationPass)
+                return;
+
+            var time = context.TimeSeconds;
+            _visibleSince ??= time;
+            var target = _options.Amplitude ?? (value.Fraction is { } fraction
+                ? _options.AmplitudeSelector?.Invoke(fraction) ?? (fraction is <= .10f or >= .95f ? 0 : 1)
+                : 1);
+            target = NormalizeProgress(target);
+            if (_lastAmplitude != target)
+            {
+                _amplitudeCurve = _lastAmplitude > target ? WaveAmplitudeDecrease : CircularProgressEasing;
+                _lastAmplitude = target;
+            }
+            var amplitude = _amplitudeMotion.Update(target, time, new(.5, ReducedMotion: value.ReducedMotion)
+            {
+                Curve = _amplitudeCurve
+            });
+            var moving = amplitude.Value > 0 && _strokes.Speed > 0;
+            if (moving && !value.ReducedMotion && _lastMotionTime is { } previous)
+                _wavePeriods += (time - previous) * _strokes.Speed / _strokes.Wavelength;
+            _lastMotionTime = moving && !value.ReducedMotion ? time : null;
+
+            if (!value.ReducedMotion && (moving || amplitude.Running || value.Fraction is null))
+                context.RequestAnimation(bounds);
+
+            var defaults = ProgressColors(context);
+            var force = context.Theme.ForcedColors.HasValue;
+            var active = force ? defaults.Active : _options.Color ?? defaults.Active;
+            var track = force ? defaults.Track : _options.TrackColor ?? defaults.Track;
+            var stop = force ? active : _options.StopColor ?? active;
+            var elapsed = value.ReducedMotion ? 0 : time - _visibleSince.Value;
+            var phase = value.ReducedMotion ? 0 : _wavePeriods;
+            if (_linear)
+                (_line ??= new()).Paint(context, bounds, value, _options, _strokes, active, track, stop,
+                    amplitude.Value, elapsed, phase);
+            else
+                (_circle ??= new()).Paint(context, bounds, value, _options, _strokes, active, track,
+                    amplitude.Value, elapsed, phase);
+        }
+
+        protected override void OnDispose()
+        {
+            _progress = null;
+            _line = null;
+            _circle = null;
+            base.OnDispose();
         }
     }
 
-    private readonly struct CircularWavyProgress : IUiProgressPresentation
+    private static void PaintWavyStroke(UiControlContext context, ReadOnlySpan<UiVector2> points, UiColor color,
+        float stroke, Material3ProgressStrokeCap cap, bool closed = false)
     {
-        public static bool CanRetainMeasurement => true;
-        public static UiVector2 Measure(UiControlContext context, UiVector2 requestedSize) => CircularProgress.Measure(context, requestedSize);
-        public static UiVector2 Measure(UiControlContext context, UiProgressValue value, UiVector2 requestedSize)
-            => Measure(context, requestedSize);
-        public static UiVector2 Arrange(UiControlContext context, UiVector2 naturalSize, UiVector2 allocatedSize) => allocatedSize;
+        if (points.Length < 2 || color.Rgba >> 24 == 0)
+            return;
+        context.Polyline(points, color, stroke, closed);
+        if (closed || cap == Material3ProgressStrokeCap.Butt)
+            return;
+        PaintStrokeEnd(points[0], points[1]);
+        PaintStrokeEnd(points[^1], points[^2]);
 
-        public static void Paint(UiControlContext context, UiProgressValue value, UiRect bounds)
+        void PaintStrokeEnd(UiVector2 end, UiVector2 adjacent)
         {
-            var radius = MathF.Min(bounds.Width, bounds.Height) / 2 - 4;
-            if (radius <= 2)
-                return;
-            var (active, track) = ProgressColors(context);
-            var center = new UiVector2(bounds.X + bounds.Width / 2, bounds.Y + bounds.Height / 2);
-            var amplitude = 1.6f * WaveAmplitude(value.Fraction);
-            var time = WaveTime(context, value, bounds, amplitude > 0 || value.Fraction is null);
-            const float thickness = 4;
-            var start = value.Fraction.HasValue ? 0 : time % 1.5f / 1.5f * MathF.Tau;
-            var sweep = value.Fraction is { } fraction ? fraction * MathF.Tau :
-                (.28f + .12f * MathF.Sin(time * MathF.Tau)) * MathF.Tau;
-            var sign = value.RightToLeft || context.RightToLeft ? -1 : 1;
-            var gap = 8 / radius;
-            var remainder = sweep <= 0 ? MathF.Tau : MathF.Tau - sweep - 2 * gap;
-            using var clip = context.Clip(bounds);
-            if (remainder > 0)
-                context.AnnularSector(center, radius + thickness / 2, thickness, (start + sweep + gap) * sign, remainder * sign, track, track);
-            if (sweep <= 0)
-                return;
-
-            var waves = MathF.Max(1, MathF.Round(radius * MathF.Tau / 15));
-            var segmentCount = Math.Max(2, (int)MathF.Min(192, MathF.Ceiling(waves * 12 * sweep / MathF.Tau)));
-            var closed = sweep >= MathF.Tau;
-            Span<UiVector2> points = stackalloc UiVector2[segmentCount + (closed ? 0 : 1)];
-            for (var index = 0; index < points.Length; index++)
-            {
-                var angle = start + sweep * index / segmentCount;
-                var distance = radius + MathF.Sin(angle * waves - time * MathF.Tau) * amplitude;
-                var (sin, cos) = MathF.SinCos(angle * sign);
-                points[index] = new(center.X + sin * distance, center.Y - cos * distance);
-            }
-            context.Polyline(points, active, thickness, closed);
-            if (!closed)
-            {
-                context.Circle(points[0], thickness / 2, active);
-                context.Circle(points[^1], thickness / 2, active);
-            }
+            var dx = end.X - adjacent.X;
+            var dy = end.Y - adjacent.Y;
+            var length = MathF.Sqrt(dx * dx + dy * dy);
+            if (length > 0)
+                PaintProgressCap(context, end, new(dx / length, dy / length), stroke, color, cap);
         }
     }
 }

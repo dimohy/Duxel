@@ -16,7 +16,7 @@ public sealed unsafe partial class VulkanRendererBackend
             || before.Key is not null || after.Key is not null
             || before.WidgetTransform is not null || after.WidgetTransform is not null
             || before.TextureRevision != after.TextureRevision
-            || before.WhiteBackdropRevision != after.WhiteBackdropRevision
+            || before.SecondaryTextureRevision != after.SecondaryTextureRevision
             || before.GeometryLength != after.GeometryLength
             || before.PaintMaskCount != after.PaintMaskCount
             || !before.PaintMasks.AsSpan(0, before.PaintMaskCount).SequenceEqual(after.PaintMasks.AsSpan(0, after.PaintMaskCount)))

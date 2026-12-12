@@ -22,7 +22,8 @@ internal static class Material3SecureInputTests
             Material.OutlinedSecureTextField("Timed", value.Binding, options, width: 300, showText: show.Binding),
             Material.SecureTextField("System", value.Binding, width: 300),
             Material.SecureTextField("Hidden", value.Binding, options with { ObfuscationMode = UiTextObfuscationMode.Hidden }, width: 300),
-            Material.SecureTextField("Visible", value.Binding, options with { ObfuscationMode = UiTextObfuscationMode.Visible }, width: 300));
+            Material.SecureTextField("Visible", value.Binding, options with { ObfuscationMode = UiTextObfuscationMode.Visible }, width: 300),
+            Material.SecureTextField("Android", value.Binding, options with { AndroidLastTypedReveal = true }, width: 300));
         var screen = new Screen(controls);
 
         void Frame(UiVector2? pointer = null, bool down = false, bool up = false, UiCharEvent[]? characters = null,
@@ -60,17 +61,21 @@ internal static class Material3SecureInputTests
         check(Display("System") == "•" && Display("Hidden") == "◆" && Display("Visible") == "A",
             "System, explicit hidden and explicit visible modes render independently for shared input");
 
+        Press(UiKey.A, KeyModifiers.Ctrl);
+        Frame(characters: [new('B')]);
+        check(value.Value == "B" && Display() == "B", "Typing a character over a selection reveals only the replacement");
+
         Frame(characters: [new(0x1f510)]);
-        check(value.Value == "A🔐" && Display() == "◆🔐", "Only the new Unicode text element is revealed");
+        check(value.Value == "B🔐" && Display() == "◆🔐", "Only the new Unicode text element is revealed");
         Frame(elapsed: 1.49f);
         check(Display() == "◆🔐", "The reveal lasts until the scheduled deadline");
         Frame(elapsed: .02f);
-        check(Display() == "◆◆◆" && Buffer("Timed").RevealDeadline == 0,
-            "The editor remasks at the deadline without receiving additional input");
+        check(Display() == "◆◆" && Display("Hidden") == "◆◆" && Buffer("Timed").RevealDeadline == 0,
+            $"A supplementary character becomes one mask after reveal and in Hidden mode ({Display()})");
 
         Frame(characters: [new('b')]);
         Press(UiKey.A, KeyModifiers.Ctrl);
-        check(Display() == "◆◆◆◆", "Selecting the value immediately hides the previously revealed character");
+        check(Display() == "◆◆◆", "Selecting the value immediately hides the previously revealed character");
         clipboard.Text = "p";
         Press(UiKey.V, KeyModifiers.Ctrl);
         check(value.Value == "p" && Display() == "◆", "A one-character clipboard paste stays masked");
@@ -121,6 +126,38 @@ internal static class Material3SecureInputTests
         Frame();
         check(value.Value == "a한글자" && Display() == "◆◆◆◆", "A multi-character IME commit stays masked");
 
+        var timedId = Find("Timed").Node.Id;
+        context.State.SetSelection(timedId, new(3, 1));
+        context.State.SetCursor(timedId, 1);
+        ime.Commit = "Q";
+        Frame();
+        check(value.Value == "aQ자" && Display() == "◆Q◆" && !context.State.GetSelection(timedId).HasSelection,
+            "Replacing a selection through the IME reveals only the new character");
+
+        Focus("Android");
+        Press(UiKey.A, KeyModifiers.Ctrl);
+        clipboard.Text = "p";
+        Press(UiKey.V, KeyModifiers.Ctrl);
+        var protectedNode = Find("Android").Node;
+        check(value.Value == "p" && Display("Android") == "p" && protectedNode.IsPassword &&
+            protectedNode.Value is null && protectedNode.TextInfo is null && protectedNode.TextLayout is null,
+            "Android reveal shows a one-unit paste briefly without publishing the value to accessibility");
+        Frame(elapsed: 1.6f);
+        check(Display("Android") == "◆", "The reveal deadline also applies to a one-unit paste");
+        ime.Commit = "e\u0301";
+        Frame();
+        check(value.Value == "pe\u0301" && Display("Android") == "◆◆◆",
+            "Android reveal masks an IME commit containing more than one UTF-16 unit");
+        value.Value = "🔐z";
+        Frame();
+        Press(UiKey.End);
+        Press(UiKey.LeftArrow);
+        ime.Commit = "Q";
+        Frame();
+        check(value.Value == "🔐Qz" && Display("Android") == "◆◆◆",
+            "An insertion after a supplementary character never reveals a neighboring character");
+        Focus("Timed");
+
         ControlFontFixture.Configure(context);
         value.Value = "A";
         Press(UiKey.End);
@@ -158,6 +195,52 @@ internal static class Material3SecureInputTests
         check(Buffer("Timed").SingleLine.Geometry!.Advance != visibleAdvance && value.Value == "A🔐",
             "Switching to a font with the glyph reprojects the unchanged supported password text");
 
+        value.Value = "A🔐Z";
+        Focus("Hidden");
+        Press(UiKey.End);
+        id = Find("Hidden").Node.Id;
+        var endX = ime.Caret.X;
+        Press(UiKey.LeftArrow);
+        var afterEmoji = ime.Caret.X;
+        Press(UiKey.LeftArrow, KeyModifiers.Shift);
+        var beforeEmojiX = ime.Caret.X;
+        check(context.State.GetSelection(id) == new UiTextSelection(3, 1) &&
+            MathF.Abs((endX - afterEmoji) - (afterEmoji - beforeEmojiX)) <= 1,
+            "Mask geometry and shift selection span one glyph and two source code units for an emoji");
+        var field = Find("Hidden").Node.Bounds;
+        var afterEmojiPoint = new UiVector2(afterEmoji, field.Y + field.Height / 2);
+        Frame(afterEmojiPoint, down: true);
+        Frame(afterEmojiPoint, up: true);
+        check(context.State.GetCursor(id, 0) == 3 && !context.State.GetSelection(id).HasSelection,
+            "Clicking after a mask selects the original insertion point after the emoji");
+        Press(UiKey.LeftArrow, KeyModifiers.Shift);
+        Press(UiKey.Backspace);
+        check(value.Value == "AZ", "Deleting a masked selection removes the whole original emoji");
+
+        ime.Preedit = "🔐Z";
+        ime.PreeditCaret = 0;
+        Frame();
+        var preeditStart = ime.Caret.X;
+        ime.PreeditCaret = 1;
+        Frame();
+        check(ime.Caret.X == preeditStart, "An IME caret cannot be placed inside a surrogate pair");
+        ime.PreeditCaret = 2;
+        Frame();
+        var preeditMiddle = ime.Caret.X;
+        ime.PreeditCaret = 3;
+        Frame();
+        check(Buffer("Hidden").VisualComposition(ime.Preedit) == "◆◆" && value.Value == "AZ" &&
+            preeditMiddle > preeditStart && MathF.Abs((ime.Caret.X - preeditMiddle) - (preeditMiddle - preeditStart)) <= 1,
+            "An IME caret after a surrogate pair advances one masked position and leaves the source unchanged");
+
+        ime.Preedit = null;
+        value.Value = "e\u0301👩‍💻";
+        Frame();
+        check(Display("Hidden") == "◆◆◆◆◆", "Combining sequences use one mask per code point");
+        Press(UiKey.End);
+        Press(UiKey.Backspace);
+        check(value.Value == "e\u0301", "Masked editing preserves a joined emoji as one editing element");
+
         var fontFolder = Environment.GetFolderPath(Environment.SpecialFolder.Fonts);
         var glyphs = (IPlatformTextGlyphCoverageBackend)WindowsPlatformTextBackend.Instance;
         var request = new PlatformTextMeasureRequest(Path.Combine(fontFolder, "segoeui.ttf"), null, "A\U0010FFFF\u0301Z", 16);
@@ -176,9 +259,12 @@ internal static class Material3SecureInputTests
     {
         internal string? Preedit { get; set; }
         internal string? Commit { get; set; }
+        internal int? PreeditCaret { get; set; }
+        internal UiRect Caret { get; private set; }
         private string? _owner;
 
         public string? GetCompositionText() => _owner is null ? null : Preedit;
+        public UiImeComposition GetComposition() => new(GetCompositionText(), PreeditCaret);
         public void SetCompositionOwner(string? inputId) => _owner = inputId;
         public string? ConsumeCommittedText(string inputId)
         {
@@ -190,7 +276,7 @@ internal static class Material3SecureInputTests
         }
         public void ReleaseInput(string inputId) => _ = ConsumeCommittedText(inputId);
         public string? ConsumeRecentCommittedText() => null;
-        public void SetCaretRect(UiRect caretRect, UiRect inputRect, float fontPixelHeight, float fontPixelWidth) { }
+        public void SetCaretRect(UiRect caretRect, UiRect inputRect, float fontPixelHeight, float fontPixelWidth) => Caret = caretRect;
     }
 
     private sealed class Screen(UiWidget root) : UiScreen

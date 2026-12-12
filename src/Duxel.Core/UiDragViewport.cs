@@ -30,6 +30,9 @@ public abstract class UiDragViewport : UiMultiChildWidget
     protected virtual bool KeyboardEnabled => DragEnabled;
     protected virtual bool Busy => false;
     protected virtual string? KeyHint => null;
+    protected virtual string? AccessibilityInvokeLabel => null;
+    protected virtual void OnAccessibilityInvoke() { }
+    protected virtual bool UpdateWhenClipped => false;
     protected virtual bool RenderOffscreenAccessibility => false;
     /// <summary>Keeps the viewport's bounds as its drag target while allowing child paint to reach the parent clip.</summary>
     protected virtual bool ClipPaintToViewport => true;
@@ -60,13 +63,17 @@ public abstract class UiDragViewport : UiMultiChildWidget
             if (_drag.Update(ui, id, enabled, _horizontal, _coalesce) is { } movement)
                 OnDrag(movement, bounds, rtl);
 
+            if (AccessibilityInvokeLabel is { } invokeLabel)
+                ui.ProcessAccessibilityDismiss(id, bounds, new(null, false, false, invokeLabel), OnAccessibilityInvoke);
             var parent = ui.BeginAccessibilityGroup(id, _label, bounds, KeyboardEnabled, Busy, KeyHint);
             var paint = ui.VisibleDragViewport(bounds);
             var clickRevision = ui.ViewportClickRevision;
             try
             {
-                if (paint || RenderOffscreenAccessibility && ui.AccessibilityTree is not null)
+                if (paint || UpdateWhenClipped || RenderOffscreenAccessibility && ui.AccessibilityTree is not null)
                     RenderViewport(ui, context, bounds);
+                if (AccessibilityInvokeLabel is { } currentLabel)
+                    ui.AccessibilityTree?.SetSurfaceActions(id, new(null, false, false, currentLabel));
             }
             finally { ui.EndAccessibilityGroup(parent); }
 
@@ -113,6 +120,26 @@ public sealed partial class UiImmediateContext
     internal bool CanTrackViewportDrag => CanContinueViewportDrag && !_layoutPointerBlocked;
     internal string ResolveViewportId(string id) => ResolveId(id);
     internal bool VisibleDragViewport(UiRect bounds) => IntersectRect(CurrentClipRect, bounds) is { Width: > 0, Height: > 0 };
+
+    internal bool TakeUnclaimedTap(string id, UiRect bounds, ref UiVector2? press)
+    {
+        var available = CanTrackViewportDrag && !DirectContactCancelled;
+        if (_leftMousePressed)
+            press = available && _state.ActiveId is null && ItemHoverable(ResolveId(id), bounds, setHovered: false)
+                ? ScreenDragPointer : null;
+        if (press is not { } origin)
+            return false;
+        var pointer = ScreenDragPointer;
+        if (!available || MathF.Max(MathF.Abs(pointer.X - origin.X), MathF.Abs(pointer.Y - origin.Y)) >= UiAxisDragTracker.StartThreshold)
+        {
+            press = null;
+            return false;
+        }
+        if (_leftMouseDown && !_leftMouseReleased)
+            return false;
+        press = null;
+        return _leftMouseReleased && ItemHoverable(ResolveId(id), bounds, setHovered: false);
+    }
 
     internal bool CanStartViewportDrag(uint priorClickRevision, out string? child)
     {

@@ -57,12 +57,15 @@ internal sealed partial class WindowsDirectWriteGlyphRasterizer
         if (!float.IsFinite(request.FontSize) || request.FontSize <= 0
             || !float.IsFinite(request.FlatteningTolerance) || request.FlatteningTolerance <= 0)
             throw new ArgumentOutOfRangeException(nameof(request));
+        if (request.Text.Length == 0)
+            return new(ReadOnlyMemory<UiVector2>.Empty, 0, request.FontSize, 0);
         lock (Sync)
         {
             var glyphs = new List<PlatformTextGlyphMesh>();
             var y = 0f;
             var width = 0f;
             var baseline = 0f;
+            float? firstLineBaseline = null, lastLineBaseline = null;
             nint factory = 0;
             try
             {
@@ -71,12 +74,14 @@ internal sealed partial class WindowsDirectWriteGlyphRasterizer
                     .Replace("\t", "    ", StringComparison.Ordinal).Split('\n');
                 foreach (var line in lines)
                 {
+                    var paragraph = GetVectorParagraph(request, line.Length == 0 ? " " : line);
+                    lastLineBaseline = y + paragraph.Baseline;
+                    firstLineBaseline ??= lastLineBaseline;
                     if (line.Length == 0)
                     {
                         y += request.FontSize;
                         continue;
                     }
-                    var paragraph = GetVectorParagraph(request, line);
                     foreach (var run in paragraph.Runs)
                     {
                         if (!TryGetFontFace(run.FontPath, out var face))
@@ -117,7 +122,8 @@ internal sealed partial class WindowsDirectWriteGlyphRasterizer
                 }
                 return new(ReadOnlyMemory<UiVector2>.Empty, width, y, baseline)
                 {
-                    Glyphs = glyphs.ToArray()
+                    Glyphs = glyphs.ToArray(),
+                    LineBaselines = new(firstLineBaseline, lastLineBaseline)
                 };
             }
             finally { if (factory != 0) Release(factory); }

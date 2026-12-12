@@ -75,6 +75,11 @@ public readonly struct UiFluentNavPresentation : IUiNavPresentation
         var rtl = options.RightToLeft;
         var leading = content.Category ? 12f : 46f;
         var trailing = content.Category ? 32f : 12f;
+        var textHeight = layout.Text.Size.Y + (layout.Description.Size.Y > 0 ? layout.Description.Size.Y + 2 : 0);
+        var textY = bounds.Y + (bounds.Height - textHeight) / 2;
+        var iconCenterY = content.Category && layout.Text.LineCount > 0
+            ? textY + layout.Text.GetLine(0).Size.Y / 2
+            : bounds.Y + bounds.Height / 2;
         var textLeft = bounds.X + (rtl ? trailing : leading);
         var textRight = bounds.X + bounds.Width - (rtl ? leading : trailing);
         if (content.HasSecondaryAction)
@@ -83,7 +88,7 @@ public readonly struct UiFluentNavPresentation : IUiNavPresentation
         }
         if (!content.Icon.IsEmpty)
         {
-            content.Icon.Paint(context, new(rtl ? textRight - 20 : textLeft, bounds.Y + (bounds.Height - 20) / 2, 20, 20), foreground, interaction);
+            content.Icon.Paint(context, new(rtl ? textRight - 20 : textLeft, iconCenterY - 10, 20, 20), foreground, interaction);
             if (rtl) textRight -= 28; else textLeft += 28;
         }
         if (content.Badge is { } status)
@@ -94,8 +99,6 @@ public readonly struct UiFluentNavPresentation : IUiNavPresentation
             if (rtl) textLeft += layout.BadgeSize.X + 8; else textRight -= layout.BadgeSize.X + 8;
         }
         var align = rtl ? UiItemHorizontalAlign.Right : UiItemHorizontalAlign.Left;
-        var textHeight = layout.Text.Size.Y + (layout.Description.Size.Y > 0 ? layout.Description.Size.Y + 2 : 0);
-        var textY = bounds.Y + (bounds.Height - textHeight) / 2;
         var textWidth = textRight - textLeft;
         if (textWidth > 0)
         {
@@ -110,7 +113,7 @@ public readonly struct UiFluentNavPresentation : IUiNavPresentation
         }
         if (content.Category && content.Disclosure)
         {
-            var center = new UiVector2(rtl ? bounds.X + 16 : bounds.X + bounds.Width - 16, bounds.Y + bounds.Height / 2);
+            var center = new UiVector2(rtl ? bounds.X + 16 : bounds.X + bounds.Width - 16, iconCenterY);
             context.PaintDisclosure(center, foreground, expanded, rtl ? 90 : -90);
         }
         if (current)

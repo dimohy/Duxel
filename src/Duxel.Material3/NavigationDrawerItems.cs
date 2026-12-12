@@ -67,7 +67,6 @@ public static partial class Material
     }
 
     private static readonly Material3NavigationDrawerItemOptions DefaultDrawerItemOptions = new();
-    private static readonly UiTextDefaults DefaultDrawerTextStyle = ToTextDefaults(Material3TextStyle.BodyLarge);
 
     private readonly struct DrawerItemLabel : IUiTextPresentation
     {
@@ -106,14 +105,14 @@ public static partial class Material
 
         protected override UiVector2 MeasureContent(UiControlContext context)
         {
-            using var typography = context.BeginTextDefaults(context.TextDefaults.Merge(DefaultDrawerTextStyle));
+            using var typography = context.BeginTextDefaults(context.TextDefaults.Merge(ToTextDefaults(context.Theme, Material3TextStyle.BodyLarge)));
             return base.MeasureContent(context);
         }
 
         protected override void RenderControl(UiImmediateContext ui)
         {
             var context = new UiControlContext(ui);
-            using var typography = context.BeginTextDefaults(context.TextDefaults.Merge(DefaultDrawerTextStyle));
+            using var typography = context.BeginTextDefaults(context.TextDefaults.Merge(ToTextDefaults(context.Theme, Material3TextStyle.BodyLarge)));
             var layout = GetLayout(context, render: true);
             var paint = slots.Paint = ResolvePaint(context.Theme, isSelected(), enabled && context.IsEnabled);
             var size = new UiVector2(layout.Surface.Width, layout.Surface.Height);

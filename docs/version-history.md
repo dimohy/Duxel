@@ -1,5 +1,14 @@
 # Duxel version history
 
+## 0.4.772
+
+- Checked styles and interactions for [152 components](material3-coverage.md) in AndroidX Compose Material 3 1.5.0. All four expanded search bars accept queries from the search key on the Windows touch keyboard.
+- Text-only buttons use less memory by storing icon data only when supplied.
+- The `DropdownMenuTrailingIcon` example compares standard and precision pointer sizes. Date inputs announce the expected format only once for invalid dates.
+- Mixed-direction text keeps punctuation and numbers in context. Carets in right-to-left editors account for spaces at the end of a line.
+- Selecting a read-only dropdown option through accessibility now closes the list. Choosing a label longer than the query in an editable dropdown no longer throws an exception.
+- Fluent 2 and Material 3 share the [YAML compiler](dsl.md). Replace `Duxel.FluentDsl` with `Duxel.Dsl` and reference the widget packages you use at the same version. Existing `.duxel` views continue to work.
+
 ## 0.4.349
 
 - Fluent 2 and Material 3 ship as separate, optional NuGet packages. Upgrade apps using Fluent controls by adding a `Duxel.Fluent2` reference. The YAML compiler uses the widget sets the app references.

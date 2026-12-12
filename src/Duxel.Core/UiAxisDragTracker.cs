@@ -3,6 +3,7 @@ namespace Duxel.Core;
 /// <summary>Tracks one pointer and arbitrates an axis drag against a pending descendant click.</summary>
 internal struct UiAxisDragTracker(bool screenSpace)
 {
+    internal const float StartThreshold = 6;
     private UiVector2 _origin;
     private float _last, _velocity;
     private double _lastTime;
@@ -36,7 +37,7 @@ internal struct UiAxisDragTracker(bool screenSpace)
         var movement = Displacement(screenSpace ? ui.ScreenDragPointer : input.MousePosition);
         var main = horizontal ? movement.X : movement.Y;
         var cross = horizontal ? movement.Y : movement.X;
-        if (MathF.Max(MathF.Abs(main), MathF.Abs(cross)) < 6)
+        if (MathF.Max(MathF.Abs(main), MathF.Abs(cross)) < StartThreshold)
             return null;
 
         _candidate = false;

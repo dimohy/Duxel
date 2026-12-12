@@ -57,6 +57,8 @@ internal static unsafe partial class DirectWriteLongTextShaper
                 fixed (char* name = _name)
                     Marshal.ThrowExceptionForHR(((delegate* unmanaged[Stdcall]<nint, uint, char*, uint, int>)Method(names, 8))(names, 0, name, (uint)_name.Length));
                 _weight = ((delegate* unmanaged[Stdcall]<nint, int>)Method(font, 4))(font);
+                if ((Identity.Simulations & 1) != 0)
+                    _weight = Math.Max(_weight, 700);
                 _stretch = ((delegate* unmanaged[Stdcall]<nint, int>)Method(font, 5))(font);
                 _style = (Identity.Simulations & 2) != 0 ? 1 : ((delegate* unmanaged[Stdcall]<nint, int>)Method(font, 6))(font);
             }
@@ -108,7 +110,7 @@ internal static unsafe partial class DirectWriteLongTextShaper
             }
         }
 
-        internal nint CreateFormat(float size, bool rtl, bool wrap = false)
+        internal nint CreateFormat(float size, bool rtl, bool wrap = false, bool justify = false)
         {
             nint format = 0;
             try
@@ -118,7 +120,9 @@ internal static unsafe partial class DirectWriteLongTextShaper
                     Check(((delegate* unmanaged[Stdcall]<nint, char*, nint, int, int, int, float, char*, nint*, int>)Method(_factory, 15))
                         (_factory, name, _collection, _weight, _style, _stretch, size, locale, &format), "CreateTextFormat");
                 Marshal.ThrowExceptionForHR(((delegate* unmanaged[Stdcall]<nint, int, int>)Method(format, 6))(format, rtl ? 1 : 0));
-                Marshal.ThrowExceptionForHR(((delegate* unmanaged[Stdcall]<nint, int, int>)Method(format, 3))(format, rtl ? 1 : 0));
+                const int justified = 3; // DWRITE_TEXT_ALIGNMENT_JUSTIFIED
+                Marshal.ThrowExceptionForHR(((delegate* unmanaged[Stdcall]<nint, int, int>)Method(format, 3))(format,
+                    justify ? justified : rtl ? 1 : 0));
                 Marshal.ThrowExceptionForHR(((delegate* unmanaged[Stdcall]<nint, int, int>)Method(format, 5))(format, wrap ? 0 : 1));
                 return format;
             }

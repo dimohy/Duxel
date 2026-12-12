@@ -81,6 +81,10 @@ public sealed unsafe partial class VulkanRendererBackend : IRendererBackend
     {
         var log = _options.DiagnosticsLog;
         log?.Invoke("VulkanShutdown[Begin]");
+        while (_ownedPopupPresentations.Count != 0)
+            _ownedPopupPresentations[^1].Dispose();
+        while (_ownedPopupBitmaps.Count != 0)
+            _ownedPopupBitmaps[^1].Dispose();
         _retainedLayerBatcher.Dispose();
         SavePipelineCache();
         log?.Invoke("VulkanShutdown[PipelineCacheSaved]");
@@ -219,6 +223,7 @@ public sealed unsafe partial class VulkanRendererBackend : IRendererBackend
         {
             return false;
         }
+        RetireUnusedThemeSnapshot(drawData.ThemeSnapshotReveal);
         PrepareGpuParticleResources(drawData);
 
         _frameUsesDepthLayers = PrepareDepthLayers(drawData);
@@ -228,7 +233,7 @@ public sealed unsafe partial class VulkanRendererBackend : IRendererBackend
         PlanPaintGroupsForFrame(drawData);
         using var damagePreparation = new DamagePreparationScope(this);
         var invalidationSequence = ReadPresentationInvalidationSequence();
-        if (TryReusePresentation(drawData, invalidationSequence, allocatedBefore))
+        if (!drawData.ThemeSnapshotCapture.HasValue && TryReusePresentation(drawData, invalidationSequence, allocatedBefore))
             return true;
         _presentedDamageValid = false;
         if (!TryBeginRenderFrame(out var frameContext))

@@ -19,20 +19,43 @@ public readonly record struct UiMultilineInputOptions
         get; init;
     }
     internal IUiInputPresentationData? PresentationData { get; init; }
+    internal UiTextInputLayoutObserver? LayoutObserver { get; init; }
+    /// <summary>Observes the displayed line geometry of a mounted input widget.</summary>
+    public UiTextInputLayoutState? TextLayoutState { get; init; }
+    /// <summary>Runs after a new layout is published.</summary>
+    public Action? OnTextLayout { get; init; }
     internal UiBinding<bool>? ValidationState { get; init; }
     internal bool PublishDisplayText { get; init; }
     internal bool TouchSelectionHandles { get; init; }
+    internal bool UseParagraphCaretNavigation { get; init; }
     internal bool SubmitOnControlEnter { get; init; }
     internal bool ImeOwnsSearchKeys { get; init; }
+    internal string? SearchClearLabel { get; init; }
+    /// <summary>Controls and observes the vertical text viewport.</summary>
+    public UiTextScrollState? ScrollState { get; init; }
+    public UiTextKeyboardOptions? KeyboardOptions { get; init; }
+    /// <summary>Horizontal scale and shear for the displayed editor text.</summary>
+    public UiTextGeometricTransform? TextGeometricTransform { get; init; }
+    [UiDslOptions] public UiTextShapingOptions Shaping { get; init; }
+    public UiTextMotion? TextMotion { get; init; }
     public UiTextInputRules? InputRules { get; init; }
     public string? AutofillHint { get; init; }
     public string? AutofillSuggestionLabel { get; init; }
     public UiTextInputTransformation? InputTransformation { get; init; }
     public UiTextDisplayGrouping? DisplayGrouping { get; init; }
     public UiTextDisplayTransformation? DisplayTransformation { get; init; }
+    public UiTextDisplayStyling? DisplayStyling { get; init; }
+    public UiTextDisplayParagraphStyling? DisplayParagraphStyling { get; init; }
+    /// <summary>Preserves CR and LF in the value and starts a new editor row at LF.</summary>
+    [UiDslOptions] public bool PreserveLineBreaks { get; init; }
     internal bool ReadOnly => (Flags & UiInputTextFlags.ReadOnly) != 0;
     internal void Validate()
     {
+        KeyboardOptions?.Validate();
+        TextGeometricTransform?.Validate();
+        Shaping.ParagraphStyle?.Validate();
+        if (TextMotion is { } motion && !Enum.IsDefined(motion))
+            throw new ArgumentOutOfRangeException(nameof(TextMotion));
         if (AutofillHint is not null)
             ArgumentException.ThrowIfNullOrWhiteSpace(AutofillHint);
         UiTextAutofillSuggestion.ValidateLabel(AutofillSuggestionLabel, AutofillHint);
@@ -52,6 +75,7 @@ public readonly record struct UiMultilineInputLayout(UiRect Field, float LineHei
     /// <summary>Full local allocation when the editable field occupies only part of the control.</summary>
     public UiRect? Allocation { get; init; }
     internal UiRect Root => Allocation ?? Field;
+    internal (UiCompositionTextMap Map, string? Text) MeasurementComposition { get; init; }
     public UiMultilineInputOptions Options
     {
         get; init;
@@ -80,6 +104,7 @@ public readonly record struct UiMultilineInputLayout(UiRect Field, float LineHei
     {
         get; init;
     }
+    internal UiButtonInteraction SearchClear { get; init; }
     public UiRect ContentBounds => Content ?? new(Field.X + 6, Field.Y + 4,
         MathF.Max(0, Field.Width - 12), MathF.Max(0, Field.Height - 8));
     public UiVector2 Size => new(Root.Width, Root.Height);
@@ -130,6 +155,9 @@ public readonly record struct UiMultilineEditResult(
     bool Changed)
 {
     internal bool HadImeCommit { get; init; }
+    internal int CompositionCaretOffset { get; init; }
+    internal UiCompositionTextMap? CompositionMap { get; init; }
+    internal bool Held { get; init; }
     public UiAccessibilityTextInfo? AccessibilityText
     {
         get; init;
@@ -155,6 +183,7 @@ public readonly record struct UiMultilineEditResult(
         get; init;
     }
     internal bool FocusWithin { get; init; }
+    internal UiInteraction ExternalInteractions { get; init; }
     internal bool Submitted { get; init; }
     /// <summary>The current text was accepted from an autofill provider and has not changed since.</summary>
     public bool IsAutofilled { get; init; }
@@ -207,17 +236,35 @@ public sealed class UiMultilineInputOwner : IDisposable
     private UiVisualTextLines? _lines;
     internal UiTextDisplayFormatter? DisplayFormatter { get; private set; }
     internal void ConfigureDisplayTransformation(in UiMultilineInputOptions options)
-        => DisplayFormatter = UiTextDisplayFormatter.Configure(DisplayFormatter, options.DisplayGrouping, options.DisplayTransformation);
+        => DisplayFormatter = UiTextDisplayFormatter.Configure(DisplayFormatter, options);
     internal UiVisualTextLines Lines => _lines ??= new();
-    internal float MeasureWrappedHeight(UiControlContext context, string text, float width, float height, float lineHeight)
+    internal float MeasureWrappedHeight(UiControlContext context, in UiMultilineInputLayout layout, string text, float width, float height)
     {
-        Lines.Prepare(context.Immediate, text, width, height, lineHeight, 0, formatter: DisplayFormatter);
+        var (map, preedit) = layout.MeasurementComposition;
+        if (!string.IsNullOrEmpty(preedit))
+        {
+            var composed = map.Apply(text, preedit);
+            var projection = DisplayFormatter?.ProjectComposition(composed);
+            var lines = Lines.Composition;
+            lines.Prepare(context.Immediate, composed, width, height, layout.LineHeight, 0, projection: projection, shapeEditor: true);
+            return lines.Height;
+        }
+        if (text.Length == 0)
+            return layout.LineHeight;
+        Lines.Prepare(context.Immediate, text, width, height, layout.LineHeight, 0, formatter: DisplayFormatter, shapeEditor: true);
         return Lines.Height;
     }
     internal void UsePreparedLines(UiVisualTextLines lines) => _lines = lines;
     internal void ClearLines() => _lines?.Clear();
     internal UiScrollOwner Scrollbars => _scrollbars;
+    internal UiInteractionSource? InteractionSource => _editor.InteractionSource;
+    internal UiControlInteraction? Interaction => _editor.Interaction;
+    internal void SetInteractionSource(UiWidget widget, UiInteractionSource? source) => _editor.SetInteractionSource(widget, source);
     internal void Validate() => _editor.Validate();
+    internal void SetScrollState(UiWidget widget, UiTextScrollState? state, bool rendering = false)
+        => _editor.SetScrollState(widget, state, rendering);
+    internal UiTextInputLayoutObserver? LayoutObserver => _editor.LayoutObserver;
+    internal void SetLayoutObserver(UiTextInputLayoutState? state, Action? callback) => _editor.SetLayoutObserver(state, callback);
     internal void Bind(UiImmediateContext context, string id)
     {
         Validate();
@@ -327,6 +374,12 @@ public class UiMultilineInput<TBehavior, TPresentation> : UiControlWidget, IUiLa
         }
     }
     public UiBinding<string> Value => _value ?? throw new ObjectDisposedException(nameof(UiMultilineInput<TBehavior, TPresentation>));
+    /// <summary>Shares this editor's hover, press and focus with external observers.</summary>
+    public UiInteractionSource? InteractionSource
+    {
+        get => _owner.InteractionSource;
+        set => _owner.SetInteractionSource(this, value);
+    }
     public UiMultilineInputOptions Options
     {
         get => _options;
@@ -336,6 +389,8 @@ public class UiMultilineInput<TBehavior, TPresentation> : UiControlWidget, IUiLa
             value.Validate();
             if (_options == value)
                 return;
+            _owner.SetScrollState(this, value.ScrollState);
+            _owner.SetLayoutObserver(value.TextLayoutState, value.OnTextLayout);
             _options = value;
             RequestRebuild();
         }
@@ -385,31 +440,36 @@ public class UiMultilineInput<TBehavior, TPresentation> : UiControlWidget, IUiLa
     protected override bool CanRetainMeasurement => TPresentation.CanRetainMeasurement && !TPresentation.MeasuresValue;
     protected override UiVector2 MeasureContent(UiControlContext context) =>
         context.Immediate.MeasureMultiline<TPresentation>(Width, Height, Options,
-            TPresentation.MeasuresValue ? Value.Value : null, _owner, _children);
+            TPresentation.MeasuresValue ? Value.Value : null, _owner, _children,
+            TPresentation.MeasuresValue ? PrimaryInputId(Label) : null);
     protected override void RenderControl(UiImmediateContext ui)
     {
+        _owner.SetScrollState(this, Options.ScrollState, rendering: true);
         var value = Value.Value;
         var initialLength = value?.Length ?? 0;
         var inputId = PrimaryInputId(Label);
         var navigation = SearchNavigation;
+        var editing = _owner.LayoutObserver is { } observer ? Options with { LayoutObserver = observer } : Options;
         var changed = ui.InputTextMultiline<TBehavior, TPresentation>(inputId, Label, ref value!, MaxLength, Width, Height, _owner,
-            constrainLayout: true, out var submitted, Options, _children, navigation);
+            constrainLayout: true, out var submitted, editing, _children, navigation);
         if (changed)
         {
             OnChanged(value);
+            if (editing.KeyboardOptions?.SubmittedQuery is not null)
+                ui.UseAcceptedTextKeyboardQuery(ui.GetID(inputId), Value.Value);
             if (TPresentation.MeasuresValue)
             {
                 InvalidateMeasurementChain();
                 RequestFrame();
             }
         }
-        if (navigation is { WasFocused: true })
+        if (navigation is not null)
         {
+            var navigationId = ui.GetID(inputId);
             var accepted = Value.Value;
-            if (accepted is not null && string.Equals(value, accepted, StringComparison.Ordinal))
-                ui.RememberTextInputPosition(navigation, ui.GetID(inputId), accepted);
-            if (changed && accepted?.Length > initialLength)
-                navigation.Activate(UiTextInputActivation.TextGrowth);
+            if (navigation.WasFocused && accepted is not null && string.Equals(value, accepted, StringComparison.Ordinal))
+                ui.RememberTextInputPosition(navigation, navigationId, accepted);
+            ui.ObserveTextGrowth(navigation, navigationId, initialLength, accepted?.Length ?? 0);
         }
         if (submitted)
             OnSubmitted(Value.Value);

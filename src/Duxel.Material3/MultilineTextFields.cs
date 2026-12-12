@@ -12,6 +12,10 @@ public static partial class Material
         public static UiControlTypographyScope BeginText(UiControlContext context)
             => TextFieldPresentation<TStyle>.BeginText(context);
 
+        public static UiControlTypographyScope BeginText<TPresentation>(UiControlContext context, UiMultilineInputOptions options)
+            where TPresentation : IUiMultilineInputPresentation
+            => TextFieldPresentation<TStyle>.BeginEditorText(context, options.PresentationData as FieldDecoration);
+
         public static UiMultilineInputLayout Measure(UiControlContext context, float width, float height)
         {
             var available = context.LayoutConstraints.MaxWidth;
@@ -28,32 +32,38 @@ public static partial class Material
             var minimum = limits.MinLines * lineHeight;
             var maximum = limits.MaxLines is { } maxLines ? maxLines * lineHeight : float.MaxValue;
             var position = TextFieldPresentation<TStyle>.LabelPosition(decoration.Options);
-            var labelHeight = TextFieldPresentation<TStyle>.LabelHeight(context);
+            var horizontal = TextFieldPresentation<TStyle>.MeasureHorizontal(context, width,
+                before.HasValue, after.HasValue, decoration);
+            var labelHeight = horizontal.LabelHeight;
             var outside = TextFieldPresentation<TStyle>.TopReserve(position, labelHeight);
-            var insets = MultilineTop(position, labelHeight) + BottomPadding(position);
-            var minimumSize = new UiVector2(width, outside + MathF.Max(56, minimum + insets));
-            var prototype = ArrangeField(context, natural, minimumSize, before.HasValue, after.HasValue);
-            if (limits.MaxLines == limits.MinLines || value.Length == 0 || prototype.ContentBounds.Width <= 0)
+            var padding = decoration.Options.ContentPadding;
+            var insets = EditorTopInset(position, labelHeight, padding) + EditorBottomInset(position, padding);
+            var minimumBox = MathF.Max(56, horizontal.ExpandedLabelHeight + 16);
+            var minimumSize = new UiVector2(width, outside + MathF.Max(minimumBox, MathF.Max(minimum, horizontal.InlineHeight) + insets));
+            var prototype = ArrangeField(context, natural, minimumSize, minimum, before.HasValue, after.HasValue, horizontal);
+            if (limits.MaxLines == limits.MinLines || prototype.ContentBounds.Width <= 0)
                 return prototype;
-            var measured = owner!.MeasureWrappedHeight(context, value, prototype.ContentBounds.Width, maximum, lineHeight);
+            var measured = owner!.MeasureWrappedHeight(context, natural, value, prototype.ContentBounds.Width, maximum);
             var textHeight = Math.Clamp(measured, minimum, maximum);
-            return ArrangeField(context, natural, new(width, outside + MathF.Max(56, textHeight + insets)),
-                before.HasValue, after.HasValue);
+            var measuredHeight = outside + MathF.Max(minimumBox, MathF.Max(textHeight, horizontal.InlineHeight) + insets);
+            return textHeight == minimum ? prototype
+                : ArrangeField(context, natural, new(width, measuredHeight), textHeight, before.HasValue, after.HasValue, horizontal);
         }
 
         public static UiMultilineInputLayout Arrange(UiControlContext context, in UiMultilineInputLayout natural, UiVector2 size)
-            => ArrangeField(context, natural, size, natural.Frame?.HasBeforeChild == true, natural.Frame?.HasAfterChild == true);
+            => ArrangeField(context, natural, size, natural.ContentBounds.Height,
+                natural.Frame?.HasBeforeChild == true, natural.Frame?.HasAfterChild == true);
 
         private static UiMultilineInputLayout ArrangeField(UiControlContext context, in UiMultilineInputLayout natural,
-            UiVector2 size, bool before, bool after)
+            UiVector2 size, float textHeight, bool before, bool after, FieldHorizontal? horizontal = null)
         {
             var decoration = GetDecoration(natural.Options);
-            var position = TextFieldPresentation<TStyle>.LabelPosition(decoration.Options);
             var frameOptions = new UiInputOptions(natural.Options.Flags, natural.Options.Placeholder, natural.Options.Invalid)
             { PresentationData = decoration };
             var local = new UiInputLayout(size, default, default, default, natural.LineHeight)
             { BeforeChild = before, AfterChild = after, Options = frameOptions };
-            var frame = TextFieldPresentation<TStyle>.ArrangeFrame(context, local, frameOptions, size, multiline: true);
+            var frame = TextFieldPresentation<TStyle>.ArrangeFrame(context, local, frameOptions, size, multiline: true,
+                out var bottomInset, horizontal);
             var field = frame.Field;
             var leftSlot = context.RightToLeft ? frame.After : frame.Before;
             var rightSlot = context.RightToLeft ? frame.Before : frame.After;
@@ -66,7 +76,7 @@ public static partial class Material
                 Frame = frame,
                 Content = frame.Content with
                 {
-                    Height = MathF.Max(0, field.Y + field.Height - frame.Content.Y - BottomPadding(position)),
+                    Height = MathF.Min(textHeight, MathF.Max(0, field.Y + field.Height - frame.Content.Y - bottomInset)),
                 },
             };
         }
@@ -85,16 +95,16 @@ public static partial class Material
         {
             var frame = layout.Frame!.Value;
             var occupied = edit.Text.Length != 0 || !string.IsNullOrEmpty(edit.CompositionText);
-            var paint = TextFieldPresentation<TStyle>.PaintChrome(context, label, frame, edit.Active || edit.FocusWithin, occupied,
-                multiline: true);
-            var editor = paint.Visual.PlaceholderOpacity > 0 ? layout : layout with { Options = layout.Options with { Placeholder = null } };
-            context.PaintEditableMultiline(editor, edit, paint.Text, paint.Placeholder);
+            var focused = edit.Active || edit.FocusWithin || (edit.ExternalInteractions & UiInteraction.Focus) != 0;
+            var paint = TextFieldPresentation<TStyle>.PaintChrome(context, label, frame, focused, edit.FocusWithin, occupied, multiline: true);
+            var editor = paint.Visual.PlaceholderOpacity > 0 && GetDecoration(layout.Options).Hint is null
+                ? layout : layout with { Options = layout.Options with { Placeholder = null } };
+            var text = paint.Text with { PlaceholderTypography = ToTextDefaults(context.Theme, Material3TextStyle.BodyLarge) };
+            context.PaintEditableMultiline(editor, edit, text, paint.Placeholder);
         }
 
         private static FieldDecoration GetDecoration(UiMultilineInputOptions options)
             => (FieldDecoration)options.PresentationData!;
 
-        private static float BottomPadding(Material3TextFieldLabelPosition position)
-            => position == Material3TextFieldLabelPosition.Inside ? 8 : FieldPadding;
     }
 }

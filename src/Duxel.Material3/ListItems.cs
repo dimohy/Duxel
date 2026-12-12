@@ -17,6 +17,10 @@ public sealed record Material3ListItemOptions(Material3ListItemPosition Position
     [UiDslOptions] public Material3ListItemShapes? Shapes { get; init; }
     [UiDslOptions] public Material3ListItemColors? Colors { get; init; }
     [UiDslOptions] public Material3ListItemElevation? Elevation { get; init; }
+    /// <summary>Sets the classic passive row's surface tint elevation and selects its layout.</summary>
+    [UiDslOptions] public float? TonalElevation { get; init; }
+    /// <summary>Sets the classic passive row's shadow elevation and selects its layout.</summary>
+    [UiDslOptions] public float? ShadowElevation { get; init; }
     [UiDslOptions] public Material3ListItemVerticalAlignment VerticalAlignment { get; init; }
     /// <summary>Uses the Material 3 precision-pointer vertical padding for interactive and segmented rows.</summary>
     [UiDslOptions] public bool PrecisionPointerSizing { get; init; }
@@ -113,13 +117,18 @@ public static partial class Material
         ArgumentNullException.ThrowIfNull(headlineContent);
         if (widgetContent && activation is { } action)
             ArgumentException.ThrowIfNullOrWhiteSpace(action.Label, "accessibleName");
-        var legacy = options is null && activation is null;
+        var classicElevation = options?.TonalElevation.HasValue == true || options?.ShadowElevation.HasValue == true;
+        var classic = !segmented && activation is null && (options is null || classicElevation);
         options ??= DefaultListItemOptions;
         if (!Enum.IsDefined(options.Position) || !Enum.IsDefined(options.VerticalAlignment) ||
             options.CornerRadius is { } radius && !ValidSurfaceDimension(radius) ||
+            options.TonalElevation is { } tonal && !ValidSurfaceDimension(tonal) ||
+            options.ShadowElevation is { } shadow && !ValidSurfaceDimension(shadow) ||
             options.LongClickLabel is { } label && string.IsNullOrWhiteSpace(label) ||
             options.Elevation is { } elevation && (!ValidSurfaceDimension(elevation.Resting) || !ValidSurfaceDimension(elevation.Dragged)))
             throw new ArgumentOutOfRangeException(nameof(options));
+        if (classicElevation && (!classic || options.Elevation is not null))
+            throw new ArgumentException("TonalElevation and ShadowElevation are for the classic passive ListItem.", nameof(options));
         if (options.CornerRadius.HasValue && options.Shapes is not null)
             throw new ArgumentException("Specify either a single corner radius or shapes for each state.", nameof(options));
         options.Shapes?.Validate();
@@ -136,8 +145,8 @@ public static partial class Material
         if (trailing is not null)
             children.Add(trailing);
         var content = new ListItemSlots(children.ToArray(), leading is not null, trailing is not null, titleIndex,
-            legacy && !segmented, options.ContentPadding, options.VerticalAlignment, options.PrecisionPointerSizing, widgetContent);
-        return new MaterialListItem(content, default, options, segmented, legacy, enabled, activation, onLongClick);
+            classic, activation is not null, options.ContentPadding, options.VerticalAlignment, options.PrecisionPointerSizing, widgetContent);
+        return new MaterialListItem(content, default, options, segmented, classic, enabled, activation, onLongClick);
     }
 }
 

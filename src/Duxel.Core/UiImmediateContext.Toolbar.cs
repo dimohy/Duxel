@@ -3,26 +3,18 @@ namespace Duxel.Core;
 public sealed partial class UiImmediateContext
 {
     private int _toolbarDepth;
-    internal bool? ApplyToolbarExpansion(UiRect bounds, bool expanded)
+    internal readonly record struct ToolbarScope(string Parent, UiWidget? Widget, int TabStart, int Tier, IReadOnlyList<UiKeyEvent> Keys, string? FocusAtStart);
+
+    internal (int Tabs, int Accessibility) CaptureTraversalPosition() => (_currentTabStops.Count, StagedAccessibilityCount);
+
+    internal void PromoteTrailingTraversal((int Tabs, int Accessibility) start, (int Tabs, int Accessibility) split)
     {
-        var id = ResolveId(UiControlWidget.PrimaryControlId);
-        var actions = new UiAccessibilitySurfaceActions(
-            expanded ? UiAccessibilityExpansionState.Expanded : UiAccessibilityExpansionState.Collapsed,
-            CanExpand: !expanded, CanCollapse: expanded, DismissLabel: null);
-        var request = TakeSurfaceAction(id, IntersectRect(CurrentClipRect, bounds), _popupTierDepth >= _blockingKeyboardTier, actions);
-        if (request is null)
-        {
-            _accessibility?.SetSurfaceActions(id, actions);
-            return null;
-        }
-        var open = request.Action == UiAccessibilityAction.Expand;
-        _accessibility?.SetSurfaceActions(id, new(
-            open ? UiAccessibilityExpansionState.Expanded : UiAccessibilityExpansionState.Collapsed, !open, open, null));
-        request.Result = UiAccessibilityResult.Success;
-        return open;
+        _currentTabStops.Reverse(start.Tabs, split.Tabs - start.Tabs);
+        _currentTabStops.Reverse(split.Tabs, _currentTabStops.Count - split.Tabs);
+        _currentTabStops.Reverse(start.Tabs, _currentTabStops.Count - start.Tabs);
+        _accessibility?.PromoteTrailingStagedRange(start.Accessibility, split.Accessibility);
     }
 
-    internal readonly record struct ToolbarScope(string Parent, UiWidget? Widget, int TabStart, int Tier, IReadOnlyList<UiKeyEvent> Keys, string? FocusAtStart);
     internal ToolbarScope BeginToolbar<TBehavior>(string label, UiRect bounds, UiToolbarInputState input, UiToolbarOptions options)
         where TBehavior : IUiToolbarBehavior
     {

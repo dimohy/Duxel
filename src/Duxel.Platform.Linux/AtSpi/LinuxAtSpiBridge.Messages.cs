@@ -96,7 +96,8 @@ internal sealed unsafe partial class LinuxAtSpiBridge
             return property switch
             {
                 "Name" => GVariant.String(DisplayName(node)),
-                "Description" or "HelpText" => GVariant.String(Description(node)),
+                "Description" => GVariant.String(Description(node)),
+                "HelpText" => GVariant.String(node.Element?.Node.GetHelpText() ?? ""),
                 "Parent" => Parent(node),
                 "ChildCount" => GVariant.Int(node.Children.Length),
                 "Locale" => GVariant.String(Locale),
@@ -181,7 +182,7 @@ internal sealed unsafe partial class LinuxAtSpiBridge
                 "GetName" => GVariant.Tuple(GVariant.String(action.Name)),
                 "GetLocalizedName" or "GetDescription" => GVariant.Tuple(GVariant.String(action.Description)),
                 "GetKeyBinding" => GVariant.Tuple(GVariant.String("")),
-                "DoAction" => GVariant.Tuple(GVariant.Bool(Invoke(node, action.Action))),
+                "DoAction" => GVariant.Tuple(GVariant.Bool(Invoke(node, action.Action, action.Scroll))),
                 _ => throw Invalid("Unknown action method: " + method)
             };
         }
@@ -239,9 +240,13 @@ internal sealed unsafe partial class LinuxAtSpiBridge
         return value.AsUInt();
     }
     private GVariant Child(Node node, int index) => index >= 0 && index < node.Children.Length ? ObjectReference(node.Children[index]) : throw Invalid("The child index is out of range.");
-    private bool Invoke(Node node, UiAccessibilityAction action)
+    private bool Invoke(Node node, UiAccessibilityAction action, UiAccessibilityScrollCommand? scroll = null)
     {
-        if (node.Element is not { } element || _tree.RequestAction(element.Node.Id, element.RuntimeId, action) != UiAccessibilityResult.Success)
+        if (node.Element is not { } element)
+            return false;
+        var result = scroll is { } command ? _tree.RequestScroll(element.Node.Id, element.RuntimeId, command)
+            : _tree.RequestAction(element.Node.Id, element.RuntimeId, action);
+        if (result != UiAccessibilityResult.Success)
             return false;
         Refresh();
         return true;
@@ -314,7 +319,8 @@ internal sealed unsafe partial class LinuxAtSpiBridge
         if (!Contains(PixelBounds(Bounds(node, _window)), screenX, screenY))
             return false;
         return node.Element?.Node.GetPointGeometry() is not { } geometry
-            || geometry.ContainsPoint(screenX - _window.X, screenY - _window.Y);
+            || geometry.ContainsPoint((screenX - _window.X) / _window.ContentScale,
+                (screenY - _window.Y) / _window.ContentScale);
     }
     private GVariant ComponentMethod(Node node, string method, GVariant input)
     {

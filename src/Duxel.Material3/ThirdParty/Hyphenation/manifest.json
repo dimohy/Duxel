@@ -1,0 +1,1028 @@
+{
+  "androidTag": "android-16.0.0_r1",
+  "registration": "https://android.googlesource.com/platform/frameworks/base/+/android-16.0.0_r1/core/jni/android_text_Hyphenator.cpp",
+  "patternsCommit": "06f67736e3d278a05d704e993b20c1467d1433eb",
+  "minikinCompiler": "https://android.googlesource.com/platform/frameworks/minikin/+/1e1d5d137d487df875d7db69b5ff24e7d0291612/tools/mk_hyb_file.py",
+  "patternsRepository": "https://android.googlesource.com/platform/external/hyphenation-patterns/+/06f67736e3d278a05d704e993b20c1467d1433eb/",
+  "shadowedRegistrations": [
+    "am"
+  ],
+  "aliases": {
+    "en-AS": "en-US",
+    "en-GU": "en-US",
+    "en-MH": "en-US",
+    "en-MP": "en-US",
+    "en-PR": "en-US",
+    "en-UM": "en-US",
+    "en-VI": "en-US",
+    "en": "en-GB",
+    "de": "de-1996",
+    "de-LI-1901": "de-CH-1901",
+    "no": "nb",
+    "mn": "mn-Cyrl",
+    "am": "und-Ethi",
+    "byn": "und-Ethi",
+    "gez": "und-Ethi",
+    "ti": "und-Ethi",
+    "wal": "und-Ethi",
+    "und-Beng": "bn",
+    "und-Deva": "hi",
+    "und-Gujr": "gu",
+    "und-Guru": "pa",
+    "und-Knda": "kn",
+    "und-Mlym": "ml",
+    "und-Orya": "or",
+    "und-Taml": "ta",
+    "und-Telu": "te"
+  },
+  "dictionaries": [
+    {
+      "locale": "af",
+      "minimumPrefix": 1,
+      "minimumSuffix": 1,
+      "sourceDirectory": "rekenaar/af",
+      "notices": [
+        "hyph-af.lic.txt",
+        "NOTICE"
+      ],
+      "sourceSha256": {
+        "hyph-af.pat.txt": "fd2d0815a0b6b7f02934647a758a05658e334ff341e713d76b71adb29812490f",
+        "hyph-af.hyp.txt": "efc4bb6a39d79998dd4db34bf404c6f5306691409f0cce0a30d5b8bdf407014c",
+        "hyph-af.chr.txt": "1ad0d80ae3655391f38cc18806cba44bc1c4a668fbe9c4ac2eeb495907d95839",
+        "hyph-af.lic.txt": "f031161adb7a1dba1cbcdb88db73daa583cf05fb7cf9e552c229db16d43287dc",
+        "NOTICE": "00b0495abfccee33033124c4fceeb9ee98eb449031d0862b8ae5655148aeaf08"
+      },
+      "binary": "hyph-af.hyb",
+      "binarySha256": "5487ee44a4cd706d0086522e90c59c76cdf2ac68ce506fd3eae6054b9220c0cf"
+    },
+    {
+      "locale": "as",
+      "minimumPrefix": 2,
+      "minimumSuffix": 2,
+      "sourceDirectory": "TeX/as",
+      "notices": [
+        "hyph-as.lic.txt",
+        "NOTICE"
+      ],
+      "sourceSha256": {
+        "hyph-as.pat.txt": "7e919515a24ff650b14cb21458498aadf5267b5cdc761058e72f274544a4ecb6",
+        "hyph-as.hyp.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "hyph-as.chr.txt": "b159c3ea28df6ed1b79702ded30a3e040eb115499c176d439f77c1b356812882",
+        "hyph-as.lic.txt": "c946b8a8c6c6fcc5f25d1d3e1f115563b747107703c177506570b78dc3c3d738",
+        "NOTICE": "324c444264651c3e0ae43209016877bde71bad5c86658a7ebfaa8617bdc7794c"
+      },
+      "binary": "hyph-as.hyb",
+      "binarySha256": "c2784e33158a807135850f7125a7eaabe472b3cfc7afb82c74f02da69ea250fe"
+    },
+    {
+      "locale": "be",
+      "minimumPrefix": 2,
+      "minimumSuffix": 2,
+      "sourceDirectory": "TeX/be",
+      "notices": [
+        "hyph-be.lic.txt",
+        "NOTICE"
+      ],
+      "sourceSha256": {
+        "hyph-be.pat.txt": "ee8f3dc26a89a1b4428bc2cb82260ca0dc242f2833c9c5b23fb6d0cc71f00ba4",
+        "hyph-be.hyp.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "hyph-be.chr.txt": "fe7c45876acfcf9f68735ede3af046604104580d0dbb4b465b934b729ec6635a",
+        "hyph-be.lic.txt": "6779b2b4828059a306d0de69b5f2367fbe0baa4bb6a5b9833e4f3c9b1a1a2557",
+        "NOTICE": "a21249db53a59789109eb8c56709b938280df710374e2c037d283ba4e7419e52"
+      },
+      "binary": "hyph-be.hyb",
+      "binarySha256": "25b7cfa039f82ac92990e1789de40988d490db9b613852fb24036b38ff87893c"
+    },
+    {
+      "locale": "bg",
+      "minimumPrefix": 2,
+      "minimumSuffix": 2,
+      "sourceDirectory": "TeX/bg",
+      "notices": [
+        "hyph-bg.lic.txt",
+        "NOTICE"
+      ],
+      "sourceSha256": {
+        "hyph-bg.pat.txt": "8039123b4e00e44be1b6de62829116a8567a43ac22521c2080cbe17ffd666115",
+        "hyph-bg.hyp.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "hyph-bg.chr.txt": "052f184a285f6c774535545a13321057a1cc0a5943fc29da399f7cb5b9f6bf93",
+        "hyph-bg.lic.txt": "781902350f02770c663855708e464eb649b4fd1b8fb0f221b5888fab428ed9a3",
+        "NOTICE": "fe049719e2682733ffaa2cdfa659c20561ba11b85ee381065dcf55d6520e0eaa"
+      },
+      "binary": "hyph-bg.hyb",
+      "binarySha256": "7593f0395081e3eeb2d8516d10746608afd826cffd4e7e37d53936993d200a13"
+    },
+    {
+      "locale": "bn",
+      "minimumPrefix": 2,
+      "minimumSuffix": 2,
+      "sourceDirectory": "TeX/bn",
+      "notices": [
+        "hyph-bn.lic.txt",
+        "NOTICE"
+      ],
+      "sourceSha256": {
+        "hyph-bn.pat.txt": "7e919515a24ff650b14cb21458498aadf5267b5cdc761058e72f274544a4ecb6",
+        "hyph-bn.hyp.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "hyph-bn.chr.txt": "b159c3ea28df6ed1b79702ded30a3e040eb115499c176d439f77c1b356812882",
+        "hyph-bn.lic.txt": "5c3fb47f4db03b1aed34334f10bde6225866c603ce6e0f5979084ac093f6d481",
+        "NOTICE": "324c444264651c3e0ae43209016877bde71bad5c86658a7ebfaa8617bdc7794c"
+      },
+      "binary": "hyph-bn.hyb",
+      "binarySha256": "c2784e33158a807135850f7125a7eaabe472b3cfc7afb82c74f02da69ea250fe"
+    },
+    {
+      "locale": "cs",
+      "minimumPrefix": 2,
+      "minimumSuffix": 2,
+      "sourceDirectory": "tensojka/cs",
+      "notices": [
+        "hyph-cs.lic.txt",
+        "NOTICE"
+      ],
+      "sourceSha256": {
+        "hyph-cs.pat.txt": "fd2d0815a0b6b7f02934647a758a05658e334ff341e713d76b71adb29812490f",
+        "hyph-cs.hyp.txt": "50b127b113baa0ae638e6ea0e04e857ace05f02a505a7fc4c5b94b7368c64b3f",
+        "hyph-cs.chr.txt": "edaff888f38d40c506421e6d8a6f625af09bc0bdca0fbe50cd65a950da2c0b1e",
+        "hyph-cs.lic.txt": "cb55da5dd17b5a928b9b2d8ff06128fd0eada59ee7c8fd38b90300e1594c0075",
+        "NOTICE": "4deacc158f19b00511a3689f2b8a3b4a3ba78566063ac5f189df08bd446c6868"
+      },
+      "binary": "hyph-cs.hyb",
+      "binarySha256": "97a4755fe9e653a08969f1933e3db19c712078b227bd5aa6799093abc5a0edc3"
+    },
+    {
+      "locale": "cu",
+      "minimumPrefix": 1,
+      "minimumSuffix": 2,
+      "sourceDirectory": "TeX/cu",
+      "notices": [
+        "hyph-cu.lic.txt",
+        "NOTICE"
+      ],
+      "sourceSha256": {
+        "hyph-cu.pat.txt": "c7b2c0acbcc20ef781946baad874eb2129b1cfe227d9899d015f3e5bb6c46136",
+        "hyph-cu.hyp.txt": "c0d2bb3b0402a477fbd397401a60be74907fee683dd177900f00a81e9130dc30",
+        "hyph-cu.chr.txt": "a0dcc4e0c78870f9dac8c582d1033f2a86f92aecffe8476b457a39649b02a7a9",
+        "hyph-cu.lic.txt": "740dd3aa5c47df088569694b7289a8510f534e7e1951f62fd52d5886238536c3",
+        "NOTICE": "b8d543a7fa06605f7873a86f9063d180a0a5b492567607e3a3ba1b8d9448508b"
+      },
+      "binary": "hyph-cu.hyb",
+      "binarySha256": "2baee19d5024ff87dcf3a1b9d0da1b3ac5a1e506adeead3b96a4de5395d0290e"
+    },
+    {
+      "locale": "cy",
+      "minimumPrefix": 2,
+      "minimumSuffix": 3,
+      "sourceDirectory": "TeX/cy",
+      "notices": [
+        "hyph-cy.lic.txt",
+        "NOTICE"
+      ],
+      "sourceSha256": {
+        "hyph-cy.pat.txt": "ba1025eecf4464bd1709d6e4d19c4744fd79d540509ed1dc8d8e00e4b243786c",
+        "hyph-cy.hyp.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "hyph-cy.chr.txt": "e1100f79e401558ac456edab27d2aef4fa69aca4ecc5d9ac295029901a094001",
+        "hyph-cy.lic.txt": "371f2798e2776351fd981df3a299e4bb9b6f354f7ff8983e723546f2de3dcb87",
+        "NOTICE": "35d1f993e5ba5190022cacd6749cb622dcdff49f71d738cbce695a1230d0387e"
+      },
+      "binary": "hyph-cy.hyb",
+      "binarySha256": "4d0569fe2f4b41b3164cf610310e1d996fd2c553cc39de6062e50f4e033cc207"
+    },
+    {
+      "locale": "da",
+      "minimumPrefix": 2,
+      "minimumSuffix": 2,
+      "sourceDirectory": "TeX/da",
+      "notices": [
+        "hyph-da.lic.txt",
+        "NOTICE"
+      ],
+      "sourceSha256": {
+        "hyph-da.pat.txt": "a093ef99375717fe34d261b05d2fdc8e64f8a9f741578c020204374f4c39a20c",
+        "hyph-da.hyp.txt": "a286325dd75da3d43cfbf29997204a3f7384e5fcedd69aec27f32eb923fcfe61",
+        "hyph-da.chr.txt": "86af383b6ae73a83db82ab098c6dd58c86a0915d4d76a42889ff0263875df152",
+        "hyph-da.lic.txt": "cfb07fad88cc7fee2c787b696a0b768098b92c02a9bf97142ff459eb66686d5c",
+        "NOTICE": "20f598925540dda8116e4cb3707eb357f6511bb058783bea228e7e0839c3d61d"
+      },
+      "binary": "hyph-da.hyb",
+      "binarySha256": "5cd9445161232ea0e8161682f93b4d68e9eef27c40e856072756543d01caa010"
+    },
+    {
+      "locale": "de-1901",
+      "minimumPrefix": 2,
+      "minimumSuffix": 2,
+      "sourceDirectory": "TeX/de",
+      "notices": [
+        "hyph-de-1901.lic.txt",
+        "NOTICE"
+      ],
+      "sourceSha256": {
+        "hyph-de-1901.pat.txt": "5eb6c2a3646eb8f9dc2f131c53dab2d581c06e6b374a7693d8cbdf862f79256b",
+        "hyph-de-1901.hyp.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "hyph-de-1901.chr.txt": "dee737f7378299c31a342e2b5f99d9668bf451a19c78051d08ae7a0c1e4e77ae",
+        "hyph-de-1901.lic.txt": "323588a32cd13c7b72e3f686cc33ae441e5d78374b3bf521dcf197ec849b18df",
+        "NOTICE": "c712ce0a7393cb8566d9cf09ab9b86ebc7d735ec5cebaa2343bd43d237544cb0"
+      },
+      "binary": "hyph-de-1901.hyb",
+      "binarySha256": "8c5fa4b29519d17593e923bc6a9a284df7a6d07fac42f897110b8fb2e0baeef5"
+    },
+    {
+      "locale": "de-1996",
+      "minimumPrefix": 2,
+      "minimumSuffix": 2,
+      "sourceDirectory": "TeX/de",
+      "notices": [
+        "hyph-de-1996.lic.txt",
+        "NOTICE"
+      ],
+      "sourceSha256": {
+        "hyph-de-1996.pat.txt": "0e8179835f508cdbb0a4ec6f5337f6e2583b31ccedfa16734c05659250865a1f",
+        "hyph-de-1996.hyp.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "hyph-de-1996.chr.txt": "dee737f7378299c31a342e2b5f99d9668bf451a19c78051d08ae7a0c1e4e77ae",
+        "hyph-de-1996.lic.txt": "aa8ff4cfd4ceb78aff48de40f9ba26115611e3d3df3c830a997b6dcf09153166",
+        "NOTICE": "c712ce0a7393cb8566d9cf09ab9b86ebc7d735ec5cebaa2343bd43d237544cb0"
+      },
+      "binary": "hyph-de-1996.hyb",
+      "binarySha256": "d673805547a0228d2f57a5ad551b8760cfcc521f38c49284ed3976e3515bca49"
+    },
+    {
+      "locale": "de-CH-1901",
+      "minimumPrefix": 2,
+      "minimumSuffix": 2,
+      "sourceDirectory": "TeX/de",
+      "notices": [
+        "hyph-de-ch-1901.lic.txt",
+        "NOTICE"
+      ],
+      "sourceSha256": {
+        "hyph-de-ch-1901.pat.txt": "eb38d2824aa539f4dfd1b8ab4803a0514f61cd7e559cf5e955ea19efe0b83fe0",
+        "hyph-de-ch-1901.hyp.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "hyph-de-ch-1901.chr.txt": "dee737f7378299c31a342e2b5f99d9668bf451a19c78051d08ae7a0c1e4e77ae",
+        "hyph-de-ch-1901.lic.txt": "cdad54c36e0437da5a9edd0b477f2c52ada7e08cacf35c909a9c9fd5c5a11aa2",
+        "NOTICE": "c712ce0a7393cb8566d9cf09ab9b86ebc7d735ec5cebaa2343bd43d237544cb0"
+      },
+      "binary": "hyph-de-ch-1901.hyb",
+      "binarySha256": "8223a912160354e05735522fdb339dc59b353ad5d1e4f4cfa94898dc348e748f"
+    },
+    {
+      "locale": "el",
+      "minimumPrefix": 1,
+      "minimumSuffix": 1,
+      "sourceDirectory": "TeX/el",
+      "notices": [
+        "hyph-el.lic.txt",
+        "NOTICE"
+      ],
+      "sourceSha256": {
+        "hyph-el.pat.txt": "33cb03af119f4c72dc79da1a64e389d265567fd6c0af304734df3a80a84278e4",
+        "hyph-el.hyp.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "hyph-el.chr.txt": "ce010b811a0493bee33c3a03f46af6ccee7da7b694df407d33d473c07c5cccf2",
+        "hyph-el.lic.txt": "1520b84b3cc9886f4dd55557d0212ee2030cc7d58e23fccaf6a699f91ca6d665",
+        "NOTICE": "3872d93466e662b29e1749583fabc82e46feb66078dcd0d903716671f8f85b63"
+      },
+      "binary": "hyph-el.hyb",
+      "binarySha256": "76ae3454fb0045adb83094832578aa4749ce4dc694c4edcf85b419c1e2d9bcd3"
+    },
+    {
+      "locale": "en-GB",
+      "minimumPrefix": 2,
+      "minimumSuffix": 3,
+      "sourceDirectory": "TeX/en-GB",
+      "notices": [
+        "hyph-en-gb.lic.txt",
+        "NOTICE"
+      ],
+      "sourceSha256": {
+        "hyph-en-gb.pat.txt": "651b89b4a0d4051995db8586e81ab109a4c7395d7706c06483893ebab5af013b",
+        "hyph-en-gb.hyp.txt": "947b7b8e76f6a0d8ebe296178ff92ad624e4912ffbaaf59b26f81a395124e366",
+        "hyph-en-gb.chr.txt": "83daa489750ca3186532efe51aab37e6897e6c4b3eadcbce2e2d6c7f78a615ff",
+        "hyph-en-gb.lic.txt": "1ca6ec4866cbcb3515afd059214963d01e9ba941d9ba46a361c070a8e356e20f",
+        "NOTICE": "69a23eadf4cd3e2ae9e8653c39d51d6841981da598dc5919a368f862720ae736"
+      },
+      "binary": "hyph-en-gb.hyb",
+      "binarySha256": "ae4b78009d18e849d87458677151ee3aad1608ad72ec050dfd2421d22e7d031f"
+    },
+    {
+      "locale": "en-US",
+      "minimumPrefix": 2,
+      "minimumSuffix": 3,
+      "sourceDirectory": "TeX/en-US",
+      "notices": [
+        "hyph-en-us.lic.txt",
+        "NOTICE"
+      ],
+      "sourceSha256": {
+        "hyph-en-us.pat.txt": "adc1dcd2c788a837abdd1269efb815333dc96c8686acc10023fd3d2091c7e3c7",
+        "hyph-en-us.hyp.txt": "f2c28f00700099564674e1d0a3c96921c120b6c0da267e7a923d5dab886e34ac",
+        "hyph-en-us.chr.txt": "83daa489750ca3186532efe51aab37e6897e6c4b3eadcbce2e2d6c7f78a615ff",
+        "hyph-en-us.lic.txt": "72fb7725951322dd9a84e3623aa1a02b264c8a32e48410f3eec63a84708bbbb5",
+        "NOTICE": "6341b222144ad5d7fcc98eeccc180ab4a6629663a44f934d400b2fad96b11d76"
+      },
+      "binary": "hyph-en-us.hyb",
+      "binarySha256": "03727cd6f4aa71b203c4c74ca6987ac7d87f13037337ac6f4b6996c2a0dc5f8c"
+    },
+    {
+      "locale": "es",
+      "minimumPrefix": 2,
+      "minimumSuffix": 2,
+      "sourceDirectory": "TeX/es",
+      "notices": [
+        "hyph-es.lic.txt",
+        "NOTICE"
+      ],
+      "sourceSha256": {
+        "hyph-es.pat.txt": "b084bacb1d866b72486c5288e2e0f838c9c82f233a5aa1ac5531b3993e11176c",
+        "hyph-es.hyp.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "hyph-es.chr.txt": "23b518453b62b126536c70e3cf75b2d870628d4e8d59826e7d2b1f4a5b048357",
+        "hyph-es.lic.txt": "b1772c2f0d315ee659a217a260e0f19a0cb2daa9ed548170751cef75c15ba45a",
+        "NOTICE": "f3362e6c285acb41d95bd4962abf1ed9e37f21ace36c872b70fb0d04ce92351f"
+      },
+      "binary": "hyph-es.hyb",
+      "binarySha256": "137461792537a2e56a6475e81e2b9ad7a2bdabf1f4738fae186dca3022357349"
+    },
+    {
+      "locale": "et",
+      "minimumPrefix": 2,
+      "minimumSuffix": 3,
+      "sourceDirectory": "TeX/et",
+      "notices": [
+        "hyph-et.lic.txt",
+        "NOTICE"
+      ],
+      "sourceSha256": {
+        "hyph-et.pat.txt": "e04675ba1851dca1cdaab9fe5cb8dea2f7b04dfc9bf89820fc6bc9ef7eb7fd16",
+        "hyph-et.hyp.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "hyph-et.chr.txt": "586f44c62a5d6e3cc19c4b64f78a03fa7801e4980596258405b7aac2375c5fcc",
+        "hyph-et.lic.txt": "d27d363daffa6e9bba7f7146311b88d5db8e657bdc06ef04626ecfd7d2114069",
+        "NOTICE": "4acb4a681a4c96ab3ea0048bc045752651cbf84af68193e67f54e77cb7a6aaf9"
+      },
+      "binary": "hyph-et.hyb",
+      "binarySha256": "10079c66014dd2e6abfef5a018e6553fd5a036afb96bd2a235440a188f88b15e"
+    },
+    {
+      "locale": "eu",
+      "minimumPrefix": 2,
+      "minimumSuffix": 2,
+      "sourceDirectory": "TeX/eu",
+      "notices": [
+        "hyph-eu.lic.txt",
+        "NOTICE"
+      ],
+      "sourceSha256": {
+        "hyph-eu.pat.txt": "bbb0b2619153956a8e15c9e6941e20d7f6d736499c4161f016172a6d2985cc4d",
+        "hyph-eu.hyp.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "hyph-eu.chr.txt": "b9d0049c4e490ba86cb4c86672d77f2ebf1f89113d4dc86d4136a29bcd1ae3c0",
+        "hyph-eu.lic.txt": "5e9cf0248f3a7d07f945db5db863d421967834ecdf1078b4dbd0bd0adb783066",
+        "NOTICE": "0a60a44e75c0708f60bab62a15708d100a80fccc943cb90a833be89a1c6e25d5"
+      },
+      "binary": "hyph-eu.hyb",
+      "binarySha256": "e2778a4fc7b8f064a32b6a44bc29f10e264d9d6214b8edb8ebd1f5f6d68e2eb2"
+    },
+    {
+      "locale": "fr",
+      "minimumPrefix": 2,
+      "minimumSuffix": 3,
+      "sourceDirectory": "TeX/fr",
+      "notices": [
+        "hyph-fr.lic.txt",
+        "NOTICE"
+      ],
+      "sourceSha256": {
+        "hyph-fr.pat.txt": "8c1879d5ccba078694881ae5bb3fef0c4eedb0743327c88faf2a355202867086",
+        "hyph-fr.hyp.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "hyph-fr.chr.txt": "147702253adc504d89597dd9a194a6fbaa76197740ceef18a18d31931ed266c7",
+        "hyph-fr.lic.txt": "54c5093e1eca0ac9b479a4cae1b7c9e9bfca6d98a7d2456ed44e60bd8a567e2b",
+        "NOTICE": "66bb842046109ea07e0893ad4f65bb216f756674637616ff00ffd2cb44f1b96d"
+      },
+      "binary": "hyph-fr.hyb",
+      "binarySha256": "00bd8b2d398d77575da2bfbbc5ec641aad7f2a87d4a31186ec169e85a27de5b7"
+    },
+    {
+      "locale": "ga",
+      "minimumPrefix": 2,
+      "minimumSuffix": 3,
+      "sourceDirectory": "TeX/ga",
+      "notices": [
+        "hyph-ga.lic.txt",
+        "NOTICE"
+      ],
+      "sourceSha256": {
+        "hyph-ga.pat.txt": "207d76d5666607cf1ec73b736cc821f8502fc0eeae822e5c460ed5615cb7202b",
+        "hyph-ga.hyp.txt": "80e8b010b6615bb43f8759d4339de69e556e249ed606f86c89781324f4ea89ac",
+        "hyph-ga.chr.txt": "84ae09b69cdeedab253812d522f7984bb8bef1587fa33d9b8ea59cd09c631d01",
+        "hyph-ga.lic.txt": "719386d2e1290d116b1b9fbf7f3426e836fb53ef7c54eb2bb2fe85e39f3c76df",
+        "NOTICE": "d317faed4c74a84c6844120732ebd90948adc4cce70a6f5a37a1244ff0673010"
+      },
+      "binary": "hyph-ga.hyb",
+      "binarySha256": "1e3043f395bfb2a4c43d0480ba2f168ed622881cc3482359ca6e99821e983be8"
+    },
+    {
+      "locale": "gl",
+      "minimumPrefix": 2,
+      "minimumSuffix": 2,
+      "sourceDirectory": "TeX/gl",
+      "notices": [
+        "hyph-gl.lic.txt",
+        "NOTICE"
+      ],
+      "sourceSha256": {
+        "hyph-gl.pat.txt": "78185ecaff922fc2fb7c8acc164ed5a303119eb280d4af48745fd7513a628522",
+        "hyph-gl.hyp.txt": "91be94c3471bb1721508a962d25395fb71ea97410ebd108314a63dcafa036bc2",
+        "hyph-gl.chr.txt": "d004113447e70ff1b6b19d6f4ac1651d0e2e224ca2c4725db96de6d2eb41a981",
+        "hyph-gl.lic.txt": "f547d635dc7de00786aadc3c0c88f2c45547169c822b4ac20d923f7b61ee031c",
+        "NOTICE": "826b8b23c02d6a46ac4046c003d742aa2ba39b7fc7ad8845887717865a64d4c3"
+      },
+      "binary": "hyph-gl.hyb",
+      "binarySha256": "89d98eff14e2cf1c2314efdf392339e62d7e786f100202a7377bf7b22095a0c5"
+    },
+    {
+      "locale": "gu",
+      "minimumPrefix": 2,
+      "minimumSuffix": 2,
+      "sourceDirectory": "TeX/gu",
+      "notices": [
+        "hyph-gu.lic.txt",
+        "NOTICE"
+      ],
+      "sourceSha256": {
+        "hyph-gu.pat.txt": "717fbb82d36d78025c0ab660658d9f07dba8da8508e529acee5186820b81807c",
+        "hyph-gu.hyp.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "hyph-gu.chr.txt": "1a90ea861b71ce4693aaff38b5bc4f7e05f18e994a70affcfc71ccd19efababf",
+        "hyph-gu.lic.txt": "c5feab7307aaf4e5343046c7a972e6521b7d7ded096fff4b5f812f477e0abefa",
+        "NOTICE": "324c444264651c3e0ae43209016877bde71bad5c86658a7ebfaa8617bdc7794c"
+      },
+      "binary": "hyph-gu.hyb",
+      "binarySha256": "af0edb67c2219b803c3eb6c1dee6f2d41a3fe00468a9da8be8ef5056d701abf3"
+    },
+    {
+      "locale": "hi",
+      "minimumPrefix": 2,
+      "minimumSuffix": 2,
+      "sourceDirectory": "TeX/hi",
+      "notices": [
+        "hyph-hi.lic.txt",
+        "NOTICE"
+      ],
+      "sourceSha256": {
+        "hyph-hi.pat.txt": "a070afade79f4ba1701db681cd91be25922cbdff975bc8ec1884214fcb6f4971",
+        "hyph-hi.hyp.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "hyph-hi.chr.txt": "d7f066d43d393712adcb2112edbdcb476baee5aa24f3bb7c14e308e6d1143536",
+        "hyph-hi.lic.txt": "7a3bfa38cafbd82e8f05409417f6d2553ae74b0ff7db7f67a2971c2dd947b873",
+        "NOTICE": "324c444264651c3e0ae43209016877bde71bad5c86658a7ebfaa8617bdc7794c"
+      },
+      "binary": "hyph-hi.hyb",
+      "binarySha256": "f4df224d459fd111698dd5a13613c5bbf0ed11f04278d60230d028010eac0c42"
+    },
+    {
+      "locale": "hr",
+      "minimumPrefix": 2,
+      "minimumSuffix": 2,
+      "sourceDirectory": "TeX/hr",
+      "notices": [
+        "hyph-hr.lic.txt",
+        "NOTICE"
+      ],
+      "sourceSha256": {
+        "hyph-hr.pat.txt": "4a2ad51bd5a2dba979d99b02bd0abad25c7ae15d9f1eb9c4b1b6cc2ac7bcf3d2",
+        "hyph-hr.hyp.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "hyph-hr.chr.txt": "9717030e9746a6a2b37d7098af79fb075fb4461fa09a853028f53065d7f259d0",
+        "hyph-hr.lic.txt": "06408b1257255cfdfd57ab592f1c069ae40ee5e5f13428515ca73d0936459cdb",
+        "NOTICE": "fb862183f42bfe5d3eae2a91a32ab1c951a331a906c8e79e4c4c23e666c516db"
+      },
+      "binary": "hyph-hr.hyb",
+      "binarySha256": "d5f066a5657f1d7c39d053956df204b7926f40d2fe4f69573af09d909066e26c"
+    },
+    {
+      "locale": "hu",
+      "minimumPrefix": 2,
+      "minimumSuffix": 2,
+      "sourceDirectory": "TeX/hu",
+      "notices": [
+        "hyph-hu.lic.txt",
+        "NOTICE"
+      ],
+      "sourceSha256": {
+        "hyph-hu.pat.txt": "7e0f87d5409c19a1aa772caa51bdfbdb8d1ac8850289783a53aae10ff31dbab1",
+        "hyph-hu.hyp.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "hyph-hu.chr.txt": "58285ece86ffb121b2cb72333b12920672eafde6fe051df766532b766e5e439a",
+        "hyph-hu.lic.txt": "a9093182536afb0ef09c172661b2e01e27739340e8f17c5baab5bbe66f4f8618",
+        "NOTICE": "be44f17b4eaf3790c84344db584ed4116635f0b1ed6687cc34374a45cba40076"
+      },
+      "binary": "hyph-hu.hyb",
+      "binarySha256": "8b3a16268cc932b226c17ff405b3cfb6eb38a9511a2043d653dc03729efceac1"
+    },
+    {
+      "locale": "hy",
+      "minimumPrefix": 2,
+      "minimumSuffix": 2,
+      "sourceDirectory": "TeX/hy",
+      "notices": [
+        "hyph-hy.lic.txt",
+        "NOTICE"
+      ],
+      "sourceSha256": {
+        "hyph-hy.pat.txt": "badaeb19d5bda800ea870ccfb774e2db8ed14fc1104b6a3fe419644a84ccc43d",
+        "hyph-hy.hyp.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "hyph-hy.chr.txt": "f5b207acdd872518acdd61a263db811f13a67e60b23263b68e1fdd2a9265e1b1",
+        "hyph-hy.lic.txt": "b2e2d7d83afbfd0b14c57f8036e3670e49dc3744701dbc612658c157f714b69a",
+        "NOTICE": "dc626520dcd53a22f727af3ee42c770e56c97a64fe3adb063799d8ab032fe551"
+      },
+      "binary": "hyph-hy.hyb",
+      "binarySha256": "9b34dfca85cb27546829f104f137757efb274934c1e9d4991f55ad564962a76a"
+    },
+    {
+      "locale": "it",
+      "minimumPrefix": 2,
+      "minimumSuffix": 2,
+      "sourceDirectory": "TeX/it",
+      "notices": [
+        "hyph-it.lic.txt",
+        "NOTICE"
+      ],
+      "sourceSha256": {
+        "hyph-it.pat.txt": "ce650cffad4e81ecaf04591f3274a8ed909e82c587698c55e33b00e2aa7746de",
+        "hyph-it.hyp.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "hyph-it.chr.txt": "a63f0daf6c5e814983f0a40b8215e39472ff832450887543d8ed23b61f278da1",
+        "hyph-it.lic.txt": "7a3508434c511ad06fbddbd9463ea81f64ef916c33c6cd672dbbcc99f6d1f800",
+        "NOTICE": "17e8ee6576a390c0342164dd78e0ba8685f4987bbc92a4908f4ca631e5f3ff75"
+      },
+      "binary": "hyph-it.hyb",
+      "binarySha256": "f9c027d7fd44b01cd5e1cdf802e20c63560673098af18bea0930ba9af334e0f7"
+    },
+    {
+      "locale": "ka",
+      "minimumPrefix": 1,
+      "minimumSuffix": 2,
+      "sourceDirectory": "TeX/ka",
+      "notices": [
+        "hyph-ka.lic.txt",
+        "NOTICE"
+      ],
+      "sourceSha256": {
+        "hyph-ka.pat.txt": "aef165e1077c5cc1a6d62f60e06c33a4ea261ac8410617b8e732b27ea1aad33b",
+        "hyph-ka.hyp.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "hyph-ka.chr.txt": "1353f0382aa7f40767aec35ce1fc3b39f8a6367595c25c5f5ee8c88586d488ba",
+        "hyph-ka.lic.txt": "097ebc0b6637546f2ac47dc16c45c08454d93fc10b7a02399a27972d4223228c",
+        "NOTICE": "aac5921670083b188a4631e5f11ada68770e3aee4b331e63d834199183cc0a8e"
+      },
+      "binary": "hyph-ka.hyb",
+      "binarySha256": "2472271c7955c67e9fdb86d0cd3c5d88f5e598da4f44b6741284b2bbcb2e4d52"
+    },
+    {
+      "locale": "kn",
+      "minimumPrefix": 2,
+      "minimumSuffix": 2,
+      "sourceDirectory": "TeX/kn",
+      "notices": [
+        "hyph-kn.lic.txt",
+        "NOTICE"
+      ],
+      "sourceSha256": {
+        "hyph-kn.pat.txt": "d7939c1e1c8fef58585cd0af4c852d665440cf16c3c5cdf2f956bc4ce1201292",
+        "hyph-kn.hyp.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "hyph-kn.chr.txt": "fe0988a8845bc5d2a226700eb8410dbdf0689851de547cc7bae780b3a7d91940",
+        "hyph-kn.lic.txt": "8ab5ba54035cebfa4d101c963a049719006c3b9b2289285464a703c197e6ae21",
+        "NOTICE": "324c444264651c3e0ae43209016877bde71bad5c86658a7ebfaa8617bdc7794c"
+      },
+      "binary": "hyph-kn.hyb",
+      "binarySha256": "2b999d0a152f804601aa8f38ff0d3a6e5949977bf1daa76fa888acae21526287"
+    },
+    {
+      "locale": "la",
+      "minimumPrefix": 2,
+      "minimumSuffix": 2,
+      "sourceDirectory": "TeX/la",
+      "notices": [
+        "hyph-la.lic.txt",
+        "NOTICE"
+      ],
+      "sourceSha256": {
+        "hyph-la.pat.txt": "a16fd3a431fd5698391e71c35f1d159c0618061f7bac02278210fae87a4fc44b",
+        "hyph-la.hyp.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "hyph-la.chr.txt": "db56278f4c94ff8b938e8649fd8737ddcae9a18bc1fe4be8e53105a2a32be87d",
+        "hyph-la.lic.txt": "c7c9eeae77e35b3233256fe936039dbbeb04e179425daa250b855b47285f00c1",
+        "NOTICE": "5912e6dff741e5192046a65896842e01744abccbf81983273556514d16f59283"
+      },
+      "binary": "hyph-la.hyb",
+      "binarySha256": "fd4b6f36135cd3b932e350ec2017dfd89d2e36ac226f54e4c8f2e4bc6db0593d"
+    },
+    {
+      "locale": "lt",
+      "minimumPrefix": 2,
+      "minimumSuffix": 2,
+      "sourceDirectory": "TeX/lt",
+      "notices": [
+        "hyph-lt.lic.txt",
+        "NOTICE"
+      ],
+      "sourceSha256": {
+        "hyph-lt.pat.txt": "38e3ac46376bc32db4197facffedff4ee442c3871f0244e08cd520d62665d56d",
+        "hyph-lt.hyp.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "hyph-lt.chr.txt": "a7b71b872e1b2fc33abf5abc634304e60ea9df1628078000ccabd69b00bd3f1f",
+        "hyph-lt.lic.txt": "6fab445f8eb29221b730d6f665154e5755008b67e3784a7458ce3743f45cf206",
+        "NOTICE": "dd42d3cf367fbcbe9741969828ccb82974a9724ef2abd6e13affab6f96046b7d"
+      },
+      "binary": "hyph-lt.hyb",
+      "binarySha256": "6fe2da26a96834fb9aecbe586d40f728df0ef676a4f235450054e66841b9e2ca"
+    },
+    {
+      "locale": "lv",
+      "minimumPrefix": 2,
+      "minimumSuffix": 2,
+      "sourceDirectory": "TeX/lv",
+      "notices": [
+        "hyph-lv.lic.txt",
+        "NOTICE"
+      ],
+      "sourceSha256": {
+        "hyph-lv.pat.txt": "f24446f5c68d9732b4a017d193724241edff598f02573f0767894fb2f9abe10c",
+        "hyph-lv.hyp.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "hyph-lv.chr.txt": "2fb5859302fb44866bf72c955bc9601491676870c78df6f5bba31418772ccbe0",
+        "hyph-lv.lic.txt": "058a09cc66aa9c74ce5efbea8fcf54b78d8b7cb84686d3ade8273da2b5b5a9ba",
+        "NOTICE": "0f480e0cf054553ebbe5194a6d240d2809eaeaca43865c0c0ae1eeb9b32fe150"
+      },
+      "binary": "hyph-lv.hyb",
+      "binarySha256": "65962ccb5055e4c693e5ac493d6affdc810ec168eb2942f5705b7f4e464f9993"
+    },
+    {
+      "locale": "ml",
+      "minimumPrefix": 2,
+      "minimumSuffix": 2,
+      "sourceDirectory": "TeX/ml",
+      "notices": [
+        "hyph-ml.lic.txt",
+        "NOTICE"
+      ],
+      "sourceSha256": {
+        "hyph-ml.pat.txt": "842d36348d00d3e0b079fdeaf2b975d53e788317a2da6233724a97c09222619d",
+        "hyph-ml.hyp.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "hyph-ml.chr.txt": "2e98d4ea0591a5777985059c012890bf5d430f41d2006cb734ed188f377be2a4",
+        "hyph-ml.lic.txt": "03f4b345114b083dd447bc296157e9b6436d453febc5bf3d2a679d8a67a26761",
+        "NOTICE": "324c444264651c3e0ae43209016877bde71bad5c86658a7ebfaa8617bdc7794c"
+      },
+      "binary": "hyph-ml.hyb",
+      "binarySha256": "90572db8f49b01ec6a102732cdf14fc3f07d363cbe0d261103e583043164e888"
+    },
+    {
+      "locale": "mn-Cyrl",
+      "minimumPrefix": 2,
+      "minimumSuffix": 2,
+      "sourceDirectory": "TeX/mn",
+      "notices": [
+        "hyph-mn-cyrl.lic.txt",
+        "NOTICE"
+      ],
+      "sourceSha256": {
+        "hyph-mn-cyrl.pat.txt": "476463ab5b28ad58b080259f85cf8a974a1cda36c0fb379a47fc4c37df00be42",
+        "hyph-mn-cyrl.hyp.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "hyph-mn-cyrl.chr.txt": "0fd69527f45299634df471e609c7ec8a8675b72b6257198faccd4f07fe3d3759",
+        "hyph-mn-cyrl.lic.txt": "7f8f9073a1b15c1adfe019bbe9154cfd2351bb75efcca71e185a6c7582160691",
+        "NOTICE": "abdd0bfdd563164507a0757767d63f02303f5e389769893c9fdd09fb35d42846"
+      },
+      "binary": "hyph-mn-cyrl.hyb",
+      "binarySha256": "0d2731f16aa2c90faec8e63260358cbccede403faf95e3af8c66bc2db0729ca0"
+    },
+    {
+      "locale": "mr",
+      "minimumPrefix": 2,
+      "minimumSuffix": 2,
+      "sourceDirectory": "TeX/mr",
+      "notices": [
+        "hyph-mr.lic.txt",
+        "NOTICE"
+      ],
+      "sourceSha256": {
+        "hyph-mr.pat.txt": "a070afade79f4ba1701db681cd91be25922cbdff975bc8ec1884214fcb6f4971",
+        "hyph-mr.hyp.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "hyph-mr.chr.txt": "d7f066d43d393712adcb2112edbdcb476baee5aa24f3bb7c14e308e6d1143536",
+        "hyph-mr.lic.txt": "0d9ebe2c19e84a4452a1b3163f19831c24d59914ad67ec6c8711700161d190b6",
+        "NOTICE": "324c444264651c3e0ae43209016877bde71bad5c86658a7ebfaa8617bdc7794c"
+      },
+      "binary": "hyph-mr.hyb",
+      "binarySha256": "f4df224d459fd111698dd5a13613c5bbf0ed11f04278d60230d028010eac0c42"
+    },
+    {
+      "locale": "nb",
+      "minimumPrefix": 2,
+      "minimumSuffix": 2,
+      "sourceDirectory": "TeX/nb",
+      "notices": [
+        "hyph-nb.lic.txt",
+        "NOTICE"
+      ],
+      "sourceSha256": {
+        "hyph-nb.pat.txt": "e080c77da3d0f8de7e464f69082f5e2485e43ed349a2a7018b84e0adef785806",
+        "hyph-nb.hyp.txt": "6484bbd793e20a206a2f0d7abfc499a5f8688c54ea7e91ee7af87fba53959d00",
+        "hyph-nb.chr.txt": "50d496bb8528c8af8130f6d095fd405c3c641dfd471e8ae5e8be79d97f9cd08f",
+        "hyph-nb.lic.txt": "3bfc02304475f9f9afb3a89c7a4e74268e9cc58a1e8670ae98ea16af012e5a0f",
+        "NOTICE": "55a8d6e2ef1339d730028d5e22eade431ab19b4ea4b119235ece69d696c3eecf"
+      },
+      "binary": "hyph-nb.hyb",
+      "binarySha256": "c2771fbb1bfff7db5e267dc7a4505a9675c6b98cfe7a8f7ae5686d7a5a2b3dd0"
+    },
+    {
+      "locale": "nl",
+      "minimumPrefix": 2,
+      "minimumSuffix": 2,
+      "sourceDirectory": "OpenTaal/nl",
+      "notices": [
+        "hyph-nl.lic.txt",
+        "NOTICE"
+      ],
+      "sourceSha256": {
+        "hyph-nl.pat.txt": "3c3021b8cbe51cd5a680c270356b995222c941446497bcf561713b7ef18b7fc2",
+        "hyph-nl.hyp.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "hyph-nl.chr.txt": "5147809f1ed718086a0076d86304bdd5eb32d22149ee60607d2fc9903810c201",
+        "hyph-nl.lic.txt": "d2158c11d0206865015bfa4e288a0af00b69518fb1cc73869d7a14b999d22dd3",
+        "NOTICE": "39faa1e689d8241740d25c36b1f4cf8883c079afb8cf6aff3e1fda6e41a4c8b1"
+      },
+      "binary": "hyph-nl.hyb",
+      "binarySha256": "5ebde398944b461cf940f0520c5a49c0882b6f36f9ac5cda0538c8c8b44fb7ca"
+    },
+    {
+      "locale": "nn",
+      "minimumPrefix": 2,
+      "minimumSuffix": 2,
+      "sourceDirectory": "TeX/nn",
+      "notices": [
+        "hyph-nn.lic.txt",
+        "NOTICE"
+      ],
+      "sourceSha256": {
+        "hyph-nn.pat.txt": "e080c77da3d0f8de7e464f69082f5e2485e43ed349a2a7018b84e0adef785806",
+        "hyph-nn.hyp.txt": "817480ec60623d17564f87366200de408421ed2ad3d6feba284ff5350ff245e4",
+        "hyph-nn.chr.txt": "50d496bb8528c8af8130f6d095fd405c3c641dfd471e8ae5e8be79d97f9cd08f",
+        "hyph-nn.lic.txt": "fce21b90994a8b2c6dbb9a06ee82d4ab834cfc90a842d4fb7d125e64455fba5b",
+        "NOTICE": "c78eb7755a68cac12420dc3ed8d09d58e589d626cb65cbdf09a5150ad131d98e"
+      },
+      "binary": "hyph-nn.hyb",
+      "binarySha256": "5bcbb58eaf65f13f6d039244d942f37c127344e3a0a2e6c32d08236945132809"
+    },
+    {
+      "locale": "or",
+      "minimumPrefix": 2,
+      "minimumSuffix": 2,
+      "sourceDirectory": "TeX/or",
+      "notices": [
+        "hyph-or.lic.txt",
+        "NOTICE"
+      ],
+      "sourceSha256": {
+        "hyph-or.pat.txt": "8092c7d8facd85c0aeb72a825fcd68057bc2ac7a97c006d4331108212ea71b62",
+        "hyph-or.hyp.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "hyph-or.chr.txt": "620651764f889ca33201b5a4c0c78bca27d45b422e72b5fcedd2431f31fcf2f5",
+        "hyph-or.lic.txt": "8f8f339105f22ee631aa25c73e6ec3bd99d5e0303d4ae5383bed421e195261c3",
+        "NOTICE": "324c444264651c3e0ae43209016877bde71bad5c86658a7ebfaa8617bdc7794c"
+      },
+      "binary": "hyph-or.hyb",
+      "binarySha256": "4e9cd302baffc4ea3e9652327ea24072ebf37b5c4fc0719292bdac10aaad665b"
+    },
+    {
+      "locale": "pa",
+      "minimumPrefix": 2,
+      "minimumSuffix": 2,
+      "sourceDirectory": "TeX/pa",
+      "notices": [
+        "hyph-pa.lic.txt",
+        "NOTICE"
+      ],
+      "sourceSha256": {
+        "hyph-pa.pat.txt": "a9b5522e2738ee145c0051a0dfc77580ca3308688d94e0d10ccf04308ab517ed",
+        "hyph-pa.hyp.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "hyph-pa.chr.txt": "5eb8a0b1302ee0225828c863712fb3746d78cf913bd49913474349fd5566c651",
+        "hyph-pa.lic.txt": "c84403c58326f18a47894bdc49ad5e6289a0f31fc960ca62c4679144b99fe25b",
+        "NOTICE": "6bcecb871ecac9d8d6491f8c42059dca852d9f330dbe7a1260a6bbbf3986cf2b"
+      },
+      "binary": "hyph-pa.hyb",
+      "binarySha256": "470329d28faa484f945d78ffefb176dcb6f2032c753e25bc014106ad24b2c68a"
+    },
+    {
+      "locale": "pl",
+      "minimumPrefix": 2,
+      "minimumSuffix": 2,
+      "sourceDirectory": "TeX/pl",
+      "notices": [
+        "hyph-pl.lic.txt",
+        "NOTICE"
+      ],
+      "sourceSha256": {
+        "hyph-pl.pat.txt": "4b9c3583f176efb76dccee7e630ac7516567abd96dcbc3ebaa2388e795774b48",
+        "hyph-pl.hyp.txt": "0e3fd28ea45ec144f5f1438a7bbfb5b55c14dd0cccfefe4ddfbe95fee14d82cf",
+        "hyph-pl.chr.txt": "5eea154205e754f053c122c846a1f17d6274042a893777e6367a0b32cb40a27a",
+        "hyph-pl.lic.txt": "85fc3ce7f8224844a3ecedc592ea9dbb5f70b263056b4ad9eede702fed33dd05",
+        "NOTICE": "85fc3ce7f8224844a3ecedc592ea9dbb5f70b263056b4ad9eede702fed33dd05"
+      },
+      "binary": "hyph-pl.hyb",
+      "binarySha256": "7b51984daaebec597c75df316f66e969fdc09c379897b5d10083f448265dd409"
+    },
+    {
+      "locale": "pt",
+      "minimumPrefix": 2,
+      "minimumSuffix": 3,
+      "sourceDirectory": "TeX/pt",
+      "notices": [
+        "hyph-pt.lic.txt",
+        "LICENSE"
+      ],
+      "sourceSha256": {
+        "hyph-pt.pat.txt": "6b50256e72d5448cec1801866e9027491f66552c8957f72b6e0ec315159e7931",
+        "hyph-pt.hyp.txt": "5c093a9e48dc8f87624693f31b8da7d090ed1e6eeb07fce7bcfd5689d7f941a8",
+        "hyph-pt.chr.txt": "07340383a1f1480e44833710df053dcac19fc89a601aca428ec78f3155a280ed",
+        "hyph-pt.lic.txt": "e50d7acbb47e905c9d2d8260a0019847f98d747f24380c38b4830cc71528bad8",
+        "LICENSE": "a03fed9ab6321742903f3f0095b389ce811c4cfeb3f671ddc8d33da57dc92493"
+      },
+      "binary": "hyph-pt.hyb",
+      "binarySha256": "f6fbf1bcb260cc86256fc494f388f7b27d10865fbf8f61517dee25af4d58d6e8"
+    },
+    {
+      "locale": "ru",
+      "minimumPrefix": 2,
+      "minimumSuffix": 2,
+      "sourceDirectory": "laboratory50/ru",
+      "notices": [
+        "hyph-ru.lic.txt",
+        "LICENSE"
+      ],
+      "sourceSha256": {
+        "hyph-ru.pat.txt": "c69ee15fb46600a0256b92d7cbf45ef545cbb2762389cf3c3fd347ab9890aa83",
+        "hyph-ru.hyp.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "hyph-ru.chr.txt": "cea8b29f7bac95e4a8f6e3e220de11dca4c639815e219bf249520129e518be48",
+        "hyph-ru.lic.txt": "38e0a6513296b6740f5bc128aeae99f9002b1ef7c21718c87a0e6ffc8ef93da3",
+        "LICENSE": "38e0a6513296b6740f5bc128aeae99f9002b1ef7c21718c87a0e6ffc8ef93da3"
+      },
+      "binary": "hyph-ru.hyb",
+      "binarySha256": "336ce2048ffd31b7bcaf435e53badfaf0579e405042d49adbc0823f6be5f9614"
+    },
+    {
+      "locale": "sk",
+      "minimumPrefix": 2,
+      "minimumSuffix": 2,
+      "sourceDirectory": "TeX/sk",
+      "notices": [
+        "hyph-sk.lic.txt",
+        "NOTICE"
+      ],
+      "sourceSha256": {
+        "hyph-sk.pat.txt": "fd2d0815a0b6b7f02934647a758a05658e334ff341e713d76b71adb29812490f",
+        "hyph-sk.hyp.txt": "1c62f236a7ac761d60731a48e059f815c619a482a3d847fb002102cefa947d2e",
+        "hyph-sk.chr.txt": "edaff888f38d40c506421e6d8a6f625af09bc0bdca0fbe50cd65a950da2c0b1e",
+        "hyph-sk.lic.txt": "cb55da5dd17b5a928b9b2d8ff06128fd0eada59ee7c8fd38b90300e1594c0075",
+        "NOTICE": "4deacc158f19b00511a3689f2b8a3b4a3ba78566063ac5f189df08bd446c6868"
+      },
+      "binary": "hyph-sk.hyb",
+      "binarySha256": "138c5990961da21993653f54a413ddacb8921d6d70b892b7ca154d6e8ad2028c"
+    },
+    {
+      "locale": "sl",
+      "minimumPrefix": 2,
+      "minimumSuffix": 2,
+      "sourceDirectory": "TeX/sl",
+      "notices": [
+        "hyph-sl.lic.txt",
+        "NOTICE"
+      ],
+      "sourceSha256": {
+        "hyph-sl.pat.txt": "7a08718a42e1bfbfc0547ec117d82b51c55987c46f7445cf14f1af3cffd69c39",
+        "hyph-sl.hyp.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "hyph-sl.chr.txt": "a4877a2a3e10e4f714b1f2d15f4d72efa3082a4564522ee3a0e391c68560e2de",
+        "hyph-sl.lic.txt": "8f61ee6b3220818af1d10f3ef65d4d87a30f2cd511ea6e7171a2b965b6715b8f",
+        "NOTICE": "c5cfa73bd443b50f2eefaebb1fdc1deafa95db95aca9e00633e31c1db6dffdf3"
+      },
+      "binary": "hyph-sl.hyb",
+      "binarySha256": "ad746c68562603ac3b15e89da03c76e081c08e7d9c8d4c9f64763e53d696c77c"
+    },
+    {
+      "locale": "sq",
+      "minimumPrefix": 2,
+      "minimumSuffix": 2,
+      "sourceDirectory": "TeX/sq",
+      "notices": [
+        "hyph-sq.lic.txt",
+        "NOTICE"
+      ],
+      "sourceSha256": {
+        "hyph-sq.pat.txt": "7a67503e047eebb9699188744f5b0acb82141b230e3c991e0323a062459252db",
+        "hyph-sq.hyp.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "hyph-sq.chr.txt": "7d89283ed6dd56f1e9b3d999a953506dcd68ee98f323a0388e762b129abc1077",
+        "hyph-sq.lic.txt": "d0310f9a5111faf4408e7949a35bced1dbbdde4a52c39155f79ad668424183d6",
+        "NOTICE": "e4d54e9d7fb05c8d95517bcb44a401f97011c590ba6a27f97f80d91fd56d5be2"
+      },
+      "binary": "hyph-sq.hyb",
+      "binarySha256": "bc29c9401ce952414cbaebc5c8ee1d27c1706c6f77807b5ff713e2124438b3ca"
+    },
+    {
+      "locale": "sv",
+      "minimumPrefix": 1,
+      "minimumSuffix": 2,
+      "sourceDirectory": "LibreOffice/sv",
+      "notices": [
+        "hyph-sv.lic.txt",
+        "NOTICE"
+      ],
+      "sourceSha256": {
+        "hyph-sv.pat.txt": "9026e0ff771f26fdc5276d1f11332cc3fc540a3f0009ebd08d2f938d7946c50a",
+        "hyph-sv.hyp.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "hyph-sv.chr.txt": "96dca75773073d85d20ee4be83ba324efebf4ee675fc3417fa0b60df5458249d",
+        "hyph-sv.lic.txt": "ce75f9091dad0246d4951f053a523be5ab55a985e01e10e6fde50d9bb4b4c862",
+        "NOTICE": "8d6049e2d933d0a26ffb7d2afe7a2e8c5c7244c788e6c35d98c37d84b18dd2b4"
+      },
+      "binary": "hyph-sv.hyb",
+      "binarySha256": "56642aa5a37625ff9d034761d16b034d4ba5be74090cbd825956bbce2775ecd1"
+    },
+    {
+      "locale": "ta",
+      "minimumPrefix": 2,
+      "minimumSuffix": 2,
+      "sourceDirectory": "TeX/ta",
+      "notices": [
+        "hyph-ta.lic.txt",
+        "NOTICE"
+      ],
+      "sourceSha256": {
+        "hyph-ta.pat.txt": "6ccd02f3254fd7f4a2d1d98b6ab03d2880e7b4d6f45781e03c1944f787a91caa",
+        "hyph-ta.hyp.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "hyph-ta.chr.txt": "01496621d3bf144c82b6d166cb51304ae7878b87b57b417822342ddc1a0863a6",
+        "hyph-ta.lic.txt": "d1223209a9e7f0044cbacd49420a6f47ff3c07ba1eb8e2d6c97ca5cccf060e03",
+        "NOTICE": "324c444264651c3e0ae43209016877bde71bad5c86658a7ebfaa8617bdc7794c"
+      },
+      "binary": "hyph-ta.hyb",
+      "binarySha256": "40fda94856a86f065de8baa6184ea63dcdb011ee4ca498a7c1fee44c99314c67"
+    },
+    {
+      "locale": "te",
+      "minimumPrefix": 2,
+      "minimumSuffix": 2,
+      "sourceDirectory": "TeX/te",
+      "notices": [
+        "hyph-te.lic.txt",
+        "NOTICE"
+      ],
+      "sourceSha256": {
+        "hyph-te.pat.txt": "43676d49d447ccfe6e4cf8280a879a08ddbc1f50cf86145f7bf7564119b57d35",
+        "hyph-te.hyp.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "hyph-te.chr.txt": "2b72c73f4b10ce8eb2090430df2e480f135944dd820c8c09ac148ecd677b15e9",
+        "hyph-te.lic.txt": "fbeb572e391e66e378d67844ea61194d9e934347cf9afaf4530a8f0b1dd94160",
+        "NOTICE": "324c444264651c3e0ae43209016877bde71bad5c86658a7ebfaa8617bdc7794c"
+      },
+      "binary": "hyph-te.hyb",
+      "binarySha256": "516fa9654fa3aeaab480d40eaf6ad78fc039086bd8edc144be3d59525edcac29"
+    },
+    {
+      "locale": "tk",
+      "minimumPrefix": 2,
+      "minimumSuffix": 2,
+      "sourceDirectory": "TeX/tk",
+      "notices": [
+        "hyph-tk.lic.txt",
+        "NOTICE"
+      ],
+      "sourceSha256": {
+        "hyph-tk.pat.txt": "a016ebc51d23accd92d958f58b4c10583432f56ea4e70ab2987bbf517ca8ec50",
+        "hyph-tk.hyp.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "hyph-tk.chr.txt": "03c3c13905da08c3a04d1eb86e9b064678a328acb0fc25bfb15fb6d5c08f78b4",
+        "hyph-tk.lic.txt": "787c0ffa10f7384dff1283ab206d76a933e1ec9742521447879a03c313bf865f",
+        "NOTICE": "7c0f1ade32a2b3f6a490d2d28ee29123affbcbdb39c956c0e6b5f7a60b3f837a"
+      },
+      "binary": "hyph-tk.hyb",
+      "binarySha256": "77fdaed29bd842aaa976ab7ef81b617a15c0a2d1ebd1161c1bf26b79a108b5cd"
+    },
+    {
+      "locale": "uk",
+      "minimumPrefix": 2,
+      "minimumSuffix": 2,
+      "sourceDirectory": "TeX/uk",
+      "notices": [
+        "hyph-uk.lic.txt",
+        "NOTICE"
+      ],
+      "sourceSha256": {
+        "hyph-uk.pat.txt": "48c8640eb073bee879fb3d57cd91068bf70129b0bb8f7f5db6ecf9e056b57d1e",
+        "hyph-uk.hyp.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "hyph-uk.chr.txt": "6ab8e88d354c67ea484d7f7d4c4eb54d76145d9a471d3aef16f9d5a7f36a1b47",
+        "hyph-uk.lic.txt": "011e909734950e77fad48b633a774a8515e035b93bdc7cb5d5cad26a1a9010b7",
+        "NOTICE": "be9a53837b6b46bf6d5ec66c1a031c0bdbffa4f234e221b097be8bf386e40671"
+      },
+      "binary": "hyph-uk.hyb",
+      "binarySha256": "1c626abe40d43f6d56a01b5b40305d7c7d6481f616eac00a3f3aaaaca8388786"
+    },
+    {
+      "locale": "und-Ethi",
+      "minimumPrefix": 1,
+      "minimumSuffix": 1,
+      "sourceDirectory": "TeX/Ethi",
+      "notices": [
+        "hyph-und-ethi.lic.txt",
+        "NOTICE"
+      ],
+      "sourceSha256": {
+        "hyph-und-ethi.pat.txt": "ad11ee346eef21fe4d821caf895ddfc6bc22d0b7fa6d33b2ddfdd2c78fbab008",
+        "hyph-und-ethi.hyp.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "hyph-und-ethi.chr.txt": "c6ca2c5994d8c0c146ae18c69bd4f4d18b8e3308419e2ed7ce100f9f4cdc9511",
+        "hyph-und-ethi.lic.txt": "1a7fe2743299b641b6f665c1c8abc12163e2d8e915299031d54a924aabd5b2c4",
+        "NOTICE": "d0e9850680f127b31f98303d09e1afd42fb4a40c51d8b1d98c3144dd99787db2"
+      },
+      "binary": "hyph-und-ethi.hyb",
+      "binarySha256": "1de83cb787dfaf53fb7e6e8db3aae5008ad24ebdd28be02031306ea9e9f3e285"
+    }
+  ]
+}

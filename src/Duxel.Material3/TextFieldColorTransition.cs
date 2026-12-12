@@ -5,10 +5,28 @@ namespace Duxel.Material3;
 
 public static partial class Material
 {
+    private struct MaterialColorInterpolation
+    {
+        private UiColor _from, _to;
+        private Vector4 _fromLab, _toLab;
+
+        internal UiColor Sample(UiColor from, UiColor to, float progress)
+        {
+            if (progress <= 0 || from == to)
+                return from;
+            if (progress >= 1)
+                return to;
+            if (_from != from || _to != to)
+            {
+                (_from, _to) = (from, to);
+                (_fromLab, _toLab) = (ToOklab(from), ToOklab(to));
+            }
+            return FromOklab(Vector4.Lerp(_fromLab, _toLab, progress));
+        }
+    }
+
     private struct MaterialColorTransition
     {
-        // Material 3 FastEffects uses critical damping and stiffness 3800 in both motion schemes.
-        private static readonly float FastEffectsDecay = MathF.Sqrt(3800);
         private Vector4 _position, _velocity, _target;
         private UiColor _color;
         private double _time;
@@ -22,7 +40,7 @@ public static partial class Material
 
         internal bool Settled => _position == _target && _velocity == Vector4.Zero;
 
-        internal UiColor Advance(double time, UiColor target, bool snap = false, float? decay = null)
+        internal UiColor Advance(double time, UiColor target, Material3SpringSpec spring, bool snap = false)
         {
             if (target == _color && Settled)
                 return target;
@@ -34,13 +52,26 @@ public static partial class Material
 
             if (!Settled && time > _time)
             {
-                var seconds = (float)(time - _time);
+                var seconds = time - _time;
                 var offset = _position - _target;
-                var rate = decay ?? FastEffectsDecay;
-                var slope = _velocity + rate * offset;
-                var attenuation = MathF.Exp(-rate * seconds);
-                _position = _target + attenuation * (offset + seconds * slope);
-                _velocity = attenuation * (_velocity - (rate * seconds) * slope);
+                if (spring.DampingRatio == 1)
+                {
+                    var rate = MathF.Sqrt((float)spring.Stiffness);
+                    var elapsed = (float)seconds;
+                    var slope = _velocity + rate * offset;
+                    var attenuation = MathF.Exp(-rate * elapsed);
+                    _position = _target + attenuation * (offset + elapsed * slope);
+                    _velocity = attenuation * (_velocity - (rate * elapsed) * slope);
+                }
+                else
+                {
+                    // The spring is linear. Two samples give the common coefficients for all color channels.
+                    var curve = spring.Curve;
+                    var fromOffset = curve.Sample(1, 0, seconds);
+                    var fromVelocity = curve.Sample(0, 1, seconds);
+                    _position = _target + (float)fromOffset.Position * offset + (float)fromVelocity.Position * _velocity;
+                    _velocity = (float)fromOffset.Velocity * offset + (float)fromVelocity.Velocity * _velocity;
+                }
             }
 
             _time = time;

@@ -2,6 +2,32 @@ namespace Duxel.Core;
 
 public sealed partial class UiAccessibilityTree
 {
+    internal void RaiseStagedPointOverlay(string id)
+    {
+        if (TryGetStaged(id, out _))
+            (_stagedPointOverlays ??= new(StringComparer.Ordinal)).Add(id);
+    }
+
+    private void PlacePointOverlaysLast()
+    {
+        if (_stagedPointOverlays is not { Count: > 0 } overlays)
+            return;
+        // Native point queries visit siblings in reverse order. Keep the sheet and
+        // its scrim above controls that were drawn later in the page's layout pass.
+        var count = _order.Count;
+        var normal = 0;
+        for (var i = 0; i < count; i++)
+        {
+            var id = _order[i];
+            if (overlays.Contains(id))
+                _order.Add(id);
+            else
+                _order[normal++] = id;
+        }
+        _order.RemoveRange(normal, count - normal);
+        overlays.Clear();
+    }
+
     internal void RetireStagedOverlay(string id)
     {
         if (!_building)

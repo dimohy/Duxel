@@ -71,6 +71,12 @@ public sealed unsafe partial class LinuxPlatformTextBackend
     }
 
     public PlatformTextMeshResult CreateParagraphRunMesh(PlatformTextParagraphRun run, float flatteningTolerance = .001f)
+        => CreateParagraphRunMesh(run, flatteningTolerance, outlineOnly: false);
+
+    PlatformTextMeshResult IPlatformTextParagraphOutlineBackend.CreateParagraphRunOutline(PlatformTextParagraphRun run)
+        => CreateParagraphRunMesh(run, .001f, outlineOnly: true);
+
+    private PlatformTextMeshResult CreateParagraphRunMesh(PlatformTextParagraphRun run, float flatteningTolerance, bool outlineOnly)
     {
         ArgumentNullException.ThrowIfNull(run);
         if (!float.IsFinite(flatteningTolerance) || flatteningTolerance <= 0)
@@ -81,9 +87,9 @@ public sealed unsafe partial class LinuxPlatformTextBackend
             var glyphs = new List<PlatformTextGlyphMesh>();
             foreach (var glyph in run.Glyphs.Span)
             {
-                var mesh = GetVectorGlyph(font, glyph.Index, flatteningTolerance);
-                if (mesh.Indices.Length != 0)
-                    glyphs.Add(new(mesh.Vertices, mesh.Indices, new(glyph.X, glyph.Y)));
+                var mesh = GetVectorGlyph(font, glyph.Index, flatteningTolerance, outlineOnly);
+                if (outlineOnly ? mesh.Curves.Length != 0 : mesh.Indices.Length != 0)
+                    glyphs.Add(new(mesh.Vertices, mesh.Indices, new(glyph.X, glyph.Y)) { Outline = new(mesh.Curves) });
             }
             return new(ReadOnlyMemory<UiVector2>.Empty, 0, 0, 0)
             {

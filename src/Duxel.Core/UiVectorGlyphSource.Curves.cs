@@ -24,7 +24,17 @@ internal sealed partial class UiVectorGlyphSource
         public UiVector2 Maximum { get; init; }
     }
     private readonly record struct CurveAllocation(bool Shared, int Offset);
-    private static UiVectorGlyphSource CreateRetainedCurves(in PlatformTextMeshResult mesh, float rasterScale, UiVector2 rasterOrigin)
+    internal static UiVectorGlyphSource CreateBlurredOutline(in PlatformTextMeshResult outline, float sigma)
+    {
+        // The retained filter uses a three-sigma kernel. Keep a transparent pixel past its support.
+        var source = CreateRetainedCurves(outline, 1, default, MathF.Ceiling(3 * sigma) + 1);
+        if (source.Scene is not { } scene)
+            return source;
+        return new(scene.WithGaussianBlur(sigma), source.Bounds);
+    }
+
+    private static UiVectorGlyphSource CreateRetainedCurves(in PlatformTextMeshResult mesh, float rasterScale, UiVector2 rasterOrigin,
+        float padding = 0)
     {
         var paths = new List<GlyphPath>();
         // Native text providers return the same immutable range for repeated glyphs.
@@ -88,6 +98,8 @@ internal sealed partial class UiVectorGlyphSource
             paths[i] = path with { Minimum = pathMin, Maximum = pathMax };
         }
         var bounds = CoverageBounds(minimum, maximum, rasterScale, rasterOrigin);
+        if (padding > 0)
+            bounds = new(bounds.X - padding, bounds.Y - padding, bounds.Width + 2 * padding, bounds.Height + 2 * padding);
         var at = checked(paths.Count * 6);
         var data = new Vector4[checked(at + payloadLength)];
         for (var i = 0; i < paths.Count; i++)

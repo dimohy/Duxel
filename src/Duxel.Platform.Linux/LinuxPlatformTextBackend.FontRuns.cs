@@ -25,6 +25,15 @@ public sealed unsafe partial class LinuxPlatformTextBackend
     private static bool ContainsRune(LinuxFontResource font, Rune rune)
         => FT_Get_Char_Index(font.Face, (nuint)rune.Value) != 0;
 
+    bool IPlatformTextGlyphCoverageBackend.ContainsGlyph(string fontPath, string? secondaryFontPath, float fontSize, Rune glyph)
+    {
+        lock (_sync)
+        {
+            var primary = Font(fontPath, fontSize);
+            return ContainsRune(primary, glyph) || secondaryFontPath is { } secondary && ContainsRune(Font(secondary, fontSize, primary), glyph);
+        }
+    }
+
     string IPlatformTextGlyphCoverageBackend.MaskMissingGlyphs(in PlatformTextMeasureRequest request, char preferredMask)
     {
         lock (_sync)

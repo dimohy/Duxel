@@ -108,6 +108,28 @@ internal static class NavSectionHeaderTests
             check(idle.AsSpan().SequenceEqual(hover) && idle.AsSpan().SequenceEqual(held),
                 $"passive Nav section has no hover or pressed surface in {(light ? "light" : "dark")} / RTL {rtl}");
             BrowserPng.Write(Path.Combine(output, $"{(light ? "light" : "dark")}-{(rtl ? "rtl" : "ltr")}.png"), pixelWidth, pixelHeight, idle);
+
+            foreach (var scale in new[] { 1f, 1.5f })
+            {
+                UiRect icon = default;
+                UiNavRowLayout layout = default;
+                var content = new UiNavRowContent("Examples",
+                    new UiMenuIcon((_, bounds, _, _, _) => icon = bounds), null, Category: true,
+                    Description: "Several related widgets share state and complete a workflow.");
+                const int rowWidth = 190;
+                fixture.Capture(ui =>
+                {
+                    var control = new UiControlContext(ui);
+                    layout = UiFluentNavPresentation.Measure(control, content, rowWidth);
+                    UiFluentNavPresentation.Paint(control, content, layout, new(0, 0, rowWidth, layout.Size.Y),
+                        false, true, default, new(rowWidth, rtl));
+                }, null, textSettings: UiTextSettings.Default with { Scale = scale });
+                var textBlockHeight = layout.Text.Size.Y + layout.Description.Size.Y + 2;
+                var titleCenter = (layout.Size.Y - textBlockHeight + layout.Text.GetLine(0).Size.Y) / 2;
+                check(layout.Description.LineCount > 1 && MathF.Abs(icon.Y + icon.Height / 2 - titleCenter) < .01f
+                    && icon.Y + icon.Height / 2 < layout.Size.Y / 2,
+                    $"a wrapped category description leaves the icon on the first title line at scale {scale} / RTL {rtl}");
+            }
         }
     }
 

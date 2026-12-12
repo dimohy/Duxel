@@ -24,7 +24,8 @@ public sealed partial class UiImmediateContext
     internal double RenderVirtualViewport(string id, UiVector2 size, in UiVirtualListGeometry geometry, double requested,
         bool changed, bool horizontal, bool rightToLeft, UiScrollOwner owner, Action<UiImmediateContext, UiVirtualViewport> render,
         UiVirtualItemContainer? virtualItems, Func<double, double>? restoreAnchor, out bool anchorDeferred, bool ownsWheelInput = false,
-        IUiVerticalScrollNode? verticalNode = null, bool allowMouseContentDrag = false)
+        IUiVerticalScrollNode? verticalNode = null, bool allowMouseContentDrag = false,
+        UiAccessibilityItemScrollLabels? itemScroll = null, float itemExtent = 0)
     {
         EnsureNotMeasuring();
         var contentExtent = geometry.ContentExtent;
@@ -74,7 +75,14 @@ public sealed partial class UiImmediateContext
                 if (scroll is { Scroll : { } command })
                 {
                     var step = GetFrameHeight() * 3f;
-                    offset = horizontal ? command.ApplyVirtualHorizontal(range, step) : command.ApplyVertical(range, step);
+                    if (itemScroll is not null && !command.IsPercent && command.Vertical != (int)UiAccessibilityScrollAmount.NoAmount)
+                    {
+                        owner.StopVirtualVerticalFling();
+                        var direction = command.Vertical < (int)UiAccessibilityScrollAmount.NoAmount ? -1 : 1;
+                        offset = Math.Clamp((Math.Floor(offset / itemExtent) + direction) * itemExtent, 0, maximum);
+                    }
+                    else
+                        offset = horizontal ? command.ApplyVirtualHorizontal(range, step) : command.ApplyVertical(range, step);
                     scroll.Result = UiAccessibilityResult.Success;
                 }
                 else if (virtualItems is not null)
@@ -90,6 +98,8 @@ public sealed partial class UiImmediateContext
                 ExposeAccessibility(resolvedId, previousParent, UiAccessibilityRole.Pane, "Virtual list", root,
                     focusable : false, valuePattern : false, scroll : CanPublishScroll(clippedViewport, range) ? range : null,
                     virtualItemContainer : virtualItems is not null);
+                if (itemScroll is { } labels && CanPublishScroll(clippedViewport, range))
+                    tree.SetItemScroll(resolvedId, new(labels, offset >= itemExtent, offset < maximum));
                 tree.CaptureScrollViewport(resolvedId, viewport, enclosingClip, range);
                 _accessibilityParent = resolvedId;
             }

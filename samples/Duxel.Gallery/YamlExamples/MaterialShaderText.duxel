@@ -1,0 +1,19 @@
+schema: 1
+screen: MaterialShaderText
+using: [Material, Dux]
+state:
+  Bands: { type: Dux.ShaderBrush }
+view:
+  Material.ProvideTextStyle:
+    style:
+      fontSize: 32
+      weight: Bold
+      brush: { shader: { ref: Bands } }
+    content:
+      Dux.Column:
+        - $spacing: 4
+        - Material.Text: { text: Compose }
+        - Material.Text:
+            text: Compose
+            style:
+              drawStyle: { strokeWidth: 1.8, cap: Round, pathEffect: { dashes: [4, 2] } }

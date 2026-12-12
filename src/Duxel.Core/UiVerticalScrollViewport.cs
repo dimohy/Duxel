@@ -140,6 +140,8 @@ public sealed class UiVerticalScrollViewport : IDisposable, IUiVerticalScrollNod
                 _drag?.End(_ui, _clickRevision, _press);
                 if (_enabled && _ui.IsControlHovering(_bounds))
                     _ui.ApplyRoutedVerticalWheel(viewport, _nesting.Parent, viewport._offset, _ui.GetFrameHeight() * 3f);
+                if (viewport.Connection is IUiVerticalScrollConnection observer)
+                    observer.ContentOffsetChanged(viewport._offset);
                 if (viewport._offset != _oldOffset)
                     _ui.RequestFrameAt(_ui.GetTime());
             }

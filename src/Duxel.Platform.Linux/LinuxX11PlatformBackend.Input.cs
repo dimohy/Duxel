@@ -9,6 +9,7 @@ public sealed unsafe partial class LinuxX11PlatformBackend
         internal readonly List<UiKeyEvent> Keys = [];
         internal readonly List<UiCharEvent> Characters = [];
         private readonly List<UiInputState> _orderedInputs = [];
+        private readonly Dictionary<uint, UiKey> _presses = [];
         internal UiVector2 Position = new(-1, -1);
         internal KeyModifiers Modifiers;
         internal UiKeyRepeatSettings Repeat;
@@ -118,7 +119,7 @@ public sealed unsafe partial class LinuxX11PlatformBackend
             | ((state & 8) != 0 ? KeyModifiers.Alt : 0)
             | ((state & 64) != 0 ? KeyModifiers.Super : 0);
 
-        internal void Key(nuint symbol, bool down, uint state)
+        internal void Key(nuint symbol, bool down, uint state, uint code)
         {
             uint modifier = symbol switch
             {
@@ -131,19 +132,19 @@ public sealed unsafe partial class LinuxX11PlatformBackend
             Modifiers = ModifiersFrom(down ? state | modifier : state & ~modifier);
             var key = symbol switch
             {
-                0xff09 or 0xfe20 => UiKey.Tab,
-                0xff51 => UiKey.LeftArrow,
-                0xff53 => UiKey.RightArrow,
-                0xff52 => UiKey.UpArrow,
-                0xff54 => UiKey.DownArrow,
-                0xff55 => UiKey.PageUp,
-                0xff56 => UiKey.PageDown,
-                0xff50 => UiKey.Home,
-                0xff57 => UiKey.End,
-                0xff63 => UiKey.Insert,
-                0xffff => UiKey.Delete,
+                0xff09 or 0xfe20 or 0xff89 => UiKey.Tab,
+                0xff51 or 0xff96 => UiKey.LeftArrow,
+                0xff53 or 0xff98 => UiKey.RightArrow,
+                0xff52 or 0xff97 => UiKey.UpArrow,
+                0xff54 or 0xff99 => UiKey.DownArrow,
+                0xff55 or 0xff9a => UiKey.PageUp,
+                0xff56 or 0xff9b => UiKey.PageDown,
+                0xff50 or 0xff95 => UiKey.Home,
+                0xff57 or 0xff9c => UiKey.End,
+                0xff63 or 0xff9e => UiKey.Insert,
+                0xffff or 0xff9f => UiKey.Delete,
                 0xff08 => UiKey.Backspace,
-                0x20 => UiKey.Space,
+                0x20 or 0xff80 => UiKey.Space,
                 0xff0d or 0xff8d => UiKey.Enter,
                 0xff1b => UiKey.Escape,
                 0xff67 => UiKey.ContextMenu,
@@ -153,6 +154,14 @@ public sealed unsafe partial class LinuxX11PlatformBackend
                 >= 0xffbe and <= 0xffc9 => (UiKey)((int)UiKey.F1 + (int)(symbol - 0xffbe)),
                 _ => UiKey.None
             };
+            if (down && code != 0 && !_presses.TryAdd(code, key) && _presses[code] != key)
+                return;
+            else if (!down && _presses.Remove(code, out var pressed))
+            {
+                if (_presses.ContainsValue(pressed))
+                    return;
+                key = pressed;
+            }
             if (key == UiKey.None)
                 return;
             Keys.Add(new(key, down, Modifiers));
@@ -171,6 +180,7 @@ public sealed unsafe partial class LinuxX11PlatformBackend
                 if ((_held & (1UL << (int)key)) != 0)
                     Keys.Add(new(key, false, default));
             _held = 0;
+            _presses.Clear();
         }
     }
 }

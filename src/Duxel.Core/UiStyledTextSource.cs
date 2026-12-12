@@ -8,7 +8,19 @@ internal enum UiStyledTextFlags
 }
 
 internal readonly record struct UiStyledTextStyle(int Heading = 0, UiStyledTextFlags Flags = UiStyledTextFlags.None,
-    int ImageIndex = 0, int ObjectIndex = 0, UiCodeToken CodeToken = UiCodeToken.None, bool CodeScript = false);
+    int ImageIndex = 0, int ObjectIndex = 0, UiCodeToken CodeToken = UiCodeToken.None, bool CodeScript = false)
+{
+    internal UiStyledTextDefaults? Defaults { get; init; }
+    internal bool EditorDisplay { get; init; }
+}
+internal sealed record UiStyledTextDefaults(UiTextDefaults Value, UiInlineLinkStyle? Link = null, bool Inherit = true)
+{
+    internal UiTextDefaults Resolve(UiTextDefaults parent)
+    {
+        var resolved = Link is { } link ? link.Current.Merge(Value) : Value;
+        return Inherit ? resolved.Merge(parent) : resolved;
+    }
+}
 internal readonly record struct UiStyledTextObject(UiVector2 Size);
 internal readonly record struct UiSourceTextRange(int Start, int Length)
 {
@@ -25,7 +37,7 @@ internal abstract class UiStyledTextSource
 {
     private long _projectionRevision = -1;
     private UiStyledTextProjection? _projection;
-    internal UiStyledTextProjection Projection
+    internal virtual UiStyledTextProjection Projection
     {
         get
         {
@@ -41,6 +53,7 @@ internal abstract class UiStyledTextSource
     {
         get;
     }
+    internal virtual long StyleLayoutRevision => Revision;
     internal abstract string Source
     {
         get;
@@ -80,12 +93,27 @@ internal sealed class UiStyledTextProjection
     internal readonly IReadOnlyList<UiStyledTextObject> Objects;
     internal readonly UiSourceTextRange[] Atoms;
     internal readonly bool NativeAtomsCanWrap;
+
+    internal UiStyledTextProjection(string text, int[] sourceToDisplay, UiStyledDisplayRun[] runs)
+    {
+        Text = text;
+        SourceToDisplay = sourceToDisplay;
+        Runs = runs;
+        Images = [];
+        Objects = [];
+        Atoms = [];
+        NativeAtomsCanWrap = true;
+    }
     internal UiStyledTextStyle StyleAt(int displayIndex)
     {
-        if (Runs.Length == 0)
-            return default;
+        var remaining = RunsFrom(displayIndex);
+        return remaining.IsEmpty ? Runs.Length == 0 ? default : Runs[^1].Style : remaining[0].Style;
+    }
+
+    internal ReadOnlySpan<UiStyledDisplayRun> RunsFrom(int displayIndex)
+    {
         var low = 0;
-        var high = Runs.Length - 1;
+        var high = Runs.Length;
         while (low < high)
         {
             var middle = low + (high - low) / 2;
@@ -94,7 +122,7 @@ internal sealed class UiStyledTextProjection
             else
                 high = middle;
         }
-        return Runs[low].Style;
+        return Runs.AsSpan(low);
     }
 
     internal UiStyledTextProjection(string source, IReadOnlyList<UiStyledSourceRun> runs, UiSourceTextRange? active,

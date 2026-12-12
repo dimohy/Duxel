@@ -10,14 +10,15 @@ public sealed partial class UiImmediateContext
         where TBehavior : IUiRadioGroupBehavior where TPresentation : IUiRadioGroupPresentation =>
         RadioGroup<TBehavior, TPresentation>(label, label, content, ref value, width, constrainLayout);
 
-    internal bool RadioGroup<TBehavior, TPresentation>(string id, string label, UiRadioGroupContent<TPresentation> content, ref string? value, float width, bool constrainLayout = false)
+    internal bool RadioGroup<TBehavior, TPresentation>(string id, string label, UiRadioGroupContent<TPresentation> content, ref string? value, float width,
+        bool constrainLayout = false, UiControlWidget? paintOwner = null)
         where TBehavior : IUiRadioGroupBehavior where TPresentation : IUiRadioGroupPresentation
     {
         ArgumentNullException.ThrowIfNull(content);
         if (!float.IsFinite(width) || width < 0)
             throw new ArgumentOutOfRangeException(nameof(width));
         var items = content.Items;
-        var context = new UiControlContext(this);
+        var context = new UiControlContext(this) { PaintOwner = paintOwner };
         using var typography = TPresentation.BeginText(context);
         var key = CurrentControlTextLayoutKey;
         var cacheable = CanRetainControlTextLayout;
@@ -71,7 +72,8 @@ public sealed partial class UiImmediateContext
 
     internal UiRadioGroupInteraction ProcessRadioGroup(string id, UiRect bounds, ReadOnlySpan<UiRadioOption> items,
         ReadOnlySpan<UiRadioOptionLayout> layouts, string? selected, UiRadioGroupInputState state, UiButtonActivation activation,
-        bool rightToLeft = false, bool suppressPointerActivation = false, Func<UiVector2, UiVector2, int, int>? dragHitTest = null)
+        bool rightToLeft = false, bool suppressPointerActivation = false, Func<UiVector2, UiVector2, int, int>? dragHitTest = null,
+        bool dragSelectionActive = true, bool explicitKeyboardSelection = false)
     {
         EnsureNotMeasuring();
         state.Begin(selected);
@@ -134,7 +136,7 @@ public sealed partial class UiImmediateContext
             focused = hit;
             state.ActivatedIndex = hit;
         }
-        if (dragHitTest is not null && !suppressPointerActivation && control.Held && _leftMouseDown && hit >= 0)
+        if (dragHitTest is not null && dragSelectionActive && !suppressPointerActivation && control.Held && _leftMouseDown && hit >= 0)
         {
             state.Select(items[hit].Value);
             state.PressedValue = items[hit].Value;
@@ -163,12 +165,19 @@ public sealed partial class UiImmediateContext
                         {
                             state.Select(items[focused].Value);
                             state.ActivatedIndex = focused;
+                            state.ActivatedWithKeyboard = true;
                         }
                         spaceActive = false;
                     }
                 }
                 if (!key.IsDown)
                     continue;
+                if (explicitKeyboardSelection && key.Key == UiKey.Enter && !key.IsRepeat)
+                {
+                    state.Select(items[focused].Value);
+                    state.ActivatedIndex = focused;
+                    state.ActivatedWithKeyboard = true;
+                }
                 var direction = key.Key is UiKey.LeftArrow or UiKey.UpArrow ? -1 : key.Key is UiKey.RightArrow or UiKey.DownArrow ? 1 : 0;
                 if (rightToLeft && key.Key is UiKey.LeftArrow or UiKey.RightArrow)
                     direction = -direction;
@@ -178,7 +187,10 @@ public sealed partial class UiImmediateContext
                 {
                     focused = (focused + direction + items.Length) % items.Length;
                 } while (!items[focused].Enabled);
-                state.Select(items[focused].Value);
+                if (explicitKeyboardSelection)
+                    state.AccessibilityFocusedValue = items[focused].Value;
+                else
+                    state.Select(items[focused].Value);
             }
         }
         var held = control.Held && hit >= 0 && state.PressedValue == items[hit].Value ? hit : -1;

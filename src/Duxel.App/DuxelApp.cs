@@ -265,6 +265,10 @@ public static class DuxelApp
     {
         context.SetDesign(ResolveEffectiveDesign(options, platform));
         context.SetTextAutofillProvider(options.TextAutofillProvider);
+        context.SetSmartTextSelectionProvider(options.SmartTextSelectionProvider);
+        context.SetHapticFeedback(options.HapticFeedback);
+        context.SetTextProcessingActions(options.TextProcessingActions);
+        context.SetTextProcessingActionSource(options.TextProcessingActionSource);
 
         context.SetPlatformTextBackend(platform.TextBackend);
         context.SetWindowTitleBarPlatform(platform.WindowTitleBar);
@@ -388,6 +392,14 @@ public sealed record class DuxelAppOptions
         get; init;
     }
     public IUiTextAutofillProvider? TextAutofillProvider { get; init; }
+    /// <summary>Optional provider for selection gestures in supported text fields.</summary>
+    public IUiSmartTextSelectionProvider? SmartTextSelectionProvider { get; init; }
+    /// <summary>Optional application handler for semantic touch feedback.</summary>
+    public Action<UiHapticFeedbackKind>? HapticFeedback { get; init; }
+    /// <summary>Application commands offered by supported text fields when text is selected.</summary>
+    public IReadOnlyList<UiTextProcessingAction>? TextProcessingActions { get; init; }
+    /// <summary>Discovers registered desktop text processors. Set to null to disable discovery.</summary>
+    public IUiTextProcessingActionSource? TextProcessingActionSource { get; init; } = DuxelTextProcessingHandlers.Default;
     public IUiImageDecoder? ImageDecoder
     {
         get; init;
@@ -414,6 +426,8 @@ public sealed record class DuxelDebugOptions
 
 public sealed record class DuxelWindowOptions
 {
+    /// <summary>Requires native capture exclusion for the lifetime of the window, including the first frame.</summary>
+    public bool ExcludeFromCapture { get; init; }
     public int Width { get; init; } = 1280;
     public int Height { get; init; } = 720;
     public int MinWidth { get; init; } = 0;
@@ -497,6 +511,8 @@ public sealed record class DuxelFontOptions
     public string? SecondaryFontPath { get; init; } = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "malgun.ttf");
     /// <summary>Secondary font for direct text. When omitted, direct text uses <see cref="SecondaryFontPath"/>.</summary>
     public string? DirectTextSecondaryFontPath { get; init; }
+    /// <summary>Uses this text scale in place of the platform text scale when supplied.</summary>
+    public float? TextScaleOverride { get; init; }
     public float SecondaryScale { get; init; } = 1f;
     public bool FastStartup { get; init; } = true;
     public bool UseBuiltInAsciiAtStartup { get; init; } = true;

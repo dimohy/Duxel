@@ -103,7 +103,8 @@ public class UiIcon : UiControlWidget
 
 public sealed partial class UiImmediateContext
 {
-    internal UiRect RenderIcon(UiMenuIcon icon, UiMenuIcon hoverIcon, UiVector2 requested, UiColor color)
+    internal UiRect RenderIcon(UiMenuIcon icon, UiMenuIcon hoverIcon, UiVector2 requested, UiColor color,
+        UiVector2? intrinsicSize = null, UiPaintGroup? tintGroup = null)
     {
         EnsureNotMeasuring();
         var size = ConstrainToLayout(requested);
@@ -112,7 +113,19 @@ public sealed partial class UiImmediateContext
         if (size.X <= 0 || size.Y <= 0) return bounds;
         var painter = !hoverIcon.IsEmpty && IsControlEnabled
             && IsMouseHoveringRect(cursor, new(cursor.X + size.X, cursor.Y + size.Y)) ? hoverIcon : icon;
-        painter.Paint(new(this), bounds, color, default);
+        var art = bounds;
+        if (intrinsicSize is { } natural)
+        {
+            var fit = MathF.Min(size.X / natural.X, size.Y / natural.Y);
+            var width = natural.X * fit;
+            var height = natural.Y * fit;
+            art = new(bounds.X + (size.X - width) / 2, bounds.Y + (size.Y - height) / 2, width, height);
+        }
+        if (tintGroup is null)
+            painter.Paint(new(this), art, color, default);
+        else if ((color.Rgba >> 24) != 0)
+            PaintInteractiveContent(tintGroup, art, 1, (Ui: this, Painter: painter, Bounds: art),
+                static state => state.Painter.Paint(new(state.Ui), state.Bounds, new(255, 255, 255), default), alphaTint: color);
         return bounds;
     }
 }

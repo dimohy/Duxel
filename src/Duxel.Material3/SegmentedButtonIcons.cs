@@ -32,10 +32,6 @@ internal readonly record struct MaterialSegmentIconFrame(float LabelOffset, floa
 
 internal struct MaterialSegmentIconMotion
 {
-    private static readonly MaterialSpringCurve StandardSpatial = new(.9, 1400);
-    private static readonly MaterialSpringCurve ExpressiveSpatial = new(.6, 800);
-    private static readonly MaterialSpringCurve DefaultEffects = new(1, 1600);
-
     private MaterialEffectsSpring _label, _fade;
     private double _enterTime;
     private bool _initialized, _selected;
@@ -53,7 +49,7 @@ internal struct MaterialSegmentIconMotion
         _inactivePaint?.Dispose();
     }
 
-    internal MaterialSegmentIconFrame Update(UiImmediateContext ui, MaterialSegmentIcons icons, bool selected, bool snap, bool expressive)
+    internal MaterialSegmentIconFrame Update(UiImmediateContext ui, MaterialSegmentIcons icons, bool selected, bool snap, in UiTheme theme)
     {
         if (icons.Fixed)
             return new(1, 1, 0, 1);
@@ -61,8 +57,8 @@ internal struct MaterialSegmentIconMotion
             return default;
 
         var now = ui.GetTime();
-        var damping = expressive ? .6 : .9;
-        var stiffness = expressive ? 800 : 1400;
+        var spatial = Material3Theme.Spring(theme, Material3SpringRole.FastSpatial);
+        var effects = Material3Theme.Spring(theme, Material3SpringRole.DefaultEffects);
         var entering = false;
         var activeOpacity = 0f;
         var inactiveOpacity = 0f;
@@ -71,7 +67,7 @@ internal struct MaterialSegmentIconMotion
         if (icons.HasInactive)
         {
             // Keep the icon slot while either side still contributes to the crossfade.
-            var mix = Math.Clamp(_fade.Advance(now, selected ? 1 : 0, snap, 1, 1600, .01, .5), 0, 1);
+            var mix = Math.Clamp(_fade.Advance(now, selected ? 1 : 0, snap, effects, .01, .5), 0, 1);
             activeOpacity = icons.HasActive ? mix : 0;
             inactiveOpacity = 1 - mix;
             hasSlot = icons.HasActive || !selected || inactiveOpacity > 0;
@@ -87,12 +83,12 @@ internal struct MaterialSegmentIconMotion
             if (!double.IsNegativeInfinity(_enterTime))
             {
                 var elapsed = now - _enterTime;
-                var spatial = (expressive ? ExpressiveSpatial : StandardSpatial).Sample(-1, 0, elapsed);
-                var effect = DefaultEffects.Sample(-1, 0, elapsed);
-                entering = Unsettled(spatial) || Unsettled(effect);
+                var position = spatial.Curve.Sample(-1, 0, elapsed);
+                var effect = effects.Curve.Sample(-1, 0, elapsed);
+                entering = Unsettled(position) || Unsettled(effect);
                 if (entering)
                 {
-                    scale = (float)Math.Max(0, 1 + spatial.Position);
+                    scale = (float)Math.Max(0, 1 + position.Position);
                     activeOpacity = (float)Math.Clamp(1 + effect.Position, 0, 1);
                 }
                 else
@@ -102,7 +98,7 @@ internal struct MaterialSegmentIconMotion
         _initialized = true;
         _selected = selected;
 
-        var label = _label.Advance(now, hasSlot ? 1 : 0, snap, damping, stiffness, .01, .5);
+        var label = _label.Advance(now, hasSlot ? 1 : 0, snap, spatial, .01, .5);
         if (!snap && (entering || !_label.Settled || !_fade.Settled))
             ui.RequestFrameAt(now + 1d / 60);
         return new(label, activeOpacity, inactiveOpacity, scale);

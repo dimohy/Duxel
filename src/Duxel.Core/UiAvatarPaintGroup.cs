@@ -15,7 +15,7 @@ internal sealed class UiAvatarPaintGroup<TPresentation> : IDisposable where TPre
     private void PaintContent(UiControlContext context) => TPresentation.Paint(context, _bounds, _content, _options);
 
     private readonly record struct PaintKey(UiAvatarContent Content, UiImageSource? Source, UiAvatarOptions Options,
-        UiLayoutMeasurementKey Typography, bool Enabled, ulong IconVersion);
+        UiLayoutMeasurementKey Typography, UiColor? TextColor, bool Enabled, ulong IconVersion);
 
     private sealed class Binding(UiImmediateContext ui)
     {
@@ -49,7 +49,7 @@ internal sealed class UiAvatarPaintGroup<TPresentation> : IDisposable where TPre
         var retainedIcon = content.Image is not null || content.Initials.Length > 0
             || content.Icon.TryGetContentVersion(out iconVersion);
         var key = new PaintKey(content, content.Image?.Source, options, context.LayoutMeasurementKey,
-            context.IsEnabled, iconVersion);
+            context.TextDefaults.Color, context.IsEnabled, iconVersion);
         var theme = context.Theme;
         var retain = TPresentation.CanRetainPaint && retainedIcon;
         if (!binding.Valid || binding.Key != key || !SameTheme(binding.Theme, theme)

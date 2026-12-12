@@ -25,14 +25,20 @@ internal sealed class TextFieldPage : IObserverPage, IObserverNaturalPage, IGall
         {
             var value = new UiState<string>(initial);
             var sample = GallerySample.Create(() => Fluent.TextField(label, value.Binding,
-                inputOptions: new(Placeholder: label, ClearLabel: GalleryText.Format("Clear {0}", label)),
+                inputOptions: new(Placeholder: label, ClearLabel: GalleryText.Format("Clear {0}", label))
+                {
+                    KeyboardOptions = validate ? new() { KeyboardType = UiTextKeyboardType.Email } : null,
+                },
                 field: new() { Hint = hint, Required = validate }));
             var input = sample.Preview;
             sample.BindSource(() => (value.Value, input.InputOptions, input.Options), state =>
                 $"var text = new UiState<string>({GallerySample.String(state.Value)});\n"
                 + $"using var field = Fluent.TextField({GallerySample.String(label)}, text.Binding,\n"
                 + $"    inputOptions: new(Placeholder: {GallerySample.String(state.InputOptions.Placeholder)}, ReadOnly: {GallerySample.Boolean(state.InputOptions.ReadOnly)},\n"
-                + $"        RightToLeft: {GallerySample.Boolean(state.InputOptions.RightToLeft)}, ClearLabel: {GallerySample.String(state.InputOptions.ClearLabel)}),\n"
+                + $"        RightToLeft: {GallerySample.Boolean(state.InputOptions.RightToLeft)}, ClearLabel: {GallerySample.String(state.InputOptions.ClearLabel)})"
+                + (state.InputOptions.KeyboardOptions is { } keyboard
+                    ? $" {{ KeyboardOptions = new() {{ KeyboardType = UiTextKeyboardType.{keyboard.KeyboardType} }} }}" : "")
+                + ",\n"
                 + $"    field: new() {{ Hint = {GallerySample.String(hint)}, Required = {GallerySample.Boolean(validate)},\n"
                 + $"        ValidationMessage = {GallerySample.String(state.Options.ValidationMessage)} }});\nfield.Render(ui);");
             Samples.Add(sample);

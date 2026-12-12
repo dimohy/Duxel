@@ -140,6 +140,20 @@ internal static class LinuxStyledParagraphTests
         if (!checkWholeRaster)
         {
             RunCore(backend, oracle, Check);
+
+            const string word = "university";
+            const int charactersThatFit = 8;
+            var prefix = word[..charactersThatFit];
+            var font = new PlatformTextParagraphStyle(0, word.Length, fonts[0], null, 16);
+            var exactWidth = backend.CreateParagraph(new(prefix, [font with { Length = prefix.Length }]), false).Width;
+            var withoutHyphens = backend.CreateParagraph(new(word, [font], exactWidth + .01f)
+            {
+                SuppressNativeHyphens = true
+            }, false);
+            var firstLine = withoutHyphens.Lines.Span[0];
+            Check(firstLine.Length == charactersThatFit && MathF.Abs(firstLine.WidthWithoutTrailingWhitespace - exactWidth) < .02f,
+                $"Explicit hyphenation leaves an emergency grapheme break free of native hyphens ({firstLine.Length}, {firstLine.WidthWithoutTrailingWhitespace}, {exactWidth})");
+
             var glyph = new PlatformTextParagraphGlyph(42, 0, 8, 0, 0, 3, 17);
             var context = new PlatformTextRunRasterContext(-4, -16, 40, 30, false);
             PlatformTextParagraphRun Run(UiVector2 origin, PlatformTextParagraphGlyph value, PlatformTextRunRasterContext raster)
@@ -178,6 +192,31 @@ internal static class LinuxStyledParagraphTests
             var prefixChanged = codeLayouts.Prepare(backend, code, editedPrefix, float.PositiveInfinity, false, default);
             Check(prefixChanged.Runs.Length == 4 && codeLayouts.NativeBuilds == 4,
                 "Recoloring an earlier line preserves unchanged native lines after it");
+
+            const string bidiPrefix = "LATIN مرحبا";
+            const string bidiSource = bidiPrefix + " 123 : 456 inter\u00adnational ABC";
+            PlatformTextParagraphStyle bidiStyle = new(0, bidiSource.Length, fonts[0], fonts[2], 20);
+            var naturalPrefix = backend.CreateParagraph(new(bidiPrefix, [bidiStyle with { Length = bidiPrefix.Length }]), false);
+            var available = naturalPrefix.Lines.Span[0].WidthWithoutTrailingWhitespace + 1.5f;
+            var reflow = PlatformParagraphReflow.Create(backend, new(bidiSource, [bidiStyle], available) { Justify = true },
+                default, false, UiParagraphBreakStrategy.HighQuality);
+            var rows = reflow.Lines.ToArray();
+            var rowSummary = string.Join(", ", rows.Select(line =>
+                $"{line.Length}/{line.WidthWithoutTrailingWhitespace:F2}/{line.HasDiscretionaryHyphen}"));
+            var wrappedRows = rows.AsSpan(0, Math.Max(0, rows.Length - 1));
+            var fits = true;
+            var fills = false;
+            foreach (var line in wrappedRows)
+            {
+                var remaining = available - line.WidthWithoutTrailingWhitespace;
+                fits &= remaining >= -.01f;
+                fills |= MathF.Abs(remaining) < .01f;
+            }
+            Check(fits && fills && rows.Any(line => line.HasDiscretionaryHyphen),
+                $"Optimized bidi rows fit and justify at {available:F2} while retaining an authored hyphen : {rowSummary}");
+            Check(reflow.Carets.Length == bidiSource.Length + 1 && rows.All(line => line.NewlineLength == 0) &&
+                rows.Select(line => line.Length).Sum() == bidiSource.Length,
+                "Optimized separators and justification keep the authored UTF-16 source ranges");
         }
         File.WriteAllText(Path.Combine(output, "result.json"), JsonSerializer.Serialize(new LinuxStyledResult(passed.Count, failed.ToArray()),
             LinuxStyledJson.Default.LinuxStyledResult));

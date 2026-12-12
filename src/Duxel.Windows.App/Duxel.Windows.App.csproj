@@ -23,6 +23,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <PackageReference Include="FreeTypeSharp" Version="$(DuxelFreeTypeVersion)" />
     <ProjectReference Include="..\Duxel.App\Duxel.App.csproj" PrivateAssets="contentfiles;build" />
     <ProjectReference Include="..\Duxel.Platform.Windows\Duxel.Platform.Windows.csproj" PrivateAssets="all" />
     <ProjectReference Include="..\Duxel.Core.Dsl.Generator\Duxel.Core.Dsl.Generator.csproj"
@@ -33,6 +34,7 @@
   <Target Name="IncludeWindowsPlatformOutputInPackage" DependsOnTargets="ResolveReferences">
     <ItemGroup>
       <BuildOutputInPackage Include="@(ReferenceCopyLocalPaths)"
+                            FinalOutputPath="%(ReferenceCopyLocalPaths.FullPath)"
                             Condition="'%(ReferenceCopyLocalPaths.ReferenceSourceTarget)' == 'ProjectReference' and '%(ReferenceCopyLocalPaths.Filename)' == 'Duxel.Platform.Windows' and '%(ReferenceCopyLocalPaths.Extension)' == '.dll'" />
     </ItemGroup>
   </Target>

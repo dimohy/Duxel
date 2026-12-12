@@ -49,6 +49,85 @@ internal static class Material3SnackbarRenderingTests
         var multiline = Render(wrapped);
         check(multiline == new UiVector2(220, 68), $"An inline snackbar with two lines uses the 68-unit height token ({multiline})");
 
+        var inlineText = new InkProbe(86, 20, new(11, 11));
+        var inlineLabel = new InkProbe(62, 24, new(17, 17));
+        using var legacyInline = Material.Snackbar(inlineText, inlineLabel);
+        check(Render(legacyInline).Y == 48 && inlineText.Bounds.Y + 11 == inlineLabel.Bounds.Y + 17,
+            "Legacy inline layout aligns measured baselines of custom message and action slots");
+
+        var twoLineText = new InkProbe(86, 38, new(10, 30));
+        var twoLineAction = new InkProbe(62, 24, new(17, 17));
+        using var legacyMultiline = Material.Snackbar(twoLineText, twoLineAction);
+        check(Render(legacyMultiline).Y == 68 && twoLineText.Bounds.Y + 10 == 38 && twoLineAction.Bounds.Y == 30,
+            "Legacy multiline layout aligns the first measured baseline and centers the action in the taller snackbar");
+
+        var separateText = new InkProbe(86, 60, new(18, 56));
+        var separateLabel = new InkProbe(62, 24);
+        using var legacySeparate = Material.Snackbar(separateText, separateLabel, actionOnNewLine: true);
+        check(Render(legacySeparate).Y == 106 && separateText.Bounds.Y + 18 == 38 &&
+            separateLabel.Bounds.Y - (separateText.Bounds.Y + 56) == 12,
+            "The legacy separate action row reserves exactly 12 units below the last measured baseline");
+
+        var plainMessage = new InkProbe(96, 28);
+        var plainAction = new InkProbe(62, 24);
+        var plainDismiss = new InkProbe(46, 42);
+        using var legacyPlainInline = Material.Snackbar(plainMessage, plainAction, plainDismiss);
+        check(Render(legacyPlainInline).Y == 48 && plainMessage.Bounds.Y == 18 &&
+            plainAction.Bounds.Y == 8 && plainDismiss.Bounds.Y == 11,
+            "The default inline layout top-aligns an action without a baseline and centers the message and dismiss slots");
+
+        var legacyRowMessage = new InkProbe(96, 28);
+        var legacyRowAction = new InkProbe(62, 24);
+        var legacyRowDismiss = new InkProbe(46, 42);
+        using var legacyUnevenRow = Material.Snackbar(legacyRowMessage, legacyRowAction, legacyRowDismiss, actionOnNewLine: true);
+        check(Render(legacyUnevenRow).Y == 102 && legacyRowMessage.Bounds.Y == 38 &&
+            legacyRowAction.Bounds.Y == 66 && legacyRowDismiss.Bounds.Y == 66,
+            "The default separate row starts unequal action slots at its top and honors the baseline-free message inset");
+
+        var updated = new Material3SnackbarOptions { UseUpdatedLayout = true };
+        var inlineMessage = new InkProbe(96, 38);
+        var inlineAction = new InkProbe(62, 24);
+        using var inline = Material.Snackbar(inlineMessage, inlineAction, options: updated);
+        check(Render(inline).Y == 66 && inlineMessage.Bounds.Y == 22 && inlineAction.Bounds.Y == 29,
+            "The updated inline layout centers both slots with 14 units of vertical message padding");
+
+        var separateMessage = new InkProbe(700, 30);
+        var separateAction = new InkProbe(62, 24);
+        using var separate = Material.Snackbar(separateMessage, separateAction, actionOnNewLine: true, options: updated);
+        check(Render(separate) == new UiVector2(600, 86) && separateMessage.Bounds == new UiRect(24, 22, 568, 30)
+            && separateAction.Bounds.Y == 66,
+            "The updated separate-button layout pads the message on four sides and leaves four units below the action");
+
+        var updatedRowAction = new InkProbe(62, 24);
+        var updatedRowDismiss = new InkProbe(46, 42);
+        using var updatedUnevenRow = Material.Snackbar(new InkProbe(96, 28), updatedRowAction, updatedRowDismiss,
+            actionOnNewLine: true, options: updated);
+        check(Render(updatedUnevenRow).Y == 102 && updatedRowAction.Bounds.Y == 73 && updatedRowDismiss.Bounds.Y == 64,
+            "The updated separate row centers unequal action slots vertically");
+
+        var paddedState = new Material3SnackbarHostState();
+        paddedState.ShowSnackbar("Saved", duration: Material3SnackbarDuration.Indefinite);
+        using var paddedHost = Material.SnackbarHost(paddedState, reducedMotion: true);
+        var paddedSize = Render(paddedHost);
+        var paddedLabel = Find("Saved", UiAccessibilityRole.Label);
+        _ = Render(single);
+        var plainLabel = Find("Saved", UiAccessibilityRole.Label);
+        check(paddedSize == new UiVector2(624, 72) && paddedLabel.X - plainLabel.X == 12 && paddedLabel.Y - plainLabel.Y == 12,
+            "The default host adds a 12-unit outer margin on each side of its snackbar");
+
+        var coloredState = new Material3SnackbarHostState();
+        coloredState.ShowSnackbar("Saved", "Restore", () => { });
+        var hostedActionColor = new UiColor(227, 207, 19);
+        var hostedOptions = new Material3SnackbarOptions(ActionContentColor: new UiColor(225, 70, 16)) { ActionColor = hostedActionColor };
+        using var coloredHost = Material.SnackbarHost(coloredState, hostedOptions, reducedMotion: true);
+        _ = Render(coloredHost);
+        var coloredAction = Find("Restore", UiAccessibilityRole.Button);
+        var actionUsesHostColor = false;
+        for (var y = (int)coloredAction.Y; y < coloredAction.Y + coloredAction.Height && !actionUsesHostColor; y++)
+        for (var x = (int)coloredAction.X; x < coloredAction.X + coloredAction.Width && !actionUsesHostColor; x++)
+            actionUsesHostColor = Pixel(x, y) == hostedActionColor;
+        check(actionUsesHostColor, "The built-in hosted action uses its own color override");
+
         var state = new Material3SnackbarHostState();
         var undo = 0;
         state.Show("Previous filters are available", actionOnNewLine: true, seconds: double.PositiveInfinity,
@@ -71,11 +150,14 @@ internal static class Material3SnackbarRenderingTests
         check(undo == 0 && tree.CaptureSnapshot().Elements.Any(e => e.Node.Name == "Pending notification"),
             "Dismissing the current snackbar advances the queue without performing its action");
 
+        var narrowDismissed = 0;
         using var narrow = Dux.SizedBox(Material.Snackbar("Wrapped text", actionOnNewLine: false,
             actionLabel: "An action longer than the entire surface", onAction: () => { },
-            dismissLabel: "Dismiss", onDismiss: () => { }), width: 54);
+            dismissLabel: "Dismiss", onDismiss: () => narrowDismissed++), width: 54);
         check(Render(narrow).X == 54 && Find("Dismiss", UiAccessibilityRole.Button).Width <= 54,
             "A narrow snackbar retains its dismiss target without overflowing its parent");
+        Click(narrow, Find("Dismiss", UiAccessibilityRole.Button));
+        check(narrowDismissed == 1, "A narrow snackbar's retained dismiss button accepts exactly one click");
 
         var containerColor = new UiColor(12, 35, 58);
         var contentColor = new UiColor(246, 242, 210);
@@ -122,6 +204,8 @@ internal static class Material3SnackbarRenderingTests
         queue.ShowSnackbar("Next notification", duration: Material3SnackbarDuration.Indefinite);
         _ = Render(customHost);
         var group = tree.CaptureSnapshot().Elements.Single(e => e.Node.Role == UiAccessibilityRole.Group && e.Node.Name == "First notification");
+        check(ReferenceEquals(issued, queue.CurrentSnackbarData) && issued?.Visuals.Message == "First notification",
+            "A custom host receives the same active data that callers can query");
         var accepted = tree.RequestAction(group.Node.Id, group.RuntimeId, UiAccessibilityAction.Invoke, wait: false);
         _ = Render(customHost);
         _ = Render(customHost);
@@ -134,10 +218,14 @@ internal static class Material3SnackbarRenderingTests
             "The accessible host surface dismisses a notification without a close button, and stale data cannot dismiss its replacement");
     }
 
-    private sealed class InkProbe(float width, float height) : UiControlWidget
+    private sealed class InkProbe(float width, float height, UiTextBaselines baselines = default) : UiControlWidget
     {
         internal UiRect Bounds { get; private set; }
-        protected override UiVector2 MeasureContent(UiControlContext context) => new(width, height);
+        protected override UiVector2 MeasureContent(UiControlContext context)
+        {
+            context.SetMeasuredTextBaselines(baselines);
+            return new(width, height);
+        }
         protected override void RenderControl(UiImmediateContext ui)
         {
             var size = new UiControlContext(ui).LayoutConstraints.Constrain(new(width, height));

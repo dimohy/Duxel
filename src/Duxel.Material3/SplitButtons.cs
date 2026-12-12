@@ -10,6 +10,9 @@ public enum Material3SplitButtonStyle { Filled, Tonal, Outlined, Elevated }
 public sealed record Material3SplitButtonShapes(Material3SurfaceCorners? Rest = null,
     Material3SurfaceCorners? Pressed = null, Material3SurfaceCorners? Checked = null)
 {
+    [UiDslOptions] public Material3ButtonCornerKind RestKind { get; init; }
+    [UiDslOptions] public Material3ButtonCornerKind PressedKind { get; init; }
+    [UiDslOptions] public Material3ButtonCornerKind CheckedKind { get; init; }
     [UiDslOptions] public Material3SurfacePolygon? RestOutline { get; init; }
     [UiDslOptions] public Material3SurfacePolygon? PressedOutline { get; init; }
     [UiDslOptions] public Material3SurfacePolygon? CheckedOutline { get; init; }
@@ -23,6 +26,9 @@ public sealed record Material3SplitButtonPartOptions(Material3SplitButtonShapes?
     Material3Symbol? Symbol = null, bool Enabled = true)
 {
     [UiDslOptions] public Material3ButtonElevation? Elevation { get; init; }
+
+    /// <summary>Decorative content in place of the part's label and symbol. The label remains its accessible name.</summary>
+    [UiDslOptions] public UiWidget? Content { get; init; }
 }
 
 /// <summary>The size, style, and configuration of a split button.</summary>
@@ -118,6 +124,8 @@ public static partial class Material
         var dimensions = SplitDimensions.For(size);
         ValidatePart(leadingOptions);
         ValidatePart(trailingOptions);
+        if (leadingOptions?.Content is { } leadingContent && ReferenceEquals(leadingContent, trailingOptions?.Content))
+            throw new ArgumentException("Each split button part must have its own content widget.");
         var leadingIcon = leadingSymbol is { } lead ? Symbol(lead) : default;
         var trailingIcon = trailingSymbol is { } tail ? Symbol(tail) : default;
         var leadingVertical = VerticalPadding(leadingOptions);
@@ -130,6 +138,8 @@ public static partial class Material
             reducedMotion, false, leadingIcon, minimumInteractiveSize, faceSizing, leadingOptions);
         var trailing = new SplitPart(trailingLabel, onTrailing, trailingChecked, dimensions, style, false, trailingEnabled,
             reducedMotion, trailingIconOnly, trailingIcon, minimumInteractiveSize, faceSizing, trailingOptions);
+        leading.AttachContent();
+        trailing.AttachContent();
         return new SplitLayout(leading, trailing, spacing, minimumInteractiveSize);
 
         static float VerticalPadding(Material3SplitButtonPartOptions? part)
@@ -141,7 +151,9 @@ public static partial class Material
         options?.Shapes?.Rest?.Validate();
         options?.Shapes?.Pressed?.Validate();
         options?.Shapes?.Checked?.Validate();
-        if (!ValidButtonElevation(options?.Elevation) ||
+        if (options?.Shapes is { } shapes &&
+                (!Enum.IsDefined(shapes.RestKind) || !Enum.IsDefined(shapes.PressedKind) || !Enum.IsDefined(shapes.CheckedKind)) ||
+            !ValidButtonElevation(options?.Elevation) ||
             options?.Border is { } border && !ValidSurfaceDimension(border.Width) ||
             options?.ContentPadding is { } padding &&
             (!ValidSurfaceDimension(padding.Left) || !ValidSurfaceDimension(padding.Right) ||
@@ -181,6 +193,11 @@ public static partial class Material
             var availableLeading = MathF.Max(0, limits.MaxWidth - trailingSize.X - gap);
             var leadingSize = context.MeasureConstrained(leading, new(0, availableLeading, 0, limits.MaxHeight));
             var height = MathF.Max(leadingSize.Y, trailingSize.Y);
+            if (leading is SplitPart leadingPart && trailing is SplitPart trailingPart)
+            {
+                var faceHeight = MathF.Max(leadingPart.NaturalFaceHeight, trailingPart.NaturalFaceHeight);
+                leadingPart.ArrangedFaceHeight = trailingPart.ArrangedFaceHeight = faceHeight;
+            }
             var visualWidth = leadingSize.X + gap + trailingSize.X;
             var size = limits.Constrain(new(MathF.Max(minimum, visualWidth), MathF.Max(minimum, height)));
             var start = (size.X - visualWidth) / 2;
@@ -199,27 +216,48 @@ public static partial class Material
         private ButtonElevationMotion _elevation;
         private MaterialRipple? _ripple;
         private UiControlInteraction? _source;
-        private bool _rightToLeft;
 
-        protected override bool CanRetainMeasurement => true;
+        protected override bool CanRetainMeasurement => options?.Content is null;
+        internal float NaturalFaceHeight { get; private set; }
+        internal float ArrangedFaceHeight { get; set; }
+        private static UiTextDefaults ContentTypography(in UiTheme theme) => ToTextDefaults(theme, Material3TextStyle.LabelLarge);
         private float StartPadding => options?.ContentPadding?.Left ?? (leading ? sizes.LeadingStart : sizes.TrailingPadding);
         private float EndPadding => options?.ContentPadding?.Right ?? (leading ? sizes.LeadingEnd : sizes.TrailingPadding);
         private float TopPadding => options?.ContentPadding?.Top ?? 0;
         private float BottomPadding => options?.ContentPadding?.Bottom ?? 0;
         private float IconSize => leading ? sizes.LeadingIcon : sizes.TrailingIcon;
-        private readonly string _text = iconOnly ? string.Empty : UiImmediateContext.GetDisplayLabel(label);
+        private readonly string _text = iconOnly || options?.Content is not null ? string.Empty : UiImmediateContext.GetDisplayLabel(label);
+
+        internal void AttachContent()
+        {
+            if (options?.Content is { } content)
+                OwnChild("content", content);
+        }
 
         protected override UiVector2 MeasureContent(UiControlContext context)
         {
-            using var typography = context.BeginTypography<UiSemiboldTypeface, LabelLargeScale>();
-            return MeasurePart(_text.Length == 0 ? default : context.MeasureText(_text), typography.LineHeight);
+            using var typography = context.BeginTypography<UiMediumTypeface, LabelLargeScale>();
+            return MeasurePart(context, _text.Length == 0 ? default : context.MeasureText(_text), typography.LineHeight);
         }
 
-        private UiVector2 MeasurePart(UiVector2 textSize, float lineHeight)
+        private UiVector2 MeasurePart(UiControlContext context, UiVector2 textSize, float lineHeight)
         {
+            NaturalFaceHeight = faceSizing.Height(lineHeight);
+            var minWidth = InteractiveLayoutSize(context);
+            var minHeight = InteractiveLayoutSize(context, minimumInteractiveSize);
+            if (options?.Content is { } content)
+            {
+                var limits = context.LayoutConstraints;
+                using var defaults = context.BeginTextDefaults(ContentTypography(context.Theme));
+                var decoration = context.Immediate.MeasureClippedLayoutDecoration(content,
+                    new(0, MathF.Max(0, limits.MaxWidth - StartPadding - EndPadding),
+                        0, MathF.Max(0, limits.MaxHeight - TopPadding - BottomPadding)));
+                NaturalFaceHeight = MathF.Max(NaturalFaceHeight, decoration.Y + TopPadding + BottomPadding);
+                return new(MathF.Max(minWidth, decoration.X + StartPadding + EndPadding), MathF.Max(minHeight, NaturalFaceHeight));
+            }
             var iconWidth = iconOnly ? IconSize : icon.IsEmpty ? 0 : IconSize + 8;
-            return new(MathF.Max(48, textSize.X + iconWidth + StartPadding + EndPadding),
-                MathF.Max(minimumInteractiveSize, faceSizing.Height(lineHeight)));
+            return new(MathF.Max(minWidth, textSize.X + iconWidth + StartPadding + EndPadding),
+                MathF.Max(minHeight, NaturalFaceHeight));
         }
 
         protected override void RenderControl(UiImmediateContext ui)
@@ -229,10 +267,10 @@ public static partial class Material
             var binding = checkedState;
             var selected = binding?.Value ?? false;
             UiButtonInteraction input;
-            using (var typography = context.BeginTypography<UiSemiboldTypeface, LabelLargeScale>())
+            using (var typography = context.BeginTypography<UiMediumTypeface, LabelLargeScale>())
             {
                 var textSize = _text.Length == 0 ? default : context.MeasureText(_text);
-                var size = context.ConstrainToLayout(MeasurePart(textSize, typography.LineHeight));
+                var size = context.ConstrainToLayout(MeasurePart(context, textSize, typography.LineHeight));
                 if (size.X <= 0 || size.Y <= 0)
                     return;
                 var origin = ui.AllocateLayoutBox(size);
@@ -247,7 +285,7 @@ public static partial class Material
                         : ui.ProcessPlacedToggle<UiReleaseButtonBehavior>(context, id, bounds, out resolved);
                     if (binding is not null && input.Activated)
                         selected = !selected;
-                    Paint(ui, context, textSize, typography.LineHeight, bounds, input, selected);
+                    Paint(ui, context, textSize, bounds, input, selected);
                     if (binding is null)
                         ui.PublishPlacedButton<UiReleaseButtonBehavior>(resolved, label, bounds);
                     else
@@ -269,20 +307,19 @@ public static partial class Material
             }
         }
 
-        private void Paint(UiImmediateContext ui, UiControlContext context, UiVector2 textSize, float lineHeight, UiRect bounds,
+        private void Paint(UiImmediateContext ui, UiControlContext context, UiVector2 textSize, UiRect bounds,
             UiButtonInteraction input, bool selected)
         {
             var external = options?.InteractionSource is { } source
                 ? (_source ??= new(source, RequestFrame)).Update(ui, input, context.IsEnabled)
                 : UiInteraction.None;
             var pressed = context.IsEnabled && (input.Held || (external & UiInteraction.Press) != 0);
-            var faceHeight = MathF.Min(bounds.Height, faceSizing.Height(lineHeight));
+            var faceHeight = MathF.Min(bounds.Height, MathF.Max(NaturalFaceHeight, ArrangedFaceHeight));
             var face = bounds with { Y = bounds.Y + (bounds.Height - faceHeight) / 2, Height = faceHeight };
             var outer = MathF.Min(face.Width, face.Height) / 2;
             var forced = context.Theme.ForcedColors;
             var rtl = context.RightToLeft;
-            var outerLeft = leading != rtl;
-            var shape = SampleShape(context, face, outer, outerLeft, pressed, selected);
+            var shape = SampleShape(context, face, outer, pressed, selected);
             var palette = Material3Theme.Colors(context.Theme);
             var (fill, ink, border) = style switch
             {
@@ -340,6 +377,16 @@ public static partial class Material
             if (contentWidth <= 0 || contentHeight <= 0)
                 return;
 
+            if (options?.Content is { } content)
+            {
+                using var defaults = context.BeginTextDefaults(ContentTypography(context.Theme) with { Color = ink });
+                var decoration = ui.MeasureClippedLayoutDecoration(content, new(0, contentWidth, 0, contentHeight));
+                var decorationStart = StartPadding + (contentWidth - decoration.X) * .5f;
+                var y = face.Y + TopPadding + (contentHeight - decoration.Y) * .5f;
+                UiMenuSlotLayout.RenderWidget(context, content, Place(decorationStart, decoration.X, y, decoration.Y), ink);
+                return;
+            }
+
             var preferredIconSize = iconOnly || !icon.IsEmpty ? IconSize : 0;
             var iconSize = MathF.Min(preferredIconSize, MathF.Min(contentWidth, contentHeight));
             var gap = !iconOnly && !icon.IsEmpty && textSize.X > 0 ? MathF.Min(8, contentWidth - iconSize) : 0;
@@ -375,7 +422,7 @@ public static partial class Material
                 => new(rtl ? face.X + face.Width - start - width : face.X + start, y, width, height);
         }
 
-        private UiRoundedSurfaceStyle SampleShape(UiControlContext context, UiRect face, float outer, bool outerLeft,
+        private UiRoundedSurfaceStyle SampleShape(UiControlContext context, UiRect face, float outer,
             bool pressed, bool selected)
         {
             var configured = options?.Shapes;
@@ -384,15 +431,19 @@ public static partial class Material
                 return ButtonOutline(outline, rtl);
             var size = new UiVector2(face.Width, face.Height);
             var desired = pressed ? configured?.Pressed : selected ? configured?.Checked : configured?.Rest;
+            var kind = (pressed ? configured?.PressedKind : selected ? configured?.CheckedKind : configured?.RestKind)
+                ?? Material3ButtonCornerKind.Rounded;
             var inner = pressed ? sizes.PressedCorner : selected ? outer : sizes.InnerCorner;
-            var corners = desired?.ResolveUnfitted(size, rtl) ?? SizesCorners(outer, MathF.Min(inner, outer), outerLeft);
+            inner = MathF.Min(inner, outer);
+            var corners = desired?.ResolveUnfitted(size, rightToLeft: false) ?? SizesCorners(outer, inner, leading);
+            var mirrored = desired?.ResolveUnfitted(size, rightToLeft: true) ?? SizesCorners(outer, inner, !leading);
             if (configured?.RestOutline is not null || configured?.PressedOutline is not null ||
                 checkedState is not null && configured?.CheckedOutline is not null)
-                return ButtonCorners(corners, Material3ButtonCornerKind.Rounded, size);
+                return ButtonCorners(rtl ? mirrored : corners, kind, size);
             var ui = context.Immediate;
-            var snap = reducedMotion || ui.HostPrefersReducedMotion || context.Theme.ForcedColors.HasValue || !context.IsEnabled || _rightToLeft != rtl;
-            _rightToLeft = rtl;
-            return _shapeMotion.Sample(ui, size, corners, Material3ButtonCornerKind.Rounded, snap);
+            var snap = reducedMotion || ui.HostPrefersReducedMotion || context.Theme.ForcedColors.HasValue || !context.IsEnabled;
+            var (damping, stiffness) = Material3Theme.Spring(context.Theme, Material3SpringRole.DefaultEffects);
+            return _shapeMotion.Sample(ui, size, corners, kind, snap, damping, stiffness, mirrored, rtl);
         }
 
         private static UiCornerRadii SizesCorners(float outer, float inner, bool outerLeft)

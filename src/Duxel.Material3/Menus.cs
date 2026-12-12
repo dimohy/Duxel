@@ -4,6 +4,13 @@ namespace Duxel.Material3;
 
 public static partial class Material
 {
+    /// <summary>Shows the standard Material menu at a caller-owned anchor and binds its open state.</summary>
+    public static UiWidget DropdownMenu(string label, UiWidget anchor, UiBinding<bool> expanded,
+        UiMenuOption[] choices, Action<string> onSelect, Material3MenuPopupOptions? popup = null,
+        Material3MenuSurfaceOptions? surface = null)
+        => new UiAnchoredMenuPopup<DropdownMenuPresentation>(label, anchor, expanded, choices, onSelect,
+            PopupOptions(popup, surface));
+
     public static UiWidget DropdownMenu(string label, UiMenuOption[] choices, Action<string> onSelect)
         => new UiMenu<DropdownMenuPresentation>(label, choices, onSelect);
 
@@ -98,6 +105,8 @@ public static partial class Material
         {
             Surface = surface is not null ? ValidateMenuSurface(surface) : anchored ? AnchoredMenuSurface : DefaultMenuSurface,
             ArrangePopup = anchored ? MaterialMenuPlacement.Anchored : MaterialMenuPlacement.Dropdown,
+            RespectWindowInsets = true,
+            AllowMenusWithOnlyDisabledItems = true,
             RememberScrollOffset = true,
             TouchScroll = true
         };
@@ -117,15 +126,23 @@ public static partial class Material
     private readonly struct DropdownMenuPresentation : IUiMenuPresentation
     {
         private const float Inset = 12;
+        private static float ItemInset(UiControlContext context)
+            => UiMenuOptions.RoundLayoutLength(Inset, context.Immediate.DisplayFramebufferScale.X);
         public static bool CanRetainTriggerMeasurement => true;
         public static bool StyledGroupsSupplySurface => true;
         public static bool UseItemStyles => true;
+        static IUiMenuItemStyle? IUiMenuPresentation.DefaultItemStyle => PlainMenuItemStyle.Instance;
         public static UiMenuOptions DefaultOptions => new(MinimumWidth: 112, ItemHeight: 48, Padding: 8)
         {
+            SnapLayoutToDevicePixels = true,
+            VerticalPaddingOnly = true,
             TextScaledMaximumWidth = 280,
-            CreatePopupMotion = static (theme, initiallyOpen) => new MaterialFadeScaleMotion(Material3Theme.IsExpressive(theme), initiallyOpen),
+            CreatePopupMotion = static (theme, initiallyOpen) => new MaterialFadeScaleMotion(theme, initiallyOpen),
             Surface = DefaultMenuSurface,
             ArrangePopup = MaterialMenuPlacement.Dropdown,
+            RespectWindowInsets = true,
+            DismissOnBack = true,
+            AllowMenusWithOnlyDisabledItems = true,
             RememberScrollOffset = true,
             TouchScroll = true
         };
@@ -148,18 +165,22 @@ public static partial class Material
 
         public static float MeasureItem(UiControlContext context, UiMenuItemContent content)
             => content.ItemStyle is MenuItemDefinition item
-                ? UiMenuContentLayout.Measure(context, content, 0, MaterialMenuText) + item.WidthPadding
-                : UiMenuContentLayout.Measure(context, content, Inset, SlotTypography(content));
+                ? UiMenuContentLayout.Measure(context, item.LeadingContent(content), 0, item.Typography(context))
+                    + item.WidthPadding(context)
+                : UiMenuContentLayout.Measure(context, content, ItemInset(context), MaterialMenuText(context));
 
         public static float MeasureItemHeight(UiControlContext context, UiMenuItemContent content, float width, UiMenuOptions options)
         {
             if (content.ItemStyle is not MenuItemDefinition item)
-                return UiMenuContentLayout.MeasureHeight(context, content, width, options, Inset, Inset,
-                    wrapLabel: true, SlotTypography(content), wrappedExtra: 12);
+            {
+                var inset = ItemInset(context);
+                return UiMenuContentLayout.MeasureHeight(context, content, width, options, inset, inset,
+                    wrapLabel: true, MaterialMenuText(context), wrappedExtra: 12);
+            }
             var padding = item.HeightPadding(content);
             var inner = options with { ItemHeight = MathF.Max(1, options.ItemHeight - padding) };
-            return UiMenuContentLayout.MeasureHeight(context, content, MathF.Max(0, width - item.WidthPadding),
-                inner, 0, 0, wrapLabel: true, MaterialMenuText, wrappedExtra: 0) + padding;
+            return UiMenuContentLayout.MeasureHeight(context, item.LeadingContent(content), MathF.Max(0, width - item.WidthPadding(context)),
+                inner, 0, 0, wrapLabel: true, item.Typography(context), wrappedExtra: 0) + padding;
         }
 
         public static void PaintSurface(UiControlContext context, UiRect bounds)
@@ -188,7 +209,8 @@ public static partial class Material
             }
             var theme = context.Theme;
             var colors = Material3Theme.Colors(theme);
-            var opacity = interaction.Held || interaction.FocusVisible ? .1f : interaction.Hovered ? .08f : 0;
+            var touch = context.Immediate.IsTouchContact && theme.ForcedColors is null;
+            var opacity = (!touch && interaction.Held) || interaction.FocusVisible ? .1f : !touch && interaction.Hovered ? .08f : 0;
             var foreground = content.VisualGroupForeground ?? colors.OnSurface;
             var secondary = content.VisualGroupForeground is { } groupInk && groupInk != colors.OnSurface
                 ? groupInk : colors.OnSurfaceVariant ?? foreground;
@@ -212,13 +234,13 @@ public static partial class Material
             }
             else
                 context.Frame(bounds, fill, default, 0, 0);
+            if (content.ItemPaint is PlainMenuItemPaint plain)
+                plain.PaintTouch(context, bounds, content, interaction, options, foreground);
+            var inset = ItemInset(context);
             UiMenuContentLayout.Paint(context, content, bounds, interaction, options, foreground, secondary,
-                secondary, check, Inset, Inset, wrapLabel: true, subTextColor: secondary, SlotTypography(content),
+                secondary, check, inset, inset, wrapLabel: true, subTextColor: secondary, MaterialMenuText(context),
                 MaterialMenuCheck, MaterialSubmenuMarker(options.RightToLeft));
         }
-
-        private static UiMenuTextStyles SlotTypography(UiMenuItemContent content)
-            => content.Slots is not null ? MaterialMenuText : default;
 
         public static void PaintFocus(UiControlContext context, UiRect bounds, UiButtonInteraction interaction, UiMenuOptions options)
         {

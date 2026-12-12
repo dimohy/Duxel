@@ -9,6 +9,7 @@ using System.Numerics;
 namespace Duxel.Core;
 
 [StructLayout(LayoutKind.Sequential)]
+[UiDslOptions]
 public readonly record struct UiVector2(float X, float Y);
 
 public readonly record struct UiVector4(float X, float Y, float Z, float W);
@@ -216,6 +217,9 @@ public struct UiTheme
     private UiThemeColors _colors;
     /// <summary>Optional immutable palette data supplied by the design system that created this theme.</summary>
     public object? DesignPalette { readonly get; init; }
+    /// <summary>An immutable cache key for theme-dependent sizing, separate from paint-only colors.</summary>
+    public object? LayoutStyleKey { readonly get; init; }
+    internal UiTextMotion? DefaultTextMotion { readonly get; init; }
     public UiForcedColorPalette? ForcedColors
     {
         get; set;
@@ -1855,6 +1859,9 @@ public enum UiKey
 
 public readonly record struct UiKeyEvent(UiKey Key, bool IsDown, KeyModifiers Modifiers)
 {
+    /// <summary>Marks Enter delivered as a software keyboard action instead of a hardware key.</summary>
+    public bool IsImeAction { get; init; }
+    internal UiTextImeAction? RequestedImeAction { get; init; }
     public bool IsRepeat
     {
         get; init;
@@ -2109,21 +2116,29 @@ public readonly record struct UiDrawCommand(
 {
     internal bool OpaqueAnalyticRange { get; init; }
     internal bool TintFromTextureAlpha { get; init; }
+    internal UiTextureId? TextBrushTextureId { get; init; }
+    internal UiTextureId? SecondaryTextureId => TextBrushTextureId ?? WhiteBackdropTextureId;
     internal UiProjectedGlyphDraw? ProjectedGlyphs { get; init; }
     public bool IsBackdropComposite => WhiteBackdropTextureId.HasValue;
     public bool IsLinearGradientPrimitive => Kind == UiDrawCommandKind.RectFilledPrimitives && VertexOffset == (uint)UiRectGeometryVariant.LinearGradient;
     public bool IsImagePrimitive => Kind == UiDrawCommandKind.RectFilledPrimitives && VertexOffset == (uint)UiRectGeometryVariant.Image;
     public bool UsesPairedPrimitiveRecords => Kind == UiDrawCommandKind.RectFilledPrimitives
         && VertexOffset is (uint)UiRectGeometryVariant.LinearGradient or (uint)UiRectGeometryVariant.Image
-            or (uint)UiRectGeometryVariant.RadialGradient or (uint)UiRectGeometryVariant.SweepGradient or (uint)UiRectGeometryVariant.SoftShadow;
+            or (uint)UiRectGeometryVariant.RadialGradient or (uint)UiRectGeometryVariant.SweepGradient
+            or (uint)UiRectGeometryVariant.SoftShadow or (uint)UiRectGeometryVariant.PatternedRipple;
     internal bool UsesGradientStopRecords => Kind == UiDrawCommandKind.RectFilledPrimitives && VertexOffset == (uint)UiRectGeometryVariant.GradientStops;
     internal bool UsesVariablePrimitiveRecords => Kind == UiDrawCommandKind.RectFilledPrimitives && IsVariablePrimitiveVariant(VertexOffset);
-    internal static bool IsVariablePrimitiveVariant(uint variant) => variant is (uint)UiRectGeometryVariant.GradientStops or (uint)UiRectGeometryVariant.BrushStack;
-    internal bool UsesRelativePrimitiveRecords => UsesPairedPrimitiveRecords || UsesVariablePrimitiveRecords;
+    internal static bool IsVariablePrimitiveVariant(uint variant) => variant is (uint)UiRectGeometryVariant.GradientStops
+        or (uint)UiRectGeometryVariant.BrushStack or (uint)UiRectGeometryVariant.TextGradient or (uint)UiRectGeometryVariant.TextShader;
+    private bool UsesProjectedPrimitiveRecords => Kind == UiDrawCommandKind.RectFilledPrimitives
+        && VertexOffset == (uint)UiRectGeometryVariant.ProjectedSoftShadow;
+    internal bool UsesRelativePrimitiveRecords => UsesPairedPrimitiveRecords || UsesVariablePrimitiveRecords || UsesProjectedPrimitiveRecords;
     public uint PrimitiveDrawMode => Kind == UiDrawCommandKind.Triangles ? 0u : UsesRelativePrimitiveRecords ? VertexOffset : 1u;
-    public uint PrimitiveInstanceCount => UsesVariablePrimitiveRecords ? 1u : UsesPairedPrimitiveRecords
-        ? ElementCount % 2 == 0 ? ElementCount / 2 : throw new InvalidOperationException("A paired primitive command requires complete two-slot records.")
+    public uint PrimitiveInstanceCount => UsesVariablePrimitiveRecords ? 1u : UsesProjectedPrimitiveRecords ? CountPrimitiveRecords(3)
+        : UsesPairedPrimitiveRecords ? CountPrimitiveRecords(2)
         : ElementCount;
+    private uint CountPrimitiveRecords(uint stride) => ElementCount % stride == 0 ? ElementCount / stride
+        : throw new InvalidOperationException($"The primitive command requires complete {stride}-slot records.");
     public uint PrimitiveVertexCount => Kind == UiDrawCommandKind.RectFilledPrimitives && VertexOffset == (uint)UiRectGeometryVariant.Border ? 48u : 6u;
 }
 
@@ -2664,8 +2679,8 @@ public sealed partial record class UiDrawList(
             hash = HashStaticGeometryValue(hash, command.ClipRect.Height);
             hash = HashStaticGeometryValue(hash, command.TextureId.Value);
             hash = HashStaticGeometryValue(hash, (command.WhiteBackdropTextureId.HasValue ? 1u : 0u)
-                | (command.TintFromTextureAlpha ? 2u : 0u));
-            hash = HashStaticGeometryValue(hash, command.WhiteBackdropTextureId?.Value ?? 0);
+                | (command.TintFromTextureAlpha ? 2u : 0u) | (command.TextBrushTextureId.HasValue ? 4u : 0u));
+            hash = HashStaticGeometryValue(hash, command.SecondaryTextureId?.Value ?? 0);
             hash = HashStaticGeometryValue(hash, command.ElementCount);
             hash = HashStaticGeometryValue(hash, command.IndexOffset);
             hash = HashStaticGeometryValue(hash, command.VertexOffset);
@@ -2697,8 +2712,8 @@ public sealed partial record class UiDrawList(
             hash = (hash ^ (command.CircleCutoutIndexPlusOne != 0 ? 1u : 0u)) * 1099511628211UL;
             hash = (hash ^ (ulong)command.TextureId.Value) * 1099511628211UL;
             hash = (hash ^ ((command.WhiteBackdropTextureId.HasValue ? 1u : 0u)
-                | (command.TintFromTextureAlpha ? 2u : 0u))) * 1099511628211UL;
-            hash = (hash ^ (ulong)(command.WhiteBackdropTextureId?.Value ?? 0)) * 1099511628211UL;
+                | (command.TintFromTextureAlpha ? 2u : 0u) | (command.TextBrushTextureId.HasValue ? 4u : 0u))) * 1099511628211UL;
+            hash = (hash ^ (ulong)(command.SecondaryTextureId?.Value ?? 0)) * 1099511628211UL;
             hash = (hash ^ (command.Callback is null ? 0u : 1u)) * 1099511628211UL;
         }
         hash = (hash ^ (uint)commands.Length) * 1099511628211UL;
@@ -2744,8 +2759,8 @@ public sealed partial record class UiDrawList(
             hash = HashStaticGeometryValue(hash, command.ClipRect.Height);
             hash = HashStaticGeometryValue(hash, command.TextureId.Value);
             hash = HashStaticGeometryValue(hash, (command.WhiteBackdropTextureId.HasValue ? 1u : 0u)
-                | (command.TintFromTextureAlpha ? 2u : 0u));
-            hash = HashStaticGeometryValue(hash, command.WhiteBackdropTextureId?.Value ?? 0);
+                | (command.TintFromTextureAlpha ? 2u : 0u) | (command.TextBrushTextureId.HasValue ? 4u : 0u));
+            hash = HashStaticGeometryValue(hash, command.SecondaryTextureId?.Value ?? 0);
             hash = HashStaticGeometryValue(hash, command.ElementCount);
             hash = HashStaticGeometryValue(hash, (uint)command.Kind);
             hash = HashStaticGeometryValue(hash, schedulingBounds.X);
@@ -2841,6 +2856,9 @@ public sealed partial record class UiDrawData(
     bool HasDynamicDirtyRect = false
 ) : IDisposable
 {
+    internal UiOwnedMenuPopup[] OwnedMenuPopups { get; init; } = [];
+    internal UiTextureId? ThemeSnapshotCapture { get; init; }
+    internal UiTextureId? ThemeSnapshotReveal { get; init; }
     private byte[]? _texturePayload;
     private bool _texturePayloadCaptured;
     internal UiPooledList<UiDrawListScenePool.Lease>? FrameSceneLeases
@@ -3192,13 +3210,38 @@ public interface IUiContext : IDisposable
     UiDrawData GetDrawData();
 }
 
+/// <summary>Uncommitted IME text and its optional UTF-16 caret offset within that text.</summary>
+/// <remarks>A null caret offset places the caret at the end of the composition.</remarks>
+public readonly record struct UiImeComposition(string? Text, int? CaretOffset);
+
 public interface IUiImeHandler
 {
+    /// <summary>Whether committed text comes from this handler in place of the host's character events.</summary>
+    bool SuppliesCommittedText => true;
     void SetCaretRect(UiRect caretRect, UiRect inputRect, float fontPixelHeight, float fontPixelWidth);
     string? GetCompositionText();
+    /// <summary>Reads the preedit text and its caret position together.</summary>
+    UiImeComposition GetComposition() => new(GetCompositionText(), null);
     void SetCompositionOwner(string? inputId);
+    /// <summary>Identifies the focused editor and supplies any native input method hints.</summary>
+    void SetCompositionOwner(string? inputId, UiTextKeyboardType keyboardType, UiTextImeAction action) => SetCompositionOwner(inputId);
+    void SetCompositionOwner(string? inputId, UiTextInputHints hints) => SetCompositionOwner(inputId, hints.KeyboardType, hints.ImeAction);
     /// <summary>Retires a removed input's pending commits and ownership without retargeting them to another input.</summary>
     void ReleaseInput(string inputId);
+    /// <summary>Discards the current composition and pending commits for an input that remains focused.</summary>
+    void DiscardComposition(string inputId)
+    {
+        ReleaseInput(inputId);
+        SetCompositionOwner(inputId);
+    }
+    /// <summary>Ends editing for this input and requests dismissal of its on-screen keyboard when supported.</summary>
+    void EndInputSession(string inputId) => ReleaseInput(inputId);
+    /// <summary>Asks the host to show its software keyboard for a touched, editable input.</summary>
+    void ShowSoftwareKeyboard(string inputId) { }
+    /// <summary>Requests dismissal of the software keyboard while the editor retains focus.</summary>
+    void DismissSoftwareKeyboard(string inputId) { }
+    /// <summary>Requests dismissal of the software keyboard while keeping this editor active.</summary>
+    bool TryDismissSoftwareKeyboard(string inputId) => false;
     string? ConsumeCommittedText(string inputId);
     string? ConsumeRecentCommittedText();
 }
@@ -3212,10 +3255,19 @@ public readonly record struct UiFrameInfo(
     UiVector2 DisplayFramebufferScale
 )
 {
+    /// <summary>Input device types reported by the native host for this frame.</summary>
+    public UiInputDevices InputDevices { get; init; }
+    internal bool SupportsOwnedMenuPopups { get; init; }
+    internal bool SupportsOwnedMenuPopupMotion { get; init; }
+    internal bool SupportsBitmapPopups { get; init; }
+    internal bool SupportsOwnedPopupCapturePolicy { get; init; }
     /// <summary>Unobstructed region for viewport-constrained popups, in client logical coordinates. An empty region hides them.</summary>
     public UiRect? PopupWorkArea { get; init; }
+    internal UiRect? HostDisplayBounds { get; init; }
     /// <summary>Client-edge obstructions in logical coordinates.</summary>
     public UiWindowInsets WindowInsets { get; init; }
+    /// <summary>The host reports that its native window is configured for capture exclusion.</summary>
+    public bool IsWindowCaptureExcluded { get; init; }
     /// <summary>Seconds the host parked the render loop between frames while awaiting work.</summary>
     public double IdleWaitSeconds { get; init; }
     /// <summary>The host requested immediate visual transitions for controls that support reduced motion.</summary>

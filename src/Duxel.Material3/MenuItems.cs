@@ -15,7 +15,13 @@ public sealed record Material3MenuItemOptions(Material3MenuItemPosition Position
     Material3MenuGroupColor? Color = null, UiEdgeInsets? ContentPadding = null,
     Material3SurfaceCorners? Corners = null, Material3SurfaceCorners? SelectedCorners = null,
     Material3MenuItemColors? Rest = null, Material3MenuItemColors? Selected = null,
-    Material3MenuItemColors? Disabled = null, Material3MenuItemColors? DisabledSelected = null, bool ReducedMotion = false);
+    Material3MenuItemColors? Disabled = null, Material3MenuItemColors? DisabledSelected = null, bool ReducedMotion = false)
+{
+    [UiDslOptions] public Material3SurfacePolygon? Polygon { get; init; }
+    [UiDslOptions] public Material3SurfacePolygon? SelectedPolygon { get; init; }
+    [UiDslOptions] public float? LeadingSpacing { get; init; }
+    [UiDslOptions] public float? TrailingSpacing { get; init; }
+}
 
 public static partial class Material
 {
@@ -23,15 +29,23 @@ public static partial class Material
     private static readonly UiMenuIcon MaterialMenuCheck = Symbol(Material3Symbol.Check);
     private static readonly UiMenuIcon MaterialMenuAfter = UiMenuIcon.Create<MenuAfterMark, MenuAfterMark>();
     private static readonly UiMenuIcon MaterialMenuBefore = UiMenuIcon.Create<MenuBeforeMark, MenuBeforeMark>();
-    private static readonly UiMenuTextStyles MaterialMenuText = new(
-        static context => context.BeginTypography<UiSemiboldTypeface, LabelLargeScale>(),
-        static context => context.BeginTypography<UiRegularTypeface, BodyMediumScale>(),
-        static context => context.BeginTypography<UiRegularTypeface, BodyMediumScale>())
+    private static UiMenuTextStyles MaterialMenuText(UiControlContext context)
     {
-        SlotLabel = ToTextDefaults(Material3TextStyle.LabelLarge),
-        SlotSupporting = ToTextDefaults(Material3TextStyle.BodyMedium),
-        SlotTrailing = ToTextDefaults(Material3TextStyle.BodyMedium)
-    };
+        var secondary = ToTextDefaults(context.Theme, Material3TextStyle.BodyMedium);
+        var precision = Material3Theme.UsesPrecisionPointerSizing(context);
+        return new(static control => control.BeginTypography<UiMediumTypeface, LabelLargeScale>(),
+            static control => control.BeginTypography<UiRegularTypeface, BodyMediumScale>(),
+            static control => control.BeginTypography<UiRegularTypeface, BodyMediumScale>())
+        {
+            SlotLabel = ToTextDefaults(context.Theme, Material3TextStyle.LabelLarge),
+            SlotSupporting = secondary,
+            SlotTrailing = secondary,
+            LeadingIconSpacing = precision ? 12 : null,
+            TrailingSpacing = precision ? 12 : null,
+            TrailingTextEndPadding = precision ? 6 : 0,
+            ReserveTrackingWidth = true
+        };
+    }
 
     private static UiMenuIcon MaterialSubmenuMarker(bool rightToLeft) => rightToLeft ? MaterialMenuBefore : MaterialMenuAfter;
 
@@ -79,19 +93,25 @@ public static partial class Material
 
     private static UiMenuOption WithMenuItemStyle(UiMenuOption item, Material3MenuItemOptions options,
         UiInteractionSource? source = null, UiMenuIcon selectedIcon = default)
+        => item with { ItemStyle = CreateMenuItemStyle(options, source, selectedIcon) };
+
+    private static MenuItemDefinition CreateMenuItemStyle(Material3MenuItemOptions options,
+        UiInteractionSource? source = null, UiMenuIcon selectedIcon = default)
     {
         ArgumentNullException.ThrowIfNull(options);
         if ((uint)options.Position > (uint)Material3MenuItemPosition.Trailing ||
-            options.Color is { } color && (uint)color > (uint)Material3MenuGroupColor.Vibrant)
+            options.Color is { } color && (uint)color > (uint)Material3MenuGroupColor.Vibrant ||
+            options.LeadingSpacing is { } leading && !ValidSurfaceDimension(leading) ||
+            options.TrailingSpacing is { } trailing && !ValidSurfaceDimension(trailing))
             throw new ArgumentOutOfRangeException(nameof(options));
         var padding = options.ContentPadding ?? new(12);
         if (!ValidSurfaceDimension(padding.Left) || !ValidSurfaceDimension(padding.Top) ||
             !ValidSurfaceDimension(padding.Right) || !ValidSurfaceDimension(padding.Bottom) ||
             !float.IsFinite(padding.Left + padding.Right) || !float.IsFinite(padding.Top + padding.Bottom))
             throw new ArgumentOutOfRangeException(nameof(options), "Menu item padding must be finite and nonnegative.");
-        options.Corners?.Validate();
-        options.SelectedCorners?.Validate();
-        return item with { ItemStyle = new MenuItemDefinition(options, padding, source, selectedIcon) };
+        ValidateMenuOutline(options.Corners, options.Polygon, nameof(options));
+        ValidateMenuOutline(options.SelectedCorners, options.SelectedPolygon, nameof(options));
+        return new(options, padding, source, selectedIcon);
     }
 
     private static UiMenuOption StyleGroupedItem(UiMenuOption item, UiMenuVisualGroup group, Material3MenuGroupColor color,
@@ -120,9 +140,41 @@ public static partial class Material
     private sealed record MenuItemDefinition(Material3MenuItemOptions Options, UiEdgeInsets Padding,
         UiInteractionSource? Source, UiMenuIcon SelectedIcon) : IUiMenuItemStyle
     {
-        internal float WidthPadding => Padding.Left + Padding.Right + 8;
+        internal UiEdgeInsets ContentPadding(UiControlContext context) =>
+            Options.ContentPadding is null && Material3Theme.UsesPrecisionPointerSizing(context) ? new(16, 12, 10, 12) : Padding;
+
+        internal float WidthPadding(UiControlContext context)
+        {
+            var padding = ContentPadding(context);
+            return padding.Left + padding.Right + 8;
+        }
+
+        internal UiMenuTextStyles Typography(UiControlContext context)
+        {
+            var typography = MaterialMenuText(context);
+            return typography with
+            {
+                LeadingIconSpacing = Options.LeadingSpacing ?? typography.LeadingIconSpacing,
+                TrailingSpacing = Options.TrailingSpacing ?? typography.TrailingSpacing
+            };
+        }
         internal float HeightPadding(UiMenuItemContent content) => Padding.Top + Padding.Bottom + 2 * VerticalMargin(content);
         public UiMenuItemPaint CreatePaint(Action? requestFrame) => new StyledMenuItemPaint(this, requestFrame);
+
+        internal bool HasSelectedOnlyIcon(UiMenuItemContent content)
+            => content.Checked.HasValue && content.Icon.IsEmpty && content.Slots?.Leading is null &&
+                (!SelectedIcon.IsEmpty || content.Slots?.SelectedLeading is not null);
+
+        internal UiMenuItemContent LeadingContent(UiMenuItemContent content, bool retainSelectionIcon = false)
+            => SelectedIcon.IsEmpty || content.Slots?.SelectedLeading is not null
+                ? content
+                : content with
+                {
+                    Icon = content.Checked == true || retainSelectionIcon ? SelectedIcon : content.Icon,
+                    HasIcons = true,
+                    HasCheckmarks = false,
+                    Checked = null
+                };
     }
 
     private static float VerticalMargin(UiMenuItemContent content) => content.SubText is null && content.Slots?.Supporting is null ? 0 : 2;
@@ -131,7 +183,9 @@ public static partial class Material
     {
         private readonly UiControlInteraction? _interaction = definition.Source is { } source
             ? new(source, requestFrame ?? IgnoreInvalidation) : null;
-        private MaterialEffectsSpring _shapeMotion, _colorMotion;
+        private MaterialEffectsSpring _shapeMotion, _iconWidth, _iconOpacity;
+        private MaterialColorTransition? _containerMotion;
+        private UiPaintGroup? _leadingPaint;
         private MaterialRipple? _ripple;
         private UiRoundedSurfaceStyle _style;
         private UiRect _face;
@@ -146,56 +200,78 @@ public static partial class Material
             var colors = Material3Theme.Colors(context.Theme);
             var enabled = context.IsEnabled;
             var selected = content.Checked == true;
-            var snap = options.ReducedMotion || ui.HostPrefersReducedMotion || forced.HasValue;
-            var expressive = Material3Theme.IsExpressive(context.Theme);
-            var shapeProgress = Math.Clamp(_shapeMotion.Update(ui, selected ? 1 : 0, snap,
-                expressive ? .6 : .9, expressive ? 800 : 1400), 0, 1);
-            var colorProgress = Math.Clamp(_colorMotion.Update(ui, selected ? 1 : 0, snap, 1, 3800), 0, 1);
+            var snap = options.ReducedMotion || menu.ReducedMotion || ui.HostPrefersReducedMotion || forced.HasValue;
             var margin = VerticalMargin(content);
             _face = Inset(row, new(4, margin));
             var size = new UiVector2(_face.Width, _face.Height);
-            var rest = options.Corners?.Resolve(size, menu.RightToLeft) ?? RestingCorners(options.Position);
-            var chosen = options.SelectedCorners?.Resolve(size, menu.RightToLeft) ?? new UiCornerRadii(12, 12, 12, 12);
+            var themeShapes = Material3Theme.Shapes(context.Theme);
+            var inner = options is { Corners: null, Polygon: null }
+                && options.Position is not (Material3MenuItemPosition.Leading or Material3MenuItemPosition.Trailing)
+                ? themeShapes?.ExtraSmall : null;
+            var selectedToken = options is { SelectedCorners: null, SelectedPolygon: null } ? themeShapes?.Medium : null;
+            var rest = options.Corners?.ResolveUnfitted(size, menu.RightToLeft)
+                ?? inner?.ResolveUnfitted(size, menu.RightToLeft) ?? RestingCorners(options.Position);
+            var chosen = options.SelectedCorners?.ResolveUnfitted(size, menu.RightToLeft)
+                ?? selectedToken?.ResolveUnfitted(size, menu.RightToLeft) ?? new UiCornerRadii(12, 12, 12, 12);
+            var cut = (selected ? selectedToken : inner)?.CutCorners == true;
+            var spatial = Material3Theme.Spring(context.Theme, Material3SpringRole.FastSpatial);
+            var shapeProgress = Math.Clamp(_shapeMotion.Update(ui, selected ? 1 : 0, snap ||
+                options.Polygon is not null || options.SelectedPolygon is not null || (inner?.CutCorners == true) != (selectedToken?.CutCorners == true),
+                spatial), 0, 1);
             float Corner(float a, float b) => a + (b - a) * shapeProgress;
             var corners = new UiCornerRadii(Corner(rest.TopLeft, chosen.TopLeft), Corner(rest.TopRight, chosen.TopRight),
                 Corner(rest.BottomRight, chosen.BottomRight), Corner(rest.BottomLeft, chosen.BottomLeft)).Fit(size);
             var vibrant = options.Color == Material3MenuGroupColor.Vibrant;
-            var defaultLabel = vibrant ? colors.OnTertiaryContainer ?? colors.OnSurface : content.VisualGroupForeground ?? colors.OnSurface;
-            var defaultSelected = vibrant ? colors.OnTertiary ?? colors.OnSurface : colors.OnTertiaryContainer ?? colors.OnSurface;
-            var chosenFill = options.Selected?.Container ?? (vibrant ? colors.Tertiary : colors.TertiaryContainer)
-                ?? colors.SecondaryContainer ?? colors.PrimaryContainer;
-            var restFill = options.Rest?.Container ?? default;
-            var state = enabled ? (selected ? options.Selected : options.Rest) : (selected ? options.DisabledSelected : options.Disabled);
-            var fill = enabled ? InterpolateFill(restFill, chosenFill, colorProgress)
-                : state?.Container ?? (selected && !vibrant ? Material3Theme.WithOpacity(chosenFill, .38f) : default);
-            var label = selected ? options.Selected?.Text ?? defaultSelected : options.Rest?.Text ?? defaultLabel;
-            var secondary = !vibrant && !selected ? colors.OnSurfaceVariant ?? label : label;
-            label = state?.Text ?? (enabled ? label : Material3Theme.WithOpacity(label, .38f));
-            var icon = state?.Leading ?? (enabled ? secondary : label);
-            var trailing = state?.Trailing ?? (enabled ? secondary : label);
-            var supporting = state?.Supporting ?? (enabled ? secondary : label);
+            var onTertiaryContainer = colors.OnTertiaryContainer ?? colors.OnSurface;
+            var state = enabled ? (selected ? options.Selected : options.Rest)
+                : (selected ? options.DisabledSelected ?? options.Disabled : options.Disabled);
+            var baseFill = vibrant ? colors.TertiaryContainer ?? colors.SurfaceContainer
+                : content.Checked.HasValue ? colors.SurfaceContainerLow ?? colors.SurfaceContainer : default;
+            var selectedFill = (vibrant ? colors.Tertiary : colors.TertiaryContainer) ??
+                colors.SecondaryContainer ?? colors.PrimaryContainer;
+            var fillTarget = state?.Container ?? (enabled && selected ? selectedFill : baseFill);
+            var fill = AnimateSelectionColor(ref _containerMotion, context, fillTarget, snap, Material3SpringRole.FastEffects);
+            var normalInk = vibrant ? onTertiaryContainer : colors.OnSurface;
+            var selectedInk = vibrant ? colors.OnTertiary ?? colors.OnSurface : onTertiaryContainer;
+            var label = state?.Text ?? (enabled ? (selected ? selectedInk : normalInk)
+                : Material3Theme.WithOpacity(normalInk, .38f));
+            var slotInk = !enabled || selected || vibrant ? label : colors.OnSurfaceVariant ?? label;
+            var icon = state?.Leading ?? slotInk;
+            var trailing = state?.Trailing ?? slotInk;
+            var supporting = state?.Supporting ?? label;
             if (forced is { } contrast)
             {
                 var highlight = selected || input.Hovered || input.Held || input.FocusVisible;
                 fill = highlight && enabled ? contrast.Highlight : contrast.Canvas;
                 label = icon = trailing = supporting = !enabled ? contrast.GrayText : highlight ? contrast.HighlightText : contrast.CanvasText;
             }
-            _style = new(fill, label, corners.Uniform ? corners.TopLeft : 0, default, default,
-                RoundBottomCorners: true, Corners: corners.Uniform ? null : corners);
+            var polygon = (selected ? options.SelectedPolygon : options.Polygon)?.Outline;
+            var uniform = corners.Uniform && !cut && polygon is null;
+            _style = new(fill, label, uniform ? corners.TopLeft : 0, default, default, RoundBottomCorners: true,
+                Polygon: polygon, Corners: uniform || polygon is not null ? null : corners, CutCorners: cut);
             _style.Paint(context, _face);
             var external = _interaction?.Update(ui, input with { Focused = input.FocusVisible }, enabled) ?? UiInteraction.None;
             MaterialRipple.Paint(ref _ripple, context, _face, _style, label, input, external, enabled,
-                useFocusRing: false, reducedMotion: snap);
-            var padding = definition.Padding;
+                useFocusRing: false, reducedMotion: snap, patternedTouch: true);
+            var padding = definition.ContentPadding(context);
             if (menu.RightToLeft)
                 padding = padding with { Left = padding.Right, Right = padding.Left };
             var body = Inset(_face, padding);
             if (body.Width <= 0 || body.Height <= 0)
                 return;
+            UiMenuLeadingReveal? reveal = null;
+            if (definition.HasSelectedOnlyIcon(content))
+            {
+                var target = selected ? 1f : 0f;
+                var width = Math.Clamp(_iconWidth.Update(ui, target, snap, spatial), 0, 1);
+                var opacity = Math.Clamp(_iconOpacity.Update(ui, target, snap,
+                    Material3Theme.Spring(context.Theme, Material3SpringRole.FastEffects)), 0, 1);
+                reveal = new(width, opacity, opacity is > 0 and < 1 ? _leadingPaint ??= new() : null);
+            }
             using var clip = _style.ClipContents(context, _face);
-            UiMenuContentLayout.Paint(context, content, body, input, menu with { ItemHeight = body.Height },
-                label, icon, trailing, trailing, 0, 0, wrapLabel: true, supporting, MaterialMenuText,
-                definition.SelectedIcon.IsEmpty ? MaterialMenuCheck : definition.SelectedIcon, MaterialSubmenuMarker(menu.RightToLeft));
+            UiMenuContentLayout.Paint(context, definition.LeadingContent(content, reveal.HasValue), body, input, menu with { ItemHeight = body.Height },
+                label, icon, trailing, trailing, 0, 0, wrapLabel: true, supporting, definition.Typography(context),
+                definition.SelectedIcon.IsEmpty ? MaterialMenuCheck : definition.SelectedIcon, MaterialSubmenuMarker(menu.RightToLeft), reveal);
         }
 
         internal override void PaintFocus(UiControlContext context)
@@ -204,7 +280,44 @@ public static partial class Material
             _style.PaintOutline(context, _face, ink, 2);
         }
 
-        public override void Dispose() => _interaction?.Dispose();
+        public override void Dispose()
+        {
+            _interaction?.Dispose();
+            _leadingPaint?.Dispose();
+        }
+    }
+
+    private sealed class PlainMenuItemStyle : IUiMenuItemStyle
+    {
+        internal static readonly PlainMenuItemStyle Instance = new();
+        public UiMenuItemPaint CreatePaint(Action? requestFrame) => new PlainMenuItemPaint();
+    }
+
+    private sealed class PlainMenuItemPaint : UiMenuItemPaint
+    {
+        private MaterialRipple? _ripple;
+        private UiRect _bounds;
+
+        internal void PaintTouch(UiControlContext context, UiRect bounds, UiMenuItemContent content,
+            UiButtonInteraction input, UiMenuOptions options, UiColor ink)
+        {
+            _bounds = bounds;
+            if (context.Theme.ForcedColors is not null)
+            {
+                _ripple = null;
+                return;
+            }
+            var touch = context.Immediate.IsTouchContact;
+            var shapeBounds = content.VisualGroupBounds ?? bounds;
+            var radius = content.VisualGroupBounds.HasValue ? content.VisualGroupHovered ? 12 : 8 : 0;
+            var shape = new UiRoundedSurfaceStyle(default, ink, radius, default, default, RoundBottomCorners: true);
+            MaterialRipple.Paint(ref _ripple, context, bounds, shape, ink, new(touch && input.Activated,
+                touch && input.Hovered, touch && input.Held), UiInteraction.None, context.IsEnabled,
+                useFocusRing: false, reducedMotion: options.ReducedMotion, shapeBounds: shapeBounds, patternedTouch: true);
+        }
+
+        internal override void PaintFocus(UiControlContext context) => context.FocusOutline(_bounds, 2);
+        public override void Dispose() { }
     }
 
     private static UiCornerRadii RestingCorners(Material3MenuItemPosition position) => position switch
@@ -218,19 +331,4 @@ public static partial class Material
         => new(rect.X + insets.Left, rect.Y + insets.Top, MathF.Max(0, rect.Width - insets.Left - insets.Right),
             MathF.Max(0, rect.Height - insets.Top - insets.Bottom));
 
-    private static UiColor InterpolateFill(UiColor from, UiColor to, float fraction)
-    {
-        var a = from.Rgba >> 24;
-        var b = to.Rgba >> 24;
-        var alpha = (byte)MathF.Round(a + ((float)b - a) * fraction);
-        if (a == 0 || b == 0)
-            return new((a == 0 ? to.Rgba : from.Rgba) & 0x00ffffffu | ((uint)alpha << 24));
-        byte Component(int shift)
-        {
-            var start = (byte)(from.Rgba >> shift);
-            var end = (byte)(to.Rgba >> shift);
-            return (byte)MathF.Round(start + (end - start) * fraction);
-        }
-        return new(Component(0), Component(8), Component(16), alpha);
-    }
 }

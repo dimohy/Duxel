@@ -20,6 +20,7 @@ public sealed partial class UiContext(
     private readonly List<UiTextureUpdate> _textureUpdates = new();
 
     private UiFrameInfo _frameInfo;
+    private bool _windowObstructionIncreased;
     private UiInputState _inputState;
     private UiKeyRepeatSettings _keyRepeatSettings;
     private IUiImeHandler? _imeHandler;
@@ -42,6 +43,7 @@ public sealed partial class UiContext(
     private ulong _drawDataFrameSequence;
     private UiDrawData? _drawData;
     private UiImmediateContext? _immediateContext;
+    internal UiWindowBarAppearance? WindowBarAppearance => _immediateContext?.WindowBarAppearance;
     private long _textureContentRevision;
     private readonly Dictionary<UiTextureId, long> _textureContentVersions = [];
     private UiScreen? _screen;
@@ -117,6 +119,7 @@ public sealed partial class UiContext(
 
     public void SetDesign(UiCompiledDesign design)
     {
+        _activeThemeTransition = null;
         _theme = design.Theme;
         SetStyle(design.Style);
         _designTokens = design.Tokens;
@@ -176,6 +179,19 @@ public sealed partial class UiContext(
     }
 
     public void SetTextAutofillProvider(IUiTextAutofillProvider? provider) => _state.SetTextAutofillProvider(provider);
+
+    /// <summary>Registers an optional provider for selection gestures in supported text fields.</summary>
+    public void SetSmartTextSelectionProvider(IUiSmartTextSelectionProvider? provider) => _state.SetSmartTextSelectionProvider(provider);
+
+    /// <summary>Registers an optional handler for semantic touch feedback on the UI thread.</summary>
+    public void SetHapticFeedback(Action<UiHapticFeedbackKind>? handler) => _state.HapticFeedback = handler;
+
+    /// <summary>Replaces the application's commands for selected text. Commands run on the UI thread.</summary>
+    public void SetTextProcessingActions(IReadOnlyList<UiTextProcessingAction>? actions)
+        => _state.TextProcessingActions = UiImmediateContext.SnapshotTextActions(actions);
+
+    /// <summary>Registers an optional catalog to discover when a new editing menu or touch toolbar opens.</summary>
+    public void SetTextProcessingActionSource(IUiTextProcessingActionSource? source) => _state.TextProcessingActionSource = source;
 
     public void SetFontAtlas(UiFontAtlas fontAtlas)
     {
@@ -248,6 +264,7 @@ public sealed partial class UiContext(
 
     public void SetTheme(UiTheme theme)
     {
+        _activeThemeTransition = null;
         _theme = theme;
     }
 
@@ -266,10 +283,8 @@ public sealed partial class UiContext(
         _theme = UiTheme.ImGuiClassic;
     }
 
-    public void SetImeHandler(IUiImeHandler imeHandler)
-    {
-        _imeHandler = imeHandler ?? throw new ArgumentNullException(nameof(imeHandler));
-    }
+    /// <summary>Sets the input method handler. Pass null to use the host's character events alone.</summary>
+    public void SetImeHandler(IUiImeHandler? imeHandler) => _imeHandler = imeHandler;
 
     public void BeginFrame(UiFrameInfo frameInfo, UiInputState input, UiRect clipRect, UiTextSettings settings)
     {
@@ -318,19 +333,20 @@ public sealed partial class UiContext(
     {
         if (frameInfo.PopupWorkArea is { } workArea)
             UiPopupPlacement.ValidateTargetRect(workArea);
+        if (frameInfo.HostDisplayBounds is { } displayBounds)
+            UiPopupPlacement.ValidateTargetRect(displayBounds);
         var windowInsetsChanged = _frameInfo.WindowInsets != frameInfo.WindowInsets;
+        _windowObstructionIncreased = windowInsetsChanged && frameInfo.WindowInsets.HasLargerSafeDrawingInsetThan(_frameInfo.WindowInsets);
         if (windowInsetsChanged)
             frameInfo.WindowInsets.Validate();
         _inputBatch = null;
         _state.AdvanceTime(frameInfo.DeltaTime);
         _state.BeginFrame();
-        if (_state.TryConsumeTheme(out var theme))
-        {
-            _theme = theme;
-        }
+        StartThemeFrame(frameInfo);
         if (_frameInfo.PrefersReducedMotion != frameInfo.PrefersReducedMotion ||
             windowInsetsChanged ||
             _frameInfo.PopupWorkArea != frameInfo.PopupWorkArea ||
+            _frameInfo.HostDisplayBounds != frameInfo.HostDisplayBounds ||
             _frameInfo.ScreenReaderEnabled != frameInfo.ScreenReaderEnabled ||
             _frameInfo.MinimumNotificationDurationSeconds != frameInfo.MinimumNotificationDurationSeconds)
             _immediateContext?.MarkAllLayersDirty();
@@ -1048,10 +1064,18 @@ public sealed partial class UiContext(
         ui.UseProjectedGlyphText = UseProjectedGlyphText;
         ui.HostIdleWaitSeconds = _frameInfo.IdleWaitSeconds;
         ui.HostPrefersReducedMotion = _frameInfo.PrefersReducedMotion;
+        ui.InputDevices = _frameInfo.InputDevices;
         ui.HostScreenReaderEnabled = _frameInfo.ScreenReaderEnabled;
         ui.MinimumNotificationDurationSeconds = _frameInfo.MinimumNotificationDurationSeconds;
         ui.HostPopupWorkArea = _frameInfo.PopupWorkArea;
+        ui.HostDisplayBounds = _frameInfo.HostDisplayBounds;
+        ui.HostSupportsOwnedMenuPopups = _frameInfo.SupportsOwnedMenuPopups;
+        ui.HostSupportsOwnedMenuPopupMotion = _frameInfo.SupportsOwnedMenuPopupMotion;
+        ui.HostSupportsBitmapPopups = _frameInfo.SupportsBitmapPopups;
+        ui.HostSupportsOwnedPopupCapturePolicy = _frameInfo.SupportsOwnedPopupCapturePolicy;
         ui.WindowInsets = _frameInfo.WindowInsets;
+        ui.IsWindowCaptureExcluded = _frameInfo.IsWindowCaptureExcluded;
+        ui.RevealEditorForWindowInsets = _windowObstructionIncreased;
         ui.IsTouchContact = _inputState.IsTouchContact;
         ui.DirectContactCancelled = _directContactCancelled;
         ui.SetMiddleMouseState(_inputState.MiddleMouseDown, _inputState.MiddleMousePressed, _inputState.MiddleMouseReleased);
@@ -1081,12 +1105,14 @@ public sealed partial class UiContext(
             ui.EndTooltipTargets();
             _state.EndFrame();
             ui.EndAccessibilityFrame();
+            ui.FinishTextLayouts();
         }
         catch
         {
             ui.CancelControlPointerFocus();
             ui.EndControlInteractions(clearAll: true);
             ui.ResetLabelAccessibility();
+            ui.DiscardTextLayouts();
             _accessibilityTree?.AbortFrame();
             ui.DiscardUnpublishedDrawing();
             throw;
@@ -1098,7 +1124,8 @@ public sealed partial class UiContext(
             return;
         }
         var finalizationStart = measurement.StartStage();
-        var drawLists = ui.BuildDrawLists();
+        var reveal = AdvanceThemeReveal(ui);
+        var drawLists = ui.BuildDrawLists(reveal);
         var totalVertexCount = 0;
         var totalIndexCount = 0;
         var reserveVertexCount = 0;
@@ -1136,10 +1163,13 @@ public sealed partial class UiContext(
         )
         {
             FrameSceneLeases = ui.TakeFrameSceneLeases(),
+            OwnedMenuPopups = ui.TakeOwnedMenuPopups(),
             LayerFrameLease = ui.TakeLayerFrameLease(),
             DrawDataFrameId = ui.GetDrawDataFrameId(),
             RepaintHighlights = ui.RepaintHighlights,
-            RepaintDiagnosticCleanup = _frameInfo.RepaintDiagnosticCleanup
+            RepaintDiagnosticCleanup = _frameInfo.RepaintDiagnosticCleanup,
+            ThemeSnapshotCapture = PrepareThemeSnapshot(ui.GetDrawDataFrameId()),
+            ThemeSnapshotReveal = reveal?.Texture
         };
 
 
@@ -1168,6 +1198,10 @@ public sealed partial class UiContext(
         _state.ClearScheduledFrame();
         _frameInvalidator.Callback = null;
         _state.SetTextAutofillProvider(null);
+        _state.SetSmartTextSelectionProvider(null);
+        _state.HapticFeedback = null;
+        _state.TextProcessingActions = [];
+        _state.TextProcessingActionSource = null;
         DiscardUnclaimedDrawData();
         _immediateContext?.ReleasePresentationResources();
         _immediateContext?.ReleaseIdentifierResources();

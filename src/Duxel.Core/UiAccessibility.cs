@@ -259,6 +259,9 @@ public readonly record struct UiAccessibilityNode(string Id, string ParentId, Ui
     string? Hint = null, string? ValidationMessage = null, bool Required = false, bool Invalid = false, bool Focusable = true, bool ValuePattern = true)
 {
     public bool IsPassword { get; init; }
+    internal bool AcceptsLineBreaks { get; init; }
+    internal UiAccessibilityItemScroll? ItemScroll { get; init; }
+    internal string? ItemScrollViewport { get; init; }
     internal IUiAccessibilityPointGeometry? PointGeometry
     {
         get; init;
@@ -369,6 +372,7 @@ public readonly record struct UiAccessibilityNode(string Id, string ParentId, Ui
     }
     public bool? CanExpand { get; init; }
     public bool? CanCollapse { get; init; }
+    internal bool InheritsExpansionAction { get; init; }
     public bool SupportsExpand => Expansion is not (null or UiAccessibilityExpansionState.LeafNode) && CanExpand != false;
     public bool SupportsCollapse => Expansion is not (null or UiAccessibilityExpansionState.LeafNode) && CanCollapse != false;
     /// <summary>Localized name of a separate dismissal action. UI Automation exposes it through Invoke.</summary>
@@ -460,6 +464,7 @@ public sealed partial class UiAccessibilityTree : IDisposable
     private readonly Dictionary<string, Entry> _entries = new(StringComparer.Ordinal);
     private readonly Dictionary<string, UiAccessibilityElement> _published = new(StringComparer.Ordinal);
     private readonly List<string> _order = [];
+    private HashSet<string>? _stagedPointOverlays;
     private readonly List<string> _removed = [];
     private readonly List<Entry> _updates = [];
     private readonly Dictionary<string, string> _lastByParent = new(StringComparer.Ordinal);
@@ -556,6 +561,7 @@ public sealed partial class UiAccessibilityTree : IDisposable
         _generation++;
         ClearAnnouncements();
         _order.Clear();
+        _stagedPointOverlays?.Clear();
         while (_incoming.TryDequeue(out var request))
             _pending.Add(request);
     }
@@ -660,6 +666,7 @@ public sealed partial class UiAccessibilityTree : IDisposable
             throw new InvalidOperationException("Accessibility publication cannot reenter an automation notification.");
         }
         string? first = null, last = null, focus = null;
+        PlacePointOverlaysLast();
         foreach (var id in _order)
         {
             var entry = _entries[id];
@@ -1207,7 +1214,7 @@ public sealed partial class UiAccessibilityTree : IDisposable
                     return UiAccessibilityResult.InvalidArgument;
                 if (node.ReadOnly)
                     return UiAccessibilityResult.ReadOnly;
-                if (value is null || value.Length > node.MaximumLength || ContainsControl(value, node.Multiline))
+                if (value is null || value.Length > node.MaximumLength || ContainsControl(value, node.Multiline || node.AcceptsLineBreaks))
                     return UiAccessibilityResult.InvalidArgument;
             }
             if (action == UiAccessibilityAction.SetTextSelection)
@@ -1225,7 +1232,7 @@ public sealed partial class UiAccessibilityTree : IDisposable
                     return UiAccessibilityResult.InvalidArgument;
                 if (textEdit.Kind != UiAccessibilityTextEditKind.Copy && node.ReadOnly)
                     return UiAccessibilityResult.ReadOnly;
-                if (textEdit.Replacement is { } replacement && ContainsControl(replacement, node.Multiline))
+                if (textEdit.Replacement is { } replacement && ContainsControl(replacement, node.Multiline || node.AcceptsLineBreaks))
                     return UiAccessibilityResult.InvalidArgument;
             }
             if (action == UiAccessibilityAction.ScrollText)
@@ -1268,6 +1275,15 @@ public sealed partial class UiAccessibilityTree : IDisposable
                     return UiAccessibilityResult.InvalidArgument;
                 if (node.Scroll is not { } viewport || !command.CanApply(viewport))
                     return UiAccessibilityResult.InvalidOperation;
+                if (node.ItemScrollViewport is { } ownerId)
+                {
+                    if (!_published.TryGetValue(ownerId, out var owner) || owner.Node.Offscreen)
+                        return UiAccessibilityResult.Unavailable;
+                    if (!owner.Node.Enabled)
+                        return UiAccessibilityResult.Disabled;
+                    id = owner.Node.Id;
+                    runtimeId = owner.RuntimeId;
+                }
             }
             if (Interlocked.Increment(ref _queued) > 1024)
             {
@@ -1303,6 +1319,24 @@ public sealed partial class UiAccessibilityTree : IDisposable
 
     internal Request? Take(string id, UiAccessibilityAction action)
     {
+        var request = FindPendingAction(id, action);
+        if (request is null)
+            return null;
+        request.Consumed = true;
+        if (IsCurrentAction(request))
+            return request;
+        request.Result = UiAccessibilityResult.Unavailable;
+        return null;
+    }
+
+    internal bool HasPendingAction(string id, UiAccessibilityAction action)
+        => FindPendingAction(id, action) is { } request && IsCurrentAction(request);
+
+    private bool IsCurrentAction(Request request)
+        => _entries.TryGetValue(request.Id, out var entry) && entry.RuntimeId == request.RuntimeId;
+
+    private Request? FindPendingAction(string id, UiAccessibilityAction action)
+    {
         foreach (var r in _pending)
         {
             if (r.Consumed && r.Id == id && r.Action == action)
@@ -1312,15 +1346,7 @@ public sealed partial class UiAccessibilityTree : IDisposable
         {
             if (r.Consumed || Volatile.Read(ref r.Canceled) || r.Id != id)
                 continue;
-            if (r.Action != action)
-                return null;
-            r.Consumed = true;
-            if (!_entries.TryGetValue(id, out var entry) || entry.RuntimeId != r.RuntimeId)
-            {
-                r.Result = UiAccessibilityResult.Unavailable;
-                return null;
-            }
-            return r;
+            return r.Action == action ? r : null;
         }
         return null;
     }

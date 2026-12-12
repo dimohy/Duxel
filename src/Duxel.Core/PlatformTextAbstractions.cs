@@ -14,9 +14,10 @@ internal interface IPlatformShapedGlyphBackend
     bool TryRasterizeGlyph(string font, int rasterSize, PlatformShapedGlyph glyph, out PlatformShapedGlyphMask mask);
 }
 
+[Flags]
 public enum PlatformFontSimulation
 {
-    None, Oblique
+    None = 0, Oblique = 1, Bold = 2, BoldOblique = Bold | Oblique
 }
 
 /// <summary>Registers immutable font resources accepted by this backend's layout, raster, metrics and mesh methods.</summary>
@@ -26,7 +27,36 @@ public interface IPlatformFontVariantBackend
     string GetFontVariantResource(string fontResource, PlatformFontSimulation simulation);
 }
 
-public readonly record struct PlatformFontMetrics(float Ascent, float Descent, float LineGap);
+/// <summary>Font decoration metrics in physical pixels, with positive positions above the baseline.</summary>
+public readonly record struct PlatformFontLineMetrics(float Position, float Thickness);
+
+/// <summary>Font-wide ink extents above and below the baseline in physical pixels.</summary>
+public readonly record struct PlatformFontVerticalBounds(float Above, float Below)
+{
+    internal const uint OpenTypeTag = 0x68656164; // head in OpenType byte order
+
+    internal static PlatformFontVerticalBounds? FromOpenTypeHead(ReadOnlySpan<byte> table, float fontSize)
+    {
+        if (table.Length < 44)
+            return null;
+        var units = System.Buffers.Binary.BinaryPrimitives.ReadUInt16BigEndian(table[18..]);
+        if (units == 0)
+            return null;
+        var min = System.Buffers.Binary.BinaryPrimitives.ReadInt16BigEndian(table[38..]);
+        var max = System.Buffers.Binary.BinaryPrimitives.ReadInt16BigEndian(table[42..]);
+        if (min > max)
+            return null;
+        var scale = fontSize / units;
+        return new(MathF.Max(0, max * scale), MathF.Max(0, -min * scale));
+    }
+}
+
+public readonly record struct PlatformFontMetrics(float Ascent, float Descent, float LineGap)
+{
+    public PlatformFontLineMetrics Underline { get; init; }
+    public PlatformFontLineMetrics LineThrough { get; init; }
+    public PlatformFontVerticalBounds? VerticalBounds { get; init; }
+}
 public interface IPlatformFontMetricsBackend
 {
     bool TryGetFontMetrics(string fontPath, float fontSize, out PlatformFontMetrics metrics);
@@ -36,6 +66,9 @@ public interface IPlatformFontMetricsBackend
 public readonly record struct PlatformTextLayoutResult(
     int Width, int Height, float Baseline, float FontAscent, float Advance)
 {
+    /// <summary>Optional first and last line baselines in physical pixels from the raster's top edge.</summary>
+    public UiTextBaselines LineBaselines { get; init; }
+
     /// <summary>Horizontal pixel-canvas origin relative to the logical text origin.</summary>
     public float OriginX
     {
@@ -96,6 +129,9 @@ public readonly record struct PlatformTextRasterizeResult(
     float Advance
 )
 {
+    /// <summary>Optional first and last line baselines in physical pixels from the raster's top edge.</summary>
+    public UiTextBaselines LineBaselines { get; init; }
+
     /// <summary>Optional exclusive pixel storage transferred to the caller. Dispose after use or transfer to a texture update.</summary>
     public IMemoryOwner<byte>? PixelOwner
     {
@@ -117,6 +153,7 @@ public interface IPlatformTextBackend
 
 internal interface IPlatformTextGlyphCoverageBackend
 {
+    bool ContainsGlyph(string fontPath, string? secondaryFontPath, float fontSize, Rune glyph);
     string MaskMissingGlyphs(in PlatformTextMeasureRequest request, char preferredMask);
 }
 
@@ -170,6 +207,9 @@ public readonly record struct PlatformTextMeshRequest(
 public readonly record struct PlatformTextMeshResult(
     ReadOnlyMemory<UiVector2> TriangleVertices, float Width, float Height, float Baseline)
 {
+    /// <summary>Optional first and last line baselines in font pixels from the mesh's text origin.</summary>
+    public UiTextBaselines LineBaselines { get; init; }
+
     public ReadOnlyMemory<PlatformTextGlyphMesh> Glyphs
     {
         get; init;

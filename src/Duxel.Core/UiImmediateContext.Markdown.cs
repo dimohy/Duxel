@@ -84,7 +84,8 @@ public sealed partial class UiImmediateContext
         _state.SetCursor(id, caret);
         _state.SetSelection(id, selection);
         var visual = layout.VisualLines!;
-        var content = PrepareMultilineVisual(layout, accepted, visual, caret, edit.CompositionText);
+        var map = new UiCompositionTextMap(caret, edit.CompositionText?.Length ?? 0);
+        var content = PrepareMultilineVisual(layout, accepted, visual, caret, map, edit.CompositionText);
         var displayed = string.IsNullOrEmpty(edit.CompositionText) ? visual : visual.Composition;
         var maxY = MathF.Max(0, displayed.Height - content.Height);
         var maxX = layout.Wrap && !displayed.HasUnwrappedOverflow ? 0 : MathF.Max(0, displayed.Width - content.Width);
@@ -101,6 +102,7 @@ public sealed partial class UiImmediateContext
             ContentHeight = displayed.Height,
             VisualContent = content,
             VisualVersion = visual.Version,
+            CompositionMap = map,
             CompositionVersion = edit.CompositionLines?.Version ?? 0,
             AccessibilityText = CaptureAccessibilityText(id, accepted, caret, caret)
         };

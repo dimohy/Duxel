@@ -293,7 +293,7 @@ public sealed unsafe partial class VulkanRendererBackend
 
     private bool TryGetCompiledListShape(UiDrawList list, int listIndex,
         StaticGeometryFrameBindings bindings,
-        out (UiTextureId Texture, bool Font, UiTextureId? WhiteBackdrop, bool TintFromTextureAlpha) material, out int indexCount)
+        out (UiTextureId Texture, bool Font, UiTextureId? Secondary, bool Backdrop, bool TintFromTextureAlpha) material, out int indexCount)
     {
         material = default;
         indexCount = 0;
@@ -315,10 +315,10 @@ public sealed unsafe partial class VulkanRendererBackend
             if (!hasMaterial)
             {
                 material = (command.TextureId, command.Kind == UiDrawCommandKind.Triangles && IsFontTextureId(command.TextureId),
-                    command.WhiteBackdropTextureId, command.TintFromTextureAlpha);
+                    command.SecondaryTextureId, command.IsBackdropComposite, command.TintFromTextureAlpha);
                 hasMaterial = true;
             }
-            if (command.WhiteBackdropTextureId != material.WhiteBackdrop || command.TextureId != material.Texture
+            if (command.SecondaryTextureId != material.Secondary || command.IsBackdropComposite != material.Backdrop || command.TextureId != material.Texture
                 || command.TintFromTextureAlpha != material.TintFromTextureAlpha
                 || (command.Kind == UiDrawCommandKind.Triangles && IsFontTextureId(command.TextureId)) != material.Font)
                 return false;

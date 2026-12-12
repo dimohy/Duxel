@@ -4,20 +4,23 @@ public sealed partial class UiImmediateContext
 {
     private string? _editedSliderId;
     private (string Id, float Origin, float Value)? _relativeSliderDrag;
+    private (string Id, float Origin, bool Dragged)? _sliderPointerGesture;
     internal UiRect ControlClipRect=>CurrentClipRect;
     public bool Slider<TBehavior,TPresentation>(string id,ref float value,UiSliderOptions options,UiVector2 size=default)
         where TBehavior:IUiSliderBehavior where TPresentation:IUiSliderPresentation
         =>Slider<TBehavior,TPresentation>(id,ref value,options,size,false);
     public bool Slider<TBehavior,TPresentation>(string id,ref float value,UiSliderOptions options,UiVector2 size,bool constrainLayout)
         where TBehavior:IUiSliderBehavior where TPresentation:IUiSliderPresentation
-        => Slider<TBehavior, TPresentation>(id, id, ref value, options, size, constrainLayout);
+        => Slider<TBehavior, TPresentation>(id, id, ref value, options, size, constrainLayout, null, null, null, out _, out _);
     internal bool Slider<TBehavior, TPresentation>(string id, string label, ref float value, UiSliderOptions options,
-        UiVector2 size, bool constrainLayout, UiSliderOverlay? overlay = null)
+        UiVector2 size, bool constrainLayout, UiSliderDecoration? decoration, UiControlInteraction? interactionSource,
+        Action<UiSliderLayout>? onLayout, out int completedChanges, out bool pointerHeld)
         where TBehavior : IUiSliderBehavior where TPresentation : IUiSliderPresentation
     {
         options.Validate();options.Clamp(value);
         var context=new UiControlContext(this);
-        var layout=MeasureSliderLocal<TPresentation>(context,options,size,constrainLayout);
+        var layout=MeasureSliderLocal<TPresentation>(context,options,size,constrainLayout,decoration);
+        onLayout?.Invoke(layout);
         var cursor=AdvanceCursor(layout.Size);var bounds=new UiRect(cursor.X,cursor.Y,layout.Size.X,layout.Size.Y);
         var result=TBehavior.Process(context,id,bounds,layout,options,value);
         var resolvedId = ResolveId(id);
@@ -25,31 +28,48 @@ public sealed partial class UiImmediateContext
         var next = result.Value;
         if (ApplyAccessibilityRangeValue(resolvedId, bounds, options, ref next))
         {
-            result = result with { Value = next, Changed = true };
+            result = result with { Value = next, Changed = true, CompletedChanges = result.CompletedChanges + 1 };
             _lastItemEdited = true;
             _requestFrame?.Invoke();
         }
         if(result.Changed)value=result.Value;
+        var thumbHovered = decoration?.ThumbHover?.Invoke(this, bounds, layout, options, result,
+            layout.PrimaryThumbSize, result.Control.Hovered);
+        result = result.Publish(this, interactionSource, thumbHovered, decoration?.ReadDisabledThumbInteractions == true);
         var clip=IntersectRect(CurrentClipRect,bounds);
         if (clip.Width > 0 && clip.Height > 0)
         {
-            TPresentation.Paint(context, bounds, layout, options, result);
-            overlay?.Invoke(this, bounds, layout, options, result, null);
+            if (decoration?.PaintDefault != false)
+                TPresentation.Paint(context, bounds, layout, options, result);
+            decoration?.Draw(this, bounds, layout, options, result, null);
         }
         ExposeAccessibility(resolvedId, _accessibilityParent, UiAccessibilityRole.Slider, label, bounds, valuePattern : false,
             range : new UiAccessibilityRangeInfo(result.Value, options.Minimum, options.Maximum, options.SmallChange,
-                ((double)options.Maximum - options.Minimum) / 10) { Vertical = options.Vertical });
+                options.KeyboardPageChange) { Vertical = options.Vertical });
+        completedChanges = result.CompletedChanges;
+        pointerHeld = _leftMouseDown && result.Control.Held;
         return result.Changed;
     }
-    internal UiSliderInteraction ProcessSlider(string id,UiRect bounds,UiSliderLayout layout,UiSliderOptions options,float value,
-        UiRect? hitBounds = null)
+    internal UiSliderInteraction ProcessSlider(string id, UiRect bounds, UiSliderLayout layout, UiSliderOptions options,
+        float value, UiRect? hitBounds = null, (float Minimum, float Maximum)? limits = null,
+        UiSliderPointerInput? pointer = null)
     {
-        var control=ProcessButton<RangeControlKeys>(id,hitBounds ?? bounds,UiButtonActivation.Press);
+        var hit = hitBounds ?? bounds;
+        var control = pointer is { } input
+            ? ProcessControlKeyboard<RangeControlKeys>(_lastItemId = ResolveId(id), hit, input.Control)
+            : ProcessButton<RangeControlKeys>(id, hit, UiButtonActivation.Press);
         _lastItemEdited=false;
         var next=options.Clamp(value);
-        if(!IsControlEnabled)return new(next,false,control);
+        var (completedChanges, pointerInteraction) = pointer is { } gesture
+            ? (gesture.Completed ? 1 : 0, gesture.Interaction)
+            : ReadSliderPointer(control, options.Vertical);
+        if (!IsControlEnabled)
+            return new(next, false, control);
+        var (minimum, maximum) = limits ?? (options.Minimum, options.Maximum);
         var reversed = options.IsReversedInLayout(RightToLeft);
-        if (control.Held && _leftMouseDown && _lastItemId is { } captureId)
+        if (pointer is { TrackOffset: { } offset })
+            next = ValueAtTrackOffset(offset, layout, options);
+        else if (pointer is null && control.Held && _leftMouseDown && _lastItemId is { } captureId)
         {
             var track=layout.Track;
             if (options.PointerUnitsPerPixel is { } units)
@@ -61,13 +81,7 @@ public sealed partial class UiImmediateContext
                 next = delta == 0 ? drag.Value : options.Snap(drag.Value + delta * (reversed ? -units : units));
             }
             else if ((options.Vertical ? track.Height : track.Width) > 0)
-            {
-                var fraction = options.Vertical ? 1 - (_mousePosition.Y - bounds.Y - track.Y) / track.Height
-                    : (_mousePosition.X - bounds.X - track.X) / track.Width;
-                fraction = Math.Clamp(fraction,0,1);
-                if (reversed) fraction = 1 - fraction;
-                next = options.Snap(options.Minimum + (double)fraction * (options.Maximum - options.Minimum));
-            }
+                next = ValueAtTrackOffset(SliderTrackOffset(bounds, track, options.Vertical, reversed), layout, options);
             if (options.CoalescePointerMoves && (options.PointerUnitsPerPixel.HasValue ||
                 (options.Vertical ? track.Height : track.Width) > 0))
             {
@@ -77,31 +91,61 @@ public sealed partial class UiImmediateContext
         }
         else if (_relativeSliderDrag is { } drag && drag.Id == _lastItemId)
             _relativeSliderDrag = null;
-        if(control.Focused)
+        next = Math.Clamp(next, minimum, maximum);
+        if (control.Focused && IsHostWindowActive)
         {
-            foreach(var key in _keyEvents)
+            foreach (var key in _keyEvents)
             {
-                if(!key.IsDown||(key.Modifiers&(KeyModifiers.Ctrl|KeyModifiers.Alt|KeyModifiers.Super))!=0)continue;
-                var reverse=options.Reversed?-1:1;
-                var horizontalSign = reversed ? -1 : 1;
-                double? candidate=key.Key switch
-                {
-                    UiKey.LeftArrow=>next-options.SmallChange*horizontalSign,
-                    UiKey.RightArrow=>next+options.SmallChange*horizontalSign,
-                    UiKey.DownArrow=>next-options.SmallChange*reverse,
-                    UiKey.UpArrow=>next+options.SmallChange*reverse,
-                    UiKey.Home=>options.Minimum,
-                    UiKey.End=>options.Maximum,
-                    UiKey.PageUp=>next+(options.Maximum-options.Minimum)/10d,
-                    UiKey.PageDown=>next-(options.Maximum-options.Minimum)/10d,
-                    _=>null
-                };
-                if(candidate is {} amount)next=options.Snap(amount);
+                if ((key.Modifiers & (KeyModifiers.Ctrl | KeyModifiers.Alt | KeyModifiers.Super)) != 0 ||
+                    options.ValueForKey(key.Key, next, reversed, minimum, maximum) is not { } amount)
+                    continue;
+                if (key.IsDown)
+                    next = amount;
+                else
+                    completedChanges++;
             }
         }
         var changed=next!=options.Clamp(value);
         if(changed){_lastItemEdited=true;if(control.Held)_editedSliderId=_lastItemId;_requestFrame?.Invoke();}
         if(!control.Held&&_editedSliderId==_lastItemId&&_state.PreviousActiveId==_lastItemId)_lastItemEdited=true;
-        return new(next,changed,control);
+        return new(next, changed, control) { CompletedChanges = completedChanges, PointerInteraction = pointerInteraction };
+    }
+
+    private float SliderTrackOffset(UiRect bounds, UiRect track, bool vertical, bool reversed)
+    {
+        var offset = vertical ? _mousePosition.Y - bounds.Y - track.Y : _mousePosition.X - bounds.X - track.X;
+        return vertical ^ reversed ? (vertical ? track.Height : track.Width) - offset : offset;
+    }
+
+    private static float ValueAtTrackOffset(float offset, UiSliderLayout layout, UiSliderOptions options) =>
+        options.Snap(options.Minimum + layout.TrackFraction(offset, options) * (options.Maximum - options.Minimum));
+
+    private (int CompletedChanges, UiInteraction Interaction) ReadSliderPointer(UiButtonInteraction control, bool vertical)
+    {
+        if (!IsControlEnabled || _lastItemId is not { } id)
+        {
+            if (_sliderPointerGesture?.Id == _lastItemId)
+                _sliderPointerGesture = null;
+            return default;
+        }
+        var ownsGesture = _sliderPointerGesture is { } gesture && gesture.Id == id;
+        if (control.Held && _leftMouseDown && !DirectContactCancelled && IsHostWindowActive)
+        {
+            var position = vertical ? _mousePosition.Y : _mousePosition.X;
+            if (!ownsGesture)
+                _sliderPointerGesture = (id, position, false);
+            else if (_sliderPointerGesture is { Dragged: false } current && current.Origin != position)
+                _sliderPointerGesture = (id, current.Origin, true);
+            return (0, _sliderPointerGesture!.Value.Dragged ? UiInteraction.Drag : UiInteraction.Press);
+        }
+        if (!ownsGesture)
+            return default;
+        var completed = _sliderPointerGesture!.Value.Dragged ||
+            _leftMouseReleased && !DirectContactCancelled && IsHostWindowActive;
+        _sliderPointerGesture = null;
+        return (completed ? 1 : 0, UiInteraction.None);
     }
 }
+
+internal readonly record struct UiSliderPointerInput(UiButtonInteraction Control, UiInteraction Interaction,
+    float? TrackOffset, bool Completed);

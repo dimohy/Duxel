@@ -14,6 +14,7 @@ public readonly record struct UiScrollOptions(UiScrollAxis Axis = UiScrollAxis.V
     public bool ReverseVertical { get; init; }
     /// <summary>Allows mouse drags to scroll vertical content, in addition to touch gestures.</summary>
     public bool AllowMouseContentDrag { get; init; }
+    internal bool HideScrollbars { get; init; }
     internal bool Vertical => Axis != UiScrollAxis.Horizontal;
     internal bool Horizontal => Axis != UiScrollAxis.Vertical;
 
@@ -50,12 +51,13 @@ public partial class UiScrollView : UiControlWidget, IUiVerticalScrollNode
     private readonly UiScrollOwner _owner = new();
     /// <summary>The maximum vertical offset from the latest rendered viewport.</summary>
     public float VerticalScrollRange { get; private set; }
-    internal IUiVerticalScrollConnection? VerticalScrollConnection { get; init; }
+    /// <summary>Observes or consumes movement and release velocity on this view's vertical scroll route.</summary>
+    public IUiNestedScrollConnection? NestedScrollConnection { get; init; }
     internal float PhysicalVerticalOffset => MapVerticalOffset(_offset.Y);
     internal float MapVerticalOffset(float offset)
         => _options.ReverseVertical ? VerticalScrollRange - Math.Clamp(offset, 0, VerticalScrollRange) : offset;
     IUiVerticalScrollNode? IUiVerticalScrollNode.ScrollParent { get; set; }
-    IUiNestedScrollConnection? IUiVerticalScrollNode.ScrollConnection => VerticalScrollConnection;
+    IUiNestedScrollConnection? IUiVerticalScrollNode.ScrollConnection => NestedScrollConnection;
     bool IUiVerticalScrollNode.ScrollEnabled => !IsDisposed && _options.Vertical;
     double IUiVerticalScrollNode.ScrollRange => VerticalScrollRange;
     double IUiVerticalScrollNode.ScrollOffset
@@ -142,7 +144,7 @@ public partial class UiScrollView : UiControlWidget, IUiVerticalScrollNode
     {
         var allowed = context.CanRetainLayoutMeasurement && Child.RetainsMeasurement;
         if (_retained is { } cached && cached.TryGet(context, render, out var previous, allowed)
-            && previous.ScrollbarThickness == context.ScrollViewScrollbarThickness)
+            && (_options.HideScrollbars || previous.ScrollbarThickness == context.ScrollViewScrollbarThickness))
             return previous;
         _retained?.Clear();
         var cache = _retained ??= new();
@@ -163,7 +165,7 @@ public partial class UiScrollView : UiControlWidget, IUiVerticalScrollNode
             _offset = _offset with { Y = range };
         VerticalScrollRange = range;
         _offset = ui.RenderScrollView(this, PrimaryInputId("ScrollView"), Child, layout, _offset, _owner,
-            _options.RightToLeft || ui.RightToLeft, VerticalScrollConnection);
+            _options.RightToLeft || ui.RightToLeft, NestedScrollConnection as IUiVerticalScrollConnection);
     }
 
     private protected override void ReleaseOwnedResources()
@@ -227,6 +229,8 @@ internal sealed class UiScrollOwner
         => (direction > 0) != _horizontalRightToLeft ? HorizontalDragOffset < _horizontalDragLimit : HorizontalDragOffset > 0;
 
     internal void ContinueHorizontalFling(UiHorizontalScrollFling fling) => _horizontalFling = fling;
+
+    internal bool HasHorizontalFling => _horizontalFling is not null;
 
     internal void StopHorizontalFling() => _horizontalFling = null;
 

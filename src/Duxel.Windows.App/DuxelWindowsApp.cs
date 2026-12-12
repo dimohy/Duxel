@@ -357,6 +357,7 @@ public static class DuxelWindowsApp
             TitleBarMode = window.TitleBarMode,
             FollowSystemForcedColors = options.RespectSystemForcedColors,
             EnableOrderedInput = true,
+            ExcludeFromCapture = window.ExcludeFromCapture,
         });
     }
 

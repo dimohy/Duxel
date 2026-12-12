@@ -18,6 +18,7 @@ public sealed partial class UiImmediateContext
         var originalKeys = _keyEvents;
         var parent = _accessibilityParent;
         var activate = -1;
+        var activateWithKeyboard = false;
 
         var focused = _state.FocusedId == root;
         var menuFocused = open >= 0 && OwnsMenuFocus(menus[open]);
@@ -34,7 +35,10 @@ public sealed partial class UiImmediateContext
                         continue;
                     selected = target;
                     if (target != open)
+                    {
                         activate = target;
+                        activateWithKeyboard = true;
+                    }
                     _keyEvents = originalKeys.Where(item => item.Key != key.Key || item.Modifiers != key.Modifiers).ToArray();
                     _requestFrame?.Invoke();
                     break;
@@ -58,7 +62,11 @@ public sealed partial class UiImmediateContext
 
                 selected = (selected + direction + entries.Length) % entries.Length;
                 if (open >= 0 && selected != open)
+                {
                     activate = selected;
+                    activateWithKeyboard = true;
+                }
+                _state.NavCursorVisible = true;
                 _keyEvents = originalKeys.Where(item => item.Key != key.Key || item.Modifiers != key.Modifiers).ToArray();
                 _requestFrame?.Invoke();
                 break;
@@ -86,12 +94,9 @@ public sealed partial class UiImmediateContext
                     {
                         selected = i;
                         activate = i;
+                        activateWithKeyboard = interaction.Activated && !interaction.Hovered;
                     }
                 }
-
-                for (var i = 0; i < entries.Length; i++)
-                    PaintMenuBarEntry(context, entries[i].Label, itemBounds[i], interactions[i],
-                        i == activate || activate < 0 && i == open);
             }
 
             if (selected >= 0 && _state.FocusedId == root && menus[selected].TriggerId is { } focusedTrigger)
@@ -103,12 +108,17 @@ public sealed partial class UiImmediateContext
                     continue;
                 var interaction = interactions[i] with { Activated = i == activate };
                 var result = RenderMenuPopup<TPresentation>(ids[i], entries[i].Label, entries[i].Items,
-                    TPresentation.DefaultOptions, menus[i], itemBounds[i], interaction);
+                    TPresentation.DefaultOptions with { DismissOnCheckboxSelection = true }, menus[i], itemBounds[i], interaction,
+                    focusOnOpen: i == activate ? activateWithKeyboard : null);
                 if (menus[i].Open)
                     selected = i;
                 if (result is not null)
                     entries[i].Invoked(result);
             }
+
+            using (context.Clip(bounds))
+                for (var i = 0; i < entries.Length; i++)
+                    PaintMenuBarEntry(context, entries[i].Label, itemBounds[i], interactions[i], menus[i].Open);
         }
         finally
         {
@@ -126,7 +136,11 @@ public sealed partial class UiImmediateContext
         var paint = UiFluentMenuPalette.Resolve(context, state);
         var surface = new UiRect(bounds.X + 1, bounds.Y + 2, bounds.Width - 2, bounds.Height - 4);
         if (state is UiButtonVisualState.Hover or UiButtonVisualState.Pressed)
-            context.Frame(surface, paint.Background, default, 4, 0);
+        {
+            var background = context.Theme.ForcedColors.HasValue
+                ? paint.Background : UiFluentButtonPalette.Subtle(context.FluentColorScheme, state).Background;
+            context.Frame(surface, background, default, 4, 0);
+        }
         if (button.FocusVisible)
             context.FocusOutline(surface, 4);
         var text = context.MeasureText(label);

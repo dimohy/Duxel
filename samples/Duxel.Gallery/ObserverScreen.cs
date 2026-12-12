@@ -15,6 +15,12 @@ internal sealed partial class ObserverScreen : UiScreen, IDisposable
         UseShowDelayOnHandover = true
     };
 
+    private readonly struct ToolbarHintBehavior : IUiTooltipBehavior
+    {
+        public static bool Requested(UiTooltipInteraction interaction) =>
+            UiHoverFocusTooltipBehavior.Requested(interaction with { SurfaceHovered = false });
+    }
+
     private readonly IObserverPage[] _pages;
     private readonly GalleryPageFrame?[] _pageFrames;
     private readonly UiState<string?> _selection = new("개요");
@@ -153,7 +159,10 @@ internal sealed partial class ObserverScreen : UiScreen, IDisposable
             {
                 var theme = (light ? UiCompiledDesign.Windows11 : UiCompiledDesign.Windows11Dark).Theme;
                 if (_currentUi!.GetStyle(includeRequested : true).ForcedColors is { } system) theme = system.Apply(theme);
-                _currentUi.RequestTheme(theme);
+                var start = _currentUi.GetItemRectMin();
+                var end = _currentUi.GetItemRectMax();
+                var origin = new UiVector2((start.X + end.X) / 2, (start.Y + end.Y) / 2);
+                _currentUi.RequestTheme(theme, new UiThemeTransition(origin));
             }), UiSwitchIcon.Create<GalleryDarkThemeIcon>(new(14, 51, 95), new(190, 222, 255)),
             UiSwitchIcon.Create<GalleryLightThemeIcon>(new(128, 69, 0), new(255, 232, 169)));
         var status = Fluent.Tooltip(Fluent.Caption1(() => _rendererStatus),
@@ -162,7 +171,8 @@ internal sealed partial class ObserverScreen : UiScreen, IDisposable
         var eventDriven = Fluent.Switch(GalleryText.Get("Event-driven mode"), new UiBinding<bool>(() => _updateOnlyOnChange, value => _updateOnlyOnChange = value));
         var repaint = Fluent.Switch(GalleryText.Get("Highlight repaints"), _repaintHighlights.Binding);
         _performance = GalleryText.Get("Measuring FPS");
-        UiWidget headerActions = Fluent.Tooltip(themeSwitch, themeLabel, ToolbarTooltipOptions);
+        UiWidget headerActions = new UiTooltip<ToolbarHintBehavior, UiFluentTooltipPresentation>(
+            themeSwitch, themeLabel, ToolbarTooltipOptions);
         if (requestLanguage is not null)
         {
             var current = GalleryText.Tag(language);
@@ -227,6 +237,8 @@ internal sealed partial class ObserverScreen : UiScreen, IDisposable
         _pages =
         [
             new WidgetPage("개요", string.Empty, CreateOverview()),
+            new ProjectBoardPage(),
+            new DocumentLibraryPage(),
             new LegacyPage(),
             new FluentProviderPage(services.TypographyFonts),
             new Material3Page(),
@@ -254,6 +266,7 @@ internal sealed partial class ObserverScreen : UiScreen, IDisposable
             new WidgetPage("입력·IME", "Try Korean input, selection, validation, line wrapping, and undo.", new EditingPage()),
             new WidgetPage("Tooltip", "Compare tooltips that open automatically with tooltips controlled by code.", new TooltipPage()),
             new WidgetPage("컨테이너", "Compare widget placement across containers. Change layouts or interact with the widgets inside them.", new LayoutPage()),
+            new WidgetPage(YamlComponentsPage.Title, YamlComponentsPage.Description, YamlComponentsPage.Create()),
             new WidgetPage("배치 통합", "Combine tabs, menus, and overflow layouts, and check that state survives navigation.", new LayoutIntegrationPage()),
             new WidgetPage("접기·펼치기", "Open one or several accordion sections. Check that input values persist and try operating the sections with a keyboard or accessibility features.", new AccordionPage()),
             VirtualPage,

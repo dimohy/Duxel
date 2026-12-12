@@ -322,21 +322,16 @@ public sealed partial class UiImmediateContext
             using var roundedClip = metrics.CornerRadius > 0 ? context.RoundedClip(surface, metrics.CornerRadius) : default;
             using var bodyScope = context.BeginCardBody(child, options, metrics, surface);
             var floating = new UiRect(surface.X + surface.Width - 4 - floatingSize.X, surface.Y + 4, floatingSize.X, floatingSize.Y);
-            var tabStart = _currentTabStops.Count;
-            var accessibilityStart = _accessibility?.StagedCount ?? 0;
+            var traversalStart = CaptureTraversalPosition();
             RenderParentDataChild(child, null, body, surface,
                 blockPointer: floatingAction is not null && IsLayoutPointerInside(floating, surface),
                 clipToAllocation: !options.HasPreview);
             if (floatingAction is not null)
             {
-                var tabSplit = _currentTabStops.Count;
-                var accessibilitySplit = _accessibility?.StagedCount ?? 0;
+                var traversalSplit = CaptureTraversalPosition();
                 RenderParentDataChild(floatingAction, null, floating, surface);
                 // Paint above content, but retain the source's floating-action-first navigation order.
-                _currentTabStops.Reverse(tabStart, tabSplit - tabStart);
-                _currentTabStops.Reverse(tabSplit, _currentTabStops.Count - tabSplit);
-                _currentTabStops.Reverse(tabStart, _currentTabStops.Count - tabStart);
-                _accessibility?.PromoteTrailingStagedRange(accessibilityStart, accessibilitySplit);
+                PromoteTrailingTraversal(traversalStart, traversalSplit);
             }
         }
         finally

@@ -118,6 +118,392 @@ internal static class Material3CarouselTests
             return Visit(tree.Root.First) ?? throw new InvalidOperationException($"Missing accessible element '{name}'.");
         }
 
+        CheckStatefulCarousels();
+        CheckFlingModes();
+        CheckPaddingAndInitialPosition();
+        CheckOnDemandCards();
+        CheckMotionOverrides();
+
+        double LogicalOffset(string name) => Find(name).Node.Scroll!.Value.HorizontalRevealOffset;
+
+        void CheckMotionOverrides()
+        {
+            const string motionLabel = "Motion override";
+            var owner = new Material3CarouselState();
+            var motion = new Material3CarouselMotionOptions(new(Material3CarouselSnap.Tween, DurationSeconds: .4f,
+                Easing: UiAnimationEasing.Linear));
+            using (var carousel = Material.HorizontalUncontainedCarousel(motionLabel, owner, Items(12), 165,
+                width: 412, height: 100, itemSpacing: 5, flingMode: Material3CarouselFlingMode.SingleAdvance, motion: motion))
+            {
+                active = carousel;
+                owner.ScrollToItem(1);
+                Frame();
+                var stride = LogicalOffset(motionLabel);
+                owner.ScrollToItem(0);
+                Frame();
+                ReleasePointer();
+                var release = LogicalOffset(motionLabel);
+                for (var i = 0; i < 12; i++) Frame();
+                var halfway = LogicalOffset(motionLabel);
+                check(owner.IsScrollInProgress && Math.Abs(halfway - (release + stride) / 2) < 1,
+                    $"A linear snap reaches its exact halfway position after half its configured duration ({halfway}/{release}/{stride})");
+                for (var i = 0; i < 14; i++) Frame();
+                check(!owner.IsScrollInProgress && Math.Abs(LogicalOffset(motionLabel) - stride) < .02,
+                    "The configured tween stops at the snap point without scheduling extra frames");
+
+                owner.ScrollToItem(0);
+                Frame();
+                owner.AnimateScrollToItem(3, new(Material3CarouselSnap.Tween, DurationSeconds: .2f)
+                {
+                    Progress = progress => progress * progress
+                });
+                Frame();
+                for (var i = 0; i < 6; i++) Frame();
+                check(owner.IsScrollInProgress && Math.Abs(LogicalOffset(motionLabel) - .75 * stride) < 1,
+                    "A programmatic tween uses its C# progress function for this request");
+                owner.ScrollToItem(0);
+                Frame();
+                check(!owner.IsScrollInProgress && LogicalOffset(motionLabel) == 0,
+                    "An immediate request cancels a running custom tween");
+                owner.AnimateScrollToItem(1, new(Material3CarouselSnap.Tween, DurationSeconds: .4f));
+                Frame(reduceMotion: true);
+                check(!owner.IsScrollInProgress && Math.Abs(LogicalOffset(motionLabel) - stride) < .02,
+                    "A custom snap respects the host's reduced-motion setting");
+
+                owner.ScrollToItem(0);
+                Frame();
+                owner.AnimateScrollToItem(1, new(Stiffness: 25, DampingRatio: 1));
+                Frame();
+                for (var i = 0; i < 6; i++) Frame();
+                check(owner.IsScrollInProgress && LogicalOffset(motionLabel) is > 0 and < 40,
+                    "A per-request spring uses its configured stiffness before settling");
+            }
+
+            var spline = EndOfDecay(new());
+            var highFriction = EndOfDecay(new(FrictionMultiplier: 2));
+            var exponential = EndOfDecay(new(Material3CarouselDecay.Exponential));
+            var custom = EndOfDecay(new()
+            {
+                CreateTimeline = velocity => new(.4, elapsed => velocity * .45 * elapsed)
+            });
+            check(spline > highFriction && highFriction > 30 && exponential is > 400 and < 500,
+                $"Spline friction and exponential decay change the physical stopping distance ({spline}/{highFriction}/{exponential})");
+            check(Math.Abs(custom - 354) < 1,
+                $"The C# custom decay uses its signed velocity, elapsed time and duration ({custom})");
+            active = hero;
+
+            double EndOfDecay(Material3CarouselDecayOptions decay)
+            {
+                var stateForDecay = new Material3CarouselState();
+                using var free = Material.HorizontalUncontainedCarousel(motionLabel, stateForDecay, Items(12), 165,
+                    width: 412, height: 100, itemSpacing: 5, motion: new(Decay: decay));
+                active = free;
+                Frame();
+                ReleasePointer();
+                for (var i = 0; i < 240 && stateForDecay.IsScrollInProgress; i++) Frame();
+                return LogicalOffset(motionLabel);
+            }
+
+            void ReleasePointer()
+            {
+                var start = new UiVector2(260, 50);
+                var moved = new UiVector2(230, 50);
+                Frame(start, down: true, press: true);
+                Frame(moved, down: true);
+                Frame(moved, release: true);
+            }
+        }
+
+        void CheckOnDemandCards()
+        {
+            const string lazyLabel = "On-demand cards";
+            var source = new TrackingCarouselSource();
+            var model = new Material3CarouselItems(source, 100_000);
+            var stateWithCards = new Material3CarouselState();
+            using (var carousel = Material.HorizontalCenteredHeroCarousel(lazyLabel, stateWithCards, model, width: 492, height: 100))
+            {
+                active = carousel;
+                check(source.Created.Count == 0, "A source-backed carousel creates no cards before layout");
+                Frame();
+                check(source.Created.Count is > 0 and <= 8 && source.Live.Count == source.Created.Count && stateWithCards.ItemCount == 100_000,
+                    $"A 100,000-card carousel realizes a bounded initial range ({source.Live.Count})");
+                var first = source.Live[0];
+                var created = source.Created.Count;
+                var bound = source.BindCount;
+                Frame();
+                check(source.Created.Count == created && source.BindCount == bound && ReferenceEquals(first, source.Live[0]),
+                    "Stationary card layout preserves owned widgets without rebinding each frame");
+                source.Revision++;
+                model.Refresh();
+                Frame();
+                check(source.Created.Count == created && ReferenceEquals(first, source.Live[0]) && first.Revision == source.Revision,
+                    "Refreshing model data rebinds visible card keys in place");
+
+                stateWithCards.ScrollToItem(90_000);
+                Frame();
+                check(stateWithCards.CurrentItem == 90_000 && first.IsDisposed && source.Live.Count <= 8 &&
+                    source.Created.Skip(created).All(index => index is >= 89_990 and <= 90_010),
+                    "An immediate long jump creates only destination cards and releases the old ones");
+                created = source.Created.Count;
+                stateWithCards.AnimateScrollToItem(10_000);
+                Frame();
+                check(stateWithCards.IsScrollInProgress && stateWithCards.CurrentItem is > 10_000 and <= 10_010,
+                    "A long animated move starts near the destination before using the snap animation");
+                for (var i = 0; i < 90 && stateWithCards.IsScrollInProgress; i++) Frame();
+                var destinationCreates = source.Created.Skip(created).ToArray();
+                check(stateWithCards.CurrentItem == 10_000 && !stateWithCards.IsScrollInProgress &&
+                    destinationCreates.Length <= 20 && destinationCreates.All(index => index is >= 9_990 and <= 10_020),
+                    $"The long animation settles without creating intermediate cards ({destinationCreates.Length} new cards)");
+
+                model.ItemCount = 2;
+                Frame();
+                check(stateWithCards.ItemCount == 2 && stateWithCards.CurrentItem <= 1 && source.Live.Count <= 2,
+                    "A shrunken model clamps selection and retires cards outside the new count");
+                model.ItemCount = 0;
+                Frame();
+                check(stateWithCards.ItemCount == 0 && source.Live.Count == 0 && Find(lazyLabel).Node.Scroll is null,
+                    "An empty model releases its realized cards and its scroll range");
+            }
+
+            model.ItemCount = 100_000;
+            using (var browse = Material.HorizontalMultiBrowseCarousel(lazyLabel, stateWithCards, model, 155, width: 420, height: 100))
+            {
+                active = browse;
+                stateWithCards.ScrollToItem(20_000);
+                Frame();
+                check(stateWithCards.CurrentItem == 20_000 && source.Live.Count is > 0 and <= 10,
+                    "The multi-browse layout shares the bounded model-backed range");
+            }
+            check(source.Live.Count == 0, "Disposing the viewport releases the remaining model-backed cards");
+            using (var free = Material.HorizontalUncontainedCarousel(lazyLabel, stateWithCards, model, 155, width: 415, height: 100))
+            {
+                active = free;
+                stateWithCards.ScrollToItem(30_000);
+                rtl = true;
+                Frame();
+                check(stateWithCards.CurrentItem == 30_000 && source.Live.Count is > 0 and <= 10,
+                    "The uncontained RTL layout realizes only its distant visible range");
+            }
+            rtl = false;
+            active = hero;
+        }
+
+        void CheckPaddingAndInitialPosition()
+        {
+            const string paddedLabel = "Padded carousel";
+            var owner = new Material3CarouselState(2, initialItemOffsetFraction: .25f);
+            double restoreOffset;
+            using (var fractional = Material.HorizontalUncontainedCarousel(paddedLabel, owner, Items(9), 165, width: 412,
+                height: 120, itemSpacing: 5))
+            {
+                active = fractional;
+                Frame();
+                var initialOffset = LogicalOffset(paddedLabel);
+                check(owner.CurrentItem == 2 && Math.Abs(owner.CurrentItemOffsetFraction - .25) < .001 && !owner.IsScrollInProgress,
+                    "A carousel starts at the requested fractional item without animating or snapping");
+                owner.ScrollToItem(2);
+                Frame();
+                var snap = LogicalOffset(paddedLabel);
+                check(Math.Abs(initialOffset - snap - snap / 8) < .01 && owner.CurrentItemOffsetFraction == 0,
+                    "An explicit jump clears the initial offset, which is one quarter of the measured item stride");
+                owner.DispatchRawDelta(20);
+                Frame();
+                restoreOffset = LogicalOffset(paddedLabel);
+            }
+            using (var restored = Material.HorizontalUncontainedCarousel(paddedLabel, owner, Items(9), 165, width: 412,
+                height: 120, itemSpacing: 5))
+            {
+                active = restored;
+                Frame();
+                check(Math.Abs(LogicalOffset(paddedLabel) - restoreOffset) < .01 && owner.CurrentItemOffsetFraction > 0,
+                    "Reattaching the same state preserves the displayed fractional position");
+            }
+
+            var padding = new Material3CarouselPadding(24, 8, 40, 16);
+            foreach (var mirror in new[] { false, true })
+            {
+                rtl = mirror;
+                var stateWithPadding = new Material3CarouselState();
+                using var padded = Material.HorizontalCenteredHeroCarousel(paddedLabel, stateWithPadding, Items(9),
+                    width: 460, height: 120, itemSpacing: 5, contentPadding: 2, directionalPadding: padding);
+                active = padded;
+                Frame();
+                var bounds = Find(paddedLabel).Node.Bounds;
+                var first = visible.Single(v => v.Item == 0).Clip;
+                var start = mirror ? bounds.X + bounds.Width - first.X - first.Width : first.X - bounds.X;
+                check(Math.Abs(start - padding.Start) < .02 && Math.Abs(first.Y - bounds.Y - padding.Top) < .02 &&
+                    Math.Abs(first.Height - (bounds.Height - padding.Top - padding.Bottom)) < .02,
+                    $"The first card uses logical start padding and independent top and bottom padding (RTL={mirror}, start={start})");
+                stateWithPadding.ScrollToItem(8);
+                Frame();
+                var last = visible.Single(v => v.Item == 8).Clip;
+                var end = mirror ? last.X - bounds.X : bounds.X + bounds.Width - last.X - last.Width;
+                check(Math.Abs(end - padding.End) < .02,
+                    $"The last card uses logical end padding (RTL={mirror}, end={end})");
+            }
+            rtl = false;
+            using var stationary = Material.HorizontalCenteredHeroCarousel(paddedLabel, new UiState<int>(0).Binding,
+                Items(1), directionalPadding: padding, width: 300, height: 120);
+            active = stationary;
+            Frame();
+            var available = Find(paddedLabel).Node.Bounds;
+            var only = visible.Single().Clip;
+            check(Math.Abs(only.X - available.X - padding.Start) < .02 &&
+                Math.Abs(only.Width - (available.Width - padding.Start - padding.End)) < .02,
+                "A single card respects both horizontal sides without creating phantom scroll travel");
+            active = hero;
+        }
+
+        void CheckFlingModes()
+        {
+            const string modeLabel = "Fling mode";
+            var (single, singleMoving, _, stride) = Release(Material3CarouselFlingMode.SingleAdvance);
+            var (multi, multiMoving, firstMultiFrame, _) = Release(Material3CarouselFlingMode.MultiBrowse);
+            var (free, freeMoving, firstFreeFrame, _) = Release(Material3CarouselFlingMode.NoSnap);
+            check(singleMoving && Math.Abs(single - stride) < .02,
+                $"Single advance settles at the adjacent item on a fast short release ({single}/{stride})");
+            check(multiMoving && Math.Abs(multi - stride * 3) < .02 && firstMultiFrame is > 56 and < 62,
+                $"Multi browse decays across multiple items before settling at a snap point ({firstMultiFrame}/{multi})");
+            check(freeMoving && Math.Abs(free - 569.17) < .5 && firstFreeFrame is > 56 and < 62,
+                $"No snap uses the same decay but keeps its fractional endpoint ({firstFreeFrame}/{free})");
+
+            var (slow, _, _, _) = Release(Material3CarouselFlingMode.MultiBrowse, slow: true);
+            check(slow == 0, "Multi browse with a slow short release uses the adjacent snap calculation");
+            var (reduced, reducedMoving, _, _) = Release(Material3CarouselFlingMode.MultiBrowse, reducedMotion: true);
+            check(Math.Abs(reduced - multi) < .02 && !reducedMoving,
+                "Reduced motion applies the projected multi-browse snap without running the decay");
+            var (mirrored, _, _, _) = Release(Material3CarouselFlingMode.MultiBrowse, mirrored: true);
+            check(Math.Abs(mirrored - multi) < .02, "RTL reverses the gesture direction and keeps the same logical snap");
+
+            var (contained, containedMoving, _, containedSnap) = Release(Material3CarouselFlingMode.NoSnap, containedGeometry: true);
+            check(containedMoving && contained > 30 && containedSnap > 0 &&
+                Math.Abs(contained / containedSnap - Math.Round(contained / containedSnap)) > .02,
+                $"A contained carousel can retain its masked geometry and stop between snap positions ({contained})");
+
+            (double Offset, bool Moving, double FirstFrame, double FirstSnap) Release(Material3CarouselFlingMode mode, bool slow = false,
+                bool reducedMotion = false, bool mirrored = false, bool containedGeometry = false)
+            {
+                var owner = new Material3CarouselState();
+                using var control = containedGeometry
+                    ? Material.HorizontalCenteredHeroCarousel(modeLabel, owner, Items(12), width: 412, height: 100, itemSpacing: 5, flingMode: mode)
+                    : Material.HorizontalUncontainedCarousel(modeLabel, owner, Items(12), 165, width: 412, height: 100, itemSpacing: 5, flingMode: mode);
+                active = control;
+                rtl = mirrored;
+                owner.ScrollToItem(1);
+                Frame();
+                var snap = LogicalOffset(modeLabel);
+                owner.ScrollToItem(0);
+                Frame();
+                var press = new UiVector2(260, 50);
+                var moved = new UiVector2(press.X + (mirrored ? 30 : -30), press.Y);
+                Frame(press, down: true, press: true);
+                Frame(moved, down: true);
+                if (slow)
+                {
+                    for (var i = 0; i < 12; i++) Frame(moved, down: true);
+                }
+                Frame(moved, release: true, reduceMotion: reducedMotion);
+                var moving = owner.IsScrollInProgress;
+                Frame();
+                var first = LogicalOffset(modeLabel);
+                for (var i = 0; i < 120 && owner.IsScrollInProgress; i++) Frame();
+                var offset = LogicalOffset(modeLabel);
+                rtl = false;
+                active = hero;
+                return (offset, moving, first, snap);
+            }
+        }
+
+        void CheckStatefulCarousels()
+        {
+            const string ownedLabel = "Owned carousel";
+            var owned = new Material3CarouselState(1);
+            var reports = new List<(int Item, bool Scrolling)>();
+            owned.Changed += () => reports.Add((owned.CurrentItem, owned.IsScrollInProgress));
+            using (var gallery = Material.HorizontalCenteredHeroCarousel(ownedLabel, owned, Items(9), width: 492, height: 120))
+            {
+                active = gallery;
+                Frame();
+                check(owned.ItemCount == 9 && owned.CurrentItem == 1 && !owned.IsScrollInProgress,
+                    "The owned carousel starts on its configured item and reports its item count");
+                owned.ScrollToItem(4);
+                Frame();
+                check(owned.CurrentItem == 4 && !owned.IsScrollInProgress && visible.Any(item => item.Item == 4),
+                    "ScrollToItem shows the destination on the next rendered frame without animating");
+                owned.AnimateScrollToItem(2);
+                Frame();
+                check(owned.CurrentItem == 4 && owned.IsScrollInProgress,
+                    "An animated request reports the current visual item rather than the destination immediately");
+                for (var frame = 0; frame < 90 && owned.IsScrollInProgress; frame++)
+                    Frame();
+                check(owned.CurrentItem == 2 && !owned.IsScrollInProgress && reports.Contains((3, true)),
+                    "The nearest item updates during animation and scrolling clears when the target settles");
+
+                owned.AnimateScrollToItem(6);
+                Frame();
+                owned.ScrollToItem(0);
+                Frame();
+                check(owned.CurrentItem == 0 && !owned.IsScrollInProgress,
+                    "An immediate request cancels the in-progress animation");
+                owned.ScrollToItem(1);
+                owned.AnimateScrollToItem(3);
+                Frame(reduceMotion: true);
+                check(owned.CurrentItem == 3 && !owned.IsScrollInProgress,
+                    "The newest request wins and reduced motion applies its destination in one frame");
+
+                var bounds = Find(ownedLabel).Node.Bounds;
+                var origin = new UiVector2(bounds.X + bounds.Width / 2, bounds.Y + bounds.Height / 2);
+                Frame(origin, down: true, press: true);
+                Frame(origin with { X = origin.X - 300 }, down: true);
+                check(owned.CurrentItem > 3 && owned.IsScrollInProgress,
+                    "State reports the nearest focal item during a pointer drag before release");
+                Frame(origin with { X = origin.X - 300 }, release: true, reduceMotion: true);
+            }
+
+            owned.ScrollToItem(int.MaxValue);
+            using (var browse = Material.HorizontalMultiBrowseCarousel(ownedLabel, owned, Items(5), 154,
+                width: 340, height: 120, userScrollEnabled: false))
+            {
+                active = browse;
+                Frame();
+                check(owned.ItemCount == 5 && owned.CurrentItem == 4 && !owned.IsScrollInProgress,
+                    "After reattaching to a shorter viewport a pending move clamps even with user input disabled");
+            }
+
+            using var freeScroll = Material.HorizontalUncontainedCarousel(ownedLabel, owned, Items(7), 170, width: 300, height: 120);
+            active = freeScroll;
+            owned.ScrollToItem(-1);
+            rtl = true;
+            check(owned.DispatchRawDelta(40) == 0, "A raw delta before the first measurement consumes nothing");
+            Frame();
+            check(owned.ItemCount == 7 && owned.CurrentItem == 0 && !owned.IsScrollInProgress,
+                "An uncontained RTL carousel clamps a programmatic move to the first logical item");
+            var firstRaw = owned.DispatchRawDelta(40);
+            var secondRaw = owned.DispatchRawDelta(65);
+            Frame();
+            check(Math.Abs(firstRaw - 40) < .01 && Math.Abs(secondRaw - 65) < .01 &&
+                Math.Abs(LogicalOffset(ownedLabel) - 105) < .01 && !owned.IsScrollInProgress,
+                "Raw pixel deltas accumulate before a frame and do not snap in RTL");
+            owned.DispatchRawDelta(40);
+            owned.ScrollToItem(2);
+            Frame();
+            check(LogicalOffset(ownedLabel) == 340,
+                "A newer item request replaces a queued raw position");
+            owned.DispatchRawDelta(55);
+            owned.ScrollToItem(3);
+            owned.DispatchRawDelta(-20);
+            Frame();
+            check(Math.Abs(LogicalOffset(ownedLabel) - 320) < .01,
+                "A newer raw delta starts from the displayed position and replaces the queued item request");
+            check(Math.Abs(owned.DispatchRawDelta(-1000) + 320) < .01 && owned.DispatchRawDelta(-5) == 0,
+                "Raw scrolling returns only the distance consumed at the edge");
+            Frame();
+            check(LogicalOffset(ownedLabel) == 0 && owned.CurrentItem == 0,
+                "The clamped raw offset remains visible and reports the correct nearest item");
+            rtl = false;
+            active = hero;
+        }
+
         Frame();
         var group = Find(label);
         var area = group.Node.Bounds;
@@ -994,6 +1380,36 @@ internal static class Material3CarouselTests
         public string GetKey(int index) => index.ToString(System.Globalization.CultureInfo.InvariantCulture);
         public UiWidget Create(int index) => create(index);
         public void Bind(UiWidget widget, int index) { }
+    }
+
+    private sealed class TrackingCarouselSource : IUiVirtualListSource
+    {
+        internal readonly List<int> Created = [];
+        internal readonly Dictionary<int, TrackingCard> Live = [];
+        internal int Revision, BindCount;
+
+        public string GetKey(int index) => index.ToString(System.Globalization.CultureInfo.InvariantCulture);
+
+        public UiWidget Create(int index)
+        {
+            Created.Add(index);
+            var card = new TrackingCard(() => Live.Remove(index));
+            Live.Add(index, card);
+            return card;
+        }
+
+        public void Bind(UiWidget widget, int index)
+        {
+            BindCount++;
+            ((TrackingCard)widget).Revision = Revision;
+        }
+    }
+
+    private sealed class TrackingCard(Action disposed) : UiWidget
+    {
+        internal int Revision;
+        protected override IUiView Build(UiBuildContext context) => Dux.Empty();
+        protected override void OnDispose() => disposed();
     }
 
     private sealed class GridSource(Func<int, int, UiWidget> create) : IUiVirtualGridSource

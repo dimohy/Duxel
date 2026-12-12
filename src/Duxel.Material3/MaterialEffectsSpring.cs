@@ -6,15 +6,22 @@ namespace Duxel.Material3;
 internal struct MaterialEffectsSpring
 {
     private double _position, _velocity, _time;
-    private MaterialSpringCurve _curve;
+    private UiSpringCurve _curve;
     private double _damping, _stiffness;
     private float _target;
     private bool _initialized;
 
     internal bool Settled => _position == _target && _velocity == 0;
 
-    internal float SamplePosition(double time) => Settled || time <= _time ? (float)_position
-        : (float)(_target + _curve.Sample(_position - _target, _velocity, time - _time).Position);
+    internal float SamplePosition(double time) => Sample(time).Position;
+
+    internal (float Position, float Velocity) Sample(double time)
+    {
+        if (Settled || time <= _time)
+            return ((float)_position, (float)_velocity);
+        var (position, velocity) = _curve.Sample(_position - _target, _velocity, time - _time);
+        return ((float)(_target + position), (float)velocity);
+    }
 
     internal void Reset(float value, double time, double damping = 1, double stiffness = 1600, float velocity = 0)
     {
@@ -24,6 +31,9 @@ internal struct MaterialEffectsSpring
         _time = time;
         Configure(damping, stiffness);
     }
+
+    internal void Reset(float value, double time, Material3SpringSpec spring, float velocity = 0)
+        => Reset(value, time, spring.DampingRatio, spring.Stiffness, velocity);
 
     private void Configure(double damping, double stiffness)
     {
@@ -43,6 +53,13 @@ internal struct MaterialEffectsSpring
             ui.RequestFrameAt(now + 1d / 60);
         return value;
     }
+
+    internal float Update(UiImmediateContext ui, float target, bool snap, Material3SpringSpec spring)
+        => Update(ui, target, snap, spring.DampingRatio, spring.Stiffness);
+
+    internal float Advance(double now, float target, bool snap, Material3SpringSpec spring,
+        double positionTolerance, double velocityTolerance)
+        => Advance(now, target, snap, spring.DampingRatio, spring.Stiffness, positionTolerance, velocityTolerance);
 
     internal float Advance(double now, float target, bool snap, double damping, double stiffness,
         double positionTolerance, double velocityTolerance)
@@ -70,38 +87,5 @@ internal struct MaterialEffectsSpring
             return (float)(_position = target);
         }
         return (float)_position;
-    }
-}
-
-internal readonly struct MaterialSpringCurve(double damping, double stiffness)
-{
-    private readonly double _decay = damping * Math.Sqrt(stiffness);
-    private readonly double _oscillation = damping < 1 ? Math.Sqrt(stiffness * (1 - damping * damping)) : 0;
-    private readonly double _overdampedSlow = damping > 1
-        ? stiffness / (damping * Math.Sqrt(stiffness) + Math.Sqrt(stiffness * (damping * damping - 1)))
-        : 0;
-
-    internal (double Position, double Velocity) Sample(double difference, double velocity, double time)
-    {
-        if (_overdampedSlow > 0)
-        {
-            var fastRate = 2 * _decay - _overdampedSlow;
-            var slow = (velocity + fastRate * difference) / (fastRate - _overdampedSlow);
-            var slowTerm = slow * Math.Exp(-_overdampedSlow * time);
-            var fastTerm = (difference - slow) * Math.Exp(-fastRate * time);
-            return (slowTerm + fastTerm, -_overdampedSlow * slowTerm - fastRate * fastTerm);
-        }
-
-        var decay = Math.Exp(-_decay * time);
-        if (_oscillation == 0)
-        {
-            var slope = velocity + _decay * difference;
-            return ((difference + slope * time) * decay, (velocity - _decay * slope * time) * decay);
-        }
-
-        var amplitude = (velocity + _decay * difference) / _oscillation;
-        var (sin, cos) = Math.SinCos(_oscillation * time);
-        var wave = difference * cos + amplitude * sin;
-        return (wave * decay, (_oscillation * (amplitude * cos - difference * sin) - _decay * wave) * decay);
     }
 }

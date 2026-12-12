@@ -33,9 +33,10 @@ internal static class Material3SplitFabFeedbackTests
                     ContentPadding: new(17, 23, 11, 19), InteractionSource: source),
                 Trailing: new(Shapes: new() { RestOutline = rectangle, CheckedOutline = new(4, 0) },
                     Colors: new(Container: trailingFill, Content: ink), Border: new(0))));
-        using var fab = Material.ExtendedFloatingActionButton("Extended action", () => fabCalls++,
+        using var fab = Material.RippleTheme(Material.ExtendedFloatingActionButton("Extended action", () => fabCalls++,
             new Material3FabOptions(Symbol: Material3Symbol.Add, Polygon: notch, ContainerColor: fabFill,
-                ContentColor: ink, Elevation: Material3FabElevation.BottomAppBar, InteractionSource: source, Expanded: expanded.Binding));
+                ContentColor: ink, Elevation: Material3FabElevation.BottomAppBar, InteractionSource: source, Expanded: expanded.Binding)),
+            new(Focus: Material3RippleFocus.InsetRing));
         var current = split;
         var rest = Frame();
         var leading = Element("Leading action");
@@ -71,6 +72,29 @@ internal static class Material3SplitFabFeedbackTests
         check(checkedState.Value && Pixel(selected, trailingBox, 4, 4) == paper.Rgba &&
             Element("Trailing toggle").Node.Bounds == trailingBox && leadingCalls == 0,
             "The split toggle publishes its checked contour without moving its action target");
+
+        using var decorated = Material.SplitButtonLayout("Decorated part", () => leadingCalls++, "Secondary action", () => { },
+            new Material3SplitButtonOptions(Leading: new(Colors: new(Container: leadingFill))
+            {
+                Content = Dux.SizedBox(Material.Text("Content only"), width: 100, height: 64)
+            }, Trailing: new(Shapes: new(Rest: new(TopStart: new(Radius: 16))) { RestKind = Material3ButtonCornerKind.Cut },
+                Colors: new(Container: trailingFill))));
+        current = decorated;
+        var decoratedFrame = Frame();
+        var decoratedBounds = Element("Decorated part").Node.Bounds;
+        var secondaryBounds = Element("Secondary action").Node.Bounds;
+        check(decoratedBounds.Height == 64 && secondaryBounds.Height == 64 &&
+              Pixel(decoratedFrame, decoratedBounds, (int)decoratedBounds.Width / 2, 2) == leadingFill.Rgba &&
+              Pixel(decoratedFrame, secondaryBounds, (int)secondaryBounds.Width / 2, 2) == trailingFill.Rgba,
+            "Custom split content increases both visual faces and their accessible targets to the same height");
+        check(Pixel(decoratedFrame, secondaryBounds, 5, 5) == paper.Rgba &&
+              Pixel(decoratedFrame, secondaryBounds, 11, 11) == trailingFill.Rgba,
+            "The trailing part cuts the configured logical corner into a straight edge");
+        var decoratedAction = Element("Decorated part");
+        tree.RequestAction(decoratedAction.Node.Id, decoratedAction.RuntimeId, UiAccessibilityAction.Invoke, wait: false);
+        Frame();
+        check(leadingCalls == 1 && tree.CaptureSnapshot().Elements.All(element => element.Node.Name != "Content only"),
+            "Custom split content paints as decoration and preserves the accessible action label");
 
         current = fab;
         Frame(); // Retire the previous control's contribution before checking the resting FAB.
@@ -204,6 +228,19 @@ internal static class Material3SplitFabFeedbackTests
         }
 
         rtl = false;
+        using (Frame(snap: true)) { }
+        using (source.Begin(UiInteraction.Press))
+        {
+            using (Frame(snap: false)) { }
+            using var beforeDirectionChange = Frame(snap: false, delta: .025f);
+            var interpolated = InnerCorner(Shadows(beforeDirectionChange).First().Secondary);
+            rtl = true;
+            using var mirroredFrame = Frame(snap: false, delta: 0);
+            var after = Shadows(mirroredFrame).First().Primary;
+            check(interpolated is > 4 and < 12 && MathF.Abs(interpolated - after.CornerRadius) < .01f,
+                "The split button mirrors the in-progress inner-corner radius when the reading direction changes");
+            rtl = false;
+        }
         foreach (var style in Enum.GetValues<Material3SplitButtonStyle>())
         {
             var presetSource = new UiInteractionSource();

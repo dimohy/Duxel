@@ -1,11 +1,22 @@
 namespace Duxel.Core;
 
+internal readonly record struct UiOverlayMotionTiming(double Primary, double Secondary = 0)
+{
+    internal double Duration => Math.Max(Primary, Secondary);
+}
+
 internal interface IUiOverlayMotion
 {
-    double EntryDuration { get; }
-    double ExitDuration { get; }
-    UiOverlayMotionSample Enter(double elapsed, UiOverlayMotionSample initial);
-    UiOverlayMotionSample Exit(double elapsed, UiOverlayMotionSample initial, UiVector2 closedOffset);
+    UiOverlayMotionTiming EntryTiming(UiOverlayMotionSample initial, UiVector2 closedOffset);
+    UiOverlayMotionTiming ExitTiming(UiOverlayMotionSample initial, UiVector2 closedOffset);
+    UiOverlayMotionSample Enter(double elapsed, UiOverlayMotionSample initial, UiVector2 closedOffset, UiOverlayMotionTiming timing);
+    UiOverlayMotionSample Exit(double elapsed, UiOverlayMotionSample initial, UiVector2 closedOffset, UiOverlayMotionTiming timing);
+}
+
+internal interface IUiDrawerAnchorMotion
+{
+    double Duration(float from, float to, float velocity, bool opening, bool settlingGesture);
+    float Position(double elapsed, float from, float to, float velocity, bool opening, bool settlingGesture);
 }
 
 internal static class UiDrawerMotion
@@ -34,11 +45,18 @@ public sealed partial class UiImmediateContext
         if (input.LastMotion.Opacity <= 0 || paint.For(this).Content is null) { paint.Dispose(); return; }
         CancelOverlayExit(input);
         var profile = input.OverlayMotion;
+        var timing = profile?.ExitTiming(input.LastMotion, input.ClosedOffset) ?? default;
         // The frozen surface may still sample the counter-scaled body until the exit is retired.
         var bodyPaint = input.BackBodyPaint;
         input.BackBodyPaint = null;
-        (_overlayExits ??= []).Add(new(input, paint, input.NaturalBounds, input.BackdropColor, input.Tier,
-            input.LastMotion, profile?.ExitDuration ?? UiDrawerMotion.DurationSeconds, 1, UiDialogMotion.Exit,
-            UiDialogMotion.Backdrop, input.ClosedOffset, profile, input.BackTransform, bodyPaint));
+        var exit = new UiOverlayExitPaint(input, paint, input.NaturalBounds, input.BackdropColor, input.Tier,
+            input.LastMotion, profile is null ? UiDrawerMotion.DurationSeconds : timing.Duration, 1, UiDialogMotion.Exit,
+            UiDialogMotion.Backdrop, input.ClosedOffset, profile, input.BackTransform, bodyPaint, timing)
+        {
+            ReplayViewport = input.OwnedSurfacePaint?.For(this).Content?.Bounds,
+            RetainModalInput = input.RetainModalInputDuringExit && input.WasExclusive
+        };
+        (_overlayExits ??= []).Add(exit);
+        RegisterOverlayExitInput(exit);
     }
 }

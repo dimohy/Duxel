@@ -80,6 +80,46 @@ internal static class SearchBoxTests
         check(text.Length == 0 && Find("Search").Node.Focused, "Search real pointer press-release clears and restores focus");
         Type("again");
         check(text == "again", "Search remains editable after pointer clear");
+        var ime = new SingleLineImeTests.Handler();
+        context.SetImeHandler(ime);
+        Frame();
+        ime.Preedit = "한";
+        Frame();
+        Send("Clear search", UiAccessibilityAction.Invoke);
+        check(text.Length == 0 && ime.DiscardedCompositionFor == Find("Search").Node.Id
+            && ime.Preedit is null && Find("Search").Node.Focused,
+            "Search clear cancels the focused IME composition and retains editor focus");
+        ime.Pending = "새";
+        Frame();
+        check(text == "새", "Search accepts a new IME result after clearing the previous composition");
+
+        var submittedQuery = new UiState<string>("");
+        var searchActions = new List<string>();
+        search.Options = search.Options with
+        {
+            KeyboardOptions = new(UiTextImeAction.Search)
+            {
+                SubmittedQuery = submittedQuery.Binding,
+                OnAction = () => searchActions.Add(submittedQuery.Value)
+            }
+        };
+        ime.Preedit = "글";
+        var searchAction = new UiKeyEvent(UiKey.Enter, true, KeyModifiers.None);
+        Frame(idle with { KeyEvents = [searchAction] });
+        check(searchActions.Count == 0 && text == "새", "Fluent Search leaves physical Enter with the composing input method");
+        Frame(idle with { KeyEvents = [searchAction with { IsImeAction = true }] });
+        check(searchActions.SequenceEqual(["새글"]) && text == "새" && ime.Preedit == "글",
+            "Fluent explicit IME Search publishes the live query without committing the composition");
+        reject = true;
+        ime.Preedit = null;
+        ime.Pending = "글";
+        Frame(idle with { KeyEvents = [searchAction with { IsImeAction = true }] });
+        check(searchActions.SequenceEqual(["새글", "새"]) && text == "새",
+            "Search action reports the accepted binding after a rejected IME commit");
+        reject = false;
+        search.Options = search.Options with { KeyboardOptions = null };
+        context.SetImeHandler(null);
+        Send("Search", UiAccessibilityAction.SetValue, "again");
         var eventCount = valueEvents.Count;
         reject = true;
         Send("Search", UiAccessibilityAction.SetValue, "rejected");
@@ -135,6 +175,26 @@ internal static class SearchBoxTests
         Frame();
         check(Find("Search").Node.Bounds.Width == 28, "Search constrained narrow field retains assigned width without invalid geometry");
         check(Fluent.ComponentNames.Contains("SearchBox") && !Fluent.MissingComponentNames.Contains("SearchBox"), "Search connects catalog factory");
+
+        search.Options = search.Options with { Width = 360 };
+        var grows = 0;
+        search.SearchNavigation = new((activation, _) => { if (activation == UiTextInputActivation.TextGrowth) grows++; },
+            search.Text, new());
+        text = "ab";
+        Frame();
+        text = "abcd";
+        Frame();
+        Send("Search", UiAccessibilityAction.Focus);
+        check(Find("Search").Node.Focused, "Search owns focus before the binding changes");
+        text = "efgh";
+        Frame();
+        text = "ef";
+        Frame();
+        check(grows == 0, "Search does not activate for unfocused growth, equal-length replacements, or deletions");
+        text = "efghi";
+        Frame();
+        Frame();
+        check(grows == 1, "Search observes focused bound growth once, including updates from outside the editor");
     }
     private sealed class Screen(Action<UiImmediateContext> draw) : UiScreen
     {

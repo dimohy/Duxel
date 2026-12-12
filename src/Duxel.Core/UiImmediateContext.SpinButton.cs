@@ -173,7 +173,8 @@ public sealed partial class UiImmediateContext
                     }
                 }
             }
-            edit = ReconcileInputEdit(root, state.Draft, edit, preserveHistory: increment.Activated || decrement.Activated) with
+            edit = ReconcileInputEdit(root, state.Draft, edit, layout.Input,
+                preserveHistory: increment.Activated || decrement.Activated, editedSource: text) with
             {
                 FocusWithin = _state.FocusedId == root
             };

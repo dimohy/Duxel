@@ -44,7 +44,7 @@ public sealed partial class UiImmediateContext
     }
     internal void RenderProgress<TPresentation>(UiProgressValue value, UiVector2 size, bool animating = false, bool constrainLayout = false,
         string? accessibilityId = null, UiProgressValue? semanticValue = null,
-        Action<UiControlContext, UiProgressValue, UiRect>? paint = null)
+        Action<UiControlContext, UiProgressValue, UiRect>? paint = null, float accessibilityVerticalPadding = 0)
         where TPresentation : IUiProgressPresentation
     {
         EnsureNotMeasuring();
@@ -64,7 +64,11 @@ public sealed partial class UiImmediateContext
                 paint(context, value, bounds);
         }
         if (accessibilityId is not null)
-            PublishProgressAccessibility(accessibilityId, bounds, semanticValue ?? value);
+            PublishProgressAccessibility(accessibilityId, bounds with
+            {
+                Y = bounds.Y - accessibilityVerticalPadding,
+                Height = bounds.Height + 2 * accessibilityVerticalPadding
+            }, semanticValue ?? value);
     }
 
     internal void PublishProgressAccessibility(string accessibilityId, UiRect bounds, UiProgressValue value)

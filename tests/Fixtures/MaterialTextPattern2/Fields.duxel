@@ -1,0 +1,13 @@
+schema: 1
+screen: AboveLabelProbe
+using: [Material]
+state:
+  Text: "WXYZ"
+view:
+  TextField:
+    label: Native caret YAML
+    value: { bind: Text }
+    width: 280
+    options:
+      displayGrouping: { groupSize: 2, separator: '-' }
+      textStyle: { textMotion: Static }

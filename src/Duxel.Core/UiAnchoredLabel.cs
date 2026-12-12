@@ -9,11 +9,13 @@ public sealed class UiAnchoredLabel : UiMultiChildWidget
     private readonly string? _accessibleText;
     private readonly UiInteractionSource? _interactionSource;
     private bool _pressed;
+    internal UiPaintGroup? NativePaint;
     public bool IsOpen { get; internal set; }
     internal UiPopupPositioning Positioning { get; }
     internal UiPopupPositionProvider? PositionProvider { get; }
     internal Action<UiControlContext, UiPopupLayout>? PaintCaret { get; }
     internal UiAnnouncementPriority? AnnouncementPriority { get; }
+    internal bool UseDesktopPlacement { get; }
 
     public UiAnchoredLabel(UiWidget anchor, UiWidget label, bool persistent = false, string? accessibleText = null)
         : this(anchor, label, null, persistent, accessibleText) { }
@@ -24,7 +26,8 @@ public sealed class UiAnchoredLabel : UiMultiChildWidget
 
     internal UiAnchoredLabel(UiWidget anchor, UiWidget label, UiInteractionSource? interactionSource,
         bool persistent, string? accessibleText, UiPopupPositioning positioning, UiPopupPositionProvider? positionProvider,
-        Action<UiControlContext, UiPopupLayout>? paintCaret, UiAnnouncementPriority? announcementPriority = null) : base([anchor, label])
+        Action<UiControlContext, UiPopupLayout>? paintCaret, UiAnnouncementPriority? announcementPriority = null,
+        bool useDesktopPlacement = false, bool inferAccessibleText = false) : base([anchor, label])
     {
         _anchor = anchor;
         _label = label;
@@ -35,9 +38,13 @@ public sealed class UiAnchoredLabel : UiMultiChildWidget
         PositionProvider = positionProvider;
         PaintCaret = paintCaret;
         AnnouncementPriority = announcementPriority;
+        UseDesktopPlacement = useDesktopPlacement;
+        InferAccessibleText = inferAccessibleText;
         if (interactionSource is not null && !persistent)
             interactionSource.VisibilityChanged += RequestFrame;
     }
+
+    internal bool InferAccessibleText { get; }
 
     protected override UiVector2 MeasureContent(UiControlContext context)
         => context.MeasureConstrained(_anchor, context.LayoutConstraints);
@@ -52,6 +59,8 @@ public sealed class UiAnchoredLabel : UiMultiChildWidget
         if (_persistent || (_interactionSource is { } source
             ? (source.Active & UiInteractionSource.PointerInteractions) != 0 : ObservePointer(ui, bounds)))
             ui.QueueAnchoredLabel(this, _label, PrimaryInputId("Anchored label"), bounds, _accessibleText);
+        else
+            ReleaseNativePaint();
         ui.FinishLayoutBox(origin, size);
     }
 
@@ -70,7 +79,14 @@ public sealed class UiAnchoredLabel : UiMultiChildWidget
     {
         if (_interactionSource is not null && !_persistent)
             _interactionSource.VisibilityChanged -= RequestFrame;
+        ReleaseNativePaint();
         base.OnDispose();
+    }
+
+    internal void ReleaseNativePaint()
+    {
+        NativePaint?.Dispose();
+        NativePaint = null;
     }
 }
 
@@ -84,7 +100,10 @@ public sealed partial class UiImmediateContext
     {
         if (_tooltipHostVisibility.IsHidden ||
             IntersectRect(CurrentClipRect, anchor) is not { Width: > 0, Height: > 0 } visible)
+        {
+            (owner as UiAnchoredLabel)?.ReleaseNativePaint();
             return;
+        }
         var screenAnchor = WidgetScreenBounds(anchor);
         var screenVisible = visible == anchor ? screenAnchor : WidgetScreenBounds(visible);
         (_anchoredLabels ??= []).Add(new(owner, content, ResolveId(id), screenAnchor, screenVisible, _popupTierDepth,
@@ -106,6 +125,8 @@ public sealed partial class UiImmediateContext
                 if (entry.Tier >= exclusiveTier && !entry.Owner.IsDisposed &&
                     !LabelAreaCovered(entry.VisibleAnchor, entry.Tier, popups))
                     PaintAnchoredLabel(entry, popups);
+                else
+                    (entry.Owner as UiAnchoredLabel)?.ReleaseNativePaint();
             }
         }
         finally { labels.Clear(); }
@@ -129,21 +150,48 @@ public sealed partial class UiImmediateContext
         var previousTier = _popupTierDepth;
         _popupTierDepth = entry.Tier;
         PushPopup();
-        PushClipRect(_clipRect, false);
+        var label = entry.Owner as UiAnchoredLabel;
+        var display = _clipRect;
+        var useDesktop = label is { UseDesktopPlacement: true } && HostSupportsBitmapPopups;
+        var boundary = useDesktop ? ResolveDesktopPopupBoundary(display) : display;
+        PushClipRect(display, false);
+        InteractivePaintCapture? capture = null;
+        UiOwnedMenuPopup? native = null;
+        var painted = false;
         try
         {
             var context = new UiControlContext(this);
-            var size = context.MeasureConstrained(entry.Content, new(0, _clipRect.Width, 0, float.PositiveInfinity));
+            var size = context.MeasureConstrained(entry.Content, new(0, boundary.Width, 0, float.PositiveInfinity));
             if (size is not { X: > 0, Y: > 0 })
                 return;
-            var label = entry.Owner as UiAnchoredLabel;
             var positioning = (label?.Positioning ?? UiAnchoredLabel.DefaultPositioning) with { RightToLeft = RightToLeft };
-            var layout = UiPopupPlacement.ArrangeProvided(entry.Anchor, size, _clipRect, positioning, label?.PositionProvider);
+            var layout = UiPopupPlacement.ArrangeProvided(entry.Anchor, size, boundary, positioning, label?.PositionProvider);
             var bounds = layout.Bounds;
             if (popups.Count != 0 && (LabelAreaCovered(bounds, entry.Tier, popups) ||
                 layout.Arrow is { } arrow && LabelAreaCovered(arrow.Bounds, entry.Tier, popups)))
                 return;
-            if (entry.AccessibleText is { Length: > 0 } text)
+            var extent = layout.Arrow is { } caret ? UiPopupCaretOutline.IncludeTip(bounds, caret.Tip) : bounds;
+            if (useDesktop && IntersectRect(extent, display) != extent)
+            {
+                var pixels = OwnedMenuPopupBounds(extent, ContentScale);
+                var nativeClip = new UiRect(pixels.X / ContentScale, pixels.Y / ContentScale,
+                    pixels.Width / ContentScale, pixels.Height / ContentScale);
+                PopClipRect();
+                PushClipRect(nativeClip, false);
+                if (IsPresentationPass)
+                {
+                    native = new(entry.Id, pixels, null, null, InputEnabled: false, BitmapPresentation: true);
+                    capture = BeginInteractivePaintGroup(label!.NativePaint ??= new(), nativeClip);
+                }
+            }
+            if (layout.Arrow.HasValue)
+                label?.PaintCaret?.Invoke(context, layout);
+            var text = entry.AccessibleText;
+            if (text is null && label is { InferAccessibleText: true } && _accessibility is not null)
+                text = RenderNamedDecoration(entry.Content, bounds);
+            else
+                RenderLayoutDecoration(entry.Content, bounds);
+            if (text is { Length: > 0 })
             {
                 ExposeAccessibility(entry.Id, entry.Parent, UiAccessibilityRole.Label, text, bounds,
                     focusable: false, valuePattern: false, literalLabel: true);
@@ -152,17 +200,25 @@ public sealed partial class UiImmediateContext
                     tree.PrepareAutomaticAnnouncement(entry.Id, priority))
                     tree.QueueAnnouncement(new(text, entry.Id, priority));
             }
-            if (layout.Arrow.HasValue)
-                label?.PaintCaret?.Invoke(context, layout);
-            RenderLayoutDecoration(entry.Content, bounds);
+            painted = true;
             if (label is not null)
                 label.IsOpen = true;
         }
         finally
         {
-            PopClipRect();
-            PopPopup();
-            _popupTierDepth = previousTier;
+            try
+            {
+                if (capture is { } paint)
+                    EndInteractivePaintGroup(paint, painted, 1, ownedPopup: native);
+            }
+            finally
+            {
+                if (native is null && IsPresentationPass)
+                    label?.ReleaseNativePaint();
+                PopClipRect();
+                PopPopup();
+                _popupTierDepth = previousTier;
+            }
         }
     }
 }

@@ -8,9 +8,9 @@
 | Fluent 2 | `Duxel.Fluent2` | `Duxel.Core.Fluent`, `Duxel.Fluent2.Fluent2Theme` | `Fluent` |
 | Material 3 | `Duxel.Material3` | `Duxel.Material3.Material`, `Material3Theme` | `Material` |
 
-Choose a Windows or Linux host for C# apps. For YAML apps, reference `Duxel.FluentDsl` for the compiler and hosts. Add references to the widget sets the app uses, using the same runtime release. Apps upgrading from the bundled Fluent 2 release must add `Duxel.Fluent2`. The `Fluent` namespace and YAML import stay the same. The Fluent 2 package supplies the Fluent icon fonts. The shared runtime still supplies the common widget engines and compatibility presentations used by its existing APIs.
+Choose a Windows or Linux host for C# apps. For YAML apps, the current compiler and host package is `Duxel.Dsl`. Add references to the widget sets the app uses, using the same runtime release. Apps upgrading from the bundled Fluent 2 release must add `Duxel.Fluent2`. The `Fluent` namespace and YAML import stay the same. The Fluent 2 package supplies the Fluent icon fonts. The shared runtime still supplies the common widget engines and compatibility presentations used by its existing APIs.
 
-Release 0.4.349 publishes eight packages at the Gallery version.
+The following eight packages use the Gallery version. In release 0.4.349, the YAML compiler appeared as `Duxel.FluentDsl`.
 
 | Purpose | Package IDs |
 | --- | --- |
@@ -18,9 +18,9 @@ Release 0.4.349 publishes eight packages at the Gallery version.
 | Platform hosts | `Duxel.Windows.App`, `Duxel.Linux.App` |
 | Optional widget sets | `Duxel.Fluent2`, `Duxel.Material3` |
 | Gallery apps | `Duxel.Gallery`, `Duxel.Gallery.Linux` |
-| YAML compiler | `Duxel.FluentDsl` |
+| YAML compiler | `Duxel.Dsl` |
 
-The Material 3 package includes text, button and chip styles, outlined text fields, switches, checkboxes, sliders, linear and circular progress, cards, dividers, and modal bottom sheets. Use `Material3Theme.Light` or `Dark` as the app's `Design`. Use `Material3Theme.Create` with a custom color scheme or `Material3Theme.Scope` to style a subtree. See [Material 3 coverage](material3-coverage.md) for the implemented and pending parts of the AndroidX 1.5.0 reference.
+The Material 3 package includes text, button and chip styles, outlined text fields, switches, checkboxes, sliders, linear and circular progress, cards, dividers, and modal bottom sheets. Use `Material3Theme.Light` or `Dark` as the app's `Design`. Use `Material3Theme.Create` with a custom color scheme or `Material3Theme.Scope` to style a subtree. See [Material 3 coverage](material3-coverage.md) for the styles and interactions checked across all 152 components in AndroidX Compose Material 3 1.5.0.
 
 ## Run Material 3 filters
 

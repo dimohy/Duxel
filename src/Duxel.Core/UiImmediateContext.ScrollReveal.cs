@@ -18,6 +18,7 @@ public sealed partial class UiImmediateContext
     private int _scrollRevealTier;
     private int _scrollRevealDepth;
     private UiRect _scrollRevealBounds;
+    internal bool RevealEditorForWindowInsets { get; set; }
 
     private void RequestScrollReveal(UiRect bounds)
     {

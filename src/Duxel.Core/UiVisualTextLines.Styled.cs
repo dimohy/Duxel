@@ -59,6 +59,11 @@ internal sealed partial class UiVisualTextLines
                 continue;
             }
             var end = begin;
+            var sourceStart = _boundaries[begin];
+            var rowDisplayStart = DisplayProjection is { } editor
+                ? editor.Display(sourceStart, end: sourceStart == 0 || text[sourceStart - 1] == '\n' ||
+                    !editor.KeepsCarriageReturns && text[sourceStart - 1] == '\r')
+                : projection.SourceToDisplay[sourceStart];
             var whitespace = -1;
             var measured = 0f;
             var lineHeight = _lineHeight;
@@ -69,7 +74,7 @@ internal sealed partial class UiVisualTextLines
                 var displayed = projection.Text.AsSpan(displayStart, displayEnd - displayStart);
                 if (displayed.Contains('\n') || displayed.Contains('\r'))
                     break;
-                var candidate = ui.MeasureStyledText(projection, projection.SourceToDisplay[_boundaries[begin]], displayEnd, out var height, width);
+                var candidate = ui.MeasureStyledText(projection, rowDisplayStart, displayEnd, out var height, width);
                 if (wrap && candidate > width && end > begin)
                     break;
                 measured = candidate;
@@ -101,7 +106,9 @@ internal sealed partial class UiVisualTextLines
             }
             var start = _boundaries[begin];
             var stop = _boundaries[end];
-            _lines.Add(new(start, stop, text[start..stop], measured, Height, lineHeight));
+            _lines.Add(DisplayProjection is null
+                ? new(start, stop, text[start..stop], measured, Height, lineHeight)
+                : new(start, stop, projection.Text[rowDisplayStart..projection.SourceToDisplay[stop]], measured, Height, lineHeight, rowDisplayStart));
             Height += lineHeight;
             Width = MathF.Max(Width, measured);
             if (end == _boundaries.Length - 1)
@@ -111,6 +118,8 @@ internal sealed partial class UiVisualTextLines
             var newline = projection.Text.AsSpan(nextStart, nextEnd - nextStart);
             begin = newline.Contains('\n') || newline.Contains('\r') ? end + 1 : end;
         }
+        if (_styledSource is UiDisplayStyledTextSource { Paragraph: { } format })
+            PlaceFallbackEditorParagraph(format, ui, width);
     }
 }
 
@@ -130,6 +139,9 @@ public sealed partial class UiImmediateContext
 
     internal UiControlTypographyScope BeginStyledTypography(UiStyledTextStyle style)
     {
+        if (style.Defaults is { } defaults)
+            return style.EditorDisplay ? BeginEditorSpanTypography(defaults.Value)
+                : BeginDefaultTypography(defaults.Resolve(TextDefaults), hasText: true);
         var scope = style.CodeScript ? BeginStyledTypography<UiRegularTypeface>(style)
             : style.CodeToken != UiCodeToken.None || (style.Flags & UiStyledTextFlags.Code) != 0 ? BeginStyledTypography<UiMonospaceTypeface>(style)
             : style.Heading > 0 || (style.Flags & UiStyledTextFlags.Bold) != 0
@@ -160,8 +172,10 @@ public sealed partial class UiImmediateContext
     {
         var width = 0f;
         height = 0;
-        foreach (var run in projection.Runs)
+        foreach (var run in projection.RunsFrom(start))
         {
+            if (run.Start >= end)
+                break;
             var left = Math.Max(start, run.Start);
             var right = Math.Min(end, run.Start + run.Length);
             if (left >= right)
@@ -195,10 +209,12 @@ public sealed partial class UiImmediateContext
             PaintStyledLine(paragraph.Layout, paragraph.Line,
                 origin with
                 {
-                    Y = origin.Y + visual.Y(line) - paragraph.Layout.Y(paragraph.Line)
+                    Y = origin.Y + visual.StyledParagraphOffsetY(line, paragraph)
                 }, foreground, clip, paint);
             return;
         }
+        using var textMotion = BeginParagraphTextMotion(visual.RangedTextMotion);
+        origin = origin with { X = origin.X + visual[line].HorizontalOffset };
         if (visual.NativeParagraph is not null)
         {
             PaintNativeStyledParagraphLine(visual, line, origin, foreground, clip, paint);
@@ -211,8 +227,8 @@ public sealed partial class UiImmediateContext
             PaintStyledTableRow(visual, row, tableRow, origin, foreground, clip, paint);
             return;
         }
-        var start = projection.SourceToDisplay[row.Start];
-        var end = projection.SourceToDisplay[row.End];
+        var start = row.DisplayStart >= 0 ? row.DisplayStart : projection.SourceToDisplay[row.Start];
+        var end = row.DisplayStart >= 0 ? row.DisplayStart + row.Text.Length : projection.SourceToDisplay[row.End];
         var dark = new UiControlContext(this).FluentColorScheme == UiFluentColorScheme.Dark;
         if (paint.PaintContent)
             PaintStyledRule(visual, row, origin, clip, dark);
@@ -224,8 +240,10 @@ public sealed partial class UiImmediateContext
         UiStyledTextPaint paint = default)
     {
         var x = origin.X;
-        foreach (var run in projection.Runs)
+        foreach (var run in projection.RunsFrom(start))
         {
+            if (run.Start >= end)
+                break;
             var left = Math.Max(start, run.Start);
             var right = Math.Min(end, run.Start + run.Length);
             if (left >= right)
@@ -249,9 +267,17 @@ public sealed partial class UiImmediateContext
             }
             var width = MeasureStyledRun(text, run.Style);
             var y = origin.Y + (height - scope.LineHeight) / 2;
+            var defaults = run.Style.Defaults?.Resolve(TextDefaults);
+            if (defaults?.BaselineShift is { } shift)
+                y -= ControlBaselineShift(shift);
             var color = paint.ForegroundOverride ?? StyledTextColor(run.Style, foreground, dark);
-            if (paint.PaintBackground && (run.Style.Flags & UiStyledTextFlags.Code) != 0)
-                _builder.AddRectFilled(new(x, y, width, scope.LineHeight), StyledPalette(foreground, dark).CodeBackground, _whiteTexture, clip);
+            if (paint.PaintBackground)
+            {
+                if (defaults is { HasBackground: true, Background: { } fill })
+                    _builder.AddRectFilled(new(x, origin.Y, width, height), fill, _whiteTexture, clip);
+                else if ((run.Style.Flags & UiStyledTextFlags.Code) != 0)
+                    _builder.AddRectFilled(new(x, y, width, scope.LineHeight), StyledPalette(foreground, dark).CodeBackground, _whiteTexture, clip);
+            }
             if (!paint.PaintContent)
             {
                 x += width;
@@ -261,6 +287,8 @@ public sealed partial class UiImmediateContext
                 PaintStyledTask(new(x, y + (scope.LineHeight - width) / 2, width, width), run.Style, clip);
             else
                 PaintInputRun(text, new(x, y), color, clip, typography: true);
+            if (IsPresentationPass && width > 0 && defaults?.Decoration is { } decoration)
+                PaintControlTextDecoration(decoration, x, y + ControlTypographyBaseline, width, color, clip);
             if ((run.Style.Flags & (UiStyledTextFlags.Strike | UiStyledTextFlags.Link)) != 0)
             {
                 var offset = (run.Style.Flags & UiStyledTextFlags.Strike) != 0 ? .55f : .9f;

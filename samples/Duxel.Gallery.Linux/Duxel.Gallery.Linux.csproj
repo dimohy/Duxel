@@ -21,6 +21,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../Shared/DemoTextAutofill.cs" Link="Shared/DemoTextAutofill.cs" />
+    <Compile Include="../Shared/DemoTextClassification.cs" Link="Shared/DemoTextClassification.cs" />
     <Compile Include="../Shared/DemoHorizontalScroll.cs" Link="Shared/DemoHorizontalScroll.cs" />
     <Compile Include="../Shared/DemoVerticalScroll.cs" Link="Shared/DemoVerticalScroll.cs" />
     <EmbeddedResource Include="../Shared/DemoHorizontalScroll.cs;../Duxel.Material3.Sample/CustomCarouselViewport.duxel"
@@ -76,5 +77,6 @@
   <ItemGroup>
     <None Include="../Duxel.Gallery/Assets/Image/*" Link="Assets/Image/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
+  <Import Project="../Duxel.Gallery/Gallery.Yaml.targets" />
   <Import Project="../Duxel.Gallery/Gallery.Package.targets" />
 </Project>

@@ -214,7 +214,8 @@ public sealed partial class UiImmediateContext
         try
         {
             var invoked = RenderMenuPopup<UiFluentMenuPresentation>(menu.Root!, code.Labels.ContextMenuName, items,
-                UiFluentMenuPresentation.DefaultOptions, menu, popup.Anchor, default, controlledOpen: open ? true : null);
+                UiFluentMenuPresentation.DefaultOptions, menu, popup.Anchor, default,
+                controlledOpen: open ? true : null, focusOnOpen: false);
             if (invoked == "copy")
             {
                 var (start, end) = GetSelectionRange(popup.Selection);

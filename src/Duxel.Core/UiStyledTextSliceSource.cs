@@ -8,6 +8,9 @@ internal sealed class UiStyledTextSliceSource : UiStyledTextSource
     private readonly IReadOnlyList<UiStyledTextImage> _images;
     private readonly IReadOnlyList<UiStyledTextObject> _objects;
     private readonly UiSourceTextRange? _active;
+    internal bool RightToLeft { get; }
+    internal UiInlineParagraphOptions? Paragraph { get; }
+    internal UiTextMotion? TextMotion { get; }
     internal override long Revision => 0;
     internal override string Source => _source;
     internal override IReadOnlyList<UiStyledSourceRun> Runs => _runs;
@@ -16,9 +19,13 @@ internal sealed class UiStyledTextSliceSource : UiStyledTextSource
     internal override UiSourceTextRange? ActiveBlock => _active;
     internal override UiStyledTextSource Composition => throw new NotSupportedException("A rendered source slice cannot own an edit composition.");
 
-    internal UiStyledTextSliceSource(UiStyledTextSource parent, UiSourceTextRange range)
+    internal UiStyledTextSliceSource(UiStyledTextSource parent, UiSourceTextRange range,
+        UiInlineParagraphOptions? paragraph = null, bool? rightToLeft = null, UiTextMotion? textMotion = null)
     {
         _source = parent.Source.Substring(range.Start, range.Length);
+        Paragraph = paragraph;
+        TextMotion = textMotion;
+        RightToLeft = rightToLeft ?? parent is UiInlineTextSource { RightToLeft: true };
         _images = parent.Images;
         _objects = parent.Objects;
         if (parent.ActiveBlock is { } active && active.Start < range.End && active.End > range.Start)
@@ -26,6 +33,33 @@ internal sealed class UiStyledTextSliceSource : UiStyledTextSource
             var start = Math.Max(active.Start, range.Start);
             _active = new(start - range.Start, Math.Min(active.End, range.End) - start);
         }
+        var selected = new List<UiStyledSourceRun>();
+        AppendRuns(parent, range, destination: 0, selected);
+        _runs = selected.ToArray();
+    }
+
+    internal UiStyledTextSliceSource(UiInlineTextSource parent, UiSourceTextRange prefix, UiSourceTextRange suffix,
+        UiStyledTextStyle markerStyle, bool rightToLeft, UiTextMotion? textMotion = null)
+    {
+        const string marker = "…";
+        _source = string.Concat(parent.Source.AsSpan(prefix.Start, prefix.Length), marker,
+            parent.Source.AsSpan(suffix.Start, suffix.Length));
+        RightToLeft = rightToLeft;
+        TextMotion = textMotion;
+        _images = [];
+        _objects = [];
+        var selected = new List<UiStyledSourceRun>();
+        AppendRuns(parent, prefix, destination: 0, selected);
+        selected.Add(new(new(prefix.Length, marker.Length), marker, markerStyle, Syntax: false));
+        AppendRuns(parent, suffix, prefix.Length + marker.Length, selected);
+        _runs = selected.ToArray();
+    }
+
+    private static void AppendRuns(UiStyledTextSource parent, UiSourceTextRange range, int destination,
+        List<UiStyledSourceRun> selected)
+    {
+        if (range.Length == 0)
+            return;
         var runs = parent.Runs;
         var low = 0;
         var high = runs.Count;
@@ -37,7 +71,6 @@ internal sealed class UiStyledTextSliceSource : UiStyledTextSource
             else
                 high = middle;
         }
-        var selected = new List<UiStyledSourceRun>();
         for (var index = low; index < runs.Count && runs[index].Source.Start < range.End; index++)
         {
             var run = runs[index];
@@ -48,9 +81,8 @@ internal sealed class UiStyledTextSliceSource : UiStyledTextSource
                 display = display.Substring(start - run.Source.Start, end - start);
             else if (display.Length != 0 && (start != run.Source.Start || end != run.Source.End))
                 throw new InvalidOperationException("A rendered source slice cannot split an atomic replacement.");
-            selected.Add(new(new(start - range.Start, end - start), display, run.Style, run.Syntax));
+            selected.Add(new(new(destination + start - range.Start, end - start), display, run.Style, run.Syntax));
         }
-        _runs = selected.ToArray();
     }
 
     internal override void Prepare(string source, int activeIndex, bool preserveActiveBlock = false)

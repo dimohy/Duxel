@@ -9,7 +9,7 @@
     <Authors>dimohy</Authors>
     <Description>Optional Material 3 widgets and themes for Duxel on Windows and Linux. Use the Material factory in C# or import Material in .duxel views.</Description>
     <PackageReadmeFile>README.md</PackageReadmeFile>
-    <PackageLicenseExpression>MIT AND Apache-2.0</PackageLicenseExpression>
+    <PackageLicenseFile>Duxel.Material3.LICENSE.txt</PackageLicenseFile>
     <RepositoryUrl>https://github.com/dimohy/Duxel</RepositoryUrl>
     <RepositoryType>git</RepositoryType>
   </PropertyGroup>
@@ -20,7 +20,18 @@
     <ProjectReference Include="../Duxel.Core/Duxel.Core.csproj" PrivateAssets="all" />
     <PackageReference Include="Clipper2" Version="2.0.0" />
     <EmbeddedResource Include="Shaders/*.comp.spv" />
+    <Content Include="Duxel.Material3.LICENSE.txt" Pack="true" PackagePath="/" />
     <Content Include="ThirdParty/AndroidX-LICENSE.txt" Pack="true" PackagePath="third-party/" />
+    <Content Include="ThirdParty/Hyphenation/**/*"
+             Exclude="ThirdParty/Hyphenation/Dictionaries/**/*;ThirdParty/Hyphenation/manifest.json"
+             Pack="true" PackagePath="third-party/hyphenation/" />
+    <Content Include="ThirdParty/Hyphenation/Dictionaries/*.hyb;ThirdParty/Hyphenation/manifest.json"
+             Link="Duxel.Material3.Hyphenation/%(Filename)%(Extension)"
+             TargetPath="Duxel.Material3.Hyphenation/%(Filename)%(Extension)"
+             CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest"
+             Pack="true" PackagePath="buildTransitive/assets/" />
+    <None Include="buildTransitive/Duxel.Material3.targets" Pack="true"
+          PackagePath="buildTransitive/Duxel.Material3.targets" />
   </ItemGroup>
   <ItemGroup Condition="'$(DuxelValidationHooks)' == 'true'">
     <InternalsVisibleTo Include="Duxel.Graphics.Tests" />

@@ -8,6 +8,7 @@ internal static class Material3SheetMotionTests
         CheckScaffold(check, expressive: false);
         CheckScaffold(check, expressive: true);
         CheckDrag(check);
+        CheckStandaloneActions(check);
         CheckModal(check);
         CheckSnackbar(check);
     }
@@ -28,7 +29,7 @@ internal static class Material3SheetMotionTests
             Frame(context, screen, prefersReducedMotion: true);
             var grip = tree.CaptureSnapshot().Elements.Single(item => item.Node.Name == "Expand sheet").Node.Bounds;
             var start = new UiVector2(grip.X + grip.Width / 2, grip.Y + grip.Height / 2);
-            var stop = start with { Y = start.Y - 62 };
+            var stop = start with { Y = start.Y - 96 };
             Frame(context, screen, pointer: start, press: true);
             Frame(context, screen, .1f, pointer: stop);
             Frame(context, screen, pause, pointer: stop);
@@ -59,6 +60,8 @@ internal static class Material3SheetMotionTests
         var damping = expressive ? .8 : .9;
         var stiffness = expressive ? 380 : 700;
         var theme = expressive ? "Expressive" : "standard";
+        UiAccessibilityNode Surface() => tree.CaptureSnapshot().Elements.Single(item =>
+            item.Node.Role == UiAccessibilityRole.Group && item.Node.Name == "Bottom sheet").Node;
 
         Frame(context, screen);
         var peekTop = Top(tree, "Bottom sheet");
@@ -66,6 +69,7 @@ internal static class Material3SheetMotionTests
         Frame(context, screen);
         check(Top(tree, "Bottom sheet") == peekTop, $"A {theme} sheet expands from its last sampled height");
         Frame(context, screen, .05f);
+        check(Surface().SupportsExpand && !Surface().SupportsCollapse, $"The {theme} sheet exposes its settled peek while expanding");
         var progress = SpatialProgress(.05, damping, stiffness);
         Near(check, Top(tree, "Bottom sheet"), peekTop - 156 * progress, $"A {theme} sheet follows the DefaultSpatial spring");
         var firstPeak = Math.PI / (Math.Sqrt(stiffness) * Math.Sqrt(1 - damping * damping));
@@ -76,10 +80,12 @@ internal static class Material3SheetMotionTests
         Frame(context, screen, .8f);
         var expandedTop = Top(tree, "Bottom sheet");
         Near(check, expandedTop, peekTop - 156, $"A {theme} sheet settles exactly at the expanded anchor");
+        check(Surface().SupportsCollapse && !Surface().SupportsExpand, $"The {theme} sheet exposes collapse once expansion settles");
 
         state.Value = Material3SheetValue.PartiallyExpanded;
         Frame(context, screen);
         Frame(context, screen, .03f);
+        check(Surface().SupportsCollapse && !Surface().SupportsExpand, $"The {theme} sheet exposes its settled expanded position during collapse");
         var time = Math.Sqrt(3800) * .03;
         var effectsProgress = 1 - (1 + time) * Math.Exp(-time);
         var collapsingTop = Top(tree, "Bottom sheet");
@@ -104,16 +110,27 @@ internal static class Material3SheetMotionTests
         Frame(context, screen);
         Frame(context, screen, .05f);
         var openingTop = Top(tree, "Spring modal", UiAccessibilityRole.Dialog);
+        var entering = SheetNode(tree, "Spring modal", UiAccessibilityRole.Dialog);
+        check(!entering.SupportsExpand && !entering.SupportsCollapse && !entering.SupportsInvoke,
+            "A modal opening from Hidden advertises no sheet actions while it enters");
         Frame(context, screen, .8f);
         var peekTop = Top(tree, "Spring modal", UiAccessibilityRole.Dialog);
+        check(SheetNode(tree, "Spring modal", UiAccessibilityRole.Dialog).SupportsExpand,
+            "The initial modal exposes Expand when its peek finishes entering");
         Near(check, openingTop, 480 + (peekTop - 480) * SpatialProgress(.05, .9, 700),
             "A half-open modal enters using its visible height and DefaultSpatial");
         state.Value = Material3SheetValue.Expanded;
         Frame(context, screen);
         Frame(context, screen, .05f);
         var intermediate = Top(tree, "Spring modal", UiAccessibilityRole.Dialog);
+        var expanding = SheetNode(tree, "Spring modal", UiAccessibilityRole.Dialog);
+        check(expanding.SupportsExpand && !expanding.SupportsCollapse && expanding.SupportsInvoke,
+            "The moving modal continues to expose the action for its settled peek");
         Frame(context, screen, .8f);
         var expandedTop = Top(tree, "Spring modal", UiAccessibilityRole.Dialog);
+        var expanded = SheetNode(tree, "Spring modal", UiAccessibilityRole.Dialog);
+        check(expanded.SupportsCollapse && !expanded.SupportsExpand,
+            "The modal exposes collapse after the expanded position settles");
         check(expandedTop < peekTop, "The modal motion fixture has distinct anchors");
         Near(check, intermediate, peekTop + (expandedTop - peekTop) * SpatialProgress(.05, .9, 700),
             "Modal anchor changes follow DefaultSpatial");
@@ -151,6 +168,39 @@ internal static class Material3SheetMotionTests
         Frame(context, customScreen, .1f);
         Near(check, Top(tree, "Custom sheet"), customPeek - 39, "An explicit Expressive motion override still drives the sheet");
     }
+
+    private static void CheckStandaloneActions(Action<bool, string> check)
+    {
+        using var context = CreateContext(Material3Theme.Light);
+        using var tree = new UiAccessibilityTree();
+        context.SetAccessibilityTree(tree);
+        const string label = "Moving in-page sheet";
+        var state = new UiState<Material3SheetValue>(Material3SheetValue.PartiallyExpanded);
+        using var sheet = Dux.SizedBox(Material.BottomSheet(Dux.SizedBox(Material.Text("In-page content"), height: 340),
+            state.Binding, new(AccessibilityLabel: label)), height: 420);
+        var screen = new Screen(sheet);
+        UiAccessibilityNode Surface() => SheetNode(tree, label, UiAccessibilityRole.Group);
+        Frame(context, screen);
+        var peek = Surface();
+        state.Value = Material3SheetValue.Expanded;
+        Frame(context, screen);
+        Frame(context, screen, .05f);
+        var rising = Surface();
+        check(rising.Bounds.Y < peek.Bounds.Y && rising.SupportsExpand && !rising.SupportsCollapse,
+            "The in-page sheet keeps Expand while moving up from its settled peek");
+        Frame(context, screen, .8f);
+        var expanded = Surface();
+        check(expanded.SupportsCollapse && !expanded.SupportsExpand, "The in-page sheet advertises collapse after it settles");
+        state.Value = Material3SheetValue.PartiallyExpanded;
+        Frame(context, screen);
+        Frame(context, screen, .03f);
+        var falling = Surface();
+        check(falling.Bounds.Y > expanded.Bounds.Y && falling.SupportsCollapse && !falling.SupportsExpand,
+            "The in-page sheet keeps Collapse while moving down from its settled expanded position");
+    }
+
+    private static UiAccessibilityNode SheetNode(UiAccessibilityTree tree, string name, UiAccessibilityRole role)
+        => tree.CaptureSnapshot().Elements.Single(item => item.Node.Role == role && item.Node.Name == name).Node;
 
     private static UiContext CreateContext(UiCompiledDesign design)
     {

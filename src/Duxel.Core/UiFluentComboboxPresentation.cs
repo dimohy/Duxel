@@ -3,6 +3,7 @@ namespace Duxel.Core;
 public readonly struct UiFluentComboboxPresentation : IUiComboboxPresentation
 {
     public static bool CanRetainMeasurement => true;
+    public static UiMenuOptions DefaultOptions => UiFluentDropdownPresentation.DefaultOptions;
     public static UiControlTypographyScope BeginText(UiControlContext context, UiDropdownOptions options)
         => UiFluentDropdownPresentation.Typography(context, options);
     public static UiVector2 Measure(UiControlContext context, UiDropdownOptions options) => UiFluentDropdownPresentation.Measure(context, options);
@@ -47,6 +48,8 @@ public readonly struct UiFluentComboboxPresentation : IUiComboboxPresentation
         => UiFluentDropdownPresentation.PaintTrigger(context, label, bounds, interaction);
     public static float MeasureItem(UiControlContext context, string label) => UiFluentDropdownPresentation.MeasureItem(context, label);
     public static float MeasureItem(UiControlContext context, UiMenuItemContent content) => UiFluentDropdownPresentation.MeasureItem(context, content);
+    public static float MeasureItemHeight(UiControlContext context, UiMenuItemContent content, float width, UiMenuOptions options)
+        => UiFluentDropdownPresentation.MeasureItemHeight(context, content, width, options);
     public static void PaintSurface(UiControlContext context, UiRect bounds) => UiFluentDropdownPresentation.PaintSurface(context, bounds);
     public static void PaintFocus(UiControlContext context, UiRect bounds, UiButtonInteraction interaction, UiMenuOptions options)
         => UiFluentDropdownPresentation.PaintFocus(context, bounds, interaction, options);

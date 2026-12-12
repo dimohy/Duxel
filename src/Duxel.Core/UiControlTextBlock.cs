@@ -38,7 +38,8 @@ public sealed partial class UiImmediateContext
         }
         return new(lines,new(width,count*_controlTypographyHeight),retained);
     }
-    internal void PaintControlTextBlock(in UiControlTextBlock block,UiRect bounds,UiColor color,UiItemHorizontalAlign align)
+    internal void PaintControlTextBlock(in UiControlTextBlock block, UiRect bounds, UiColor color, UiItemHorizontalAlign align,
+        UiTextDecoration decoration = UiTextDecoration.None, float baselineShift = 0, UiColor? background = null)
     {
         if(block.LineCount==0)return;
         // Bounds place lines; the caller's clip controls glyph ink, which may
@@ -48,8 +49,9 @@ public sealed partial class UiImmediateContext
         var height=_controlTypographyHeight;
         if(height<=0)throw new InvalidOperationException("Text blocks require an explicit typography scope.");
         var overhang=MathF.Max(height,(_controlTypographyMetrics.Ascent+_controlTypographyMetrics.Descent)/_contentScale);
-        var first=(int)Math.Clamp(MathF.Floor((clip.Y-bounds.Y-overhang)/height),0,block.LineCount);
-        var end=(int)Math.Clamp(MathF.Ceiling((clip.Y+clip.Height-bounds.Y+overhang)/height),first,block.LineCount);
+        var shiftedY = bounds.Y - ControlBaselineShift(baselineShift);
+        var first=(int)Math.Clamp(MathF.Floor((clip.Y-shiftedY-overhang)/height),0,block.LineCount);
+        var end=(int)Math.Clamp(MathF.Ceiling((clip.Y+clip.Height-shiftedY+overhang)/height),first,block.LineCount);
         var leading=(height-(_controlTypographyMetrics.Ascent+_controlTypographyMetrics.Descent)/_contentScale)/2;
         for(var i=first;i<end;i++)
         {
@@ -61,7 +63,32 @@ public sealed partial class UiImmediateContext
                 UiItemHorizontalAlign.Right=>bounds.X+bounds.Width-line.Size.X,
                 _=>throw new ArgumentOutOfRangeException(nameof(align))
             };
-            PaintControlTypographyRun(line.Text,new(x,bounds.Y+i*height+leading),color,clip);
+            var lineY = shiftedY + i * height;
+            if (background is { } fill && IsPresentationPass && line.Size.X > 0 && (fill.Rgba >> 24) != 0)
+                _builder.AddRectFilled(new(x, bounds.Y + i * height, line.Size.X, height), fill, _whiteTexture, clip);
+            PaintControlTypographyRun(line.Text, new(x, lineY + leading), color, clip);
+            if (decoration != UiTextDecoration.None && IsPresentationPass && line.Size.X > 0)
+                PaintControlTextDecoration(decoration, x, lineY + ControlTypographyBaseline, line.Size.X, color, clip);
+        }
+    }
+
+    private void PaintControlTextDecoration(UiTextDecoration decoration, float x, float baseline, float width,
+        UiColor color, UiRect clip)
+    {
+        var em = _pushedFontSize;
+        if ((decoration & UiTextDecoration.Underline) != 0)
+            PaintLine(_controlTypographyMetrics.Underline, -em * .1f);
+        if ((decoration & UiTextDecoration.LineThrough) != 0)
+            PaintLine(_controlTypographyMetrics.LineThrough, em * .3f);
+
+        void PaintLine(PlatformFontLineMetrics metrics, float fallbackPosition)
+        {
+            var fromFont = metrics.Thickness > 0;
+            var thickness = MathF.Max(1, fromFont ? metrics.Thickness : em / 14) / _contentScale;
+            var center = baseline - (fromFont ? metrics.Position : fallbackPosition) / _contentScale;
+            var line = IntersectRect(clip, new(x, center - thickness * .5f, width, thickness));
+            if (line.Width > 0 && line.Height > 0)
+                _builder.AddRectFilled(line, color, _whiteTexture);
         }
     }
 }

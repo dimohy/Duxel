@@ -28,21 +28,22 @@ public sealed partial class UiImmediateContext
         if (!float.IsFinite(width) || !float.IsFinite(height))
             throw new InvalidOperationException("ScrollView needs a finite viewport on both axes from its parent or explicit Width/Height.");
         var size = constraints.Constrain(new(width, height));
+        var scrollbarThickness = options.HideScrollbars ? 0 : ScrollbarSize;
         var vertical = false;
         var horizontal = false;
         for (var pass = 0; pass < 3; pass++)
         {
             var viewport = new UiVector2(
-                MathF.Max(0, size.X - (vertical ? ScrollbarSize : 0)),
-                MathF.Max(0, size.Y - (horizontal ? ScrollbarSize : 0)));
+                MathF.Max(0, size.X - (vertical ? scrollbarThickness : 0)),
+                MathF.Max(0, size.Y - (horizontal ? scrollbarThickness : 0)));
             var childConstraints = new UiBoxConstraints(
                 options.Horizontal ? 0 : viewport.X, options.Horizontal ? float.PositiveInfinity : viewport.X,
                 options.Vertical ? 0 : viewport.Y, options.Vertical ? float.PositiveInfinity : viewport.Y);
             var content = context.MeasureConstrained(child, childConstraints);
             var nextVertical = options.Vertical && content.Y > viewport.Y;
             var nextHorizontal = options.Horizontal && content.X > viewport.X;
-            if (nextVertical == vertical && nextHorizontal == horizontal)
-                return new(size, content, viewport, ScrollbarSize);
+            if (scrollbarThickness == 0 || nextVertical == vertical && nextHorizontal == horizontal)
+                return new(size, content, viewport, scrollbarThickness);
             vertical = nextVertical;
             horizontal = nextHorizontal;
         }

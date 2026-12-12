@@ -1,0 +1,9 @@
+<Project>
+  <ItemGroup>
+    <Content Include="$(MSBuildThisFileDirectory)assets/*"
+             Link="Duxel.Material3.Hyphenation/%(Filename)%(Extension)"
+             TargetPath="Duxel.Material3.Hyphenation/%(Filename)%(Extension)"
+             CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest"
+             Visible="false" />
+  </ItemGroup>
+</Project>

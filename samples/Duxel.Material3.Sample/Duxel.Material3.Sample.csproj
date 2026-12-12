@@ -9,22 +9,28 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../Shared/DemoTextAutofill.cs" Link="Shared/DemoTextAutofill.cs" />
+    <Compile Include="../Shared/DemoTextClassification.cs" Link="Shared/DemoTextClassification.cs" />
     <Compile Include="../Shared/DemoHorizontalScroll.cs" Link="Shared/DemoHorizontalScroll.cs" />
     <Compile Include="../Shared/DemoVerticalScroll.cs" Link="Shared/DemoVerticalScroll.cs" />
     <ProjectReference Include="../../src/Duxel.Material3/Duxel.Material3.csproj" />
     <ProjectReference Include="../../src/Duxel.Svg/Duxel.Svg.csproj" />
     <None Include="../Duxel.Gallery/Assets/Svg/markdown-image.svg" Link="Assets/Artwork.svg"
           CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <None Include="../Duxel.Gallery/Assets/Fonts/NotoSansThai/NotoSansThai.ttf;../Duxel.Gallery/Assets/Fonts/NotoSansThai/OFL.txt"
+          Link="Assets/NotoSansThai/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <None Include="../Duxel.Gallery/Assets/Fonts/NotoSansCJK/NotoSansCJKsc-Regular.otf;../Duxel.Gallery/Assets/Fonts/NotoSansCJK/LICENSE.txt"
+          Condition="$([MSBuild]::IsOSPlatform('Linux'))" Link="Assets/NotoSansCJK/%(Filename)%(Extension)"
+          CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <ProjectReference Include="../../src/Duxel.Core/Duxel.Core.csproj" />
     <ProjectReference Include="../../src/Duxel.Windows.App/Duxel.Windows.App.csproj" Condition="$([MSBuild]::IsOSPlatform('Windows'))" />
     <ProjectReference Include="../../src/Duxel.Linux.App/Duxel.Linux.App.csproj" Condition="$([MSBuild]::IsOSPlatform('Linux'))" />
     <ProjectReference Include="../../src/Duxel.Platform.Windows/Duxel.Platform.Windows.csproj" Condition="$([MSBuild]::IsOSPlatform('Windows'))" />
     <ProjectReference Include="../../src/Duxel.Platform.Linux/Duxel.Platform.Linux.csproj" Condition="$([MSBuild]::IsOSPlatform('Linux'))" />
-    <ProjectReference Include="../../src/Duxel.FluentDsl.Generator/Duxel.FluentDsl.Generator.csproj"
+    <ProjectReference Include="../../src/Duxel.Dsl.Generator/Duxel.Dsl.Generator.csproj"
                       OutputItemType="Analyzer" ReferenceOutputAssembly="false"
                       GlobalPropertiesToRemove="PublishAot;SelfContained;RuntimeIdentifier" />
     <PackageReference Include="YamlDotNet" Version="16.3.0" GeneratePathProperty="true" PrivateAssets="all" ExcludeAssets="all" />
     <Analyzer Include="$(PkgYamlDotNet)/lib/netstandard2.0/YamlDotNet.dll" />
   </ItemGroup>
-  <Import Project="../../src/Duxel.FluentDsl.Generator/Duxel.FluentDsl.targets" />
+  <Import Project="../../src/Duxel.Dsl.Generator/Duxel.Dsl.targets" />
 </Project>

@@ -8,9 +8,9 @@
 | Fluent 2 | `Duxel.Fluent2` | `Duxel.Core.Fluent`, `Duxel.Fluent2.Fluent2Theme` | `Fluent` |
 | Material 3 | `Duxel.Material3` | `Duxel.Material3.Material`, `Material3Theme` | `Material` |
 
-C# 앱은 Windows 또는 Linux 호스트를 참조합니다. YAML 앱은 컴파일러와 호스트가 들어 있는 `Duxel.FluentDsl`을 참조합니다. 앱에서 쓸 위젯 세트만 같은 런타임 버전으로 추가하세요. Fluent 2를 기본으로 포함하던 버전에서 업그레이드할 때는 `Duxel.Fluent2` 참조를 추가하면 기존 C#의 `Fluent` 호출과 YAML의 `using: [Fluent, Dux]`를 계속 사용할 수 있습니다. Fluent 아이콘 글꼴은 Fluent 2 패키지가 제공합니다. 기존 공통 API가 사용하는 위젯 엔진과 일부 표시는 공통 런타임에 있습니다.
+C# 앱은 Windows 또는 Linux 호스트를 참조합니다. YAML 앱의 공용 컴파일러와 호스트 패키지는 `Duxel.Dsl`입니다. 앱에서 쓸 위젯 세트만 같은 런타임 버전으로 추가하세요. Fluent 2를 기본으로 포함하던 버전에서 업그레이드할 때는 `Duxel.Fluent2` 참조를 추가하면 기존 C#의 `Fluent` 호출과 YAML의 `using: [Fluent, Dux]`를 계속 사용할 수 있습니다. Fluent 아이콘 글꼴은 Fluent 2 패키지가 제공합니다. 기존 공통 API가 사용하는 위젯 엔진과 일부 표시는 공통 런타임에 있습니다.
 
-0.4.349에서는 갤러리와 같은 버전으로 NuGet 패키지 8개를 발행합니다.
+다음 패키지 8개의 버전은 갤러리와 같습니다. 0.4.349에서 YAML 컴파일러의 이름은 `Duxel.FluentDsl`이었습니다.
 
 | 용도 | 패키지 ID |
 | --- | --- |
@@ -18,9 +18,9 @@ C# 앱은 Windows 또는 Linux 호스트를 참조합니다. YAML 앱은 컴파�
 | 플랫폼 호스트 | `Duxel.Windows.App`, `Duxel.Linux.App` |
 | 선택형 위젯 세트 | `Duxel.Fluent2`, `Duxel.Material3` |
 | 갤러리 | `Duxel.Gallery`, `Duxel.Gallery.Linux` |
-| YAML 컴파일러 | `Duxel.FluentDsl` |
+| YAML 컴파일러 | `Duxel.Dsl` |
 
-Material 3는 텍스트, 버튼과 칩 스타일, 외곽선 입력란, 스위치, 체크박스, 슬라이더, 선형·원형 진행 표시, 카드, 구분선, 모달 하단 시트를 제공합니다. 앱의 `Design`에 `Material3Theme.Light`나 `Dark`를 지정하세요. 색을 직접 정할 때는 `Material3Theme.Create`, 화면의 일부에만 테마를 적용할 때는 `Material3Theme.Scope`를 씁니다. AndroidX 1.5.0 기준 지원 범위와 아직 구현하지 않은 항목은 [Material 3 구현 현황](material3-coverage.ko.md)을 참고하세요.
+Material 3는 텍스트, 버튼과 칩 스타일, 외곽선 입력란, 스위치, 체크박스, 슬라이더, 선형·원형 진행 표시, 카드, 구분선, 모달 하단 시트를 제공합니다. 앱의 `Design`에 `Material3Theme.Light`나 `Dark`를 지정하세요. 색을 직접 정할 때는 `Material3Theme.Create`, 화면의 일부에만 테마를 적용할 때는 `Material3Theme.Scope`를 씁니다. AndroidX Compose Material 3 1.5.0의 구성요소 152개에서 확인한 스타일과 동작은 [Material 3 구현 현황](material3-coverage.ko.md)을 참고하세요.
 
 ## Material 3 필터 실행하기
 

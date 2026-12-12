@@ -76,9 +76,50 @@ internal static class Material3IconRenderingTests
         var contrast = Frame();
         check(HasColor(contrast, mark.Bounds, Blue) && Pixel(contrast, original, 10, 13) == Green.Rgba,
             "Forced colors use inherited content ink for a tinted icon and preserve opted-in artwork colors");
+        RunPainter(output, check);
         RunSvg(output, check);
 
         UiAccessibilityNode Image(string name) => elements.Single(x => x.Node.Name == name).Node;
+    }
+
+    private static void RunPainter(string output, Action<bool, string> check)
+    {
+        using var fixture = new PresentationReuseTests.Fixture(1, true, PresentationTestPlatform.CreatePixelSized(Width, Height));
+        using var tree = new UiAccessibilityTree();
+        fixture.Context.SetAccessibilityTree(tree);
+        fixture.Context.SetDesign(Material3Theme.Dark);
+        var painter = UiMenuIcon.Create<TwoColorArtwork, TwoColorArtwork>();
+        var tint = Orange;
+        using var row = Dux.Row(new UiFlexOptions(Spacing: 8),
+            Material.Icon(painter, new UiVector2(40, 20), new("Painter intrinsic", PreserveSourceColors: true)),
+            Material.Icon(painter, new UiVector2(40, 20), new("Painter original", PreserveSourceColors: true), size: 40),
+            Material.Icon(painter, new UiVector2(40, 20), new("Painter tint") { TintProvider = () => tint }, size: 40));
+
+        byte[] Frame() => fixture.Capture(ui =>
+        {
+            ui.EnableRootViewportContentLayout(contentPadding: 12);
+            ui.GetWindowDrawList().AddRectFilled(new(0, 0, Width, Height), Background, ui.WhiteTextureId);
+            row.Render(ui);
+        });
+
+        var pixels = Frame();
+        var visible = tree.CaptureSnapshot().Elements;
+        UiRect Image(string name) => visible.Single(e => e.Node.Name == name && e.Node.Role == UiAccessibilityRole.Image).Node.Bounds;
+        var intrinsic = Image("Painter intrinsic");
+        var original = Image("Painter original");
+        var tinted = Image("Painter tint");
+        check(intrinsic is { Width: 40, Height: 20 } && original is { Width: 40, Height: 40 } &&
+            Pixel(pixels, original, 10, 5) == Background.Rgba && Pixel(pixels, original, 10, 18) == Green.Rgba,
+            "An intrinsic-size painter retains its proportions when fitted into an explicit square");
+        check(Pixel(pixels, tinted, 10, 18) == Orange.Rgba && MatchesHalfCoverage(Pixel(pixels, tinted, 30, 18), Orange) &&
+            Pixel(pixels, tinted, 19, 18) == Background.Rgba,
+            "Painter tint replaces authored colors after painting and preserves painted and transparent coverage");
+        tint = Blue;
+        pixels = Frame();
+        check(Pixel(pixels, tinted, 10, 18) == Blue.Rgba && MatchesHalfCoverage(Pixel(pixels, tinted, 30, 18), Blue) &&
+            Pixel(pixels, original, 10, 18) == Green.Rgba,
+            "A live painter tint recolors only the tinted icon on the next frame");
+        fixture.WriteCapturePng(Path.Combine(output, "material-painter-icon-colors.png"), pixels);
     }
 
     private static void RunSvg(string output, Action<bool, string> check)
@@ -162,5 +203,16 @@ internal static class Material3IconRenderingTests
 
         public static void Paint(UiControlContext context, UiRect bounds, UiColor color, UiButtonInteraction interaction)
             => PaintColor = color;
+    }
+
+    private readonly struct TwoColorArtwork : IUiButtonIcon
+    {
+        public static void Paint(UiControlContext context, UiRect bounds, UiColor color, UiButtonInteraction interaction)
+        {
+            var face = bounds.Width * .45f;
+            context.Frame(bounds with { Width = face }, Green, default, 0, 0);
+            context.Frame(new(bounds.X + bounds.Width - face, bounds.Y, face, bounds.Height), new(49, 123, 224, 128),
+                default, 0, 0);
+        }
     }
 }

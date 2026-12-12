@@ -54,6 +54,7 @@ public sealed partial class UiImmediateContext
         input.TriggerTier = _popupTierDepth;
         input.SeenFrame = GetFrameCount();
         input.Parent = _drawingOverlay;
+        input.PaintCapturePolicy = ActiveOwnedSurfacePolicy;
         input.MenuParent = _drawingMenu;
         var tooltipBehavior = options.TooltipBehavior;
         input.TransfersTabToAction = tooltipBehavior is { HasAction: true, EnableUserInput: true };
@@ -62,8 +63,11 @@ public sealed partial class UiImmediateContext
         if (options.TooltipMotion is not null && input.TooltipMotion is null)
         {
             CancelOverlayExit(input);
-            input.TooltipSurfacePaint?.Dispose();
-            input.TooltipSurfacePaint = null;
+            if (!input.NativeTooltip.HasValue)
+            {
+                input.TooltipSurfacePaint?.Dispose();
+                input.TooltipSurfacePaint = null;
+            }
             input.ResetMotion();
         }
         input.UsesTriangleArrow = tooltipBehavior.HasValue;
@@ -100,7 +104,10 @@ public sealed partial class UiImmediateContext
             try
             {
                 if (tooltipBehavior is { } contactBehavior)
+                {
                     contactOpened = AdvanceTooltipContact(input, contactBehavior, root, trigger, available);
+                    controlledOpen = open?.Value;
+                }
                 if (anchor is null)
                 {
                     ClaimAccessibilityField(root);
@@ -115,8 +122,9 @@ public sealed partial class UiImmediateContext
                 else
                 {
                     var firstStop = _currentTabStops.Count;
-                    var captureDescription = _accessibility is not null && options.TooltipAnchorDescription is { } description
-                        && BeginTooltipAccessibility(new UiAccessibilityTooltip(surfaceId, description, UiTooltipRelationship.Description));
+                    var captureDescription = options.TooltipAnchorDescription is { } description
+                        ? BeginTooltipAccessibility(new UiAccessibilityTooltip(surfaceId, description, UiTooltipRelationship.Description))
+                        : options.TooltipShowActionLabel is not null && BeginTooltipAccessibility(null);
                     try { anchorFocused = RenderAllocatedChild(_builder, anchor, trigger, trigger, constrainLayout: true); }
                     finally { tooltipTarget = EndTooltipAccessibility(captureDescription)?.Target; }
                     if (anchorFocused || firstStop < _currentTabStops.Count)
@@ -197,6 +205,8 @@ public sealed partial class UiImmediateContext
             var beforeTriggerEvents = input.Open;
             if (tooltipBehavior is { } behavior)
             {
+                if (available && behavior.EnableUserInput && options.TooltipShowActionLabel is { } actionLabel)
+                    ProcessTooltipAccessibilityAction(input, tooltipTarget, surfaceId, actionLabel, behavior.Persistent);
                 if (available && behavior.EnableUserInput && IsHostWindowActive && IsTouchContact && _leftMousePressed
                     && !_leftMouseReleased && button.Hovered && CanStartViewportDrag(clickRevision, out var child))
                 {
@@ -266,20 +276,25 @@ public sealed partial class UiImmediateContext
             using var tonal = options.SurfaceOverrides is { TonalElevation: > 0 } surfaceStyle
                 ? BeginSurfaceTonalScope(SurfaceTonalState with { Elevation = SurfaceTonalState.Elevation + surfaceStyle.TonalElevation })
                 : (SurfaceTonalScope?)null;
-            using var body = TPresentation.BeginBodyText(context);
+            using var body = options.TooltipContentOwnsSurface ? default : TPresentation.BeginBodyText(context);
             var padding = options.ContentPadding ?? new UiEdgeInsets(TPresentation.Padding(options));
             var horizontalPadding = padding.Left + padding.Right;
             var verticalPadding = padding.Top + padding.Bottom;
             if (!float.IsFinite(horizontalPadding) || !float.IsFinite(verticalPadding)
                 || padding.Left < 0 || padding.Top < 0 || padding.Right < 0 || padding.Bottom < 0)
                 throw new InvalidOperationException("Popover padding must be finite and nonnegative.");
-            var width = MathF.Min(options.Width, _displaySize.X);
-            var maximumHeight = MathF.Min(options.MaximumHeight ?? _displaySize.Y, _displaySize.Y);
+            var display = new UiRect(0, 0, _displaySize.X, _displaySize.Y);
+            var desktopPlacement = options.UseDesktopTooltipPlacement && (options.TooltipContentOwnsSurface
+                ? HostSupportsBitmapPopups : HostSupportsOwnedMenuPopups);
+            var boundary = desktopPlacement ? ResolveDesktopPopupBoundary(display) : display;
+            var width = MathF.Min(options.Width, boundary.Width);
+            var maximumHeight = MathF.Min(options.MaximumHeight ?? boundary.Height, boundary.Height);
             var contentWidth = MathF.Max(0, width - horizontalPadding);
             if (tooltipBehavior is { FitContent: true })
             {
                 var natural = context.MeasureParentDataChild(viewport.Child, null, new(0, contentWidth, 0, float.PositiveInfinity));
-                width = MathF.Min(width, MathF.Max(40, natural.X + horizontalPadding));
+                var minimum = options.TooltipContentOwnsSurface ? 1 : 40;
+                width = MathF.Min(width, MathF.Max(minimum, natural.X + horizontalPadding));
                 contentWidth = MathF.Max(0, width - horizontalPadding);
             }
             var positioning = options.Positioning;
@@ -299,20 +314,20 @@ public sealed partial class UiImmediateContext
                     ArrowHeight = 0
                 };
             var target = input.ContextPoint is { } point ? new UiRect(point.X, point.Y, 0, 0) : trigger;
-            var boundary = new UiRect(0, 0, _displaySize.X, _displaySize.Y);
+            var minimumHeight = tooltipBehavior.HasValue && !options.TooltipContentOwnsSurface ? 24 : 0;
             UiPopupLayout layout;
             if (options.PositionProvider is null && (positioning.MatchTargetWidth || positioning.AutoSize != UiPopupAutoSize.None))
             {
-                var measure = new PopoverMeasurement(viewport.Child, padding, width, tooltipBehavior.HasValue ? 24 : 0);
+                var measure = new PopoverMeasurement(viewport.Child, padding, width, minimumHeight);
                 var match = positioning.MatchTargetWidth && target.Width > 0;
                 layout = UiPopupPlacement.ArrangeMeasured<PopoverMeasurement, PopoverMeasurement>(context, measure, target,
                     boundary, positioning with { MatchTargetWidth = match },
-                    new(Width: match ? target.Width : width, MaxWidth: _displaySize.X, MaxHeight: maximumHeight));
+                    new(Width: match ? target.Width : width, MaxWidth: boundary.Width, MaxHeight: maximumHeight));
             }
             else
             {
                 var contentSize = context.MeasureParentDataChild(viewport.Child, null, new(contentWidth, contentWidth, 0, float.PositiveInfinity));
-                var height = MathF.Min(maximumHeight, MathF.Max(1, MathF.Max(tooltipBehavior.HasValue ? 24 : 0, contentSize.Y + verticalPadding)));
+                var height = MathF.Min(maximumHeight, MathF.Max(1, MathF.Max(minimumHeight, contentSize.Y + verticalPadding)));
                 layout = UiPopupPlacement.ArrangeProvided(target, new(width, height), boundary, positioning, options.PositionProvider);
             }
             contentWidth = MathF.Max(0, layout.Bounds.Width - horizontalPadding);
@@ -322,28 +337,40 @@ public sealed partial class UiImmediateContext
             UiPolygon? bodyPolygon = null, joinedPolygon = null;
             if (options.SurfaceOverrides is { } style)
             {
-                bodyPolygon = style.Polygon;
                 var bodySize = new UiVector2(layout.Bounds.Width, layout.Bounds.Height);
-                corners = style.ResolveCorners?.Invoke(bodySize, positioning.RightToLeft);
+                var outline = style.ResolveOutline?.Invoke(context, bodySize, positioning.RightToLeft) ?? default;
+                bodyPolygon = outline.Polygon;
+                corners = bodyPolygon is null ? outline.Corners : null;
                 if (tooltipBehavior.HasValue && layout.Arrow is { } caret)
                 {
                     var radius = style.CornerRadius;
-                    var edgeRadii = bodyPolygon is not null ? default
-                        : corners ?? new UiCornerRadii(radius, radius, radius, radius).Fit(bodySize);
+                    var edgeRadii = outline.Corners ?? (bodyPolygon is not null ? default
+                        : new UiCornerRadii(radius, radius, radius, radius).Fit(bodySize));
                     layout = layout with { Arrow = caret.FitToEdge(layout.Bounds, edgeRadii) };
                     if (layout.Arrow.HasValue && bodyPolygon is null)
                         corners = edgeRadii;
-                    if (layout.Arrow is { } fitted && style.CombineCaret is { } combine)
+                    if (layout.Arrow is { } fitted && outline.CombineCaret is { } combine)
                     {
                         joinedPolygon = input.Paint.CaretOutline(layout.Bounds, edgeRadii, fitted, combine);
                         if (joinedPolygon is null)
                             layout = layout with { Arrow = null };
                     }
                 }
-                if (corners.HasValue || joinedPolygon is not null)
-                    options = options with { SurfaceOverrides = style with { Corners = corners, JoinedPolygon = joinedPolygon } };
+                if (corners.HasValue || bodyPolygon is not null || joinedPolygon is not null)
+                    options = options with
+                    {
+                        SurfaceOverrides = style with { CornerRadius = 0, Corners = corners, Polygon = bodyPolygon, JoinedPolygon = joinedPolygon }
+                    };
             }
             var rasterLayout = layout;
+            var nativeLayout = desktopPlacement
+                ? ResolveNativeTooltip(input, layout, options.SurfaceOverrides, display, surfaceId,
+                    context.Theme.ForcedColors.HasValue, options.TooltipContentOwnsSurface)
+                : null;
+            input.NativeTooltip = nativeLayout;
+            input.NativePresentation = nativeLayout is { Animated: true } ? input.NativePresentation ?? new() : null;
+            if (nativeLayout.HasValue && !HostSupportsOwnedMenuPopupMotion)
+                input.TooltipMotion = null;
             var legacyMotion = options.TooltipMotion is null && options.MotionEnabled && (!tooltipBehavior.HasValue || !HostPrefersReducedMotion);
             if (opened && legacyMotion)
                 input.EnterStartedAt = _state.TimeSeconds;
@@ -363,6 +390,16 @@ public sealed partial class UiImmediateContext
             }
             else
                 input.ResetMotion();
+            UiOwnedMenuPopup? nativePopup = null;
+            if (nativeLayout is { } native)
+            {
+                var nativeScale = UiOwnedMenuPopupLayout.BoundScale(matrix.M11);
+                var center = TooltipScaleOrigin(layout.Bounds);
+                matrix = Matrix3x2.CreateScale(nativeScale, center);
+                nativePopup = native.Frame(new(nativeScale, opacity, input.MotionNextAt.HasValue), center, input.NativePresentation);
+                if (options.SurfaceOverrides is { } nativeStyle)
+                    options = options with { SurfaceOverrides = nativeStyle with { Shadow = default } };
+            }
             input.Bounds = matrix == Matrix3x2.Identity ? layout.Bounds : UiWidgetAffineLayout.MapBounds(layout.Bounds, matrix);
             var scale = matrix.M11;
             input.Corners = corners is { } radii && scale != 1
@@ -399,7 +436,8 @@ public sealed partial class UiImmediateContext
             PushPopup();
             var tooltipBuilder = input.TooltipGroup is not null && _builder.IsPresentationPass ? _builder : null;
             var tooltipDrawStart = tooltipBuilder?.BeginSurfaceDrawRange() ?? 0;
-            PushClipRect(new(0, 0, _displaySize.X, _displaySize.Y), false);
+            var viewportBounds = nativeLayout?.Viewport ?? display;
+            PushClipRect(viewportBounds, false);
             var parent = _accessibilityParent;
             var widget = _accessibilityWidget;
             var drawing = _drawingOverlay;
@@ -419,11 +457,17 @@ public sealed partial class UiImmediateContext
                         polygon: focusableTooltip ? null : joinedPolygon);
                 input.RegisteredFrame = GetFrameCount();
                 _blockingKeyboardTier = Math.Max(_blockingKeyboardTier, _state.CurrentPopupKeyboardTier);
-                if (motionActive || input.TooltipMotion is not null)
+                if (nativeLayout.HasValue)
                 {
-                    var paintBounds = TPresentation.PaintBounds(context, layout, options);
+                    if (IsPresentationPass)
+                        motionCapture = BeginInteractivePaintGroup(input.TooltipSurfacePaint ??= new(), viewportBounds);
+                    if (matrix != Matrix3x2.Identity)
+                        motionCoordinates = BeginWidgetAffineSpace(matrix, matrix.M11, viewportBounds, rasterScale: 1);
+                }
+                else if (motionActive || input.TooltipMotion is not null)
+                {
+                    var paintBounds = options.TooltipContentOwnsSurface ? layout.Bounds : TPresentation.PaintBounds(context, layout, options);
                     UiPopupPlacement.ValidateRect(paintBounds);
-                    var viewportBounds = new UiRect(0, 0, _displaySize.X, _displaySize.Y);
                     var visibleBody = IntersectRect(layout.Bounds, viewportBounds);
                     if (visibleBody.Width > 0 && visibleBody.Height > 0 &&
                         (paintBounds.X > visibleBody.X || paintBounds.Y > visibleBody.Y
@@ -447,21 +491,24 @@ public sealed partial class UiImmediateContext
                 }
                 try
                 {
-                    TPresentation.PaintSurface(context, input.Paint, layout, options);
+                    if (!options.TooltipContentOwnsSurface)
+                        TPresentation.PaintSurface(context, input.Paint, layout, options);
                 }
                 finally { input.Paint.MotionRasterLayout = null; }
                 _accessibilityWidget = null;
                 _accessibilityParent = surfaceId;
                 _drawingOverlay = input;
                 var surfaceParent = tooltipTarget is not null && _accessibility?.TryGetStaged(tooltipTarget, out var ownerNode) == true
-                    && ownerNode.Tooltip?.SourceId == surfaceId ? tooltipTarget : parent;
+                    && (ownerNode.Tooltip?.SourceId == surfaceId || options.TooltipShowActionLabel is not null)
+                    ? tooltipTarget : parent;
                 ExposeAccessibility(surfaceId, surfaceParent, options.TrapFocus && !focusableTooltip ? UiAccessibilityRole.Dialog : options.SurfaceRole,
                     label, layout.Bounds, focusable: false, valuePattern: false, literalLabel: true);
                 _accessibility?.SetModal(surfaceId, exclusive);
                 var contentBounds = new UiRect(layout.Bounds.X + padding.Left, layout.Bounds.Y + padding.Top, contentWidth, contentHeight);
                 _accessibility?.CaptureScrollViewport(surfaceId, contentBounds, contentBounds,
                     new(new(contentBounds.Width, contentBounds.Height), new(contentBounds.Width, contentBounds.Height), default), independentRoot: true);
-                PushStyleColor(UiStyleColor.Text, TPresentation.Foreground(context, options));
+                if (!options.TooltipContentOwnsSurface)
+                    PushStyleColor(UiStyleColor.Text, TPresentation.Foreground(context, options));
                 try
                 {
                     // The trigger owns the opening press even when the surface covers it.
@@ -471,7 +518,11 @@ public sealed partial class UiImmediateContext
                         : corners is not { } clipCorners || clipCorners.Contains(layout.Bounds, _mousePosition);
                     RenderParentDataChild(viewport, null, contentBounds, contentBounds, blockPointer: blockOpeningPointer || !inside);
                 }
-                finally { PopStyleColor(); }
+                finally
+                {
+                    if (!options.TooltipContentOwnsSurface)
+                        PopStyleColor();
+                }
                 CompleteOverlayFocus(input, surfaceId, layout.Bounds, start, opened, focusableTooltip || !options.DisableAutoFocus,
                     retainFocus: focusableTooltip,
                     allowSurfaceFocus: focusableTooltip || !tooltipBehavior.HasValue || !options.DisableAutoFocus);
@@ -484,7 +535,7 @@ public sealed partial class UiImmediateContext
                     motionCoordinates?.Dispose();
                     if (motionCapture is { } capture)
                         EndInteractivePaintGroup(capture, paintCompleted && input.Open, opacity,
-                            matrix == Matrix3x2.Identity ? null : UiWidgetAffineLayout.MapBounds(capture.Bounds, matrix));
+                            matrix == Matrix3x2.Identity ? null : UiWidgetAffineLayout.MapBounds(capture.Bounds, matrix), nativePopup);
                 }
                 finally
                 {

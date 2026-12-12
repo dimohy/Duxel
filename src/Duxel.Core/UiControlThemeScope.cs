@@ -7,7 +7,7 @@ public enum UiFlowDirection
 
 internal readonly record struct UiControlEnvironment(UiTheme Theme, UiDesignTokens Tokens,
     UiControlFontEnvironment Fonts, bool RightToLeft, UiControlSkins Skins, float ScrollbarSize, UiTextDefaults TextDefaults,
-    UiSurfaceTonalState SurfaceTonalState);
+    UiSurfaceTonalState SurfaceTonalState, object? ControlFeedback);
 
 internal readonly record struct UiSurfaceTonalState(double Elevation, bool Disabled = false);
 
@@ -35,8 +35,16 @@ public sealed partial class UiImmediateContext
 {
     public bool RightToLeft { get; private set; }
     internal UiSurfaceTonalState SurfaceTonalState { get; private set; }
+    internal object? ControlFeedback { get; private set; }
     internal UiControlEnvironment ControlEnvironment =>
-        new(_theme, _designTokens, ControlFontEnvironment, RightToLeft, _controlSkins, ScrollbarSize, TextDefaults, SurfaceTonalState);
+        new(_theme, _designTokens, ControlFontEnvironment, RightToLeft, _controlSkins, ScrollbarSize, TextDefaults, SurfaceTonalState, ControlFeedback);
+
+    internal UiControlThemeScope BeginControlFeedbackScope(object feedback)
+    {
+        var scope = new UiControlThemeScope(this);
+        ControlFeedback = feedback;
+        return scope;
+    }
 
     internal SurfaceTonalScope BeginSurfaceTonalScope(UiSurfaceTonalState state) => new(this, state);
 
@@ -88,6 +96,7 @@ public sealed partial class UiImmediateContext
         RightToLeft = environment.RightToLeft;
         TextDefaults = environment.TextDefaults;
         SurfaceTonalState = environment.SurfaceTonalState;
+        ControlFeedback = environment.ControlFeedback;
     }
 }
 

@@ -12,7 +12,11 @@ public sealed record Material3MenuGroupOptions(Material3MenuGroupPosition Positi
     Material3MenuGroupColor Color = Material3MenuGroupColor.Standard, UiColor? ContainerColor = null,
     float TonalElevation = 0, float ShadowElevation = 3, Material3SurfaceBorder? Border = null,
     UiEdgeInsets? ContentPadding = null, Material3SurfaceCorners? Corners = null,
-    Material3SurfaceCorners? InactiveCorners = null, bool ReducedMotion = false);
+    Material3SurfaceCorners? InactiveCorners = null, bool ReducedMotion = false)
+{
+    [UiDslOptions] public Material3SurfacePolygon? Polygon { get; init; }
+    [UiDslOptions] public Material3SurfacePolygon? InactivePolygon { get; init; }
+}
 
 /// <summary>A command, checked binding, or named radio binding in a value-bound menu.</summary>
 [UiDslOptions]
@@ -43,6 +47,34 @@ public static partial class Material
     private static UiWidget CreateGroupedDropdownMenu(string label, UiBinding<string> selected, Material3MenuGroup[] groups,
         Material3MenuSurfaceOptions? surface, Material3MenuPopupOptions? popup)
     {
+        var (items, select) = CreateMenuGroupItems(selected, groups);
+        return new UiMenu<DropdownMenuPresentation>(label, items, select, PopupOptions(popup, surface));
+    }
+
+    /// <summary>Shows a controlled standard menu with named, value-bound groups.</summary>
+    public static UiWidget DropdownMenu(string label, UiWidget anchor, UiBinding<bool> expanded,
+        UiBinding<string> selected, Material3MenuGroup[] groups, Material3MenuPopupOptions? popup = null,
+        Material3MenuSurfaceOptions? surface = null)
+    {
+        var (items, select) = CreateMenuGroupItems(selected, groups);
+        return DropdownMenu(label, anchor, expanded, items, select, popup, surface);
+    }
+
+    /// <summary>Attaches named groups of commands and bound selections to a controlled anchor.</summary>
+    public static UiWidget DropdownMenuPopup(string label, UiWidget anchor, UiBinding<bool> expanded,
+        UiBinding<string> selected, Material3MenuGroup[] groups, Material3MenuSurfaceOptions? surface = null,
+        Material3MenuPopupOptions? popup = null)
+    {
+        ArgumentNullException.ThrowIfNull(anchor);
+        ArgumentNullException.ThrowIfNull(expanded);
+        var (items, select) = CreateMenuGroupItems(selected, groups);
+        return new UiAnchoredMenuPopup<DropdownMenuPresentation>(label, anchor, expanded, items, select,
+            PopupOptions(popup, surface, anchored: true));
+    }
+
+    private static (UiMenuOption[] Items, Action<string> Select) CreateMenuGroupItems(UiBinding<string> selected,
+        Material3MenuGroup[] groups)
+    {
         ArgumentNullException.ThrowIfNull(groups);
         ArgumentNullException.ThrowIfNull(selected);
         var entries = new List<UiMenuOption>();
@@ -56,11 +88,11 @@ public static partial class Material
             var items = Array.ConvertAll(group.Items, CreateItem);
             entries.AddRange(DropdownMenuGroup(group.Label, group.Options ?? DefaultMenuGroup, items));
         }
-        return new UiMenu<DropdownMenuPresentation>(label, entries.ToArray(), value =>
+        return (entries.ToArray(), value =>
         {
             if (commands.Contains(value))
                 selected.Value = value;
-        }, PopupOptions(popup, surface));
+        });
 
         UiMenuOption CreateItem(Material3MenuEntry item)
         {
@@ -117,9 +149,16 @@ public static partial class Material
         if (!ValidSurfaceDimension(padding.Left) || !ValidSurfaceDimension(padding.Top) ||
             !ValidSurfaceDimension(padding.Right) || !ValidSurfaceDimension(padding.Bottom))
             throw new ArgumentOutOfRangeException(nameof(options), "Menu group padding must be finite and nonnegative.");
-        options.Corners?.Validate();
-        options.InactiveCorners?.Validate();
+        ValidateMenuOutline(options.Corners, options.Polygon, nameof(options));
+        ValidateMenuOutline(options.InactiveCorners, options.InactivePolygon, nameof(options));
         return new(label, padding, gap: 2, invalidate => new MenuGroupSurface(options, source, invalidate));
+    }
+
+    private static void ValidateMenuOutline(Material3SurfaceCorners? corners, Material3SurfacePolygon? polygon, string parameter)
+    {
+        if (corners is not null && polygon is not null)
+            throw new ArgumentException("Specify only one outline for each menu shape.", parameter);
+        corners?.Validate();
     }
 
     private sealed class MenuGroupSurface(Material3MenuGroupOptions options, UiInteractionSource? source, Action? invalidate)
@@ -127,10 +166,14 @@ public static partial class Material
     {
         private readonly UiControlInteraction? _interaction = source is null ? null : new(source, invalidate ?? IgnoreInvalidation);
         private MaterialEffectsSpring _morph;
-        private bool _visited;
+        private bool _visited, _inactive;
         private UiBoxShadow? _shadow;
 
         private static void IgnoreInvalidation() { }
+
+        internal override bool ContainsPointer(UiRect bounds, UiVector2 pointer, bool rightToLeft)
+            => options.Polygon is null && options.InactivePolygon is null ||
+                Outline(bounds, rightToLeft, _inactive ? 1 : 0, null, null, cut: false).ContainsPointer(bounds, pointer);
 
         internal override UiRoundedSurfaceStyle Paint(UiControlContext context, UiRect bounds, bool hovered, bool rightToLeft)
         {
@@ -139,19 +182,21 @@ public static partial class Material
             var external = _interaction?.Update(ui, new(false, hovered, false), context.IsEnabled) ?? UiInteraction.None;
             hovered |= (external & UiInteraction.Hover) != 0;
             _visited |= hovered;
+            _inactive = _visited && !hovered;
             var theme = context.Theme;
-            var expressive = Material3Theme.IsExpressive(theme);
-            var fraction = Math.Clamp(_morph.Update(ui, _visited && !hovered ? 1 : 0,
-                options.ReducedMotion || ui.HostPrefersReducedMotion || theme.ForcedColors.HasValue,
-                expressive ? .6 : .9, expressive ? 800 : 1400), 0, 1);
-            var size = new UiVector2(bounds.Width, bounds.Height);
-            var basis = options.Corners?.Resolve(size, rightToLeft) ?? DefaultCorners(options.Position);
-            var inactive = options.InactiveCorners?.Resolve(size, rightToLeft) ?? new UiCornerRadii(8, 8, 8, 8);
-            var corners = new UiCornerRadii(
-                basis.TopLeft + (inactive.TopLeft - basis.TopLeft) * fraction,
-                basis.TopRight + (inactive.TopRight - basis.TopRight) * fraction,
-                basis.BottomRight + (inactive.BottomRight - basis.BottomRight) * fraction,
-                basis.BottomLeft + (inactive.BottomLeft - basis.BottomLeft) * fraction).Fit(size);
+            var roles = Material3Theme.Shapes(theme);
+            var restToken = options is { Corners: null, Polygon: null } ? options.Position switch
+            {
+                Material3MenuGroupPosition.Leading or Material3MenuGroupPosition.Trailing => null,
+                Material3MenuGroupPosition.Middle => roles?.Small,
+                _ => roles?.Large
+            } : null;
+            var inactiveToken = options is { InactiveCorners: null, InactivePolygon: null } ? roles?.Small : null;
+            var cut = (_inactive ? inactiveToken : restToken)?.CutCorners == true;
+            var snap = options.ReducedMotion || ui.HostPrefersReducedMotion || theme.ForcedColors.HasValue ||
+                options.Polygon is not null || options.InactivePolygon is not null || (restToken?.CutCorners == true) != (inactiveToken?.CutCorners == true);
+            var fraction = Math.Clamp(_morph.Update(ui, _inactive ? 1 : 0, snap,
+                Material3Theme.Spring(theme, Material3SpringRole.FastSpatial)), 0, 1);
 
             ref readonly var colors = ref Material3Theme.Colors(theme);
             var forced = theme.ForcedColors;
@@ -159,10 +204,15 @@ public static partial class Material
                 ? colors.TertiaryContainer ?? colors.SurfaceContainer : colors.SurfaceContainerLow ?? colors.SurfaceContainer);
             var fill = forced?.Canvas ?? ElevatedSurfaceColor(in colors, container, AddSurfaceElevation(ui, options.TonalElevation));
             var ink = forced?.CanvasText ?? SurfaceContentColor(in colors, container, colors.OnSurface);
-            var shadow = forced.HasValue ? default : MaterialSurfaceShadow(options.ShadowElevation);
-            var shape = new UiRoundedSurfaceStyle(fill, ink, corners.Uniform ? corners.TopLeft : 0, shadow,
-                default, RoundBottomCorners: true, BorderColor: options.Border?.Color ?? colors.Outline,
-                BorderWidth: options.Border?.Width ?? (forced.HasValue ? 1 : 0), Corners: corners.Uniform ? null : corners);
+            var shadow = forced.HasValue ? default : UiAndroidElevationShadow.Create(options.ShadowElevation);
+            var shape = Outline(bounds, rightToLeft, fraction, restToken, inactiveToken, cut) with
+            {
+                Background = fill,
+                Foreground = ink,
+                Shadow = shadow,
+                BorderColor = options.Border?.Color ?? colors.Outline,
+                BorderWidth = options.Border?.Width ?? (forced.HasValue ? 1 : 0)
+            };
             if (bounds.Width > 0 && bounds.Height > 0)
             {
                 if (shadow != default)
@@ -171,6 +221,28 @@ public static partial class Material
                 shape.PaintBorder(context, bounds);
             }
             return shape;
+        }
+
+        private UiRoundedSurfaceStyle Outline(UiRect bounds, bool rightToLeft, float fraction,
+            Material3ThemeShape? restToken, Material3ThemeShape? inactiveToken, bool cut)
+        {
+            var polygon = (fraction == 1 ? options.InactivePolygon : options.Polygon)?.Outline;
+            if (polygon is not null)
+                return new(RoundBottomCorners: true, Polygon: polygon, Background: default, Foreground: default,
+                    Radius: 0, Shadow: default, Backdrop: default);
+            var size = new UiVector2(bounds.Width, bounds.Height);
+            var basis = options.Corners?.ResolveUnfitted(size, rightToLeft)
+                ?? restToken?.ResolveUnfitted(size, rightToLeft) ?? DefaultCorners(options.Position);
+            var inactive = options.InactiveCorners?.ResolveUnfitted(size, rightToLeft)
+                ?? inactiveToken?.ResolveUnfitted(size, rightToLeft) ?? new UiCornerRadii(8, 8, 8, 8);
+            var corners = new UiCornerRadii(
+                basis.TopLeft + (inactive.TopLeft - basis.TopLeft) * fraction,
+                basis.TopRight + (inactive.TopRight - basis.TopRight) * fraction,
+                basis.BottomRight + (inactive.BottomRight - basis.BottomRight) * fraction,
+                basis.BottomLeft + (inactive.BottomLeft - basis.BottomLeft) * fraction).Fit(size);
+            var uniform = corners.Uniform && !cut;
+            return new(default, default, uniform ? corners.TopLeft : 0, default, default,
+                RoundBottomCorners: true, Corners: uniform ? null : corners, CutCorners: cut);
         }
 
         private static UiCornerRadii DefaultCorners(Material3MenuGroupPosition position) => position switch

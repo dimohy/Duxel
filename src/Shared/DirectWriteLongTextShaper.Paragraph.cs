@@ -5,6 +5,11 @@ namespace Duxel.Interop.Windows;
 internal static unsafe partial class DirectWriteLongTextShaper
 {
     internal readonly record struct FontSpan(int Start, int Length, nint Face, float Size, int PaintStyle = 0);
+    internal readonly record struct TrackingSpan(int Start, int Length, float Spacing);
+    internal readonly record struct LanguageSpan(int Start, int Length, string LanguageTag);
+    [StructLayout(LayoutKind.Sequential)]
+    internal readonly record struct FontFeature(uint Tag, uint Value);
+    internal readonly record struct FeatureSpan(int Start, int Length, FontFeature[] Features);
     internal readonly record struct RasterRun(DirectWriteTextShaper.Glyph[] Glyphs, uint BidiLevel, float OriginX, float OriginY);
     internal readonly record struct ParagraphRun(int FontSpan, Placed[] Glyphs, RasterRun Raster, int PaintStyle = 0);
     internal readonly record struct InlineSpan(int Start, float Width, float Height, float Baseline);
@@ -19,7 +24,9 @@ internal static unsafe partial class DirectWriteLongTextShaper
 
     internal static Paragraph ShapeParagraph(nint factory, string text, FontSpan[] spans, bool rtl = false,
         Action<nint>? inspectLayout = null, float? wrapWidth = null, InlineSpan[]? objects = null,
-        Dictionary<nint, ExplicitFontScope>? sharedFonts = null, float letterSpacing = 0)
+        Dictionary<nint, ExplicitFontScope>? sharedFonts = null, float letterSpacing = 0,
+        TrackingSpan[]? tracking = null, bool justify = false, FeatureSpan[]? featureSpans = null,
+        LanguageSpan[]? languages = null)
     {
         if (spans.Length == 0)
             throw new ArgumentException("A paragraph requires a declared explicit font.");
@@ -48,7 +55,7 @@ internal static unsafe partial class DirectWriteLongTextShaper
             foreach (var span in spans)
                 if (!fonts.ContainsKey(span.Face))
                     fonts.Add(span.Face, new(factory, span.Face));
-            format = fonts[defaultSpan.Face].CreateFormat(defaultSpan.Size, rtl, wrapWidth.HasValue);
+            format = fonts[defaultSpan.Face].CreateFormat(defaultSpan.Size, rtl, wrapWidth.HasValue, justify && wrapWidth.HasValue);
             fixed (char* source = text)
                 Check(((delegate* unmanaged[Stdcall]<nint, char*, uint, nint, float, float, nint*, int>)Method(factory, 18))
                     (factory, source, (uint)text.Length, format, wrapWidth ?? 4096, float.MaxValue, &layout), "CreateTextLayout");
@@ -57,8 +64,16 @@ internal static unsafe partial class DirectWriteLongTextShaper
             foreach (var span in spans)
                 if (span.Face != defaultSpan.Face || span.Size != defaultSpan.Size)
                     fonts[span.Face].Apply(layout, span);
-            if (letterSpacing != 0 && text.Length != 0)
-                ApplyLetterSpacing(layout, text.Length, letterSpacing);
+            if (tracking is { Length: > 0 })
+                ApplyLetterSpacing(layout, tracking);
+            else if (letterSpacing != 0 && text.Length != 0)
+                ApplyLetterSpacing(layout, [new(0, text.Length, letterSpacing)]);
+            if (featureSpans is not null)
+                ApplyFontFeatures(factory, layout, featureSpans);
+            foreach (var language in languages ?? [])
+                fixed (char* tag = language.LanguageTag)
+                    Check(((delegate* unmanaged[Stdcall]<nint, char*, TextRange, int>)Method(layout, 41))
+                        (layout, tag, new((uint)language.Start, (uint)language.Length)), "SetLocaleName");
             if (spans.Any(span => span.PaintStyle != 0))
                 foreach (var span in spans)
                 {
@@ -127,7 +142,51 @@ internal static unsafe partial class DirectWriteLongTextShaper
         }
     }
 
-    private static void ApplyLetterSpacing(nint layout, int length, float spacing)
+    private static void ApplyFontFeatures(nint factory, nint layout, ReadOnlySpan<FeatureSpan> spans)
+    {
+        foreach (var span in spans)
+        {
+            nint typography = 0;
+            try
+            {
+                Check(((delegate* unmanaged[Stdcall]<nint, nint*, int>)Method(factory, 16))
+                    (factory, &typography), "CreateTypography");
+                // Supplying a typography object replaces DirectWrite's implicit features.
+                // Restore the CSS text defaults unless this source interval overrides them.
+                foreach (var tag in DefaultOpenTypeTags)
+                    if (!ContainsFeature(span.Features, tag))
+                        AddFontFeature(typography, new(tag, 1));
+                foreach (var feature in span.Features)
+                    AddFontFeature(typography, feature);
+                Check(((delegate* unmanaged[Stdcall]<nint, nint, TextRange, int>)Method(layout, 40))
+                    (layout, typography, new((uint)span.Start, (uint)span.Length)), "SetTypography");
+            }
+            finally
+            {
+                Release(ref typography);
+            }
+        }
+    }
+
+    private static readonly uint[] DefaultOpenTypeTags =
+        Array.ConvertAll(new[] { "rlig", "liga", "clig", "calt", "locl", "ccmp", "mark", "mkmk", "kern" }, OpenTypeTag);
+
+    private static uint OpenTypeTag(string tag)
+        => (uint)(tag[0] | tag[1] << 8 | tag[2] << 16 | tag[3] << 24);
+
+    private static bool ContainsFeature(ReadOnlySpan<FontFeature> features, uint tag)
+    {
+        foreach (var feature in features)
+            if (feature.Tag == tag)
+                return true;
+        return false;
+    }
+
+    private static void AddFontFeature(nint typography, FontFeature feature) =>
+        Check(((delegate* unmanaged[Stdcall]<nint, FontFeature, int>)Method(typography, 3))
+            (typography, feature), "AddFontFeature");
+
+    private static void ApplyLetterSpacing(nint layout, ReadOnlySpan<TrackingSpan> tracking)
     {
         var iid = new Guid("9064D822-80A7-465C-A986-DF65F78B8FEB");
         nint extended = 0;
@@ -135,9 +194,12 @@ internal static unsafe partial class DirectWriteLongTextShaper
         {
             Check(((delegate* unmanaged[Stdcall]<nint, Guid*, nint*, int>)Method(layout, 0))
                 (layout, &iid, &extended), "QueryInterface IDWriteTextLayout1");
-            var half = spacing * .5f;
-            Check(((delegate* unmanaged[Stdcall]<nint, float, float, float, TextRange, int>)Method(extended, 69))
-                (extended, half, half, 0, new(0, (uint)length)), "SetCharacterSpacing");
+            foreach (var span in tracking)
+            {
+                var half = span.Spacing * .5f;
+                Check(((delegate* unmanaged[Stdcall]<nint, float, float, float, TextRange, int>)Method(extended, 69))
+                    (extended, half, half, 0, new((uint)span.Start, (uint)span.Length)), "SetCharacterSpacing");
+            }
         }
         finally
         {

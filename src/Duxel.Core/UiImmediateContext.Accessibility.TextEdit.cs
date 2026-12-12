@@ -55,7 +55,7 @@ public sealed partial class UiImmediateContext
         {
             if (edit.Kind == UiAccessibilityTextEditKind.Paste)
                 replacement = _clipboard!.GetText();
-            if (UiAccessibilityTree.ContainsControl(replacement, multiline))
+            if (UiAccessibilityTree.ContainsControl(replacement, multiline || buffer.PreserveLineBreaks))
             {
                 Reject(UiAccessibilityResult.InvalidArgument);
                 return false;
@@ -65,7 +65,7 @@ public sealed partial class UiImmediateContext
                 _ = new UiAccessibilityTextContent(replacement);
             }
             catch (ArgumentException) { Reject(UiAccessibilityResult.InvalidArgument); return false; }
-            replacement = SanitizeText(replacement, multiline);
+            replacement = SanitizeText(replacement, multiline, preserveLineBreaks: buffer.PreserveLineBreaks);
             if (edit.Kind != UiAccessibilityTextEditKind.Copy && buffer.HasInputTransformation)
             {
                 transformed = buffer.TransformInput(text, selection, range.Start, range.End, replacement);

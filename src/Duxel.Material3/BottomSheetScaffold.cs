@@ -1,7 +1,26 @@
 using System.Numerics;
+using System.Reflection;
 using Duxel.Core;
 
+[assembly: AssemblyMetadata("Duxel.Dsl.Input.Material.BottomSheetScaffoldState", "Duxel.Material3.Material3BottomSheetScaffoldState")]
+
 namespace Duxel.Material3;
+
+/// <summary>Holds the state of a standard sheet and the queue of snackbars in its scaffold.</summary>
+public sealed class Material3BottomSheetScaffoldState
+{
+    public Material3BottomSheetScaffoldState() : this(new(Material3SheetValue.PartiallyExpanded,
+        Material3SheetValues.PartiallyExpanded | Material3SheetValues.Expanded)) { }
+
+    public Material3BottomSheetScaffoldState(Material3SheetState bottomSheetState, Material3SnackbarHostState? snackbarHostState = null)
+    {
+        BottomSheetState = bottomSheetState ?? throw new ArgumentNullException(nameof(bottomSheetState));
+        SnackbarHostState = snackbarHostState ?? new();
+    }
+
+    public Material3SheetState BottomSheetState { get; }
+    public Material3SnackbarHostState SnackbarHostState { get; }
+}
 
 public static partial class Material
 {
@@ -25,6 +44,60 @@ public static partial class Material
         UiWidget? topBar = null, UiWidget? snackbarHost = null, Material3BottomSheetOptions? options = null,
         string expandLabel = "Expand sheet", string collapseLabel = "Collapse sheet", string hideLabel = "Hide sheet",
         UiWidget? dragHandle = null)
+        => CreateBottomSheetScaffold(PadScaffoldBody(content), sheetContent, state, topBar, snackbarHost, options,
+            expandLabel, collapseLabel, hideLabel, dragHandle, null);
+
+    /// <summary>Shows a standard sheet whose motion and positions are observable through its state.</summary>
+    public static UiWidget BottomSheetScaffold(UiWidget content, UiWidget sheetContent, Material3SheetState state,
+        UiWidget? topBar = null, UiWidget? snackbarHost = null, Material3BottomSheetOptions? options = null,
+        string expandLabel = "Expand sheet", string collapseLabel = "Collapse sheet", string hideLabel = "Hide sheet",
+        UiWidget? dragHandle = null)
+        => CreateBottomSheetScaffold(PadScaffoldBody(content), sheetContent, state, topBar, snackbarHost, options,
+            expandLabel, collapseLabel, hideLabel, dragHandle);
+
+    /// <summary>Uses the supplied sheet and snackbar state, with a standard snackbar host by default.</summary>
+    public static UiWidget BottomSheetScaffold(UiWidget content, UiWidget sheetContent, Material3BottomSheetScaffoldState scaffoldState,
+        UiWidget? topBar = null, UiWidget? snackbarHost = null, Material3BottomSheetOptions? options = null,
+        string expandLabel = "Expand sheet", string collapseLabel = "Collapse sheet", string hideLabel = "Hide sheet",
+        UiWidget? dragHandle = null)
+        => BottomSheetScaffold(PadScaffoldBody(content), sheetContent, scaffoldState, topBar, snackbarHost, options,
+            expandLabel, collapseLabel, hideLabel, dragHandle);
+
+    /// <summary>Lets the body apply the sheet's peek padding where it belongs, including inside a scroll view.</summary>
+    public static UiWidget BottomSheetScaffold(Func<Material3ScaffoldPadding, UiWidget> body, UiWidget sheetContent,
+        Material3BottomSheetScaffoldState scaffoldState, UiWidget? topBar = null, UiWidget? snackbarHost = null,
+        Material3BottomSheetOptions? options = null, string expandLabel = "Expand sheet", string collapseLabel = "Collapse sheet",
+        string hideLabel = "Hide sheet", UiWidget? dragHandle = null)
+    {
+        ArgumentNullException.ThrowIfNull(scaffoldState);
+        return CreateBottomSheetScaffold(body, sheetContent, scaffoldState.BottomSheetState, topBar,
+            snackbarHost ?? SnackbarHost(scaffoldState.SnackbarHostState, options?.ReducedMotion == true), options,
+            expandLabel, collapseLabel, hideLabel, dragHandle);
+    }
+
+    private static Func<Material3ScaffoldPadding, UiWidget> PadScaffoldBody(UiWidget content)
+    {
+        ArgumentNullException.ThrowIfNull(content);
+        return padding => padding.Apply(content);
+    }
+
+    private static UiWidget CreateBottomSheetScaffold(Func<Material3ScaffoldPadding, UiWidget> content, UiWidget sheetContent,
+        Material3SheetState state, UiWidget? topBar, UiWidget? snackbarHost, Material3BottomSheetOptions? options,
+        string expandLabel, string collapseLabel, string hideLabel, UiWidget? dragHandle)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        return CreateBottomSheetScaffold(content, sheetContent, state.Binding, topBar, snackbarHost, (options ?? new()) with
+        {
+            AllowHidden = state.Allows(Material3SheetValue.Hidden),
+            SkipPartiallyExpanded = !state.Allows(Material3SheetValue.PartiallyExpanded),
+            GestureThresholds = state.GestureThresholds ?? options?.GestureThresholds
+        }, expandLabel, collapseLabel, hideLabel, dragHandle, state);
+    }
+
+    private static UiWidget CreateBottomSheetScaffold(Func<Material3ScaffoldPadding, UiWidget> content, UiWidget sheetContent,
+        UiBinding<Material3SheetValue> state,
+        UiWidget? topBar, UiWidget? snackbarHost, Material3BottomSheetOptions? options, string expandLabel,
+        string collapseLabel, string hideLabel, UiWidget? dragHandle, Material3SheetState? observed)
     {
         ArgumentNullException.ThrowIfNull(content);
         ArgumentNullException.ThrowIfNull(sheetContent);
@@ -34,15 +107,19 @@ public static partial class Material
         ArgumentException.ThrowIfNullOrWhiteSpace(hideLabel);
         options ??= new();
         ValidateSheetSurface(options.Surface);
-        ValidateSheetGrip(options.ShowDragHandle, dragHandle);
+        ValidateSheetGrip(options.ShowDragHandle, dragHandle, options.DragHandleTooltip);
+        options.GestureThresholds?.Validate();
         ArgumentException.ThrowIfNullOrWhiteSpace(options.AccessibilityLabel);
-        if (!float.IsFinite(options.Height) || options.Height <= 0 ||
+        if (!(options.Height > 0) ||
             !float.IsFinite(options.PeekHeight) || options.PeekHeight < 0 ||
             !float.IsFinite(options.MaxWidth) || options.MaxWidth <= 0 ||
             options.ExpandedHeight is { } fixedHeight && (!float.IsFinite(fixedHeight) || fixedHeight <= options.PeekHeight))
-            throw new ArgumentOutOfRangeException(nameof(options), "Use a positive finite height and width, a nonnegative peek, and an expanded height above the peek.");
-        return new SheetPaneWidget(content, sheetContent, topBar, snackbarHost, state, options,
-            expandLabel, collapseLabel, hideLabel, dragHandle);
+            throw new ArgumentOutOfRangeException(nameof(options), "Use a positive height, a positive finite width, a nonnegative peek, and an expanded height above the peek.");
+        observed?.EnsureAvailable();
+        var body = content(new Material3ScaffoldPadding(new(Bottom: options.PeekHeight)))
+            ?? throw new ArgumentException("The content factory must return a widget.", nameof(content));
+        return new SheetPaneWidget(body, sheetContent, topBar, snackbarHost, state, options,
+            expandLabel, collapseLabel, hideLabel, dragHandle, observed: observed);
     }
 
     /// <summary>Integer binding for YAML. Hidden is 0, PartiallyExpanded is 1, and Expanded is 2.</summary>
@@ -60,9 +137,11 @@ public static partial class Material
     private sealed class SheetPaneWidget : UiWidget, IMaterialSheetDrag, IUiStackPointerBounds
     {
         private const float GripHeight = 48;
-        private static readonly UiDrawerBackMotion BackMotion = new(0, 48, 24, false);
+        private static readonly UiDrawerBackMotion BackMotion = MaterialSheetMotion.PredictiveBack();
         private readonly UiBinding<Material3SheetValue> _state;
+        private readonly Material3SheetState? _observed;
         private readonly Material3BottomSheetOptions _options;
+        private readonly Material3SheetGestureThresholds _thresholds;
         private readonly Material3StandaloneBottomSheetOptions? _standalone;
         private readonly Action? _onDismiss;
         private readonly UiEdgeInsets _contentInsets;
@@ -70,6 +149,8 @@ public static partial class Material
         private readonly UiPositioned _sheet;
         private readonly SheetSurfaceWidget _surface;
         private readonly UiWidget _sheetContent;
+        private readonly UiWidget? _pageBody;
+        private readonly UiConstrainedBox? _topBar;
         private readonly UiSizedBox _viewport;
         private readonly UiStack _stack;
         private readonly UiPositioned? _snackbar;
@@ -87,19 +168,22 @@ public static partial class Material
         private UiRect _backViewport;
         private float _exitBackProgress;
         private bool _notifyDismiss;
-        private bool _wasCoincident;
+        private bool PreserveZeroPeek => !_heightMotion.IsInitialized ||
+            _heightMotion.Settled && _heightMotion.SettledAnchor == Material3SheetValue.PartiallyExpanded;
 
         internal SheetPaneWidget(UiWidget? content, UiWidget sheetContent, UiWidget? topBar, UiWidget? snackbarHost,
             UiBinding<Material3SheetValue> state, Material3BottomSheetOptions options,
             string expandLabel, string collapseLabel, string hideLabel, UiWidget? dragHandle = null,
-            Material3StandaloneBottomSheetOptions? standalone = null, Action? onDismiss = null)
+            Material3StandaloneBottomSheetOptions? standalone = null, Action? onDismiss = null, Material3SheetState? observed = null)
         {
             _state = state;
             _options = options;
+            _thresholds = options.GestureThresholds ?? Material3SheetGestureThresholds.Default;
             _standalone = standalone;
             _onDismiss = onDismiss;
             _contentInsets = options.ContentInsets?.ToLayoutInsets() ?? default;
             _windowInsetsOverride = standalone?.WindowInsets?.ToLayoutInsets();
+            _observed = observed;
             _expandLabel = expandLabel;
             _collapseLabel = collapseLabel;
             _hideLabel = hideLabel;
@@ -108,9 +192,9 @@ public static partial class Material
             UiWidget panel = new MaterialSheetViewport(this, scroll, options.SwipeEnabled);
             if (options.ShowDragHandle)
             {
-                _grip = new(this, options.SwipeEnabled, expandLabel, () => Commit(GripDestination()), dragHandle);
+                _grip = new(this, options.SwipeEnabled, expandLabel, () => Commit(GripDestination(ActionAnchor)), dragHandle);
                 var initialGripHeight = MathF.Min(GripHeight, options.ExpandedHeight ?? GripHeight);
-                _gripBox = Dux.SizedBox(Dux.Center(_grip), height: initialGripHeight);
+                _gripBox = Dux.SizedBox(Dux.Center(WithSheetGripTooltip(_grip, options.DragHandleTooltip)), height: initialGripHeight);
                 panel = Dux.Column(new UiFlexOptions(CrossAxisAlignment: UiCrossAxisAlignment.Stretch),
                     _gripBox, Dux.Expanded(panel));
             }
@@ -119,7 +203,7 @@ public static partial class Material
             _surface = new SheetSurfaceWidget(this, panel);
             // A parent can measure the scaffold before its first render computes the anchors.
             var initialSheetHeight = options.ExpandedHeight ?? (_gripBox is null ? 0 : GripHeight);
-            _sheet = Dux.Positioned(_surface, new(Top: options.Height, Width: options.MaxWidth, Height: initialSheetHeight));
+            _sheet = Dux.Positioned(_surface, new(Top: 0, Width: options.MaxWidth, Height: initialSheetHeight));
             _snackbar = snackbarHost is null ? null : Dux.Positioned(snackbarHost, new(Bottom: 0) { ConstrainUnspecifiedSize = true });
             UiWidget[] children;
             if (content is null)
@@ -128,18 +212,22 @@ public static partial class Material
             }
             else
             {
-                var body = Surface(Dux.Padding(content, new UiEdgeInsets(0, 0, 0, options.PeekHeight)));
-                var main = topBar is null ? body : Dux.Column(new UiFlexOptions(CrossAxisAlignment: UiCrossAxisAlignment.Stretch),
-                    topBar, Dux.Expanded(body));
+                _pageBody = content;
+                _topBar = topBar is null ? null : Dux.ConstrainedBox(topBar, new());
+                UiWidget main = _topBar is null ? _pageBody : Dux.Column(new UiFlexOptions(CrossAxisAlignment: UiCrossAxisAlignment.Stretch),
+                    _topBar, Dux.Expanded(_pageBody));
                 children = _snackbar is null ? [main, _sheet] : [main, _sheet, _snackbar];
             }
             _stack = Dux.Stack(new UiStackOptions(UiAlignment.Center, UiStackFit.Expand), children);
-            _viewport = Dux.SizedBox(_stack,
-                height: standalone is null ? options.Height : null);
+            UiWidget viewport = standalone is null ? Surface(_stack,
+                new Material3SurfaceOptions(ContainerColor: options.ContainerColor, ContentColor: options.ContentColor)) : _stack;
+            _viewport = Dux.SizedBox(viewport);
             OwnChild("scaffold", _viewport);
+            observed?.Attach(RequestRebuild);
         }
 
         protected override IUiView Build(UiBuildContext context) => context.Child("scaffold", () => _viewport);
+        protected override void OnDispose() => _observed?.Detach();
         internal override UiWidget? ResolveLayoutRoot(UiImmediateContext ui) =>
             _standalone is null ? base.ResolveLayoutRoot(ui) : this;
 
@@ -147,8 +235,16 @@ public static partial class Material
         {
             var constraints = context.LayoutConstraints;
             var width = float.IsFinite(constraints.MaxWidth) ? constraints.MaxWidth : _options.MaxWidth;
-            var height = _standalone is null ? _options.Height : float.IsFinite(constraints.MaxHeight) ? constraints.MaxHeight
-                : MeasureExpandedHeight(context, SheetWidth(width), float.MaxValue, _windowInsetsOverride ?? default);
+            var height = MathF.Min(_options.Height, constraints.MaxHeight);
+            if (float.IsPositiveInfinity(height))
+            {
+                var sheetHeight = _options.ExpandedHeight ??
+                    MeasureExpandedHeight(context, SheetWidth(width), float.MaxValue, _windowInsetsOverride ?? default);
+                var vertical = new UiBoxConstraints(width, width, 0, float.PositiveInfinity);
+                var body = _pageBody is null ? 0 : context.MeasureConstrained(_pageBody, vertical).Y;
+                var topBar = _topBar?.Child is { } bar ? context.MeasureConstrained(bar, vertical).Y : 0;
+                height = MathF.Max(sheetHeight, (float)Math.Min(float.MaxValue, (double)body + topBar));
+            }
             return constraints.Constrain(new(width, height));
         }
 
@@ -157,14 +253,15 @@ public static partial class Material
             var available = ui.GetContentRegionAvail();
             if (available.X <= 0 || available.Y <= 0)
                 return;
-            var viewportHeight = _standalone is null ? MathF.Min(_options.Height, available.Y) : available.Y;
+            var viewportHeight = MathF.Min(_options.Height, available.Y);
             var sheetWidth = SheetWidth(available.X);
             var origin = ui.GetCursorScreenPos();
             _backViewport = new(origin.X, origin.Y, available.X, viewportHeight);
             var windowInsets = ResolveWindowInsets(ui, _backViewport);
             var requested = _state.Value;
-            var anchors = MeasureAnchors(new(ui), sheetWidth, viewportHeight, requested, windowInsets);
+            var anchors = MeasureAnchors(new(ui), sheetWidth, viewportHeight, windowInsets);
             var expanded = anchors.ExpandedHeight;
+            _target = ResolveTarget(anchors, requested);
             if (anchors != _anchors)
             {
                 _anchors = anchors;
@@ -172,16 +269,17 @@ public static partial class Material
                     _draggedHeight = ClampHeight(dragged);
             }
 
-            _target = ResolveTarget(anchors, requested);
             if (_standalone is not null)
             {
                 if (requested == Material3SheetValue.PartiallyExpanded && _target == Material3SheetValue.Expanded &&
                     anchors.PartialHeight.HasValue)
                 {
-                    _state.Value = _target;
+                    if (_observed is { } observed)
+                        observed.PromoteToExpanded();
+                    else
+                        _state.Value = _target;
                     _target = anchors.Resolve(_state.Value);
                 }
-                _wasCoincident = anchors.PartialHeight == expanded;
                 if (_target != Material3SheetValue.Hidden)
                 {
                     _notifyDismiss = false;
@@ -189,24 +287,36 @@ public static partial class Material
                 }
             }
             var reduceMotion = MotionReduced(ui);
-            if (_standalone is { DismissOnBack: true } back && _target != Material3SheetValue.Hidden)
+            if (_standalone is { DismissOnBack: true } back && ActionAnchor != Material3SheetValue.Hidden
+                && BackDestination(ActionAnchor) != ActionAnchor)
             {
                 var shownHeight = ClampHeight(_draggedHeight ?? _heightMotion.SamplePosition(ui.GetTime(), anchors.HeightOf(_target), reduceMotion));
                 var visible = new UiRect(origin.X + (available.X - sheetWidth) / 2,
                     origin.Y + viewportHeight - shownHeight, sheetWidth, shownHeight);
                 if (ui.VisibleDragViewport(visible) && ui.RegisterLayoutBack(this, back.AllowMouseBackGesture, out var progress))
                 {
-                    Commit(BackDestination(_heightMotion.SettledAnchor));
+                    Commit(BackDestination(ActionAnchor));
                     _target = anchors.Resolve(_state.Value);
                     if (_target == Material3SheetValue.Hidden)
                         _exitBackProgress = progress;
                 }
             }
             var height = _draggedHeight ?? _heightMotion.Update(ui, anchors.HeightOf(_target), _target, reduceMotion);
+            if (anchors.PartialHeight == 0 && !PreserveZeroPeek)
+                RequestRebuild();
             _visibleHeight = ClampHeight(height);
             var displayHeight = MathF.Max(height, _visibleHeight);
+            if (_observed is { } tracker)
+            {
+                var dragging = _draggedHeight.HasValue;
+                var target = dragging ? anchors.Settle(height, 0, _thresholds) : _target;
+                tracker.Observe(anchors, target, viewportHeight - displayHeight, displayHeight > 0,
+                    animating: !dragging && !_heightMotion.Settled, dragging: dragging);
+            }
             _surfaceScaleY = SheetSurfaceScale(expanded, displayHeight);
             _viewport.Options = _viewport.Options with { Height = viewportHeight, Width = _standalone is null ? null : available.X };
+            if (_topBar is { } topBar)
+                topBar.Options = topBar.Options with { MaxHeight = viewportHeight };
             // A partial sheet extends past its allocated bottom. Keep the scrollable content above the obstruction.
             var overflow = windowInsets.Bottom > 0 ? MathF.Max(0, expanded - displayHeight) : 0;
             var surfacePadding = FitWindowPadding(windowInsets, sheetWidth, expanded, overflow);
@@ -242,12 +352,16 @@ public static partial class Material
                 _stack.DiscardPreparedArrangement();
             if (_grip is not null)
             {
-                var destination = GripDestination();
-                _grip.CanChangeAnchor = destination != _target;
-                _grip.Label = destination switch
+                var anchor = ActionAnchor;
+                var destination = GripDestination(anchor);
+                var canActivate = destination != anchor;
+                var canDrag = _options.SwipeEnabled && _anchors.ExpandedHeight > _anchors.HeightOf(_anchors.Minimum);
+                _grip.CanChangeAnchor = canActivate;
+                _grip.HasDragRange = canDrag;
+                _grip.Label = !canActivate && canDrag ? _options.DragHandleTooltip ?? DefaultSheetDragHandleTooltip : destination switch
                 {
                     Material3SheetValue.Hidden => _hideLabel,
-                    Material3SheetValue.PartiallyExpanded when _target == Material3SheetValue.Expanded => _collapseLabel,
+                    Material3SheetValue.PartiallyExpanded when anchor == Material3SheetValue.Expanded => _collapseLabel,
                     _ => _expandLabel
                 };
             }
@@ -263,7 +377,7 @@ public static partial class Material
         }
 
         private float SheetWidth(float available) =>
-            MathF.Min(available, _standalone is { MaxWidth: null } ? available : _options.MaxWidth);
+            _standalone is { MaxWidth: null } || _options.UseFullWidth ? available : MathF.Min(available, _options.MaxWidth);
 
         private UiEdgeInsets ResolveWindowInsets(UiImmediateContext ui, UiRect allocation)
             => _standalone is null ? default : _windowInsetsOverride ?? new(0, 0, 0, ui.GetWindowBottomOverlap(allocation));
@@ -280,14 +394,13 @@ public static partial class Material
         }
 
         private Material3SheetValue BackDestination(Material3SheetValue current)
-            => current == Material3SheetValue.Expanded && _anchors.PartialHeight < _anchors.ExpandedHeight
-                ? Material3SheetValue.PartiallyExpanded : Material3SheetValue.Hidden;
+            => _anchors.StepDown(current);
 
         private Material3SheetValue ResolveTarget(Material3SheetAnchors anchors, Material3SheetValue requested)
         {
             var target = anchors.Resolve(requested);
-            return _standalone is not null && _wasCoincident && target == Material3SheetValue.PartiallyExpanded &&
-                anchors.PartialHeight < anchors.ExpandedHeight ? Material3SheetValue.Expanded : target;
+            return _standalone is not null && anchors.ShouldPromoteFrom(_anchors, requested)
+                ? Material3SheetValue.Expanded : target;
         }
 
         private static UiEdgeInsets FitWindowPadding(UiEdgeInsets insets, float width, float height, float overflow)
@@ -299,16 +412,17 @@ public static partial class Material
         }
 
         private Material3SheetAnchors MeasureAnchors(UiControlContext context, float sheetWidth,
-            float viewportHeight, Material3SheetValue requested, UiEdgeInsets windowInsets)
+            float viewportHeight, UiEdgeInsets windowInsets)
         {
             var expanded = _options.ExpandedHeight is { } fixedHeight ? MathF.Min(fixedHeight, viewportHeight)
                 : MeasureExpandedHeight(context, sheetWidth, viewportHeight, windowInsets);
             if (_standalone is not null)
-                return new(expanded, !_options.SkipPartiallyExpanded && expanded > 0 ? MathF.Min(viewportHeight / 2, expanded) : null, true);
+                return Material3SheetAnchors.FromContent(viewportHeight, expanded, _options.SkipPartiallyExpanded, _options.AllowHidden);
             var peek = MathF.Min(_options.PeekHeight, expanded);
-            var distinctPartial = !_options.SkipPartiallyExpanded && peek < expanded &&
-                (peek > 0 || requested == Material3SheetValue.PartiallyExpanded);
-            return new(expanded, distinctPartial ? peek : null, _options.AllowHidden || _options.PeekHeight == 0 || expanded == 0);
+            // The first layout and a settled peek can have coincident partial and hidden positions.
+            var distinctPartial = !_options.SkipPartiallyExpanded && peek < expanded && (peek > 0 || PreserveZeroPeek);
+            return new(expanded, distinctPartial ? peek : null, _options.AllowHidden || _options.PeekHeight == 0 || expanded == 0,
+                PartialFirst: true);
         }
 
         UiRect IUiStackPointerBounds.GetStackPointerBounds(UiImmediateContext ui, UiRect allocation)
@@ -316,7 +430,7 @@ public static partial class Material
             var width = SheetWidth(allocation.Width);
             var requested = _state.Value;
             var windowInsets = ResolveWindowInsets(ui, allocation);
-            var anchors = MeasureAnchors(new(ui), width, allocation.Height, requested, windowInsets);
+            var anchors = MeasureAnchors(new(ui), width, allocation.Height, windowInsets);
             var target = ResolveTarget(anchors, requested);
             var height = _draggedHeight ?? _heightMotion.SamplePosition(ui.GetTime(), anchors.HeightOf(target), MotionReduced(ui));
             height = MathF.Max(anchors.HeightOf(anchors.Minimum), height);
@@ -348,19 +462,32 @@ public static partial class Material
         private bool MotionReduced(UiImmediateContext ui)
             => _options.ReducedMotion || ui.HostPrefersReducedMotion || ui.ButtonTheme.ForcedColors.HasValue;
 
-        private Material3SheetValue GripDestination() => _target switch
+        private Material3SheetValue ActionAnchor => _heightMotion.IsInitialized ? _anchors.Resolve(_heightMotion.SettledAnchor) : _target;
+
+        private Material3SheetValue GripDestination(Material3SheetValue anchor) => anchor switch
         {
             Material3SheetValue.Expanded when _options.AllowHidden => Material3SheetValue.Hidden,
-            Material3SheetValue.Expanded => _anchors.StepDown(_target),
+            Material3SheetValue.Expanded when _anchors.PartialHeight is > 0 => Material3SheetValue.PartiallyExpanded,
+            Material3SheetValue.Expanded => anchor,
             Material3SheetValue.Hidden when _anchors.PartialHeight is > 0 => Material3SheetValue.PartiallyExpanded,
             _ => _anchors.Resolve(Material3SheetValue.Expanded)
         };
 
-        private void Commit(Material3SheetValue anchor)
+        private UiAccessibilitySurfaceActions SurfaceActions(Material3SheetValue anchor)
+        {
+            var actions = _anchors.GetAccessibilityActions(anchor, _options.SwipeEnabled, _hideLabel);
+            return _options.AllowHidden ? actions : actions with { DismissLabel = null };
+        }
+
+        private void Commit(Material3SheetValue anchor, bool fromDrag = false)
         {
             if (anchor == _target)
                 return;
-            _state.Value = anchor;
+            if (fromDrag && anchor == Material3SheetValue.Hidden && !_options.AllowHidden && _standalone is null &&
+                _observed is { } observed)
+                observed.TrySettleHidden();
+            else
+                _state.Value = anchor;
             if (_standalone is not null && anchor == Material3SheetValue.Hidden && _state.Value == anchor)
                 _notifyDismiss = true;
             RequestRebuild();
@@ -368,11 +495,13 @@ public static partial class Material
 
         private void EndDrag(bool released, float velocity)
         {
-            if (_draggedHeight is not { } height)
+            if (!_draggedHeight.HasValue && (!released || velocity == 0 || _heightMotion.Settled))
                 return;
+            var height = _draggedHeight ?? _visibleHeight;
+            var releaseVelocity = !released ? 0 : _standalone is null ? velocity : _anchors.DampenRelease(height, velocity, _thresholds);
             if (released)
-                Commit(_anchors.Settle(_target, height, velocity));
-            _heightMotion.Release(height, released ? velocity : 0);
+                Commit(_anchors.Settle(height, releaseVelocity, _thresholds), fromDrag: true);
+            _heightMotion.Release(height, releaseVelocity);
             _draggedHeight = null;
             RequestRebuild();
         }
@@ -388,16 +517,10 @@ public static partial class Material
             var next = ClampHeight(previous + delta);
             if (next == previous)
                 return delta;
+            _observed?.CancelTransition();
             _draggedHeight = next;
             RequestRebuild();
             return delta - (next - previous);
-        }
-
-        void IMaterialSheetDrag.SettleFromContent(float edgeVelocity)
-        {
-            if (_draggedHeight is null && edgeVelocity < -Material3SheetAnchors.VelocityThreshold)
-                Commit(_anchors.StepDown(_target));
-            EndDrag(released: true, edgeVelocity);
         }
 
         private sealed class SheetSurfaceWidget : UiContainerBox<UiBoxContainerLayout, UiPlainContainerPresentation>, IUiStackPointerBounds
@@ -437,7 +560,7 @@ public static partial class Material
                 var surface = _sheet._options.Surface;
                 var tonalState = AddSurfaceElevation(ui, surface?.TonalElevation ?? 0);
                 using var tonal = ui.BeginSurfaceTonalScope(tonalState);
-                var style = ResolveSheetSurface(context, surface, tonalState, defaultShadow: _sheet._standalone is null ? 1 : 0);
+                var style = ResolveSheetSurface(context, bounds, surface, tonalState, defaultShadow: _sheet._standalone is null ? 1 : 0);
                 var firstTabStop = ui.LayoutFocusCheckpoint;
                 UiBoxShadow? shadow = null;
                 if (style.Shadow != default)
@@ -453,8 +576,7 @@ public static partial class Material
                     {
                         bounds = bounds with { Height = bounds.Height * _sheet._surfaceScaleY };
                         var id = ui.ResolveViewportId(PrimaryInputId("BottomSheet"));
-                        var actions = _sheet._anchors.GetAccessibilityActions(_sheet._target,
-                            _sheet._options.SwipeEnabled, _sheet._hideLabel);
+                        var actions = _sheet.SurfaceActions(_sheet.ActionAnchor);
                         parent = ui.BeginAccessibilityGroup(id, _sheet._options.AccessibilityLabel, bounds,
                             focusable: false, busy: false, hint: null);
                         if (ui.TakeSurfaceAction(id, UiImmediateContext.IntersectRect(ui.ControlClipRect, bounds),
@@ -463,15 +585,13 @@ public static partial class Material
                             var target = Material3SheetAnchors.AccessibilityTarget(request.Action);
                             _sheet.Commit(target);
                             request.Result = _sheet._state.Value == target ? UiAccessibilityResult.Success : UiAccessibilityResult.InvalidOperation;
-                            actions = _sheet._anchors.GetAccessibilityActions(_sheet._anchors.Resolve(_sheet._state.Value),
-                                _sheet._options.SwipeEnabled, _sheet._hideLabel);
                         }
                         tree.SetSurfaceActions(id, actions);
                     }
                     ui.RenderContainer<UiPlainContainerPresentation>(Child, layout, style, shadow, surfaceScaleY: _sheet._surfaceScaleY,
                         bodyTransform: body);
                     if (_sheet._standalone is { DismissOnEscape: true } && ui.TryTakeFocusedLayoutEscape(firstTabStop))
-                        _sheet.Commit(_sheet.BackDestination(_sheet._target));
+                        _sheet.Commit(_sheet.BackDestination(_sheet.ActionAnchor));
                 }
                 finally
                 {

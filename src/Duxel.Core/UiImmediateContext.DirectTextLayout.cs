@@ -37,7 +37,7 @@ public sealed partial class UiImmediateContext
         {
             var advance = ValidateDirectTextAdvance(pixels.Advance);
             if (entry.Width != pixels.Width || entry.Height != pixels.Height || entry.Baseline != pixels.Baseline || entry.OriginX != pixels.OriginX
-                || entry.FontAscent != pixels.FontAscent || entry.Advance != advance)
+                || entry.FontAscent != pixels.FontAscent || entry.Advance != advance || entry.LineBaselines != pixels.LineBaselines)
                 throw new InvalidOperationException("The text backend returned different layout and raster metrics for the same request.");
             entry = entry with
             {

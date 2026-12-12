@@ -12,11 +12,12 @@ public sealed partial class UiImmediateContext
     internal UiButtonInteraction ProcessButton<TKeys>(string id,UiRect bounds,UiButtonActivation activation)
         where TKeys:IControlKeys
         => ProcessControlKeyboard<TKeys>(bounds, ProcessControlPointer(id, bounds, activation));
-    private UiButtonInteraction ProcessControlPointer(string id, UiRect bounds, UiButtonActivation activation)
+    private UiButtonInteraction ProcessControlPointer(string id, UiRect bounds, UiButtonActivation activation, bool allowHit = true,
+        string? retainedTextInput = null)
     {
         EnsureNotMeasuring();
         var previous=_state.ActiveId;
-        var activated = ButtonBehavior(id, bounds, out var hovered, out var held, activation);
+        var activated = ButtonBehavior(id, bounds, out var hovered, out var held, activation, allowHit);
         if (IsControlEnabled && _state.ActiveId is { } active && active == _lastItemId)
         {
             _ownedPointerControl = active;
@@ -27,7 +28,8 @@ public sealed partial class UiImmediateContext
                 ViewportClickRevision = unchecked(ViewportClickRevision + 1);
             }
         }
-        if(previous is not null&&previous!=_state.ActiveId&&_state.HasTextInputStorage(previous))_imeHandler?.SetCompositionOwner(null);
+        if (previous is not null && previous != retainedTextInput && previous != _state.ActiveId && _state.HasTextInputStorage(previous))
+            _imeHandler?.SetCompositionOwner(null);
         return new(activated,hovered,held);
     }
     internal void PaintButtonFrame(UiRect bounds, UiColor fill, UiColor border, float radius, float width) =>

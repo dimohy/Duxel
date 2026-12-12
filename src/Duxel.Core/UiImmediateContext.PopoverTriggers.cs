@@ -2,6 +2,46 @@ namespace Duxel.Core;
 
 public sealed partial class UiImmediateContext
 {
+    private void ProcessTooltipAccessibilityAction(UiPopoverInputState input, string? anchorId, string surfaceId,
+        string label, bool persistent)
+    {
+        if (_accessibility is not { } tree || anchorId is null || !tree.TryGetStaged(anchorId, out var anchor)
+            || !anchor.Enabled || anchor.Offscreen)
+            return;
+
+        var longPress = tree.TryAddLongPressAction(anchorId, label);
+        var id = anchorId;
+        if (!longPress)
+        {
+            // The anchor's own hold action belongs to its original control.
+            id = surfaceId + "##show-tooltip";
+            // This separate action has no physical hit region.
+            var actionBounds = new UiRect(anchor.Bounds.X, anchor.Bounds.Y, 0, 0);
+            using var screen = BeginWidgetScreenSpace();
+            tree.Add(new(id, anchorId, UiAccessibilityRole.Button, label, actionBounds,
+                true, false, false, Focusable: false, ValuePattern: false));
+        }
+
+        if (tree.Take(id, longPress ? UiAccessibilityAction.LongPress : UiAccessibilityAction.Invoke) is not { } request)
+            return;
+        if (input.Open && input.TooltipPriority > UiTooltipOpenPriority.Programmatic)
+        {
+            request.Result = UiAccessibilityResult.Success;
+            tree.MarkInvoked(id, longPress);
+            return;
+        }
+
+        input.BeginTooltipShowRequest?.Invoke();
+        var accepted = RequestTooltipOpen(input, UiTooltipOpenPriority.Programmatic);
+        request.Result = accepted ? UiAccessibilityResult.Success : UiAccessibilityResult.InvalidOperation;
+        if (accepted)
+        {
+            if (!persistent)
+                input.ProgrammaticCloseAt = _state.TimeSeconds + 1.5;
+            tree.MarkInvoked(id, longPress);
+        }
+    }
+
     private bool TryNavigateTooltipAction(bool reverse)
     {
         if (_overlays is not { } overlays || _state.FocusedId is not { } focused)
@@ -82,9 +122,13 @@ public sealed partial class UiImmediateContext
 
         if (_state.ActiveId == id && _leftMouseDown && available && IsHostWindowActive)
             MaintainViewportDrag(id, coalesce: false);
+        if (input.TooltipHeldAt is { } held && (!available || !IsHostWindowActive || !IsTouchContact ||
+            !_leftMouseDown || _leftMouseReleased || DirectContactCancelled || _state.ActiveId != id ||
+            DistanceSquared(held, point) > DirectContactSlop * DirectContactSlop))
+            RequestOverlayChange(input, false, false);
         if (input.TooltipContact is not { } press)
             return false;
-        if (!available || !options.EnableUserInput || !IsHostWindowActive || !IsTouchContact
+        if (!available || !options.EnableUserInput || !IsHostWindowActive || !IsTouchContact || DirectContactCancelled
             || (!_leftMouseDown && !_leftMouseReleased) || _state.ActiveId != press.YieldingChild
             || !ItemHoverable(id, trigger, setHovered: false)
             || DistanceSquared(press.Origin, point) > DirectContactSlop * DirectContactSlop)
@@ -105,9 +149,13 @@ public sealed partial class UiImmediateContext
         input.TooltipContact = null;
         if (!TryClaimViewportDrag(id, press.YieldingChild, coalesce: false))
             return false;
+        if (options.DismissOnTouchRelease && _leftMouseReleased)
+            return false;
         var wasOpen = input.Open;
         var opened = RequestTooltipOpen(input, UiTooltipOpenPriority.DirectInput) && !wasOpen;
-        if (opened && !options.Persistent)
+        if (opened && options.DismissOnTouchRelease)
+            input.TooltipHeldAt = press.Origin;
+        else if (opened && !options.Persistent)
             input.ProgrammaticCloseAt = _state.TimeSeconds + 1.5;
         return opened;
     }
@@ -131,7 +179,7 @@ public sealed partial class UiImmediateContext
                 || OverlayPointerInside(input, trigger)));
         var entered = inside && !input.HoverInside;
         var left = !inside && input.HoverInside;
-        var keyboardFocus = anchorFocused && _state.NavCursorVisible && !_state.ProgrammaticFocusWithoutKeyboard;
+        var keyboardFocus = anchorFocused && _state.NavCursorVisible && !_state.FocusWithoutKeyboard;
         var focused = keyboardFocus && !input.AnchorKeyboardFocused;
         input.HoverInside = inside;
         input.AnchorKeyboardFocused = keyboardFocus;

@@ -5,6 +5,9 @@ namespace Duxel.Gallery;
 
 internal sealed record GalleryLinuxArguments(string[] Fonts, string? Verification, string? Output, string[]? Pages)
 {
+    internal float? TextScale { get; init; }
+    internal string? SemiboldFont { get; init; }
+
     internal static GalleryLinuxArguments Parse(string[] args)
     {
         var pageFlagPosition = Array.IndexOf(args, "--verify-pages");
@@ -25,11 +28,17 @@ internal sealed record GalleryLinuxArguments(string[] Fonts, string? Verificatio
         if (output is not null && string.IsNullOrWhiteSpace(output))
             throw Usage();
 
-        var fonts = fontCount == 0 ? DefaultFonts() : args[..fontCount];
+        var wslg = GalleryWslgTypography.IsActive;
+        var windowsFonts = wslg && fontCount == 0 ? GalleryWslgTypography.FindWindowsFonts() : null;
+        var fonts = fontCount == 0 ? windowsFonts?.Paths ?? DefaultFonts() : args[..fontCount];
         foreach (var font in fonts)
             if (!File.Exists(font))
                 throw new FileNotFoundException("The Gallery font file is unavailable.", font);
-        return new(fonts, verification, output, verifyPages ? args[(fontCount + 2)..] : null);
+        return new(fonts, verification, output, verifyPages ? args[(fontCount + 2)..] : null)
+        {
+            TextScale = wslg ? GalleryWslgTypography.ReadTextScale() : null,
+            SemiboldFont = windowsFonts?.Semibold
+        };
     }
 
     private static string[] DefaultFonts()

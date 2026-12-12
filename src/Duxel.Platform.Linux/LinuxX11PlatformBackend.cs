@@ -22,8 +22,9 @@ public sealed record LinuxX11PlatformOptions(int Width = 1280, int Height = 720,
     }
 }
 
-/// <summary>Owns an X11 connection, window, committed UTF-8 input and a Vulkan surface source.</summary>
-public sealed unsafe partial class LinuxX11PlatformBackend : IPlatformBackend, IPlatformEventWakeBackend, IPlatformPresentationInvalidationBackend
+/// <summary>Owns an X11 connection, window, XIM input and a Vulkan surface source.</summary>
+public sealed unsafe partial class LinuxX11PlatformBackend : IPlatformBackend, IPlatformEventWakeBackend,
+    IPlatformPresentationInvalidationBackend, IPlatformOwnedPopupHost
 {
     private static readonly UTF8Encoding Utf8 = new(false, true);
     private readonly int _ownerThread = Environment.CurrentManagedThreadId;
@@ -86,7 +87,7 @@ public sealed unsafe partial class LinuxX11PlatformBackend : IPlatformBackend, I
             if (_window == 0)
                 throw new InvalidOperationException("XCreateSimpleWindow failed.");
             X11Native.XSelectInput(_display, _window, 1 | 2 | 4 | 8 | 16 | 32 | 64 | 32768 | 131072 | 2097152);
-            SelectTouchEvents();
+            InitializeXInput(root);
             X11Native.XStoreName(_display, _window, _options.Title);
             var title = Utf8.GetBytes(_options.Title);
             fixed (byte* bytes = title)
@@ -97,13 +98,7 @@ public sealed unsafe partial class LinuxX11PlatformBackend : IPlatformBackend, I
             var delete = _deleteWindow;
             if (X11Native.XSetWMProtocols(_display, _window, &delete, 1) == 0)
                 throw new InvalidOperationException("XSetWMProtocols failed.");
-            _inputMethod = X11Native.XOpenIM(_display, 0, 0, 0);
-            if (_inputMethod == 0)
-                throw new InvalidOperationException("XOpenIM failed for the configured input locale.");
-            fixed (byte* style = "inputStyle\0"u8, client = "clientWindow\0"u8, focus = "focusWindow\0"u8)
-                _inputContext = X11Native.XCreateIC(_inputMethod, style, 0x408, client, _window, focus, _window, 0);
-            if (_inputContext == 0)
-                throw new InvalidOperationException("XCreateIC failed for committed-text input.");
+            InitializeTextInput();
             UpdateWindowGeometry();
             InitializeWorkArea(screen, root);
             if (_options.Accessibility is { Enabled: true } accessibility)
@@ -153,19 +148,33 @@ public sealed unsafe partial class LinuxX11PlatformBackend : IPlatformBackend, I
     public void PollEvents()
     {
         CheckOwner();
+        if (_ibus is null)
+            ResetEndingTextInput();
+        else
+            UpdateIbusEditor();
         _input.BeginFrame();
-        var changed = false;
+        var changed = PumpIbus();
         var workAreaChanged = false;
         var windowGeometryChanged = false;
+        var inputDevicesChanged = false;
         while (X11Native.XPending(_display) > 0)
         {
             X11Native.XNextEvent(_display, out var value);
-            if (value.Type == X11Native.GenericEvent)
+            if (value.Type == _popupCompositorEvent && _popupCompositorEvent != 0)
             {
-                changed |= ProcessTouchEvent(ref value.Cookie);
+                RefreshPopupCompositor();
                 continue;
             }
-            if (X11Native.XFilterEvent(ref value, _window) != 0)
+            if (value.Type == X11Native.GenericEvent)
+            {
+                if (IsInputDeviceHierarchyEvent(value.Cookie))
+                    inputDevicesChanged = true;
+                else
+                    changed |= ProcessTouchEvent(ref value.Cookie);
+                continue;
+            }
+            // An external XIM can register a filter on a separate protocol window.
+            if (_inputContext != 0 && X11Native.XFilterEvent(ref value, 0) != 0)
                 continue;
             if (IsWorkAreaEvent(in value))
             {
@@ -175,6 +184,16 @@ public sealed unsafe partial class LinuxX11PlatformBackend : IPlatformBackend, I
             var settingsEvent = IsDesktopSettingsEvent(in value);
             if (value.Type is 17 or 28 or 33 && value.Input.Window != _window && !settingsEvent)
                 continue;
+            if (value.Type is >= 4 and <= 8 && value.Input.Window != _window)
+            {
+                if (_ownedPopups?.ContainsKey(value.Input.Window) != true)
+                    continue;
+                // The native event carries root coordinates. Reuse the owner origin
+                // maintained by ConfigureNotify without a server round trip per event.
+                var origin = _windowGeometry;
+                value.Input.X = value.Input.RootX - origin.X;
+                value.Input.Y = value.Input.RootY - origin.Y;
+            }
             changed = true;
             if (settingsEvent)
             {
@@ -214,13 +233,23 @@ public sealed unsafe partial class LinuxX11PlatformBackend : IPlatformBackend, I
                     _input.IsWindowInactive = false;
                     _accessibilityFocused = true;
                     UpdateWindowGeometry();
-                    X11Native.XSetICFocus(_inputContext);
+                    if (_inputContext != 0)
+                        X11Native.XSetICFocus(_inputContext);
+                    else
+                        UpdateIbusEditor();
                     break;
                 case 10:
                     _input.IsWindowInactive = true;
                     _accessibilityFocused = false;
                     UpdateWindowGeometry();
-                    X11Native.XUnsetICFocus(_inputContext);
+                    if (_inputContext != 0)
+                        X11Native.XUnsetICFocus(_inputContext);
+                    else
+                    {
+                        _ibusHandledPresses.Clear();
+                        UpdateIbusEditor();
+                    }
+                    CancelPreedit();
                     _activeTouch = null;
                     _input.LoseFocus();
                     break;
@@ -262,35 +291,56 @@ public sealed unsafe partial class LinuxX11PlatformBackend : IPlatformBackend, I
             RefreshWorkArea();
         if (workAreaChanged || windowGeometryChanged)
             changed |= UpdateSystemBarInsets();
-        if (changed)
+        if (inputDevicesChanged)
+            changed |= RefreshInputDevices();
+        changed |= PumpIbus();
+        if (Interlocked.Exchange(ref _preeditChanged, 0) != 0 || changed)
             _options.FrameInvalidated?.Invoke();
     }
 
     private void ProcessKey(ref X11Native.InputEvent value, bool down)
     {
+        if (_ibus is not null)
+        {
+            ProcessIbusKey(ref value, down);
+            return;
+        }
         var symbol = X11Native.XLookupKeysym(ref value, 0);
-        _input.Key(symbol, down, value.State);
+        // The keypad's numeric and navigation levels depend on the active XKB modifiers.
+        if (symbol is >= 0xff80 and <= 0xffbd &&
+            XkbLookupKeySym(_display, (byte)value.Detail, value.State, out _, out var keypadSymbol) != 0)
+            symbol = keypadSymbol;
+        _input.Key(symbol, down, value.State, value.Detail);
         if (!down || (_input.Modifiers & (KeyModifiers.Ctrl | KeyModifiers.Alt | KeyModifiers.Super)) != 0)
             return;
         byte* buffer = stackalloc byte[256];
-        var count = X11Native.Xutf8LookupString(_inputContext, ref value, buffer, 256, out _, out var status);
+        var inputMethodEvent = value.Detail == 0;
+        var count = X11Native.Xutf8LookupString(_inputContext, ref value, buffer, 256, out var lookedUpSymbol, out var status);
         if (status == -1)
         {
             var expanded = new byte[count];
             fixed (byte* bytes = expanded)
             {
-                count = X11Native.Xutf8LookupString(_inputContext, ref value, bytes, expanded.Length, out _, out status);
+                count = X11Native.Xutf8LookupString(_inputContext, ref value, bytes, expanded.Length, out lookedUpSymbol, out status);
                 if (status == -1)
                     throw new InvalidOperationException("XIM text size changed during lookup.");
-                AddText(new(bytes, count), status);
+                AddLookupInput(new(bytes, count), status, lookedUpSymbol, inputMethodEvent);
             }
         }
         else
-            AddText(new(buffer, count), status);
+            AddLookupInput(new(buffer, count), status, lookedUpSymbol, inputMethodEvent);
     }
 
-    private void AddText(ReadOnlySpan<byte> bytes, int status)
+    private const uint Xf86Search = 0x1008ff1b;
+
+    private void AddImeSearchAction() =>
+        _input.Keys.Add(new(UiKey.None, true, KeyModifiers.None) { RequestedImeAction = UiTextImeAction.Search });
+
+    private void AddLookupInput(ReadOnlySpan<byte> bytes, int status, nuint symbol, bool inputMethodEvent)
     {
+        // XIM uses a zero keycode for its own lookup results. A physical Search key retains its keycode.
+        if (inputMethodEvent && status is 3 or 4 && symbol == Xf86Search)
+            AddImeSearchAction();
         if (status is not (2 or 4))
             return;
         foreach (var rune in Utf8.GetString(bytes).EnumerateRunes())
@@ -334,7 +384,9 @@ public sealed unsafe partial class LinuxX11PlatformBackend : IPlatformBackend, I
             FileDescriptor = _wakeDescriptor,
             Events = 1
         };
-        var status = X11Native.poll(descriptors, 2, timeoutMilliseconds);
+        var status = _ibus is { } ibus
+            ? ibus.Poll(new(descriptors, 2), timeoutMilliseconds)
+            : X11Native.poll(descriptors, 2, timeoutMilliseconds);
         if (status < 0)
         {
             var error = Marshal.GetLastPInvokeError();
@@ -393,7 +445,9 @@ public sealed unsafe partial class LinuxX11PlatformBackend : IPlatformBackend, I
         _atSpi?.Dispose();
         _accessibilityTree.Dispose();
         _text.Dispose();
+        DisposeOwnedPopups();
         _surface.Dispose();
+        _ibus?.Dispose();
         lock (_wakeLock)
         {
             var descriptor = _wakeDescriptor;
@@ -403,6 +457,8 @@ public sealed unsafe partial class LinuxX11PlatformBackend : IPlatformBackend, I
         }
         if (_inputContext != 0)
             X11Native.XDestroyIC(_inputContext);
+        if (_preeditCallbackHandle.IsAllocated)
+            _preeditCallbackHandle.Free();
         if (_inputMethod != 0)
             X11Native.XCloseIM(_inputMethod);
         if (_display != 0)

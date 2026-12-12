@@ -144,8 +144,18 @@ public sealed partial class UiImmediateContext
                 UiWidgetAffineLayout.MapBounds(inputRect, _matrix), fontPixelHeight * _fontScale, fontPixelWidth * _fontScale);
         }
         public string? GetCompositionText() => _source.GetCompositionText();
+        public UiImeComposition GetComposition() => _source.GetComposition();
         public void SetCompositionOwner(string? inputId) => _source.SetCompositionOwner(inputId);
+        public void SetCompositionOwner(string? inputId, UiTextKeyboardType keyboardType, UiTextImeAction action)
+            => _source.SetCompositionOwner(inputId, keyboardType, action);
+        public void SetCompositionOwner(string? inputId, UiTextInputHints hints) => _source.SetCompositionOwner(inputId, hints);
         public void ReleaseInput(string inputId) => _source.ReleaseInput(inputId);
+        public void DiscardComposition(string inputId) => _source.DiscardComposition(inputId);
+        public bool SuppliesCommittedText => _source.SuppliesCommittedText;
+        public void EndInputSession(string inputId) => _source.EndInputSession(inputId);
+        public void ShowSoftwareKeyboard(string inputId) => _source.ShowSoftwareKeyboard(inputId);
+        public void DismissSoftwareKeyboard(string inputId) => _source.DismissSoftwareKeyboard(inputId);
+        public bool TryDismissSoftwareKeyboard(string inputId) => _source.TryDismissSoftwareKeyboard(inputId);
         public string? ConsumeCommittedText(string inputId) => _source.ConsumeCommittedText(inputId);
         public string? ConsumeRecentCommittedText() => _source.ConsumeRecentCommittedText();
     }

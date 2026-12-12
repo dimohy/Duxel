@@ -4,9 +4,13 @@ namespace Duxel.Core;
 public readonly struct UiControlTypographyScope : IDisposable
 {
     private readonly UiImmediateContext? _ui;
-    private readonly string? _primary, _secondary;
+    private readonly UiControlFontEnvironment _font;
     private readonly float _size, _height, _letterSpacing;
     private readonly PlatformFontMetrics _metrics;
+    private readonly UiTextMotion? _motion;
+    private readonly UiTextShadow? _shadow;
+    private readonly UiTextDrawStyle? _drawStyle;
+    private readonly UiTextBrush? _brush;
     public float LineHeight
     {
         get;
@@ -15,19 +19,23 @@ public readonly struct UiControlTypographyScope : IDisposable
     {
         LineHeight = height;
     }
-    internal UiControlTypographyScope(UiImmediateContext ui, string? primary, string? secondary, float size, float height,
-        float letterSpacing, PlatformFontMetrics metrics, float lineHeight)
+    internal UiControlTypographyScope(UiImmediateContext ui, UiControlFontEnvironment font, float size, float height,
+        float letterSpacing, PlatformFontMetrics metrics, float lineHeight, UiTextMotion? motion, UiTextShadow? shadow,
+        UiTextDrawStyle? drawStyle, UiTextBrush? brush)
     {
         _ui = ui;
-        _primary = primary;
-        _secondary = secondary;
+        _font = font;
         _size = size;
         _height = height;
         _letterSpacing = letterSpacing;
         _metrics = metrics;
+        _motion = motion;
+        _shadow = shadow;
+        _drawStyle = drawStyle;
+        _brush = brush;
         LineHeight = lineHeight;
     }
-    public void Dispose() => _ui?.RestoreControlTypography(_primary, _secondary, _size, _height, _letterSpacing, _metrics);
+    public void Dispose() => _ui?.RestoreControlTypography(_font, _size, _height, _letterSpacing, _metrics, _motion, _shadow, _drawStyle, _brush);
 }
 
 public sealed partial class UiImmediateContext
@@ -35,6 +43,29 @@ public sealed partial class UiImmediateContext
     private float _controlTypographyHeight;
     private float _controlLetterSpacing;
     private PlatformFontMetrics _controlTypographyMetrics;
+    private UiTextMotion? _controlTextMotion;
+    private UiTextShadow? _controlTextShadow;
+    private UiTextDrawStyle? _controlTextDrawStyle;
+    private UiTextBrush? _controlTextBrush;
+    private UiTextMotion? _paragraphTextMotion;
+
+    internal ParagraphTextMotionScope BeginParagraphTextMotion(UiTextMotion? motion)
+    {
+        if (!motion.HasValue)
+            return default;
+        var scope = new ParagraphTextMotionScope(this, _paragraphTextMotion);
+        _paragraphTextMotion = motion;
+        return scope;
+    }
+
+    internal readonly struct ParagraphTextMotionScope(UiImmediateContext? owner, UiTextMotion? previous) : IDisposable
+    {
+        public void Dispose()
+        {
+            if (owner is not null)
+                owner._paragraphTextMotion = previous;
+        }
+    }
     private struct ControlMetricEntry
     {
         internal string? Font; internal float Size; internal long Generation; internal PlatformFontMetrics Metrics;
@@ -63,6 +94,12 @@ public sealed partial class UiImmediateContext
         _controlTypographyHeight = 0;
         _controlLetterSpacing = 0;
         _controlTypographyMetrics = default;
+        _controlTextMotion = null;
+        _controlTextShadow = null;
+        _controlTextDrawStyle = null;
+        _controlTextBrush = null;
+        _directTextStrokes = null;
+        _paragraphTextStrokes = null;
     }
     private bool TryGetControlFontMetrics(string font, float size, out PlatformFontMetrics metrics)
     {
@@ -88,20 +125,61 @@ public sealed partial class UiImmediateContext
 
     internal UiControlTypographyScope BeginControlTypography<TTypeface, TMetrics>(bool hasText, float scale = 1)
         where TTypeface : IUiTypographyTypeface where TMetrics : IUiTypographyMetrics
-        => BeginControlTypographyCore(TMetrics.FontSize, TMetrics.LineHeight, TMetrics.LetterSpacing, hasText, scale,
-            TTypeface.Select);
+    {
+        var style = TMetrics.ThemeOverride(_theme);
+        if (style is { HasFontFaceOptions: true, Weight: null } styledFace)
+            style = styledFace with { Weight = TTypeface.Weight };
+        return BeginControlTypographyCore(style?.FontSize ?? TMetrics.FontSize, style?.LineHeight ?? TMetrics.LineHeight,
+            style?.LetterSpacing ?? TMetrics.LetterSpacing, hasText, scale, SelectTypographyFace<TTypeface>(style?.Weight), style);
+    }
+
+    private static Func<UiTypographyFonts, UiTypographyFontPaths> SelectTypographyFace<TTypeface>(UiTextWeight? weight)
+        where TTypeface : IUiTypographyTypeface
+        => weight switch
+        {
+            UiTextWeight.Regular => UiRegularTypeface.Select,
+            UiTextWeight.Semibold => UiSemiboldTypeface.Select,
+            UiTextWeight.Bold => UiBoldTypeface.Select,
+            UiTextWeight.Medium => UiMediumTypeface.Select,
+            _ => TTypeface.Select
+        };
 
     internal UiControlTypographyScope BeginControlTypography<TTypeface>(float size, float lineHeight, float letterSpacing)
         where TTypeface : IUiTypographyTypeface
         => BeginControlTypographyCore(size, lineHeight, letterSpacing, true, 1, TTypeface.Select);
 
+    private UiControlTypographyScope BeginEditorSpanTypography(UiTextDefaults style)
+    {
+        var screenScale = _textSettings.Scale * _contentScale;
+        var active = new UiTypographyFontPaths(_directTextPrimaryFontPath!, _directTextSecondaryFontPath);
+        return BeginControlTypographyCore(style.FontSize ?? _pushedFontSize / screenScale,
+            style.LineHeight ?? ControlTypographyLineHeight / _textSettings.Scale,
+            style.LetterSpacing ?? _controlLetterSpacing / screenScale, true, 1,
+            style.Weight switch
+            {
+                UiTextWeight.Regular => UiRegularTypeface.Select,
+                UiTextWeight.Semibold => UiSemiboldTypeface.Select,
+                UiTextWeight.Bold => UiBoldTypeface.Select,
+                UiTextWeight.Medium => UiMediumTypeface.Select,
+                _ => _ => active
+            }, style with
+            {
+                Brush = style.ResolveBrush(_controlTextBrush) ?? UiTextBrush.None,
+                Shadow = style.Shadow ?? _controlTextShadow,
+                DrawStyle = style.DrawStyle ?? _controlTextDrawStyle,
+            });
+    }
+
+    internal bool HasControlTypography => _directTextEnabled && _platformTextBackend is IPlatformFontMetricsBackend && _typographyFonts is not null;
+
     private UiControlTypographyScope BeginControlTypographyCore(float size, float lineHeight, float letterSpacing, bool hasText, float scale,
-        Func<UiTypographyFonts, UiTypographyFontPaths> selectFace)
+        Func<UiTypographyFonts, UiTypographyFontPaths> selectFace, UiTextDefaults? faceStyle = null)
     {
         var height = lineHeight * _textSettings.Scale * scale;
         var physicalSize = size * _textSettings.Scale * _contentScale * scale;
         var physicalSpacing = letterSpacing * _textSettings.Scale * _contentScale * scale;
-        var vector = IsVectorTextLayer();
+        var motion = ResolveTextMotion(faceStyle?.TextMotion);
+        var vector = IsVectorTextLayer(motion);
         if (!float.IsFinite(height) || height <= 0 || !float.IsFinite(physicalSize) || physicalSize <= 0
             || !float.IsFinite(physicalSpacing) || !vector && physicalSize > 512)
             throw new NotSupportedException("Control typography size is unsupported.");
@@ -109,8 +187,10 @@ public sealed partial class UiImmediateContext
             return new(height);
         if (!_directTextEnabled || _platformTextBackend is not IPlatformFontMetricsBackend backend)
             throw new NotSupportedException("Fluent control text requires DirectText and a font-metrics backend.");
-        var fonts = _typographyFonts ?? throw new InvalidOperationException("Typography font faces have not been configured.");
-        var paths = selectFace(fonts);
+        var fonts = faceStyle?.FontFamily ?? _typographyFonts
+            ?? throw new InvalidOperationException("Typography font faces have not been configured.");
+        var paths = faceStyle is { HasFontFaceOptions: true } requested
+            ? fonts.SelectFontFace(requested, _platformTextBackend as IPlatformFontVariantBackend) : selectFace(fonts);
         var metricSize = vector ? physicalSize : MathF.Max(1, MathF.Round(physicalSize));
         PlatformFontMetrics metrics;
         if (TryGetControlFontMetrics(paths.Primary, metricSize, out var cached))
@@ -132,25 +212,34 @@ public sealed partial class UiImmediateContext
                 _controlMetricNext = (_controlMetricNext + 1) & 3;
             }
         }
-        var scope = new UiControlTypographyScope(this, _directTextPrimaryFontPath, _directTextSecondaryFontPath, _pushedFontSize,
-            _controlTypographyHeight, _controlLetterSpacing, _controlTypographyMetrics, height);
-        _directTextPrimaryFontPath = paths.Primary;
-        _directTextSecondaryFontPath = paths.Secondary;
+        var scope = new UiControlTypographyScope(this, ControlFontEnvironment, _pushedFontSize,
+            _controlTypographyHeight, _controlLetterSpacing, _controlTypographyMetrics, height, _controlTextMotion,
+            _controlTextShadow, _controlTextDrawStyle, _controlTextBrush);
+        RestoreControlFonts(new(fonts, paths.Primary, paths.Secondary));
         _pushedFontSize = physicalSize;
         _controlTypographyHeight = height;
         _controlLetterSpacing = physicalSpacing;
         _controlTypographyMetrics = metrics;
+        _controlTextMotion = motion;
+        _controlTextShadow = faceStyle?.Shadow ?? TextDefaults.Shadow;
+        _controlTextDrawStyle = faceStyle?.DrawStyle ?? TextDefaults.DrawStyle;
+        _controlTextBrush = _theme.ForcedColors is not null ? null
+            : faceStyle is { } face ? face.ResolveBrush(TextDefaults.Brush) : TextDefaults.Brush;
         return scope;
     }
-    internal void RestoreControlTypography(string? primary, string? secondary, float size, float height,
-        float letterSpacing, PlatformFontMetrics metrics)
+    internal void RestoreControlTypography(UiControlFontEnvironment font, float size, float height,
+        float letterSpacing, PlatformFontMetrics metrics, UiTextMotion? motion, UiTextShadow? shadow, UiTextDrawStyle? drawStyle,
+        UiTextBrush? brush)
     {
-        _directTextPrimaryFontPath = primary;
-        _directTextSecondaryFontPath = secondary;
+        RestoreControlFonts(font);
         _pushedFontSize = size;
         _controlTypographyHeight = height;
         _controlLetterSpacing = letterSpacing;
         _controlTypographyMetrics = metrics;
+        _controlTextMotion = motion;
+        _controlTextShadow = shadow;
+        _controlTextDrawStyle = drawStyle;
+        _controlTextBrush = brush;
     }
 
     internal void PaintTypographyButtonText(string text, UiRect bounds, UiVector2 textSize, UiColor color, float horizontalOffset = 0)
@@ -166,7 +255,8 @@ public sealed partial class UiImmediateContext
         var position = new UiVector2(bounds.X + (bounds.Width - textSize.X) / 2 + horizontalOffset, bounds.Y + (bounds.Height - _controlTypographyHeight) / 2 + leading);
         PaintControlTypographyRun(text, position, color, clip);
     }
-    private void PaintControlTypographyRun(string text, UiVector2 position, UiColor color, UiRect clip)
+    private void PaintControlTypographyRun(string text, UiVector2 position, UiColor color, UiRect clip,
+        UiTextGeometricTransform? geometry = null)
     {
         if (!IsPresentationPass)
             return;
@@ -187,7 +277,8 @@ public sealed partial class UiImmediateContext
                 Y = position.Y + (_controlTypographyMetrics.Ascent - entry.FontAscent) / _contentScale
             };
         }
-        if (!TryRenderDirectText(_builder, text, position, color, clip, _textSettings, out _))
+        if (!TryRenderDirectText(_builder, text, position, color, clip, _textSettings, out _, geometry,
+            _controlTextShadow, _controlTextDrawStyle, _controlTextBrush))
             throw new InvalidOperationException("Control text rendering failed.");
     }
 }

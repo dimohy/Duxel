@@ -39,8 +39,10 @@ public static class DuxelLinuxApp
         ArgumentNullException.ThrowIfNull(options);
         ArgumentNullException.ThrowIfNull(session);
         ArgumentNullException.ThrowIfNull(accessibility);
-        ValidateFonts(options.Font);
         var window = options.Window;
+        if (window.ExcludeFromCapture)
+            throw new NotSupportedException("The X11 runner does not support native window capture exclusion.");
+        ValidateFonts(options.Font);
         if (window.UseDuxelTitleBar || window.TitleBarMode is not (DuxelTitleBarMode.Default or DuxelTitleBarMode.System)
             || !window.IntegrateSystemChrome
             || window.OwnerWindowHandle != 0 || window.CenterOnOwner || window.Tray.Enabled || window.IconPath is not null || !window.IconData.IsEmpty

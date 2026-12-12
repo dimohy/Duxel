@@ -3,6 +3,47 @@ using Duxel.Core;
 
 namespace Duxel.Material3;
 
+internal sealed class TooltipOutline(Material3SurfaceCorners? corners, UiPolygon? body, UiPolygon? caret,
+    bool useThemeShape, bool isPlain)
+{
+    private readonly TooltipPath? _explicitPath = body is not null || caret is not null ? new(body, caret) : null;
+    private (UiVector2 Size, UiCornerRadii Radii)? _cutKey;
+    private UiPopoverOutline _cut;
+
+    internal UiPopoverOutline Resolve(UiControlContext context, UiVector2 size, bool rightToLeft)
+    {
+        Func<UiVector2, UiCornerRadii, UiPopupArrow, UiRect, UiPolygon?>? combineCaret =
+            _explicitPath is { } path ? path.Combine : null;
+        if (useThemeShape && Material3Theme.Shapes(context.Theme) is { } shapes &&
+            (isPlain ? shapes.ExtraSmall : shapes.Medium) is { } shape)
+        {
+            var radii = shape.Resolve(size, rightToLeft);
+            if (!shape.CutCorners || size.X <= 0 || size.Y <= 0 || radii == default)
+                return new(radii, CombineCaret: combineCaret);
+            if (_cutKey != (size, radii))
+            {
+                // At opposite corners of a square, full-edge cuts can collapse the contour to a line.
+                var limit = MathF.BitDecrement(MathF.Min(size.X, size.Y));
+                var topLeft = MathF.Min(radii.TopLeft, limit);
+                var topRight = MathF.Min(radii.TopRight, limit);
+                var bottomRight = MathF.Min(radii.BottomRight, limit);
+                var bottomLeft = MathF.Min(radii.BottomLeft, limit);
+                var polygon = new UiPolygon(new UiVector2[]
+                {
+                    new(topLeft / size.X, 0), new(1 - topRight / size.X, 0),
+                    new(1, topRight / size.Y), new(1, 1 - bottomRight / size.Y),
+                    new(1 - bottomRight / size.X, 1), new(bottomLeft / size.X, 1),
+                    new(0, 1 - bottomLeft / size.Y), new(0, topLeft / size.Y),
+                }.Distinct());
+                _cut = new(radii, polygon, new TooltipPath(polygon, caret).Combine);
+                _cutKey = (size, radii);
+            }
+            return _cut;
+        }
+        return new(corners?.Resolve(size, rightToLeft), body, combineCaret);
+    }
+}
+
 internal sealed class TooltipPath(UiPolygon? body, UiPolygon? caret)
 {
     internal UiPolygon? Combine(UiVector2 size, UiCornerRadii corners, UiPopupArrow arrow, UiRect bounds)

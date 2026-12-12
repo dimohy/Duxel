@@ -4,77 +4,77 @@ namespace Duxel.Material3;
 
 /// <summary>Overrides the ink and the sequence of at least two single-contour loading polygons.</summary>
 [UiDslOptions]
-public sealed record Material3LoadingIndicatorOptions(UiColor? Color = null, Material3SurfacePolygon[]? Polygons = null);
+public sealed record Material3LoadingIndicatorOptions(UiColor? Color = null, Material3SurfacePolygon[]? Polygons = null)
+{
+    [UiDslOptions] public string? AccessibleLabel { get; init; }
+    [UiDslOptions] public bool ReducedMotion { get; init; }
+}
 
 /// <summary>Overrides the ink, container, and sequence of at least two single-contour loading polygons.</summary>
 [UiDslOptions]
 public sealed record Material3ContainedLoadingIndicatorOptions(UiColor? ContainerColor = null, UiColor? IndicatorColor = null,
-    Material3SurfacePolygon? ContainerShape = null, Material3SurfacePolygon[]? Polygons = null);
+    Material3SurfacePolygon? ContainerShape = null, Material3SurfacePolygon[]? Polygons = null)
+{
+    [UiDslOptions] public string? AccessibleLabel { get; init; }
+    [UiDslOptions] public bool ReducedMotion { get; init; }
+}
 
 public static partial class Material
 {
+    private const float LoadingContainerSize = 48;
+
     public static UiWidget LoadingIndicator(bool reducedMotion = false)
-        => new UiProgress<LoadingClock, LoadingPresentation<PlainLoading>>(null) { ReducedMotion = reducedMotion, AccessibleName = "Loading" };
+        => new LoadingWidget<PlainLoading>(null, reducedMotion);
 
     public static UiWidget LoadingIndicator(Func<float> progress)
-        => Progress<LoadingPresentation<PlainLoading>>(progress);
+        => new LoadingWidget<PlainLoading>(progress ?? throw new ArgumentNullException(nameof(progress)), false);
 
     public static UiWidget ContainedLoadingIndicator(bool reducedMotion = false)
-        => new UiProgress<LoadingClock, LoadingPresentation<ContainedLoading>>(null) { ReducedMotion = reducedMotion, AccessibleName = "Loading" };
+        => new LoadingWidget<ContainedLoading>(null, reducedMotion);
 
     public static UiWidget ContainedLoadingIndicator(Func<float> progress)
-        => Progress<LoadingPresentation<ContainedLoading>>(progress);
+        => new LoadingWidget<ContainedLoading>(progress ?? throw new ArgumentNullException(nameof(progress)), false);
 
     public static UiWidget LoadingIndicator(Material3LoadingIndicatorOptions options, bool reducedMotion = false)
     {
         ArgumentNullException.ThrowIfNull(options);
-        return new LoadingWidget<PlainLoading>(null, reducedMotion, options.Color, null, null, options.Polygons);
+        return new LoadingWidget<PlainLoading>(null, reducedMotion || options.ReducedMotion,
+            options.AccessibleLabel, options.Color, polygons: options.Polygons);
     }
 
     public static UiWidget LoadingIndicator(Func<float> progress, Material3LoadingIndicatorOptions options)
     {
         ArgumentNullException.ThrowIfNull(progress);
         ArgumentNullException.ThrowIfNull(options);
-        return new LoadingWidget<PlainLoading>(progress, false, options.Color, null, null, options.Polygons);
+        return new LoadingWidget<PlainLoading>(progress, options.ReducedMotion,
+            options.AccessibleLabel, options.Color, polygons: options.Polygons);
     }
 
     public static UiWidget ContainedLoadingIndicator(Material3ContainedLoadingIndicatorOptions options, bool reducedMotion = false)
     {
         ArgumentNullException.ThrowIfNull(options);
-        return new LoadingWidget<ContainedLoading>(null, reducedMotion, options.IndicatorColor, options.ContainerColor,
-            options.ContainerShape?.Outline, options.Polygons);
+        return new LoadingWidget<ContainedLoading>(null, reducedMotion || options.ReducedMotion,
+            options.AccessibleLabel, options.IndicatorColor, options.ContainerColor, options.ContainerShape?.Outline, options.Polygons);
     }
 
     public static UiWidget ContainedLoadingIndicator(Func<float> progress, Material3ContainedLoadingIndicatorOptions options)
     {
         ArgumentNullException.ThrowIfNull(progress);
         ArgumentNullException.ThrowIfNull(options);
-        return new LoadingWidget<ContainedLoading>(progress, false, options.IndicatorColor, options.ContainerColor,
-            options.ContainerShape?.Outline, options.Polygons);
+        return new LoadingWidget<ContainedLoading>(progress, options.ReducedMotion,
+            options.AccessibleLabel, options.IndicatorColor, options.ContainerColor, options.ContainerShape?.Outline, options.Polygons);
     }
 
     private interface ILoadingStyle { static abstract bool Contained { get; } }
     private readonly struct PlainLoading : ILoadingStyle { public static bool Contained => false; }
     private readonly struct ContainedLoading : ILoadingStyle { public static bool Contained => true; }
 
-    private struct LoadingClock : IUiProgressBehavior<LoadingClock>
-    {
-        private double? _start;
-
-        public static UiProgressValue Evaluate(ref LoadingClock state, UiProgressValue target, double timeSeconds, out bool animating)
-        {
-            animating = false;
-            state._start ??= timeSeconds;
-            return target with { IndeterminateElapsedSeconds = timeSeconds - state._start.Value };
-        }
-
-        public static void Release(ref LoadingClock state) => state = default;
-    }
-
     private readonly struct LoadingPresentation<TStyle> : IUiProgressPresentation where TStyle : ILoadingStyle
     {
         public static bool CanRetainMeasurement => true;
-        public static UiVector2 Measure(UiControlContext context, UiVector2 requestedSize) => CircularProgress.Measure(context, requestedSize);
+        public static UiVector2 Measure(UiControlContext context, UiVector2 requestedSize)
+            => new(requestedSize.X > 0 ? requestedSize.X : LoadingContainerSize,
+                requestedSize.Y > 0 ? requestedSize.Y : LoadingContainerSize);
         public static UiVector2 Measure(UiControlContext context, UiProgressValue value, UiVector2 requestedSize)
             => Measure(context, requestedSize);
         public static UiVector2 Arrange(UiControlContext context, UiVector2 naturalSize, UiVector2 allocatedSize) => allocatedSize;
@@ -85,27 +85,39 @@ public static partial class Material
 
     private sealed class LoadingWidget<TStyle> : UiProgress<LoadingPresentation<TStyle>> where TStyle : ILoadingStyle
     {
-        private readonly Func<float>? _progress;
+        private Func<float>? _progress;
         private readonly Action<UiControlContext, UiProgressValue, UiRect> _paint;
-        private LoadingClock _clock;
+        private double? _animationStart;
 
-        internal LoadingWidget(Func<float>? progress, bool reducedMotion, UiColor? color,
-            UiColor? containerColor, UiPolygon? containerShape, Material3SurfacePolygon[]? polygons) : base(null)
+        internal LoadingWidget(Func<float>? progress, bool reducedMotion, string? label = null, UiColor? color = null,
+            UiColor? containerColor = null, UiPolygon? containerShape = null, Material3SurfacePolygon[]? polygons = null) : base(null)
         {
             _progress = progress;
             var sequence = polygons is null ? null : new MaterialLoadingPolygonSequence(polygons, cyclic: progress is null);
             _paint = (context, value, bounds) =>
+            {
+                if (value.Fraction is null && !value.ReducedMotion && !context.Immediate.HostPrefersReducedMotion)
+                {
+                    _animationStart ??= context.TimeSeconds;
+                    value = value with { IndeterminateElapsedSeconds = context.TimeSeconds - _animationStart.Value };
+                }
                 PaintLoadingIndicator<TStyle>(context, value, bounds, color, containerColor, containerShape, sequence);
+            };
             ReducedMotion = reducedMotion;
-            AccessibleName = progress is null ? "Loading" : "Progress";
+            AccessibleName = label ?? (progress is null ? "Loading" : "Progress");
         }
 
         protected override void RenderControl(UiImmediateContext ui)
         {
-            var value = (Source with { Value = _progress?.Invoke() }).Validate();
-            var displayed = LoadingClock.Evaluate(ref _clock, value, ui.GetTime(), out _);
-            ui.RenderProgress<LoadingPresentation<TStyle>>(displayed, Size, constrainLayout: true,
+            var value = Source with { Value = _progress is { } read ? NormalizeProgress(read()) : null };
+            ui.RenderProgress<LoadingPresentation<TStyle>>(value, Size, constrainLayout: true,
                 accessibilityId: PrimaryControlId, paint: _paint);
+        }
+
+        protected override void OnDispose()
+        {
+            _progress = null;
+            base.OnDispose();
         }
     }
 
@@ -133,7 +145,7 @@ public static partial class Material
         return theme.ForcedColors?.HighlightText ?? color ?? colors.OnPrimaryContainer;
     }
 
-    private static readonly MaterialSpringCurve LoadingShapeSpring = new(.6, 200);
+    private static readonly UiSpringCurve LoadingShapeSpring = new(.6, 200);
 
     private static void PaintLoadingMark(UiControlContext context, UiRect bounds, UiColor ink,
         float? fraction, double elapsed, bool reducedMotion, float overshoot = 0, MaterialLoadingPolygonSequence? sequence = null)

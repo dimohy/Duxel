@@ -184,6 +184,86 @@ internal static class Material3GestureTests
         check(animatedProgress.Value == 0 && animatedCalls == 1,
             "A caught card can be dragged back to its original anchor");
 
+        var requestedThresholdWidth = 0f;
+        var commands = new Material3SwipeToDismissBoxState(Material3SwipeToDismissValue.Settled,
+            positionalThreshold: width => { requestedThresholdWidth = width; return width * .4f; });
+        var commandDismissals = new List<Material3SwipeToDismissValue>();
+        using var controlled = Dux.SizedBox(Material.SwipeToDismissBox(Material.Text("Command content"), Material.Text("Command background"),
+            commands, "Swipe commands", () => commandDismissals.Add(commands.DismissDirection), enableEndToStart: false,
+            dismissActionLabel: "Dismiss suggestion", restoreActionLabel: "Restore suggestion"), width: 300, height: 80);
+        active = controlled;
+        Frame();
+        check(commands.RequireOffset() == 0 && commands.Progress == 1
+            && Find("Swipe commands").Node.DismissLabel == "Dismiss suggestion",
+            "The state exposes the laid-out center and the swipe group exposes a named dismiss action");
+        var request = commands.DismissAsync(Material3SwipeToDismissValue.StartToEnd);
+        Frame();
+        Frame(elapsed: .15f);
+        check(!request.IsCompleted && commands.CurrentValue == Material3SwipeToDismissValue.StartToEnd &&
+            commands.TargetValue == Material3SwipeToDismissValue.StartToEnd && commands.SettledValue == Material3SwipeToDismissValue.Settled &&
+            commands.Progress is > .7f and < .85f && commands.IsAnimationRunning && commandDismissals.Count == 0,
+            "The animated command separates current, target and settled anchors until the card reaches the edge");
+        Frame(elapsed: .16f);
+        check(request.IsCompletedSuccessfully && commands.RequireOffset() == 300 &&
+            commandDismissals.SequenceEqual([Material3SwipeToDismissValue.StartToEnd]) &&
+            Find("Swipe commands").Node.DismissLabel == "Restore suggestion",
+            "The dismiss task completes at the edge, reports the direction once and offers an accessible restore");
+        var restore = commands.ResetAsync();
+        Frame();
+        Frame(elapsed: .31f);
+        check(restore.IsCompletedSuccessfully && commands.RequireOffset() == 0 && commandDismissals.Count == 1,
+            "The awaited reset restores the foreground without reporting another dismissal");
+
+        using var cancel = new CancellationTokenSource();
+        var interrupted = commands.DismissAsync(Material3SwipeToDismissValue.StartToEnd, cancel.Token);
+        Frame();
+        Frame(elapsed: .08f);
+        var partial = commands.RequireOffset();
+        cancel.Cancel();
+        Frame(elapsed: .31f);
+        check(interrupted.IsCanceled && partial > 0 && partial < 300 && commands.RequireOffset() == partial &&
+            commands.SettledValue == Material3SwipeToDismissValue.Settled && commandDismissals.Count == 1,
+            "Cancelling a command stops at the displayed offset without reporting dismissal");
+        var superseded = commands.DismissAsync(Material3SwipeToDismissValue.StartToEnd);
+        var snap = commands.SnapToAsync(Material3SwipeToDismissValue.Settled);
+        Frame();
+        check(superseded.IsCanceled && snap.IsCompletedSuccessfully && commands.RequireOffset() == 0,
+            "A snap supersedes an older command and applies the new anchor on one frame");
+        check(commands.DismissAsync(Material3SwipeToDismissValue.EndToStart).Exception?.InnerException is InvalidOperationException,
+            "The state rejects a command targeting a disabled anchor");
+
+        var accessibleSwipe = Find("Swipe commands");
+        tree.RequestAction(accessibleSwipe.Node.Id, accessibleSwipe.RuntimeId, UiAccessibilityAction.Invoke, wait: false);
+        Frame();
+        Frame(elapsed: .31f);
+        accessibleSwipe = Find("Swipe commands");
+        check(commands.SettledValue == Material3SwipeToDismissValue.StartToEnd && accessibleSwipe.Node.DismissLabel == "Restore suggestion",
+            "The accessibility action dismisses to the enabled anchor");
+        tree.RequestAction(accessibleSwipe.Node.Id, accessibleSwipe.RuntimeId, UiAccessibilityAction.Invoke, wait: false);
+        Frame();
+        Frame(elapsed: .31f);
+        check(commands.SettledValue == Material3SwipeToDismissValue.Settled && commands.RequireOffset() == 0,
+            "The accessibility restore action returns to the center");
+
+        area = Center(Find("Swipe commands").Node.Bounds);
+        Frame(area, down: true, press: true);
+        Frame(area with { X = area.X + 84 }, down: true, elapsed: .95f);
+        Frame(area with { X = area.X + 85 }, release: true, elapsed: .02f);
+        Frame(elapsed: .31f);
+        check(requestedThresholdWidth == 300 && commands.SettledValue == Material3SwipeToDismissValue.Settled,
+            "A width-dependent threshold receives the measured card width and controls a slow release");
+        var gestureInterrupts = commands.DismissAsync(Material3SwipeToDismissValue.StartToEnd);
+        Frame();
+        Frame(elapsed: .06f);
+        Frame(area, down: true, press: true);
+        check(gestureInterrupts.IsCanceled && commands.SettledValue == Material3SwipeToDismissValue.Settled,
+            "Grabbing a moving card cancels the pending programmatic dismissal");
+        Frame(area, release: true);
+        Frame(elapsed: .31f);
+        var disposedCommand = commands.ResetAsync();
+        controlled.Dispose();
+        check(disposedCommand.IsCanceled, "Disposing the owning swipe widget cancels its pending command");
+
         var refreshing = new UiState<bool>(false);
         var distance = new UiState<float>(0);
         var requests = 0;
@@ -455,6 +535,31 @@ internal static class Material3GestureTests
         Frame(elapsed: .35f);
         check(animatedDistance.Value == 1, "The successful refresh spring settles at its threshold anchor");
 
+        var shortThresholdBusy = new UiState<bool>(true);
+        var shortThresholdDistance = new UiState<float>(0);
+        var shortThresholdRequests = 0;
+        using var shortThresholdRefresh = Material.PullToRefreshBox(Material.Text("Threshold content"), shortThresholdBusy.Binding,
+            () => { shortThresholdRequests++; shortThresholdBusy.Value = true; }, "Custom trigger",
+            width: 300, threshold: 40, distanceFraction: shortThresholdDistance.Binding);
+        active = shortThresholdRefresh;
+        Frame();
+        var customTriggerSurface = Find("Custom trigger").Node.Bounds;
+        var customTriggerIndicator = Find("Custom trigger", UiAccessibilityRole.ProgressBar).Node;
+        check(shortThresholdDistance.Value == 1 && customTriggerIndicator.Busy &&
+            customTriggerIndicator.Bounds.Y + customTriggerIndicator.Bounds.Height == customTriggerSurface.Y + 80,
+            "An initially refreshing box starts at the 80-unit indicator anchor with a custom trigger");
+        shortThresholdBusy.Value = false;
+        Frame();
+        Frame(elapsed: .35f);
+        Drag(top, top with { Y = top.Y + 80 });
+        Frame(elapsed: .35f);
+        check(shortThresholdDistance.Value == 0 && shortThresholdRequests == 0,
+            "A custom trigger still requires movement strictly beyond its threshold");
+        Drag(top, top with { Y = top.Y + 110 });
+        Frame(elapsed: .35f);
+        check(shortThresholdDistance.Value == 1 && shortThresholdRequests == 1,
+            "A pull beyond a 40-unit trigger refreshes even when it did not reach the default 80-unit trigger");
+
         state.Value = Material3SwipeToDismissValue.Settled;
         var tightDisplacement = new UiState<float>(0);
         using var tight = Dux.SizedBox(Material.SwipeToDismissBox(
@@ -469,6 +574,28 @@ internal static class Material3GestureTests
         Frame();
         check(Find("Short viewport").Node.Bounds.Height == 40 && tightDisplacement.Value == 1,
             "A natural-height background remains clipped after the foreground leaves a short viewport");
+
+        var undoCalls = 0;
+        var backdropState = new Material3SwipeToDismissBoxState();
+        using var layered = Dux.SizedBox(Material.SwipeToDismissBox(
+            Material.Text("Visible suggestion"), Material.Button("Undo suggestion", () => undoCalls++),
+            backdropState, "Layered suggestion", reducedMotion: true), width: 240, height: 60);
+        active = layered;
+        Frame();
+        area = Center(Find("Layered suggestion").Node.Bounds);
+        Frame(area, down: true, press: true);
+        Frame(area, release: true);
+        check(undoCalls == 0 && tree.CaptureSnapshot().Elements.All(element => element.Node.Name != "Undo suggestion"),
+            "The painted background does not take pointers or accessibility activation under the foreground");
+        var reveal = backdropState.SnapToAsync(Material3SwipeToDismissValue.StartToEnd);
+        Frame();
+        var button = Find("Undo suggestion", UiAccessibilityRole.Button);
+        var undo = Center(button.Node.Bounds);
+        Frame(undo, down: true, press: true);
+        Frame(undo, release: true);
+        check(reveal.IsCompletedSuccessfully && undoCalls == 1 &&
+            tree.CaptureSnapshot().Elements.All(element => element.Node.Name != "Visible suggestion"),
+            "The revealed background can receive input once the foreground has cleared the viewport");
     }
 
     private sealed class Screen(Action<UiImmediateContext> render) : UiScreen

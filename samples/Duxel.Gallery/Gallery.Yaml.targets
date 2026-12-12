@@ -1,0 +1,15 @@
+<Project>
+  <ItemGroup>
+    <ProjectReference Include="$(MSBuildThisFileDirectory)../../src/Duxel.Dsl.Generator/Duxel.Dsl.Generator.csproj"
+                      OutputItemType="Analyzer" ReferenceOutputAssembly="false"
+                      GlobalPropertiesToRemove="PublishAot;SelfContained;RuntimeIdentifier" />
+    <PackageReference Include="YamlDotNet" Version="16.3.0" GeneratePathProperty="true" PrivateAssets="all" ExcludeAssets="all" />
+    <Analyzer Include="$(PkgYamlDotNet)/lib/netstandard2.0/YamlDotNet.dll" />
+    <AdditionalFiles Include="$(MSBuildThisFileDirectory)YamlExamples/*.duxel" />
+    <Watch Include="@(AdditionalFiles->WithMetadataValue('Extension', '.duxel'))" />
+    <EmbeddedResource Include="@(AdditionalFiles->WithMetadataValue('Extension', '.duxel'))"
+                      LogicalName="GallerySource.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="$(MSBuildThisFileDirectory)Assets/Shaders/text_bands.comp.spv"
+                      LogicalName="GalleryShaders.text_bands.comp.spv" />
+  </ItemGroup>
+</Project>

@@ -43,6 +43,10 @@ public sealed record Material3PlainTooltipOptions(float MaxWidth = 200, UiPopupP
     [UiDslOptions]
     public Action? OnDismissRequest { get; init; }
 
+    /// <summary>Accessible name for the action that reveals the tooltip. Null hides this action.</summary>
+    [UiDslOptions]
+    public string? ShowActionLabel { get; init; } = "Show tooltip";
+
     internal void Validate()
     {
         if (!float.IsFinite(MaxWidth) || MaxWidth <= 0 || !float.IsFinite(Gap) || Gap < 0 ||
@@ -52,6 +56,7 @@ public sealed record Material3PlainTooltipOptions(float MaxWidth = 200, UiPopupP
             throw new ArgumentOutOfRangeException(nameof(Material3PlainTooltipOptions));
         Corners?.Validate();
         CaretSize?.Validate();
+        Material.ValidateTooltipActionLabel(ShowActionLabel);
         if (Corners is not null && Polygon is not null)
             throw new ArgumentException("Specify corner radii or a body polygon.", nameof(Polygon));
     }
@@ -86,17 +91,28 @@ public static partial class Material
     }
 
     private static UiWidget CreatePlainTooltip(UiWidget target, UiWidget content, string accessibleName, Material3TooltipState state,
-        Material3PlainTooltipOptions options, string? description = null)
+        Material3PlainTooltipOptions options, string? description = null, bool dismissOnTouchRelease = false)
     {
-        var body = ProvideTextStyle(content, Material3TextStyle.BodySmall);
+        var body = new TooltipContentSlot(content, TooltipContentRole.Plain, options.ContentColor);
         return new TooltipPopoverWidget(target, accessibleName, body, state,
             TooltipPopoverOptions(options.MaxWidth, options.Position, options.Gap, options.WithCaret, options.FocusOnOpen || options.Focusable,
-                new(options.Persistent, options.EnableUserInput, options.HoverDelaySeconds, HasAction: options.HasAction),
+                new(options.Persistent, options.EnableUserInput, options.HoverDelaySeconds, HasAction: options.HasAction,
+                    DismissOnTouchRelease: dismissOnTouchRelease),
                 new(options.ContainerColor, options.ContentColor, options.CornerRadius, MaterialSurfaceShadow(options.ShadowElevation),
                     options.TonalElevation),
-                options.Corners, options.CaretSize, options.Polygon, options.CaretPolygon,
+                options.Corners, options.CaretSize, options.Polygon, options.CaretPolygon, isPlain: true,
                 MaterialTooltipPlacement.Resolve(options.PositionProvider, options.AnchorPosition),
                 options.OnDismissRequest, UiPopoverAppearance.Inverted)
-                with { ContentPadding = new(8, 4), TooltipAnchorDescription = description, TrapFocus = options.Focusable });
+                with
+                {
+                    ContentPadding = new(8, 4), TooltipAnchorDescription = description, TrapFocus = options.Focusable,
+                    TooltipShowActionLabel = options.EnableUserInput ? options.ShowActionLabel : null
+                });
+    }
+
+    internal static void ValidateTooltipActionLabel(string? label)
+    {
+        if (label is not null && (string.IsNullOrWhiteSpace(label) || UiAccessibilityTree.ContainsControl(label, false)))
+            throw new ArgumentException("The tooltip action requires a nonempty name on one line.", "showActionLabel");
     }
 }

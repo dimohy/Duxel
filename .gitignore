@@ -9,9 +9,12 @@ artifacts/
 # Embedded repository in skills (exclude from main repo)
 .github/skills/imgui/imgui/
 
-# Keep repository-local tooling private and publish the Copilot entry point.
+# Keep repository-local tooling private and publish the Copilot entry point and DSL workflow.
 /.github/*
 !/.github/copilot-instructions.md
+!/.github/workflows/
+/.github/workflows/*
+!/.github/workflows/dsl.yml
 
 # Rider/VS/VSCode
 .idea/

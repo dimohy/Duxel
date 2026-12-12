@@ -22,7 +22,7 @@ internal static partial class WindowsImeOwnershipTests
         void Send(uint message, uint character = 0, nint flags = 0) => SendMessageW(platform.WindowHandle, message, character, flags);
         foreach (var kind in new[] { "Input", "Textarea", "Markdown" })
             foreach (var reverse in new[] { false, true })
-                foreach (var scenario in new[] { "char-first", "click-first", "surrogate-frame", "surrogate-ownerless", "surrogate-reset", "start-first", "click-start", "combined", "completion", "dispose-composition", "dispose-surrogate", "dispose-pending", "dispose-cancel", "hidden-composition", "hidden-surrogate", "repeat-bmp", "repeat-held-bmp", "repeat-surrogate", "repeat-surrogate-first-count", "repeat-ownerless", "repeat-reset", "repeat-key", "repeat-duplicate", "repeat-duplicate-bulk" })
+                foreach (var scenario in new[] { "char-first", "click-first", "surrogate-frame", "surrogate-ownerless", "surrogate-reset", "start-first", "click-start", "combined", "preedit-caret", "completion", "dispose-composition", "dispose-surrogate", "dispose-pending", "dispose-cancel", "hidden-composition", "hidden-surrogate", "repeat-bmp", "repeat-held-bmp", "repeat-surrogate", "repeat-surrogate-first-count", "repeat-ownerless", "repeat-reset", "repeat-key", "repeat-duplicate", "repeat-duplicate-bulk" })
                 {
                     using var context = new UiContext(new(1, 1, UiTextureFormat.Rgba8Unorm, [255, 255, 255, 255]), new(1), new(2));
                     using var tree = new UiAccessibilityTree();
@@ -221,6 +221,16 @@ internal static partial class WindowsImeOwnershipTests
                             ime.ValidationSetCompositionStrings("wrong", "wrong");
                             Send(0x010E);
                             expectedB = "b정";
+                            break;
+                        case "preedit-caret":
+                            BeginComposition();
+                            ime.ValidationSetCompositionStrings("한", "정", 0);
+                            Send(0x010F, flags: 0x80);
+                            ime.ValidationSetCompositionStrings("wrong", "wrong", 1);
+                            Flush();
+                            check(ime.GetComposition() == new UiImeComposition("한", 0),
+                                $"Ordered Windows {kind} captures caret changes before dispatch to the editor, reversed={reverse}");
+                            Send(0x010E);
                             break;
                         case "completion":
                             ime.ValidationCompositionNotification = _ => { Send(0x010F, flags: 0x800); Send(0x010E); return true; };

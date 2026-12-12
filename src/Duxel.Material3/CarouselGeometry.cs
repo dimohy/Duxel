@@ -7,7 +7,7 @@ public static partial class Material
     {
         private readonly int _itemCount;
         private readonly Keylines _default, _start, _endSmall, _end;
-        private readonly bool _shortEdgeTransition;
+        private readonly bool _shortEdgeTransition, _stationaryDirectionalPadding;
         private readonly int _startStepCount, _endStepCount;
         private readonly int _leadingSmall, _trailingSmall, _trailingMedium;
         private readonly float _startDistance, _smallDistance, _endDistance;
@@ -16,7 +16,8 @@ public static partial class Material
         public float Stride => _default.Fit.Stride;
         public float MaxScroll { get; }
 
-        private CarouselGeometry(float width, int count, Fit fit, bool centered, bool uncontained, float padding)
+        private CarouselGeometry(float width, int count, Fit fit, bool centered, bool uncontained,
+            float before, float after, bool directionalPadding)
         {
             _itemCount = count;
             _leadingSmall = centered ? fit.SmallCount / 2 : 0;
@@ -24,20 +25,28 @@ public static partial class Material
             _trailingMedium = fit.MediumCount;
             var leadingWidth = _leadingSmall * (fit.Small + fit.Gap);
             _default = new(fit, _leadingSmall, 0, leadingWidth);
-            _start = new(fit, 0, 0, 0, padding, 1);
+            _start = new(fit, 0, 0, 0, before, 1);
             _endSmall = new(fit, fit.SmallCount, 0, fit.SmallCount * (fit.Small + fit.Gap));
             var rightAligned = width - fit.LargeCount * fit.Stride + fit.Gap;
-            _end = new(fit, fit.SmallCount, fit.MediumCount, rightAligned, -padding,
+            _end = new(fit, fit.SmallCount, fit.MediumCount, rightAligned, -after,
                 fit.SmallCount + fit.MediumCount + fit.LargeCount);
             var startShift = _start.FirstUnadjustedCenter - _default.FirstUnadjustedCenter;
             var endShift = _default.FirstUnadjustedCenter - _end.FirstUnadjustedCenter;
-            _startDistance = MathF.Max(padding, startShift);
+            _startDistance = MathF.Max(before, startShift);
             _smallDistance = MathF.Max(0, _default.FirstUnadjustedCenter - _endSmall.FirstUnadjustedCenter);
-            _startStepCount = Math.Max(_leadingSmall, padding > 0 ? 1 : 0);
-            _endStepCount = Math.Max(_trailingSmall + _trailingMedium, padding > 0 || endShift > 0 ? 1 : 0);
-            _endDistance = count <= fit.LargeCount && !uncontained ? 0 : MathF.Max(padding, endShift);
-            MaxScroll = (float)Math.Clamp(count * (double)fit.Stride - fit.Gap - width, 0, float.MaxValue);
+            _startStepCount = Math.Max(_leadingSmall, before > 0 ? 1 : 0);
+            _endStepCount = Math.Max(_trailingSmall + _trailingMedium, after > 0 || endShift > 0 ? 1 : 0);
+            _endDistance = count <= fit.LargeCount && !uncontained ? 0 : MathF.Max(after, endShift);
+            var extent = count * (double)fit.Stride - fit.Gap;
+            MaxScroll = (float)Math.Clamp(extent - width, 0, float.MaxValue);
             _shortEdgeTransition = MaxScroll > 0 && MaxScroll - _endDistance < .01f && _startStepCount == 1 && _endStepCount == 1;
+            _stationaryDirectionalPadding = directionalPadding && count > 0 && MaxScroll == 0 && (before > 0 || after > 0);
+            if (_stationaryDirectionalPadding)
+            {
+                // Both edges are visible without scrolling. Share the excess across the actual cards.
+                var reduction = (float)(Math.Max(0, extent + before + after - width) / count);
+                _start = _start with { StationaryReduction = reduction };
+            }
         }
 
         public static CarouselGeometry Create(float width, int count, CarouselSettings settings)
@@ -45,7 +54,11 @@ public static partial class Material
             var uncontained = settings.Kind == CarouselKind.Uncontained;
             var fit = uncontained ? FitUncontained(width, settings) : FitContained(width, count, settings);
             var centered = settings.Kind == CarouselKind.Hero && count >= fit.Slots && count >= 3;
-            return new(width, count, fit, centered, uncontained, MathF.Min(settings.Padding, width / 2));
+            var padding = settings.EffectivePadding;
+            var total = (double)padding.Start + padding.End;
+            var scale = total > width ? width / total : 1;
+            return new(width, count, fit, centered, uncontained, (float)(padding.Start * scale), (float)(padding.End * scale),
+                settings.DirectionalPadding.HasValue);
         }
 
         public float ScrollAtPage(float page)
@@ -121,6 +134,8 @@ public static partial class Material
 
         public KeylineBlend At(float scroll)
         {
+            if (_stationaryDirectionalPadding)
+                return new(_start, _start, 0);
             var endStart = MathF.Max(0, MaxScroll - _endDistance);
             if (scroll > endStart && _endDistance > 0)
             {
@@ -157,19 +172,19 @@ public static partial class Material
     }
 
     private readonly record struct Keylines(Fit Fit, int BeforeSmall, int BeforeMedium, float FocalLeft,
-        float Padding = 0, int Pivot = 0)
+        float Padding = 0, int Pivot = 0, float? StationaryReduction = null)
     {
         public float FirstUnadjustedCenter => FocalLeft + Fit.Large / 2 - (BeforeSmall + BeforeMedium + 1) * Fit.Stride;
 
         public Keyline At(int slot)
         {
             var keyline = Unpadded(slot);
-            if (Padding == 0)
+            var reduction = StationaryReduction ?? MathF.Abs(Padding) / Fit.Slots;
+            if (Padding == 0 && reduction == 0)
                 return keyline;
 
             // The pager still uses the same unadjusted slot centers. Move only the visual
             // centers and masks, sharing the edge inset across all non-anchor cards.
-            var reduction = MathF.Abs(Padding) / Fit.Slots;
             var center = keyline.Center + Padding - MathF.CopySign(reduction / 2, Padding) - (slot - Pivot) * reduction;
             return new(center, MathF.Max(0, keyline.Width - reduction));
         }

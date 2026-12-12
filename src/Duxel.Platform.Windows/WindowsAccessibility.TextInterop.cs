@@ -6,7 +6,7 @@ namespace Duxel.Platform.Windows;
 [StructLayout(LayoutKind.Sequential)]
 internal readonly record struct UiaPoint(double X, double Y);
 
-// ITextProvider and ITextRangeProvider in the Windows SDK UIAutomationCore.h.
+// ITextProvider, ITextProvider2 and ITextRangeProvider in the Windows SDK UIAutomationCore.h.
 [GeneratedComInterface, Guid("3589c92c-63f3-4367-99bb-ada653b77cf2")]
 internal partial interface IUiaText
 {
@@ -16,6 +16,13 @@ internal partial interface IUiaText
     [PreserveSig] int RangeFromPoint(UiaPoint point, out nint range);
     [PreserveSig] int GetDocumentRange(out nint range);
     [PreserveSig] int GetSupportedTextSelection(out int mode);
+}
+
+[GeneratedComInterface, Guid("0dc5e6ed-3e16-4bf1-8f9a-a979878bc195")]
+internal partial interface IUiaText2 : IUiaText
+{
+    [PreserveSig] int RangeFromAnnotation(nint annotation, out nint range);
+    [PreserveSig] int GetCaretRange(out int isActive, out nint range);
 }
 
 [GeneratedComInterface, Guid("5347ad7b-c355-46f8-aff5-909033582f63")]
@@ -44,7 +51,9 @@ internal partial interface IUiaTextRange
 internal static partial class UiaNative
 {
     internal const int TextPattern = 10014;
+    internal const int TextPattern2 = 10024;
     internal const int TextPatternAvailable = 30040;
+    internal const int TextPattern2Available = 30119;
     internal const int TextSelectionChangedEvent = 20014;
     internal const int TextChangedEvent = 20015;
     internal const int ForegroundColorAttribute = 40008;

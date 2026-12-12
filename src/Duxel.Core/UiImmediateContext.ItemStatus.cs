@@ -91,7 +91,7 @@ public sealed partial class UiImmediateContext
     {
         if (_state.FocusedId is null && _lastItemId is not null)
         {
-            _state.SetControlFocus(_lastItemId, programmaticWithoutKeyboard : !_state.NavCursorVisible);
+            _state.SetControlFocus(_lastItemId, withoutKeyboard : !_state.NavCursorVisible);
         }
     }
 

@@ -14,10 +14,13 @@ internal static class Material3CardRenderingTests
         using var tree = new UiAccessibilityTree();
         fixture.Context.SetAccessibilityTree(tree);
         UiWidget? active = null;
+        var rtl = false;
         void Draw(UiImmediateContext ui)
         {
             ui.EnableRootViewportContentLayout(contentPadding: 24);
             ui.GetWindowDrawList().AddRectFilled(new(0, 0, Width, Height), ui.GetStyle().WindowBg, ui.WhiteTextureId);
+            using var direction = ui.BeginFluentProvider(null,
+                direction: rtl ? UiFlowDirection.RightToLeft : UiFlowDirection.Inherit);
             active!.Render(ui);
         }
 
@@ -99,6 +102,71 @@ internal static class Material3CardRenderingTests
                     fixture.WriteCapturePng(Path.Combine(output, dark ? "card-disabled-dark.png" : "card-disabled-light.png"), disabled);
             }
         }
+
+        fixture.Context.SetDesign(Material3Theme.Light);
+        var ink = new UiColor(20, 120, 70);
+        var face = new UiColor(72, 23, 112);
+        UiWidget Content() => Dux.SizedBox(Material.Surface(Material.Text(""), new Material3SurfaceOptions(ContainerColor: ink)),
+            width: 16, height: 16);
+        using var plain = Material.Card(Content(), new Material3CardOptions(Colors: new(Container: face), CornerRadius: 0));
+        active = plain;
+        var compact = Capture();
+        check(Pixel(compact, new(25, 25)) == ink.Rgba &&
+              Pixel(compact, new(42, 42)) == Material3Theme.Light.Theme.WindowBg.Rgba,
+            "The content-only passive card wraps its child without forcing a header or padding");
+
+        var options = new Material3CardOptions(Colors: new(Container: face), Border: new(0),
+            Corners: new(TopStart: new(Radius: 14))) { CutCorners = true };
+        var clicks = 0;
+        using var smallest = Material.OutlinedCard(Content(), "Compact card action", () => clicks++, options);
+        active = smallest;
+        foreach (var direction in new[] { false, true })
+        {
+            rtl = direction;
+            var pixels = Capture();
+            var element = Button("Compact card action");
+            var bounds = element.Node.Bounds;
+            var corner = new UiVector2(rtl ? bounds.X + bounds.Width - 5 : bounds.X + 4, bounds.Y + 4);
+            var opposite = new UiVector2(rtl ? bounds.X + 4 : bounds.X + bounds.Width - 5, bounds.Y + 4);
+            check(bounds.Width == 48 && bounds.Height == 48 && Pixel(pixels, Center(bounds)) == ink.Rgba &&
+                  Pixel(pixels, corner) == Material3Theme.Light.Theme.WindowBg.Rgba && Pixel(pixels, opposite) == face.Rgba,
+                $"The compact card centers its child in a 48 DIP target and mirrors its cut corner (RTL={rtl})");
+            var before = clicks;
+            Tap(corner);
+            Tap(opposite);
+            check(clicks == before + 1, $"Only the visible card face handles pointer input (RTL={rtl})");
+        }
+        rtl = false;
+
+        fixture.Context.SetDesign(Material3Theme.ExpressiveLight);
+        var focusSource = new UiInteractionSource();
+        var feedback = new Material3CardOptions(Colors: new(Container: face, Content: new(255, 255, 255)));
+        using var layered = Material.Card(Dux.SizedBox(Material.Text(""), width: 90, height: 60), "Layered card",
+            () => { }, feedback, interactionSource: focusSource);
+        using var ringed = Material.RippleTheme(Material.Card(Dux.SizedBox(Material.Text(""), width: 90, height: 60),
+            "Ringed card", () => { }, feedback, interactionSource: focusSource), new(Focus: Material3RippleFocus.InsetRing));
+        foreach (var (card, label, ring) in new[] { (layered, "Layered card", false), (ringed, "Ringed card", true) })
+        {
+            active = card;
+            Capture();
+            var bounds = Button(label).Node.Bounds;
+            using var focus = focusSource.Begin(UiInteraction.Focus);
+            var focused = Capture();
+            check((Pixel(focused, Center(bounds)) == face.Rgba) == ring,
+                $"Expressive cards use the default focus state layer or the scoped inset ring (inset={ring})");
+        }
+        fixture.Context.SetDesign(Material3Theme.Light);
+
+        using var tonal = Material.Surface(Dux.Row(new UiFlexOptions(Spacing: 8),
+            Material.OutlinedCard(Dux.SizedBox(Material.Text(""), width: 72, height: 52)),
+            Material.TonalElevationScope(Material.OutlinedCard(Dux.SizedBox(Material.Text(""), width: 72, height: 52)), enabled: false)),
+            new Material3SurfaceOptions(TonalElevation: 6));
+        active = tonal;
+        var tinted = Capture();
+        var first = Pixel(tinted, new(60, 50));
+        var second = Pixel(tinted, new(140, 50));
+        check(first != second && second == Material3Theme.LightColors.Surface.Rgba,
+            "An outlined card inherits tonal elevation, with the surface scope able to turn it off");
 
         byte[] Capture(UiInputState? input = null) => fixture.Capture(Draw, input ?? Idle, prefersReducedMotion: true);
         float Shadow()

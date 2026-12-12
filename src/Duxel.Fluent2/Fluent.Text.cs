@@ -24,6 +24,14 @@ public enum Text
 
 public static partial class Fluent
 {
+    /// <summary>Creates text with optional typography overrides for the selected Fluent role.</summary>
+    public static UiWidget Text(global::Duxel.Core.Text style, string text, UiTextDefaults options)
+        => new UiTextDefaultsProvider(Text(style, text), options);
+
+    /// <summary>Creates bound text with typography overrides for the selected Fluent role.</summary>
+    public static UiWidget Text(global::Duxel.Core.Text style, Func<string> text, UiTextDefaults options)
+        => new UiTextDefaultsProvider(Text(style, text), options);
+
     /// <summary>Creates constant text using the selected Fluent typography style.</summary>
     public static UiWidget Text(global::Duxel.Core.Text style, string text) => style switch
     {

@@ -121,6 +121,7 @@ internal static class WidgetTransformTests
         check(!clippedGeometry.ContainsPoint(clippedNode.Bounds.X + 1, clippedNode.Bounds.Y + 1)
             && clippedNode.ClickablePoint is { } visiblePoint && clippedGeometry.ContainsPoint(visiblePoint.X, visiblePoint.Y),
             "nested transformed accessibility clips preserve a real visible clickable point and reject empty envelope corners");
+        VerifySubpixelAccessibilityClip(check);
         var text = "text";
         using var input = Fluent.Input("rotated-input", new UiBinding<string>(() => text, value => text = value), 100, 180);
         input.Transform = new(RotationDegrees: 90);
@@ -139,6 +140,14 @@ internal static class WidgetTransformTests
         check(ime.Caret is { } caret && caret.X >= field.X && caret.X + caret.Width <= field.X + field.Width
             && caret.Y >= field.Y && caret.Y + caret.Height <= field.Y + field.Height && ime.Input == field,
             "rotated editor maps the real IME caret and input rectangle back to client coordinates");
+        ime.Composition = new("AV", 2);
+        Frame();
+        var end = ime.Caret!.Value;
+        ime.Composition = new("AV", 0);
+        Frame();
+        check(ime.Caret is { } start && MathF.Abs(start.Y - end.Y) > 1 && start.X == end.X && text == "text!",
+            "rotated editor maps an IME caret-only update through its transform without committing text");
+        ime.Composition = default;
         var originalImeHeight = ime.FontHeight;
         input.Transform = new(Scale: 2, RotationDegrees: 90);
         Frame();
@@ -171,6 +180,23 @@ internal static class WidgetTransformTests
             catch (ArgumentOutOfRangeException) { rejected++; }
         }
         check(rejected == 4, "common transforms reject invalid scale, origin and mode before changing widget state");
+    }
+
+    private static void VerifySubpixelAccessibilityClip(Action<bool, string> check)
+    {
+        using var tree = new UiAccessibilityTree();
+        var edge = 256f;
+        var left = MathF.BitDecrement(edge);
+        var thin = new UiRect(left, 16, edge - left, 20);
+        tree.WidgetClipGeometry = new(thin, System.Numerics.Matrix3x2.Identity, null);
+        tree.BeginFrame();
+        tree.Add(new("thin-row", string.Empty, UiAccessibilityRole.Button, "Subpixel row",
+            new(216, 16, 40, 20), true, false, false));
+        tree.EndFrame();
+
+        check(tree.TryGet("thin-row", out var row) && row.Node.Bounds == thin && !row.Node.Offscreen
+            && row.Node.ClickablePoint is null,
+            "A clipped row keeps its visible bounds when its generated clickable point rounds onto the excluded edge");
     }
 
     private sealed class View(Action<UiImmediateContext> render) : UiScreen
@@ -206,9 +232,11 @@ internal static class WidgetTransformTests
         internal UiRect Input;
         internal float FontHeight;
         internal string? Committed;
+        internal UiImeComposition Composition;
         private string? _owner;
         public void SetCaretRect(UiRect caretRect, UiRect inputRect, float fontPixelHeight, float fontPixelWidth) => (Caret, Input, FontHeight) = (caretRect, inputRect, fontPixelHeight);
-        public string? GetCompositionText() => null;
+        public string? GetCompositionText() => Composition.Text;
+        public UiImeComposition GetComposition() => Composition;
         public void SetCompositionOwner(string? inputId) => _owner = inputId;
         public string? ConsumeCommittedText(string inputId)
         {

@@ -510,7 +510,7 @@ internal static class ScrollViewTests
         var flingConnection = new VerticalFlingConnection();
         using var connected = new UiScrollView(new Probe(new(40, 600)), new(Width: 100, Height: 60))
         {
-            VerticalScrollConnection = flingConnection,
+            NestedScrollConnection = flingConnection,
         };
         var route = new UiVerticalScrollRoute(connected);
         Frame(connected.Render);
@@ -559,12 +559,12 @@ internal static class ScrollViewTests
         var callbacks = new List<(string Phase, string View, double Consumed, double Available)>();
         var innerRouteView = new UiScrollView(new Probe(new(30, 100)), new(Height: 70))
         {
-            VerticalScrollConnection = new RouteConnection(callbacks, "inner", 5, 7, 80, 150),
+            NestedScrollConnection = new RouteConnection(callbacks, "inner", 5, 7, 80, 150),
         };
         using var outerRouteView = new UiScrollView(Dux.Column(new UiFlexOptions(Spacing: 0, MainAxisSize: UiMainAxisSize.Min),
             innerRouteView, new Probe(new(30, 60))), new(Width: 120, Height: 90))
         {
-            VerticalScrollConnection = new RouteConnection(callbacks, "outer", 3, 11, 120, 75),
+            NestedScrollConnection = new RouteConnection(callbacks, "outer", 3, 11, 120, 75),
         };
         var nestedRoute = new UiVerticalScrollRoute(innerRouteView);
         Frame(ui =>

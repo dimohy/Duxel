@@ -197,6 +197,7 @@ internal static class CodeViewCacheTests
         var menu = outsideSelection.SingleOrDefault(IsCopy);
         check(menu.Id is not null && !menu.Offscreen && !outsideSelection.Any(IsSelectAll),
             $"{language}: right-clicking outside the selection inside CodeView immediately exposes localized Copy");
+        check(!context.State.NavCursorVisible, $"{language}: opening CodeView Copy by right-click keeps keyboard focus styling hidden");
         Frame(input with { MousePosition = outside, RightMouseReleased = true });
         var earlyOpacity = menuOpacity;
         Frame(input with { MousePosition = inside });
@@ -212,6 +213,10 @@ internal static class CodeViewCacheTests
             Frame(input with { MousePosition = inside });
         check(Frame(input).Any(IsCopy) && menuOpacity is null,
             "the open CodeView menu returns to ordinary opaque drawing once the fade ends");
+        var keyboardMenu = Frame(input with { KeyEvents = [new(UiKey.DownArrow, true, 0)] }).Single(IsCopy);
+        check(context.State.NavCursorVisible, $"{language}: navigating the open CodeView menu with a key shows the keyboard focus outline");
+        Frame(input with { MousePosition = Center(keyboardMenu.Bounds) });
+        check(!context.State.NavCursorVisible, $"{language}: moving the mouse onto Copy restores pointer styling");
         var clearedAtAnchor = Frame(input with { MousePosition = inside, LeftMouseDown = true, LeftMousePressed = true });
         var clearedText = clearedAtAnchor.Single(node => node.Role == UiAccessibilityRole.Edit).TextInfo;
         check(clearedText is not null && clearedText.SelectionStartUtf16 == clearedText.SelectionEndUtf16,

@@ -1,6 +1,7 @@
 using System.Runtime.InteropServices;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Duxel.Core;
 
 if (args.Length != 1) throw new ArgumentException("Expected the validation result JSON path.");
 var checks = new List<string>();
@@ -18,6 +19,12 @@ ProgressAccessibilityTests.Run(Check);
 SelectionPolicyTests.Run(Check);
 AccessibilityTextTests.Run(Check);
 AccessibilityTextEditTests.Run(Check);
+var popupScale = new UiVector2(1.25f, 1.25f);
+var popupBounds = new UiRect(440, 65, 178 / popupScale.X, 141 / popupScale.Y);
+using (var paint = new UiPaintGroupContent(popupBounds, popupScale, [], UiPaintGroupTextMode.Projected, new(178, 141)))
+    Check(paint.PixelWidth == 178 && paint.PixelHeight == 141,
+        "Native popup capture preserves the swapchain extent at 125 percent DPI");
+OwnedPopupOutlineTests.Run(Check);
 var output = Path.GetFullPath(args[0]);
 Directory.CreateDirectory(Path.GetDirectoryName(output)!);
 File.WriteAllText(output, JsonSerializer.Serialize(new ControlValidationResult(

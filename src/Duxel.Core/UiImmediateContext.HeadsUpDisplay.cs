@@ -26,6 +26,7 @@ public sealed partial class UiImmediateContext
         input.Surface = surfaceId;
         input.SeenFrame = GetFrameCount();
         input.Parent = _drawingOverlay;
+        input.PaintCapturePolicy = ActiveOwnedSurfacePolicy;
         input.MenuParent = _drawingMenu;
         input.MotionEnabled = !options.ReducedMotion && !widget.Content.Options.ReducedMotion;
         if (!input.MotionEnabled)

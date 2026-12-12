@@ -1,4 +1,5 @@
 using Duxel.Core;
+using Duxel.Material3;
 
 internal static class SingleLineImeTests
 {
@@ -15,6 +16,7 @@ internal static class SingleLineImeTests
 
     internal static void Run(Action<bool, string> check)
     {
+        CheckCollapsedSearch(check);
         foreach (var item in Cases)
         {
             using var context = new UiContext(new(1, 1, UiTextureFormat.Rgba8Unorm, [255, 255, 255, 255]), new(1), new(2));
@@ -44,7 +46,7 @@ internal static class SingleLineImeTests
             Verify(composed.Text == item.Display && text == item.Source && writes == 0,
                 "full display projection preserves committed source without binding writes");
             var expectedCaret = DirectWriteLayoutOracle.TrailingCaretPosition(item.Display, item.Start + item.Preedit.Length, item.Configure);
-            Verify(MathF.Abs(composed.CaretX - expectedCaret) < .002f,
+            Verify(MathF.Abs(composed.CaretX(item.Preedit.Length) - expectedCaret) < .002f,
                 "composition caret uses the native trailing edge in its whole sentence");
             var probes = DirectWriteLayoutOracle.GeometryProbes(item.Display, item.Configure);
             var range = probes.Ranges.Single(probe => probe.Start == item.Start && probe.End == item.Start + item.Preedit.Length);
@@ -64,6 +66,16 @@ internal static class SingleLineImeTests
             Frame();
             Verify(ReferenceEquals(composed, Presentation.Last.CompositionLayout) && ReferenceEquals(snapshot, composed.Layout.Geometry)
                 && ReferenceEquals(display, composed.Text), "unchanged composition retains its display string and native snapshot");
+            ime.PreeditCaret = item.Preedit == "한글" ? 1 : 0;
+            Frame();
+            var interior = composed.Layout.Geometry!.CaretX(item.Start + ime.PreeditCaret.Value) * composed.Layout.Scale;
+            Verify(Presentation.Last.CompositionCaretOffset == ime.PreeditCaret
+                && MathF.Abs(ime.Caret.X - MathF.Round(interior - Presentation.Last.ScrollX)) < .002f
+                && ReferenceEquals(snapshot, composed.Layout.Geometry)
+                && text == item.Source && writes == 0,
+                "a Windows or XIM caret-only update moves host geometry without reshaping or committing");
+            ime.PreeditCaret = null;
+            Frame();
             ime.Pending = item.Preedit;
             ime.Preedit = null;
             Frame(idle with
@@ -172,13 +184,50 @@ internal static class SingleLineImeTests
         return true;
     }
 
+    private static void CheckCollapsedSearch(Action<bool, string> check)
+    {
+        using var ctx = new UiContext(new(1, 1, UiTextureFormat.Rgba8Unorm, [255, 255, 255, 255]), new(1), new(2));
+        ControlFontFixture.Configure(ctx);
+        var ime = new Handler();
+        ctx.SetImeHandler(ime);
+        var state = new Material3SearchBarState();
+        using var search = Material.SearchBar(state, Material.SearchInputField(state, "Search", new UiState<string>("").Binding));
+        var screen = new Screen(ui => { ui.EnableRootViewportContentLayout(); search.Render(ui); });
+        var idle = new UiInputState(new(-1, -1), false, false, false, false, false, false, 0, 0, [], [], default, default);
+        foreach (var input in new[] { idle, idle with { KeyEvents = [new(UiKey.Tab, true, default)] }, idle })
+        {
+            ctx.NewFrame(new(1f / 60, new(400, 300), new(1, 1)), input, new(0, 0, 400, 300), UiTextSettings.Default);
+            ctx.Render(screen);
+            using var draw = ctx.GetDrawData();
+        }
+        check(ime.Owner is not null && ime.KeyboardShows == 0, "Collapsed search keeps IME without opening the keyboard");
+    }
+
     internal sealed class Handler : IUiImeHandler
     {
         internal string? Owner, Preedit, Pending;
+        internal int? PreeditCaret;
+        internal string? EndedInput;
+        internal int EndedSessions;
+        internal string? DismissedInput;
+        internal int Dismissals;
+        internal bool CanDismissSoftwareKeyboard;
+        internal string? DiscardedCompositionFor;
+        internal string? ShownInput;
+        internal int KeyboardShows;
+        internal UiTextKeyboardType KeyboardType;
+        internal UiTextImeAction KeyboardAction;
+        internal UiTextInputHints InputHints;
+        public bool SuppliesCommittedText { get; init; } = true;
         internal UiRect Caret;
         public void SetCaretRect(UiRect caretRect, UiRect inputRect, float height, float width) => Caret = caretRect;
         public string? GetCompositionText() => Preedit;
-        public void SetCompositionOwner(string? id) => Owner = id;
+        public UiImeComposition GetComposition() => new(Preedit, PreeditCaret);
+        public void SetCompositionOwner(string? id) => SetCompositionOwner(id, default, default);
+        public void SetCompositionOwner(string? id, UiTextKeyboardType keyboardType, UiTextImeAction action)
+            => SetCompositionOwner(id, new UiTextInputHints(keyboardType, action));
+        public void SetCompositionOwner(string? id, UiTextInputHints hints)
+            => (Owner, KeyboardType, KeyboardAction, InputHints) = (id, hints.KeyboardType, hints.ImeAction, hints);
         public string? ConsumeCommittedText(string id)
         {
             if (Owner != id)
@@ -188,6 +237,36 @@ internal static class SingleLineImeTests
             return result;
         }
         public void ReleaseInput(string inputId) => _ = ConsumeCommittedText(inputId);
+        public void DiscardComposition(string inputId)
+        {
+            if (Owner != inputId)
+                return;
+            DiscardedCompositionFor = inputId;
+            Preedit = Pending = null;
+        }
+        public void EndInputSession(string inputId)
+        {
+            EndedInput = inputId;
+            EndedSessions++;
+            Owner = Preedit = Pending = null;
+        }
+        public void DismissSoftwareKeyboard(string inputId)
+        {
+            DismissedInput = inputId;
+            Dismissals++;
+        }
+        public bool TryDismissSoftwareKeyboard(string inputId)
+        {
+            if (!CanDismissSoftwareKeyboard || Owner != inputId)
+                return false;
+            DismissSoftwareKeyboard(inputId);
+            return true;
+        }
+        public void ShowSoftwareKeyboard(string inputId)
+        {
+            ShownInput = inputId;
+            KeyboardShows++;
+        }
         public string? ConsumeRecentCommittedText() => null;
     }
     private sealed class Screen(Action<UiImmediateContext> render) : UiScreen

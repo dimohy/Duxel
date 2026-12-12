@@ -10,7 +10,7 @@ public sealed unsafe partial class LinuxX11PlatformBackend
     private uint _touchTimestamp;
     private double _touchStartTime;
 
-    private void SelectTouchEvents()
+    private void InitializeXInput(nuint root)
     {
         if (X11Native.XQueryExtension(_display, "XInputExtension", out var opcode, out _, out _) == 0 ||
             !NativeLibrary.TryLoad(X11Native.XiLibrary, out var library))
@@ -19,7 +19,10 @@ public sealed unsafe partial class LinuxX11PlatformBackend
 
         var major = 2;
         var minor = 2;
-        if (X11Native.XIQueryVersion(_display, ref major, ref minor) != 0 || major < 2 || major == 2 && minor < 2)
+        if (X11Native.XIQueryVersion(_display, ref major, ref minor) != 0 || major < 2)
+            return;
+        ObserveInputDevices(root, opcode);
+        if (major == 2 && minor < 2)
             return;
 
         const int allMasterDevices = 1;

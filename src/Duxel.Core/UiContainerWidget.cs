@@ -40,6 +40,8 @@ public readonly record struct UiAlignment(float X,float Y)
 public readonly record struct UiContainerOptions(UiEdgeInsets Padding=default,UiEdgeInsets Margin=default,
     UiAlignment? Alignment=null,float? Width=null,float? Height=null,UiBoxConstraints? Constraints=null)
 {
+    internal bool PropagateMinimumWidth { get; init; }
+
     public UiContainerOptions Validate()
     {
         static void Edge(UiEdgeInsets edge)
@@ -56,6 +58,8 @@ public readonly record struct UiContainerOptions(UiEdgeInsets Padding=default,Ui
 
 public readonly record struct UiContainerLayoutResult(UiVector2 Size,UiRect Child,UiRect Surface)
 {
+    internal UiTextBaselines TextBaselines { get; init; }
+
     public UiContainerLayoutResult Validate()
     {
         static bool Rect(UiRect r)=>float.IsFinite(r.X)&&float.IsFinite(r.Y)&&float.IsFinite(r.Width)&&float.IsFinite(r.Height)&&r.Width>=0&&r.Height>=0;
@@ -82,13 +86,15 @@ public readonly struct UiBoxContainerLayout:IUiContainerLayout
     {
         var horizontal = MathF.Min(target.X, layout.Surface.Width) - padding.Left - padding.Right - layout.Child.Width;
         var vertical = MathF.Min(target.Y, layout.Surface.Height) - padding.Top - padding.Bottom - layout.Child.Height;
+        var shiftY = MathF.Max(0, vertical) * .5f;
         return layout with
         {
             Child = layout.Child with
             {
                 X = layout.Child.X + MathF.Max(0, horizontal) * .5f,
-                Y = layout.Child.Y + MathF.Max(0, vertical) * .5f
-            }
+                Y = layout.Child.Y + shiftY
+            },
+            TextBaselines = layout.TextBaselines.Translate(shiftY)
         };
     }
 
@@ -100,7 +106,10 @@ public readonly struct UiBoxContainerLayout:IUiContainerLayout
         if(options.Width is {} width){var w=Math.Clamp(width,box.MinWidth,box.MaxWidth);box=box with{MinWidth=w,MaxWidth=w};}
         if(options.Height is {} height){var h=Math.Clamp(height,box.MinHeight,box.MaxHeight);box=box with{MinHeight=h,MaxHeight=h};}
         var inside=box.Deflate(options.Padding);
-        var desired=context.MeasureConstrained(child,UiBoxConstraints.Loose(new(inside.MaxWidth,inside.MaxHeight)));
+        var childConstraints = new UiBoxConstraints(options.PropagateMinimumWidth ? inside.MinWidth : 0,
+            inside.MaxWidth, 0, inside.MaxHeight);
+        var desired=UiSingleChildLayoutGeometry.Measure(context,child,childConstraints,
+            out var baselines);
         var target=new UiVector2(desired.X+options.Padding.Left+options.Padding.Right,desired.Y+options.Padding.Top+options.Padding.Bottom);
         if(options.Alignment.HasValue)
             target=new(float.IsFinite(box.MaxWidth)?box.MaxWidth:target.X,float.IsFinite(box.MaxHeight)?box.MaxHeight:target.Y);
@@ -109,7 +118,8 @@ public readonly struct UiBoxContainerLayout:IUiContainerLayout
         var childRect=new UiRect(options.Margin.Left+options.Padding.Left+(available.X-desired.X)*(alignment.X+1)*.5f,
             options.Margin.Top+options.Padding.Top+(available.Y-desired.Y)*(alignment.Y+1)*.5f,desired.X,desired.Y);
         var outer=constraints.Constrain(new(size.X+options.Margin.Left+options.Margin.Right,size.Y+options.Margin.Top+options.Margin.Bottom));
-        return new(outer,childRect,new(options.Margin.Left,options.Margin.Top,size.X,size.Y));
+        return new(outer,childRect,new(options.Margin.Left,options.Margin.Top,size.X,size.Y))
+        { TextBaselines = baselines.Translate(childRect.Y) };
     }
 }
 
@@ -145,9 +155,16 @@ public sealed partial class UiImmediateContext
         ?_measureConstraints??UiBoxConstraints.Loose(GetContentRegionAvail())
         :_inputSlotBounds is {} slot&&_inputSlotBoundsTier==_popupTierDepth
             ?UiBoxConstraints.Tight(new(slot.Width,slot.Height)):UiBoxConstraints.Loose(GetContentRegionAvail());
+    private (UiDrawListBuilder Builder, UiRect Bounds, UiRoundedSurfaceStyle Style)? _sharedSurfaceOutline;
+
+    internal UiRoundedSurfaceStyle? SharedSurfaceOutline(UiRect bounds)
+        => _sharedSurfaceOutline is { } outline && outline.Builder == _builder && outline.Bounds == bounds
+            ? outline.Style : null;
+
     internal void RenderContainer<TPresentation>(UiWidget? child,UiContainerLayoutResult layout,
         UiRoundedSurfaceStyle? surfaceStyle = null, UiBoxShadow? shadow = null, IUiSurfaceInput? input = null,
-        float surfaceScaleY = 1, bool analyticShadow = false, System.Numerics.Matrix3x2? bodyTransform = null)
+        float surfaceScaleY = 1, bool analyticShadow = false, System.Numerics.Matrix3x2? bodyTransform = null,
+        bool preserveChildOverflow = false, bool shareSurfaceOutline = false)
         where TPresentation:IUiContainerPresentation
     {
         EnsureNotMeasuring();
@@ -165,7 +182,9 @@ public sealed partial class UiImmediateContext
                 style.PaintShadow(context, surface, shadow, surfaceScaleY);
             style.Paint(context, surface, surfaceScaleY);
         }
-        using var clip = BeginControlClip(root);
+        var childCanOverflow = preserveChildOverflow && child?.AllowsVisualOverflow == true;
+        var childClip = childCanOverflow ? context.ClipRect : surface;
+        using var clip = BeginControlClip(childCanOverflow ? childClip : root);
         TPresentation.Paint(context, surface);
         UiButtonInteraction interaction = default;
         if (child is not null)
@@ -176,11 +195,20 @@ public sealed partial class UiImmediateContext
             if (bodyTransform is { IsIdentity: false } matrix)
                 RenderLayoutAffine(matrix, (Ui: this, Child: child, Bounds: bounds, Surface: surface),
                     static args => args.Ui.RenderAllocatedChild(args.Ui._builder, args.Child, args.Bounds, args.Surface, constrainLayout: true));
+            else if (shareSurfaceOutline && surfaceStyle is { } sharedStyle && input is null && surfaceScaleY == 1)
+            {
+                var previous = _sharedSurfaceOutline;
+                _sharedSurfaceOutline = (_builder, surface, sharedStyle);
+                try { RenderAllocatedChild(_builder, child, bounds, childClip, constrainLayout: true); }
+                finally { _sharedSurfaceOutline = previous; }
+            }
             else if (input is null)
-                RenderAllocatedChild(_builder, child, bounds, surface, constrainLayout: true);
+                RenderAllocatedChild(_builder, child, bounds, childClip, constrainLayout: true);
             else
                 interaction = RenderInteractiveSurfaceChild(input, child, context, surface, bounds);
         }
+        else if (input is not null)
+            interaction = RenderInteractiveSurfaceChild(input, null, context, surface, bounds);
         if (input is not null && surfaceStyle is { } interactiveStyle)
             input.PaintInteraction(this, context, surface, interactiveStyle, interaction);
         surfaceStyle?.PaintBorder(context, surface);

@@ -74,52 +74,23 @@ public sealed record Material3AppBarSnapOptions(Material3AppBarSnap Kind = Mater
 
 internal readonly struct MaterialAppBarFling
 {
-    private readonly UiSplineFling _spline;
-    private readonly Material3AppBarDecayTimeline _custom;
-    private readonly double _rate, _distanceScale;
+    private readonly MaterialScrollDecay _decay;
 
     internal MaterialAppBarFling(float velocity, Material3AppBarFlingOptions? options)
     {
-        if (!float.IsFinite(velocity) || MathF.Abs(velocity) <= 1)
+        if (!MaterialScrollDecay.AcceptsVelocity(velocity))
             return;
         if (options?.CreateTimeline is { } create)
         {
-            _custom = create(velocity);
-            if (!double.IsFinite(_custom.DurationSeconds) || _custom.DurationSeconds < 0 ||
-                _custom.DurationSeconds > 0 && _custom.Displacement is null)
-                throw new InvalidOperationException("A custom app bar decay requires a finite duration and a displacement function.");
-            Duration = _custom.DurationSeconds;
-        }
-        else if (options is { Decay: Material3AppBarDecay.Exponential })
-        {
-            _rate = 4.2f * Math.Max(.0001, options.FrictionMultiplier);
-            _distanceScale = velocity / _rate;
-            Duration = Math.Log(Math.Abs(velocity) / .1) / _rate;
+            var timeline = create(velocity);
+            _decay = new(timeline.DurationSeconds, timeline.Displacement);
         }
         else
         {
-            _spline = new(velocity, options?.FrictionMultiplier ?? 1);
-            Duration = _spline.Duration;
+            _decay = new(velocity, options?.FrictionMultiplier ?? 1, options?.Decay == Material3AppBarDecay.Exponential);
         }
     }
 
-    internal double Duration { get; }
-
-    internal double Displacement(double elapsed)
-    {
-        if (elapsed <= 0)
-            return 0;
-        if (_custom.Displacement is { } sample)
-        {
-            var value = sample(Math.Min(elapsed, Duration));
-            if (!double.IsFinite(value) || Math.Abs(value) > float.MaxValue)
-                throw new InvalidOperationException("A custom app bar decay must return a finite, representable distance.");
-            return value;
-        }
-        if (_rate == 0)
-            return _spline.Displacement(elapsed);
-
-        var time = Math.Floor(Math.Min(elapsed, Duration) * 1000) / 1000;
-        return -_distanceScale * double.ExpM1(-_rate * time);
-    }
+    internal double Duration => _decay.Duration;
+    internal double Displacement(double elapsed) => _decay.Displacement(elapsed);
 }

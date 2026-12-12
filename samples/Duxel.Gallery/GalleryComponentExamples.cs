@@ -397,8 +397,10 @@ internal static class GalleryComponentExamples
         {
             UiWidget Case(string label, UiFlexOptions options)
             {
-                UiWidget[] children = [Dux.SizedBox(Fluent.Button("1"), width : 38, height : 30),
-                    Dux.SizedBox(Fluent.Button("2"), width : 66, height : 35), Dux.SizedBox(Fluent.Button("3"), width : 48, height : 42)];
+                UiWidget[] children = options.CrossAxisAlignment is UiCrossAxisAlignment.FirstBaseline or UiCrossAxisAlignment.LastBaseline
+                    ? [Fluent.Caption1("1\n1"), Fluent.Body1("2"), Fluent.Title3("3")]
+                    : [Dux.SizedBox(Fluent.Button("1"), width : 38, height : 30),
+                        Dux.SizedBox(Fluent.Button("2"), width : 66, height : 35), Dux.SizedBox(Fluent.Button("3"), width : 48, height : 42)];
                 var content = direction.Value ? (UiWidget)Dux.Row(options, children) : Dux.Column(options, children);
                 UiBoxConstraints bounds = direction.Value ? new(0, 200, 52, 52) : new(200, 200, 0, 152);
                 return Dux.Column(new(Spacing : 5, MainAxisSize : UiMainAxisSize.Min), Fluent.Caption1(label),
@@ -406,7 +408,9 @@ internal static class GalleryComponentExamples
             }
             return Dux.Wrap(new(Spacing : 14, RunSpacing : 12),
                 [..Enum.GetValues<UiMainAxisAlignment>().Select(main => Case(main.ToString(), new(Spacing : 3, MainAxisAlignment : main))),
-                ..Enum.GetValues<UiCrossAxisAlignment>().Select(cross => Case("Cross : " + cross, new(Spacing : 3, CrossAxisAlignment : cross))),
+                ..Enum.GetValues<UiCrossAxisAlignment>()
+                    .Where(cross => direction.Value || cross is not (UiCrossAxisAlignment.FirstBaseline or UiCrossAxisAlignment.LastBaseline))
+                    .Select(cross => Case("Cross : " + cross, new(Spacing : 3, CrossAxisAlignment : cross))),
                 Case("Main size : Min", new(Spacing : 3, MainAxisSize : UiMainAxisSize.Min))]);
         }, horizontal => "var direction = new UiState<bool>(" + GallerySample.Boolean(horizontal) + ");");
 
@@ -569,14 +573,18 @@ internal static class GalleryComponentExamples
         }, current => TextState("text", current)),
         Stateful("Dropdown", "Open the list and choose a work location.", new UiState<string?>(null), selected =>
         {
+            UiSelectOption Location(string id, string country, string code) =>
+                new(id, GalleryText.Get(country)) { Slots = new(Trailing: Fluent.Caption1(code)) };
             return Fluent.Dropdown(GalleryText.Get("Work location"), selected.Binding,
-                [new("kr", GalleryText.Get("South Korea")), new("us", GalleryText.Get("United States")), new("jp", GalleryText.Get("Japan"))],
+                [Location("kr", "South Korea", "KR"), Location("us", "United States", "US"), Location("jp", "Japan", "JP")],
                 new(Placeholder : GalleryText.Get("Choose a location"), ExpandLabel : GalleryText.Get("Open list")));
         }, current => TextState("selected", current, nullable : true)),
         Stateful("Combobox", "Type a city name to filter the list or to enter a city of your own.", new UiState<string>(string.Empty), new UiState<string?>(null), (query, selected) =>
         {
             return Fluent.Combobox(GalleryText.Get("Search cities"), query.Binding, selected.Binding,
-                [new("seoul", GalleryText.Get("Seoul")), new("busan", GalleryText.Get("Busan")), new("london", GalleryText.Get("London"))],
+                [new("seoul", GalleryText.Get("Seoul")) { Slots = new(Supporting: Fluent.Caption1(GalleryText.Get("South Korea"))) },
+                    new("busan", GalleryText.Get("Busan")) { Slots = new(Supporting: Fluent.Caption1(GalleryText.Get("South Korea"))) },
+                    new("london", GalleryText.Get("London"))],
                 new(Field : new(Placeholder : GalleryText.Get("Enter a city name"), ExpandLabel : GalleryText.Get("Open city list")), Freeform : true));
         }, (query, selected) => TextState("query", query) + "\n" + TextState("selected", selected, nullable : true)),
         Example("Tag", "Show three city names as small tags side by side.", () =>

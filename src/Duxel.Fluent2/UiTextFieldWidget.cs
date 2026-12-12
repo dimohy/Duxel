@@ -1,12 +1,30 @@
 namespace Duxel.Core;
 
+[UiDslOptions]
 public readonly record struct UiTextFieldOptions(float Width = 320, string? Placeholder = null,
     bool ReadOnly = false, bool RightToLeft = false, string ClearLabel = "Clear text")
 {
     public UiTextFieldOptions() : this(320) { }
 
+    /// <summary>Controls and observes the horizontal text viewport.</summary>
+    public UiTextScrollState? ScrollState { get; init; }
+    /// <summary>Shares the editor's hover, press and focus.</summary>
+    public UiInteractionSource? InteractionSource { get; init; }
+    [UiDslOptions] public UiTextKeyboardOptions? KeyboardOptions { get; init; }
+    public UiTextGeometricTransform? TextGeometricTransform { get; init; }
+    [UiDslOptions] public UiTextShapingOptions Shaping { get; init; }
+    /// <summary>Keeps CR and LF in the value while displaying them on one line.</summary>
+    [UiDslOptions] public bool PreserveLineBreaks { get; init; }
+
     internal UiSearchBoxOptions EditorOptions => new(Width, Placeholder: Placeholder, ReadOnly: ReadOnly,
-        RightToLeft: RightToLeft, ClearLabel: ClearLabel);
+        RightToLeft: RightToLeft, ClearLabel: ClearLabel)
+    {
+        ScrollState = ScrollState,
+        KeyboardOptions = KeyboardOptions,
+        TextGeometricTransform = TextGeometricTransform,
+        Shaping = Shaping,
+        PreserveLineBreaks = PreserveLineBreaks
+    };
 }
 
 /// <summary>A short-text field combining a label, helper or validation message, and a clearable editor.</summary>
@@ -21,6 +39,7 @@ public class UiTextFieldWidget
         : base(new Editor(label, text, maxLength, inputOptions ?? new()))
     {
         _inputOptions = inputOptions ?? new();
+        Input.InteractionSource = _inputOptions.InteractionSource;
         Options = field with { Label = label };
         Width = _inputOptions.Width;
     }
@@ -38,6 +57,7 @@ public class UiTextFieldWidget
                 return;
             ThrowIfBuilding();
             Input.Options = value.EditorOptions;
+            Input.InteractionSource = value.InteractionSource;
             _inputOptions = value;
             Width = value.Width;
         }
@@ -88,7 +108,8 @@ internal readonly struct UiFluentTextFieldPresentation : IUiSearchBoxPresentatio
     public static void Paint(UiControlContext context, UiInputLayout layout, UiInputEditResult edit,
         UiSearchBoxOptions options, UiButtonInteraction clear, bool showClear)
     {
-        var focused = context.IsEnabled && (edit.Active || edit.FocusWithin) && !options.ReadOnly;
+        var focused = context.IsEnabled && (edit.Active || edit.FocusWithin || (edit.ExternalInteractions & UiInteraction.Focus) != 0)
+            && !options.ReadOnly;
         var state = !context.IsEnabled ? UiButtonVisualState.Disabled : focused ? UiButtonVisualState.Pressed
             : edit.Hovered ? UiButtonVisualState.Hover : UiButtonVisualState.Rest;
         var palette = UiFluentInputPalette.Resolve(context, state, options.Appearance, options.Invalid, edit.Held);

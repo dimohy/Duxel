@@ -83,8 +83,12 @@ public sealed partial class UiImmediateContext
         if (!float.IsFinite(size) || size <= 0)
             throw new NotSupportedException("Font icon size is unsupported.");
         // The pinned Fluent fonts have unitsPerEm=500, ascent=500 and descent=0.
-        using var scope = new UiControlTypographyScope(this, _directTextPrimaryFontPath, _directTextSecondaryFontPath, _pushedFontSize,
-            _controlTypographyHeight, _controlLetterSpacing, _controlTypographyMetrics, bounds.Height);
+        using var scope = new UiControlTypographyScope(this, ControlFontEnvironment, _pushedFontSize,
+            _controlTypographyHeight, _controlLetterSpacing, _controlTypographyMetrics, bounds.Height, _controlTextMotion,
+            _controlTextShadow, _controlTextDrawStyle, _controlTextBrush);
+        _controlTextShadow = null;
+        _controlTextDrawStyle = null;
+        _controlTextBrush = null;
         _directTextPrimaryFontPath = TFont.Path;
         _directTextSecondaryFontPath = null;
         _pushedFontSize = size;

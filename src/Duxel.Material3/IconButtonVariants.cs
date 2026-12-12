@@ -5,6 +5,9 @@ namespace Duxel.Material3;
 /// <summary>The width of the icon button face within its interactive target.</summary>
 public enum Material3IconButtonWidth { Uniform, Narrow, Wide }
 
+/// <summary>How keyboard focus is shown on a Material icon button.</summary>
+public enum Material3IconButtonFocusIndication { StateLayer, InsetRing }
+
 /// <summary>Logical corners for the resting, pressed, and checked faces.</summary>
 [UiDslOptions]
 public sealed record Material3IconButtonShapes(Material3ButtonShapePreset Preset = Material3ButtonShapePreset.Round,
@@ -34,8 +37,13 @@ public sealed record Material3IconButtonOptions(Material3ButtonSize Size = Mater
     [UiDslOptions] public Material3SurfaceBorder? Border { get; init; }
     [UiDslOptions] public Material3Symbol? CheckedSymbol { get; init; }
     [UiDslOptions] public UiInteractionSource? InteractionSource { get; init; }
+    [UiDslOptions] public Material3IconButtonFocusIndication FocusIndication { get; init; }
+    /// <summary>Changes the outline on press and selection. False keeps the resting outline in every state.</summary>
+    [UiDslOptions] public bool AnimateShape { get; init; } = true;
     [UiDslOptions] public bool Enabled { get; init; } = true;
     [UiDslOptions] public bool ReducedMotion { get; init; }
+    /// <summary>Minimum layout and input size in DIPs. Zero reserves only the visible face.</summary>
+    [UiDslOptions] public float MinimumTargetSize { get; init; } = 48;
     /// <summary>Uses the theme's recommended icon and border colors in the standard and outlined variants.</summary>
     [UiDslOptions] public bool? Vibrant { get; init; }
     /// <summary>Decorative content owned by the button, within the token's icon bounds.</summary>
@@ -131,6 +139,10 @@ public static partial class Material
             }
             if (options.Border is { } border && !ValidSurfaceDimension(border.Width))
                 throw new ArgumentOutOfRangeException(nameof(options));
+            if (!ValidSurfaceDimension(options.MinimumTargetSize))
+                throw new ArgumentOutOfRangeException(nameof(options.MinimumTargetSize));
+            if ((uint)options.FocusIndication > (uint)Material3IconButtonFocusIndication.InsetRing)
+                throw new ArgumentOutOfRangeException(nameof(options));
             Options = options;
             _style = style;
             _icon = icon;
@@ -140,7 +152,12 @@ public static partial class Material
         }
 
         internal Material3IconButtonOptions Options { get; }
-        internal UiVector2 Target => new(MathF.Max(48, _face.X), MathF.Max(48, _face.Y));
+        internal UiVector2 Target(UiControlContext context)
+        {
+            var minimum = InteractiveLayoutSize(context, Options.MinimumTargetSize);
+            return new(MathF.Max(minimum, _face.X), MathF.Max(minimum, _face.Y));
+        }
+        internal UiVector2 FaceInset(UiVector2 size) => new(MathF.Max(0, (size.X - _face.X) * .5f), MathF.Max(0, (size.Y - _face.Y) * .5f));
         internal void Connect(Action invalidate)
         {
             if (Options.InteractionSource is { } source)
@@ -164,7 +181,8 @@ public static partial class Material
             shape.Paint(context, surface);
             if (Options.ReducedMotion)
                 context = context with { ReducedToggleMotion = true };
-            PaintShapedButtonFeedback(context, surface, shape, ink, interaction, external);
+            PaintShapedButtonFeedback(context, surface, shape, ink, interaction, external,
+                useFocusRing: Options.FocusIndication == Material3IconButtonFocusIndication.InsetRing);
             var size = MathF.Min(_metrics.Icon, MathF.Min(width, height));
             var iconBounds = new UiRect(surface.X + (width - size) * .5f, surface.Y + (height - size) * .5f, size, size);
             using var clip = shape.ClipContents(context, surface);
@@ -181,18 +199,28 @@ public static partial class Material
             var size = new UiVector2(surface.Width, surface.Height);
             var full = MathF.Min(size.X, size.Y) * .5f;
             var shapes = Options.Shapes;
+            pressed &= Options.AnimateShape;
+            selected &= Options.AnimateShape;
+            var rtl = context.RightToLeft;
             if ((pressed ? shapes?.PressedOutline : selected ? shapes?.CheckedOutline : shapes?.RestOutline) is { } outline)
-                return ButtonOutline(outline, context.RightToLeft);
-            var square = shapes?.Preset == Material3ButtonShapePreset.Square;
-            var radius = pressed ? _metrics.Pressed : square != selected ? _metrics.Square : full;
+                return ButtonOutline(outline, rtl);
+            var square = (shapes?.Preset == Material3ButtonShapePreset.Square) != selected;
+            var radius = pressed ? _metrics.Pressed : square ? _metrics.Square : full;
             var custom = pressed ? shapes?.Pressed : selected ? shapes?.Checked : shapes?.Rest;
             var kind = pressed ? shapes?.PressedKind : selected ? shapes?.CheckedKind : shapes?.RestKind;
-            var corners = custom?.ResolveUnfitted(size, context.RightToLeft) ?? new UiCornerRadii(radius, radius, radius, radius);
-            var family = kind ?? Material3ButtonCornerKind.Rounded;
-            if (shapes?.RestOutline is not null || shapes?.PressedOutline is not null || (toggle && shapes?.CheckedOutline is not null))
-                return ButtonCorners(corners, family, size);
+            var useThemeShape = custom is null && kind != Material3ButtonCornerKind.Cut && (pressed || square);
+            var themeShape = useThemeShape ? Material3Theme.ButtonShape(context.Theme, Options.Size, pressed) : null;
+            var corners = custom?.ResolveUnfitted(size, rightToLeft: false) ??
+                themeShape?.Resolve(size, rightToLeft: false) ?? new UiCornerRadii(radius, radius, radius, radius);
+            var mirrored = custom?.ResolveUnfitted(size, rightToLeft: true) ??
+                themeShape?.Resolve(size, rightToLeft: true) ?? corners;
+            var family = themeShape?.CutCorners == true ? Material3ButtonCornerKind.Cut : kind ?? Material3ButtonCornerKind.Rounded;
+            if (!Options.AnimateShape || shapes?.RestOutline is not null || shapes?.PressedOutline is not null ||
+                (toggle && shapes?.CheckedOutline is not null))
+                return ButtonCorners(rtl ? mirrored : corners, family, size);
             var snap = Options.ReducedMotion || ui.HostPrefersReducedMotion || context.Theme.ForcedColors.HasValue;
-            return _shapeMotion.Sample(ui, size, corners, family, snap);
+            var (damping, stiffness) = Material3Theme.Spring(context.Theme, Material3SpringRole.DefaultEffects);
+            return _shapeMotion.Sample(ui, size, corners, family, snap, damping, stiffness, mirrored, rtl);
         }
 
         private (UiColor Fill, UiColor Ink, UiColor Border, float Stroke) Colors(UiControlContext context, bool? value, bool active)
@@ -207,8 +235,9 @@ public static partial class Material
             }
             var colors = Material3Theme.Colors(theme);
             var vibrant = Options.Vibrant ?? value.HasValue;
-            var neutral = vibrant ? colors.OnSurfaceVariant ?? colors.OnSurface : theme.Text;
-            var border = vibrant ? colors.OutlineVariant ?? colors.Outline : theme.Text;
+            var inherited = context.TextDefaults.Color ?? theme.Text;
+            var neutral = vibrant ? colors.OnSurfaceVariant ?? colors.OnSurface : inherited;
+            var border = vibrant ? colors.OutlineVariant ?? colors.Outline : inherited;
             var stroke = _style == IconButtonStyle.Outlined && !selected ? _metrics.Outline : 0;
             var (fill, ink) = _style switch
             {
@@ -223,20 +252,27 @@ public static partial class Material
             var custom = Options.Colors;
             if (!context.IsEnabled)
             {
-                fill = custom?.DisabledContainer ?? (_style is IconButtonStyle.Filled or IconButtonStyle.Tonal
+                var filled = _style is IconButtonStyle.Filled or IconButtonStyle.Tonal;
+                fill = custom?.DisabledContainer ?? (filled
                     ? Material3Theme.WithOpacity(colors.OnSurface, .1f) : default);
-                ink = custom?.DisabledContent ?? Material3Theme.WithOpacity(vibrant || _style is IconButtonStyle.Filled or IconButtonStyle.Tonal
-                    ? colors.OnSurface : theme.Text, .38f);
-                border = Material3Theme.WithOpacity(border, .38f);
+                var disabledInk = filled ? colors.OnSurface : custom?.Content ?? (vibrant ? colors.OnSurface : inherited);
+                ink = custom?.DisabledContent ?? DisabledColor(disabledInk);
+                border = DisabledColor(border);
             }
-            else
+            else if (custom is not null)
             {
-                fill = (selected ? custom?.CheckedContainer : custom?.Container) ?? fill;
-                ink = (selected ? custom?.CheckedContent : custom?.Content) ?? ink;
+                var container = selected ? custom.CheckedContainer : custom.Container;
+                var content = selected ? custom.CheckedContent : custom.Content;
+                var useContainerRole = selected ? _style != IconButtonStyle.Standard
+                    : _style == IconButtonStyle.Tonal || (_style == IconButtonStyle.Filled && !value.HasValue);
+                fill = container ?? fill;
+                ink = content ?? (useContainerRole && container.HasValue ? SurfaceContentColor(in colors, fill, inherited) : ink);
             }
             return Options.Border is { } specified
                 ? (fill, ink, specified.Color ?? border, specified.Width)
                 : (fill, ink, border, stroke);
+
+            static UiColor DisabledColor(UiColor color) => Material3Theme.WithOpacity(new(color.Rgba | 0xff000000), .38f);
         }
     }
 
@@ -252,6 +288,8 @@ public static partial class Material
         }
 
         internal IconButtonFace Face { get; }
+        internal override UiVector2? InteractiveContentOffset(UiVector2 size, bool rightToLeft) => Face.FaceInset(size);
+        internal override bool HasDirectContactLayoutBounds => true;
 
         protected override void RenderControl(UiImmediateContext ui)
         {
@@ -272,7 +310,7 @@ public static partial class Material
         public static bool CanRetainMeasurement => true;
         public static UiVector2 Measure(UiControlContext context, UiVector2 textSize, UiVector2 requestedSize)
         {
-            var target = ((ExpressiveIconAction)context.PaintOwner!).Face.Target;
+            var target = ((ExpressiveIconAction)context.PaintOwner!).Face.Target(context);
             return new(MathF.Max(target.X, requestedSize.X), MathF.Max(target.Y, requestedSize.Y));
         }
         public static void Paint(UiControlContext context, string text, UiVector2 textSize, UiRect bounds, UiButtonInteraction interaction)
@@ -299,6 +337,8 @@ public static partial class Material
         }
 
         internal IconButtonFace Face { get; }
+        internal override UiVector2? InteractiveContentOffset(UiVector2 size, bool rightToLeft) => Face.FaceInset(size);
+        internal override bool HasDirectContactLayoutBounds => true;
 
         protected override void RenderControl(UiImmediateContext ui)
         {
@@ -318,7 +358,7 @@ public static partial class Material
     {
         public static bool CanRetainMeasurement => true;
         public static UiToggleLayout Measure(UiControlContext context, UiVector2 textSize, bool hasLabel)
-            => new(((ExpressiveIconToggle)context.PaintOwner!).Face.Target, default, default);
+            => new(((ExpressiveIconToggle)context.PaintOwner!).Face.Target(context), default, default);
         public static UiToggleLayout Arrange(UiControlContext context, UiToggleLayout layout, UiVector2 allocatedSize)
             => layout with { Size = allocatedSize };
         public static void Paint(UiControlContext context, string text, UiVector2 textSize, UiRect bounds,

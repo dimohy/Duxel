@@ -103,7 +103,7 @@ public abstract class UiComponent : IUiView
     protected static UiState<T> State<T>(T value) => new(value);
 }
 
-public readonly record struct UiEdgeInsets(float Left, float Top, float Right, float Bottom)
+public readonly record struct UiEdgeInsets(float Left = 0, float Top = 0, float Right = 0, float Bottom = 0)
 {
     public UiEdgeInsets(float all)
         : this(all, all, all, all)

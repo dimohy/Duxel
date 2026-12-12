@@ -28,7 +28,7 @@ public abstract partial class UiWidget
         ThrowIfDisposed();
         if (!float.IsFinite(available.X) || !float.IsFinite(available.Y) || available.X < 0 || available.Y < 0)
             throw new ArgumentOutOfRangeException(nameof(available));
-        return MeasureScoped(ui, available, null);
+        return MeasureScoped(ui, available, null, false, out _);
     }
     /// <summary>Measures under explicit minimum/maximum box constraints; unbounded maxima are allowed.</summary>
     public UiVector2 MeasureConstrained(UiImmediateContext ui, UiBoxConstraints constraints)
@@ -36,9 +36,20 @@ public abstract partial class UiWidget
         ArgumentNullException.ThrowIfNull(ui);
         ThrowIfDisposed();
         constraints.Validate();
-        return constraints.Constrain(MeasureScoped(ui, new(constraints.MaxWidth, constraints.MaxHeight), constraints));
+        return constraints.Constrain(MeasureScoped(ui, new(constraints.MaxWidth, constraints.MaxHeight), constraints, false, out _));
     }
-    private UiVector2 MeasureScoped(UiImmediateContext ui, UiVector2 available, UiBoxConstraints? constraints)
+
+    /// <summary>Measures size and optional first and last text baselines without rendering.</summary>
+    public UiVector2 MeasureConstrained(UiImmediateContext ui, UiBoxConstraints constraints, out UiTextBaselines baselines)
+    {
+        ArgumentNullException.ThrowIfNull(ui);
+        ThrowIfDisposed();
+        constraints.Validate();
+        return constraints.Constrain(MeasureScoped(ui, new(constraints.MaxWidth, constraints.MaxHeight), constraints, true, out baselines));
+    }
+
+    private UiVector2 MeasureScoped(UiImmediateContext ui, UiVector2 available, UiBoxConstraints? constraints,
+        bool measureBaselines, out UiTextBaselines baselines)
     {
         if (_measuring || _rendering)
             throw new InvalidOperationException("A widget cannot recursively measure itself or measure during its render.");
@@ -49,7 +60,7 @@ public abstract partial class UiWidget
             var previous = scope is not null ? ui.PushWidgetIdentity(this, scope) : null;
             try
             {
-                return ui.MeasureWidget(this, available, constraints);
+                return ui.MeasureWidget(this, available, constraints, measureBaselines, out baselines);
             }
             finally { if (scope is not null) ui.PopWidgetIdentity(previous); }
         }
@@ -60,7 +71,12 @@ public abstract partial class UiWidget
         var tree = PrepareBuiltContent();
         if (tree is not UiWidget widget)
             throw new NotSupportedException("Constrained composition measurement requires a UiWidget root; legacy IUiView delegates must provide explicit measurement.");
-        return context.MeasureConstrained(widget, context.HasBoxConstraints ? context.LayoutConstraints : UiBoxConstraints.Loose(context.AvailableSize));
+        var constraints = context.HasBoxConstraints ? context.LayoutConstraints : UiBoxConstraints.Loose(context.AvailableSize);
+        if (!context.MeasuresTextBaselines)
+            return context.MeasureConstrained(widget, constraints);
+        var size = context.MeasureConstrained(widget, constraints, out var baselines);
+        context.SetMeasuredTextBaselines(baselines);
+        return size;
     }
     internal UiVector2 MeasureCore(UiControlContext context)
     {
@@ -99,13 +115,18 @@ public sealed partial class UiImmediateContext
         if (IsMeasuring)
             throw new InvalidOperationException("Measurement cannot render or process input.");
     }
-    internal UiVector2 MeasureWidget(UiWidget widget, UiVector2 available, UiBoxConstraints? constraints = null)
-        => MeasureWidgetCore(widget, available, constraints, false, out _);
+    internal UiVector2 MeasureWidget(UiWidget widget, UiVector2 available, UiBoxConstraints? constraints,
+        bool measureBaselines, out UiTextBaselines baselines)
+        => MeasureWidgetCore(widget, available, constraints, false, out _, measureBaselines, out baselines);
     internal UiVector2 MeasureWidgetContent(UiWidget widget, UiVector2 available, UiBoxConstraints? constraints, bool transformed = false)
     {
         using var vectorText = BeginWidgetVectorMeasurement(transformed);
-        return MeasureWidgetCore(widget, available, constraints, false, out _, contentOnly: true);
+        return MeasureWidgetCore(widget, available, constraints, false, out _, false, out _, contentOnly: true);
     }
+
+    internal UiVector2 MeasureWidgetContentWithBaselines(UiWidget widget, UiVector2 available, UiBoxConstraints? constraints,
+        out UiTextBaselines baselines)
+        => MeasureWidgetCore(widget, available, constraints, false, out _, true, out baselines, contentOnly: true);
 
     private WidgetVectorMeasurementScope BeginWidgetVectorMeasurement(bool transformed)
     {
@@ -126,12 +147,18 @@ public sealed partial class UiImmediateContext
     internal UiWidget? ResolveComposedLayoutRoot(UiWidget widget)
     {
         var constraints = CurrentLayoutConstraints;
-        MeasureWidgetCore(widget, new(constraints.MaxWidth, constraints.MaxHeight), constraints, true, out var data);
+        MeasureWidgetCore(widget, new(constraints.MaxWidth, constraints.MaxHeight), constraints, true, out var data, false, out _);
         return data;
     }
-    private UiVector2 MeasureWidgetCore(UiWidget widget, UiVector2 available, UiBoxConstraints? constraints, bool parentDataOnly, out UiWidget? parentData, bool contentOnly = false)
+    private UiVector2 MeasureWidgetCore(UiWidget widget, UiVector2 available, UiBoxConstraints? constraints, bool parentDataOnly,
+        out UiWidget? parentData, bool measureBaselines, out UiTextBaselines baselines, bool contentOnly = false)
     {
         parentData = null;
+        baselines = default;
+        var previousBaselines = _measuredTextBaselines;
+        var previousBaselineRequest = MeasuresTextBaselines;
+        MeasuresTextBaselines = measureBaselines;
+        _measuredTextBaselines = default;
         var previousConstraints = _measureConstraints;
         _measureConstraints = constraints;
         var previousBounds = _inputSlotBounds;
@@ -154,6 +181,7 @@ public sealed partial class UiImmediateContext
             var size = contentOnly ? widget.MeasureContentCore(new(this)) : widget.MeasureCore(new(this));
             if (!float.IsFinite(size.X) || !float.IsFinite(size.Y) || size.X < 0 || size.Y < 0)
                 throw new InvalidOperationException("Widget measurement returned invalid extents.");
+            baselines = _measuredTextBaselines;
             completed = true;
             return size;
         }
@@ -163,6 +191,8 @@ public sealed partial class UiImmediateContext
             while (_layouts.Count > depth)
                 _layouts.Pop();
             _measurementDepth--;
+            MeasuresTextBaselines = previousBaselineRequest;
+            _measuredTextBaselines = previousBaselines;
             _inputSlotBounds = previousBounds;
             _inputSlotBoundsTier = previousTier;
             _measureConstraints = previousConstraints;
@@ -218,13 +248,16 @@ public sealed partial class UiImmediateContext
         using var typography = TPresentation.BeginText(context, text.Length > 0);
         return MeasureToggleLocal<TPresentation>(context, text, typography.LineHeight, true).Layout.Size;
     }
-    private UiSliderLayout MeasureSliderLocal<TPresentation>(UiControlContext context, UiSliderOptions options, UiVector2 requested, bool constrainLayout) where TPresentation : IUiSliderPresentation
+    private UiSliderLayout MeasureSliderLocal<TPresentation>(UiControlContext context, UiSliderOptions options, UiVector2 requested,
+        bool constrainLayout, UiSliderDecoration? decoration = null) where TPresentation : IUiSliderPresentation
     {
-        var layout = TPresentation.Measure(context, options, requested);
+        var layout = decoration?.Measure is { } measure
+            ? measure(context, options, requested, constrainLayout)
+            : TPresentation.Measure(context, options, requested);
         if (constrainLayout)
         {
             var size = ConstrainToLayout(layout.Size);
-            if (size != layout.Size)
+            if (size != layout.Size && decoration?.Measure is null)
                 layout = TPresentation.Arrange(context, layout, options, size);
             if (layout.Size != size)
                 throw new InvalidOperationException("Slider presentation did not honor the parent allocation.");
@@ -233,8 +266,9 @@ public sealed partial class UiImmediateContext
             throw new InvalidOperationException("Slider presentation returned invalid track extents.");
         return layout;
     }
-    internal UiVector2 MeasureSlider<TPresentation>(UiSliderOptions options, UiVector2 size) where TPresentation : IUiSliderPresentation
-        => MeasureSliderLocal<TPresentation>(new(this), options, size, true).Size;
+    internal UiVector2 MeasureSlider<TPresentation>(UiSliderOptions options, UiVector2 size, UiSliderDecoration? decoration = null)
+        where TPresentation : IUiSliderPresentation
+        => MeasureSliderLocal<TPresentation>(new(this), options, size, true, decoration).Size;
     private UiInputLayout MeasureInputLocal<TPresentation>(UiControlContext context, string label, float width, UiInputOptions options, UiInputChildren? children, bool constrainLayout = false)
         where TPresentation : IUiInputPresentation
     {
@@ -276,12 +310,16 @@ public sealed partial class UiImmediateContext
         if (children?.Before.HasValue == true && options.ContentBefore is not null || children?.After.HasValue == true && options.ContentAfter is not null)
             throw new InvalidOperationException("A slot cannot contain both text data and an owned child.");
         var context = new UiControlContext(this);
-        using var typography = TPresentation.BeginText(context);
+        using var textMotion = BeginEditorTextMotion(options.TextMotion);
+        using var typography = TPresentation.BeginText<TPresentation>(context, options);
+        using var textGeometry = BeginTextEditorGeometry(options.TextGeometricTransform);
+        using var shaping = BeginEditorShaping(options.Shaping);
         return MeasureInputLocal<TPresentation>(context, GetDisplayLabel(label), width, options, children, true).Size;
     }
-    internal UiVector2 MeasureRadioGroup<TPresentation>(string label, float width, UiRadioGroupContent<TPresentation> content) where TPresentation : IUiRadioGroupPresentation
+    internal UiVector2 MeasureRadioGroup<TPresentation>(string label, float width, UiRadioGroupContent<TPresentation> content,
+        UiControlWidget? paintOwner = null) where TPresentation : IUiRadioGroupPresentation
     {
-        var context = new UiControlContext(this);
+        var context = new UiControlContext(this) { PaintOwner = paintOwner };
         using var typography = TPresentation.BeginText(context);
         content.Measure(this, context, GetDisplayLabel(label), ConstrainLayoutWidth(width > 0 ? width : MathF.Max(1, GetContentRegionAvail().X)), CurrentControlTextLayoutKey, CanRetainControlTextLayout);
         try

@@ -20,13 +20,20 @@ internal static class Material3BadgeRenderingTests
         UiWidget? sample = null;
         var rtl = false;
         UiRect? paintClip = null;
+        UiBoxConstraints? badgeHostConstraints = null;
         void Draw(UiImmediateContext ui)
         {
             ui.EnableRootViewportContentLayout(contentPadding: 24);
             ui.GetWindowDrawList().AddRectFilled(new(0, 0, Width, Height), ui.GetStyle().WindowBg, ui.WhiteTextureId);
             using var direction = ui.BeginFluentProvider(null, direction: rtl ? UiFlowDirection.RightToLeft : UiFlowDirection.LeftToRight);
             using var clip = paintClip is { } bounds ? ui.BeginControlClip(bounds) : default;
-            sample!.Render(ui);
+            if (badgeHostConstraints is { } constraints)
+            {
+                var size = sample!.MeasureConstrained(ui, constraints);
+                var position = ui.GetCursorPos();
+                ui.RenderParentDataChild(sample, null, new(position.X, position.Y, size.X, size.Y), ui.ControlClipRect);
+            }
+            else sample!.Render(ui);
         }
         byte[] Frame(UiInputState? input = null, float textScale = 1)
             => fixture.Capture(Draw, input ?? Idle, textSettings: new UiTextSettings(textScale, 1, true, true));
@@ -108,6 +115,195 @@ internal static class Material3BadgeRenderingTests
         check(smallAnchorBadge.Width > 32 && smallAnchorBadge.Height == 32,
             $"An enlarged badge keeps its size on a tightly allocated small icon ({smallAnchorBadge})");
 
+        using var constrainedBadge = Material.BadgedBox(Material.Icon(Material3Symbol.Check, 12), Material.Badge("99+", Options));
+        sample = constrainedBadge;
+        badgeHostConstraints = new(0, 26, 0, 10);
+        var narrowBadge = ColorBounds(Frame(textScale: 2), Fill, tolerance: 48);
+        badgeHostConstraints = new(0, 32, 0, 10);
+        var widenedBadge = ColorBounds(Frame(textScale: 2), Fill, tolerance: 48);
+        check(narrowBadge is { Width: 26, Height: 10 } && widenedBadge is { Width: 32, Height: 10 },
+            $"BadgedBox applies the explicit parent maxima even when the anchor keeps the same size ({narrowBadge}, {widenedBadge})");
+        badgeHostConstraints = null;
+
+        var anchorFill = new UiColor(120, 82, 196);
+        using var forcedAnchorWidth = Dux.SizedBox(Material.BadgedBox(
+            Material.Surface(Dux.SizedBox(width: 14, height: 8), new Material3SurfaceOptions(ContainerColor: anchorFill)),
+            Material.Badge(Options)), width: 32, height: 18);
+        sample = forcedAnchorWidth;
+        var ltrFixed = Frame();
+        var alignedDot = ColorBounds(ltrFixed, Fill, tolerance: 48);
+        rtl = true;
+        var rtlFixed = Frame();
+        var alignedRtlDot = ColorBounds(rtlFixed, Fill, tolerance: 48);
+        check(alignedDot == new UiRect(44, 32, 6, 6) && alignedRtlDot == new UiRect(30, 32, 6, 6),
+            $"A tight parent width changes the badge slot while the dot stays at its natural size in LTR and RTL ({alignedDot}, {alignedRtlDot})");
+        var fixedAnchor = ColorBounds(ltrFixed, anchorFill, tolerance: 20);
+        check(fixedAnchor == new UiRect(33, 29, 14, 8) && ColorBounds(rtlFixed, anchorFill, tolerance: 20) == fixedAnchor,
+            $"BadgedBox keeps its anchor's measured size and centers it in the assigned slot ({fixedAnchor})");
+        rtl = false;
+
+        var anchorInk = new UiColor(229, 241, 178);
+        UiWidget MultilineAnchor() => Material.ProvideTextStyle(Material.Text("첫 줄\n둘째 줄"), new UiTextDefaults(Color: anchorInk));
+        using var plainTextAnchor = Dux.SizedBox(Dux.Center(MultilineAnchor()), width: 140, height: 64);
+        using var badgedTextAnchor = Dux.SizedBox(
+            Material.BadgedBox(MultilineAnchor(), Material.Badge("99+", Options)), width: 140, height: 64);
+        sample = plainTextAnchor;
+        var textBefore = ColorBounds(Frame(), anchorInk, tolerance: 20);
+        sample = badgedTextAnchor;
+        var textAfter = ColorBounds(Frame(), anchorInk, tolerance: 20);
+        check(textBefore is { Width: > 0, Height: > 20 } && textAfter == textBefore,
+            $"An overflowing badge leaves the multiline anchor glyph positions intact ({textBefore}, {textAfter})");
+
+        var peerInk = new UiColor(238, 126, 232);
+        UiWidget BaselineText(string text, UiColor color) => Material.ProvideTextStyle(Material.Text(text),
+            new UiTextDefaults(FontSize: 16, LineHeight: 24, Color: color));
+        using (var reference = Dux.SizedBox(Dux.Center(BaselineText("H\nH", anchorInk)), width: 96, height: 72))
+        using (var badged = Dux.SizedBox(Material.BadgedBox(BaselineText("H\nH", anchorInk),
+            Material.Badge("99+", Options)), width: 96, height: 72))
+        using (var icon = Material.BadgedBox(Material.Icon(Material3Symbol.Check), Material.Badge("99+", Options)))
+        {
+            UiTextBaselines referenceLines = default, reportedLines = default, iconLines = default;
+            fixture.Capture(ui =>
+            {
+                ui.EnableRootViewportContentLayout(contentPadding: 24);
+                var fit = UiBoxConstraints.Loose(new(Width, Height));
+                badged.MeasureConstrained(ui, fit);
+                reference.MeasureConstrained(ui, fit, out referenceLines);
+                badged.MeasureConstrained(ui, fit, out reportedLines);
+                icon.MeasureConstrained(ui, fit, out iconLines);
+            }, Idle);
+            check(referenceLines.First is > 12 && referenceLines.Last - referenceLines.First == 24 &&
+                reportedLines == referenceLines && iconLines == default,
+                $"The assigned slot reports only its centered anchor's baselines, even after a size-only pass ({referenceLines}, {reportedLines}, {iconLines})");
+        }
+
+        using var baselineRow = Dux.Row(new UiFlexOptions(Spacing: 24, CrossAxisAlignment: UiCrossAxisAlignment.FirstBaseline),
+            Dux.SizedBox(Material.BadgedBox(BaselineText("H\nH", anchorInk), Material.Badge("99+", Options)), width: 96, height: 72),
+            Dux.Flexible(BaselineText("H", peerInk)));
+        sample = baselineRow;
+        var firstAligned = Frame();
+        var firstAnchorInk = ColorBounds(firstAligned, anchorInk, tolerance: 20);
+        var firstPeerInk = ColorBounds(firstAligned, peerInk, tolerance: 20);
+        baselineRow.Options = baselineRow.Options with { CrossAxisAlignment = UiCrossAxisAlignment.LastBaseline };
+        var lastAligned = Frame();
+        var lastAnchorInk = ColorBounds(lastAligned, anchorInk, tolerance: 20);
+        var lastPeerInk = ColorBounds(lastAligned, peerInk, tolerance: 20);
+        check(firstAnchorInk.Width > 0 && firstPeerInk.Width > 0 && firstAnchorInk.Y == firstPeerInk.Y &&
+            lastAnchorInk == firstAnchorInk && lastPeerInk.Y == lastAnchorInk.Y + 24,
+            $"FirstBaseline and LastBaseline place the peer alongside the corresponding anchor glyphs ({firstAnchorInk}, {firstPeerInk}; {lastAnchorInk}, {lastPeerInk})");
+        fixture.WriteCapturePng(Path.Combine(output, "material-badged-last-baseline.png"), lastAligned);
+
+        UiWidget DirectText(string text, UiColor color) =>
+            Material.ProvideTextStyle(Material.Text(text), new UiTextDefaults(Color: color));
+        using var directRow = Dux.Row(new UiFlexOptions(Spacing: 24, CrossAxisAlignment: UiCrossAxisAlignment.FirstBaseline),
+            Material.BadgedBox(DirectText("H\r\nH\n\nH", anchorInk), Material.Badge(Options)),
+            DirectText("H", peerInk));
+        sample = directRow;
+        var directFirst = Frame();
+        var directAnchorInk = ColorBounds(directFirst, anchorInk, tolerance: 20);
+        var directFirstPeer = ColorBounds(directFirst, peerInk, tolerance: 20);
+        directRow.Options = directRow.Options with { CrossAxisAlignment = UiCrossAxisAlignment.LastBaseline };
+        var directLast = Frame();
+        var directLastAnchor = ColorBounds(directLast, anchorInk, tolerance: 20);
+        var directLastPeer = ColorBounds(directLast, peerInk, tolerance: 20);
+        check(directAnchorInk.Width > 0 && directFirstPeer.Width > 0 && directLastPeer.Width > 0 &&
+            MathF.Abs(directFirstPeer.Y - directAnchorInk.Y) <= 1 &&
+            MathF.Abs(directLastPeer.Y + directLastPeer.Height - directLastAnchor.Y - directLastAnchor.Height) <= 1 &&
+            directLastPeer.Y > directFirstPeer.Y && directLastAnchor.Height == directAnchorInk.Height,
+            $"Unstyled direct text aligns a peer to the actual first and last visible anchor lines ({directAnchorInk}, {directFirstPeer}; {directLastAnchor}, {directLastPeer})");
+        var nativeFont = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "segoeui.ttf");
+        DirectTextLineBaselineChecks.Run(Duxel.Platform.Windows.WindowsPlatformTextBackend.Instance, nativeFont, check);
+
+        var selection = new UiState<string?>("other");
+        const string decoratedLabel = "Files";
+        using var tabRow = Dux.SizedBox(Material.PrimaryTabRow("Files and other",
+            [new("files", decoratedLabel, IconOnly: true)
+                { IconContent = Material.BadgedBox(Material.Icon(Material3Symbol.Menu), Material.Badge("99+", Options)) },
+                new("other", "Other")], selection.Binding), width: 144, height: 48);
+        sample = tabRow;
+        var limitedImage = Frame(textScale: 2);
+        var limited = ColorBounds(limitedImage, Fill, tolerance: 48);
+        var limitedTab = Tab(decoratedLabel).Node.Bounds;
+        check(limited.Width == smallAnchorBadge.Width && limited.Height == smallAnchorBadge.Height &&
+            limited.X + limited.Width == limitedTab.X + limitedTab.Width && limited.Y == limitedTab.Y,
+            $"A Material tab moves a wide badge inside its end and top bounds without cropping it ({limited}, {limitedTab})");
+        var badgePoint = new UiVector2(limited.X + limited.Width / 2, limited.Y + limited.Height / 2);
+        Frame(Idle with { MousePosition = badgePoint, LeftMouseDown = true, LeftMousePressed = true }, textScale: 2);
+        Frame(Idle with { MousePosition = badgePoint, LeftMouseReleased = true }, textScale: 2);
+        check(selection.Value == "files" && Tab(decoratedLabel).Node.Selected == true,
+            "A badge in a tab icon is decorative and leaves the whole tab selectable");
+
+        rtl = true;
+        var mirroredImage = Frame(textScale: 2);
+        var mirrored = ColorBounds(mirroredImage, Fill, tolerance: 48);
+        var rtlTab = Tab(decoratedLabel).Node.Bounds;
+        check(mirrored.X == rtlTab.X && mirrored.Y == rtlTab.Y && mirrored.Width == limited.Width,
+            $"The logical end bound is the left edge for an RTL Material tab ({mirrored}, {rtlTab})");
+        fixture.WriteCapturePng(Path.Combine(output, "material-tab-badge-ltr.png"), limitedImage);
+        fixture.WriteCapturePng(Path.Combine(output, "material-tab-badge-rtl.png"), mirroredImage);
+        rtl = false;
+
+        var indicatorWidth = 0f;
+        using var customIconTab = Dux.SizedBox(Material.PrimaryTabRow("Measured icon", [
+            new Material3TabItem("files", decoratedLabel, IconOnly: true)
+            {
+                IconContent = Dux.SizedBox(Material.Icon(Material3Symbol.Menu), width: 66, height: 24)
+            },
+            new Material3TabItem("other", "Other")
+        ], selection.Binding, new Material3TabRowAppearance
+        {
+            MatchIndicatorContent = true,
+            IndicatorLayout = new()
+            {
+                Calculate = request =>
+                {
+                    indicatorWidth = request.GetTabPosition(request.SelectedIndex).ContentWidth;
+                    return request.DefaultBounds;
+                }
+            }
+        }), width: 144, height: 48);
+        sample = customIconTab;
+        Frame();
+        check(indicatorWidth == 34, $"A tab with only a custom icon measures its actual indicator content width ({indicatorWidth})");
+
+        var chosenFill = new UiColor(204, 75, 132);
+        Material3NavigationItem[] Destinations() =>
+        [
+            new("files", decoratedLabel, Material3Symbol.Menu, IconOnly: true)
+            {
+                IconContent = Material.BadgedBox(Material.Icon(Material3Symbol.Menu), Material.Badge("99+", Options)),
+                SelectedIconContent = Material.BadgedBox(Material.Icon(Material3Symbol.Check),
+                    Material.Badge("99+", new Material3BadgeOptions(chosenFill, Ink)))
+            },
+            new("other", "Other", Material3Symbol.More, IconOnly: true)
+        ];
+        using var bar = Material.NavigationBar("Navigation bar", selection.Binding, Destinations(), reducedMotion: true);
+        using var rail = Material.NavigationRail("Navigation rail", selection.Binding, Destinations(), reducedMotion: true);
+        using var shortBar = Material.ShortNavigationBar("Short navigation bar", selection.Binding, Destinations(), reducedMotion: true);
+        var expanded = new UiState<bool>(true);
+        using var wideRail = Material.WideNavigationRail("Wide navigation rail", selection.Binding, Destinations(), expanded.Binding, reducedMotion: true);
+        CheckDestination(bar, "navigation bar");
+        CheckDestination(rail, "navigation rail");
+        CheckDestination(shortBar, "short navigation bar");
+        CheckDestination(wideRail, "expanded navigation rail");
+
+        void CheckDestination(UiWidget control, string name)
+        {
+            sample = control;
+            selection.Value = "other";
+            var normal = ColorBounds(Frame(textScale: 2), Fill, tolerance: 32);
+            var destination = Tab(decoratedLabel).Node.Bounds;
+            selection.Value = "files";
+            var active = Frame(textScale: 2);
+            var selectedBadge = ColorBounds(active, chosenFill, tolerance: 32);
+            check(MathF.Abs(normal.Width - smallAnchorBadge.Width) <= 1 && normal.Height == smallAnchorBadge.Height &&
+                normal.X >= destination.X && normal.X + normal.Width <= destination.X + destination.Width &&
+                normal.Y >= destination.Y && selectedBadge.Height == normal.Height &&
+                MathF.Abs(selectedBadge.Width - normal.Width) <= 1 && MathF.Abs(selectedBadge.X - normal.X) <= 1 &&
+                selectedBadge.Y == normal.Y && ColorBounds(active, Fill, tolerance: 32) == default,
+                $"The {name} bounds the owned badge and paints the selected icon without shifting the destination ({normal}, {selectedBadge}, {destination})");
+        }
+
         var forced = new UiForcedColorPalette(new(4, 8, 16), new(240, 230, 220), new(110, 120, 130),
             new(10, 90, 180), new(250, 240, 230), new(30, 200, 220), new(20, 30, 40), new(210, 220, 230));
         fixture.Context.SetDesign(Material3Theme.Dark with { Theme = forced.Apply(Material3Theme.Dark.Theme) });
@@ -123,6 +319,8 @@ internal static class Material3BadgeRenderingTests
 
         UiAccessibilityElement Button(string name) => tree.CaptureSnapshot().Elements.Single(item =>
             item.Node.Name == name && item.Node.Role == UiAccessibilityRole.Button);
+        UiAccessibilityElement Tab(string name) => tree.CaptureSnapshot().Elements.Single(item =>
+            item.Node.Name == name && item.Node.Role == UiAccessibilityRole.Tab);
     }
 
     private static UiRect ColorBounds(byte[] pixels, UiColor color, int tolerance = 0)

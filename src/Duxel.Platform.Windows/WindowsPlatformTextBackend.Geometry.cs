@@ -26,7 +26,8 @@ public sealed partial class WindowsPlatformTextBackend
         var characters = new List<PlatformTextCharacterGeometry>();
         var advance = 0f;
         var size = vectorMetrics ? request.FontSize : Math.Clamp(MathF.Round(request.FontSize), 1, 512);
-        var geometry = WindowsDirectWriteGlyphRasterizer.CreateContextualLineGeometry(request.FontPath, request.SecondaryFontPath, text, size);
+        var geometry = WindowsDirectWriteGlyphRasterizer.CreateContextualLineGeometry(request.FontPath, request.SecondaryFontPath,
+            text, size, request.LetterSpacing);
         carets = geometry.Carets;
         foreach (var character in geometry.Characters)
             characters.Add(new(character.Start, character.Length, character.Left, character.Width, character.Level));

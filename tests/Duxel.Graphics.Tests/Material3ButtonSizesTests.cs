@@ -144,9 +144,11 @@ internal static class Material3ButtonSizesTests
             .Single(item => item.Color == colors.Primary &&
                 Center(bounds).X > item.Rect.X && Center(bounds).X < item.Rect.X + item.Rect.Width &&
                 Center(bounds).Y > item.Rect.Y && Center(bounds).Y < item.Rect.Y + item.Rect.Height);
-        static UiRectFilledPrimitive Shadow(UiDrawData data) => data.DrawLists.SelectMany(list => list.Commands
+        static UiRectFilledPrimitive Shadow(UiDrawData data, UiRect target) => data.DrawLists.SelectMany(list => list.Commands
             .Where(command => command.PrimitiveDrawMode == (uint)UiRectGeometryVariant.SoftShadow)
-            .Select(command => list.RectFilledPrimitives![(int)command.IndexOffset])).Single();
+            .Select(command => list.RectFilledPrimitives![(int)command.IndexOffset]))
+            .Single(shadow => MathF.Abs(Center(shadow.Rect).X - Center(target).X) < .01f &&
+                MathF.Abs(Center(shadow.Rect).Y - Center(target).Y) < .01f);
         static UiVector2 Center(UiRect rect) => new(rect.X + rect.Width * .5f, rect.Y + rect.Height * .5f);
         UiInputState Hold(UiRect rect) => idle with { MousePosition = Center(rect), LeftMouseDown = true };
         static uint Pixel(byte[] pixels, float x, float y) =>
@@ -195,15 +197,15 @@ internal static class Material3ButtonSizesTests
 
         var raised = Bounds("Raised");
         using var raisedIdle = Frame();
-        var idleShadow = Shadow(raisedIdle);
+        var idleShadow = Shadow(raisedIdle, raised);
         var hoverInput = idle with { MousePosition = Center(raised) };
         using (Frame(hoverInput)) { }
         using var hovered = Frame(hoverInput, .2f);
-        check(Shadow(hovered).BorderThickness > idleShadow.BorderThickness && idleShadow.CornerRadius == 28,
+        check(Shadow(hovered, raised).BorderThickness > idleShadow.BorderThickness && idleShadow.CornerRadius == 28,
             "The elevated button lifts on hover and its shadow uses the resting face corners");
         using (Frame(Hold(raised) with { LeftMousePressed = true })) { }
         using var raisedHeld = Frame(Hold(raised), .5f);
-        check(Shadow(raisedHeld).BorderThickness == idleShadow.BorderThickness && Shadow(raisedHeld).CornerRadius == 12,
+        check(Shadow(raisedHeld, raised).BorderThickness == idleShadow.BorderThickness && Shadow(raisedHeld, raised).CornerRadius == 12,
             "The elevated button returns to its pressed elevation and follows the current corner shape");
         using (Frame(idle with { MousePosition = Center(raised), LeftMouseReleased = true })) { }
 
@@ -272,8 +274,8 @@ internal static class Material3ButtonSizesTests
             check(Pixel(resting, face, 9, 9) == paper && Pixel(partial, face, 9, 9) != paper &&
                 Pixel(partial, face, 5, 5) == paper && Pixel(settled, face, 5, 5) != paper,
                 "An external press animates between cut shapes and clips the visible state layer");
-            check(Pixel(partial, mixed, 8, 8) != paper && Pixel(settled, mixed, 8, 8) == paper,
-                "A rounded-to-cut transition switches families at the animation midpoint");
+            check(Pixel(partial, mixed, 8, 8) == paper && Pixel(settled, mixed, 8, 8) == paper,
+                "A rounded-to-cut transition switches contour families as soon as the state changes");
             check(clickCount == 0 && Bounds("Cut") == face && Bounds("Mixed") == mixed,
                 "A shared visual press preserves both accessible targets and invokes neither button");
             fixture.WriteCapturePng(Path.Combine(output, "material-button-cut-external-press.png"), settled);

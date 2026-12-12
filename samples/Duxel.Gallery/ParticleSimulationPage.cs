@@ -5,12 +5,17 @@ namespace Duxel.Gallery;
 internal sealed class ParticleSimulationPage : RenderLabPage
 {
     public override string Title => "GPU particle simulation";
-    public override string Description => GalleryText.Get("Click the swarm to play or pause. Drag the bright gate left to squeeze the swarm, or fill the arena to watch hundreds of particles collide.");
+    public override string Description => "Observe a Vulkan compute simulation as its particle count and collision bounds change.";
+    protected override string ComparisonSteps =>
+        "Start with Single step while paused and watch the update count and particle positions. Fill the arena, start the simulation and drag the gate. Pause again to inspect the new positions and the displayed boundary width.";
+    protected override string DuxelAdvantage =>
+        "The host sends the initial particles, collision bounds and time step. Vulkan computes positions and draws from the resulting state, so the application does not recalculate and upload every particle's position on every frame.";
     protected override string ApiNotes => GalleryText.Get("Append adds seeds while preserving the particles already in motion. Dragging the gate changes UiGpuParticleFrame.Bounds. AddGpuParticles sends the new bounds and time step to the Vulkan simulation.");
     protected override string ApiSource => "UiGpuParticles";
     private UiGpuParticleSystem? _system;
     private bool _playing;
     private int _count = 64, _steps;
+    private int _submittedUpdates;
     private double? _previous;
     private float _gate = .85f;
     private bool _fast;
@@ -32,6 +37,7 @@ internal sealed class ParticleSimulationPage : RenderLabPage
         _count = 64;
         _playing = false;
         _steps = 0;
+        _submittedUpdates = 0;
         _gate = .85f;
         _previous = null;
     }
@@ -87,7 +93,10 @@ internal sealed class ParticleSimulationPage : RenderLabPage
         if (_steps > 0) _steps--;
         _previous = now;
         draw.AddGpuParticles(new(_system!, bounds, dt, Radius: 4, Speed: _fast ? 240 : 110));
-        Status = GalleryText.Format("Particles {0}/512 · step {1:F1} ms", _count, dt * 1000);
+        if (dt > 0)
+            _submittedUpdates++;
+        Status = GalleryText.Format("Particles {0}/512 · update requests {1} · step {2:F1} ms · arena width {3:P0}",
+            _count, _submittedUpdates, dt * 1000, _gate);
         if (_playing || _steps > 0) ui.RequestFrameAt(now + 1d / 60);
     }
 

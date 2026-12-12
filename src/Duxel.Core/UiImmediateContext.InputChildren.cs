@@ -12,6 +12,31 @@ internal readonly record struct UiLayoutSlotPaint(UiPaintGroup Group, float Opac
 
 public sealed partial class UiImmediateContext
 {
+    private (UiRect Bounds, bool RightToLeft)? _decorationPlacement;
+
+    internal (UiRect Bounds, bool RightToLeft)? DecorationPlacement =>
+        _decorationPlacement is { } placement
+            ? (UiWidgetAffineLayout.MapBounds(placement.Bounds, _widgetFromScreen), placement.RightToLeft)
+            : null;
+
+    internal DecorationPlacementScope BeginDecorationPlacement(UiRect bounds, bool rightToLeft) =>
+        new(this, WidgetScreenBounds(bounds), rightToLeft);
+
+    internal readonly struct DecorationPlacementScope : IDisposable
+    {
+        private readonly UiImmediateContext _ui;
+        private readonly (UiRect Bounds, bool RightToLeft)? _previous;
+
+        internal DecorationPlacementScope(UiImmediateContext ui, UiRect bounds, bool rightToLeft)
+        {
+            _ui = ui;
+            _previous = ui._decorationPlacement;
+            ui._decorationPlacement = (bounds, rightToLeft);
+        }
+
+        public void Dispose() => _ui._decorationPlacement = _previous;
+    }
+
     internal bool ClipsDecorationOverflow { get; private set; }
 
     internal UiVector2 MeasureClippedLayoutDecoration(UiWidget widget, UiBoxConstraints constraints)
@@ -19,6 +44,14 @@ public sealed partial class UiImmediateContext
         var previous = ClipsDecorationOverflow;
         ClipsDecorationOverflow = true;
         try { return widget.MeasureConstrained(this, constraints); }
+        finally { ClipsDecorationOverflow = previous; }
+    }
+
+    internal UiVector2 MeasureClippedLayoutDecoration(UiWidget widget, UiBoxConstraints constraints, out UiTextBaselines baselines)
+    {
+        var previous = ClipsDecorationOverflow;
+        ClipsDecorationOverflow = true;
+        try { return widget.MeasureConstrained(this, constraints, out baselines); }
         finally { ClipsDecorationOverflow = previous; }
     }
 
@@ -61,6 +94,61 @@ public sealed partial class UiImmediateContext
             _accessibility = accessibility;
             _keyEvents = keys;
             _blockingKeyboardTier = blocking;
+        }
+    }
+
+    private System.Text.StringBuilder? _decorationName;
+    private System.Text.StringBuilder? _decorationNameScratch;
+
+    private string RenderNamedDecoration(UiWidget widget, UiRect bounds)
+    {
+        var old = _decorationName;
+        var name = old is null ? (_decorationNameScratch ??= new()) : new System.Text.StringBuilder();
+        _decorationName = name;
+        try
+        {
+            RenderLayoutDecoration(widget, bounds);
+            return name.ToString();
+        }
+        finally
+        {
+            name.Clear();
+            _decorationName = old;
+        }
+    }
+
+    internal System.Text.StringBuilder? CaptureDecorationName(UiWidget widget)
+    {
+        if (_decorationName is not { } collector || string.IsNullOrWhiteSpace(widget.AccessibleName))
+            return null;
+        AppendDecorationText(widget.AccessibleName);
+        // An explicit widget name replaces that widget's descendants in the label name.
+        _decorationName = null;
+        return collector;
+    }
+
+    internal void RestoreDecorationName(System.Text.StringBuilder? collector)
+    {
+        if (collector is not null)
+            _decorationName = collector;
+    }
+
+    private void AppendDecorationText(string? text)
+    {
+        if (_decorationName is not { } name || text is null)
+            return;
+        var separated = name.Length != 0;
+        foreach (var character in text)
+        {
+            if (char.IsWhiteSpace(character) || char.IsControl(character))
+            {
+                separated = name.Length != 0;
+                continue;
+            }
+            if (separated)
+                name.Append(' ');
+            name.Append(character);
+            separated = false;
         }
     }
 
@@ -207,6 +295,10 @@ public sealed partial class UiImmediateContext
         return target == fallbackFocus;
     }
 
+    internal void RenderStatefulLayoutSlot(UiWidget widget, UiRect bounds, UiLayoutSlotNavigation navigation,
+        UiLayoutSlotPaint? paint)
+        => RenderStatefulLayoutSlot(widget, bounds, _accessibilityParent, IsControlEnabled, navigation, fallbackFocus: null, paint);
+
     private const int RetainedInputSlotDepth = 8;
     private UiDrawListBuilder?[]? _inputSlotBuilders;
     private int _inputSlotDepth;
@@ -214,6 +306,46 @@ public sealed partial class UiImmediateContext
     private int _inputSlotBoundsTier;
     private bool _layoutChildConstraints;
     internal (int Builders, int Depth) InputSlotCaptureStorage => (_inputSlotBuilders?.Count(static b => b is not null) ?? 0, _inputSlotDepth);
+
+    internal DeferredLayoutPaint DeferLayoutPaint() => new(this);
+
+    internal UiDrawListBuilder? SiblingPaint(bool raised, ref DeferredLayoutPaint? deferred)
+    {
+        if (!raised)
+            return null;
+        deferred ??= DeferLayoutPaint();
+        return deferred.Value.Builder;
+    }
+
+    internal static void AppendSiblingPaint(ref DeferredLayoutPaint? deferred)
+    {
+        if (deferred is not { } paint)
+            return;
+        paint.Append();
+        deferred = paint;
+    }
+
+    internal struct DeferredLayoutPaint : IDisposable
+    {
+        private readonly UiImmediateContext _owner;
+        internal UiDrawListBuilder Builder { get; }
+        private bool _appended;
+
+        internal DeferredLayoutPaint(UiImmediateContext owner)
+        {
+            _owner = owner;
+            Builder = owner.BeginInputSlotCapture();
+        }
+
+        internal void Append()
+        {
+            _owner._builder.AppendDeferredFrom(Builder);
+            _appended = true;
+        }
+
+        public void Dispose() => _owner.EndInputSlotCapture(Builder, _appended);
+    }
+
     private UiDrawListBuilder BeginInputSlotCapture()
     {
         var depth = _inputSlotDepth++;
@@ -246,7 +378,7 @@ public sealed partial class UiImmediateContext
         }
     }
     private bool RenderAllocatedChild(UiDrawListBuilder capture, UiWidget child, UiRect bounds, UiRect root, bool constrainLayout = false,
-        bool clipToAllocation = true, bool renderContentOnly = false)
+        bool clipToAllocation = true, bool renderContentOnly = false, UiRect? directContactCell = null)
     {
         var previous = _builder;
         var previousBounds = _inputSlotBounds;
@@ -272,6 +404,7 @@ public sealed partial class UiImmediateContext
             _tableActive = false;
             var clipAllocation = clipToAllocation && !child.AllowsVisualOverflow;
             using var clip = BeginControlClip(IntersectRect(inheritedClip, clipAllocation ? IntersectRect(root, bounds) : root));
+            using var directContact = PlaceDirectContactTarget(bounds, root, inheritedClip, directContactCell);
             if (renderContentOnly)
                 child.RenderUnpresentedContent(this);
             else

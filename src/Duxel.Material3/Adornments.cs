@@ -8,7 +8,7 @@ public sealed record Material3IconOptions(string? ContentDescription = null, UiC
     bool PreserveSourceColors = false)
 {
     /// <summary>Reads an optional live tint each time the icon is drawn.</summary>
-    public Func<UiColor>? TintProvider { get; init; }
+    [UiDslOptions] public Func<UiColor>? TintProvider { get; init; }
 }
 
 public static partial class Material
@@ -18,20 +18,32 @@ public static partial class Material
     private static readonly UiColor UnmodifiedSymbol = new(0, 0, 0);
 
     public static UiWidget Icon(Material3Symbol symbol, float size = 24) => Icon(symbol, DefaultIconOptions, size);
+    /// <summary>A dropdown's trailing symbol, sized to 20 DIP in standard mode and 24 DIP in precision mode.</summary>
+    public static UiWidget DropdownMenuTrailingIcon(Material3Symbol symbol, Material3IconOptions? options = null)
+        => CreateIcon(Symbol(symbol), options ?? DefaultIconOptions, new(20, 20), intrinsicSize: null, isSymbol: true, menuTrailing: true);
     public static UiWidget Icon(UiMenuIcon icon, float size = 24) => Icon(icon, DefaultIconOptions, size);
     public static UiWidget Icon(Material3Symbol symbol, Material3IconOptions options, float size = 24)
-        => CreateIcon(Symbol(symbol), options, size, UnmodifiedSymbol);
+        => CreateIcon(Symbol(symbol), options, SquareIcon(size), intrinsicSize: null, isSymbol: true);
 
     public static UiWidget Icon(UiMenuIcon icon, Material3IconOptions options, float size = 24)
-        => CreateIcon(icon, options, size, UnmodifiedArtwork);
+        => CreateIcon(icon, options, SquareIcon(size), intrinsicSize: null, isSymbol: false);
 
-    private static UiWidget CreateIcon(UiMenuIcon icon, Material3IconOptions options, float size, UiColor sourceColor)
+    /// <summary>Fits a compiled painter to its own dimensions or to an explicit square viewport.</summary>
+    public static UiWidget Icon(UiMenuIcon icon, UiVector2 intrinsicSize, Material3IconOptions? options = null, float? size = null)
+    {
+        ValidateIconSize(intrinsicSize.X);
+        ValidateIconSize(intrinsicSize.Y);
+        return CreateIcon(icon, options ?? DefaultIconOptions, size is { } side ? SquareIcon(side) : intrinsicSize,
+            intrinsicSize, isSymbol: false);
+    }
+
+    private static UiWidget CreateIcon(UiMenuIcon icon, Material3IconOptions options, UiVector2 size,
+        UiVector2? intrinsicSize, bool isSymbol, bool menuTrailing = false)
     {
         if (icon.IsEmpty)
             throw new ArgumentException("An icon is required.", nameof(icon));
-        ValidateIconSize(size);
         ValidateIconColors(options);
-        return new MaterialIcon(icon, size, options, sourceColor) { AccessibleName = options.ContentDescription };
+        return new MaterialIcon(icon, size, options, intrinsicSize, isSymbol, menuTrailing) { AccessibleName = options.ContentDescription };
     }
 
     /// <summary>Fits a bitmap icon to its intrinsic size, or to an explicit square viewport.</summary>
@@ -75,6 +87,12 @@ public static partial class Material
             throw new ArgumentOutOfRangeException(nameof(size));
     }
 
+    private static UiVector2 SquareIcon(float size)
+    {
+        ValidateIconSize(size);
+        return new(size, size);
+    }
+
     private static void ValidateIconColors(Material3IconOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);
@@ -91,16 +109,30 @@ public static partial class Material
             : explicitColor ?? options.TintProvider?.Invoke() ?? options.Tint ?? inherited ?? theme.Text;
     }
 
-    private sealed class MaterialIcon(UiMenuIcon icon, float size, Material3IconOptions options, UiColor sourceColor)
-        : UiIcon(icon, new(size, size), default)
+    private sealed class MaterialIcon(UiMenuIcon icon, UiVector2 size, Material3IconOptions options,
+        UiVector2? intrinsicSize, bool isSymbol, bool menuTrailing) : UiIcon(icon, size, default)
     {
+        private readonly UiPaintGroup? _tintGroup = isSymbol || options.PreserveSourceColors ? null : new();
+
+        protected override UiVector2 MeasureContent(UiControlContext context)
+            => context.ConstrainToLayout(ResolveSize(context));
+
+        private UiVector2 ResolveSize(UiControlContext context)
+            => menuTrailing && Material3Theme.UsesPrecisionPointerSizing(context) ? new(24, 24) : Size;
+
         protected override void RenderControl(UiImmediateContext ui)
         {
-            var tint = options.PreserveSourceColors ? sourceColor : ResolveIconTint(ui, options,
+            var tint = options.PreserveSourceColors ? (isSymbol ? UnmodifiedSymbol : UnmodifiedArtwork) : ResolveIconTint(ui, options,
                 Color != default ? Color : ThemeTint?.Invoke(ui.ButtonTheme));
-            var bounds = ui.RenderIcon(Icon, HoverIcon, Size, tint);
+            var bounds = ui.RenderIcon(Icon, HoverIcon, ResolveSize(new(ui)), tint, intrinsicSize, _tintGroup);
             if (AccessibleName is { Length: > 0 } name)
                 ui.ExposeImageAccessibility(PrimaryInputId(name), name, bounds);
+        }
+
+        protected override void OnDispose()
+        {
+            _tintGroup?.Dispose();
+            base.OnDispose();
         }
     }
 

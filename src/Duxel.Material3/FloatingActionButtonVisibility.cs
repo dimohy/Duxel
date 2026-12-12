@@ -2,14 +2,39 @@ using Duxel.Core;
 
 namespace Duxel.Material3;
 
-/// <summary>Overrides a FAB visibility spring with a timed easing curve.</summary>
+/// <summary>Overrides FAB motion with a timed easing curve or keyframes.</summary>
 [UiDslOptions]
 public sealed record Material3FabMotionTiming(float DurationSeconds, UiAnimationEasing Easing = UiAnimationEasing.OutCubic)
 {
-    /// <summary>Optional C# timing curve. YAML uses the named easing.</summary>
-    public UiCubicBezier? Curve { get; init; }
+    /// <summary>Optional timing curve that overrides the named easing.</summary>
+    [UiDslOptions] public UiCubicBezier? Curve { get; init; }
 
-    internal UiTransitionOptions ToTransition() => new UiTransitionOptions(DurationSeconds, Easing) { Curve = Curve }.Validate();
+    /// <summary>Optional intermediate progress values and segment easings. Choose this or <see cref="Curve"/>.</summary>
+    [UiDslOptions] public UiAnimationKeyframe[]? Keyframes { get; init; }
+    [UiDslOptions] public UiKeyframeInterpolation KeyframeInterpolation { get; init; }
+    /// <summary>Absolute keyframes specify actual expansion, scale progress, or opacity in either direction.</summary>
+    [UiDslOptions] public UiKeyframeValues KeyframeValues { get; init; }
+    /// <summary>Optionally matches spline endpoint velocities using a bias from zero to one.</summary>
+    [UiDslOptions] public float? SplinePeriodicBias { get; init; }
+
+    /// <summary>Waits this long before each play of the animation.</summary>
+    [UiDslOptions] public float DelaySeconds { get; init; }
+    /// <summary>Optionally repeats the timing with restart or alternating direction.</summary>
+    [UiDslOptions] public UiAnimationRepeat? Repeat { get; init; }
+
+    internal UiTransitionOptions ToTransition()
+    {
+        if (Keyframes is null && (KeyframeInterpolation != UiKeyframeInterpolation.Eased ||
+            KeyframeValues != UiKeyframeValues.Relative || SplinePeriodicBias.HasValue))
+            throw new ArgumentException("Specify keyframes before configuring their interpolation or values.", nameof(Keyframes));
+        return new UiTransitionOptions(DurationSeconds, Easing)
+        {
+            Curve = Curve,
+            Keyframes = Keyframes is { } frames ? new(frames, KeyframeInterpolation, SplinePeriodicBias, KeyframeValues) : null,
+            DelaySeconds = DelaySeconds,
+            Repeat = Repeat,
+        }.Validate();
+    }
 }
 
 /// <summary>Configures the scale origin, hidden scale and optional visibility timing of a FAB.</summary>
@@ -40,7 +65,8 @@ public static partial class Material
         private readonly float _targetScale;
         private readonly float _paintOutset;
         private readonly bool _reducedMotion;
-        private VisibilityChannel _scale, _alpha;
+        private readonly UiTransitionOptions? _scaleTiming, _alphaTiming;
+        private MotionChannel _scale, _alpha;
         private UiPaintGroup? _fade;
         private bool _initialized;
 
@@ -50,8 +76,7 @@ public static partial class Material
             OwnChild("fab", child);
             (_child, _visible, _alignment, _targetScale, _reducedMotion) = (child, visible, alignment, targetScale, reducedMotion);
             _paintOutset = child is FabActionButton fab ? fab.VisibilityPaintOutset : 32;
-            _scale = new(scale);
-            _alpha = new(alpha);
+            (_scaleTiming, _alphaTiming) = (scale, alpha);
         }
 
         internal override bool AllowsVisualOverflow => true;
@@ -59,7 +84,9 @@ public static partial class Material
         protected override UiVector2 MeasureContent(UiControlContext context)
         {
             var ui = context.Immediate;
-            if (!_visible.Value && (!_initialized || Reduced(ui) || _alpha.Sample(ui.GetTime()) <= 0))
+            var alphaTiming = _alphaTiming ?? Material3Theme.CustomMotion(ui.ButtonTheme)?.Effects;
+            if (!_visible.Value && (!_initialized || Reduced(ui) || alphaTiming is { ReducedMotion: true } or { TotalDurationSeconds: 0 }
+                || _alpha.Sample(ui.GetTime()) <= 0))
                 return default;
             return context.MeasureConstrained(_child, context.LayoutConstraints);
         }
@@ -70,9 +97,14 @@ public static partial class Material
             var target = visible ? 1f : 0f;
             var reduced = Reduced(ui);
             var wasAllocated = !visible && _initialized && !reduced && _alpha.Sample(ui.GetTime()) > 0;
-            var expressive = Material3Theme.IsExpressive(ui.ButtonTheme);
-            var scale = _scale.Advance(ui, target, reduced, expressive ? .6 : .9, expressive ? 800 : 1400);
-            var alpha = _alpha.Advance(ui, target, reduced, 1, 3800);
+            var theme = ui.ButtonTheme;
+            var spatial = Material3Theme.Spring(theme, Material3SpringRole.FastSpatial);
+            var effects = Material3Theme.Spring(theme, Material3SpringRole.FastEffects);
+            var motion = Material3Theme.CustomMotion(theme);
+            var scale = Math.Clamp(_scale.Advance(ui, target, reduced, spatial.DampingRatio, spatial.Stiffness,
+                _scaleTiming ?? motion?.Spatial), 0, 1);
+            var alpha = Math.Clamp(_alpha.Advance(ui, target, reduced, effects.DampingRatio, effects.Stiffness,
+                _alphaTiming ?? motion?.Effects), 0, 1);
             _initialized = true;
 
             if (alpha is <= 0 or >= 1)
@@ -102,22 +134,34 @@ public static partial class Material
         protected override void OnDispose() => _fade?.Dispose();
     }
 
-    private struct VisibilityChannel(UiTransitionOptions? timing)
+    private struct MotionChannel
     {
         private MaterialEffectsSpring _spring;
         private UiFloatTransition _tween;
+        private bool _initialized, _usesTiming;
 
-        internal float Sample(double time) => Math.Clamp(timing.HasValue ? _tween.Sample(time) : _spring.SamplePosition(time), 0, 1);
+        internal float Sample(double time) => _usesTiming ? _tween.Sample(time) : _spring.SamplePosition(time);
 
-        internal float Advance(UiImmediateContext ui, float target, bool snap, double damping, double stiffness)
+        internal float Advance(UiImmediateContext ui, float target, bool snap, double damping, double stiffness,
+            UiTransitionOptions? timing, double positionTolerance = .001, double velocityTolerance = .02)
         {
-            if (timing is { } transition)
-                return Math.Clamp(ui.AnimateFloat(ref _tween, target, transition with { ReducedMotion = snap }), 0, 1);
             var now = ui.GetTime();
-            var progress = _spring.Advance(now, target, snap, damping, stiffness, .001, .02);
+            if (_initialized && _usesTiming != timing.HasValue)
+            {
+                var current = Sample(now);
+                if (timing.HasValue)
+                    _tween.Reset(current);
+                else
+                    _spring.Reset(current, now, damping, stiffness);
+            }
+            _initialized = true;
+            _usesTiming = timing.HasValue;
+            if (timing is { } transition)
+                return ui.AnimateFloat(ref _tween, target, transition with { ReducedMotion = snap || transition.ReducedMotion });
+            var progress = _spring.Advance(now, target, snap, damping, stiffness, positionTolerance, velocityTolerance);
             if (!_spring.Settled)
                 ui.RequestFrameAt(now + UiTransitionOptions.DefaultFrameIntervalSeconds);
-            return Math.Clamp(progress, 0, 1);
+            return progress;
         }
     }
 }

@@ -16,6 +16,7 @@
     <ProjectReference Include="../../src/Duxel.Platform.Linux/Duxel.Platform.Linux.csproj" />
     <ProjectReference Include="../../src/Duxel.Vulkan/Duxel.Vulkan.csproj" />
     <Compile Include="../Duxel.Graphics.Tests/PresentationReuseTests.cs" Link="PresentationReuseTests.cs" />
+    <Compile Include="../Duxel.Graphics.Tests/ThemeTransitionRenderingTests.cs" Link="ThemeTransitionRenderingTests.cs" />
     <Compile Include="../Duxel.Graphics.Tests/ViewportClippingTests.cs" Link="ViewportClippingTests.cs" />
     <Compile Include="../Duxel.Graphics.Tests/GlyphTextureReplayTests.cs" Link="GlyphTextureReplayTests.cs" />
     <Compile Include="../Duxel.Graphics.Tests/TextImageMemoryTests.cs" Link="TextImageMemoryTests.cs" />
@@ -36,6 +37,7 @@
     <Compile Include="../Duxel.Graphics.Tests/SvgReplacementPressureTests.cs" Link="SvgReplacementPressureTests.cs" />
     <Compile Include="../Duxel.Graphics.Tests/RadioAllocationRenderingTests.cs" Link="RadioAllocationRenderingTests.cs" />
     <Compile Include="../Shared/CustomRadioAllocationFixture.cs" Link="CustomRadioAllocationFixture.cs" />
+    <Compile Include="../Shared/DirectTextLineBaselineChecks.cs" Link="DirectTextLineBaselineChecks.cs" />
   </ItemGroup>
   <Target Name="RequireGraphicsValidationHooks" BeforeTargets="PrepareForBuild">
     <Error Condition="'$(DuxelValidationHooks)' != 'true'" Text="Linux GPU contracts require -p:DuxelValidationHooks=true for this project and its referenced renderer." />

@@ -148,6 +148,17 @@ public sealed unsafe partial class VulkanRendererBackend
         }
     }
 
+    private static CompositeAlphaFlagsKHR ChooseCompositeAlpha(CompositeAlphaFlagsKHR supported)
+    {
+        if ((supported & CompositeAlphaFlagsKHR.OpaqueBitKhr) != 0)
+            return CompositeAlphaFlagsKHR.OpaqueBitKhr;
+        if ((supported & CompositeAlphaFlagsKHR.InheritBitKhr) != 0)
+            return CompositeAlphaFlagsKHR.InheritBitKhr;
+        if ((supported & CompositeAlphaFlagsKHR.PreMultipliedBitKhr) != 0)
+            return CompositeAlphaFlagsKHR.PreMultipliedBitKhr;
+        return CompositeAlphaFlagsKHR.PostMultipliedBitKhr;
+    }
+
     private unsafe void CreateSwapchain(SwapchainKHR oldSwapchain, Action<Format>? onFormatSelected = null)
     {
         var initLog = oldSwapchain.Handle == 0 ? _options.DiagnosticsLog : null;
@@ -192,20 +203,6 @@ public sealed unsafe partial class VulkanRendererBackend
             desiredImageCount = 2;
         }
 
-        var compositeAlpha = CompositeAlphaFlagsKHR.OpaqueBitKhr;
-        if ((capabilities.SupportedCompositeAlpha & CompositeAlphaFlagsKHR.OpaqueBitKhr) is 0)
-        {
-            compositeAlpha = CompositeAlphaFlagsKHR.InheritBitKhr;
-            if ((capabilities.SupportedCompositeAlpha & CompositeAlphaFlagsKHR.InheritBitKhr) is 0)
-            {
-                compositeAlpha = CompositeAlphaFlagsKHR.PreMultipliedBitKhr;
-                if ((capabilities.SupportedCompositeAlpha & CompositeAlphaFlagsKHR.PreMultipliedBitKhr) is 0)
-                {
-                    compositeAlpha = CompositeAlphaFlagsKHR.PostMultipliedBitKhr;
-                }
-            }
-        }
-
         var createInfo = new SwapchainCreateInfoKHR
         {
             SType = StructureType.SwapchainCreateInfoKhr,
@@ -219,7 +216,7 @@ public sealed unsafe partial class VulkanRendererBackend
             ImageUsage = ImageUsageFlags.ColorAttachmentBit | ImageUsageFlags.TransferDstBit | ImageUsageFlags.TransferSrcBit,
             ImageSharingMode = SharingMode.Exclusive,
             PreTransform = capabilities.CurrentTransform,
-            CompositeAlpha = compositeAlpha,
+            CompositeAlpha = ChooseCompositeAlpha(capabilities.SupportedCompositeAlpha),
             PresentMode = presentMode,
             // Retained images are read after reacquisition. WSI clipping may
             // discard obscured pixels, invalidating otherwise unchanged regions.

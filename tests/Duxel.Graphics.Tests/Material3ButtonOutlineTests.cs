@@ -117,6 +117,7 @@ internal static class Material3ButtonOutlineTests
             ui.EnableRootViewportContentLayout(contentPadding: 12);
             ui.GetWindowDrawList().AddRectFilled(new(0, 0, width, height), paper, ui.WhiteTextureId);
             using var direction = ui.BeginFluentProvider(null, direction: rtl ? UiFlowDirection.RightToLeft : UiFlowDirection.Inherit);
+            using var focus = ui.BeginControlFeedbackScope(new Material3RippleOptions(Focus: Material3RippleFocus.InsetRing));
             panel.Render(ui);
             shadowStats = ui.ShadowTextureStatistics;
         }, input ?? idle, prefersReducedMotion: reduce, deltaTime: time);

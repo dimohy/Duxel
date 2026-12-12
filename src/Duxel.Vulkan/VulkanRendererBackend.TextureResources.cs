@@ -410,6 +410,11 @@ public sealed unsafe partial class VulkanRendererBackend
 
     private void DestroyTextureResource(TextureResource resource)
     {
+        // Popup submissions can borrow an output after the parent frame's fence.
+        foreach (var popup in _ownedPopupPresentations)
+            popup.CompleteCopyFrom(resource.Image);
+        foreach (var bitmap in _ownedPopupBitmaps)
+            bitmap.CompleteCopyFrom(resource.Image);
         ForgetPendingTextureShaderReadTransition(resource.Image);
 
         // The bindless slot is recycled once the deferred destroy point is reached,

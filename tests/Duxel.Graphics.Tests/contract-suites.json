@@ -20,6 +20,7 @@
     "widget-lifetime-only",
     "box-shadow-only",
     "circle-cutout-only",
+    "theme-transition-only",
     "presence-only",
     "avatar-only",
     "rounded-image-only",
@@ -74,6 +75,8 @@
     "calendar-model-only",
     "calendar-wheel-only",
     "calendar-widget-only",
+    "material-date-picker-only",
+    "material-gestures-only",
     "dialog-only",
     "drawer-only",
     "fluent-catalog-only",
@@ -84,6 +87,7 @@
     "gallery-component-source-only",
     "gallery-legacy-source-only",
     "gallery-samples-only",
+    "gallery-workflows-only",
     "holiday-provider-only",
     "hud-content-only",
     "hud-gallery-source-only",
@@ -143,6 +147,30 @@
     "windows-shaping-only"
   ],
   "excludedGraphicsModes": [
+    {
+      "reason": "Windows owned popup and shadow capture checks run in a standalone native window session without a graphics result file",
+      "id": "owned-popup-capture-only"
+    },
+    {
+      "reason": "Windows Credential Manager assertion mode has no output directory or graphics result file",
+      "id": "credential-store-only"
+    },
+    {
+      "reason": "Vulkan readback for Material appearance and interaction; run separately or select navigation during development",
+      "id": "material-selection-rendering-only"
+    },
+    {
+      "reason": "Vulkan readback for Material time controls; run separately",
+      "id": "material-time-picker-only"
+    },
+    {
+      "reason": "Vulkan readback of the Fluent menu bar in light and dark themes; run separately",
+      "id": "fluent-menu-bar-rendering-only"
+    },
+    {
+      "reason": "Tooltip lifecycle includes a live test host and platform events; run separately",
+      "id": "tooltip-only"
+    },
     {
       "reason": "Catalog inventory has no assertion-result schema and is not Fluent completion proof",
       "id": "catalog-only"

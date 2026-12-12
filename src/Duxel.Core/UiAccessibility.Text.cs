@@ -26,7 +26,7 @@ public sealed class UiAccessibilityTextContent
         ArgumentNullException.ThrowIfNull(sourceText);
         SourceText = sourceText;
         DisplayProjection = projection;
-        var text = projection?.Text ?? sourceText;
+        var text = projection?.PublishedText ?? sourceText;
         Text = text;
         var count = 0;
         for (var offset = 0; offset < text.Length; count++)

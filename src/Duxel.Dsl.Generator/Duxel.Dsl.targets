@@ -1,0 +1,29 @@
+<Project>
+  <!-- Include relative to the consumer project, including an SDK virtual file-based project. -->
+  <ItemGroup Condition="'$(DuxelViewFiles)' != ''">
+    <AdditionalFiles Include="$(DuxelViewFiles)" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(DuxelViewFiles)' == '' and '@(AdditionalFiles->WithMetadataValue('Extension', '.duxel'))' == ''">
+    <AdditionalFiles Include="*.duxel" />
+  </ItemGroup>
+  <ItemGroup>
+    <Watch Include="@(AdditionalFiles->WithMetadataValue('Extension', '.duxel'))" />
+  </ItemGroup>
+
+  <PropertyGroup>
+    <_DuxelDslHost Condition="$([System.String]::Copy('$(RuntimeIdentifier)').StartsWith('win'))">Windows</_DuxelDslHost>
+    <_DuxelDslHost Condition="$([System.String]::Copy('$(RuntimeIdentifier)').StartsWith('linux-'))">Linux</_DuxelDslHost>
+    <_DuxelDslHost Condition="'$(_DuxelDslHost)' == '' and $([MSBuild]::IsOSPlatform('Windows'))">Windows</_DuxelDslHost>
+    <_DuxelDslHost Condition="'$(_DuxelDslHost)' == '' and $([MSBuild]::IsOSPlatform('Linux'))">Linux</_DuxelDslHost>
+  </PropertyGroup>
+
+  <!-- Each host provides its own runner registration. Compile against just the selected host. -->
+  <Target Name="SelectDuxelDslHost" AfterTargets="ResolveLockFileReferences">
+    <ItemGroup Condition="'$(_DuxelDslHost)' == 'Windows'">
+      <Reference Remove="@(Reference)" Condition="'%(Reference.NuGetPackageId)' == 'Duxel.Linux.App'" />
+    </ItemGroup>
+    <ItemGroup Condition="'$(_DuxelDslHost)' == 'Linux'">
+      <Reference Remove="@(Reference)" Condition="'%(Reference.NuGetPackageId)' == 'Duxel.Windows.App'" />
+    </ItemGroup>
+  </Target>
+</Project>

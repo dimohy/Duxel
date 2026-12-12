@@ -73,7 +73,8 @@ internal sealed unsafe partial class WindowsDirectWriteGlyphRasterizer
         }
     }
 
-    internal static PlatformTextMeshResult CreateStyledParagraphRunMesh(PlatformTextParagraphRun paragraph, float tolerance)
+    internal static PlatformTextMeshResult CreateStyledParagraphRunMesh(PlatformTextParagraphRun paragraph, float tolerance,
+        bool outlineOnly = false)
     {
         ArgumentNullException.ThrowIfNull(paragraph);
         if (!float.IsFinite(tolerance) || tolerance <= 0)
@@ -89,21 +90,28 @@ internal sealed unsafe partial class WindowsDirectWriteGlyphRasterizer
                 foreach (var placed in paragraph.Glyphs.Span)
                 {
                     var index = checked((ushort)placed.Index);
-                    var key = new VectorGlyphKey(paragraph.FontPath, index, paragraph.FontSize, tolerance);
+                    var key = new VectorGlyphKey(paragraph.FontPath, index, paragraph.FontSize, outlineOnly ? 0 : tolerance);
                     if (!VectorGlyphs.TryGetValue(key, out var glyph))
                     {
-                        if (factory == 0)
+                        if (outlineOnly)
                         {
-                            var id = new Guid("06152247-6F50-465A-9245-118BFD3B6007");
-                            Marshal.ThrowExceptionForHR(D2D1CreateFactory(0, &id, null, &factory));
+                            glyph = new([], [], 0, CaptureGlyphOutline(face, index, paragraph.FontSize));
                         }
-                        glyph = CreateVectorGlyph(factory, face, index, paragraph.FontSize, tolerance);
+                        else
+                        {
+                            if (factory == 0)
+                            {
+                                var id = new Guid("06152247-6F50-465A-9245-118BFD3B6007");
+                                Marshal.ThrowExceptionForHR(D2D1CreateFactory(0, &id, null, &factory));
+                            }
+                            glyph = CreateVectorGlyph(factory, face, index, paragraph.FontSize, tolerance);
+                        }
                         if (VectorGlyphs.Count == VectorGlyphCapacity)
                             VectorGlyphs.Remove(VectorGlyphOrder.Dequeue());
                         VectorGlyphs.Add(key, glyph);
                         VectorGlyphOrder.Enqueue(key);
                     }
-                    meshes.Add(new(glyph.Points, glyph.Indices, new(placed.X, placed.Y)));
+                    meshes.Add(new(glyph.Points, glyph.Indices, new(placed.X, placed.Y)) { Outline = glyph.Outline });
                 }
                 return new(ReadOnlyMemory<UiVector2>.Empty, 0, 0, 0)
                 {

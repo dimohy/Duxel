@@ -15,6 +15,12 @@ public readonly record struct PlatformTextParagraphStyle(int Start, int Length, 
 {
     // Zero keeps the public contract of distinct style indices.
     internal int PaintGroup { get; init; }
+    internal float LetterSpacing { get; init; }
+    /// <summary>OpenType features in CSS font-feature-settings syntax for this source interval.</summary>
+    public string? FontFeatureSettings { get; init; }
+    /// <summary>Preferred BCP 47 language tags for this text interval.</summary>
+    public string? LocaleList { get; init; }
+    internal UiTextGeometricTransform? GeometricTransform { get; init; }
 
     internal bool SharesPaintWith(PlatformTextParagraphStyle other)
         => PaintGroup != 0 && PaintGroup == other.PaintGroup;
@@ -36,6 +42,24 @@ public sealed class PlatformTextParagraphRequest
         get;
     }
     public ReadOnlyMemory<PlatformTextParagraphStyle> Styles => _styles;
+    internal UiTextLocaleRange[] LocaleRanges { get; }
+    internal bool HasGeometricTransform { get; }
+    internal bool HasMixedHorizontalScale { get; }
+    internal bool HasNonPositiveHorizontalScale { get; }
+    internal int StyleIndexAt(int source)
+    {
+        var low = 0;
+        var high = _styles.Length - 1;
+        while (low < high)
+        {
+            var middle = low + (high - low) / 2;
+            if (_styles[middle].Start + _styles[middle].Length <= source)
+                low = middle + 1;
+            else
+                high = middle;
+        }
+        return low;
+    }
     public ReadOnlyMemory<PlatformTextParagraphObject> Objects => _objects;
     public float Width
     {
@@ -45,6 +69,11 @@ public sealed class PlatformTextParagraphRequest
     {
         get;
     }
+    /// <summary>Distributes extra space along wrapped lines. Requires a bounded layout width.</summary>
+    public bool Justify { get; init; }
+    internal bool AnalyzeLineBreaks { get; init; }
+    internal bool SuppressNativeHyphens { get; init; }
+    internal bool UseHintedAdvances { get; init; }
 
     public PlatformTextParagraphRequest(string text, ReadOnlySpan<PlatformTextParagraphStyle> styles,
         float width = float.PositiveInfinity, PlatformTextParagraphDirection direction = PlatformTextParagraphDirection.LeftToRight)
@@ -65,14 +94,23 @@ public sealed class PlatformTextParagraphRequest
                 throw new ArgumentException("Paragraph source must contain valid UTF16.", nameof(text));
             position += consumed;
         }
+        var firstScale = styles[0].GeometricTransform?.ScaleX ?? 1;
         var covered = 0;
         foreach (var style in styles)
         {
             if (style.Start != covered || style.Length < 0 || style.Length > text.Length - covered
                 || string.IsNullOrWhiteSpace(style.FontPath)
                 || style.SecondaryFontPath is not null && string.IsNullOrWhiteSpace(style.SecondaryFontPath)
-                || !float.IsFinite(style.FontSize) || style.FontSize <= 0)
+                || !float.IsFinite(style.FontSize) || style.FontSize <= 0 || !float.IsFinite(style.LetterSpacing))
                 throw new ArgumentException("Paragraph typography must cover valid original source intervals exactly.", nameof(styles));
+            if (style.GeometricTransform is { } transform)
+            {
+                HasGeometricTransform |= !transform.IsIdentity;
+                HasMixedHorizontalScale |= transform.ScaleX != firstScale;
+                HasNonPositiveHorizontalScale |= transform.ScaleX <= 0;
+            }
+            else
+                HasMixedHorizontalScale |= firstScale != 1;
             covered += style.Length;
             if (covered > 0 && covered < text.Length && char.IsHighSurrogate(text[covered - 1]) && char.IsLowSurrogate(text[covered]))
                 throw new ArgumentException("A typography interval cannot split a UTF16 surrogate pair.", nameof(styles));
@@ -90,6 +128,7 @@ public sealed class PlatformTextParagraphRequest
         }
         Text = text;
         _styles = styles.ToArray();
+        LocaleRanges = UiTextLocaleList.Resolve(text, _styles);
         _objects = objects.ToArray();
         Width = width;
         Direction = direction;
@@ -109,6 +148,8 @@ public sealed class PlatformTextParagraphRun
     private readonly PlatformTextParagraphGlyph[] _glyphs;
     internal int RasterHash { get; }
     internal PlatformTextRunRasterContext? RasterContext { get; }
+    internal PlatformTextParagraphRun? NativePaintRun { get; private init; }
+    internal UiTextGeometricTransform? GeometricTransform { get; private init; }
     private static UiVector2 Fraction(UiVector2 origin) => new(origin.X - MathF.Floor(origin.X), origin.Y - MathF.Floor(origin.Y));
     internal bool RasterEquals(PlatformTextParagraphRun other)
     {
@@ -196,16 +237,58 @@ public sealed class PlatformTextParagraphRun
         RasterHash = hash.ToHashCode();
     }
 
-    internal PlatformTextParagraphRun Reposition(int styleIndex, int sourceOffset, float verticalOffset)
+    internal PlatformTextParagraphRun Reposition(int styleIndex, int sourceOffset, float verticalOffset,
+        int sourceLimit = int.MaxValue, int addedPrefix = 0, PlatformParagraphJustification? spacing = null)
     {
         var glyphs = new PlatformTextParagraphGlyph[_glyphs.Length];
+        var originX = spacing?.ProjectX(Origin.X) ?? Origin.X;
+        var sign = (BidiLevel & 1) == 0 ? 1 : -1;
         for (var i = 0; i < glyphs.Length; i++)
         {
             var glyph = _glyphs[i];
-            glyphs[i] = glyph with { SourcePosition = sourceOffset + glyph.SourcePosition, Y = glyph.Y + verticalOffset };
+            var x = spacing?.ProjectX(glyph.X) ?? glyph.X;
+            glyphs[i] = glyph with
+            {
+                SourcePosition = sourceOffset + Math.Clamp(glyph.SourcePosition - addedPrefix, 0, sourceLimit - 1),
+                X = x,
+                // DirectWrite places raster glyphs from the origin and native offsets; Linux uses X.
+                AdvanceOffset = glyph.AdvanceOffset + sign * ((x - glyph.X) - (originX - Origin.X)),
+                Y = glyph.Y + verticalOffset
+            };
         }
-        return new(styleIndex, FontPath, FontSize, BidiLevel, Origin with { Y = Origin.Y + verticalOffset },
-            glyphs, RasterContext);
+        var paint = NativePaintRun;
+        if (paint is not null && spacing is not null && GeometricTransform is { ScaleX: not 0 } transform)
+        {
+            var paintGlyphs = paint._glyphs.ToArray();
+            for (var i = 0; i < paintGlyphs.Length; i++)
+            {
+                var shift = ((glyphs[i].X - _glyphs[i].X) - (originX - Origin.X)) / transform.ScaleX;
+                paintGlyphs[i] = paintGlyphs[i] with { X = paintGlyphs[i].X + shift,
+                    AdvanceOffset = paintGlyphs[i].AdvanceOffset + sign * shift };
+            }
+            paint = new(paint.StyleIndex, paint.FontPath, paint.FontSize, paint.BidiLevel, paint.Origin, paintGlyphs, null);
+        }
+        return new(styleIndex, FontPath, FontSize, BidiLevel, new(originX, Origin.Y + verticalOffset),
+            glyphs, spacing is null ? RasterContext : null) { NativePaintRun = paint, GeometricTransform = GeometricTransform };
+    }
+
+    internal PlatformTextParagraphRun TransformGeometry(float originX, UiTextGeometricTransform transform, float verticalOffset)
+    {
+        if (transform.IsIdentity && originX == Origin.X && verticalOffset == 0)
+            return this;
+        var glyphs = new PlatformTextParagraphGlyph[_glyphs.Length];
+        for (var index = 0; index < glyphs.Length; index++)
+        {
+            var glyph = _glyphs[index];
+            var offset = transform.Apply(new(glyph.X - Origin.X, glyph.Y - Origin.Y));
+            glyphs[index] = glyph with { X = originX + offset.X, Y = glyph.Y + verticalOffset,
+                Advance = glyph.Advance * transform.AdvanceScale, AdvanceOffset = glyph.AdvanceOffset * transform.ScaleX };
+        }
+        return new(StyleIndex, FontPath, FontSize, BidiLevel, new(originX, Origin.Y + verticalOffset), glyphs, null)
+        {
+            NativePaintRun = this,
+            GeometricTransform = transform
+        };
     }
 }
 
@@ -219,12 +302,16 @@ public readonly record struct PlatformTextParagraphLine(int Start, int Length, i
     {
         get; init;
     }
+    internal bool HasDiscretionaryHyphen { get; init; }
+    internal bool HasCollapsedText { get; init; }
+    internal bool? ResolvedRightToLeft { get; init; }
 }
 public readonly record struct PlatformTextParagraphCaret(float X, float Y);
 
 /// <summary>Immutable native paragraph snapshot shared by measurement, painting and source-based interaction.</summary>
 public sealed class PlatformTextParagraphLayout
 {
+    internal ReadOnlyMemory<int> BreakPositions { get; init; }
     private readonly PlatformTextParagraphRun[] _runs;
     private readonly PlatformTextParagraphLine[] _lines;
     private readonly PlatformTextParagraphCaret[] _carets;
@@ -350,6 +437,8 @@ internal sealed class WholeParagraphMaskKey
         hash.Add(request.Text, StringComparer.Ordinal);
         hash.Add(request.Width);
         hash.Add(request.Direction);
+        hash.Add(request.Justify);
+        hash.Add(request.SuppressNativeHyphens);
         foreach (var style in request.Styles.Span)
             hash.Add(style);
         foreach (var item in request.Objects.Span)
@@ -359,7 +448,8 @@ internal sealed class WholeParagraphMaskKey
 
     internal bool RasterEquals(WholeParagraphMaskKey other)
         => RasterHash == other.RasterHash && Request.Text == other.Request.Text
-            && Request.Width == other.Request.Width && Request.Direction == other.Request.Direction
+            && Request.Width == other.Request.Width && Request.Direction == other.Request.Direction && Request.Justify == other.Request.Justify
+            && Request.SuppressNativeHyphens == other.Request.SuppressNativeHyphens
             && Request.Styles.Span.SequenceEqual(other.Request.Styles.Span)
             && Request.Objects.Span.SequenceEqual(other.Request.Objects.Span);
 }
@@ -370,6 +460,11 @@ public interface IPlatformTextParagraphBackend
     PlatformTextParagraphLayout CreateParagraph(PlatformTextParagraphRequest request, bool vectorMetrics);
     PlatformTextParagraphRaster RasterizeParagraphRun(PlatformTextParagraphRun run);
     PlatformTextMeshResult CreateParagraphRunMesh(PlatformTextParagraphRun run, float flatteningTolerance = .001f);
+}
+
+internal interface IPlatformTextParagraphOutlineBackend
+{
+    PlatformTextMeshResult CreateParagraphRunOutline(PlatformTextParagraphRun run);
 }
 
 internal interface IPlatformTextParagraphBatchBackend

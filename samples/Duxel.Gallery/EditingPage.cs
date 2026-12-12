@@ -22,11 +22,23 @@ internal sealed class EditingPage : UiWidget, IGallerySourcePage
             + nameFactory + "\n\n" + declaration);
         var editorDefinition = GallerySample.Define("editor", () => Fluent.Textarea(GalleryText.Get("Notes"), _notes.Binding, 16384, 620, 220));
         var editor = editorDefinition.Value;
+        var textLayout = new UiTextInputLayoutState();
+        var layoutSummary = new UiState<string>(string.Empty);
+        void ReportLayout()
+        {
+            if (textLayout.Result is { } layout)
+                layoutSummary.Value = GalleryText.Format("Visual lines: {0}", layout.Lines.Count);
+        }
+        editor.Options = editor.Options with { TextLayoutState = textLayout, OnTextLayout = ReportLayout };
         var labelDefinition = GallerySample.Define("memoLabel", () => Fluent.Label(GalleryText.Get("Notes"), editor));
         var memoLabel = labelDefinition.Value;
         var memoSample = GallerySample.Create(() => Dux.Column(new(Spacing : 12, MainAxisSize : UiMainAxisSize.Min),
             Dux.SizedBox(memoLabel, width : 620), editor,
             Dux.Wrap(new(Spacing : 16, RunSpacing : 12, CrossAlignment : UiWrapCrossAlignment.Center),
+                Fluent.Button(GalleryText.Get("Horizontal scale and shear"), () => editor.Options = editor.Options with
+                {
+                    TextGeometricTransform = editor.Options.TextGeometricTransform is null ? new(1.35f, -.25f) : null
+                }),
                 Fluent.Button(GalleryText.Get("Toggle line wrapping"), () => editor.Options = editor.Options with { Wrap = editor.Options.Wrap == false }),
                 Fluent.Button(GalleryText.Get("Toggle read-only"), () => editor.Options = editor.Options with
                 {
@@ -43,15 +55,22 @@ internal sealed class EditingPage : UiWidget, IGallerySourcePage
                     ? GalleryText.Get("Enter your notes. This long label wraps within the allotted width. Select it to focus the notes field below.")
                     : GalleryText.Get("Notes"))),
             Fluent.Body1(() => string.Format(GalleryText.Get("Note length: {0}"), _notes.Value.Length)),
+            Fluent.Caption1(() => layoutSummary.Value),
             Fluent.Caption1(GalleryText.Get("Use Tab or Shift+Tab to move and Ctrl+Z to undo. The wrap and read-only buttons change how the notes editor behaves."))));
         var memoFactory = memoSample.Source;
         memoSample.BindSource(() => (_notes.Value, editor.Options, Label : memoLabel.Text, LabelOptions : memoLabel.Options), state =>
         {
             var wrap = state.Options.Wrap is { } value ? GallerySample.Boolean(value) : "null";
             var flags = string.Join(" | ", state.Options.Flags.ToString().Split(", ").Select(flag => "UiInputTextFlags." + flag));
+            var geometry = state.Options.TextGeometricTransform is { } transform
+                ? $"new({GallerySample.Number(transform.ScaleX)}, {GallerySample.Number(transform.SkewX)})" : "null";
             return $"var _notes = new UiState<string>({GallerySample.String(state.Value)});\n\n" + editorDefinition.Source
+                + "\nvar textLayout = new UiTextInputLayoutState();\nvar layoutSummary = new UiState<string>(string.Empty);\n"
+                + "void ReportLayout()\n{\n    if (textLayout.Result is { } layout)\n        layoutSummary.Value = string.Format("
+                + GallerySample.String(GalleryText.Get("Visual lines: {0}")) + ", layout.Lines.Count);\n}\n"
                 + $"\neditor.Options = new UiMultilineInputOptions {{ Flags = {flags}, Wrap = {wrap},\n"
-                + $"    Placeholder = {GallerySample.String(state.Options.Placeholder)}, Invalid = {GallerySample.Boolean(state.Options.Invalid)} }};\n\n"
+                + $"    Placeholder = {GallerySample.String(state.Options.Placeholder)}, Invalid = {GallerySample.Boolean(state.Options.Invalid)},\n"
+                + $"    TextGeometricTransform = {geometry}, TextLayoutState = textLayout, OnTextLayout = ReportLayout }};\n\n"
                 + labelDefinition.Source + $"\nmemoLabel.Text = {GallerySample.String(state.Label)};\n"
                 + $"memoLabel.Options = new UiLabelOptions(Required : {GallerySample.Boolean(state.LabelOptions.Required)}, Disabled : {GallerySample.Boolean(state.LabelOptions.Disabled)},\n"
                 + $"    Size : UiLabelSize.{state.LabelOptions.Size}, Semibold : {GallerySample.Boolean(state.LabelOptions.Semibold)});\n\n" + memoFactory;

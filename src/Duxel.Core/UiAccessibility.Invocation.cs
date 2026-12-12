@@ -6,6 +6,14 @@ public sealed partial class UiAccessibilityTree
     private List<string>? _longPressIds;
     private List<UiAccessibilityElement>? _invocations;
 
+    internal bool TryAddLongPressAction(string id, string label)
+    {
+        if (!TryGetStaged(id, out var node) || node.LongPressLabel is not null)
+            return false;
+        _entries[id].Staged = node with { LongPressLabel = label };
+        return true;
+    }
+
     internal void MarkInvoked(string id, bool longPress = false)
     {
         if (!_building || !_entries.TryGetValue(id, out var entry) || entry.Seen != _generation ||

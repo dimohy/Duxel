@@ -3,7 +3,7 @@ namespace Duxel.Core;
 public sealed partial class UiImmediateContext
 {
     private UiRect PrepareMultilineVisual(in UiMultilineInputLayout layout, string text, UiVisualTextLines visual,
-        int caret, string? composition, UiTextDisplayFormatter? formatter = null, bool pointerHitPhase = false)
+        int caret, UiCompositionTextMap map, string? composition, UiTextDisplayFormatter? formatter = null, bool pointerHitPhase = false)
     {
         var content = layout.ContentBounds;
         var rightInset = layout.Field.Width - (content.X - layout.Field.X) - content.Width;
@@ -19,20 +19,21 @@ public sealed partial class UiImmediateContext
                 || _leftMouseDown && !_leftMouseReleased && _state.OwnsTextDrag(pointerOwner));
         if (!string.IsNullOrEmpty(composition))
         {
-            var display = string.Concat(text.AsSpan(0, caret), composition, text.AsSpan(caret));
-            var projection = formatter?.Project(text)?.WithComposition(caret, composition);
+            var display = map.Apply(text, composition);
+            var projection = formatter?.ProjectComposition(display);
             visual.Composition.Prepare(this, display, content.Width, content.Height, layout.LineHeight, gutter, layout.Wrap, horizontalGutter,
-                layout.StyledSource?.Composition, activeSource < 0 ? -1 : caret + composition.Length, preserveActiveBlock,
-                projection: projection);
+                layout.StyledSource?.Composition, activeSource < 0 ? -1 : map.DisplayEnd, preserveActiveBlock,
+                projection: projection, shapeEditor: true);
             visual.Prepare(this, text, visual.Composition.EffectiveWidth, visual.Composition.EffectiveHeight, layout.LineHeight, 0, layout.Wrap,
-                styled: layout.StyledSource, activeSourceIndex: activeSource, preserveActiveBlock: preserveActiveBlock, formatter: formatter);
+                styled: layout.StyledSource, activeSourceIndex: activeSource, preserveActiveBlock: preserveActiveBlock,
+                formatter: formatter, shapeEditor: true);
         }
         else
         {
             visual.ClearComposition();
-            formatter?.Project(text)?.ClearComposition();
+            formatter?.ClearComposition();
             visual.Prepare(this, text, content.Width, content.Height, layout.LineHeight, gutter, layout.Wrap, horizontalGutter,
-                layout.StyledSource, activeSource, preserveActiveBlock, formatter);
+                layout.StyledSource, activeSource, preserveActiveBlock, formatter, shapeEditor: true);
         }
         return content with
         {
@@ -49,14 +50,14 @@ public sealed partial class UiImmediateContext
         return x > offset + width ? x - width : offset;
     }
 
-    private static int HitMultilineVisual(UiVisualTextLines visual, int caret, string? composition,
-        float x, float y, float lineHeight)
+    private static int HitMultilineVisual(UiVisualTextLines visual, UiCompositionTextMap composition,
+        float x, float y, float lineHeight, bool primaryCaret)
     {
-        if (string.IsNullOrEmpty(composition))
-            return visual.Hit(x, y, lineHeight);
+        if (composition.Length == 0)
+            return visual.Hit(x, y, lineHeight, primaryCaret && visual.DisplayProjection is null or { HasIdentityMapping: true });
         var hit = visual.Composition.Hit(x, y, lineHeight);
         visual.ClearAffinity();
-        return new UiCompositionTextMap(caret, composition.Length).Source(hit);
+        return composition.Source(hit);
     }
 
     private static UiVector2 VisualCaret(UiVisualTextLines visual, int caret, UiVector2 origin, float lineHeight)
@@ -152,7 +153,7 @@ public sealed partial class UiImmediateContext
                             IntersectRect(clip, new(clip.X, y, clip.Width, visual.LineHeight(line))), typography,
                             visual.SelectionFragments(start, end, line));
                     else
-                        PaintInputRun(row.Text, new(origin.X, y), color, clip, typography);
+                        PaintEditableRun(row.Text, new(origin.X, y), color, clip, typography);
                 }
             }
         }

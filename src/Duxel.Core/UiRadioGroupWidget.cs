@@ -39,6 +39,7 @@ public sealed class UiRadioGroupInputState
     }
     internal string? AccessibilityFocusedValue;
     internal int? ActivatedIndex;
+    internal bool ActivatedWithKeyboard;
     internal int? KeyboardHeldIndex;
     private string? _accessibilityRoot;
     private string[]? _accessibilityIds;
@@ -62,6 +63,7 @@ public sealed class UiRadioGroupInputState
         _changes.Clear();
         Value = selected;
         ActivatedIndex = KeyboardHeldIndex = null;
+        ActivatedWithKeyboard = false;
         if (_changes.Capacity > 64 && small)
         {
             if (++_smallFrames >= 120)
@@ -89,6 +91,7 @@ public sealed class UiRadioGroupInputState
         _changes.Capacity = 0;
         Value = PressedValue = AccessibilityFocusedValue = null;
         ActivatedIndex = KeyboardHeldIndex = null;
+        ActivatedWithKeyboard = false;
         _accessibilityRoot = null;
         _accessibilityIds = null;
     }
@@ -324,13 +327,14 @@ public class UiRadioGroup<TBehavior, TPresentation> : UiControlWidget, IUiLabelT
         RequestRebuild();
     }
     protected virtual void OnChanged(string value) => Value.Value = value;
+    private protected int? ActivatedOptionIndex => _content?.Input.ActivatedIndex;
     protected override bool CanRetainMeasurement => TPresentation.ReuseLayout;
-    protected override UiVector2 MeasureContent(UiControlContext context) => context.MeasureRadioGroup(Label, Width, _content!);
+    protected override UiVector2 MeasureContent(UiControlContext context) => context.Immediate.MeasureRadioGroup(Label, Width, _content!, this);
     protected override void RenderControl(UiImmediateContext ui)
     {
         var content = _content!;
         var value = Value.Value;
-        ui.RadioGroup<TBehavior, TPresentation>(PrimaryInputId(Label), Label, content, ref value, Width, constrainLayout: true);
+        ui.RadioGroup<TBehavior, TPresentation>(PrimaryInputId(Label), Label, content, ref value, Width, constrainLayout: true, paintOwner: this);
         foreach (var change in content.Input.Changes)
         {
             OnChanged(change);

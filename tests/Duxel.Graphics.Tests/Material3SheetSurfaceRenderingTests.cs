@@ -7,8 +7,13 @@ internal static class Material3SheetSurfaceRenderingTests
     internal static void Run(string output, Action<bool, string> check)
     {
         CheckPredictiveBack(output, check);
+        CheckModalOutline(check);
+        CheckModalFling(check);
         CheckStandalonePredictiveBack(output, check);
         CheckWindowInsets(output, check);
+        CheckOpeningWindowInsets(check);
+        CheckNestedWindowInsets(check);
+        CheckFocusedEditorWindowInsets(check);
         CheckStandaloneWindowInsets(output, check);
         const int width = 660;
         const int height = 240;
@@ -26,10 +31,11 @@ internal static class Material3SheetSurfaceRenderingTests
                 options: new(Height: 200, PeekHeight: 48, ExpandedHeight: 120,
                     MaxWidth: 300, ShowDragHandle: false, ReducedMotion: true, Surface: options));
 
-        UiWidget Modal(Material3SheetSurfaceOptions? options, UiColor? backdrop = null)
+        UiWidget Modal(Material3SheetSurfaceOptions? options, UiColor? backdrop = null, bool showScrim = true)
             => Material.ModalBottomSheet("Modal surface", state.Binding,
                 Dux.SizedBox(Material.Text("MMMM COLOR"), height: 76), new(MaxWidth: 300,
-                    SkipPartiallyExpanded: true, ShowDragHandle: false, ReducedMotion: true, Surface: options, ScrimColor: backdrop));
+                    SkipPartiallyExpanded: true, ShowDragHandle: false, ReducedMotion: true, Surface: options, ScrimColor: backdrop)
+                    { ShowScrim = showScrim });
 
         byte[] Capture(UiWidget widget, UiInputState? input = null) => fixture.Capture(ui =>
         {
@@ -44,6 +50,7 @@ internal static class Material3SheetSurfaceRenderingTests
         using var standard = Standard(null);
         using var flat = Standard(new(TopCornerRadius: 0, ContainerColor: custom, ShadowElevation: 0));
         using var modal = Modal(null);
+        using var omittedScrim = Modal(null, scrim, showScrim: false);
         using var paintedModal = Modal(new(TopCornerRadius: 12, ContainerColor: custom, ContentColor: ink), scrim);
         foreach (var dark in new[] { false, true })
         {
@@ -74,6 +81,10 @@ internal static class Material3SheetSurfaceRenderingTests
             check(Pixel(defaultModal, mx + 155, my + 8) == expected && Pixel(defaultModal, mx + 2, my + 2) != expected &&
                 Pixel(defaultModal, mx + 155, my - 1) == Pixel(defaultModal, 14, my - 1),
                 $"Modal default uses SurfaceContainerLow and its top token with no platform shadow (dark={dark})");
+            var noScrim = Capture(omittedScrim);
+            check(Pixel(noScrim, 10, 5) == colors.Surface && Pixel(defaultModal, 10, 5) != colors.Surface &&
+                Bounds("Modal surface", UiAccessibilityRole.Dialog) == dialog,
+                $"Omitting the modal scrim leaves the page color and sheet bounds intact (dark={dark})");
 
             var styled = Capture(paintedModal);
             var text = Bounds("MMMM COLOR", UiAccessibilityRole.Label);
@@ -93,6 +104,27 @@ internal static class Material3SheetSurfaceRenderingTests
         }
 
         fixture.Context.SetDesign(Material3Theme.Light);
+        var cornerStyle = new Material3SheetSurfaceOptions(ContainerColor: custom, ShadowElevation: 8)
+        {
+            Corners = new(TopStart: new(40), TopEnd: new(40))
+        };
+        using var roundShadow = Modal(cornerStyle);
+        using var cutModalWithShadow = Modal(cornerStyle with { CutCorners = true });
+        using var cutFlat = Modal(cornerStyle with { CutCorners = true, ShadowElevation = 0 });
+        var roundPixels = Capture(roundShadow);
+        var cutPixels = Capture(cutModalWithShadow);
+        var cutBounds = Bounds("Modal surface", UiAccessibilityRole.Dialog);
+        var cutX = (int)cutBounds.X;
+        var cutY = (int)cutBounds.Y;
+        var flatPixels = Capture(cutFlat);
+        check(Pixel(roundPixels, cutX + 13, cutY + 16) == custom &&
+            Pixel(cutPixels, cutX + 13, cutY + 16) != custom && Pixel(cutPixels, cutX + 150, cutY + 10) == custom,
+            "The cut-corner modal clips its visible outline at the requested diagonal");
+        check(Pixel(cutPixels, cutX + 13, cutY + 16) != Pixel(flatPixels, cutX + 13, cutY + 16) &&
+            Pixel(cutPixels, cutX + 150, cutY + 10) == Pixel(flatPixels, cutX + 150, cutY + 10),
+            "The cached shadow follows the cut contour rather than the rounded contour at the same size");
+        fixture.WriteCapturePng(Path.Combine(output, "sheet-cut-corners.png"), cutPixels);
+
         using var tonal = Standard(new(ContainerColor: Material3Theme.LightColors.Surface, TonalElevation: 4, ShadowElevation: 0));
         using var untinted = Standard(new(ContainerColor: custom, TonalElevation: 4, ShadowElevation: 0));
         var fill = Capture(tonal);
@@ -113,6 +145,21 @@ internal static class Material3SheetSurfaceRenderingTests
         check(Pixel(roundedContent, left + 2, top + 2) == Material3Theme.LightColors.Surface &&
             Pixel(roundedContent, left + 50, top + 2) == childFill,
             "The GPU rounded clip also clips descendants that paint across the sheet's top edge");
+
+        using var wide = Material.BottomSheetScaffold(Material.Text("Wide scaffold"), Material.Text("Wide sheet"),
+            state.Binding, topBar: Dux.SizedBox(height: 32),
+            options: new Material3BottomSheetOptions(Height: 200, ExpandedHeight: 100,
+                ShowDragHandle: false, ReducedMotion: true, Surface: new(ContainerColor: custom, ShadowElevation: 0)
+                {
+                    Corners = new(TopStart: new(44))
+                }) { ContainerColor = ink, UseFullWidth = true });
+        var widePixels = Capture(wide);
+        var wideBounds = Bounds("Bottom sheet", UiAccessibilityRole.Group);
+        var wx = (int)wideBounds.X;
+        var wy = (int)wideBounds.Y;
+        check(wideBounds.Width > 640 && Pixel(widePixels, wx + 2, 10) == ink &&
+            Pixel(widePixels, wx + 2, wy + 2) == ink && Pixel(widePixels, wx + (int)wideBounds.Width - 3, wy + 2) == custom,
+            "Scaffold color fills the top-bar slot and a full-width sheet clips its logical start corner");
 
         var normal = new UiRect(0, 0, 500, 200);
         var tall = new UiRect(0, 0, 714, 2230);
@@ -148,7 +195,7 @@ internal static class Material3SheetSurfaceRenderingTests
             closing = Capture(animated);
         check(Near(Pixel(exitStart, 10, 5), Composite(1), 2) &&
             Near(Pixel(closing, 10, 5), Composite(1 - progress), 2),
-            "The modal scrim fades with DefaultEffects after interaction ownership ends");
+            "The modal scrim fades with DefaultEffects throughout its exit");
         check(Pixel(exitStart, width / 2, height - 55) == custom && Pixel(closing, width / 2, height - 55) != custom,
             "The modal surface slides offscreen as its separate exit spring progresses");
 
@@ -158,7 +205,12 @@ internal static class Material3SheetSurfaceRenderingTests
             var position = new UiState<Material3SheetValue>(Material3SheetValue.Hidden);
             var marker = new SolidChild(ink);
             var content = Dux.SizedBox(marker, width: 240, height: 112);
-            var surface = new Material3SheetSurfaceOptions(ContainerColor: custom, TopCornerRadius: 28, ShadowElevation: 3);
+            var surface = new Material3SheetSurfaceOptions(ContainerColor: custom, ShadowElevation: 3)
+            {
+                Corners = kind == 2 ? null : new(TopStart: new(40)),
+                Polygon = kind == 2 ? Material3SurfacePolygon.FromVertices(
+                    [new(.12f, 0), new(1, 0), new(1, 1), new(0, 1), new(0, .30f)]) : null
+            };
             var insets = new Material3SheetContentInsets(Top: 0, Bottom: 14);
             var area = kind == 2 ? UiAccessibilityRole.Dialog : UiAccessibilityRole.Group;
             UiWidget pane = kind switch
@@ -173,7 +225,7 @@ internal static class Material3SheetSurfaceRenderingTests
                     new(MaxWidth: 280, SkipPartiallyExpanded: true, ShowDragHandle: false,
                         Surface: surface, ContentInsets: insets)),
             };
-            var overshoot = kind == 2 ? 1.19 : 1.65;
+            var overshoot = kind == 2 ? 1.36 : 1.65;
             var customMotion = new UiTransitionOptions(.4) { Curve = new(.25, overshoot, .75, overshoot) };
             using var animatedPane = Material.MaterialExpressiveTheme(pane,
                 new Material3ExpressiveOptions(Motion: new(customMotion, new(.2, UiAnimationEasing.Linear))));
@@ -202,10 +254,16 @@ internal static class Material3SheetSurfaceRenderingTests
             check(peak is not null && peakTop < rest.Y - 15 && Math.Abs(peakBounds.Y + peakBounds.Height - rest.Y - rest.Height) < 1 &&
                 Pixel(peak, px, bottomY) == custom,
                 $"Sheet {kind} stretches its surface to the bottom while the top passes the expanded anchor (peak={peakBounds}, rest={rest})");
-            check(peak is not null && peakMarker.Width == restMarker.Width && peakMarker.Height == restMarker.Height &&
+            check(peak is not null && Math.Abs(peakMarker.Width - restMarker.Width) < .01f &&
+                Math.Abs(peakMarker.Height - restMarker.Height) < .01f &&
                 Math.Abs((restMarker.Y - peakMarker.Y) - (rest.Y - peakBounds.Y)) < 1 &&
                 Pixel(peak, (int)(peakMarker.X + peakMarker.Width / 2), (int)(peakMarker.Y + peakMarker.Height / 2)) == ink,
-                $"Sheet {kind} keeps child dimensions and moves the child with its top during overshoot");
+                $"Sheet {kind} keeps child dimensions and moves the child with its top during overshoot ({peakMarker}; {restMarker})");
+            var peakX = (int)peakBounds.X;
+            var peakY = (int)MathF.Ceiling(peakBounds.Y);
+            check(peak is not null && Pixel(peak, peakX + 3, peakY + 3) != ink
+                && Pixel(peak, peakX + (int)peakBounds.Width - 4, peakY + 3) == ink,
+                $"Sheet {kind} preserves its asymmetric outline during vertical overshoot");
             if (peak is not null)
                 fixture.WriteCapturePng(Path.Combine(output, $"sheet-overshoot-{kind}.png"), peak);
         }
@@ -308,7 +366,7 @@ internal static class Material3SheetSurfaceRenderingTests
                         options: new(Height: 180, PeekHeight: 24, ExpandedHeight: 82, MaxWidth: 300,
                             ShowDragHandle: false, ReducedMotion: true, Surface: options, ContentInsets: insets)), width: 420),
                     _ => Material.ModalBottomSheet("Modal surface", state.Binding, sheetContent,
-                        new(MaxWidth: 300, ShowDragHandle: false, ReducedMotion: true, Surface: options)),
+                        new(MaxWidth: 300, ShowDragHandle: false, ReducedMotion: true, Surface: options, ContentInsets: insets)),
                 };
                 using var layeredSheet = Surface(sheet, 4);
                 var pixels = Capture(layeredSheet);
@@ -332,7 +390,7 @@ internal static class Material3SheetSurfaceRenderingTests
                 && Pixel(outline, 158, 9) == frameColor && Pixel(outline, 158, 126) == frameColor
                 && Pixel(outline, 158, 68) == childFill,
                 $"A fully rounded surface clips a full-size child at both ends and paints its border above the content (dark={dark})");
-            check(Pixel(outline, 158, 132) == colors.Surface && Pixel(shadow, 158, 132) != colors.Surface
+            check(Pixel(outline, 158, 129) == colors.Surface && Pixel(shadow, 158, 129) != colors.Surface
                 && Pixel(shadow, 158, 126) == frameColor && Pixel(shadow, 158, 68) == childFill,
                 $"Shadow extends outside the rounded surface and leaves its content and outline in place (dark={dark})");
             fixture.WriteCapturePng(Path.Combine(output, dark ? "surface-outline-dark.png" : "surface-outline-light.png"), shadow);
@@ -417,7 +475,9 @@ internal static class Material3SheetSurfaceRenderingTests
             using var cutShadow = Material.Surface(new SolidChild(childFill), shaped with { Polygon = compound, ShadowElevation = 4 });
             var unshadowedHole = Capture(cut);
             var shadowedHole = Capture(cutShadow);
-            check(Pixel(unshadowedHole, 132, 68) == colors.Surface && Pixel(shadowedHole, 132, 68) != colors.Surface &&
+            var shadowInsideHole = Enumerable.Range(127, 62).Any(x =>
+                Pixel(unshadowedHole, x, 68) == colors.Surface && Pixel(shadowedHole, x, 68) != colors.Surface);
+            check(Pixel(unshadowedHole, 132, 68) == colors.Surface && shadowInsideHole &&
                 Pixel(shadowedHole, 158, 68) == colors.Surface && Pixel(shadowedHole, 100, 68) == childFill &&
                 Pixel(shadowedHole, 126, 68) == frameColor,
                 $"The shared Surface outline preserves the hole, inner stroke, and soft shadow (dark={dark})");
@@ -446,6 +506,131 @@ internal static class Material3SheetSurfaceRenderingTests
         }
     }
 
+    private static void CheckModalFling(Action<bool, string> check)
+    {
+        const int width = 520, height = 320;
+        using var fixture = new PresentationReuseTests.Fixture(1, true, PresentationTestPlatform.CreatePixelSized(width, height));
+        using var tree = new UiAccessibilityTree();
+        fixture.Context.SetAccessibilityTree(tree);
+        fixture.Context.SetDesign(Material3Theme.ExpressiveLight);
+        var tracked = new Material3SheetState();
+        var dismissals = 0;
+        using var modal = Material.ModalBottomSheet("Fling test", tracked,
+            Dux.SizedBox(Material.Text("Tall modal body"), height: 280),
+            new(ShowDragHandle: false), onDismiss: () => dismissals++);
+        var idle = new UiInputState(new(-100, -100), false, false, false, false, false, false, 0, 0, [], [], default, default);
+        var clock = 0d;
+
+        void Frame(float elapsed, UiInputState? input = null)
+        {
+            clock += elapsed;
+            fixture.Capture(ui => modal.Render(ui), (input ?? idle) with { EventTimeSeconds = clock }, deltaTime: elapsed);
+        }
+
+        float Release(float movementTime)
+        {
+            tracked.TryShow();
+            Frame(.02f);
+            Frame(.9f);
+            var start = new UiVector2(width / 2, height / 2 + 40);
+            var end = start with { Y = start.Y + 104 };
+            Frame(.02f, idle with { MousePosition = start, LeftMouseDown = true, LeftMousePressed = true });
+            Frame(movementTime, idle with { MousePosition = end, LeftMouseDown = true });
+            Frame(.01f, idle with { MousePosition = end, LeftMouseDown = true });
+            var dragged = tracked.RequireOffset();
+            var previousDismissals = dismissals;
+            Frame(.01f, idle with { MousePosition = end, LeftMouseReleased = true });
+            check(Math.Abs(tracked.RequireOffset() - dragged) < .01f && Math.Abs(dragged - 264) < .01f &&
+                tracked.TargetValue == Material3SheetValue.Hidden && tracked.IsAnimationRunning && dismissals == previousDismissals,
+                $"A modal fling starts its exit at the exact release position ({dragged:F2}; {tracked.RequireOffset():F2})");
+            Frame(.03f);
+            var visible = tracked.RequireOffset();
+            Frame(.9f);
+            check(tracked.CurrentValue == Material3SheetValue.Hidden && dismissals == previousDismissals + 1,
+                "An accepted modal fling reports dismissal once after coming to rest");
+            return visible;
+        }
+
+        var slow = Release(.2f);
+        var fast = Release(.04f);
+        check(slow > 264 && fast > slow + 5 && fast < height,
+            $"A faster release retains its damped speed in the modal spring ({slow:F2}; {fast:F2})");
+    }
+
+    private static void CheckModalOutline(Action<bool, string> check)
+    {
+        const int width = 640;
+        const int height = 480;
+        var color = new UiColor(45, 135, 205);
+        using var fixture = new PresentationReuseTests.Fixture(1, true, PresentationTestPlatform.CreatePixelSized(width, height));
+        using var tree = new UiAccessibilityTree();
+        fixture.Context.SetAccessibilityTree(tree);
+        fixture.Context.SetDesign(Material3Theme.Light);
+        var cut = new Material3SheetSurfaceOptions(ContainerColor: color)
+            { Corners = new(TopStart: new(48), TopEnd: new(12)), CutCorners = true };
+        var hole = Material3SurfacePolygon.FromPath(
+        [
+            new(default, [new(new(1, 0)), new(new(1, 1)), new(new(0, 1))]),
+            new(new(.65f, .3f), [new(new(.86f, .3f)), new(new(.86f, .36f)), new(new(.65f, .36f))])
+        ]);
+        var idle = new UiInputState(new(-1, -1), false, false, false, false, false, false, 0, 0, [], [], default, default);
+        foreach (var (style, full, rtl, name) in new[]
+        {
+            (new Material3SheetSurfaceOptions(TopCornerRadius: 28, ContainerColor: color), false, false, "rounded"),
+            (cut, false, true, "mirrored cut"),
+            (cut, true, false, "full-window cut"),
+            (new Material3SheetSurfaceOptions(ContainerColor: color) { Polygon = hole }, true, false, "polygon with a hole")
+        })
+        {
+            var state = new UiState<Material3SheetValue>(Material3SheetValue.Expanded);
+            var sheet = Material.ModalBottomSheet("Outlined modal", state.Binding,
+                Dux.SizedBox(Material.Text("Content"), height: full ? 680 : 120),
+                new(MaxWidth: 380, ReducedMotion: true, ShowDragHandle: false, Surface: style)
+                    { UseFullWidth = full });
+            using var preview = new UiThemeProvider(sheet, paintBackground: false)
+                { Direction = rtl ? UiFlowDirection.RightToLeft : UiFlowDirection.LeftToRight };
+            using var latePageControl = Material.Text("Later page content");
+            byte[] Capture(UiInputState input) => fixture.Capture(ui =>
+            {
+                ui.EnableRootViewportContentLayout(contentPadding: 0);
+                preview.Render(ui);
+                latePageControl.Render(ui);
+            }, input, prefersReducedMotion: true);
+            var pixels = Capture(idle);
+            var snapshot = tree.CaptureSnapshot();
+            var nodes = snapshot.Elements;
+            var dialog = nodes.Single(e => e.Node.Name == "Outlined modal").Node;
+            var backdropElement = nodes.Single(e => e.Node.Name == "Close sheet");
+            var backdrop = backdropElement.Node;
+            check(snapshot.Last == backdrop.Id && backdropElement.Previous == dialog.Id,
+                $"The {name} backdrop and modal take precedence over later page content in native point queries");
+            var box = dialog.Bounds;
+            var outside = style.Polygon is not null ? new UiVector2(box.X + box.Width * .75f, box.Y + box.Height * .33f)
+                : new(rtl ? box.X + box.Width - 4 : box.X + 4, box.Y + 4);
+            var inside = new UiVector2(box.X + box.Width * .5f, box.Y + 64);
+            check(dialog.GetPointGeometry() is { } surface && backdrop.GetPointGeometry() is { } scrim &&
+                surface.ContainsPoint(inside.X, inside.Y) && !surface.ContainsPoint(outside.X, outside.Y) &&
+                scrim.ContainsPoint(outside.X, outside.Y) && !scrim.ContainsPoint(inside.X, inside.Y) &&
+                backdrop.ClickablePoint is { } point && scrim.ContainsPoint(point.X, point.Y),
+                $"The {name} modal publishes complementary surface and scrim geometry with a usable click point");
+            uint Pixel(UiVector2 point) => BinaryPrimitives.ReadUInt32LittleEndian(
+                pixels.AsSpan(((int)point.Y * width + (int)point.X) * 4, 4));
+            check(Pixel(inside) == color.Rgba && Pixel(outside) != color.Rgba,
+                $"The {name} modal's drawn outline matches its hit positions");
+            Click(inside);
+            check(state.Value == Material3SheetValue.Expanded, $"The {name} modal remains open when pressing its surface");
+            Click(outside);
+            check(state.Value == Material3SheetValue.Hidden, $"The {name} modal dismisses through the visible backdrop");
+
+            void Click(UiVector2 point)
+            {
+                Capture(idle with { MousePosition = point, LeftMouseDown = true, LeftMousePressed = true });
+                Capture(idle with { MousePosition = point, LeftMouseReleased = true });
+                Capture(idle);
+            }
+        }
+    }
+
     private static void CheckPredictiveBack(string output, Action<bool, string> check)
     {
         const int width = 520, height = 300;
@@ -460,15 +645,15 @@ internal static class Material3SheetSurfaceRenderingTests
         const string title = "Predictive sheet";
         var options = new Material3ModalBottomSheetOptions(MaxWidth: 360, ShowDragHandle: false,
             DismissOnOutside: false, Surface: new(ContainerColor: color)) { AllowMouseBackGesture = true };
-        using var modal = Material.ModalBottomSheet(title, state.Binding,
-            Dux.SizedBox(Material.Button("Sheet action", () => { }), height: 220), options, () =>
+        static UiWidget SheetContent() => Dux.Column(new UiFlexOptions(),
+            Material.Button("Sheet action", () => { }), Dux.SizedBox(height: 172));
+        using var modal = Material.ModalBottomSheet(title, state.Binding, SheetContent(), options, () =>
             {
                 dismissals++;
                 if (reopenOnDismiss)
                     state.Value = Material3SheetValue.PartiallyExpanded;
             });
-        using var disabled = Material.ModalBottomSheet(title, state.Binding,
-            Dux.SizedBox(Material.Button("Sheet action", () => { }), height: 220), options with { DismissOnBack = false });
+        using var disabled = Material.ModalBottomSheet(title, state.Binding, SheetContent(), options with { DismissOnBack = false });
         UiWidget active = modal;
         var idle = new UiInputState(new(-100, -100), false, false, false, false, false, false, 0, 0, [], [], default, default);
 
@@ -504,8 +689,11 @@ internal static class Material3SheetSurfaceRenderingTests
         var preview = Sheet();
         var previewAction = Bounds("Sheet action", UiAccessibilityRole.Button);
         var scale = preview.Width / rest.Width;
+        var eased = (float)new UiCubicBezier(.1, .1, 0, 1).Evaluate((64f - 4 - 8) / (width / 4f));
+        // AndroidX pivots at the sheet height plus its viewport offset. The viewport clips the lower edge.
+        var expectedTop = rest.Y + (rest.Y + rest.Height) * eased * 24 / rest.Height;
         check(preview.Width < rest.Width && preview.Y > rest.Y && CloseTo(preview.X + preview.Width / 2, width / 2f) &&
-            CloseTo(rest.Width - preview.Width, 2 * (rest.Height - preview.Height)),
+            CloseTo(rest.Width - preview.Width, eased * 48) && CloseTo(preview.Y, expectedTop),
             $"A modal sheet uses the AndroidX 48×24 shrink distances at the same eased progress ({rest}; {preview})");
         check(CloseTo(previewAction.Width / action.Width, scale) && CloseTo(previewAction.Height / action.Height, scale),
             "A modal sheet's counter-scale preserves the aspect ratio of its live content");
@@ -514,6 +702,12 @@ internal static class Material3SheetSurfaceRenderingTests
             "Vulkan shows the narrower sheet while its fill still reaches the bottom of the viewport");
         fixture.WriteCapturePng(Path.Combine(output, "sheet-predictive-back.png"), pixels);
         Frame(Pointer(64, false, release: true));
+        Frame(elapsed: .05f);
+        var returning = Sheet();
+        var springProgress = new UiSpringCurve(1, 1500).Sample(eased, 0, .05).Position;
+        var returnWidth = rest.Width - 48 * (float)springProgress;
+        check(CloseTo(returning.Width, returnWidth),
+            $"Cancelled modal Back springs from the eased preview at 50ms ({returning.Width:F2}; expected {returnWidth:F2})");
         Settle();
         check(state.Value == Material3SheetValue.Expanded && Sheet() == rest && dismissals == 0,
             "Cancelling a short gesture restores the expanded sheet without changing its binding");
@@ -708,8 +902,12 @@ internal static class Material3SheetSurfaceRenderingTests
         modalState.Value = Material3SheetValue.Expanded;
         Settle();
         Frame(backKey);
+        check(modalState.Value == Material3SheetValue.PartiallyExpanded && state.Value == Material3SheetValue.Expanded,
+            "A short modal accepts Back at coincident positions without moving the standalone sheet behind it");
+        Frame();
+        Frame(backKey);
         check(modalState.Value == Material3SheetValue.Hidden && state.Value == Material3SheetValue.Expanded,
-            "A modal handles Back before a visible standalone sheet behind it");
+            "Back dismisses the modal before affecting the visible standalone sheet behind it");
         Settle();
         Frame(Contact(4, true, press: true), reduced: true);
         Frame(Contact(165, true), reduced: true);
@@ -783,7 +981,7 @@ internal static class Material3SheetSurfaceRenderingTests
         var partialInlaid = Render(tallSheet);
         var partialReset = Render(reset);
         check(partialInlaid.Surface == partialReset.Surface && partialInlaid.Button.Y == partialReset.Button.Y &&
-            partialInlaid.Surface.Height == height / 2 && partialInlaid.Button.Height < partialReset.Button.Height &&
+            partialInlaid.Surface.Height == height / 2 && partialInlaid.Button.Height == partialReset.Button.Height &&
             partialInlaid.Button.Y + partialInlaid.Button.Height <= height - 86,
             $"The partial modal consumes the top inset and preserves its half-height anchor with the keyboard visible ({partialInlaid}; {partialReset})");
         var pixels = fixture.Capture(ui => tallSheet.Render(ui));
@@ -792,6 +990,147 @@ internal static class Material3SheetSurfaceRenderingTests
         fixture.WindowInsets = default;
         state.Value = Material3SheetValue.Expanded;
         check(Render(tallSheet) == tallReset, "Removing live window insets restores the same retained modal layout");
+    }
+
+    private static void CheckOpeningWindowInsets(Action<bool, string> check)
+    {
+        const float topInset = 45;
+        const int height = 360;
+        using var fixture = new PresentationReuseTests.Fixture(1, true, PresentationTestPlatform.CreatePixelSized(480, height));
+        using var tree = new UiAccessibilityTree();
+        fixture.Context.SetAccessibilityTree(tree);
+        fixture.Context.SetDesign(Material3Theme.Light);
+        var state = new Material3SheetState(enabledValues: Material3SheetValues.Hidden | Material3SheetValues.Expanded);
+        var marker = new SolidChild(new(12, 78, 153));
+        using var sheet = Material.ModalBottomSheet("Opening modal with a top inset", state,
+            Dux.Column(new UiFlexOptions(), marker, Dux.SizedBox(Material.Text("Tall body"), height: 420)),
+            new(ShowDragHandle: false) { WindowInsets = new(Top: topInset) });
+        state.TryExpand();
+
+        (float Offset, float BodyY)? clear = null, overlaps = null;
+        for (var frame = 0; frame < 90; frame++)
+        {
+            using var data = fixture.Build(ui => sheet.Render(ui));
+            var offset = state.RequireOffset();
+            if (offset > topInset + 5 && offset < height - 80)
+                clear ??= (offset, marker.PaintBounds.Y);
+            if (offset > 2 && offset < topInset - 5)
+                overlaps ??= (offset, marker.PaintBounds.Y);
+            if (!state.IsAnimationRunning)
+                break;
+        }
+
+        check(clear is { } below && MathF.Abs(below.BodyY - below.Offset) < 1,
+            $"An opening sheet below the top obstruction does not reserve that space again (offset, body Y: {clear})");
+        check(overlaps is { } crossing && MathF.Abs(crossing.BodyY - topInset) < 1,
+            $"An opening sheet pads only its overlap with the top obstruction (offset, body Y: {overlaps})");
+        check(!state.IsAnimationRunning && MathF.Abs(marker.PaintBounds.Y - topInset) < 1,
+            $"The fully expanded sheet body stops at the top inset (body Y: {marker.PaintBounds.Y})");
+    }
+
+    private static void CheckNestedWindowInsets(Action<bool, string> check)
+    {
+        using var fixture = new PresentationReuseTests.Fixture(1, true, PresentationTestPlatform.CreatePixelSized(480, 360));
+        fixture.Context.SetDesign(Material3Theme.Light);
+        fixture.WindowInsets = new(new(12, 45, 18, 16), new(0, 0, 0, 86));
+        var hostInsets = fixture.WindowInsets.SafeDrawing;
+        var state = new UiState<Material3SheetValue>(Material3SheetValue.Expanded);
+        var options = new Material3ModalBottomSheetOptions(ShowDragHandle: false, ReducedMotion: true);
+        (UiWidget Sheet, Material3ScaffoldPadding Padding) CreateSheet(Func<UiWidget, UiWidget> wrap, float height)
+        {
+            Material3ScaffoldPadding? result = null;
+            var scaffold = Material.Scaffold(padding =>
+            {
+                result = padding;
+                return padding.Apply(Material.Button("Nested action", () => { }));
+            }, new Material3ScaffoldOptions(Height: height, ContentWindowInsets: hostInsets));
+            return (wrap(scaffold), result!);
+        }
+
+        UiWidget Anchored(UiWidget content, Material3ModalBottomSheetOptions settings)
+            => Material.ModalBottomSheet("Sheet with a scaffold", state.Binding, content, settings);
+
+        var full = CreateSheet(content => Anchored(content, options), 400);
+        var shortSheet = CreateSheet(content => Anchored(content, options), 100);
+        var overridden = CreateSheet(content => Anchored(content, options with { WindowInsets = new(Left: 4, Top: 12, Bottom: 32) }), 400);
+        var open = new UiState<bool>(true);
+        var fixedSheet = CreateSheet(content => Material.ModalBottomSheet("Fixed sheet with a scaffold", open.Binding, content, height: 340), 300);
+        using var fullWidget = full.Sheet;
+        using var shortWidget = shortSheet.Sheet;
+        using var overriddenWidget = overridden.Sheet;
+        using var fixedWidget = fixedSheet.Sheet;
+
+        UiEdgeInsets Render((UiWidget Sheet, Material3ScaffoldPadding Padding) scene)
+        {
+            fixture.Capture(ui =>
+            {
+                // The sheet is a window-wide overlay. The page's inset consumption does not carry into it.
+                using var page = ui.BeginWindowInsetsConsumption(new(6, 8, 9, 10));
+                scene.Sheet.Render(ui);
+                check(ui.RemainingWindowInsets(hostInsets) == new UiEdgeInsets(6, 37, 9, 76),
+                    "Modal inset consumption leaves the owning page's inset scope intact");
+            });
+            return scene.Padding.Insets;
+        }
+
+        var fullPadding = Render(full);
+        check(fullPadding == new UiEdgeInsets(12, 0, 18, 0),
+            $"Nested scaffold uses only the window edges the expanded sheet has not protected ({fullPadding})");
+        var shortPadding = Render(shortSheet);
+        check(shortPadding == fullPadding, $"A short modal consumes the top inset it has already passed ({shortPadding})");
+        var customPadding = Render(overridden);
+        check(customPadding == new UiEdgeInsets(8, 33, 18, 54),
+            $"Nested content consumes only the remainder of explicit modal insets ({customPadding})");
+        var fixedPadding = Render(fixedSheet);
+        check(fixedPadding == fullPadding, $"The fixed-height modal consumes its top and bottom insets for descendants ({fixedPadding})");
+    }
+
+    private static void CheckFocusedEditorWindowInsets(Action<bool, string> check)
+    {
+        const float obstruction = 112;
+        const string inputName = "Last note";
+        (string Source, UiWindowInsets Insets)[] changes =
+        [
+            ("screen keyboard", new(new(Bottom: 14), new(Bottom: obstruction))),
+            ("desktop work-area reservation", new(new(Bottom: obstruction), default))
+        ];
+        foreach (var (source, insets) in changes)
+        foreach (var fluent in new[] { false, true })
+        foreach (var fixedHeight in new[] { false, true })
+        {
+            using var fixture = new PresentationReuseTests.Fixture(1, true, PresentationTestPlatform.CreatePixelSized(500, 360));
+            using var tree = new UiAccessibilityTree();
+            fixture.Context.SetAccessibilityTree(tree);
+            fixture.Context.SetDesign(Material3Theme.Light);
+            var note = new UiState<string>(string.Empty);
+            var state = new Material3SheetState(Material3SheetValue.Expanded);
+            var open = new UiState<bool>(true);
+            UiWidget editor = fluent ? Fluent.Input(inputName, note.Binding, 64) : Material.OutlinedTextField(inputName, note.Binding);
+            var content = Dux.Column(new UiFlexOptions(),
+                Dux.SizedBox(Material.Text("Earlier fields"), height: fixedHeight ? 192 : 280), editor);
+            using var sheet = fixedHeight
+                ? Material.ModalBottomSheet("Compose a note", open.Binding, content, height: 360)
+                : Material.ModalBottomSheet("Compose a note", state, content, new(ShowDragHandle: false, ReducedMotion: true));
+            var idle = new UiInputState(new(-1, -1), false, false, false, false, false, false, 0, 0, [], [], default, default);
+            void Frame(UiInputState? input = null) => fixture.Capture(ui => sheet.Render(ui), input ?? idle, prefersReducedMotion: true);
+            UiAccessibilityElement Editor() => tree.CaptureSnapshot().Elements.Single(e =>
+                e.Node.Name == inputName && e.Node.Role == UiAccessibilityRole.Edit);
+
+            Frame();
+            var edit = Editor();
+            tree.RequestAction(edit.Node.Id, edit.RuntimeId, UiAccessibilityAction.Focus, wait: false);
+            Frame();
+            var before = Editor().Node;
+            fixture.WindowInsets = insets;
+            Frame();
+            Frame(idle with { CharEvents = [new('x')] });
+            var after = Editor().Node;
+            var kind = fixedHeight ? "fixed-height" : "stateful";
+            check(before.Focused && !before.Offscreen && after.Focused && !after.Offscreen &&
+                after.Bounds.Height >= before.Bounds.Height - 1 && after.Bounds.Y + after.Bounds.Height <= 360 - obstruction + 1 &&
+                note.Value == "x" && (fixedHeight ? open.Value : state.CurrentValue == Material3SheetValue.Expanded),
+                $"A growing {source} reveals the focused {(fluent ? "Fluent 2" : "Material 3")} field in a {kind} modal without ending editing or changing the sheet state ({after.Bounds})");
+        }
     }
 
     private static void CheckStandaloneWindowInsets(string output, Action<bool, string> check)

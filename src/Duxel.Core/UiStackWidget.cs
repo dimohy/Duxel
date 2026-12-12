@@ -50,6 +50,7 @@ public class UiPositionedWidget : UiControlWidget
     }
     protected override bool CanRetainMeasurement => Child.RetainsMeasurement;
     internal override bool AllowsVisualOverflow => Child.AllowsVisualOverflow;
+    internal override bool WillPaintAboveSiblings(UiImmediateContext ui) => Child.WillPaintAboveSiblings(ui);
     public UiPositionedOptions Options
     {
         get => _options;
@@ -100,6 +101,7 @@ public class UiStackWidget : UiMultiChildWidget
     private UiRect[] _rects;
     private UiPositionedWidget?[] _positioned;
     private IUiStackPointerBounds?[]? _pointerBounds;
+    private bool[]? _raised;
     private UiStackOptions _options;
     private UiRetainedLayout<UiVector2>? _retained;
     protected override bool CanRetainArrangement => true;
@@ -222,28 +224,44 @@ public class UiStackWidget : UiMultiChildWidget
         var size = MeasureLayout(new(ui), render: true);
         var origin = ui.AllocateLayoutBox(size);
         var root = new UiRect(origin.X, origin.Y, size.X, size.Y);
+        if (_raised is not null)
+            Array.Clear(_raised);
         var topmost = -1;
+        var topmostRaised = false;
         for (var i = Children.Length - 1; i >= 0; i--)
         {
+            var aboveSiblings = (_positioned[i] ?? Children[i]).WillPaintAboveSiblings(ui);
+            if (aboveSiblings)
+                (_raised ??= new bool[Children.Length])[i] = true;
+            if (topmost >= 0 && (!aboveSiblings || topmostRaised))
+                continue;
             var rect = _rects[i];
             var allocation = new UiRect(origin.X + rect.X, origin.Y + rect.Y, rect.Width, rect.Height);
             var pointerBounds = _pointerBounds?[i]?.GetStackPointerBounds(ui, allocation) ?? allocation;
             if (ui.IsLayoutPointerInside(pointerBounds, root))
             {
                 topmost = i;
-                break;
+                topmostRaised = aboveSiblings;
             }
         }
-        for (var i = 0; i < Children.Length; i++)
+        UiImmediateContext.DeferredLayoutPaint? raisedPaint = null;
+        try
         {
-            var rect = _rects[i];
-            var bounds = rect with
+            for (var i = 0; i < Children.Length; i++)
             {
-                X = origin.X + rect.X,
-                Y = origin.Y + rect.Y
-            };
-            ui.RenderParentDataChild(Children[i], _positioned[i], bounds, root, blockPointer: topmost >= 0 && i != topmost);
+                var rect = _rects[i];
+                var bounds = rect with
+                {
+                    X = origin.X + rect.X,
+                    Y = origin.Y + rect.Y
+                };
+                var paint = ui.SiblingPaint(_raised?[i] == true, ref raisedPaint);
+                ui.RenderParentDataChild(Children[i], _positioned[i], bounds, root,
+                    blockPointer: topmost >= 0 && i != topmost, paint: paint);
+            }
+            UiImmediateContext.AppendSiblingPaint(ref raisedPaint);
         }
+        finally { raisedPaint?.Dispose(); }
         ui.FinishLayoutBox(origin, size);
     }
     private protected override void ReleaseOwnedResources()
@@ -251,6 +269,7 @@ public class UiStackWidget : UiMultiChildWidget
         _rects = [];
         _positioned = [];
         _pointerBounds = null;
+        _raised = null;
         _retained = null;
         base.ReleaseOwnedResources();
     }

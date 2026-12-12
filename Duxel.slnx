@@ -10,7 +10,7 @@
     <Project Path="src/Duxel.App/Duxel.App.csproj" />
     <Project Path="src/Duxel.Core/Duxel.Core.csproj" />
     <Project Path="src/Duxel.Core.Dsl.Generator/Duxel.Core.Dsl.Generator.csproj" />
-    <Project Path="src/Duxel.FluentDsl.Generator/Duxel.FluentDsl.Generator.csproj" />
+    <Project Path="src/Duxel.Dsl.Generator/Duxel.Dsl.Generator.csproj" />
     <Project Path="src/Duxel.Fluent2/Duxel.Fluent2.csproj" />
     <Project Path="src/Duxel.Material3/Duxel.Material3.csproj" />
     <Project Path="src/Duxel.Linux.App/Duxel.Linux.App.csproj" />

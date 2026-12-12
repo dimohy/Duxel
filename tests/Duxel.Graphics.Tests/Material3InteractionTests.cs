@@ -85,8 +85,8 @@ internal static class Material3InteractionTests
         Frame();
         Click("Add filter", UiAccessibilityRole.Button);
         check(actions.SequenceEqual(["add"]), "Material icon button preserves its accessible name and activates once on release");
-        Click("Enable filter", UiAccessibilityRole.Button);
-        check(selected.Value && Find("Enable filter", UiAccessibilityRole.Button).Node.Checked == true,
+        Click("Enable filter", UiAccessibilityRole.Checkbox);
+        check(selected.Value && Find("Enable filter", UiAccessibilityRole.Checkbox).Node.Checked == true,
             "Material icon toggle publishes the changed shared binding");
         Click("Filters", UiAccessibilityRole.Button);
         Click("Keep filter", UiAccessibilityRole.MenuItem);
@@ -329,18 +329,35 @@ internal static class Material3InteractionTests
         using var clock = Material.TimePicker(time.Binding);
         activeControls = clock;
         Frame();
-        var outer = Find("3", UiAccessibilityRole.RadioButton).Node.Bounds;
-        var inner = Find("18", UiAccessibilityRole.RadioButton).Node.Bounds;
-        var outerPoint = new UiVector2(outer.X + outer.Width / 2, outer.Y + outer.Height / 2);
-        var innerPoint = new UiVector2(inner.X + inner.Width / 2, inner.Y + inner.Height / 2);
+        static UiVector2 Center(UiRect bounds) => new(bounds.X + bounds.Width / 2, bounds.Y + bounds.Height / 2);
+        var outerPoint = Center(Find("3", UiAccessibilityRole.RadioButton).Node.Bounds);
+        var innerPoint = Center(Find("18", UiAccessibilityRole.RadioButton).Node.Bounds);
         Frame(outerPoint, pressed: true);
-        check(time.Value == 3 * 60 + 10, "Material clock selects the outer hour ring on press");
+        check(time.Value == 13 * 60 + 10, "Pressing a clock mark alone preserves the current hour");
+        Frame(outerPoint, released: true);
+        check(time.Value == 3 * 60 + 10 && TryFind("Hours", UiAccessibilityRole.RadioGroup).HasValue,
+            $"Releasing on the outer ring commits the hour and briefly keeps the hour face ({time.Value} minutes)");
+        for (var frame = 0; frame < 8; frame++)
+            Frame();
+        check(TryFind("Minutes", UiAccessibilityRole.RadioGroup).HasValue, "A completed hour tap advances to minutes after a short delay");
+        Click("Hours", UiAccessibilityRole.RadioButton);
+        Frame(outerPoint, pressed: true);
         Frame(innerPoint);
+        check(time.Value == 18 * 60 + 10, "Dragging across the inner ring updates the hour before release");
         Frame(innerPoint, released: true);
-        check(time.Value == 18 * 60 + 10, "Material clock drags across the inner ring while preserving the minutes");
-        Click("Minutes", UiAccessibilityRole.RadioButton);
-        Click("17", UiAccessibilityRole.RadioButton);
-        check(time.Value == 18 * 60 + 17, "Material clock switches to individual minute selection");
+        Frame();
+        var minuteDial = Center(Find("Minutes", UiAccessibilityRole.RadioGroup).Node.Bounds);
+        var minuteMark = Center(Find("15", UiAccessibilityRole.RadioButton).Node.Bounds);
+        Frame(minuteMark, pressed: true);
+        Frame(minuteMark, released: true);
+        check(time.Value == 18 * 60 + 15, "Tapping a five-minute mark commits that minute after the hour drag");
+        var reach = minuteMark.X - minuteDial.X;
+        var (sin, cos) = MathF.SinCos(MathF.Tau * 17 / 60);
+        var fineMinute = new UiVector2(minuteDial.X + sin * reach, minuteDial.Y - cos * reach);
+        Frame(minuteMark, pressed: true);
+        Frame(fineMinute);
+        Frame(fineMinute, released: true);
+        check(time.Value == 18 * 60 + 17, "A minute drag selects an individual minute between the displayed marks");
 
         using var timeInput = Material.TimeInput(time.Binding);
         activeControls = timeInput;
@@ -401,6 +418,10 @@ internal static class Material3InteractionTests
         Frame();
         Click("Filter files", UiAccessibilityRole.SearchBox);
         Frame();
+        check(searchExpanded.Value && TryFind("First result", UiAccessibilityRole.Button) is null,
+            "Material docked search waits for its enter motion delay before showing results");
+        context.State.AdvanceTime(.8f);
+        Frame();
         check(searchExpanded.Value && Find("First result", UiAccessibilityRole.Button).Node.Bounds.Width > 0,
             "Material docked search expands its owned results on editor focus");
         var editor = Find("Filter files", UiAccessibilityRole.SearchBox);
@@ -410,9 +431,10 @@ internal static class Material3InteractionTests
         check(submitted == "recent", "Material search Enter submits the current bound query");
         Click("Clear search", UiAccessibilityRole.Button);
         check(searchQuery.Value.Length == 0, "Material search clear resets the query through the shared search editor");
+        Click("First result", UiAccessibilityRole.Button);
         Frame(keys: [new(UiKey.Escape, true, KeyModifiers.None)]);
         Frame();
-        check(!searchExpanded.Value, "Material docked search closes its results with Escape");
+        check(!searchExpanded.Value, "Material docked search closes with Escape while a result has focus");
 
         var menuOpen = new UiState<bool>(false);
         var destinations = Material.ExposedDropdownMenu([new("root", "Root folder"), new("downloaded", "Downloaded")]);
@@ -560,7 +582,13 @@ internal static class Material3InteractionTests
             "Dragging the handle expands the standard sheet and exposes its content");
         check(Find("Scaffold notice", UiAccessibilityRole.Label).Node.Bounds.Y == peekNoticeY + 48,
             "The standard scaffold positions the snackbar above the peek and at the bottom when expanded");
-        Click("Sheet background action", UiAccessibilityRole.Button);
+        var background = Find("Sheet background action", UiAccessibilityRole.Button).Node.Bounds;
+        var sheetTop = Find("Bottom sheet", UiAccessibilityRole.Group).Node.Bounds.Y;
+        var exposedBottom = MathF.Min(background.Y + background.Height, sheetTop);
+        check(exposedBottom > background.Y, "The expanded standard sheet leaves a visible strip above the sheet surface");
+        var exposedBackground = new UiVector2(background.X + background.Width / 2, (background.Y + exposedBottom) / 2);
+        Frame(exposedBackground, pressed: true);
+        Frame(exposedBackground, released: true);
         check(mainActivations == 1 && standardSheet.Value, "The standard sheet keeps uncovered background controls interactive");
         Click("Collapse sheet", UiAccessibilityRole.Button);
         Frame();
@@ -626,7 +654,9 @@ internal static class Material3InteractionTests
         foreach (var allowSheetSwipe in new[] { true, false })
         {
             var flingSheetExpanded = new UiState<bool>(true);
-            var flingList = Dux.ScrollView(Dux.SizedBox(Material.Text("Sheet fling list"), height: 240), new(Height: 100));
+            var flingConnection = new TestFlingConnection();
+            var flingList = new UiScrollView(Dux.SizedBox(Material.Text("Sheet fling list"), height: 240), new(Height: 100))
+            { NestedScrollConnection = flingConnection };
             using var flingSheet = Material.BottomSheetScaffold(Material.Text("Fling sheet background"), flingList,
                 flingSheetExpanded.Binding, height: 330, sheetPeekHeight: 84, sheetExpandedHeight: 210,
                 sheetMaxWidth: 360, sheetSwipeEnabled: allowSheetSwipe);
@@ -643,8 +673,14 @@ internal static class Material3InteractionTests
                 $"The sheet keeps its expanded anchor while the list still owns the fling (swipe={allowSheetSwipe})");
             for (var tick = 0; tick < 12; tick++)
                 Frame();
-            check(flingList.Offset.Y == 0 && flingSheetExpanded.Value != allowSheetSwipe,
-                $"The list reaches its start and can hand fling velocity to the sheet only when enabled (swipe={allowSheetSwipe})");
+            check(flingList.Offset.Y == 0 && flingConnection.Available < 0 && flingSheetExpanded.Value,
+                $"The list reaches its start with velocity left while a sheet already at its anchor stays there (swipe={allowSheetSwipe}, offset={flingList.Offset.Y}, velocity={flingConnection.Available:0.##})");
+            Frame(flingStart, pressed: true);
+            var pastStart = flingStart with { Y = flingStart.Y + 100 };
+            Frame(pastStart);
+            Frame(pastStart, released: true);
+            check(flingSheetExpanded.Value != allowSheetSwipe,
+                $"A drag past the start of the list moves the sheet only when swiping is enabled (swipe={allowSheetSwipe})");
         }
 
         var fabOpen = new UiState<bool>(false);
@@ -813,15 +849,27 @@ internal static class Material3InteractionTests
         check(exampleNames.Count == examples.Count && missing.Length == 0,
             "Every public Material widget factory has a distinct Gallery page alongside feature examples" +
             (missing.Length == 0 ? "" : $". Missing {string.Join(", ", missing)}"));
-        var helpers = new[] { nameof(Material3Theme), nameof(Material.MaterialExpressiveTheme), nameof(Material.ProvideTextStyle),
+        var helpers = new[] { nameof(Material3Theme), nameof(Material.MaterialTheme), nameof(Material.MaterialExpressiveTheme),
+            nameof(Material.RippleTheme), nameof(Material.ProvideTextStyle),
             nameof(Material.TonalElevationScope), nameof(Material.AnimateFloatingActionButton), nameof(Material.CarouselParallaxScrollEffect),
-            nameof(Material.ScrollableAppBars), nameof(Material.ScrollableFloatingToolbar) };
-        check(examples.Where(example => example.IsWidget).Select(example => example.Name).ToHashSet(StringComparer.Ordinal)
-                .SetEquals(factories.Except(helpers)),
-            "Material widget totals count distinct public controls and omit helper and feature demos");
+            nameof(Material.ScrollableAppBars), nameof(Material.ScrollableFloatingToolbar), nameof(Material.ConnectTopAppBar),
+            nameof(Material.ConnectBottomAppBar), nameof(Material.AppBarScrollView), nameof(Material.ScrollableSearchAppBar),
+            nameof(Material.ConnectSearchAppBar), nameof(Material.SearchAppBarScrollView), nameof(Material.ConnectFloatingToolbar),
+            nameof(Material.FloatingToolbarScrollView), nameof(Material.TextWithLayout), nameof(Material.TextWithLinks) };
+        var counted = examples.Where(example => example.IsWidget).Select(example => example.Name).ToHashSet(StringComparer.Ordinal);
+        var expected = factories.Except(helpers).ToArray();
+        var unmatched = expected.Except(counted).Concat(counted.Except(expected)).Order().ToArray();
+        check(unmatched.Length == 0, "Material widget totals count distinct public controls and omit helper and feature demos" +
+            (unmatched.Length == 0 ? "" : $". Mismatched {string.Join(", ", unmatched)}"));
         var dragAdded = GalleryNavigation.MaterialMenuRegisteredAt(nameof(Material.VerticalDragHandle));
         var scrimAdded = GalleryNavigation.MaterialMenuRegisteredAt(nameof(Material.Scrim));
         var buttonAdded = GalleryNavigation.MaterialMenuRegisteredAt(nameof(Material.Button));
+        var trailingAdded = GalleryNavigation.MaterialMenuRegisteredAt(nameof(Material.DropdownMenuTrailingIcon));
+        check(trailingAdded > GalleryNavigation.MaterialMenuRegisteredAt(nameof(Material.DropdownMenuItem))
+            && GalleryNavigation.IsNewMenu(trailingAdded, trailingAdded)
+            && !GalleryNavigation.IsNewMenu(buttonAdded, trailingAdded)
+            && !GalleryNavigation.IsNewMenu(trailingAdded, trailingAdded.AddDays(7)),
+            "Only the new trailing icon page gets a fresh seven-day Gallery badge");
         check(dragAdded == scrimAdded && dragAdded > buttonAdded &&
             !GalleryNavigation.IsNewMenu(dragAdded, dragAdded.AddTicks(-1)) && GalleryNavigation.IsNewMenu(dragAdded, dragAdded) &&
             GalleryNavigation.IsNewMenu(dragAdded, dragAdded.AddDays(7).AddTicks(-1)) &&
@@ -831,6 +879,19 @@ internal static class Material3InteractionTests
         {
             using var locale = GalleryText.Use(language);
             var apply = GalleryText.Get("Apply");
+            using var iconPage = new MaterialWidgetPage(examples.Single(example => example.Name == nameof(Material.DropdownMenuTrailingIcon)));
+            using var iconViewport = Dux.ScrollView(iconPage.MeasureRoot);
+            activeControls = iconViewport;
+            Frame();
+            foreach (var key in new[] { "Standard sizing", "Precision pointer sizing" })
+            {
+                var menu = GalleryText.Get(key);
+                check(iconPage.Source.Contains(GallerySample.String(menu), StringComparison.Ordinal)
+                    && iconPage.Source.Contains("Material.DropdownMenuTrailingIcon", StringComparison.Ordinal),
+                    $"The {language} trailing icon example shows its {key} label in source");
+                Click(menu, UiAccessibilityRole.Button);
+                Click(GalleryText.Get("All files"), UiAccessibilityRole.MenuItem);
+            }
             using var page = new MaterialWidgetPage(examples.Single(example => example.Name == nameof(Material.Button)));
             using var buttonViewport = Dux.ScrollView(page.MeasureRoot);
             activeControls = buttonViewport;
@@ -881,12 +942,17 @@ internal static class Material3InteractionTests
             check(Find(GalleryText.Get("Changes saved"), UiAccessibilityRole.Label).Node.Bounds.Width > 0,
                 $"Gallery rich tooltip opens on hover and applies the action in {language}");
 
-            foreach (var name in new[] { nameof(Material.DatePicker), nameof(Material.DateRangePicker) })
+            foreach (var name in new[] { nameof(Material.DatePicker), nameof(Material.DateRangePicker), nameof(Material.DatePickerDialog) })
             {
                 using var calendarPage = new MaterialWidgetPage(examples.Single(example => example.Name == name));
-                check(calendarPage.Source.Contains("new UiCultureCalendar(", StringComparison.Ordinal) &&
-                    calendarPage.Source.Contains(GalleryText.Get("Previous month"), StringComparison.Ordinal) &&
-                    !calendarPage.Source.Contains(nameof(GalleryCalendarCulture), StringComparison.Ordinal),
+                var source = calendarPage.Source;
+                check(source.Contains("new UiCultureCalendar(System.Globalization.CultureInfo.GetCultureInfo(" +
+                        GallerySample.String(GalleryText.RegionalCultureName), StringComparison.Ordinal) &&
+                    source.Contains("new Material3DatePickerOptions(Labels: labels, CalendarLabels: new UiCalendarLabels(", StringComparison.Ordinal) &&
+                    source.Contains(GallerySample.String(GalleryText.Get("Previous month")), StringComparison.Ordinal) &&
+                    source.Contains(GallerySample.String(GalleryText.Get("Expected format: {0}.")), StringComparison.Ordinal) &&
+                    !source.Contains(nameof(GalleryCalendarCulture), StringComparison.Ordinal) &&
+                    !source.Contains(nameof(GalleryText), StringComparison.Ordinal),
                     $"Gallery {name} source includes public calendar options with {language} labels");
             }
         }
@@ -971,7 +1037,8 @@ internal static class Material3InteractionTests
                 $"The preview can return to the Gallery's {global} mode");
 
             using var expressive = new MaterialWidgetPage(examples.Single(example => example.Name == nameof(Material.MaterialExpressiveTheme)));
-            activeControls = expressive.MeasureRoot;
+            using var expressiveViewport = Dux.ScrollView(expressive.MeasureRoot);
+            activeControls = expressiveViewport;
             Frame();
             check(ThemeControlCount() == 3, "The Material expressive theme page exposes the comparison buttons");
             check(Find(GalleryText.Get("Expressive theme"), UiAccessibilityRole.Label).Node.Bounds.Width > 0 &&
@@ -1004,6 +1071,17 @@ internal static class Material3InteractionTests
         public string Text { get; set; } = "";
         public string GetText() => Text;
         public void SetText(string text) => Text = text;
+    }
+
+    private sealed class TestFlingConnection : IUiNestedScrollConnection
+    {
+        internal double Available { get; private set; }
+
+        public double OnPostFling(UiScrollAxis axis, double consumedVelocity, double availableVelocity)
+        {
+            Available = availableVelocity;
+            return 0;
+        }
     }
 
     private sealed class Screen(Action<UiImmediateContext> render) : UiScreen

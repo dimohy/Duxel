@@ -65,7 +65,19 @@ internal static unsafe partial class LinuxParagraphNative
     {
         internal nint Type; internal uint Start, End;
     }
+    [StructLayout(LayoutKind.Sequential)]
+    internal struct FontSet
+    {
+        internal int Count, Capacity;
+        internal nint* Patterns;
+    }
 
+    [LibraryImport(Fontconfig)] internal static partial FontSet* FcConfigGetFonts(nint config, int setName);
+    [LibraryImport(Fontconfig, StringMarshalling = StringMarshalling.Utf8)]
+    internal static partial int FcPatternAddString(nint pattern, string field, string value);
+    [LibraryImport(Pango, StringMarshalling = StringMarshalling.Utf8)]
+    internal static partial void pango_font_description_set_family(nint description, string family);
+    [LibraryImport(Pango)] internal static partial void pango_font_description_set_weight(nint description, int weight);
     [LibraryImport(Pango)] internal static partial nint pango_version_check(int major, int minor, int micro);
     [LibraryImport(PangoCairo)] internal static partial nint pango_cairo_font_map_new_for_font_type(int type);
     [LibraryImport(PangoCairo)] internal static partial void pango_cairo_font_map_set_resolution(nint map, double dpi);
@@ -77,6 +89,8 @@ internal static unsafe partial class LinuxParagraphNative
     [LibraryImport(Pango)] internal static partial void pango_context_set_base_dir(nint context, int direction);
     [LibraryImport(PangoCairo)] internal static partial void pango_cairo_context_set_font_options(nint context, nint options);
     [LibraryImport(Pango)] internal static partial nint pango_language_from_string(byte* language);
+    [LibraryImport(Pango, StringMarshalling = StringMarshalling.Utf8)]
+    internal static partial nint pango_language_from_string(string language);
     [LibraryImport(Pango)] internal static partial void pango_context_set_language(nint context, nint language);
     [LibraryImport(Pango)] internal static partial nint pango_layout_new(nint context);
     [LibraryImport(Pango)] internal static partial nint pango_font_get_hb_font(nint font);
@@ -85,6 +99,9 @@ internal static unsafe partial class LinuxParagraphNative
     [LibraryImport(Pango)] internal static partial void pango_layout_set_single_paragraph_mode(nint layout, int single);
     [LibraryImport(Pango)] internal static partial void pango_layout_set_width(nint layout, int width);
     [LibraryImport(Pango)] internal static partial void pango_layout_set_wrap(nint layout, int wrap);
+    [LibraryImport(Pango)] internal static partial void pango_layout_set_justify(nint layout, int justify);
+    [LibraryImport(Pango)] internal static partial void pango_layout_set_alignment(nint layout, int alignment);
+    [LibraryImport(Pango)] internal static partial uint* pango_layout_get_log_attrs_readonly(nint layout, out int count);
     [LibraryImport(Pango)] internal static partial nint pango_layout_iter_get_line_readonly(nint iterator);
     [LibraryImport(Pango)] internal static partial void pango_layout_iter_get_line_extents(nint iterator, Rectangle* ink, out Rectangle logical);
     [LibraryImport(Pango)] internal static partial int pango_layout_iter_next_line(nint iterator);
@@ -106,7 +123,11 @@ internal static unsafe partial class LinuxParagraphNative
     [LibraryImport(Pango)] internal static partial nint pango_attr_list_new();
     [LibraryImport(Pango)] internal static partial void pango_attr_list_insert(nint attributes, Attribute* attribute);
     [LibraryImport(Pango)] internal static partial Attribute* pango_attr_font_desc_new(nint description);
+    [LibraryImport(Pango)] internal static partial Attribute* pango_attr_insert_hyphens_new(int insertHyphens);
     [LibraryImport(Pango)] internal static partial Attribute* pango_attr_letter_spacing_new(int spacing);
+    [LibraryImport(Pango, StringMarshalling = StringMarshalling.Utf8)]
+    internal static partial Attribute* pango_attr_font_features_new(string features);
+    [LibraryImport(Pango)] internal static partial Attribute* pango_attr_language_new(nint language);
     [LibraryImport(Pango)] internal static partial void pango_attr_list_unref(nint attributes);
     [LibraryImport(Pango)] internal static partial void pango_layout_set_attributes(nint layout, nint attributes);
     [LibraryImport(Pango)] internal static partial int pango_layout_get_unknown_glyphs_count(nint layout);

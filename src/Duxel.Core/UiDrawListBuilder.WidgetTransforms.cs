@@ -66,9 +66,9 @@ public sealed partial class UiDrawListBuilder
                 records[count++] = MaskTransform(shape.ScaleY == 1 ? toParent : toParent * shape.ToShapeSpace);
                 if (shape.Polygon is { } polygon)
                     for (var vertex = 0; vertex < polygon.Vertices.Length; vertex++)
-                        records[count++] = PolygonVertex(polygon, vertex);
+                        records[count++] = PolygonVertex(polygon, vertex, shape.StrokeInset);
                 if (shape.Corners is { } corners)
-                    records[count++] = CornerRadiiPayload(corners);
+                    records[count++] = CornerRadiiPayload(corners, shape.StrokeInset);
                 return checked((uint)index + 1);
             }
             var previousHead = uint.MaxValue;

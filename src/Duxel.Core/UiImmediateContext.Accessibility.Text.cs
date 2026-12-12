@@ -17,7 +17,7 @@ public sealed partial class UiImmediateContext
         return _accessibility is { } tree && tree.TryGetStaged(ResolveId(id), out var node) ? node.TextAppearance : null;
     }
     private UiAccessibilityTextInfo? CaptureAccessibilityText(string id, string text, int caret, int anchor, bool canEditText = true,
-        UiTextDisplayProjection? projection = null)
+        UiTextDisplayProjection? projection = null, int? projectedCaret = null)
     {
         if (_accessibility is not { } tree)
             return null;
@@ -26,7 +26,9 @@ public sealed partial class UiImmediateContext
             ? previous.Content : new UiAccessibilityTextContent(text, projection);
         if (projection is not null)
         {
-            var range = projection.Display(new UiTextSelection(anchor, caret));
+            var range = anchor == caret && projectedCaret is { } position
+                ? new UiTextSelection(position, position)
+                : projection.Display(new UiTextSelection(anchor, caret));
             (anchor, caret) = (range.Start, range.End);
         }
         return previous is { CanSetSelection: true } && ReferenceEquals(previous.Content, content)
@@ -63,6 +65,17 @@ public sealed partial class UiImmediateContext
         {
             request.Result = UiAccessibilityResult.InvalidArgument;
             return;
+        }
+        if (!next.HasSelection && desired.Content.DisplayProjection is { } displayProjection)
+        {
+            if (visual is null)
+            {
+                buffer.PrepareSingleLine(this, buffer.Text);
+                var display = displayProjection.SnapCaret(next.End, desired.CaretUtf16, buffer.SingleLine.Geometry);
+                buffer.SingleLine.PositionProjectedCaret(display);
+            }
+            else
+                visual.PositionProjectedCaret(next.End, desired.CaretUtf16);
         }
         caret = next.End;
         selection = next;

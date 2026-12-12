@@ -172,7 +172,9 @@ public static partial class Material
         private bool _toolbarVibrant;
         private UiColor? _toolbarContainer, _toolbarContent;
         private MaterialEffectsSpring _width, _alpha;
-        private bool _expansionInitialized;
+        private WeakReference<UiImmediateContext>? _expansionContext;
+        private int _expansionFrame;
+        private FabExpansion _expansion;
         private UiFloatTransition _elevation;
         private UiTransitionOptions _elevationTiming = new(.12) { Curve = ElevationIn };
         private MaterialInteractionOrder _elevationOrder;
@@ -210,97 +212,97 @@ public static partial class Material
         internal UiControlTypographyScope BeginLabel(UiControlContext context, bool hasText)
             => _metrics.TextStyle switch
             {
-                Material3TextStyle.TitleMedium => context.BeginTypography<UiSemiboldTypeface, TitleMediumScale>(hasText),
+                Material3TextStyle.TitleMedium => context.BeginTypography<UiMediumTypeface, TitleMediumScale>(hasText),
                 Material3TextStyle.TitleLarge => context.BeginTypography<UiRegularTypeface, TitleLargeScale>(hasText),
                 Material3TextStyle.HeadlineSmall => context.BeginTypography<UiRegularTypeface, HeadlineSmallScale>(hasText),
-                _ => context.BeginTypography<UiSemiboldTypeface, LabelLargeScale>(hasText)
+                _ => context.BeginTypography<UiMediumTypeface, LabelLargeScale>(hasText)
             };
 
-        private (float Width, float Alpha) Expansion(UiImmediateContext ui)
+        private readonly record struct FabExpansion(bool Expanded, float Width, float Alpha, bool Animating);
+
+        private FabExpansion SampleExpansion(UiImmediateContext ui)
         {
             if (_options?.Expanded is not { } expanded)
-                return (1, 1);
-            if (!_expansionInitialized || Reduced(ui))
-                return expanded.Value ? (1, 1) : (0, 0);
-            var now = ui.GetTime();
-            return (Math.Clamp(_width.SamplePosition(now), 0, 1), Math.Clamp(_alpha.SamplePosition(now), 0, 1));
-        }
-
-        protected override void RenderControl(UiImmediateContext ui)
-        {
-            if (_options?.Expanded is { } expanded)
+                return new(true, 1, 1, false);
+            var frame = ui.GetFrameCount();
+            if (_expansionContext is { } reference && reference.TryGetTarget(out var previous) && ReferenceEquals(previous, ui))
             {
-                var now = ui.GetTime();
-                var target = expanded.Value ? 1f : 0f;
-                var express = Material3Theme.IsExpressive(ui.ButtonTheme);
-                var instant = Reduced(ui);
-                var baselineExit = _metrics.BaselineExtended && target == 0;
-                var damping = express ? (baselineExit ? .8 : .6) : .9;
-                var stiffness = express ? (baselineExit ? 380 : 800) : (baselineExit ? 700 : 1400);
-                _width.Advance(now, target, instant, damping, stiffness, .001, .02);
-                _alpha.Advance(now, target, instant, 1, 3800, .001, .02);
-                _expansionInitialized = true;
-                if (!_width.Settled || !_alpha.Settled)
-                    ui.RequestFrameAt(now + UiTransitionOptions.DefaultFrameIntervalSeconds);
-                else
-                {
-                    _labelFade?.Dispose();
-                    _labelFade = null;
-                }
+                // A binding may change while processing input after this frame's layout.
+                if (_expansionFrame == frame)
+                    return _expansion;
             }
-            base.RenderControl(ui);
+            else
+            {
+                (_expansionContext ??= new(ui)).SetTarget(ui);
+                _width = _alpha = default;
+            }
+
+            var target = expanded.Value ? 1f : 0f;
+            var now = ui.GetTime();
+            var theme = ui.ButtonTheme;
+            var snap = Reduced(ui);
+            var baselineExit = _metrics.BaselineExtended && target == 0;
+            var width = _width.Advance(now, target, snap, Material3Theme.Spring(theme,
+                baselineExit ? Material3SpringRole.DefaultSpatial : Material3SpringRole.FastSpatial), .001, .02);
+            var alpha = _alpha.Advance(now, target, snap, Material3Theme.Spring(theme,
+                _metrics.BaselineExtended && target == 1 ? Material3SpringRole.DefaultEffects : Material3SpringRole.FastEffects), .001, .02);
+            _expansionFrame = frame;
+            return _expansion = new(target == 1, width, Math.Clamp(alpha, 0, 1), !_width.Settled || !_alpha.Settled);
         }
 
-        private (UiVector2 Icon, UiVector2 Label) MeasureSlots(UiControlContext context, UiVector2 textSize, float progress)
+        private (UiVector2 Icon, UiVector2 Label) MeasureSlots(UiControlContext context, UiVector2 textSize, bool showLabel)
         {
             var ui = context.Immediate;
+            var natural = new UiBoxConstraints(0, float.PositiveInfinity, 0, float.PositiveInfinity);
+            using var typography = context.BeginTextDefaults(ToTextDefaults(context.Theme, _metrics.TextStyle));
             var icon = _options?.Icon is { } customIcon
-                ? ui.MeasureClippedLayoutDecoration(customIcon, new(0, _metrics.Edge, 0, _metrics.Edge))
+                ? ui.MeasureClippedLayoutDecoration(customIcon, natural)
                 : Content.Icon.IsEmpty ? default : new UiVector2(_metrics.Icon, _metrics.Icon);
-            if (progress <= 0)
+            if (!showLabel)
                 return (icon, default);
             if (_options?.Content is not { } child)
                 return (icon, textSize);
-            using var typography = context.BeginTextDefaults(ToTextDefaults(_metrics.TextStyle));
-            var natural = ui.MeasureClippedLayoutDecoration(child, new(0, float.PositiveInfinity, 0, float.PositiveInfinity));
-            return (icon, natural);
+            return (icon, ui.MeasureClippedLayoutDecoration(child, natural));
         }
 
-        private readonly record struct FabLayout(UiVector2 Face, UiVector2 Icon, UiVector2 Label, float VisibleLabelSpan, float Alpha);
-        private float MinimumTargetSize => _options?.MinimumTargetSize ?? FabMinimumTargetSize;
+        private readonly record struct FabLayout(UiVector2 Face, UiVector2 Icon, UiVector2 Label, float VisibleLabelSpan, FabExpansion Expansion);
+        private float MinimumTargetSize(UiControlContext context)
+            => InteractiveLayoutSize(context, _options?.MinimumTargetSize ?? FabMinimumTargetSize);
 
         private FabLayout MeasureLayout(UiControlContext context, UiVector2 textSize, UiVector2 requested)
         {
-            var progress = Expansion(context.Immediate);
-            var (icon, label) = MeasureSlots(context, textSize, MathF.Max(progress.Width, progress.Alpha));
-            var width = MathF.Max(_metrics.Edge, label.X);
+            var progress = SampleExpansion(context.Immediate);
+            var (icon, label) = MeasureSlots(context, textSize, progress.Expanded || progress.Animating);
+            var width = MathF.Max(_metrics.Edge, MathF.Max(icon.X, label.X));
             var labelSpan = 0f;
             if (_metrics.Extended && icon.X <= 0)
                 width = MathF.Max(_metrics.ExpandedWidth, label.X + _metrics.ContentStart + _metrics.ContentEnd);
             else if (_metrics.Extended)
             {
-                labelSpan = (_metrics.Gap + label.X) * progress.Width;
                 if (_metrics.BaselineExtended)
                 {
                     // The baseline FAB animates the inline label. Its padding changes with the target state.
-                    var expanded = _options?.Expanded?.Value != false;
-                    var padding = expanded ? _metrics.Start + _metrics.End : 0;
-                    width = MathF.Max(expanded ? _metrics.ExpandedWidth : _metrics.Edge, padding + icon.X + labelSpan);
+                    labelSpan = (_metrics.Gap + label.X) * Math.Clamp(progress.Width, 0, 1);
+                    var padding = progress.Expanded ? _metrics.Start + _metrics.End : 0;
+                    width = MathF.Max(progress.Expanded ? _metrics.ExpandedWidth : _metrics.Edge, padding + icon.X + labelSpan);
                 }
                 else
                 {
                     var expandedWidth = _metrics.Start + icon.X + _metrics.Gap + label.X + _metrics.End;
-                    width = float.Lerp(_metrics.Edge, MathF.Max(_metrics.ExpandedWidth, expandedWidth), progress.Width);
+                    var collapsedWidth = MathF.Max(_metrics.Edge, _metrics.Start + icon.X + _metrics.End);
+                    width = float.Lerp(collapsedWidth, MathF.Max(_metrics.ExpandedWidth, expandedWidth),
+                        progress.Expanded || progress.Animating ? progress.Width : 0);
                 }
             }
             return new(new(MathF.Max(requested.X, width), MathF.Max(requested.Y, MathF.Max(_metrics.Edge, MathF.Max(icon.Y, label.Y)))),
-                icon, label, labelSpan, progress.Alpha);
+                icon, label, labelSpan, progress);
         }
 
         internal UiVector2 Measure(UiControlContext context, UiVector2 textSize, UiVector2 requested)
         {
             var face = MeasureLayout(context, textSize, requested).Face;
-            return new(MathF.Max(MinimumTargetSize, face.X), MathF.Max(MinimumTargetSize, face.Y));
+            var minimum = MinimumTargetSize(context);
+            return new(MathF.Max(minimum, face.X), MathF.Max(minimum, face.Y));
         }
 
         internal void Paint(UiControlContext context, string text, UiVector2 textSize, UiRect bounds, UiButtonInteraction interaction)
@@ -313,18 +315,30 @@ public static partial class Material
                 | (interaction.Hovered && !ui.IsTouchContact ? UiInteraction.Hover : UiInteraction.None)
                 | (interaction.Focused ? UiInteraction.Focus : UiInteraction.None);
             var elevation = SampleElevation(ui, enabled && ui.IsHostWindowActive ? flags : UiInteraction.None, !enabled || Reduced(ui));
-            if (!context.IsPresentationPass || bounds.Width <= 0 || bounds.Height <= 0)
+            if (!context.IsPresentationPass)
                 return;
 
             var layout = MeasureLayout(context, textSize, Size);
-            bounds = CenterFabFace(bounds, layout.Face, MinimumTargetSize);
+            if (_options?.Expanded is { } expanded)
+            {
+                if (layout.Expansion.Animating || expanded.Value != layout.Expansion.Expanded)
+                    ui.RequestFrameAt(ui.GetTime() + UiTransitionOptions.DefaultFrameIntervalSeconds);
+                if (!layout.Expansion.Animating)
+                {
+                    _labelFade?.Dispose();
+                    _labelFade = null;
+                }
+            }
+            if (bounds.Width <= 0 || bounds.Height <= 0)
+                return;
+            bounds = CenterFabFace(bounds, layout.Face, MinimumTargetSize(context));
             var colors = Material3Theme.Colors(theme);
             var defaultContainer = (_toolbarVibrant ? colors.TertiaryContainer : null) ?? colors.PrimaryContainer;
             var defaultInk = (_toolbarVibrant ? colors.OnTertiaryContainer : null) ?? colors.OnPrimaryContainer;
             var ownContainer = _options?.ContainerColor;
             var fill = ownContainer ?? _toolbarContainer ?? defaultContainer;
             var ink = _options?.ContentColor ?? (ownContainer is { } custom
-                ? SurfaceContentColor(colors, custom, theme.Text)
+                ? SurfaceContentColor(colors, custom, context.TextDefaults.Color ?? theme.Text)
                 : _toolbarContent ?? defaultInk);
             var tonal = AddSurfaceElevation(ui, _elevations.Resting);
             using var tonalScope = ui.BeginSurfaceTonalScope(tonal);
@@ -343,13 +357,24 @@ public static partial class Material
                 ink = Material3Theme.WithOpacity(colors.OnSurface, .38f);
             }
 
-            var corners = _options?.Corners?.Resolve(new(bounds.Width, bounds.Height), context.RightToLeft);
+            var size = new UiVector2(bounds.Width, bounds.Height);
             var polygon = _options?.Polygon?.Outline;
+            var shapes = Material3Theme.Shapes(theme);
+            var themeShape = polygon is not null || _options?.Corners is not null || _options?.CornerRadius is not null ? null
+                : _metrics.Edge switch
+                {
+                    40 => shapes?.Medium,
+                    80 => shapes?.LargeIncreased,
+                    96 => shapes?.ExtraLarge,
+                    _ => shapes?.Large
+                };
+            var corners = _options?.Corners?.Resolve(size, context.RightToLeft) ?? themeShape?.Resolve(size, context.RightToLeft);
+            var cutCorners = themeShape?.CutCorners == true;
             var radius = polygon is not null || corners is { Uniform: false }
                 ? 0 : corners?.TopLeft ?? _options?.CornerRadius ?? _metrics.Radius;
             var shape = new UiRoundedSurfaceStyle(fill, ink, radius, default, default, RoundBottomCorners: true,
                 BorderColor: ink, BorderWidth: border, Polygon: polygon,
-                Corners: corners is { Uniform: false } ? corners : null);
+                Corners: cutCorners || corners is { Uniform: false } ? corners : null, CutCorners: cutCorners);
             if (enabled && !theme.ForcedColors.HasValue && elevation > 0)
             {
                 var shadow = elevation == FabRestingElevation ? FabRestingShadow : MaterialSurfaceShadow(elevation);
@@ -362,7 +387,8 @@ public static partial class Material
                     context.SoftBoxShadow(shadow, bounds, shape.FitRadius(bounds));
             }
             shape.Paint(context, bounds);
-            PaintShapedButtonFeedback(context with { ReducedToggleMotion = Reduced(ui) }, bounds, shape, ink, interaction, external);
+            PaintShapedButtonFeedback(context with { ReducedToggleMotion = Reduced(ui) }, bounds, shape, ink, interaction, external,
+                useFocusRing: false);
             using var clip = context.Clip(bounds);
             using var outline = _options?.Content is not null || _options?.Icon is not null ? shape.ClipContents(context, bounds) : default;
             PaintContents(context, bounds, layout, text, textSize, ink, interaction);
@@ -405,16 +431,17 @@ public static partial class Material
             }
             var center = MathF.Max(0, (bounds.Width - icon.X) * .5f);
             var start = !_metrics.Extended ? center
-                : _metrics.BaselineExtended && _options?.Expanded?.Value == false
+                : _metrics.BaselineExtended && !layout.Expansion.Expanded
                     ? MathF.Max(0, center - layout.VisibleLabelSpan * .5f)
-                    : MathF.Min(center, _metrics.Start);
+                    : _metrics.Start;
             var iconBounds = Slot(bounds, start, icon, context.RightToLeft);
             if (_options?.Icon is { } widget)
-                UiMenuSlotLayout.RenderWidget(context, widget, iconBounds, ink);
+                PaintLabel(context, widget, iconBounds, ink);
             else
                 Content.Icon.Paint(context, iconBounds, ink, interaction);
 
-            if (!_metrics.Extended || label.X <= 0 || layout.Alpha <= 0)
+            var alpha = layout.Expansion.Alpha;
+            if (!_metrics.Extended || label.X <= 0 || alpha <= 0)
                 return;
             var span = layout.VisibleLabelSpan - _metrics.Gap;
             if (_metrics.BaselineExtended && span <= 0)
@@ -424,18 +451,18 @@ public static partial class Material
                 ? context.Clip(Slot(bounds, start + icon.X + _metrics.Gap, label with { X = span }, context.RightToLeft))
                 : default;
             if (_options?.Content is not { } child)
-                context.TypographyButtonText(text, labelBounds, textSize, Material3Theme.WithOpacity(ink, layout.Alpha));
-            else if (layout.Alpha >= 1)
+                context.TypographyButtonText(text, labelBounds, textSize, Material3Theme.WithOpacity(ink, alpha));
+            else if (alpha >= 1)
                 PaintLabel(context, child, labelBounds, ink);
             else
-                context.Immediate.PaintInteractiveContent(_labelFade ??= new(), labelBounds, layout.Alpha,
+                context.Immediate.PaintInteractiveContent(_labelFade ??= new(), labelBounds, alpha,
                     (Owner: this, Context: context, Child: child, Bounds: labelBounds, Ink: ink),
                     static args => args.Owner.PaintLabel(args.Context, args.Child, args.Bounds, args.Ink));
         }
 
         private void PaintLabel(UiControlContext context, UiWidget child, UiRect bounds, UiColor ink)
         {
-            using var typography = context.BeginTextDefaults(ToTextDefaults(_metrics.TextStyle) with { Color = ink });
+            using var typography = context.BeginTextDefaults(ToTextDefaults(context.Theme, _metrics.TextStyle) with { Color = ink });
             UiMenuSlotLayout.RenderWidget(context, child, bounds, ink);
         }
 

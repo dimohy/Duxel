@@ -18,11 +18,30 @@ public static partial class Material
 
     public static UiWidget TwoRowsTopAppBar(string title, UiWidget bottomRow, string? subtitle = null,
         UiWidget? navigation = null, UiWidget? actions = null)
+        => TwoRowsTopAppBar(DefaultTopAppBarOptions, title, bottomRow, subtitle, navigation, actions);
+
+    public static UiWidget TwoRowsTopAppBar(Material3TopAppBarOptions options, string title, UiWidget bottomRow,
+        string? subtitle = null, UiWidget? navigation = null, UiWidget? actions = null)
     {
         ArgumentNullException.ThrowIfNull(bottomRow);
         return TallTopBar(title, subtitle, navigation, actions, subtitle is null ? 112 : 136,
-            Material3TextStyle.HeadlineMedium, Surface(bottomRow));
+            Material3TextStyle.HeadlineMedium, bottomRow, options, titleBottomPadding: 0);
     }
+
+    /// <summary>Provides separate text for the expanded and collapsed rows of a two-row app bar.</summary>
+    public static UiWidget TwoRowsTopAppBar(Material3TopAppBarOptions options, string expandedTitle, string collapsedTitle,
+        string? expandedSubtitle = null, string? collapsedSubtitle = null, UiWidget? navigation = null, UiWidget? actions = null)
+    {
+        ArgumentNullException.ThrowIfNull(collapsedTitle);
+        return CreateTopBar(expandedTitle, expandedSubtitle, navigation, actions, expandedSubtitle is null ? 112 : 136,
+            Material3TextStyle.HeadlineMedium, centerTitle: false, options: options, titleBottomPadding: 0,
+            collapsedTitle: collapsedTitle, collapsedSubtitle: collapsedSubtitle);
+    }
+
+    public static UiWidget TwoRowsTopAppBar(Material3AppBarTitleContent expandedContent, Material3AppBarTitleContent collapsedContent,
+        Material3TopAppBarOptions? options = null, UiWidget? navigation = null, UiWidget? actions = null)
+        => CreateContentTopBar(expandedContent, collapsedContent, navigation, actions, expandedContent?.Subtitle is null ? 112 : 136,
+            Material3TextStyle.HeadlineMedium, centerTitle: false, options);
 
     private readonly struct BarActions : IUiToolbarPresentation
     {

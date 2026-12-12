@@ -722,7 +722,9 @@ internal abstract partial class UiaElementProvider(WindowsAccessibility host, st
             30104 => ControlledElement(node.ControlledElementId),
             30101 when node.Role == UiAccessibilityRole.TabPanel => UiaVariant.String("tabpanel"),
             30016 => UiaVariant.Boolean(node.Role is not (UiAccessibilityRole.TreeItem or UiAccessibilityRole.TreeGridRow) || node.VirtualItem is not { IsPlaceholder : true }),
-            30017 => UiaVariant.Boolean((node.Role is not (UiAccessibilityRole.TreeItem or UiAccessibilityRole.TreeGridRow) || node.VirtualItem is not { IsPlaceholder : true }) && (node.IsCurrent || node.Role != UiAccessibilityRole.Label) && (node.Role != UiAccessibilityRole.Tooltip || node.Focusable)),
+            30017 => UiaVariant.Boolean((node.Role is not (UiAccessibilityRole.TreeItem or UiAccessibilityRole.TreeGridRow) || node.VirtualItem is not { IsPlaceholder : true })
+                && (node.IsCurrent || node.Role != UiAccessibilityRole.Label || node.ItemScrollViewport is not null)
+                && (node.Role != UiAccessibilityRole.Tooltip || node.Focusable)),
             30019 => UiaVariant.Boolean(node.IsPassword),
             30022 => UiaVariant.Boolean(node.Offscreen),
             30024 => UiaVariant.String("Duxel"),
@@ -730,7 +732,7 @@ internal abstract partial class UiaElementProvider(WindowsAccessibility host, st
             30103 => UiaVariant.Boolean(!node.Invalid),
             30031 => UiaVariant.Boolean(node.SupportsInvoke),
             30043 => UiaVariant.Boolean(node.SupportsValue),
-            UiaNative.TextPatternAvailable => UiaVariant.Boolean(UiaTextProvider.Supports(node)),
+            UiaNative.TextPatternAvailable or UiaNative.TextPattern2Available => UiaVariant.Boolean(UiaTextProvider.Supports(node)),
             30034 => UiaVariant.Boolean(node.Scroll.HasValue),
             30028 => UiaVariant.Boolean(node.Expansion.HasValue),
             30070 => UiaVariant.Integer((int)(node.Expansion ?? UiAccessibilityExpansionState.LeafNode)),
@@ -874,6 +876,8 @@ internal abstract partial class UiaControlProvider(WindowsAccessibility host, st
             value = UiaNative.Pointer<IUiaValue>(this);
         else if (pattern == UiaNative.TextPattern && UiaTextProvider.Supports(entry.Node))
             value = UiaNative.Pointer<IUiaText>(new UiaTextProvider(Host, Id!, RuntimeId));
+        else if (pattern == UiaNative.TextPattern2 && UiaTextProvider.Supports(entry.Node))
+            value = UiaNative.Pointer<IUiaText2>(new UiaTextProvider(Host, Id!, RuntimeId));
         else if (pattern == 10004 && entry.Node.Scroll is not null && !entry.Node.Offscreen)
             value = UiaNative.Pointer<IUiaScroll>(this);
         else if (pattern == 10017 && entry.Node.CanScrollIntoView)

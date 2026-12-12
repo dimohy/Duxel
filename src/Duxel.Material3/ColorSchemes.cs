@@ -3,50 +3,51 @@ using Duxel.Core;
 namespace Duxel.Material3;
 
 /// <summary>The Material roles used by Duxel's Material 3 widgets.</summary>
+[UiDslOptions]
 public readonly record struct Material3ColorScheme(
     UiColor Primary, UiColor OnPrimary, UiColor PrimaryContainer, UiColor OnPrimaryContainer,
     UiColor Surface, UiColor OnSurface, UiColor SurfaceContainer, UiColor Outline)
 {
-    public UiColor? SecondaryContainer { get; init; }
-    public UiColor? OnSecondaryContainer { get; init; }
-    public UiColor? SurfaceContainerLow { get; init; }
-    public UiColor? Background { get; init; }
-    public UiColor? Error { get; init; }
-    public UiColor? ErrorContainer { get; init; }
-    public UiColor? InverseOnSurface { get; init; }
-    public UiColor? InversePrimary { get; init; }
-    public UiColor? InverseSurface { get; init; }
-    public UiColor? OnBackground { get; init; }
-    public UiColor? OnError { get; init; }
-    public UiColor? OnErrorContainer { get; init; }
-    public UiColor? OnPrimaryFixed { get; init; }
-    public UiColor? OnPrimaryFixedVariant { get; init; }
-    public UiColor? OnSecondary { get; init; }
-    public UiColor? OnSecondaryFixed { get; init; }
-    public UiColor? OnSecondaryFixedVariant { get; init; }
-    public UiColor? OnSurfaceVariant { get; init; }
-    public UiColor? OnTertiary { get; init; }
-    public UiColor? OnTertiaryContainer { get; init; }
-    public UiColor? OnTertiaryFixed { get; init; }
-    public UiColor? OnTertiaryFixedVariant { get; init; }
-    public UiColor? OutlineVariant { get; init; }
-    public UiColor? PrimaryFixed { get; init; }
-    public UiColor? PrimaryFixedDim { get; init; }
-    public UiColor? Scrim { get; init; }
-    public UiColor? Secondary { get; init; }
-    public UiColor? SecondaryFixed { get; init; }
-    public UiColor? SecondaryFixedDim { get; init; }
-    public UiColor? SurfaceBright { get; init; }
-    public UiColor? SurfaceContainerHigh { get; init; }
-    public UiColor? SurfaceContainerHighest { get; init; }
-    public UiColor? SurfaceContainerLowest { get; init; }
-    public UiColor? SurfaceDim { get; init; }
-    public UiColor? SurfaceTint { get; init; }
-    public UiColor? SurfaceVariant { get; init; }
-    public UiColor? Tertiary { get; init; }
-    public UiColor? TertiaryContainer { get; init; }
-    public UiColor? TertiaryFixed { get; init; }
-    public UiColor? TertiaryFixedDim { get; init; }
+    [UiDslOptions] public UiColor? SecondaryContainer { get; init; }
+    [UiDslOptions] public UiColor? OnSecondaryContainer { get; init; }
+    [UiDslOptions] public UiColor? SurfaceContainerLow { get; init; }
+    [UiDslOptions] public UiColor? Background { get; init; }
+    [UiDslOptions] public UiColor? Error { get; init; }
+    [UiDslOptions] public UiColor? ErrorContainer { get; init; }
+    [UiDslOptions] public UiColor? InverseOnSurface { get; init; }
+    [UiDslOptions] public UiColor? InversePrimary { get; init; }
+    [UiDslOptions] public UiColor? InverseSurface { get; init; }
+    [UiDslOptions] public UiColor? OnBackground { get; init; }
+    [UiDslOptions] public UiColor? OnError { get; init; }
+    [UiDslOptions] public UiColor? OnErrorContainer { get; init; }
+    [UiDslOptions] public UiColor? OnPrimaryFixed { get; init; }
+    [UiDslOptions] public UiColor? OnPrimaryFixedVariant { get; init; }
+    [UiDslOptions] public UiColor? OnSecondary { get; init; }
+    [UiDslOptions] public UiColor? OnSecondaryFixed { get; init; }
+    [UiDslOptions] public UiColor? OnSecondaryFixedVariant { get; init; }
+    [UiDslOptions] public UiColor? OnSurfaceVariant { get; init; }
+    [UiDslOptions] public UiColor? OnTertiary { get; init; }
+    [UiDslOptions] public UiColor? OnTertiaryContainer { get; init; }
+    [UiDslOptions] public UiColor? OnTertiaryFixed { get; init; }
+    [UiDslOptions] public UiColor? OnTertiaryFixedVariant { get; init; }
+    [UiDslOptions] public UiColor? OutlineVariant { get; init; }
+    [UiDslOptions] public UiColor? PrimaryFixed { get; init; }
+    [UiDslOptions] public UiColor? PrimaryFixedDim { get; init; }
+    [UiDslOptions] public UiColor? Scrim { get; init; }
+    [UiDslOptions] public UiColor? Secondary { get; init; }
+    [UiDslOptions] public UiColor? SecondaryFixed { get; init; }
+    [UiDslOptions] public UiColor? SecondaryFixedDim { get; init; }
+    [UiDslOptions] public UiColor? SurfaceBright { get; init; }
+    [UiDslOptions] public UiColor? SurfaceContainerHigh { get; init; }
+    [UiDslOptions] public UiColor? SurfaceContainerHighest { get; init; }
+    [UiDslOptions] public UiColor? SurfaceContainerLowest { get; init; }
+    [UiDslOptions] public UiColor? SurfaceDim { get; init; }
+    [UiDslOptions] public UiColor? SurfaceTint { get; init; }
+    [UiDslOptions] public UiColor? SurfaceVariant { get; init; }
+    [UiDslOptions] public UiColor? Tertiary { get; init; }
+    [UiDslOptions] public UiColor? TertiaryContainer { get; init; }
+    [UiDslOptions] public UiColor? TertiaryFixed { get; init; }
+    [UiDslOptions] public UiColor? TertiaryFixedDim { get; init; }
 }
 
 public static partial class Material3Theme

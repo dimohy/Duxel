@@ -61,6 +61,8 @@ public sealed unsafe partial class VulkanRendererBackend
         _damageArea = contentArea;
         _damageEmpty = contentEmpty;
         _damagePartial = contentPartial;
+        if (drawData.ThemeSnapshotCapture is { } themeSnapshot)
+            RecordThemeSnapshot(commandBuffer, imageIndex, themeSnapshot);
         EndCommandRenderPassFrame(commandBuffer, imageIndex, timestampQueryPool, writeGpuTimestamps);
 
         CompleteCommandRecordingState(

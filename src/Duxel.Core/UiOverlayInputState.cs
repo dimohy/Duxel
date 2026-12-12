@@ -5,14 +5,21 @@ internal abstract class UiOverlayInputState : IDisposable
 {
     internal bool Open, WasExclusive, HadFocusWithin, HadFocusInRegion;
     internal double? EnterStartedAt, MotionNextAt;
+    private (IUiOverlayMotion Profile, UiOverlayMotionSample From, UiVector2 ClosedOffset, UiOverlayMotionTiming Timing)? _entryTiming;
     internal UiPaintGroup? MotionPaint;
     internal string? Trigger, Surface;
+    internal bool EndsTextInputOnClose;
+    internal string? TextInputSession;
+    internal string? KeyboardBackRequestedFor;
     internal UiRect Bounds;
     internal UiRect? AdditionalBlockingBounds;
     internal int Tier, TriggerTier, SeenFrame = int.MinValue, RegisteredFrame = int.MinValue, TriggerSeenFrame = int.MinValue;
     internal UiOverlayInputState? Parent;
+    internal UiOwnedPopupCapturePolicy PaintCapturePolicy;
     internal UiMenuInputState? MenuParent;
     internal readonly List<string> Members = [];
+    internal bool PointerOnly;
+    internal UiState.PopupPointerState PointerState;
     internal Func<bool, bool>? CanChangeOpen;
     internal Action<bool>? Changed;
     internal UiPopupSurface Paint = new();
@@ -39,6 +46,8 @@ internal abstract class UiOverlayInputState : IDisposable
         Context?.CancelOverlay(this, false, true, false);
         ResetSurface();
         Members.Clear();
+        TextInputSession = null;
+        KeyboardBackRequestedFor = null;
         ResetInteraction(true);
         Trigger = Surface = null;
         SeenFrame = RegisteredFrame = TriggerSeenFrame = int.MinValue;
@@ -56,8 +65,18 @@ internal abstract class UiOverlayInputState : IDisposable
     internal void ResetMotion()
     {
         EnterStartedAt = MotionNextAt = null;
+        _entryTiming = null;
         MotionPaint?.Dispose();
         MotionPaint = null;
+    }
+
+    internal UiOverlayMotionTiming GetEntryTiming(IUiOverlayMotion profile, UiOverlayMotionSample from, UiVector2 closedOffset = default)
+    {
+        if (_entryTiming is { } entry && ReferenceEquals(entry.Profile, profile) && entry.From == from && entry.ClosedOffset == closedOffset)
+            return entry.Timing;
+        var timing = profile.EntryTiming(from, closedOffset);
+        _entryTiming = (profile, from, closedOffset, timing);
+        return timing;
     }
 
     internal void Detach()
@@ -65,6 +84,8 @@ internal abstract class UiOverlayInputState : IDisposable
         _context = null;
         Trigger = Surface = null;
         Members.Clear();
+        TextInputSession = null;
+        KeyboardBackRequestedFor = null;
         Open = false;
         ResetInteraction(true);
         Parent = null;

@@ -1,5 +1,6 @@
 namespace Duxel.Core;
 
+[UiDslOptions]
 public readonly record struct UiComboboxOptions(UiDropdownOptions? Field = null, int MaxLength = 4096, bool Freeform = false, string EmptyText = "No matches")
 {
     public UiComboboxOptions() : this(null, 4096, false) { }
@@ -34,7 +35,6 @@ public class UiCombobox<TBehavior, TPresentation> : UiControlWidget, IUiLabelTar
     private UiOptionSelection? _selection;
     private UiFilteredOptionSelection? _filtered;
     private UiBinding<string>? _text;
-    private UiBinding<bool>? _open;
     private Action<bool>? _openChanged;
     private bool _lastReportedOpen;
     private readonly UiTextInputOwner _editor = new();
@@ -49,14 +49,14 @@ public class UiCombobox<TBehavior, TPresentation> : UiControlWidget, IUiLabelTar
     /// <summary>Optional authoritative state. Its setter receives requests and may reject them by retaining the previous value.</summary>
     public UiBinding<bool>? Open
     {
-        get => _open;
+        get => _popup.Menu.OpenBinding;
         set
         {
             ThrowIfDisposed();
-            if (ReferenceEquals(value, _open))
+            if (ReferenceEquals(value, Open))
                 return;
             ThrowIfBuilding();
-            _open = value;
+            _popup.Menu.OpenBinding = value;
             RequestRebuild();
         }
     }
@@ -88,51 +88,24 @@ public class UiCombobox<TBehavior, TPresentation> : UiControlWidget, IUiLabelTar
         }
     }
     public UiCombobox(string label, UiBinding<string> text, UiBinding<string?> selection, UiSelectOption[] items,
-        UiComboboxOptions? options = null, UiWidgetIdentity identity = UiWidgetIdentity.Instance) : base(identity)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(label);
-        ArgumentNullException.ThrowIfNull(text);
-        _options = options ?? new();
-        _options.Validate();
-        Label = label;
-        _text = text;
-        _selection = new(items, selection);
-        _filtered = new(_selection);
-        _popup.Menu.CanChangeOpen = RequestOpen;
-    }
+        UiComboboxOptions? options = null, UiWidgetIdentity identity = UiWidgetIdentity.Instance)
+        : this(label, text, new UiOptionSelection(items, selection), options, identity, excludeSelected: false) { }
     public UiCombobox(string label, UiBinding<string> text, UiBinding<string[]> selection, UiSelectOption[] items,
-        UiComboboxOptions? options = null, UiWidgetIdentity identity = UiWidgetIdentity.Instance) : base(identity)
+        UiComboboxOptions? options = null, UiWidgetIdentity identity = UiWidgetIdentity.Instance)
+        : this(label, text, new UiOptionSelection(items, selection), options, identity, excludeSelected: false) { }
+    internal UiComboboxCompletion? Completion { get; set; }
+    internal UiCombobox(string label, UiBinding<string> text, UiOptionSelection selection, UiComboboxOptions? options,
+        UiWidgetIdentity identity = UiWidgetIdentity.Instance, bool excludeSelected = true) : base(identity)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(label);
         ArgumentNullException.ThrowIfNull(text);
         _options = options ?? new();
         _options.Validate();
-        Label = label;
-        _text = text;
-        _selection = new(items, selection);
-        _filtered = new(_selection);
-        _popup.Menu.CanChangeOpen = RequestOpen;
-    }
-    internal UiComboboxCompletion? Completion { get; set; }
-    internal UiCombobox(string label, UiBinding<string> text, UiOptionSelection selection, UiComboboxOptions options)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(label);
-        options.Validate();
         Label = label;
         _text = text;
         _selection = selection;
-        _options = options;
-        _filtered = new(selection) { ExcludeSelected = true };
-        _popup.Menu.CanChangeOpen = RequestOpen;
-    }
-    private bool RequestOpen(bool value)
-    {
-        if (_open is not { } binding)
-            return true;
-        if (binding.Value == value)
-            return true;
-        binding.Value = value;
-        return binding.Value == value;
+        UiMenuContentOwnership.Update(this, selection.MenuItems, null, out _);
+        _filtered = new(selection) { ExcludeSelected = excludeSelected };
     }
     protected override bool CanRetainMeasurement => TPresentation.CanRetainMeasurement;
     protected override UiVector2 MeasureContent(UiControlContext context)
@@ -145,7 +118,7 @@ public class UiCombobox<TBehavior, TPresentation> : UiControlWidget, IUiLabelTar
         if (text.Length > _options.MaxLength || UiAccessibilityTree.ContainsControl(text, false))
             throw new InvalidOperationException("Combobox text exceeds its single-line input contract.");
         if (ui.RenderCombobox<TBehavior, TPresentation>(PrimaryInputId(Label), Label, ref text, _selection, _filtered!,
-            _popup.Menu, _logical, _editor, _options, _open, Completion))
+            _popup.Menu, _logical, _editor, _options, Open, Completion))
             Text.Value = text;
         if (_lastReportedOpen != IsOpen)
         {
@@ -161,12 +134,11 @@ public class UiCombobox<TBehavior, TPresentation> : UiControlWidget, IUiLabelTar
         }
         finally
         {
-            _popup.Menu.CanChangeOpen = null;
+            _popup.Menu.OpenBinding = null;
             _popup.Dispose();
             _selection = null;
             _filtered = null;
             _text = null;
-            _open = null;
             _openChanged = null;
             base.ReleaseOwnedResources();
         }
@@ -184,6 +156,7 @@ public class UiCombobox<TPresentation> : UiCombobox<UiDefaultMenuBehavior, TPres
         UiComboboxOptions? options = null, UiWidgetIdentity identity = UiWidgetIdentity.Instance)
         : base(label, text, selection, items, options, identity) { }
 
-    internal UiCombobox(string label, UiBinding<string> text, UiOptionSelection selection, UiComboboxOptions options)
-        : base(label, text, selection, options) { }
+    internal UiCombobox(string label, UiBinding<string> text, UiOptionSelection selection, UiComboboxOptions options,
+        bool excludeSelected = true)
+        : base(label, text, selection, options, excludeSelected: excludeSelected) { }
 }
