@@ -16,8 +16,8 @@
     </dependencies>
   </metadata>
   <files>
-    <file src="../../LICENSE" target="" />
-    <file src="../../NOTICE" target="" />
+    <file src="../../LICENSE" target="LICENSE" />
+    <file src="../../NOTICE" target="NOTICE" />
     <file src="$analyzer$" target="analyzers/dotnet/cs" />
     <file src="$yaml$" target="analyzers/dotnet/cs" />
     <file src="Duxel.Dsl.targets" target="buildTransitive" />

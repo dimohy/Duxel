@@ -89,18 +89,6 @@ if ($PackageSet -in @("All", "Dsl")) {
 }
 $output = [IO.Path]::GetFullPath($PackageDirectory, $repoRoot)
 
-if ($Pack -or $PackOnly) {
-    foreach ($project in $projects.GetEnumerator()) {
-        $versionProperty = if ($project.Key -eq 'Duxel.Dsl') { "DuxelDslVersion" } else { "DuxelVersion" }
-        $packArgs = @('pack', (Join-Path $repoRoot $project.Value), '-c', 'Release', '-o', $output,
-            '--disable-build-servers', '-warnaserror', "-p:$versionProperty=$Version")
-        if ($PackageSet -eq "All" -and $project.Key -eq 'Duxel.Dsl') { $packArgs += "-p:DuxelVersion=$Version" }
-        if ($RuntimeVersion) { $packArgs += "-p:DuxelVersion=$RuntimeVersion" }
-        & dotnet @packArgs
-        if ($LASTEXITCODE -ne 0) { throw "Could not pack $($project.Key)." }
-    }
-}
-
 function Assert-PackageLicense([string]$Path) {
     $archive = [IO.Compression.ZipFile]::OpenRead($Path)
     try {
@@ -135,12 +123,24 @@ $noticeHashes = @{}
 foreach ($name in 'LICENSE', 'NOTICE') {
     $noticeHashes[$name] = (Get-FileHash -LiteralPath (Join-Path $repoRoot $name) -Algorithm SHA256).Hash
 }
-$packages = @($projects.Keys | ForEach-Object { Join-Path $output "$($_).$Version.nupkg" })
-foreach ($package in $packages) {
-    if (-not (Test-Path -LiteralPath $package)) {
+$packages = @()
+foreach ($project in $projects.GetEnumerator()) {
+    if ($Pack -or $PackOnly) {
+        $versionProperty = if ($project.Key -eq 'Duxel.Dsl') { "DuxelDslVersion" } else { "DuxelVersion" }
+        $packArgs = @('pack', (Join-Path $repoRoot $project.Value), '-c', 'Release', '-o', $output,
+            '--disable-build-servers', '-warnaserror', "-p:$versionProperty=$Version")
+        if ($PackageSet -eq "All" -and $project.Key -eq 'Duxel.Dsl') { $packArgs += "-p:DuxelVersion=$Version" }
+        if ($RuntimeVersion) { $packArgs += "-p:DuxelVersion=$RuntimeVersion" }
+        & dotnet @packArgs
+        if ($LASTEXITCODE -ne 0) { throw "Could not pack $($project.Key)." }
+    }
+
+    $package = Join-Path $output "$($project.Key).$Version.nupkg"
+    if (-not (Test-Path -LiteralPath $package -PathType Leaf)) {
         throw "Package not found: $package"
     }
     Assert-PackageLicense $package
+    $packages += $package
 }
 
 if ($PackOnly) {

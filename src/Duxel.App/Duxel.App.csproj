@@ -7,7 +7,6 @@
     <Nullable>enable</Nullable>
     <IsPackable>true</IsPackable>
     <PackageId>Duxel.App</PackageId>
-    <_DuxelNoticesRoot>$(MSBuildProjectDirectory)/../..</_DuxelNoticesRoot>
     <Version>$(DuxelVersion)</Version>
     <Authors>dimohy</Authors>
     <Description>Shared Duxel UI runtime, Vulkan renderer, and declarative UI source generator.</Description>
@@ -70,5 +69,4 @@
     <TargetsForTfmSpecificContentInPackage>$(TargetsForTfmSpecificContentInPackage);IncludeDslGeneratorAnalyzerInPackage</TargetsForTfmSpecificContentInPackage>
   </PropertyGroup>
 
-  <Import Project="buildTransitive/Duxel.App.targets" />
 </Project>
