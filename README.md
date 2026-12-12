@@ -6,7 +6,9 @@ Build **Windows and Linux** desktop apps with **C# / .NET** and **Vulkan**. Duxe
 
 [한국어](README.ko.md) · [Documentation](docs/README.md) · [Examples](docs/fba-run-samples.md) · [Release history](docs/version-history.md) · [AI guide](docs/duxel-agent-reference.md)
 
-**[Release 0.4.772](https://github.com/dimohy/Duxel/releases/tag/v0.4.772)** · .NET 8–11 libraries · .NET 11 SDK for these file-based apps. Start with the [Gallery](#run-the-gallery), [YAML](#yaml-quickstart-with-fluent-2) or [C#](docs/getting-started-fba.md). To adapt a Gallery example with an AI assistant, [try this prompt](#build-with-an-ai-assistant).
+**[Release 0.4.773](https://github.com/dimohy/Duxel/releases/tag/v0.4.773)** · .NET 8–11 libraries · .NET 11 SDK for these file-based apps. Start with the [Gallery](#run-the-gallery), [YAML](#yaml-quickstart-with-fluent-2) or [C#](docs/getting-started-fba.md). To adapt a Gallery example with an AI assistant, [try this prompt](#build-with-an-ai-assistant).
+
+[New in 0.4.773](docs/widget-sets.md#fluent-2-density-and-resizable-panes) · Standard and Compact Fluent 2 density, resizable panes and access to the host theme.
 
 ## Run the Gallery
 
@@ -17,7 +19,7 @@ Install the [.NET 11 SDK](https://dotnet.microsoft.com/en-us/download/dotnet/11.
 Paste this line into PowerShell to download and launch Gallery.
 
 ~~~powershell
-curl.exe -fsSLO https://github.com/dimohy/Duxel/releases/download/v0.4.772/duxel_gallery.cs; if ($?) { dotnet run --file duxel_gallery.cs }
+curl.exe -fsSLO https://github.com/dimohy/Duxel/releases/download/v0.4.773/duxel_gallery.cs; if ($?) { dotnet run --file duxel_gallery.cs }
 ~~~
 
 ### Linux · Bash
@@ -25,14 +27,14 @@ curl.exe -fsSLO https://github.com/dimohy/Duxel/releases/download/v0.4.772/duxel
 Use Bash on Linux or WSLg with X11/Xwayland and Vulkan. [Linux setup](docs/linux-platform.md)
 
 ~~~bash
-curl -fsSLO https://github.com/dimohy/Duxel/releases/download/v0.4.772/duxel_gallery_linux.cs && dotnet run --file duxel_gallery_linux.cs
+curl -fsSLO https://github.com/dimohy/Duxel/releases/download/v0.4.773/duxel_gallery_linux.cs && dotnet run --file duxel_gallery_linux.cs
 ~~~
 
 | Windows · 0.4.91 | Linux · 0.4.772 · Ubuntu 24.04 on WSLg |
 | --- | --- |
 | ![Windows Duxel Gallery showing the SizedBox demo and C# source](docs/images/duxel-0.4.0-gallery.png) | ![Linux Duxel Gallery showing the overview in Ubuntu 24.04 on WSLg](docs/images/duxel-0.4.772-gallery-linux.png) |
 
-Both commands launch 0.4.772. The Windows screenshot shows the earlier SizedBox demo. The Linux screenshot shows the current overview. [Browse the examples and run from source](docs/gallery-navigation.md).
+Both commands launch 0.4.773. The screenshots show the SizedBox demo on Windows and the overview on Linux in the versions indicated above. [Browse the examples and run from source](docs/gallery-navigation.md).
 
 ## Choose a widget set
 
@@ -77,8 +79,8 @@ view:
 
 ~~~csharp
 #!/usr/bin/env dotnet
-#:package Duxel.Dsl@0.4.772
-#:package Duxel.Fluent2@0.4.772
+#:package Duxel.Dsl@0.4.773
+#:package Duxel.Fluent2@0.4.773
 
 using Duxel.App;
 using Duxel.Generated.Views;
@@ -100,7 +102,7 @@ dotnet run --file samples/fba/fluent_dsl_quickstart/app.cs
 
 ### Run Quick Note from GitHub
 
-Without a checkout, use one of these commands. It downloads both files from the v0.4.772 tag to a new temporary folder and opens Quick Note.
+Without a checkout, use one of these commands. It downloads both files from the v0.4.773 tag to a new temporary folder and opens Quick Note.
 
 <details>
 <summary>Windows · PowerShell</summary>
@@ -108,7 +110,7 @@ Without a checkout, use one of these commands. It downloads both files from the 
 ~~~powershell
 & {
     $ErrorActionPreference = 'Stop'
-    $source = "https://raw.githubusercontent.com/dimohy/Duxel/v0.4.772/samples/fba/fluent_dsl_quickstart"
+    $source = "https://raw.githubusercontent.com/dimohy/Duxel/v0.4.773/samples/fba/fluent_dsl_quickstart"
     $folder = Join-Path ([IO.Path]::GetTempPath()) "duxel-quick-note-$([guid]::NewGuid())"
     New-Item -ItemType Directory -Path $folder | Out-Null
     foreach ($file in 'app.cs', 'QuickNote.duxel') {
@@ -126,7 +128,7 @@ Without a checkout, use one of these commands. It downloads both files from the 
 ~~~bash
 (
     set -e
-    source="https://raw.githubusercontent.com/dimohy/Duxel/v0.4.772/samples/fba/fluent_dsl_quickstart"
+    source="https://raw.githubusercontent.com/dimohy/Duxel/v0.4.773/samples/fba/fluent_dsl_quickstart"
     folder=$(mktemp -d "${TMPDIR:-/tmp}/duxel-quick-note.XXXXXXXX")
     curl -fsSL "$source/app.cs" -o "$folder/app.cs"
     curl -fsSL "$source/QuickNote.duxel" -o "$folder/QuickNote.duxel"
@@ -159,7 +161,7 @@ The heading and spacing change in the same window. The input and its preview kee
 
 Open **Fluent controls** in the Gallery, try a button and copy its C# from CodeView. Give the assistant that snippet, the two [Quick Note files](samples/fba/fluent_dsl_quickstart) and the [raw documentation index](https://raw.githubusercontent.com/dimohy/Duxel/main/llms.txt).
 
-> Keep Quick Note on Duxel 0.4.772. Use the Gallery button as a reference. Add a Clear button below Preview note. Clear both the input and the preview in its C# action. Keep the YAML binding and existing host. Show the two changed files and the commands to test them.
+> Keep Quick Note on Duxel 0.4.773. Use the Gallery button as a reference. Add a Clear button below Preview note. Clear both the input and the preview in its C# action. Keep the YAML binding and existing host. Show the two changed files and the commands to test them.
 
 [Run Quick Note on Windows and Linux](docs/dsl.md#run-quick-note). Enter `test`, preview it, then clear it. Both fields should be empty. Preview another note to check the original action. [API and source map](docs/duxel-agent-reference.md) · [Repository instructions](AGENTS.md)
 

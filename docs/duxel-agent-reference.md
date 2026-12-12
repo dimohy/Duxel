@@ -5,8 +5,8 @@
 ## Match the app version first
 
 1. Read the app's `#:package` directives, `PackageReference` entries or project references. For floating versions, inspect the restored `project.assets.json`. Note the target framework, Windows or Linux host, widget set and whether the UI uses YAML, C# or both.
-2. For **NuGet 0.4.772**, use [the release source](https://github.com/dimohy/Duxel/tree/v0.4.772) for signatures. For another release, substitute its tag. For a source checkout, inspect the checked-out files and [build properties](../Directory.Build.props). The web index tracks `main`, which can move ahead of NuGet.
-3. For a web-only lookup, take the repository-relative path from the table below and append it to `https://raw.githubusercontent.com/dimohy/Duxel/v0.4.772/`. For example, [read the actual button overloads](https://raw.githubusercontent.com/dimohy/Duxel/v0.4.772/src/Duxel.Material3/Buttons.cs). If a path is absent at an older tag, search that tag for the symbol.
+2. For **NuGet 0.4.773**, use [the release source](https://github.com/dimohy/Duxel/tree/v0.4.773) for signatures. For another release, substitute its tag. For a source checkout, inspect the checked-out files and [build properties](../Directory.Build.props). The web index tracks `main`, which can move ahead of NuGet.
+3. For a web-only lookup, take the repository-relative path from the table below and append it to `https://raw.githubusercontent.com/dimohy/Duxel/v0.4.773/`. For example, [read the actual button overloads](https://raw.githubusercontent.com/dimohy/Duxel/v0.4.773/src/Duxel.Material3/Buttons.cs). If a path is absent at an older tag, search that tag for the symbol.
 
 ## Pick a starting point
 
@@ -17,13 +17,13 @@
 | Build a Material 3 screen | [Filters YAML](../samples/Duxel.Material3.Sample/MaterialFilters.duxel), [Program.cs](../samples/Duxel.Material3.Sample/Program.cs) and [project](../samples/Duxel.Material3.Sample/Duxel.Material3.Sample.csproj) | Check theme, event handlers and custom widgets before extracting a fragment. |
 | Write C# without YAML | [Current package example](getting-started-fba.md) and [host files](../samples/fba/Host) | Include the correct host and [widget package](widget-sets.md). A copied Gallery fragment may rely on local helpers. |
 | Follow the system theme | [Host preference](../src/Duxel.Core/UiImmediateContext.cs) · [Circular transition tests](../tests/Duxel.Graphics.Tests/ThemeTransitionRenderingTests.cs) | In 0.4.773, track `ui.SystemColorScheme` separately from the chosen mode. Start the reveal at the button center when the colors change. |
-| Resize adjacent panes | [Density and splitters](widget-sets.md#fluent-2-density-and-resizable-panes) · [Gallery containers](../samples/Duxel.Gallery/LayoutPage.cs) | Check the 0.4.773 source for `Fluent2Density` and `Dux.SplitView`. For a custom canvas use the rectangles returned by `ui.Splitter`. |
+| Resize adjacent panes | [Density and splitters](widget-sets.md#fluent-2-density-and-resizable-panes) · [Gallery containers](../samples/Duxel.Gallery/LayoutPage.cs) | Use Duxel 0.4.773 for `Fluent2Density` and `Dux.SplitView`. For a custom canvas use the rectangles returned by `ui.Splitter`. |
 
 ## Material 3
 
 Find the AndroidX name in [the inventory](material3-coverage.tsv). Read the **DuxelApi** column and look up that name in [the Gallery](../samples/Duxel.Gallery/MaterialWidgetExamples.cs). For example, `MultiChoiceSegmentedButtonRowScope.SegmentedButton` maps to `MultiChoiceSegmentedButton`. The [behavior guide](material3-coverage.md) explains what each control does.
 
-In 0.4.772 all 152 entries have a public C# method. YAML exposes 145 directly. These seven use a parent widget.
+In 0.4.773 all 152 entries have a public C# method. YAML exposes 145 directly. These seven use a parent widget.
 
 | C# method after `Material.` | YAML location |
 | --- | --- |
@@ -67,8 +67,8 @@ view:
 **`app.cs`**
 
 ~~~csharp
-#:package Duxel.Dsl@0.4.772
-#:package Duxel.Material3@0.4.772
+#:package Duxel.Dsl@0.4.773
+#:package Duxel.Material3@0.4.773
 
 using Duxel.App;
 using Duxel.Generated.Views;

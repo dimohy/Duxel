@@ -1,5 +1,12 @@
 # Duxel version history
 
+## 0.4.773
+
+- [Standard and Compact Fluent 2 density](widget-sets.md#fluent-2-density-and-resizable-panes) coordinate toolbar, input, list and window spacing. Toolbars also support a gap between icon buttons.
+- Try **UI composition and input → Layout examples → SplitView** in the Gallery. Drag a divider, move it with the arrow keys or double-click to restore the initial split. Use `ui.Splitter` for custom drawing.
+- Read the host theme with `ui.SystemColorScheme` and handle Escape in a search box.
+- The `Duxel.Fluent2` package includes icon metadata for the source generator. App-provided mappings take precedence for each icon face.
+
 ## 0.4.772
 
 - Checked styles and interactions for [152 components](material3-coverage.md) in AndroidX Compose Material 3 1.5.0. All four expanded search bars accept queries from the search key on the Windows touch keyboard.

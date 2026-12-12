@@ -12,21 +12,21 @@
 
 **YAML** — [Duxel.Dsl](dsl.md#use-duxeldsl) brings in both desktop hosts and selects one for the build. Add the widget packages at the same version. Each Gallery package includes both designs for demonstration.
 
-## Packages in 0.4.772
+## Packages in 0.4.773
 
 | Purpose | Package IDs |
 | --- | --- |
-| Shared runtime | [`Duxel.App`](https://www.nuget.org/packages/Duxel.App/0.4.772) |
-| Platform hosts | [`Duxel.Windows.App`](https://www.nuget.org/packages/Duxel.Windows.App/0.4.772), [`Duxel.Linux.App`](https://www.nuget.org/packages/Duxel.Linux.App/0.4.772) |
-| Optional widget sets | [`Duxel.Fluent2`](https://www.nuget.org/packages/Duxel.Fluent2/0.4.772), [`Duxel.Material3`](https://www.nuget.org/packages/Duxel.Material3/0.4.772) |
-| Gallery apps | [`Duxel.Gallery`](https://www.nuget.org/packages/Duxel.Gallery/0.4.772), [`Duxel.Gallery.Linux`](https://www.nuget.org/packages/Duxel.Gallery.Linux/0.4.772) |
-| YAML compiler | [`Duxel.Dsl`](https://www.nuget.org/packages/Duxel.Dsl/0.4.772) |
+| Shared runtime | [`Duxel.App`](https://www.nuget.org/packages/Duxel.App/0.4.773) |
+| Platform hosts | [`Duxel.Windows.App`](https://www.nuget.org/packages/Duxel.Windows.App/0.4.773), [`Duxel.Linux.App`](https://www.nuget.org/packages/Duxel.Linux.App/0.4.773) |
+| Optional widget sets | [`Duxel.Fluent2`](https://www.nuget.org/packages/Duxel.Fluent2/0.4.773), [`Duxel.Material3`](https://www.nuget.org/packages/Duxel.Material3/0.4.773) |
+| Gallery apps | [`Duxel.Gallery`](https://www.nuget.org/packages/Duxel.Gallery/0.4.773), [`Duxel.Gallery.Linux`](https://www.nuget.org/packages/Duxel.Gallery.Linux/0.4.773) |
+| YAML compiler | [`Duxel.Dsl`](https://www.nuget.org/packages/Duxel.Dsl/0.4.773) |
 
 Set `Design` to `Material3Theme.Light` or `Material3Theme.Dark`. Use `Material3Theme.Create` to change the color scheme or `Material3Theme.Scope` for a subtree. [Material 3 components and interactions](material3-coverage.md)
 
 ## Fluent 2 density and resizable panes
 
-The 0.4.773 source tree adds [Fluent2Density](../src/Duxel.Fluent2/Fluent2Density.cs), [Dux.SplitView](../src/Duxel.Core/UiSplitView.cs) and [ui.Splitter](../src/Duxel.Core/UiImmediateContext.Splitter.cs). These APIs require a build containing those changes. The 0.4.772 packages linked above predate them.
+Duxel 0.4.773 adds [Fluent2Density](../src/Duxel.Fluent2/Fluent2Density.cs), [Dux.SplitView](../src/Duxel.Core/UiSplitView.cs) and [ui.Splitter](../src/Duxel.Core/UiImmediateContext.Splitter.cs).
 
 Use one preset for the whole workspace. Keep the folder, selection, filter and split ratios outside the controls you rebuild. Use the preset's `SearchBoxSize`, `DropdownSize` and `TreeSize` when choosing controls. Pass `density.Toolbar` to `Fluent.Toolbar` for a group of independent commands. Its `Spacing` leaves room between selected buttons without adding tab stops. An ordinary `UiToolbarOptions` still defaults to zero spacing for joined groups.
 

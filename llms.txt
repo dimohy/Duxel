@@ -4,7 +4,7 @@
 
 Base URL: https://raw.githubusercontent.com/dimohy/Duxel/main/
 
-These links track main. Match the consuming app's resolved package version before copying APIs. For release 0.4.772 replace /main/ with /v0.4.772/ in source URLs. The libraries support .NET 8–11. The file-based examples below use the .NET 11 SDK and a graphical session with Vulkan.
+These links track main. Match the consuming app's resolved package version before copying APIs. For release 0.4.773 replace /main/ with /v0.4.773/ in source URLs. The libraries support .NET 8–11. The file-based examples below use the .NET 11 SDK and a graphical session with Vulkan.
 
 ## Start here
 

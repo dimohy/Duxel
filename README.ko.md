@@ -6,7 +6,9 @@
 
 [English](README.md) · [문서](docs/README.ko.md) · [예제](docs/fba-run-samples.ko.md) · [버전 이력](docs/version-history.ko.md) · [AI 안내](docs/duxel-agent-reference.ko.md)
 
-**[릴리스 0.4.772](https://github.com/dimohy/Duxel/releases/tag/v0.4.772)** · 라이브러리는 .NET 8~11을 지원합니다. 아래 파일 기반 앱은 .NET 11 SDK로 실행합니다. [갤러리](#갤러리-실행하기)에서 위젯을 살펴보거나 [YAML](#fluent-2-yaml로-앱-시작하기) 또는 [C#](docs/getting-started-fba.ko.md)으로 시작하세요. AI와 함께 예제를 바꾸려면 [이 요청문](#ai와-함께-앱-수정하기)을 사용하세요.
+**[릴리스 0.4.773](https://github.com/dimohy/Duxel/releases/tag/v0.4.773)** · 라이브러리는 .NET 8~11을 지원합니다. 아래 파일 기반 앱은 .NET 11 SDK로 실행합니다. [갤러리](#갤러리-실행하기)에서 위젯을 살펴보거나 [YAML](#fluent-2-yaml로-앱-시작하기) 또는 [C#](docs/getting-started-fba.ko.md)으로 시작하세요. AI와 함께 예제를 바꾸려면 [이 요청문](#ai와-함께-앱-수정하기)을 사용하세요.
+
+[0.4.773에 추가된 기능](docs/widget-sets.ko.md#fluent-2-밀도와-분할선) · Fluent 2 일반과 Compact 전환, 분할선으로 영역 크기 조절, 시스템 테마 확인
 
 ## 갤러리 실행하기
 
@@ -17,7 +19,7 @@
 아래 한 줄을 PowerShell에 붙여넣으면 갤러리를 내려받아 실행합니다.
 
 ~~~powershell
-curl.exe -fsSLO https://github.com/dimohy/Duxel/releases/download/v0.4.772/duxel_gallery.cs; if ($?) { dotnet run --file duxel_gallery.cs }
+curl.exe -fsSLO https://github.com/dimohy/Duxel/releases/download/v0.4.773/duxel_gallery.cs; if ($?) { dotnet run --file duxel_gallery.cs }
 ~~~
 
 ### Linux · Bash
@@ -25,14 +27,14 @@ curl.exe -fsSLO https://github.com/dimohy/Duxel/releases/download/v0.4.772/duxel
 Linux의 Bash에서 실행합니다. X11/Xwayland와 Vulkan이 준비된 WSLg에서도 실행할 수 있습니다. [Linux 설치 안내](docs/linux-platform.ko.md)
 
 ~~~bash
-curl -fsSLO https://github.com/dimohy/Duxel/releases/download/v0.4.772/duxel_gallery_linux.cs && dotnet run --file duxel_gallery_linux.cs
+curl -fsSLO https://github.com/dimohy/Duxel/releases/download/v0.4.773/duxel_gallery_linux.cs && dotnet run --file duxel_gallery_linux.cs
 ~~~
 
 | Windows · 0.4.91 | Linux · 0.4.772 · Ubuntu 24.04, WSLg |
 | --- | --- |
 | ![Windows Gallery의 SizedBox 예제와 C# 코드](docs/images/duxel-0.4.0-gallery.png) | ![Ubuntu 24.04 WSLg에서 실행한 Linux Gallery 개요](docs/images/duxel-0.4.772-gallery-linux.png) |
 
-두 명령 모두 0.4.772를 실행합니다. 왼쪽은 이전 버전의 SizedBox 예제이고 오른쪽은 현재 갤러리의 첫 화면입니다. [갤러리 사용법과 소스 실행](docs/gallery-navigation.ko.md)
+두 명령 모두 0.4.773를 실행합니다. 왼쪽은 Windows의 SizedBox 예제이고 오른쪽은 Linux의 갤러리 첫 화면입니다. 각 화면을 캡처한 버전은 표에 표시했습니다. [갤러리 사용법과 소스 실행](docs/gallery-navigation.ko.md)
 
 ## 위젯 세트 선택하기
 
@@ -77,8 +79,8 @@ view:
 
 ~~~csharp
 #!/usr/bin/env dotnet
-#:package Duxel.Dsl@0.4.772
-#:package Duxel.Fluent2@0.4.772
+#:package Duxel.Dsl@0.4.773
+#:package Duxel.Fluent2@0.4.773
 
 using Duxel.App;
 using Duxel.Generated.Views;
@@ -100,7 +102,7 @@ dotnet run --file samples/fba/fluent_dsl_quickstart/app.cs
 
 ### GitHub에서 Quick Note 실행
 
-저장소를 복제하지 않았다면 아래에서 운영체제에 맞는 명령을 실행하세요. v0.4.772 태그에서 두 파일을 새 임시 폴더에 내려받아 Quick Note를 엽니다.
+저장소를 복제하지 않았다면 아래에서 운영체제에 맞는 명령을 실행하세요. v0.4.773 태그에서 두 파일을 새 임시 폴더에 내려받아 Quick Note를 엽니다.
 
 <details>
 <summary>Windows · PowerShell</summary>
@@ -108,7 +110,7 @@ dotnet run --file samples/fba/fluent_dsl_quickstart/app.cs
 ~~~powershell
 & {
     $ErrorActionPreference = 'Stop'
-    $source = "https://raw.githubusercontent.com/dimohy/Duxel/v0.4.772/samples/fba/fluent_dsl_quickstart"
+    $source = "https://raw.githubusercontent.com/dimohy/Duxel/v0.4.773/samples/fba/fluent_dsl_quickstart"
     $folder = Join-Path ([IO.Path]::GetTempPath()) "duxel-quick-note-$([guid]::NewGuid())"
     New-Item -ItemType Directory -Path $folder | Out-Null
     foreach ($file in 'app.cs', 'QuickNote.duxel') {
@@ -126,7 +128,7 @@ dotnet run --file samples/fba/fluent_dsl_quickstart/app.cs
 ~~~bash
 (
     set -e
-    source="https://raw.githubusercontent.com/dimohy/Duxel/v0.4.772/samples/fba/fluent_dsl_quickstart"
+    source="https://raw.githubusercontent.com/dimohy/Duxel/v0.4.773/samples/fba/fluent_dsl_quickstart"
     folder=$(mktemp -d "${TMPDIR:-/tmp}/duxel-quick-note.XXXXXXXX")
     curl -fsSL "$source/app.cs" -o "$folder/app.cs"
     curl -fsSL "$source/QuickNote.duxel" -o "$folder/QuickNote.duxel"
@@ -159,7 +161,7 @@ dotnet watch --file samples/fba/fluent_dsl_quickstart/app.cs
 
 갤러리의 **Fluent 컨트롤**에서 버튼을 눌러 보고 코드 보기에서 C#을 복사하세요. 복사한 코드, [Quick Note 파일 두 개](samples/fba/fluent_dsl_quickstart), [AI용 문서 목록](https://raw.githubusercontent.com/dimohy/Duxel/main/llms.txt)을 AI에 전달합니다.
 
-> Quick Note의 Duxel 버전은 0.4.772로 유지해 줘. 갤러리의 버튼 예제를 참고해 Preview note 아래에 Clear 버튼을 추가해 줘. 누르면 C#에서 입력값과 미리 보기를 모두 지우도록 해 줘. 기존 YAML 바인딩과 호스트는 유지하고, 수정한 두 파일과 테스트 명령을 보여 줘.
+> Quick Note의 Duxel 버전은 0.4.773로 유지해 줘. 갤러리의 버튼 예제를 참고해 Preview note 아래에 Clear 버튼을 추가해 줘. 누르면 C#에서 입력값과 미리 보기를 모두 지우도록 해 줘. 기존 YAML 바인딩과 호스트는 유지하고, 수정한 두 파일과 테스트 명령을 보여 줘.
 
 [Windows와 Linux에서 Quick Note를 실행](docs/dsl.ko.md#quick-note-실행)하세요. `test`를 입력하고 미리 본 뒤 Clear를 누르면 입력란과 미리 보기가 모두 비어야 합니다. 새 글을 입력해 미리 보기가 다시 동작하는지도 확인하세요. [API와 소스 위치](docs/duxel-agent-reference.ko.md) · [저장소 작업 지침](AGENTS.md)
 
