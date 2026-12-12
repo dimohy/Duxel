@@ -4,7 +4,32 @@
 
 기준은 AndroidX Compose Material 3 안정판 **1.5.0**입니다. [구성요소 목록](material3-coverage.tsv)은 이 버전의 Android 소스 패키지에 포함된 공개 컴포저블 이름을 추적합니다. 안정판 패키지에 들어 있는 실험 API도 표시합니다. 폐기 예정 API만 제공하는 이름은 이후 호환 여부를 별도로 판단합니다. [AndroidX 릴리스 노트](https://developer.android.com/jetpack/androidx/releases/compose-material3#1.5.0) · [1.5.0 소스 패키지](https://dl.google.com/dl/android/maven2/androidx/compose/material3/material3-android/1.5.0/material3-android-1.5.0-sources.jar)
 
-Material 텍스트와 여러 줄 입력란에서 마지막 줄의 범위에는 줄 끝 공백도 포함합니다. 오른쪽에서 왼쪽으로 읽는 입력란에 시작 정렬을 적용하면 공백이 왼쪽으로 이어지고 첫 커서 위치는 오른쪽 가장자리에 유지됩니다. 공백과 문장 부호만 있는 줄의 방향이 오른쪽에서 왼쪽으로 결정될 때도 같은 방식으로 배치합니다.
+구성요소 이름 하나에 여러 스타일과 동작이 있을 수 있습니다. `verified`는 Duxel에서 사용하는 경로를 따라 스타일과 동작을 기준 구현과 대조하고 확인했다는 뜻입니다. `partial`은 대응하는 API가 있고 구현이나 검증이 남은 항목을 가리킵니다. `missing`은 대응하는 API를 추가해야 한다는 뜻입니다.
+
+목록에 있는 구성요소 152개를 모두 Duxel API로 제공하며, 이 문서에서 설명하는 스타일과 동작을 확인했습니다.
+
+| 검증 범위 | 구성요소마다 확인할 항목 |
+| --- | --- |
+| 스타일 | 색 역할, 모양과 크기, 타이포그래피, 밝은·어두운 테마, 대비 |
+| 동작 | 포인터와 키보드, 값 변경, 전환과 입력 중 상태, 비활성화, 오른쪽에서 왼쪽으로 쓰는 언어 |
+| 접근성 | 이름과 역할, 포커스와 조작, 선택·범위·팝업 상태 |
+| 사용 경로 | C#과 YAML에서 바인딩과 콘텐츠 구성, Windows·Linux 갤러리, 선택형 NuGet |
+
+갤러리에서 버튼·칩·카드·진행 표시의 기본 스타일을 비교하고, 앱 바의 메뉴와 탐색 서랍을 열 수 있습니다. 채움형과 외곽선 텍스트 필드는 같은 검색어를 편집합니다. YAML 예제에는 탭, 값 바인딩, 아이콘 열거형, 앱 바와 메뉴를 포함했습니다. [갤러리 예제](../samples/Duxel.Gallery/Material3Page.cs) · [YAML 예제](../samples/Duxel.Material3.Sample/MaterialFilters.duxel)
+
+찾는 위젯의 이름을 [TSV](material3-coverage.tsv)의 `ReferenceComponent` 열에서 찾으세요. 같은 행의 `DuxelApi`를 [갤러리 예제](../samples/Duxel.Gallery/MaterialWidgetExamples.cs)에서 검색하면 실제 사용법을 볼 수 있습니다. 일부 C# 메서드는 YAML에서 부모 위젯의 옵션으로 사용합니다. [대응 관계 확인하기](duxel-agent-reference.ko.md#material-3)
+
+[검색](#검색) · [입력란](#텍스트-입력란) · [메뉴](#선택과-메뉴) · [버튼](#버튼과-플로팅-도구-모음) · [테마](#테마와-표면) · [대화상자](#대화상자와-날짜-시간)
+
+## 칩
+
+`AssistChip`·`ElevatedAssistChip`·`SuggestionChip`·`ElevatedSuggestionChip`은 누르면 콜백을 실행합니다. `FilterChip`·`ElevatedFilterChip`·`InputChip`은 바인딩된 불리언 값을 바꾸고 접근성 도구에 체크박스로 표시됩니다. 칩 면은 기본 32 DIP, 조작 영역은 최소 48 DIP 높이입니다. 콘텐츠가 더 높으면 면도 커집니다. 보조 칩과 제안 칩은 서로 다른 기본 글자색을 사용하고, 그림자는 입력 상태에 따라 바뀝니다.
+
+C#에서는 `Material3ChipOptions`, YAML에서는 `options`로 활성 여부, 공유 입력 소스, 상태별 색과 테두리, 화면에 표시할 라벨과 아이콘을 지정합니다. 입력 칩의 `avatar`는 앞쪽 아이콘을 대신하며 둥글게 자릅니다. 비활성화하면 아바타가 옅어집니다. `shape`에는 둥글거나 잘린 모서리 또는 다각형을 지정하고, `shapes`에는 대기·선택·눌림에 해당하는 윤곽을 지정합니다.
+
+앞뒤 슬롯의 표시 여부는 C#의 `LeadingContentVisible`·`TrailingIconVisible` 또는 YAML의 `leadingContentVisible`·`trailingIconVisible`에 바인딩합니다. 선택형 칩에서는 슬롯 폭과 투명도가 함께 바뀝니다. 앞쪽 슬롯의 아바타에도 같은 전환을 적용합니다. 아이콘은 크기를 유지하며, 슬롯의 읽기 방향 가장자리부터 드러나거나 가려집니다. 전환 중에 표시 여부를 다시 바꾸면 현재 폭과 투명도에서 이어집니다. 모션 줄이기를 켜면 바로 최종 상태로 바뀝니다. 인수 두 개를 받는 기존 선택형 함수는 체크 표시 공간을 고정하고, 옵션의 `showSelectionIcon`을 켠 경우에는 선택 여부에 맞춰 그 공간이 늘거나 줄어듭니다. [AndroidX 1.5.0 소스 패키지](https://dl.google.com/dl/android/maven2/androidx/compose/material3/material3-android/1.5.0/material3-android-1.5.0-sources.jar) · [YAML 예제](../samples/Duxel.Material3.Sample/MaterialFilters.duxel)
+
+## 검색
 
 C#과 YAML에서 검색 바의 `inputField`에 사용자 지정 입력 위젯을 넣을 수 있습니다. `AppBarWithSearch`는 탐색 버튼과 작업 버튼을 배치할 `navigationIcon`, `actions`도 받습니다. 오른쪽에서 왼쪽으로 읽는 화면에서는 두 영역의 자리가 뒤집힙니다. 네 가지 확장형 모두 `expanded`의 불리언 바인딩으로 열고 닫을 수 있습니다. 배치와 닫힘 동작은 각 `Material3SearchBarState` 오버로드와 같습니다. 불리언으로 제어하는 도킹형은 같은 입력 위젯을 접힌 검색 바와 팝업 사이에서 옮기며, 주변 콘텐츠는 제자리에 둡니다. 상태를 공유하는 확장형 도킹 검색 팝업은 입력부의 실제 너비로 뜨며, 창에 남은 공간이 좁으면 결과 안에서 스크롤합니다. 결과를 열어도 주변 콘텐츠는 제자리에 있습니다. 간격을 지정할 수 있으며 Esc를 누르거나 팝업 바깥을 누르면 닫힙니다. 모션 감소를 켜면 열기와 닫기 효과를 생략합니다. 전체 화면형에도 사용자 지정 입력을 넣을 수 있습니다. 접힌 SearchBar와 네 가지 확장형 검색 바에 같은 Material3SearchBarState를 넘길 수 있습니다. 일반 전체 화면형은 입력부 자리에서 펼쳐집니다. 구획형 전체 화면은 창 전체에 배경이 서서히 나타납니다. 입력부는 가시 영역의 양옆에 8 DIP씩 남기고, 결과는 가시 영역 너비 전체를 쓸 수 있습니다. `maximumContentWidth`로 두 영역의 최대 너비를 지정할 수 있습니다. 상태를 공유하는 도킹형은 접힌 검색 바 위치에서 열립니다. 접힌 바의 너비를 상한으로 삼고, 펼쳐진 입력부의 실측 너비와 높이에 맞춰 결과를 배치합니다. 불리언 도킹형은 같은 입력부를 옮기면서 크기를 유지합니다. `popup.clippingEnabled`를 켜면 입력부와 결과를 하나의 팝업으로 가시 영역에 맞춥니다. 앵커 아래 공간이 부족하면 팝업 전체가 위로 이동하며 결과는 입력부 아래에 계속 표시됩니다. 간격이 있는 도킹형은 결과 높이에 맞춰 별도의 둥근 패널을 표시합니다. Expand와 Collapse로 목표를 바꿀 때 현재 위치에서 전환을 이어갑니다. 같은 검색어 바인딩을 넘기면 입력이 유지되고, 모션 감소를 켜면 즉시 목표 상태로 이동합니다. YAML에서는 Material.SearchBarState를 선언하고 두 위젯에 ref로 넘깁니다. 간격이 있는 도킹형에서는 입력부를 먼저 펼친 뒤 결과가 둥근 패널 안에서 미끄러져 나옵니다. 닫을 때는 결과가 입력부 쪽으로 돌아가며 사라집니다. Dux.ScrollView에도 UiScrollOptions.ReverseVertical이나 YAML의 reverseVertical을 지정할 수 있습니다. 상태를 공유하는 전체 화면 검색은 배경을 창 전체에 표시하고 입력부와 결과를 호스트가 알려 준 안전 영역 안에 배치합니다. 화면 키보드가 창을 가리는 범위가 바뀌면 결과 영역도 그에 맞게 바뀝니다. `window.collapsedShape`로 입력부의 윤곽을 지정합니다. 사용자 지정 윤곽은 확장이 절반에 이르기 전까지 바깥 표면에도 적용되며, 이후 표면은 직사각형으로 바뀝니다. `window.dismissOnBack`으로 뒤로 가기와 Esc를 설정하고, `window.dismissOnOutsidePress`로 표면 바깥을 눌렀을 때 닫을지 정합니다. 상태를 공유하는 전체 화면 검색에 닫기 버튼을 추가하려면 `window.showCloseButton`을 켭니다. `Material3SearchWindowOptions`에서 창 여백을 직접 지정하고 마우스로 뒤로 가기 미리보기를 사용할 수도 있습니다. 창의 왼쪽이나 오른쪽 가장자리에서 안쪽으로 끌면 글자 크기를 유지한 채 검색 화면이 작아집니다. 위아래 움직임은 원래 위쪽 여백을 기준으로 포인터를 따라가며, 입력부와 결과 영역의 양옆 여백은 유지됩니다. 짧게 끌고 놓으면 열린 상태로 돌아오고, 충분히 끌면 마지막 미리보기 위치에서 닫힘 전환을 이어갑니다. 확장 검색이 닫히기 시작하면 입력 조합을 끝내고, 닫히는 동안에는 펼쳐진 입력부에서 새 글자를 받지 않습니다. Windows에서는 해당 창의 화면 키보드에 숨김을 요청합니다. X11은 이벤트 스레드에서 입력 컨텍스트를 초기화하며, 확정된 글자는 기존처럼 문자 이벤트로 받습니다. Android의 시스템 제스처와 화면 키보드 콜백은 해당 플랫폼의 동작입니다. [YAML 예제](../samples/Duxel.Material3.Sample/MaterialFilters.duxel)
 
@@ -35,16 +60,6 @@ Duxel은 포커스를 받은 검색란을 Windows 텍스트 서비스에 `Search
 인라인 `DockedSearchBar`는 입력부와 구분선, 결과를 한 표면에 놓습니다. 열면 100ms 뒤부터 주변 콘텐츠가 밀려납니다. 별도의 높이 상한을 지정하지 않으면 스크롤할 수 있는 결과 영역은 창 높이의 ⅔까지 펼쳐집니다. 상태를 공유하는 `ExpandedDockedSearchBar`와 `ExpandedDockedSearchBarWithGap`은 입력부와 결과를 합친 높이를 각각 창 높이의 ⅔와 ½까지 허용합니다. 기본 배치에서는 입력부의 자리를 유지합니다. Windows와 X11에서 팝업이 창의 콘텐츠 영역을 넘어가면 별도 팝업 창을 사용합니다. 기본 캡처 정책에서는 배경 가림막을 상위 창 안에 그립니다. 별도 팝업을 지원하지 않는 호스트에서는 창 가장자리에서 잘라 표시합니다. 작업 영역이나 화면 키보드 때문에 결과 영역이 줄어들면 보이는 높이에 맞춰 스크롤합니다. 공통 `surface.shape`, `surface.resultsShape`, `window.collapsedShape`에 `cutCorners: true`를 주면 모서리를 직선으로 자릅니다. 결과 패널의 그림자에도 적용됩니다. 창에서 뒤로 가기를 하면 포커스 위치와 관계없이 열린 인라인 검색 중 가장 위에 있는 검색이 닫힙니다. 검색 안에 포커스가 있을 때는 Esc로도 닫을 수 있습니다. 모달 화면이 위에 열려 있으면 그 화면에서 뒤로 가기를 먼저 처리합니다. 확장 팝업을 열면 기본적으로 입력부에 포커스가 갑니다. `popup.focusable: false`를 지정하면 키보드 포커스는 기존 요소에 남고 결과는 포인터로 선택할 수 있습니다. `popup.dismissOnBack`과 `popup.dismissOnOutsidePress`로 뒤로 가기와 바깥 클릭에 따른 닫힘을 설정합니다. 간격형 팝업에 배경 가림막이 있으면 간격이나 조작할 수 없는 결과를 눌러 닫을 수 있습니다. 결과 버튼을 누르면 버튼의 동작을 실행합니다. 짧은 결과 목록은 내용 높이로 표시합니다. 팝업의 최소 높이 240은 창과 화면 맞춤 범위에 맞춰 줄어듭니다. 입력부 옆에 닫기 버튼을 추가하려면 `popup.showCloseButton`을 켭니다.
 
 `ScrollableSearchAppBar`에 `AppBarWithSearch`를 넣으면 검색 바가 움직일 수 있는 동안 본문보다 먼저 스크롤 입력을 받습니다. `reverseLayout: true`에서는 목록 아래에서 시작하고, 목록도 같은 스크롤 입력을 받습니다. 목록이 더 움직일 수 없을 때 아래로 당긴 나머지 거리만큼 검색 바가 다시 나타납니다. 검색 바가 화면 밖으로 이동해도 검색어는 유지됩니다. 드래그를 놓을 때의 위치에 따라 감속 뒤 어디에 멈출지 결정합니다. `options.canScroll`로 검색 바를 움직일 수 있는지 정하고 `options.scrollOffset`을 바인딩하거나 `options.state`를 넘겨 검색 바 위치를 읽습니다. `options.contentPosition`은 목록 위치를 제어합니다. 검색 바와 목록을 따로 배치할 때는 `ConnectSearchAppBar`와 `SearchAppBarScrollView`에 같은 `Material3SearchBarScrollBehavior`를 넘깁니다. YAML의 타입 이름은 `Material.SearchBarScrollBehavior`입니다. [갤러리 예제](../samples/Duxel.Gallery/MaterialWidgetExamples.cs) · [YAML 예제](../samples/Duxel.Material3.Sample/MaterialFilters.duxel)
-
-구성요소 이름 하나에 여러 스타일과 동작이 있을 수 있습니다. `verified`는 Duxel에서 사용하는 경로를 따라 스타일과 동작을 기준 구현과 대조하고 확인했다는 뜻입니다. `partial`은 대응하는 API가 있고 구현이나 검증이 남은 항목을 가리킵니다. `missing`은 대응하는 API를 추가해야 한다는 뜻입니다.
-
-`AssistChip`·`ElevatedAssistChip`·`SuggestionChip`·`ElevatedSuggestionChip`은 누르면 콜백을 실행합니다. `FilterChip`·`ElevatedFilterChip`·`InputChip`은 바인딩된 불리언 값을 바꾸고 접근성 도구에 체크박스로 표시됩니다. 칩 면은 기본 32 DIP, 조작 영역은 최소 48 DIP 높이입니다. 콘텐츠가 더 높으면 면도 커집니다. 보조 칩과 제안 칩은 서로 다른 기본 글자색을 사용하고, 그림자는 입력 상태에 따라 바뀝니다.
-
-C#에서는 `Material3ChipOptions`, YAML에서는 `options`로 활성 여부, 공유 입력 소스, 상태별 색과 테두리, 화면에 표시할 라벨과 아이콘을 지정합니다. 입력 칩의 `avatar`는 앞쪽 아이콘을 대신하며 둥글게 자릅니다. 비활성화하면 아바타가 옅어집니다. `shape`에는 둥글거나 잘린 모서리 또는 다각형을 지정하고, `shapes`에는 대기·선택·눌림에 해당하는 윤곽을 지정합니다.
-
-앞뒤 슬롯의 표시 여부는 C#의 `LeadingContentVisible`·`TrailingIconVisible` 또는 YAML의 `leadingContentVisible`·`trailingIconVisible`에 바인딩합니다. 선택형 칩에서는 슬롯 폭과 투명도가 함께 바뀝니다. 앞쪽 슬롯의 아바타에도 같은 전환을 적용합니다. 아이콘은 크기를 유지하며, 슬롯의 읽기 방향 가장자리부터 드러나거나 가려집니다. 전환 중에 표시 여부를 다시 바꾸면 현재 폭과 투명도에서 이어집니다. 모션 줄이기를 켜면 바로 최종 상태로 바뀝니다. 인수 두 개를 받는 기존 선택형 함수는 체크 표시 공간을 고정하고, 옵션의 `showSelectionIcon`을 켠 경우에는 선택 여부에 맞춰 그 공간이 늘거나 줄어듭니다. [AndroidX 1.5.0 소스 패키지](https://dl.google.com/dl/android/maven2/androidx/compose/material3/material3-android/1.5.0/material3-android-1.5.0-sources.jar) · [YAML 예제](../samples/Duxel.Material3.Sample/MaterialFilters.duxel)
-
-목록에 있는 구성요소 152개를 모두 Duxel API로 제공하며, 이 문서에서 설명하는 스타일과 동작을 확인했습니다.
 
 일반 전체 화면과 도킹형 검색의 기본 배경색은 `SurfaceContainerHigh`입니다. 구획형 전체 화면은 창에 `SurfaceContainerLow`, 입력부 뒤에 `SurfaceContainerHigh`를 적용합니다. 사용자 지정 입력부는 자체 배경을 그릴 수 있습니다. 일반 전체 화면과 입력부에 붙는 도킹형은 결과 앞에 `Outline` 색의 1 DIP 구분선을 그립니다. 두 표면이 분리된 도킹형은 기본 간격이 2 DIP이며, 뒤쪽에 테마의 가림막 색을 불투명도 32%로 표시합니다. 도킹형에는 `Material3SearchSurfaceOptions`를, 전체 화면형에는 `Material3SearchWindowOptions.Surface`를 넘겨 표면을 꾸밀 수 있습니다. 색조 높이는 테마의 `Surface` 색을 쓰는 표면에 적용합니다.
 
@@ -82,18 +97,11 @@ C#의 `KeyboardOptions.SubmittedQuery`나 YAML의 `options.keyboardOptions.submi
 
 `SearchInputField`에서도 일반 입력란과 같은 키보드 배열과 포커스 옵션을 지정할 수 있습니다. `Uri`처럼 다른 배열을 요청해도 키보드 동작은 검색으로 유지됩니다.
 
-Linux의 X11에서는 입력기가 XIM을 통해 `XF86Search` 키 심볼을 보내면 별도 검색 명령으로 처리합니다. [XIM 프로토콜](https://www.x.org/releases/X11R7.7/doc/libX11/XIM/xim.html)
+Linux의 X11에서는 입력기가 XIM을 통해 `XF86Search` 키 심볼을 보내면 별도 검색 명령으로 처리합니다. [XIM 프로토콜](https://xorg.freedesktop.org/archive/X11R7.7/doc/libX11/XIM/xim.html)
 
 검색 화면을 펼치거나 접는 중에 방향을 바꾸면 현재 위치와 속도를 이어받습니다. `SearchBarState.IsAnimating`은 검색 화면 자체가 움직이는 동안 참입니다. 간격이 있는 결과 패널은 슬라이드와 페이드를 별도로 마칩니다. 검색 화면이 10%를 넘겨 펼쳐지면 결과 패널은 전체 결과 높이의 절반을 물리 픽셀 단위로 이동합니다. [AndroidX SearchBarState](https://developer.android.com/reference/kotlin/androidx/compose/material3/SearchBarState)
 
-| 검증 범위 | 구성요소마다 확인할 항목 |
-| --- | --- |
-| 스타일 | 색 역할, 모양과 크기, 타이포그래피, 밝은·어두운 테마, 대비 |
-| 동작 | 포인터와 키보드, 값 변경, 전환과 입력 중 상태, 비활성화, 오른쪽에서 왼쪽으로 쓰는 언어 |
-| 접근성 | 이름과 역할, 포커스와 조작, 선택·범위·팝업 상태 |
-| 사용 경로 | C#과 YAML에서 바인딩과 콘텐츠 구성, Windows·Linux 갤러리, 선택형 NuGet |
-
-갤러리에서 버튼·칩·카드·진행 표시의 기본 스타일을 비교하고, 앱 바의 메뉴와 탐색 서랍을 열 수 있습니다. 채움형과 외곽선 텍스트 필드는 같은 검색어를 편집합니다. YAML 예제에는 탭, 값 바인딩, 아이콘 열거형, 앱 바와 메뉴를 포함했습니다. [갤러리 예제](../samples/Duxel.Gallery/Material3Page.cs) · [YAML 예제](../samples/Duxel.Material3.Sample/MaterialFilters.duxel)
+## 구분선과 탭, 탐색
 
 `HorizontalDivider`와 `VerticalDivider`는 부모가 크기를 제한할 때 가로 또는 세로로 사용할 수 있는 길이를 채웁니다. 세로 구분선을 행 높이에 맞추려면 행의 높이를 지정합니다. 기본 선은 두께 1 DIP와 `OutlineVariant` 색을 사용합니다. C#의 `Material3DividerOptions` 또는 YAML의 `options`로 길이, 두께, 색을 지정할 수 있습니다. 두께를 0으로 두면 화면 배율이 바뀌어도 한 픽셀로 그립니다. [AndroidX 구분선](https://developer.android.com/develop/ui/compose/components/divider) · [갤러리 예제](../samples/Duxel.Gallery/MaterialWidgetExamples.cs) · [YAML 예제](../samples/Duxel.Material3.Sample/MaterialFilters.duxel)
 
@@ -149,6 +157,8 @@ C#의 `Material3NavigationItem.LabelContent` 또는 YAML의 `labelContent`에 �
 
 창의 왼쪽이나 오른쪽 끝에서 안쪽으로 끌면 모달 레일과 서랍이 닫히는 모습을 미리 볼 수 있습니다. 조금만 끌고 놓으면 원래대로 돌아오고, 더 멀리 끌면 닫힙니다. 레일이나 서랍이 있는 쪽에서 끌면 표면이 넓어지고, 반대쪽에서는 좁아집니다. 안쪽 내용은 읽기 방향과 관계없이 가로세로 비율을 유지합니다. 터치는 기본으로 지원합니다. 항목 목록을 받는 모달 레일이나 모달 서랍 시트에서 C# 또는 YAML의 `allowMouseBackGesture: true`를 지정하면 마우스도 쓸 수 있습니다. 동작 줄이기를 적용하면 크기는 그대로 두고 닫기만 실행합니다. Duxel은 창 안에서 제스처 진행률을 계산하며 Android는 시스템 뒤로 가기 콜백으로 진행률과 닫기 신호를 전달합니다. [Android 예측형 뒤로 가기](https://developer.android.com/develop/ui/compose/system/predictive-back)
 
+## 아이콘과 배지
+
 `Icon`은 Material 심벌, 컴파일된 아이콘 페인터, 비트맵, SVG를 그립니다. `Material3IconOptions.Tint`를 지정하면 사용자 지정 페인터, 비트맵, SVG의 색을 바꾸면서 원본의 투명도를 유지합니다. 색을 지정하지 않으면 주변 콘텐츠 색을 따릅니다. `PreserveSourceColors`를 켜면 원본 색을 사용합니다. 실행 중 색을 바꾸려면 C#의 `TintProvider`나 YAML의 `tintProvider: { read: ArtworkTint }`를 사용하세요. YAML에서 `ArtworkTint`는 `color` 상태로 선언합니다. 비트맵과 SVG는 색을 바꿔도 같은 텍스처를 사용합니다. 기본 크기는 원본 크기이며, 원본 크기가 없는 페인터에는 24 DIP 정사각형을 사용합니다. 사용자 지정 페인터의 원본 크기는 `intrinsicSize`로 지정할 수 있습니다. `size`를 지정하면 가로세로 비율을 유지한 채 정사각형에 맞춥니다. `ContentDescription`은 화면 읽기 도구에 아이콘의 설명을 전달합니다. 장식용 아이콘은 설명을 생략합니다. [AndroidX Icon](https://developer.android.com/reference/kotlin/androidx/compose/material3/Icon.composable) · [YAML 예제](../samples/Duxel.Material3.Sample/MaterialFilters.duxel)
 
 호스트 실행 전에 파일 경로로 아이콘을 만들 때는 뷰를 생성하기 전에 `UiImageTexture.ImageDecoder`에 `WindowsUiImageDecoder.Shared` 또는 `LinuxUiImageDecoder.Shared`를 지정합니다. SVG를 벡터로 그리려면 YAML에 `Material.SvgDocument` 입력을 선언하고 생성된 뷰 팩터리에 SVG 문서를 전달합니다.
@@ -165,9 +175,15 @@ YAML에서는 `symbol`, 비트맵 `path`, `document: { ref: Artwork }` 중 하�
 
 `BadgedBox`는 영역 안에서의 위치를 반영해 대상 위젯의 글자 기준선을 부모에 전달합니다. C#의 `Row`에서는 `CrossAxisAlignment: UiCrossAxisAlignment.FirstBaseline` 또는 `LastBaseline`을, YAML에서는 `crossAxisAlignment: FirstBaseline` 또는 `LastBaseline`을 사용합니다. Material 글자 스타일과 Windows·Linux의 기본 직접 텍스트 렌더러에서 여러 줄을 정렬할 수 있습니다. 배지의 문구는 행의 기준선에 영향을 주지 않습니다.
 
+## 카드
+
 `Card`, `ElevatedCard`, `OutlinedCard`는 콘텐츠를 표시하고, C#이나 YAML에서 `onClick`을 지정하면 카드 전체를 눌러 동작을 실행할 수 있습니다. 카드와 안쪽 버튼은 키보드나 접근성 도구로 각각 조작할 수 있습니다. `enabled: false`로 카드 동작을 끄거나 `options.enabledState`에 상태를 연결합니다. `Material3CardOptions`로 색·윤곽·테두리·그림자 높이를 정합니다. 그림자는 마우스 올림, 포커스, 눌림, 공유한 드래그 상태에 따라 바뀝니다. [AndroidX 카드](https://developer.android.com/develop/ui/compose/components/card) · [갤러리 예제](../samples/Duxel.Gallery/MaterialWidgetExamples.cs) · [YAML 예제](../samples/Duxel.Material3.Sample/MaterialFilters.duxel)
 
 콘텐츠에서 제목과 배치를 직접 정하려면 `content`만 전달할 수 있습니다. 이 방식으로 클릭형 카드를 만들 때는 접근성 도구에서 읽을 이름을 `label`에 지정합니다. 기본 안쪽 여백은 없으며 `options.padding`으로 설정할 수 있습니다. `options.cutCorners`를 켜면 지정한 모서리를 직선으로 자릅니다. 표면색을 쓰는 카드는 상위 Material 표면의 색조 높이를 따릅니다. 포커스는 기본적으로 카드 면에 색을 겹쳐 표시하며, 리플 테마에서 초점 테두리를 선택할 수 있습니다.
+
+## 텍스트 입력란
+
+Material 텍스트와 여러 줄 입력란에서 마지막 줄의 범위에는 줄 끝 공백도 포함합니다. 오른쪽에서 왼쪽으로 읽는 입력란에 시작 정렬을 적용하면 공백이 왼쪽으로 이어지고 첫 커서 위치는 오른쪽 가장자리에 유지됩니다. 공백과 문장 부호만 있는 줄의 방향이 오른쪽에서 왼쪽으로 결정될 때도 같은 방식으로 배치합니다.
 
 채움형·외곽선형 입력란과 보안 입력란 앞뒤에 접두·접미 문구나 아이콘을 둘 수 있습니다. 지우기 버튼처럼 조작이 필요한 위젯은 `leadingContent`나 `trailingContent`에 넣습니다. `Material3TextFieldOptions`로 라벨을 입력란 안쪽, 외곽선의 틈, 입력란 위에 배치하고 라벨이 작아지기 전과 후의 정렬을 각각 지정합니다. 위쪽 라벨을 시작 방향으로 정렬하면 입력란 가장자리에서 4 논리 단위를 띄웁니다. 아이콘 순서와 입력 글자의 정렬은 읽기 방향을 따릅니다. 바인딩과 접근성 도구에는 입력값만 전달합니다.
 
@@ -220,6 +236,8 @@ C#의 `Material3TextFieldOptions.TextStyle` 또는 YAML의 `options.textStyle`�
 한 줄과 여러 줄 `TextField` 및 `OutlinedTextField`에서 `DisplayGrouping: new(GroupSize: 4, Separator: "-")` 또는 YAML의 `options.displayGrouping: { groupSize: 4, separator: '-' }`를 지정하면 네 글자마다 붙임표를 표시합니다. 원본에 줄바꿈이 있으면 다음 줄에서 다시 글자 수를 셉니다. 좌우 화살표로 구분 기호의 양쪽에 커서를 놓을 수 있으며, 두 위치는 원본에서 같은 곳을 가리킵니다. 마우스로 누르면 가까운 쪽에 커서를 놓습니다. 구분 기호 앞에서 Delete를 누르면 원본이 그대로 유지되고, 뒤에서 누르면 다음 원본 글자가 지워집니다. C#의 `DisplayTransformation` 콜백에서는 원본의 UTF-16 위치를 기준으로 화면에 보일 글자를 넣거나 바꾸거나 뺄 수 있으며, 기존 줄바꿈은 보존합니다. 바인딩에는 원본을 보관하고, 복사하거나 접근성 도구로 읽을 때는 화면에 보이는 글자를 사용합니다. 접근성 도구에서 표시된 범위를 선택하거나 편집하면 해당 원본 위치에 적용합니다. 전체 값을 교체할 때는 직접 입력할 때와 같이 원본 값을 받습니다. 입력기에서 조합 중인 글자는 확정된 접근성 텍스트에 포함하지 않습니다. Windows의 ValuePattern은 표시값을 제공하며, AT-SPI는 표시값과 선택 범위, 글자 위치, 범위 편집을 제공합니다. Windows UIA TextPattern으로 표시값을 읽고 검색하거나, 텍스트 범위를 선택하고 글자와 줄의 위치를 조회할 수 있습니다. 좌표에 해당하는 입력 위치를 찾거나 선택한 범위가 보이도록 스크롤할 수도 있습니다. 텍스트가 바뀌면 클라이언트는 범위를 다시 요청해야 합니다. TextPattern2는 화면에 표시된 캐럿 위치를 길이가 0인 범위로 반환하고, 입력란에 키보드 포커스가 있는지도 알려 줍니다. 비밀번호 입력란은 글자를 표시하는 상태에서도 두 텍스트 패턴을 제공하지 않습니다. 입력값 검증 메시지는 입력란 자체에서 읽을 수 있으며, 텍스트 범위에 붙는 주석은 제공하지 않습니다. [Windows UI Automation](https://learn.microsoft.com/en-us/windows/win32/api/uiautomationcore/nf-uiautomationcore-itextprovider2-getcaretrange) · [AndroidX OutputTransformation](https://developer.android.com/reference/kotlin/androidx/compose/foundation/text/input/OutputTransformation) · [YAML 예제](../samples/Duxel.Material3.Sample/MaterialFilters.duxel)
 
 YAML에서 사용자 정의 표시 변환을 쓰려면 `state`에 `Formatter: { type: Dux.TextDisplayTransformation }`을 선언하고, `TextField` 또는 `OutlinedTextField`에 `options.displayTransformation: { ref: Formatter }`를 지정합니다. 생성된 `Create(inputFormatter: ...)`에 콜백을 전달합니다. 함께 처리할 구간마다 표시 변경 하나를 반환하세요. 원문 한 구간을 여러 글자로 표시하면 화살표로 그 양끝을 오가며, Delete나 Backspace를 누르면 해당 원문 구간이 한 번에 지워집니다. 화면에서 글자를 지울 때 그 글자의 경계에 숨은 원문 구간도 삭제 범위에 포함됩니다.
+
+## 문자 범위와 문단 배치
 
 입력값을 그대로 두고 일부 글자에만 서식을 적용하려면 C#에서 `DisplayStyling`을, YAML에서 `options.displayStyling: { ref: Styler }`를 지정합니다. YAML의 `state`에 `Styler: { type: Dux.TextDisplayStyling }`을 선언하고 `Create(inputStyler: ...)`에 콜백을 전달합니다. 콜백은 구분 기호 추가나 표시 변환을 거친 문자열을 받습니다. 반환하는 `UiTextStyleRange`에는 화면 문자열의 UTF-16 위치를 적습니다. 구간이 겹치면 나중에 지정한 속성이 우선합니다. 따로 지정하지 않은 글꼴과 크기는 입력란의 설정을 따릅니다. 글꼴이나 크기가 달라지면 바뀐 글자 배치에 맞춰 줄을 나누고 커서와 선택 범위를 표시합니다. 채움형·윤곽형 입력란과 검색 입력란에서 사용할 수 있습니다. [AndroidX OutputTransformation](https://developer.android.com/reference/kotlin/androidx/compose/foundation/text/input/OutputTransformation)
 
@@ -285,6 +303,8 @@ Windows와 Linux의 정적 문단은 각각 DirectWrite와 Pango로 글리프를
 
 단어를 선택하면 입력란 상태에 맞춰 터치 편집 메뉴가 열립니다. 선택 범위가 없을 때는 커서 손잡이를 눌러 메뉴를 열거나 닫을 수 있습니다. 복사하면 화면에 보이는 텍스트를 클립보드에 담고 선택을 해제합니다. 잘라내기와 붙여넣기는 키보드 단축키와 같은 편집 규칙을 따릅니다. 모두 선택을 누르면 범위를 바꾸고 메뉴는 열어 둡니다. 읽기 전용 입력란에는 복사와 선택 명령만 표시합니다. 메뉴 이름과 명령 문구는 C#의 `ToolbarLabels` 또는 YAML의 `options.toolbarLabels`로 바꿀 수 있습니다.
 
+## 보안 입력란과 자동 완성
+
 `SecureTextField`와 `OutlinedSecureTextField`는 C#의 `ObfuscationMode` 또는 YAML의 `options.obfuscationMode`로 `System`, `Hidden`, `RevealLastTyped`, `Visible`을 고를 수 있습니다. Duxel 데스크톱에서 `System`은 입력을 가립니다. `RevealLastTyped`는 방금 입력한 글자나 한글 입력기에서 확정한 한 글자를 1.5초간 보여 줍니다. 기존 선택 범위를 입력한 한 글자로 바꿨을 때도 새 글자가 잠깐 보입니다. 이 모드에서도 붙여넣은 글자와 조합 중인 글자는 가려집니다. 가린 글자에는 유니코드 코드 포인트당 기호 하나를 표시합니다. `🔐`처럼 UTF-16 코드 단위 두 개를 쓰는 문자도 기호 하나로 표시합니다. 커서 이동, 선택, 삭제는 원본의 글자 단위로 동작합니다. `showText`를 연결하면 화면에서만 비밀번호를 볼 수 있습니다. 복사와 잘라내기, 접근성 도구로는 값을 읽을 수 없습니다. `ObfuscationCharacter` 또는 `options.obfuscationCharacter`에서 기본 가림 기호를 단독으로 표시할 수 있는 유니코드 기본 다국어 평면의 문자 한 개로 바꿀 수 있습니다. 지정한 글꼴에 없는 글자는 화면에서 가리고 입력값에는 그대로 둡니다. 터치하면 화면에 보이는 문자에 맞춰 손잡이와 확대경을 표시합니다. 입력을 가렸을 때는 가림 기호를 확대합니다. 편집할 수 있는 입력란에서는 클립보드에 텍스트가 있을 때 붙여넣기가 표시됩니다. 값 전체가 선택되기 전에는 모두 선택이 표시됩니다. 비밀번호를 화면에 표시해도 복사와 잘라내기는 제공하지 않습니다. `RevealLastTyped`에서도 붙여넣은 값은 즉시 가리고, 접근성 도구에는 원문과 선택 범위를 제공하지 않습니다. [YAML 예제](../samples/Duxel.Material3.Sample/MaterialFilters.duxel)
 
 `RevealLastTyped`에서 C#의 `AndroidLastTypedReveal` 또는 YAML의 `options.androidLastTypedReveal`을 켜면 AndroidX처럼 UTF-16 코드 단위 하나를 입력하거나 붙여넣을 때 잠깐 표시합니다. 여러 코드 단위를 한 번에 확정하면 가려집니다. 입력 위치 앞에 UTF-16 코드 단위 두 개를 쓰는 문자가 있으면 위치 계산이 달라질 수 있으므로 다른 문자가 드러나지 않도록 입력을 가립니다. `System`과 `Hidden`에서는 이 옵션을 켜도 계속 가립니다. 갤러리의 색조 보안 입력란에서 확인할 수 있습니다. [AndroidX Foundation 1.12.0 소스](https://dl.google.com/dl/android/maven2/androidx/compose/foundation/foundation-android/1.12.0/foundation-android-1.12.0-sources.jar)
@@ -312,6 +332,8 @@ YAML의 `options.autofillHighlightBrush.checker`에 두 색을 지정하면 격�
 선형은 기본으로 왼쪽에서 오른쪽으로 흐르며 `Vertical`을 켜면 위에서 아래로 흐릅니다. `StartX`, `StartY`, `EndX`, `EndY`로 입력란의 왼쪽 위를 기준으로 시작점과 끝점을 지정할 수 있습니다. 방사형과 회전형은 입력란 가운데를 기본 중심으로 사용하며 `CenterX`, `CenterY`로 중심을 옮길 수 있습니다. 방사형의 `Radius`를 생략하면 짧은 변 길이의 절반을 씁니다. 회전형은 중심의 오른쪽부터 시계 방향으로 돌며 처음과 끝을 같은 색으로 지정하면 경계가 자연스럽게 이어집니다. [Compose 그라데이션](https://developer.android.com/reference/kotlin/androidx/compose/ui/graphics/Brush)
 
 선형과 방사형에서 `TileMode`(YAML `tileMode`)는 범위 밖의 색을 정합니다. `Clamp`는 가까운 끝의 색을 유지하고 `Repeated`는 처음부터 다시 반복하며 `Mirror`는 한 구간마다 방향을 바꿉니다. `Decal`은 범위 밖을 투명하게 둡니다. 선형의 시작점과 끝점이 같으면 `Clamp`는 끝 색을, `Repeated`와 `Mirror`는 그라데이션의 평균색을 표시하며 `Decal`은 전체 강조를 투명하게 둡니다. 시스템 대비 테마는 시스템 색의 안쪽 테두리를 사용합니다. C# 셰이더 인터페이스는 SPIR-V를 사용하며 Android AGSL 소스 및 시스템 셰이더 입력은 지원 범위에 포함되지 않습니다. [Compose 타일 방식](https://developer.android.com/reference/kotlin/androidx/compose/ui/graphics/TileMode) · [YAML 예제](../samples/Duxel.Material3.Sample/MaterialFilters.duxel)
+
+## 선택과 메뉴
 
 입력란에서 마우스 오른쪽 버튼을 누르면 포인터 위치에 편집 메뉴가 열립니다. 입력란에 포커스가 있을 때 Shift+F10이나 메뉴 키를 누르면 커서가 있는 줄 근처에 열립니다. 메뉴를 열어도 선택한 범위는 유지됩니다. 위·아래 방향키로 항목을 고르고 Enter로 실행합니다. Esc를 누르면 입력란으로 돌아갑니다. 터치 메뉴와 같은 편집 규칙과 비밀번호 보호를 적용합니다. [AndroidX Foundation 1.12.0 소스](https://dl.google.com/dl/android/maven2/androidx/compose/foundation/foundation-android/1.12.0/foundation-android-1.12.0-sources.jar) · [Windows의 편집 메뉴 호출 방식](https://learn.microsoft.com/en-us/windows/win32/menurc/wm-contextmenu)
 
@@ -387,6 +409,8 @@ Material 3 메뉴는 앵커에 가까운 지점을 기준으로 열릴 때 100%,
 
 기본 명령·체크·선택 항목의 제목과 보조 문구에는 Material 글자 스타일을 적용합니다. 그룹의 첫째·가운데·마지막 항목은 대기 상태의 모서리가 다릅니다. 항목을 체크하거나 선택하면 모서리와 배경색이 바뀌고 효과는 해당 윤곽 안에서 그려집니다. 색, 읽기 방향을 따르는 모서리, 안쪽 여백을 직접 지정할 수도 있습니다. `leadingSpacing`과 `trailingSpacing`은 라벨 앞뒤 간격을 조절합니다. 어느 읽기 방향에서도 메뉴 너비를 계산할 때와 화면에 그릴 때 같은 간격을 사용합니다. 체크하면 메뉴가 열린 상태로 유지되고 단일 선택을 완료하면 메뉴가 닫힙니다. YAML에서는 `checked`에 참·거짓 값을 연결하고, `radioGroup`과 `radioSelection`으로 단일 선택 항목을 묶습니다. `polygon`과 `selectedPolygon`으로 항목의 기본 윤곽과 선택 윤곽을 지정할 수 있습니다. C#에서 체크나 선택 상태에 쓸 앞쪽 아이콘을 지정하면 같은 위치에서 기본 아이콘을 교체합니다. `UiMenuItemSlots`로 제목, 보조 문구, 앞쪽, 선택 상태의 앞쪽, 뒤쪽에 위젯을 넣을 수 있습니다. YAML에서는 항목의 `slots`에 지정합니다. 키보드 포커스와 실행은 메뉴 항목이 맡으며, 접근성 도구에는 항목의 `label`을 전달합니다. 선택 상태에서만 보이는 앞쪽 아이콘은 FastSpatial을 따라 가로로 펼쳐지거나 접히며, FastEffects로 서서히 나타나거나 사라집니다. 라벨은 아이콘이 차지하는 공간을 따라 움직입니다. 메뉴는 아이콘과 라벨을 모두 잰 너비를 유지하고 뒤쪽 콘텐츠는 제자리에 둡니다. 오른쪽에서 왼쪽으로 읽는 화면에서는 반대 방향으로 펼쳐집니다. 선택 배경색은 Oklab 색 공간에서 FastEffects로 전환합니다. 모션 줄이기를 켜면 새 상태를 즉시 적용합니다. [메뉴 항목 소스](../src/Duxel.Material3/MenuItems.cs) · [YAML 예제](../samples/Duxel.Material3.Sample/MaterialFilters.duxel)
 
+## 스크림과 드래그 핸들, 세그먼트 버튼
+
 `Scrim`은 크기가 정해진 영역을 기본 불투명도 32%의 Material 배경 덮개로 채웁니다. 색과 불투명도를 바꿀 수 있으며, 접근성 이름과 닫기 동작을 연결할 수 있습니다. [갤러리 예제](../samples/Duxel.Gallery/MaterialWidgetExamples.cs)
 
 `VerticalDragHandle`은 값 바인딩 없이도 호출자가 관리하는 드래그 상태를 표시할 수 있습니다. C#에서 옵션과 필요한 경우 `UiInteractionSource`를 넘기거나 YAML에서 `value`를 생략하세요. 손잡이를 누르면 누름 모양을 표시하고, 공유 소스에 드래그가 들어오면 드래그 모양을 우선 표시합니다. 손잡이의 크기가 바뀌면 그에 맞춰 배치한 뒤 새 모양을 그립니다. 물결 효과도 바뀐 모양 안에 표시합니다. C#에서 `MinimumTargetSize`를 `0`으로 지정하거나 YAML에서 `minimumTargetSize: 0`을 지정하면 손잡이 모양의 크기만큼만 누를 수 있습니다. 포인터 캡처와 값 변경은 상위 컨트롤이 맡습니다. 값 바인딩을 넘기면 좌우로 끈 거리, 방향키, 접근성 범위 동작으로 값을 조절할 수 있습니다. 이 방식에서는 세 상태가 같은 공간을 써서 끄는 동안 배치가 흔들리지 않습니다. 터치나 펜 입력이 취소되면 공유 드래그 상태가 끝나고 마지막으로 적용한 값이 남습니다.
@@ -410,6 +434,8 @@ C#의 `Material3SegmentedButtonOptions.Content` 또는 YAML의 `options.content`
 고정 또는 상태별 위젯 아이콘을 따로 조작하려면 C#에서 `InteractiveIcon`, YAML에서 `options.content.interactiveIcon`을 켭니다. 교체 중에도 현재 상태의 아이콘이 같은 자리에서 입력을 받습니다. 포커스가 있던 아이콘이 바뀌면 새 아이콘으로 포커스가 이동하고, 포커스를 받을 아이콘이 없으면 분할 버튼으로 돌아갑니다. 이전 아이콘을 누른 채 상태가 바뀌면 그 입력을 취소합니다. [갤러리 예제](../samples/Duxel.Gallery/MaterialWidgetExamples.cs)
 
 상태 바인딩을 받는 독립형 `BottomSheet`는 너비와 높이를 정한 `Dux.Stack`에서 배경 위젯 뒤에 놓습니다. 시트는 그 영역의 아래쪽에 표시되며, 가리지 않은 버튼과 입력란을 계속 사용할 수 있습니다. 일부 펼침 높이는 할당된 높이의 절반과 콘텐츠를 모두 펼친 높이 중 작은 값입니다. 두 위치가 겹친 뒤 콘텐츠가 커지면 완전히 펼친 상태로 전환합니다. 기본 최대 너비는 640이며 `maxWidth`를 `null`로 지정하면 가로 공간을 모두 사용합니다. 시트 안에 키보드 포커스가 있을 때 Esc로 접거나 닫을 수 있고, 사용자가 닫은 시트는 전환이 끝난 뒤 `onDismiss`를 호출합니다. 기존 Boolean 바인딩은 고정 높이 오버레이를 엽니다. 세 종류의 상태 기반 시트 모두 `dragHandle`로 손잡이 모양을 바꿀 수 있습니다. `options.contentInsets`에서 손잡이와 본문을 둘러싼 여백을 지정하면 여백을 포함해 펼친 높이를 정합니다. 독립형 시트는 본문을 아래쪽 시스템 표시줄이나 화면 키보드가 가리는 영역 위에 배치합니다. C#의 `Material3StandaloneBottomSheetOptions.WindowInsets` 또는 YAML의 `options.windowInsets`로 여백을 직접 지정할 수 있습니다. 빈 값을 지정하면 자동 여백이 꺼집니다. 스캐폴드는 설정한 접힌 높이를 사용합니다. 독립형 시트가 열려 있으면 뒤로 가기 키와 창 양쪽 가장자리의 터치 제스처로 조작할 수 있습니다. 가장자리에서 안쪽으로 밀면 시트가 줄어들며 전환을 미리 보여 줍니다. 짧게 밀고 놓으면 원래 크기로 돌아옵니다. 끝까지 밀면 완전히 펼친 시트는 일부 펼친 위치가 있을 때 그 위치로 내려갑니다. 더 내려갈 위치가 없으면 닫힌 뒤 `onDismiss`를 호출합니다. 모달은 뒤로 가기를 먼저 받습니다. 키보드를 닫는 첫 가장자리 제스처에서는 시트가 움직이지 않습니다. `dismissOnBack: false`로 뒤로 가기를 끄고 `allowMouseBackGesture: true`로 마우스 드래그를 켤 수 있습니다. [갤러리 예제](../samples/Duxel.Gallery/MaterialWidgetExamples.cs) · [YAML 예제](../samples/Duxel.Material3.Sample/MaterialFilters.duxel)
+
+## 화면 배치와 시트
 
 ### Scaffold
 
@@ -469,6 +495,8 @@ X11에서는 창 관리자가 활성 데스크톱과 올바른 `_NET_WORKAREA`�
 
 본문 위젯을 직접 넘기면 일부 펼침 높이만큼 아래 여백을 적용하고, 안쪽 레이아웃은 그 여백을 다시 적용하지 않습니다. C#에서 본문을 만드는 함수를 넘길 때는 스크롤 뷰 안쪽에 `padding.Apply(body)`를 배치하면 마지막 항목을 시트 위까지 스크롤할 수 있습니다. 일부 펼침 높이가 0이면 처음에 숨김과 같은 위치에서 시작할 수 있습니다. 시트가 그 위치를 벗어나면 높이 0의 일부 펼침 위치는 사라집니다. 이후에도 시트를 아래쪽으로 끌어 숨김 위치에 정착시킬 수 있습니다. 앱의 전환 승인 함수는 이 동작을 막을 수 있습니다. `TryHide()`는 상태에서 숨김을 허용한 경우에만 동작합니다. 시트가 움직이는 동안 손잡이와 접근성 동작은 마지막으로 정착한 위치를 따릅니다. [갤러리 예제](../samples/Duxel.Gallery/MaterialWidgetExamples.cs) · [YAML 예제](../samples/Duxel.Material3.Sample/MaterialFilters.duxel) · [AndroidX 스캐폴드 소스](https://dl.google.com/dl/android/maven2/androidx/compose/material3/material3-android/1.5.0/material3-android-1.5.0-sources.jar)
 
+## 스낵바와 툴팁
+
 `Snackbar`에서 액션을 메시지 옆에 놓으면 메시지가 한 줄일 때 최소 높이는 48, 여러 줄일 때는 68입니다. `actionOnNewLine: true`를 지정하면 액션을 다음 줄에 놓습니다. 독립 스낵바에 닫기 버튼을 추가하려면 `dismissLabel`과 `onDismiss`를 지정하세요. `Material3SnackbarHostState.Show`에 `dismissLabel`을 지정하면 닫기 버튼이 현재 알림을 닫고 대기 중인 다음 알림을 표시합니다. 두 버튼의 이름은 앱에서 각 언어에 맞게 지정할 수 있습니다. [AndroidX 스낵바 소스](https://dl.google.com/dl/android/maven2/androidx/compose/material3/material3-android/1.5.0/material3-android-1.5.0-sources.jar)
 
 `Material3SnackbarHostState.ShowSnackbar`는 메시지만 있으면 4초 동안 표시하고, 액션이 있으면 버튼을 누르거나 알림을 닫을 때까지 표시합니다. `Material3SnackbarDuration.Long`은 10초 동안 표시하며, `Show`에서는 시간을 초 단위로 지정할 수 있습니다. Windows에서는 시스템의 알림 표시 시간보다 짧게 표시하지 않습니다. 알림의 크기와 투명도는 현재 테마의 스프링을 따릅니다. 사라지는 알림은 입력을 받지 않습니다. 모션 줄이기가 켜져 있으면 전환을 즉시 끝냅니다. [AndroidX 호스트 소스](https://dl.google.com/dl/android/maven2/androidx/compose/material3/material3-android/1.5.0/material3-android-1.5.0-sources.jar) · [Windows 알림 표시 시간](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-systemparametersinfow)
@@ -522,6 +550,8 @@ Windows의 `SPI_GETSCREENREADER`나 Linux의 `org.a11y.Status.ScreenReaderEnable
 위젯을 받는 두 툴팁은 Material의 FastSpatial과 FastEffects 스프링으로 크기와 투명도를 바꿉니다. 열릴 때 크기가 80%에서 100%로 커지며, 내부 버튼의 입력 영역도 화면에 보이는 크기를 따릅니다. 닫는 순간 입력과 접근성 항목은 제거되고, 마지막으로 그린 화면이 서서히 사라집니다. 모션 줄이기가 켜져 있으면 즉시 열리고 닫힙니다.
 
 문자열을 받는 오버로드도 같은 표시·입력·우선순위 규칙을 사용합니다. 기본 툴팁은 마우스 대기 시간을 지정할 수 있고, 닫혀 있어도 기준 위젯의 접근성 도움말에 본문을 제공합니다. 상세 툴팁은 지정한 너비와 선택 버튼을 유지합니다. Material YAML 예제에 두 가지 문자열 사용법이 있습니다.
+
+## 버튼과 플로팅 도구 모음
 
 `Material3ButtonOptions`로 `Button`, `ElevatedButton`, `FilledTonalButton`, `OutlinedButton`, `TextButton`의 다섯 가지 크기를 선택할 수 있습니다. 화면에 보이는 높이는 32, 40, 56, 96, 136 DIP이며, 가장 작은 두 크기도 48 DIP의 입력 영역을 확보합니다. 크기에 따라 글꼴, 여백, 아이콘 크기와 간격이 달라집니다. `LeadingIcon`과 `TrailingIcon`의 위치는 읽기 방향을 따릅니다. YAML에서는 `options.size`, `options.leadingIcon`, `options.trailingIcon`에 같은 값을 지정합니다. [AndroidX ButtonDefaults](https://developer.android.com/reference/kotlin/androidx/compose/material3/ButtonDefaults) · [갤러리 예제](../samples/Duxel.Gallery/MaterialWidgetExamples.cs) · [YAML 예제](../samples/Duxel.Material3.Sample/MaterialFilters.duxel)
 
@@ -615,6 +645,8 @@ C#에서 `Material3FabMenuEntry`를 넘기거나 YAML에 `entries` 배열을 작
 
 `HorizontalAlignment`로 행 전체를 가로로 정렬하거나 남는 가로 공간을 버튼 사이에 나눌 수 있습니다. `Material3ButtonGroupItem.VerticalAlignment`으로 항목 하나의 세로 정렬을 따로 지정할 수 있습니다. 버튼을 누르면 이웃 버튼에서 줄일 수 있는 여백을 먼저 계산한 뒤, 그 범위 안에서 너비가 서서히 바뀝니다. 기본 버튼 그룹의 토글은 채움형 토글의 색을 사용하며, 선택하면 모서리의 둥근 정도가 줄어듭니다.
 
+## 앱 바
+
 상단 앱 바는 C#의 `Material3TopAppBarOptions`와 YAML의 `options`를 받습니다. 왼쪽·위쪽·오른쪽의 시스템 여백을 기본으로 사용합니다. YAML에서 `windowInsets: {}`를 지정하면 시스템 여백을 사용하지 않습니다. 평상시와 스크롤 중 표면색, 제목과 부제목, 탐색과 작업 아이콘의 색을 각각 지정할 수 있습니다. `expandedHeight`로 펼친 높이를 정하고, 두 행이 있는 앱 바는 `collapsedHeight`로 접힌 행의 높이도 정합니다. 콘텐츠 여백은 시스템 영역 안쪽에 더하며, 앱 바를 접어도 위쪽 시스템 여백은 유지됩니다.
 
 `TopAppBar`에 `subtitle`을 지정하면 한 행에 제목과 부제목을 두 줄로 표시합니다. `options.titleAlignment`의 `Start`, `Center`, `End`로 읽는 방향에 맞춰 두 줄을 정렬합니다. 가운데 정렬을 선택하면 앱 바 전체의 가운데에 배치하고, 탐색 버튼이나 작업 버튼과 겹칠 때는 자리를 옮깁니다. `TwoRowsTopAppBar`에서는 `expandedTitle`과 `expandedSubtitle`, `collapsedTitle`과 `collapsedSubtitle`로 펼쳤을 때와 접혔을 때 다른 문구를 표시할 수 있습니다. [갤러리 예제](../samples/Duxel.Gallery/MaterialWidgetExamples.cs) · [YAML 예제](../samples/Duxel.Material3.Sample/MaterialFilters.duxel)
@@ -648,6 +680,8 @@ C#에서 `Material3FabMenuEntry`를 넘기거나 YAML에 `entries` 배열을 작
 `animations`를 쓰면 `top`과 `bottom`에 각각 움직임을 지정할 수 있습니다. `fling`은 `Spline`이나 `Exponential` 감쇠와 마찰 계수를 지원합니다. `snap`은 `Spring`의 강성과 감쇠비, 또는 `Tween`의 재생 시간과 이징을 받습니다. C#에서는 `CreateTimeline`으로 관성 궤적을, `Progress`로 트윈의 진행 곡선을 직접 지정할 수 있습니다. 개별 값을 생략하면 해당 앱 바의 기본값을 씁니다. 갤러리의 **앱 바 움직임 설정** 패널에서 상단의 느린 트윈과 하단의 스프링을 비교할 수 있습니다. [앱 바 소스](../src/Duxel.Material3/AppBarMotionOptions.cs) · [YAML 예제](../samples/Duxel.Material3.Sample/MaterialFilters.duxel) · [AndroidX 관성 구현](https://dl.google.com/dl/android/maven2/androidx/compose/animation/animation-android/1.12.0/animation-android-1.12.0-sources.jar)
 
 Material에는 기본 글자 역할 15개와 각각에 대응하는 강조 역할 15개가 있습니다. Android의 기본 `Typography()`처럼, 처음에는 강조 역할도 대응하는 기본 역할과 같은 글자 크기·줄 높이·굵기·자간을 사용합니다. 강조 역할에 별도 값을 적용하려면 테마 옵션에서 C#은 `TypographyPreset = Material3TypographyPreset.Emphasized`, YAML은 `typographyPreset: Emphasized`를 지정합니다. 두 설정 모두 역할별 값을 바꿀 수 있습니다. Windows의 DirectWrite와 Linux의 Pango에 자간을 전달해 너비를 재고 래스터와 벡터 글자를 배치합니다. 줄바꿈은 글꼴 엔진이 잰 너비로 결정하며, 결합 문자를 떼어 내지 않습니다. 갤러리에서는 같은 문장을 같은 너비에 놓고 큰 본문의 Material 자간과 추가 자간이 없는 상태를 비교할 수 있습니다. Android와 같은 줄바꿈 규칙, 글꼴 선택, 편집용 텍스트의 동작은 별도로 검증해야 합니다. [DirectWrite 자간](https://learn.microsoft.com/en-us/windows/win32/directwrite/justification--kerning--and-spacing) · [Pango 자간](https://docs.gtk.org/Pango/func.attr_letter_spacing_new.html)
+
+## 캐러셀과 스크롤
 
 `HorizontalCenteredHeroCarousel`은 큰 카드 양옆에 좁은 미리보기를 배치합니다. `HorizontalMultiBrowseCarousel`은 AndroidX 1.5.0의 우선순위를 따라 화면 너비에 맞는 큰 카드와 중간·작은 미리보기 조합을 고릅니다. 두 유형 모두 스크롤하는 동안 카드의 중심과 보이는 너비를 함께 조정하고, 처음과 끝에서는 큰 카드를 화면 가장자리 쪽으로 옮깁니다. 놓는 순간의 위치를 기준으로 앞뒤 카드 중 하나를 고릅니다. 초속 400 논리 픽셀 이상이면 놓는 방향을 따르고, 그보다 느리면 끌어온 거리와 실제 카드 위치를 기준으로 고릅니다. 선택한 카드는 강성 400의 임계 감쇠 스프링으로 자리를 잡습니다. `HorizontalUncontainedCarousel`은 스와이프를 놓으면 AndroidX 스플라인으로 감속하며 카드 사이에서도 멈춥니다. 움직이는 도중 다시 누르면 그 자리에서 멈춥니다. 가로 여백은 목록의 처음과 끝에 반영하므로 중간에는 화면 너비를 모두 씁니다. 세 유형 모두 가로 드래그, 오른쪽에서 왼쪽으로 읽는 방향, 키보드 및 접근성 스크롤을 지원합니다. 내용이 카드 높이를 넘으면 카드의 보이는 영역까지만 그립니다.
 
@@ -683,6 +717,8 @@ C#의 `Material3RefreshIndicatorOptions`나 YAML의 `indicatorOptions`에서 그
 
 직접 만든 세로 스크롤 영역은 `UiVerticalScrollViewport.Begin`으로 입력을 연결합니다. C#이나 YAML에서 `contentHandlesScroll: true`를 지정하면 콘텐츠가 자체 스크롤 영역을 사용합니다. 기본 세로 가상 목록과 그리드는 자동으로 연결되며 스크롤 위치를 `double` 정밀도로 유지합니다. 터치로 기본 스크롤할 수 있고, 가상 뷰포트 옵션에서 `AllowMouseContentDrag`를 켜면 마우스로도 끌 수 있습니다. 아래로 끌어 콘텐츠가 맨 위에 닿으면 남은 당김 거리가 새로고침 표시로 전달됩니다. 위로 방향을 바꾸면 표시가 먼저 들어가고 나머지 거리만큼 콘텐츠가 움직입니다. 기준선을 넘은 상태에서 포인터를 멈췄다가 놓아도 새로고침할 수 있습니다. 드래그를 취소하거나 휠 또는 관성으로 스크롤하는 경우에는 새로고침을 실행하지 않습니다. [갤러리 예제](../samples/Duxel.Gallery/MaterialWidgetExamples.cs) · [YAML 예제](../samples/Duxel.Material3.Sample/MaterialFilters.duxel)
 
+## 표시기와 물결 효과, 목록 항목
+
 두 로딩 표시의 기본 영역은 48 × 48이며 표시 도형의 기준 크기는 38입니다. 기본형은 투명한 영역에 테마의 기본색으로 표시합니다. 컨테이너형은 테마의 기본 컨테이너 색과 그 위에 쓰는 전경색을 사용하며, 기본적으로 완전히 둥근 윤곽 안에 표시를 그립니다. 진행률을 읽는 함수가 0보다 작거나 1보다 큰 값을 반환하면 범위 안으로 제한하고, NaN은 0으로 처리합니다. 진행률이 없으면 도형이 바뀌며 회전합니다. 운영체제나 위젯 옵션에서 모션 줄이기를 선택하면 도형이 정지합니다. 보조 기술에는 진행률 범위 또는 로딩 중 상태를 제공하고, C#의 `AccessibleLabel`이나 YAML의 `accessibleLabel`로 이름을 지정할 수 있습니다.
 
 로딩 표시에 도형을 직접 지정하려면 YAML의 `options.polygons`나 C# 옵션의 `Polygons`에 두 개 이상을 넣습니다. 진행률을 0에서 1로 올리면 지정한 순서대로 한 번 바뀝니다. 진행률이 없는 표시는 마지막 도형에서 첫 도형으로 돌아갑니다. `LoadingIndicator`의 색은 `color`로 지정합니다. `ContainedLoadingIndicator`에는 표시 색 `indicatorColor`, 배경색 `containerColor`, 표시를 잘라 내는 배경 윤곽 `containerShape`를 지정할 수 있습니다. 움직이는 모양은 닫힌 윤곽 하나로 이루어집니다. 꼭짓점으로 정의한 다각형은 외접 사각형의 중심을 기준으로 한 방향으로 한 바퀴 돌아야 합니다. 정다각형이나 꼭짓점으로 정의한 다각형에는 `rounding: { radius: 0.12, smoothing: 0.25 }`처럼 모서리의 반지름과 부드러움을 지정할 수 있습니다. 두 값의 범위는 0~1입니다. `rounding.perVertex`는 꼭짓점마다 반지름과 부드러움을 따로 지정합니다. 두 윤곽의 모서리를 짝지어 직선과 베지어 곡선을 미리 나누고, 진행률이 바뀔 때 두 곡선 사이의 모양을 그립니다. 직접 그린 경로는 C#에서 `Material3SurfacePolygon.FromPath`로, YAML에서는 `contours`로 지정합니다. 전환하는 동안 원래의 직선과 이차·삼차 베지어 곡선을 유지합니다. 중심을 기준으로 각도가 되돌아가는 오목한 경로는 곡선을 따라 이동한 거리로 위치를 맞춥니다. 가장자리에 픽셀을 그리는 방식은 Android와 차이가 있을 수 있습니다. [갤러리 예제](../samples/Duxel.Gallery/MaterialWidgetExamples.cs) · [YAML 예제](../samples/Duxel.Material3.Sample/MaterialFilters.duxel)
@@ -712,6 +748,8 @@ C#의 `Material3RefreshIndicatorOptions`나 YAML의 `indicatorOptions`에서 그
 슬롯에 아이콘 버튼이나 선택 컨트롤을 가로 또는 세로로 배치하면, 실제 영역을 터치한 컨트롤이 우선합니다. 컨트롤 사이를 터치하면 터치 영역이 닿는 컨트롤 가운데 실제 영역이 가장 가까운 곳으로 입력을 보냅니다. 손가락을 뗄 때까지 처음 선택한 컨트롤이 입력을 받습니다.
 
 `Surface`, `ListItem`, `SegmentedListItem`, 드롭다운 메뉴의 그림자는 화면 위쪽의 광원을 기준으로 그립니다. Windows에서는 창이 있는 모니터를, X11에서는 디스플레이 좌표를 사용합니다. 표면 높이에 따라 광원 그림자의 크기와 위치가 달라집니다. 둥근 모서리와 잘린 모서리는 GPU에서 계산하며, 다각형과 별도 팝업 창에는 같은 투영을 물리 픽셀 단위로 적용합니다. 그림자 바깥쪽은 Android의 반그림자 감쇠를 따릅니다. 흰 배경에서 둥근 모서리와 잘린 모서리의 표면을 1~24 dp의 다섯 높이로 그린 뒤, Android 16에서 실행한 Compose Material 3 1.5.0의 화면과 가장자리 중심선 1,600곳을 비교했습니다. 평균 밝기 차이는 0.312단계였습니다. 다른 윤곽은 추가 대조가 필요합니다. [Android 16 조명 기본값](https://android.googlesource.com/platform/frameworks/base/+/99b01a65cc4c104933788b3143285ab6bae65827/core/res/res/values/dimens.xml#856) · [Skia 투영 공식](https://android.googlesource.com/platform/external/skia/+/bcb0f77c44783b1800ba37641ba7ecab04f05e07/src/core/SkDrawShadowInfo.h#59)
+
+## 테마와 표면
 
 C#의 `Material.MaterialTheme` 또는 YAML의 `MaterialTheme`와 `options`로 하위 영역에 Material 테마를 적용합니다. 색상표, 모서리 모양, 글자 크기와 줄 높이, 모션 설정을 생략하면 바깥 Material 테마의 값을 물려받습니다. `MaterialExpressiveTheme`에 처음 진입하면 Expressive 기본값을 적용합니다. 그 안에 중첩한 일반 테마와 Expressive 테마는 설정을 이어받으므로 필요한 값만 바꿀 수 있습니다. 스타일을 따로 지정하지 않은 글에는 현재 테마의 BodyLarge를 적용합니다. `typography`에서 바꿀 텍스트 역할과 서식을 지정하고, `motionPreset`으로 색상표와 별개로 모션을 고릅니다. 입력란, 칩, 카드, 플로팅 동작 버튼, Expressive 버튼, 알림 대화상자와 시트에 테마 모양이 적용됩니다. 위젯 옵션으로 모양을 따로 지정할 수도 있습니다. [갤러리 예제](../samples/Duxel.Gallery/MaterialWidgetExamples.cs) · [YAML 예제](../samples/Duxel.Material3.Sample/MaterialFilters.duxel)
 
@@ -748,6 +786,8 @@ C#의 `Material3SurfaceOptions.CutCorners`나 YAML의 `options.cutCorners`를 `t
 | `SplitButtonLayout` · `SplitButton.kt` | 다섯 크기와 채움형·톤 채움형·외곽선형·돌출형을 지원합니다. 두 버튼에 동작을 따로 연결하거나 끝쪽 버튼의 켜기·끄기를 바인딩할 수 있습니다. 끝쪽 너비를 먼저 확보하고, 좁아진 버튼의 글자는 읽기 방향에 따른 안쪽 여백 안에 표시합니다. C#과 YAML에서 각 버튼의 윤곽, 입력 상태, 그림자 높이를 따로 지정할 수 있습니다. 물결과 그림자는 현재 윤곽을 따릅니다. | Android의 `RippleDrawable` 무늬, 그림자와 스프링 종료 시점의 일치. |
 
 [갤러리 예제](../samples/Duxel.Gallery/MaterialWidgetExamples.cs) · [YAML 예제](../samples/Duxel.Material3.Sample/MaterialFilters.duxel)
+
+## 텍스트 배치와 라벨
 
 C#에서는 `Material3TextLayoutOptions.TextDirection`으로, YAML에서는 `layout.textDirection`으로 문단의 방향을 지정합니다. `Ltr`와 `Rtl`은 방향을 고정합니다. `Content`, `ContentOrLtr`, `ContentOrRtl`은 문단마다 방향 격리 구간을 건너뛰고, 방향이 뚜렷한 첫 문자를 찾습니다. 숫자나 문장 부호만 있는 문단은 각각 상위 레이아웃의 방향, 왼쪽에서 오른쪽, 오른쪽에서 왼쪽 순으로 기본값을 적용합니다. 자동으로 줄을 나눠도 문단 방향이 이어지며, `Start`와 `End` 정렬도 그 방향을 따릅니다. `TextDirection`을 지정하지 않으면 기존 `RightToLeft` 옵션이나 상위 레이아웃의 방향을 사용합니다. [AndroidX TextDirection](https://developer.android.com/reference/kotlin/androidx/compose/ui/text/style/TextDirection)
 
@@ -818,6 +858,8 @@ Windows와 X11에서 라벨이 부모 창 밖으로 나가면 별도 창에 표�
 라벨과 떨어진 곳에 일반 팝업이 열려도 라벨은 계속 보입니다. 상위 팝업 영역이 화면에 보이는 기준 위젯, 라벨 본문, 꼬리표 중 하나와 겹치면 라벨을 가립니다. 입력을 독점하는 팝업은 아래 레이어의 라벨을 가리고 팝업 안의 라벨은 표시합니다. 갤러리에서 **라벨과 겹치기**를 바꾼 뒤 **옵션 더 보기**를 눌러 두 동작을 비교할 수 있습니다. [갤러리 예제](../samples/Duxel.Gallery/MaterialWidgetExamples.cs)
 
 `Material.Label`은 화면에 나타날 때마다 접근성 이름을 한 번 안내합니다. 키보드 초점은 기준 위젯에 머뭅니다. 직접 만든 라벨은 보이는 텍스트와 이름이 지정된 위젯을 그리는 순서대로 읽습니다. 이름을 직접 정하려면 `accessibleText`를 지정합니다. C#의 `DisableAnnouncement`나 YAML의 `options.disableAnnouncement`를 켜면 자동 안내만 끕니다. 슬라이더 손잡이의 숫자는 슬라이더 값으로 전달합니다. [Android 접근성 의미 정보](https://developer.android.com/develop/ui/compose/accessibility/semantics#alerts-and-pop-ups)
+
+## 대화상자와 날짜, 시간
 
 ### 알림 대화상자
 
@@ -891,6 +933,8 @@ Tab을 누르면 시, 분 순서로 초점이 이동합니다. 시나 분에 초
 
 `Material3TimePickerDialogOptions`에서 최대 크기, 배경색, 모서리 또는 다각형 모양을 지정합니다. 바깥을 클릭하거나 Escape·뒤로 키를 눌렀을 때 닫을지도 설정할 수 있습니다. `onDismissRequest`를 전달했다면 콜백에서 바인딩된 `open`을 `false`로 바꿔 닫습니다. 확인·취소 버튼으로 언제 닫을지는 호출자가 정합니다. [갤러리 예제](../samples/Duxel.Gallery/MaterialWidgetExamples.cs) · [YAML 예제](../samples/Duxel.Material3.Sample/MaterialFilters.duxel)
 
+## 진행률 표시와 슬라이더
+
 ### 선형·원형 진행률 표시
 
 `LinearProgressIndicator`와 `CircularProgressIndicator`에 진행률을 읽는 함수를 전달하면 현재 값을 표시합니다. 함수를 생략하면 진행 중 애니메이션을 표시합니다. 기본 크기는 선형이 240 × 4 DIP, 원형이 지름 40 DIP입니다. 오른쪽에서 왼쪽으로 읽는 화면에서는 선형 표시의 트랙 간격과 끝 표시가 좌우로 뒤집힙니다. 원형은 시계 방향을 유지하며, 진행률을 모를 때는 기본 트랙을 투명하게 표시합니다.
@@ -930,6 +974,8 @@ C#의 `TrackStyle = Material3SliderTrackStyle.Legacy` 또는 YAML의 `appearance
 YAML에서는 `Material.SliderState` 또는 `Material.RangeSliderState` 형식의 입력을 선언하고 `state: { ref: ... }`로 전달합니다. 앱은 생성된 뷰의 `Create` 메서드에 초기값과 눈금 수를 설정한 상태를 넘깁니다. 이 방식에서도 외형과 변경 완료 동작을 지정할 수 있습니다. [YAML 예제](../samples/Duxel.Material3.Sample/MaterialFilters.duxel) · [앱 예제](../samples/Duxel.Material3.Sample/Program.cs)
 
 `Slider`, `VerticalSlider`, `RangeSlider`는 손잡이 위에 현재 값을 표시할 수 있습니다. `Material3ValueLabel.OnInteraction`은 마우스를 손잡이에 올렸거나 손잡이를 끌고 있을 때 표시합니다. `Always`는 값을 계속 표시합니다. YAML에서는 `valueLabel`로 지정합니다. 값을 연속해서 바꾸려면 `step: null`을 전달합니다. 값 라벨은 실제 손잡이의 위치와 방향을 따르며, 접근성 도구에는 슬라이더의 숫자 값을 전달합니다. 직접 만든 대상에는 `UiInteractionSource.Begin`으로 `Hover`, `Press`, `Drag`를 시작하고, 각 동작이 끝나거나 취소되면 반환받은 핸들을 해제합니다. [라벨 소스](../src/Duxel.Material3/Label.cs) · [슬라이더 소스](../src/Duxel.Material3/Sliders.cs)
+
+## 드로어와 분할 버튼
 
 ### 드로어 항목
 
@@ -972,3 +1018,23 @@ AndroidX 1.5.0 토큰을 Duxel의 논리 단위로 적용합니다. 버튼 사�
 C#에서는 `Material3SplitButtonPartOptions.Elevation`으로, YAML에서는 `options.leading.elevation`과 `options.trailing.elevation`으로 그림자 높이를 정합니다. 평소, 눌림, 초점, 마우스를 올렸을 때, 비활성 상태에 각각 다른 높이를 지정할 수 있습니다. 갤러리의 분할 버튼 예제에서 너비를 바꾸거나 다른 버튼의 눌림 상태를 공유해 확인할 수 있습니다. [갤러리 예제](../samples/Duxel.Gallery/MaterialWidgetExamples.cs) · [YAML 예제](../samples/Duxel.Material3.Sample/MaterialFilters.duxel)
 
 C#에서는 `Material3SplitButtonPartOptions.Content`로, YAML에서는 `options.leading.content`와 `options.trailing.content`로 버튼 안에 사용자 지정 위젯을 그릴 수 있습니다. 접근성 도구에는 버튼 라벨을 전달하고, 양쪽 버튼은 콘텐츠가 더 높은 쪽에 맞춥니다. 상태마다 둥근 모서리와 잘린 모서리 중 하나를 선택할 수 있습니다. 읽기 방향을 바꿔도 모서리 애니메이션은 현재 진행 위치에서 이어집니다.
+
+## 표면의 모양과 상호작용
+
+`UiColor` 옵션에는 `'#RRGGBB'` 또는 `'#RRGGBBAA'`처럼 따옴표로 감싼 값을 씁니다. 알파 값을 생략하면 완전히 불투명합니다. [하단 시트 예제](../samples/Duxel.Material3.Sample/MaterialFilters.duxel)
+
+상태 바인딩을 쓰는 시트는 `dragHandle`에 손잡이 모양을 그릴 위젯을 받습니다. `options.contentInsets`의 `left`, `top`, `right`, `bottom`으로 손잡이와 본문의 여백을 정할 수 있습니다. 드래그, 클릭, 키보드와 접근성 동작은 시트가 처리합니다.
+
+`Surface`의 C# `Material3SurfaceOptions` 또는 YAML `options`에서 `tonalElevation`, `containerColor`, `contentColor`를 지정할 수 있습니다. 겹쳐진 표면과 상태 기반 하단 시트는 바깥에서 이어받은 높이에 각자의 색조 높이를 더합니다. 현재 테마의 `Surface` 색을 사용하는 배경에만 색조를 입힙니다. `TonalElevationScope`에 `enabled: false`를 지정하면 해당 범위의 색조 효과가 꺼집니다. 그 안에 다른 범위를 두고 다시 켤 수도 있습니다. [C# 갤러리 예제](../samples/Duxel.Gallery/MaterialWidgetExamples.cs) · [YAML 예제](../samples/Duxel.Material3.Sample/MaterialFilters.duxel)
+
+`cornerRadius`는 표면의 네 모서리를 둥글게 만들고 그 경계 안에 콘텐츠를 그립니다. 값이 0이면 직사각형입니다. `border`는 콘텐츠 위에 안쪽 테두리를 그리고, `shadowElevation`은 표면의 배치 크기를 바꾸지 않고 그림자를 그립니다. 테두리 색을 생략하면 테마의 외곽선 색을 사용합니다. [갤러리 예제](../samples/Duxel.Gallery/MaterialWidgetExamples.cs)
+
+`polygon: { sides: 6 }`으로 육각형을 만들고, `rotationDegrees`로 방향을 바꿀 수 있습니다. 직접 모양을 정하려면 `polygon.vertices`에 `{ x, y }`를 순서대로 넣습니다. 좌표는 표면의 가로와 세로를 각각 0부터 1까지로 나눈 값입니다. C#에서는 `Material3SurfacePolygon`에 같은 옵션을 지정합니다. 모양에 맞춰 여백과 본문 배치를 조절하면 글자가 경계 안에 들어옵니다. [갤러리 예제](../samples/Duxel.Gallery/MaterialWidgetExamples.cs) · [YAML 예제](../samples/Duxel.Material3.Sample/MaterialFilters.duxel)
+
+`corners`의 `topStart`, `topEnd`, `bottomEnd`, `bottomStart`로 네 모서리를 따로 지정합니다. 각 모서리에는 고정 반지름인 `radius`나 짧은 변의 길이에 대한 백분율인 `percent`를 씁니다. 생략한 모서리는 직각입니다. `mirrorInRightToLeft: false`로 지정하면 읽기 방향과 관계없이 시작은 왼쪽, 끝은 오른쪽에 놓입니다. 반지름의 합이 표면의 크기를 넘으면 비율을 유지해 줄입니다. C#에서는 `Material3SurfaceCorners`를 사용합니다. [갤러리 예제](../samples/Duxel.Gallery/MaterialWidgetExamples.cs) · [YAML 예제](../samples/Duxel.Material3.Sample/MaterialFilters.duxel)
+
+조작할 수 있는 `Surface`에는 화면 읽기 프로그램이 읽을 `label`을 지정합니다. 표면을 눌렀을 때 동작을 실행하려면 `onClick`을 연결합니다. 동작에서 선택을 관리하려면 `selected`를 함께 바인딩하고, 표면 자체에서 값을 켜고 끄려면 `isChecked`를 바인딩합니다. `enabled: false`는 표면의 동작을 끕니다. 안쪽 버튼은 자체 동작을 처리합니다. 기본 여백은 12이며, 최소 조작 크기인 48×48을 확보하느라 생긴 공간에는 콘텐츠를 가운데에 놓습니다. 마우스를 올리거나 눌렀을 때의 효과는 표면 경계 안에 그립니다. YAML에서도 같은 이름을 씁니다. [갤러리 예제](../samples/Duxel.Gallery/MaterialWidgetExamples.cs) · [YAML 예제](../samples/Duxel.Material3.Sample/MaterialFilters.duxel)
+
+조작할 수 있는 표면과 일반·아이콘·토글·플로팅 버튼에서 누름 효과가 경계 안에 퍼집니다. 가장자리 가까이를 누르면 물결이 가운데로 이동하는 모습을 볼 수 있습니다. 짧게 눌러도 물결이 끝까지 퍼집니다. 운영체제에서 동작 줄이기를 켜면 누르는 동안 색만 바뀝니다. C#과 YAML에서 같은 동작을 사용합니다. [갤러리 예제](../samples/Duxel.Gallery/MaterialWidgetExamples.cs)
+
+조작할 수 있는 `Surface`와 `Label`에 같은 `UiInteractionSource`를 넘기면 표면에 마우스를 올리거나 누를 때 라벨을 표시할 수 있습니다. YAML에서는 `state` 아래에 `{ type: interactionSource }`를 선언하고 두 위젯에 `interactionSource: { ref: SummaryInteraction }`을 지정합니다. 화면 인스턴스마다 상태를 따로 관리합니다. C#에서 직접 상태를 줄 때는 `Begin`을 호출하고, 상태가 끝나면 반환받은 핸들을 해제합니다. [갤러리 예제](../samples/Duxel.Gallery/MaterialWidgetExamples.cs) · [YAML 예제](../samples/Duxel.Material3.Sample/MaterialFilters.duxel)

@@ -6,7 +6,7 @@
 
 ## Measured x64 executable sizes
 
-All rows use .NET SDK **11.0.100** and Release builds. Sizes count the executable alone, in decimal MB rounded to two places (1 MB = 1,000,000 bytes). Each executable presented a frame on the corresponding desktop. The Windows PDB and Linux DBG files are separate.
+All rows use .NET SDK **11.0.100** and Release builds. Sizes count the executable alone, in decimal MB rounded to two places (1 MB = 1,000,000 bytes). Each executable presented a frame on the corresponding desktop. The Windows PDB and Linux DBG files are separate. The source rows describe the build used in that experiment. Rebuild to measure your current checkout.
 
 | Source and publish settings | Windows 11 x64 | Ubuntu 24.04 x64 on WSLg |
 | --- | ---: | ---: |

@@ -1,15 +1,6 @@
 # Duxel DSL
 
-Duxel 화면은 YAML로 작성하고 `.duxel` 파일로 저장합니다. 빌드할 때 `Duxel.Dsl` 소스 생성기가 화면과 바인딩, 타입이 지정된 상태를 C# 코드로 생성합니다.
-
-## 위젯 세트 선택
-
-Fluent 2와 Material 3는 같은 `Duxel.Dsl` 패키지를 사용합니다. `Duxel.Dsl`과 앱에서 쓸 위젯 패키지의 버전을 맞추세요. 공통 Dux 레이아웃과 외부 위젯 세트도 같은 컴파일러로 처리합니다. [패키지와 YAML 선언 예제](#duxeldsl-사용) · [위젯 세트 안내](widget-sets.ko.md)
-
-| 위젯 세트 | 추가할 패키지 | YAML에서 가져오기 | 예제 |
-| --- | --- | --- | --- |
-| Fluent 2 | `Duxel.Fluent2` | `using: [Fluent, Dux]` | [Quick Note](../samples/fba/fluent_dsl_quickstart/QuickNote.duxel) |
-| Material 3 | `Duxel.Material3` | `using: [Material, Dux]` | [갤러리 필터 화면](../samples/Duxel.Material3.Sample/MaterialFilters.duxel) |
+Duxel 화면은 YAML로 작성하고 `.duxel` 파일로 저장합니다. 빌드할 때 `Duxel.Dsl` 소스 생성기가 화면과 바인딩, 타입이 지정된 상태를 C# 코드로 생성합니다. 패키지 의존성과 테마 설정은 [위젯 세트](widget-sets.ko.md)를 참고하세요.
 
 ## Quick Note 실행
 
@@ -38,8 +29,6 @@ WSL에서 Windows 드라이브에 둔 저장소는 위 명령처럼 파일 변�
 | 문구나 간격을 바꾸거나 YAML 오류를 고침 | YAML에 오류가 있으면 해당 줄에 `DUXFD001`이 표시됩니다. 고친 뒤 저장하면 실행 중인 앱에 반영되고 입력과 미리 보기가 남습니다. |
 | 바인딩 타입을 바꿈 | `dotnet watch`를 멈추고 상태 선언과 그 상태에 바인딩한 컨트롤을 함께 바꾼 뒤 다시 실행하세요. 새 프로세스는 YAML에 적은 초기값으로 시작합니다. |
 | `.duxel` 화면을 추가함 | 진입 파일 옆이나 `DuxelViewFiles`로 지정한 경로에 파일을 추가하세요. `dotnet watch`를 다시 실행하면 새 화면의 C# 코드가 생성됩니다. |
-
-첫 공개 미리 보기인 `0.4.1-fluentdsl.8`에서 실행 중에 바인딩 타입을 바꾸면 앱이 종료될 수 있습니다. 이 버전에서는 타입을 바꾸기 전에 감시를 멈추세요.
 
 ## Duxel.Dsl 사용
 
@@ -73,7 +62,7 @@ view:
     - Material.Text: { text: Material title }
 ~~~
 
-SDK는 기존 복원 결과를 재사용할 수 있습니다. 새 버전을 확인하려면 `app.cs`가 있는 폴더에서 아래 명령을 실행한 뒤 앱을 다시 시작하세요.
+같은 결과를 재현하려면 위 예제처럼 두 패키지의 버전을 고정하세요. 최신 안정판을 받으려면 두 참조의 버전을 모두 `@*`로 바꾸고, 미리 보기까지 포함하려면 `@*-*`를 쓰세요. [NuGet의 유동 버전](https://learn.microsoft.com/ko-kr/nuget/concepts/dependency-resolution#floating-versions)을 쓰면 패키지마다 다른 버전이 선택될 수 있습니다. 새 버전을 확인할 때는 시작 파일이 있는 폴더에서 아래 명령을 실행하세요. 두 패키지의 버전이 맞는지 확인한 뒤 앱을 다시 시작하세요.
 
 ~~~sh
 dotnet restore app.cs --force-evaluate --no-http-cache
@@ -90,8 +79,6 @@ Linux에서는 이 명령에도 `-- "$(fc-match -f '%{file}' sans-serif)"`를 �
 [FBA 진입 파일](../samples/fba/fluent_dsl/app.cs)은 `DuxelViewFiles=Views/**/*.duxel`로 YAML 화면 6개를, `#:include Actions/*.cs`로 C# 동작 파일을 포함합니다. 경로는 진입 파일을 기준으로 적습니다. 개별 YAML 경로를 세미콜론으로 나눠 지정할 수도 있습니다. 패키지는 YAML을 컴파일러와 파일 감시에 전달합니다. 프로젝트 파일을 쓰는 앱에서는 `AdditionalFiles`로 YAML 파일을 지정할 수 있습니다.
 
 Windows와 Linux에서 같은 진입 파일의 `DslHost.Run(options, args)`를 호출합니다. 빌드할 때 패키지가 운영체제에 맞는 호스트를 선택합니다. 런타임 식별자를 지정하면 해당 대상을 따릅니다. Linux에서는 명령줄로 설치된 글꼴을 받습니다.
-
-예제에서는 `Duxel.Dsl`과 `Duxel.Fluent2`를 모두 `0.4.772` 버전으로 지정합니다. YAML 컴파일러 패키지는 같은 버전의 Windows·Linux 호스트를 사용합니다. 두 호스트의 공통 런타임인 Duxel.App은 Vulkan 1.4까지 지원하며, Vulkan 1.2에서 동적 렌더링을 쓸 수 없으면 렌더 패스로 화면을 그립니다.
 
 | 메뉴 | 해 볼 동작 | YAML |
 | --- | --- | --- |

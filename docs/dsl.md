@@ -1,15 +1,6 @@
 # Duxel DSL
 
-Write Duxel views in YAML and save them as `.duxel` files. The `Duxel.Dsl` source generator compiles the views, typed state, and bindings into C# at build time.
-
-## Choose a widget set
-
-Use the same `Duxel.Dsl` package for either design system, at the same release version as the widget packages your app references. The compiler also supports shared Dux layouts and third-party widget sets. [Package and import examples](#use-duxeldsl) · [Widget set guide](widget-sets.md)
-
-| Widget set | Add this package | YAML import | Example |
-| --- | --- | --- | --- |
-| Fluent 2 | `Duxel.Fluent2` | `using: [Fluent, Dux]` | [Quick Note](../samples/fba/fluent_dsl_quickstart/QuickNote.duxel) |
-| Material 3 | `Duxel.Material3` | `using: [Material, Dux]` | [Filters gallery](../samples/Duxel.Material3.Sample/MaterialFilters.duxel) |
+Write Duxel views in YAML and save them as `.duxel` files. The `Duxel.Dsl` source generator compiles the views, typed state, and bindings into C# at build time. For package dependencies and themes, see [widget sets](widget-sets.md).
 
 ## Run Quick Note
 
@@ -38,8 +29,6 @@ Follow the [Quick Note Hot Reload example](../README.md#update-the-running-app-w
 | Change a label or spacing, or fix a YAML error | A YAML error reports `DUXFD001` at the offending line. Correct it and save to apply the edit. The running view keeps its input and preview. |
 | Change a binding's type | Stop `dotnet watch`, update the state declaration and the control that binds to it, then start the app again. The new process uses the YAML initial values. |
 | Add a `.duxel` screen | Add the file next to the entry file or under its configured `DuxelViewFiles` path. Restart `dotnet watch` to discover the new generated view. |
-
-The first public preview, `0.4.1-fluentdsl.8`, can close the app if you change a binding's type while it is running. Stop the watcher before changing the type on that version.
 
 ## Use Duxel.Dsl
 
@@ -73,7 +62,7 @@ view:
     - Material.Text: { text: Material title }
 ~~~
 
-The SDK can reuse an earlier restore. To check for a newer package, run this command from the folder that contains `app.cs`, then start the app again.
+For a reproducible build, pin both references as shown above. To follow the latest stable packages, use `@*` on **both** references. Use `@*-*` to include prereleases. [NuGet floating versions](https://learn.microsoft.com/en-us/nuget/concepts/dependency-resolution#floating-versions) can resolve different versions for different packages. Check the resolved versions before adopting an update. To refresh the restore, run this in the entry file directory and then start the app again.
 
 ~~~sh
 dotnet restore app.cs --force-evaluate --no-http-cache
@@ -90,8 +79,6 @@ On Linux, append `-- "$(fc-match -f '%{file}' sans-serif)"` here as well.
 The [FBA entry](../samples/fba/fluent_dsl/app.cs) sets `DuxelViewFiles=Views/**/*.duxel` to include all six screens. Use `#:include Actions/*.cs` for their C# actions. Both paths are relative to the entry file. You can also give `DuxelViewFiles` a semicolon-separated list of individual paths. The package forwards the YAML files to the compiler and watcher. Project-based apps can use `AdditionalFiles`.
 
 The same entry calls `DslHost.Run(options, args)` on both platforms. During the build, the package selects the desktop host for the current operating system or the explicit runtime identifier. On Linux it takes the installed font path from the command line.
-
-The example pins `Duxel.Dsl` and `Duxel.Fluent2` to `0.4.772`. The DSL package resolves the matching Windows and Linux hosts. Both use the shared Duxel.App runtime, which selects the highest supported Vulkan API through 1.4 and can use a render pass on Vulkan 1.2 when dynamic rendering is unavailable.
 
 | Open | Try | YAML |
 | --- | --- | --- |

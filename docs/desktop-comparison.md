@@ -7,12 +7,20 @@
 | | Duxel | WPF | Avalonia |
 | --- | --- | --- | --- |
 | Platforms | Windows (Win32), Linux (X11 or XWayland). Requires Vulkan. | Windows. | Windows, macOS, Linux, mobile, and WebAssembly. Coverage varies by platform. |
-| UI | Fluent 2 widgets in C#, or YAML views that generate typed C# state and bindings at build time. One C# file and one view can run as a file-based app. | XAML and C# with controls, styles, templates, data binding, and mature Windows tooling. | XAML and C# with compile-time bindings, styles, and templates across desktop platforms. |
+| UI | Fluent 2 and Material 3 widgets in C# or compiled YAML. One C# file and one view can run as a file-based app. | XAML and C# with controls, styles, templates, data binding, and mature Windows tooling. | XAML and C# with compile-time bindings, styles, and templates across desktop platforms. |
 | NativeAOT | Supported for compatible apps. Source builds can opt into a smaller set of embedded resources. | Standard .NET WPF requires features that prevent the SDK from supporting trimming. | Supported for compatible apps, including projects with compiled bindings and trim-compatible dependencies. |
 
 Duxel is a fit for small utilities, tools, and custom desktop UI that share C# code across Windows and Linux. File-based apps let you start with a small, runnable example. The Vulkan renderer and C# APIs also let retained widgets and immediate-mode drawing share a window. WPF fits existing Windows XAML code and teams that depend on the WPF tooling and control ecosystem. Avalonia is a fit when macOS, mobile, or browser targets belong in the same product, or when a team wants a cross-platform XAML model.
 
 [Duxel YAML guide](dsl.md) · [Duxel Linux guide](linux-platform.md) · [WPF overview](https://learn.microsoft.com/en-us/dotnet/desktop/wpf/overview) · [Microsoft trimming compatibility](https://learn.microsoft.com/en-us/dotnet/core/deploying/trimming/incompatibilities#wpf) · [Avalonia platform support](https://docs.avaloniaui.net/docs/supported-platforms) · [Avalonia compiled bindings](https://docs.avaloniaui.net/docs/data-binding/compiled-bindings) · [Avalonia Native AOT](https://docs.avaloniaui.net/docs/deployment/native-aot)
+
+## Earlier Gallery startup experiment
+
+These figures compare an earlier development build with 0.4.3. They do not measure 0.4.772.
+
+In that experiment, the Gallery enabled `DuxelFrameOptions.PrepareFirstFrameDuringStartup` to build its first UI while Vulkan starts in the background. Apps can opt in when their screen callback can run before graphics initialization succeeds. Early preparation uses the full font atlas and waits for the device when projected glyphs need its sample limits.
+
+On a Windows x64 PC with an RTX 5070 Ti Laptop GPU, the median time from process launch to the Gallery navigation text appearing on the desktop fell from 1,001 ms in 0.4.3 to 738 ms (P90 from 1,019 to 780 ms). Both Release builds ran under .NET 11 with two warm-ups and 15 interleaved runs each. A separate API trace counted 109 physical-device memory property queries before the first presentation in 0.4.3 and one in the source build.
 
 ## Windows startup in 0.4.2
 

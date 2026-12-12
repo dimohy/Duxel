@@ -2,6 +2,8 @@
 
 Clone the repository and run these commands from its root. Install the [.NET 11 SDK](https://dotnet.microsoft.com/en-us/download/dotnet/11.0) and a Vulkan driver. On Linux, follow the [setup guide](linux-platform.md).
 
+**Check the entry file before upgrading.** Calculator, Large List, Motion Canvas and the two focused Gallery examples pin the 0.4.0 hosts, which bundled Fluent controls. Notepad builds against the local projects. For a new app, use the [current host and separate Fluent 2 package](getting-started-fba.md).
+
 The shared FBAs include a platform-specific file from the [Host directory](../samples/fba/Host) at build time. Keep Host next to the entry file if you copy a sample.
 
 The four apps below use the Windows app color mode. On Linux they read the [desktop color preference](https://flatpak.github.io/xdg-desktop-portal/docs/doc-org.freedesktop.portal.Settings.html) at launch via `gdbus`. They use Fluent light when the session has no preference or no Settings portal, as can happen under WSLg. Restart a Linux sample after changing the desktop preference.
@@ -46,9 +48,9 @@ Change the load from 500 to 5,000 animated circles. Pause and resume while using
 dotnet run --file samples/fba/duxel_render_motion.cs
 ~~~
 
-## Fluent 2 YAML preview
+## Six YAML screens in one app
 
-Run the notes editor, transfer progress, release checklist, and tool grid in a single app with six YAML views. Build the preview analyzer from the checkout. [Build and run the YAML samples](dsl.md)
+The [entry file](../samples/fba/fluent_dsl/app.cs) references the published `Duxel.Dsl` and `Duxel.Fluent2` packages. Keep the Views and Actions directories beside it. [Run all six screens](dsl.md#run-the-six-screen-example).
 
 ## Smaller examples and the Gallery
 

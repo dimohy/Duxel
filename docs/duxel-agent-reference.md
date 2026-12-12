@@ -1,35 +1,106 @@
-# Duxel guide for AI agents
+# Build a Duxel app with an AI assistant
 
-## Read the documentation from the web
+[한국어](duxel-agent-reference.ko.md) · [Raw index](https://raw.githubusercontent.com/dimohy/Duxel/main/llms.txt) · [Repository instructions](../AGENTS.md)
 
-Open [\`llms.txt\` as plain text](https://raw.githubusercontent.com/dimohy/Duxel/main/llms.txt), then fetch the guide linked for your task. The index points to the raw Markdown and sample files, so a web-enabled agent can read them without a checkout.
+## Match the app version first
 
-You can give your agent this prompt along with the index link.
+1. Read the app's `#:package` directives, `PackageReference` entries or project references. For floating versions, inspect the restored `project.assets.json`. Note the target framework, Windows or Linux host, widget set and whether the UI uses YAML, C# or both.
+2. For **NuGet 0.4.772**, use [the release source](https://github.com/dimohy/Duxel/tree/v0.4.772) for signatures. For another release, substitute its tag. For a source checkout, inspect the checked-out files and [build properties](../Directory.Build.props). The web index tracks `main`, which can move ahead of NuGet.
+3. For a web-only lookup, take the repository-relative path from the table below and append it to `https://raw.githubusercontent.com/dimohy/Duxel/v0.4.772/`. For example, [read the actual button overloads](https://raw.githubusercontent.com/dimohy/Duxel/v0.4.772/src/Duxel.Material3/Buttons.cs). If a path is absent at an older tag, search that tag for the symbol.
 
-> Read the Duxel Fluent 2 YAML guide and the Quick Note sample linked in the index. Show how to add a bound input, using APIs from the same version. Cite the guide or source for the calls you use.
+## Pick a starting point
 
-## Work in a repository checkout
+| Task | Read together | Check |
+| --- | --- | --- |
+| Add a Fluent 2 input | [Quick Note YAML](../samples/fba/fluent_dsl_quickstart/QuickNote.duxel) and [app.cs](../samples/fba/fluent_dsl_quickstart/app.cs) | `bind: Note` supplies editable state. `read: Status` displays the value set by `onPreview`. |
+| Add a second YAML screen | [Multi-screen entry](../samples/fba/fluent_dsl/app.cs), [views](../samples/fba/fluent_dsl/Views) and [actions](../samples/fba/fluent_dsl/Actions) | Follow the entry file's `DuxelViewFiles` and `#:include` paths. |
+| Build a Material 3 screen | [Filters YAML](../samples/Duxel.Material3.Sample/MaterialFilters.duxel), [Program.cs](../samples/Duxel.Material3.Sample/Program.cs) and [project](../samples/Duxel.Material3.Sample/Duxel.Material3.Sample.csproj) | Check theme, event handlers and custom widgets before extracting a fragment. |
+| Write C# without YAML | [Current package example](getting-started-fba.md) and [host files](../samples/fba/Host) | Include the correct host and [widget package](widget-sets.md). A copied Gallery fragment may rely on local helpers. |
 
-Read [\`AGENTS.md\`](../AGENTS.md) for the repository's build and test commands. Check the package version in the app, then verify API signatures in the matching source or sample. For the YAML preview, start with the [Quick Note entry file](../samples/fba/fluent_dsl_quickstart/app.cs) and its [YAML view](../samples/fba/fluent_dsl_quickstart/QuickNote.duxel).
+## Material 3
 
-For example, use the [v0.4.0 source](https://github.com/dimohy/Duxel/tree/v0.4.0) when the app references the v0.4.0 hosts.
+Find the AndroidX name in [the inventory](material3-coverage.tsv). Read the **DuxelApi** column and look up that name in [the Gallery](../samples/Duxel.Gallery/MaterialWidgetExamples.cs). For example, `MultiChoiceSegmentedButtonRowScope.SegmentedButton` maps to `MultiChoiceSegmentedButton`. The [behavior guide](material3-coverage.md) explains what each control does.
 
-## API and source map
+In 0.4.772 all 152 entries have a public C# method. YAML exposes 145 directly. These seven use a parent widget.
 
-| Task | Start with |
+| C# method after `Material.` | YAML location |
 | --- | --- |
-| Runnable examples and package choice | [File-based app guide](getting-started-fba.md), [Fluent 2 sample commands](fba-run-samples.md) |
-| Working controls and layout | [GalleryComponentExamples.cs](../samples/Duxel.Gallery/GalleryComponentExamples.cs), [Gallery navigation](../samples/Duxel.Gallery/GalleryNavigation.cs) |
-| Fluent typography | [Fluent.Text.cs](../src/Duxel.Fluent2/Fluent.Text.cs), e.g. `Fluent.Text(Text.Title2, "Title")` |
-| State, widgets, and layout | [Duxel.Core](https://github.com/dimohy/Duxel/tree/main/src/Duxel.Core) |
-| App options and frame loop | [Duxel.App](https://github.com/dimohy/Duxel/tree/main/src/Duxel.App) |
-| Platform windows and input | [Windows host](https://github.com/dimohy/Duxel/tree/main/src/Duxel.Windows.App), [Linux host](https://github.com/dimohy/Duxel/tree/main/src/Duxel.Linux.App) |
-| Vulkan, SVG | [Duxel.Vulkan](https://github.com/dimohy/Duxel/tree/main/src/Duxel.Vulkan), [Duxel.Svg](https://github.com/dimohy/Duxel/tree/main/src/Duxel.Svg) |
+| `DropdownMenuGroup`, `DropdownMenuItem` | `DropdownMenu` → `groups` → `items` |
+| `CheckableDropdownMenuItem` | Item with a `checked` binding |
+| `SelectableDropdownMenuItem` | Item with `radioGroup` and a shared `radioSelection` |
+| `ExposedDropdownMenu` | `ExposedDropdownMenuBox` → `items` |
+| `FloatingActionButtonMenuItem` | `FloatingActionButtonMenu` → `entries` |
+| `SegmentedButton` | `SingleChoiceSegmentedButtonRow` → `items` |
 
-The shared widget layer uses `Dux` and `Fluent`. Keep platform-specific features in the host setup and reuse the widget tree. Run the example after editing it in each targeted platform.
+### Example: a menu with three types of item
 
-For system colors on Windows, leave `Design` and `Theme` at their defaults so the host can apply the app color mode. With the 0.4.0 Linux host, the [representative file-based apps](fba-run-samples.md) choose a Fluent design from the desktop Settings portal at launch.
+Save both files in a new folder. The example needs only Material 3 and the compiler. Select **Pin option**, then switch the sort order. Reopen the menu with **Show presets** if necessary. Check that selecting a sort option does not change the pin.
 
-The documentation index follows the [llms.txt proposal](https://llmstxt.org/#format). Repository instructions follow the [AGENTS.md open format](https://agents.md/).
+**`NestedMenu.duxel`**
 
-[Documentation index](README.md) · [한국어](duxel-agent-reference.ko.md)
+~~~yaml
+schema: 1
+screen: NestedMenu
+using: [Material]
+state:
+  Open: true
+  Command: ''
+  Flag: false
+  Sort: first
+view:
+  DropdownMenu:
+    label: Presets
+    anchor: { Switch: { label: Show presets, value: { bind: Open } } }
+    expanded: { bind: Open }
+    selected: { bind: Command }
+    groups:
+      - label: Menu group
+        items:
+          - { value: save, label: Save command }
+          - { value: pinned, label: Pin option, checked: { bind: Flag } }
+          - { value: first, label: First sort, radioGroup: Order, radioSelection: { bind: Sort } }
+          - { value: other, label: Other sort, radioGroup: Order, radioSelection: { bind: Sort } }
+~~~
+
+**`app.cs`**
+
+~~~csharp
+#:package Duxel.Dsl@0.4.772
+#:package Duxel.Material3@0.4.772
+
+using Duxel.App;
+using Duxel.Generated.Views;
+using Duxel.Material3;
+
+using var menu = NestedMenuView.Create(requestFrame: DuxelApp.RequestFrame);
+DslHost.Run(DuxelApp.Options(menu.View, title: "Presets", width: 480, height: 360) with
+{
+    Design = Material3Theme.Light,
+    Debug = new() { LogStartupTimings = true }
+}, args);
+~~~
+
+**Windows · PowerShell**
+
+~~~powershell
+dotnet run --file app.cs
+~~~
+
+**Linux · Bash**
+
+~~~bash
+dotnet run --file app.cs -- "$(fc-match -f '%{file}' sans-serif)"
+~~~
+
+## Trace a problem to source
+
+| Symptom | First checks |
+| --- | --- |
+| A generated view is missing | Check the `screen` name, then inspect [file discovery and host selection](../src/Duxel.Dsl.Generator/Duxel.Dsl.targets) and [generation](../src/Duxel.Dsl.Generator/DslGenerator.cs). The default glob is `*.duxel` beside the project. |
+| A widget name is unknown or ambiguous | Check [package and import rules](dsl.md#use-duxeldsl) and [widget registration](../src/Duxel.Dsl.Generator/DslWidgetSets.cs). Qualify names if both designs are imported. |
+| A callback or overload does not compile | Check [generated callbacks](../src/Duxel.Dsl.Generator/DslEmitter.cs), [state](../src/Duxel.Core/UiState.cs), [layout](../src/Duxel.Core/UiDeclarative.cs), [Fluent inputs](../src/Duxel.Fluent2/Fluent.Widgets.cs) or [Material buttons](../src/Duxel.Material3/Buttons.cs). |
+| The app builds but no window appears | Check [app options](../src/Duxel.App/DuxelApp.cs), [Windows](../src/Duxel.Windows.App/DuxelWindowsApp.cs) or [Linux](../src/Duxel.Linux.App/DuxelLinuxApp.cs) startup, the [desktop session](linux-platform.md) and [Vulkan requirements](rendering.md). |
+
+## A prompt for a verifiable change
+
+> Read my package versions and match the source tag. In the menu above, add a third sort choice that shares the existing selection. Keep Pin independent. Show the YAML change, cite the relevant code, run the target app, and distinguish compilation, window startup and interaction checks. List any checks you could not run.

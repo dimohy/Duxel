@@ -1,35 +1,106 @@
-# Duxel AI 에이전트 안내
+# AI와 함께 Duxel 앱 만들기
 
-## 웹에서 문서 읽기
+[English](duxel-agent-reference.md) · [문서 원문 목록](https://raw.githubusercontent.com/dimohy/Duxel/main/llms.txt) · [저장소 작업 지침](../AGENTS.md)
 
-[\`llms.txt\` 원문](https://raw.githubusercontent.com/dimohy/Duxel/main/llms.txt)을 열고 작업에 맞는 가이드 링크를 따라가세요. 색인에서 Markdown 문서와 예제 소스를 바로 열 수 있어, 웹을 읽을 수 있는 에이전트에는 색인 링크만 전달해도 됩니다.
+## 먼저 앱의 버전을 확인하세요
 
-예를 들어 에이전트에 색인 링크와 함께 이렇게 요청할 수 있습니다.
+1. 앱의 `#:package`, `PackageReference` 또는 프로젝트 참조를 읽으세요. 유동 버전이라면 패키지를 복원한 뒤 `project.assets.json`에서 실제 버전을 확인하세요. 대상 .NET 버전, 운영체제별 호스트, 위젯 세트와 화면 작성 방식도 확인합니다.
+2. **NuGet 0.4.772**를 쓰는 앱은 [해당 릴리스 소스](https://github.com/dimohy/Duxel/tree/v0.4.772)에서 메서드의 인수와 반환형을 확인하세요. 다른 버전은 그 버전의 태그를 사용하세요. 저장소에서 직접 빌드한다면 현재 소스와 [빌드 설정](../Directory.Build.props)을 확인합니다. 웹 문서 목록이 가리키는 `main`에는 아직 NuGet에 없는 변경이 포함될 수 있습니다.
+3. 웹에서 원문만 읽으려면 `https://raw.githubusercontent.com/dimohy/Duxel/v0.4.772/` 뒤에 저장소 루트 기준 파일 경로를 붙이세요. 예를 들어 [버튼 소스](https://raw.githubusercontent.com/dimohy/Duxel/v0.4.772/src/Duxel.Material3/Buttons.cs)에서 실제로 쓸 수 있는 인수 조합을 볼 수 있습니다. 이전 태그에 해당 파일이 없으면 그 태그 안에서 메서드 이름을 검색하세요.
 
-> 색인에 있는 Duxel Fluent 2 YAML 가이드와 Quick Note 예제를 읽어 주세요. 같은 버전의 API를 써서 상태와 연결된 입력 필드를 하나 추가하는 방법을 보여 주세요. 사용한 API의 문서나 소스 링크도 알려 주세요.
+## 작업에 맞는 예제 찾기
 
-## 저장소에서 작업하기
+| 작업 | 함께 읽을 파일 | 확인할 사항 |
+| --- | --- | --- |
+| Fluent 2 입력란 추가 | [Quick Note YAML](../samples/fba/fluent_dsl_quickstart/QuickNote.duxel)과 [app.cs](../samples/fba/fluent_dsl_quickstart/app.cs) | `bind: Note`는 입력값을 연결하고 `read: Status`는 `onPreview`에서 바꾼 값을 표시합니다. |
+| YAML 화면 추가 | [시작 파일](../samples/fba/fluent_dsl/app.cs), [화면](../samples/fba/fluent_dsl/Views)과 [동작](../samples/fba/fluent_dsl/Actions) | 시작 파일을 기준으로 `DuxelViewFiles`와 `#:include`의 경로를 확인하세요. |
+| Material 3 화면 만들기 | [필터 YAML](../samples/Duxel.Material3.Sample/MaterialFilters.duxel), [Program.cs](../samples/Duxel.Material3.Sample/Program.cs)와 [프로젝트 파일](../samples/Duxel.Material3.Sample/Duxel.Material3.Sample.csproj) | 일부 코드만 가져올 때는 테마, 이벤트 처리기와 앱에 등록한 위젯을 먼저 확인하세요. |
+| C#만 사용하기 | [현재 패키지로 만든 예제](getting-started-fba.ko.md)와 [호스트 파일](../samples/fba/Host) | 호스트와 [위젯 패키지](widget-sets.ko.md)를 선택하세요. 갤러리에서 복사한 코드가 예제 전용 함수를 쓰는지도 확인하세요. |
 
-[\`AGENTS.md\`](../AGENTS.md)에서 빌드와 테스트 방법을 확인하세요. 앱에서 참조하는 패키지 버전을 확인한 뒤 해당 버전의 소스나 예제에서 API 시그니처를 확인합니다. YAML 미리 보기는 [Quick Note 진입 파일](../samples/fba/fluent_dsl_quickstart/app.cs)과 [YAML 화면](../samples/fba/fluent_dsl_quickstart/QuickNote.duxel)에서 시작할 수 있습니다.
+## Material 3
 
-예를 들어 앱에서 0.4.0 호스트를 참조한다면 [v0.4.0 소스](https://github.com/dimohy/Duxel/tree/v0.4.0)를 확인하세요.
+[구성요소 목록](material3-coverage.tsv)에서 AndroidX 이름을 찾고 같은 행의 **DuxelApi** 이름을 [갤러리 코드](../samples/Duxel.Gallery/MaterialWidgetExamples.cs)에서 검색하세요. 예를 들어 `MultiChoiceSegmentedButtonRowScope.SegmentedButton`은 Duxel에서 `MultiChoiceSegmentedButton`입니다. 각 위젯의 동작은 [Material 3 안내](material3-coverage.ko.md)에서 확인하세요.
 
-## API와 소스 위치
+0.4.772는 152개 항목을 모두 C# 공개 메서드로 제공합니다. YAML에서 직접 선언할 수 있는 항목은 145개입니다. 아래 7개는 부모 위젯에서 설정하세요.
 
-| 찾는 것 | 먼저 살펴볼 곳 |
+| `Material.` 뒤에 쓰는 C# 메서드 | YAML에서 설정할 위치 |
 | --- | --- |
-| 실행할 예제와 패키지 선택 | [FBA 시작하기](getting-started-fba.ko.md), [Fluent 2 예제 실행 명령](fba-run-samples.ko.md) |
-| 컨트롤과 레이아웃의 실제 사용 | [GalleryComponentExamples.cs](../samples/Duxel.Gallery/GalleryComponentExamples.cs), [Gallery navigation](../samples/Duxel.Gallery/GalleryNavigation.cs) |
-| Fluent 글꼴 스타일 | [Fluent.Text.cs](../src/Duxel.Fluent2/Fluent.Text.cs), 예 `Fluent.Text(Text.Title2, "Title")` |
-| 상태, 위젯, 레이아웃 | [Duxel.Core](https://github.com/dimohy/Duxel/tree/main/src/Duxel.Core) |
-| 앱 옵션과 프레임 루프 | [Duxel.App](https://github.com/dimohy/Duxel/tree/main/src/Duxel.App) |
-| 운영체제별 창과 입력 | [Windows host](https://github.com/dimohy/Duxel/tree/main/src/Duxel.Windows.App), [Linux host](https://github.com/dimohy/Duxel/tree/main/src/Duxel.Linux.App) |
-| Vulkan, SVG | [Duxel.Vulkan](https://github.com/dimohy/Duxel/tree/main/src/Duxel.Vulkan), [Duxel.Svg](https://github.com/dimohy/Duxel/tree/main/src/Duxel.Svg) |
+| `DropdownMenuGroup`, `DropdownMenuItem` | `DropdownMenu` → `groups` → `items` |
+| `CheckableDropdownMenuItem` | 항목의 `checked`에 상태 연결 |
+| `SelectableDropdownMenuItem` | 항목에 `radioGroup`을 지정하고 같은 `radioSelection` 상태 연결 |
+| `ExposedDropdownMenu` | `ExposedDropdownMenuBox` → `items` |
+| `FloatingActionButtonMenuItem` | `FloatingActionButtonMenu` → `entries` |
+| `SegmentedButton` | `SingleChoiceSegmentedButtonRow` → `items` |
 
-`Dux`와 `Fluent`로 만든 위젯 트리를 공유하고 운영체제별 옵션은 호스트에서 설정합니다. 수정한 예제는 지원하려는 플랫폼에서 각각 실행해 확인하세요.
+### 세 가지 항목이 있는 메뉴 만들기
 
-Windows의 앱 색 모드를 따르려면 `Design`과 `Theme`을 기본값으로 두세요. Linux 0.4.0의 [대표 FBA](fba-run-samples.ko.md)는 시작할 때 데스크톱 설정 포털을 읽어 Fluent 디자인을 선택합니다.
+새 폴더에 아래 두 파일을 저장하세요. 이 예제에는 Material 3와 컴파일러만 있으면 됩니다. **Pin option**을 선택한 뒤 정렬 순서를 바꿔 보세요. 메뉴가 닫히면 **Show presets**로 다시 여세요. 정렬 순서를 바꿔도 고정 여부가 유지되는지 확인하세요.
 
-문서 색인은 [llms.txt 공개 제안](https://llmstxt.org/#format)을 따릅니다. 저장소 지침에는 [AGENTS.md 공개 형식](https://agents.md/)을 사용합니다.
+**`NestedMenu.duxel`**
 
-[문서 색인](README.ko.md) · [English](duxel-agent-reference.md)
+~~~yaml
+schema: 1
+screen: NestedMenu
+using: [Material]
+state:
+  Open: true
+  Command: ''
+  Flag: false
+  Sort: first
+view:
+  DropdownMenu:
+    label: Presets
+    anchor: { Switch: { label: Show presets, value: { bind: Open } } }
+    expanded: { bind: Open }
+    selected: { bind: Command }
+    groups:
+      - label: Menu group
+        items:
+          - { value: save, label: Save command }
+          - { value: pinned, label: Pin option, checked: { bind: Flag } }
+          - { value: first, label: First sort, radioGroup: Order, radioSelection: { bind: Sort } }
+          - { value: other, label: Other sort, radioGroup: Order, radioSelection: { bind: Sort } }
+~~~
+
+**`app.cs`**
+
+~~~csharp
+#:package Duxel.Dsl@0.4.772
+#:package Duxel.Material3@0.4.772
+
+using Duxel.App;
+using Duxel.Generated.Views;
+using Duxel.Material3;
+
+using var menu = NestedMenuView.Create(requestFrame: DuxelApp.RequestFrame);
+DslHost.Run(DuxelApp.Options(menu.View, title: "Presets", width: 480, height: 360) with
+{
+    Design = Material3Theme.Light,
+    Debug = new() { LogStartupTimings = true }
+}, args);
+~~~
+
+**Windows · PowerShell**
+
+~~~powershell
+dotnet run --file app.cs
+~~~
+
+**Linux · Bash**
+
+~~~bash
+dotnet run --file app.cs -- "$(fc-match -f '%{file}' sans-serif)"
+~~~
+
+## 문제를 소스에서 확인하기
+
+| 증상 | 먼저 확인할 곳 |
+| --- | --- |
+| 화면 클래스가 생성되지 않음 | `screen` 이름, [파일 검색과 호스트 선택](../src/Duxel.Dsl.Generator/Duxel.Dsl.targets), [코드 생성](../src/Duxel.Dsl.Generator/DslGenerator.cs)을 확인하세요. 기본 검색 범위는 프로젝트 옆의 `*.duxel`입니다. |
+| 위젯을 찾지 못하거나 같은 이름이 여러 개임 | [패키지와 가져오기 규칙](dsl.ko.md#duxeldsl-사용), [위젯 등록](../src/Duxel.Dsl.Generator/DslWidgetSets.cs)을 확인하세요. 두 디자인을 함께 쓰면 위젯 앞에 그룹 이름을 붙이세요. |
+| 콜백이나 인수 형식이 맞지 않음 | [콜백 생성 코드](../src/Duxel.Dsl.Generator/DslEmitter.cs), [상태](../src/Duxel.Core/UiState.cs), [레이아웃](../src/Duxel.Core/UiDeclarative.cs), [Fluent 입력란](../src/Duxel.Fluent2/Fluent.Widgets.cs), [Material 버튼](../src/Duxel.Material3/Buttons.cs)을 대조하세요. |
+| 빌드는 됐지만 창이 뜨지 않음 | [앱 설정](../src/Duxel.App/DuxelApp.cs), [Windows](../src/Duxel.Windows.App/DuxelWindowsApp.cs) 또는 [Linux](../src/Duxel.Linux.App/DuxelLinuxApp.cs)의 시작 코드, [데스크톱 환경](linux-platform.ko.md)과 [Vulkan 요구 사항](rendering.ko.md)을 확인하세요. |
+
+## AI에 변경과 검증을 함께 요청하기
+
+> 내 앱의 패키지 버전을 확인하고 같은 태그의 소스를 읽어 줘. 위 메뉴에서 기존 선택 상태를 공유하는 세 번째 정렬 항목을 추가해 줘. Pin은 독립적으로 동작해야 해. 바꾼 YAML과 근거가 되는 코드를 보여 줘. 대상 앱을 실행하고 빌드 성공, 창 표시, 실제 항목 선택을 구분해서 알려 줘. 실행하지 못한 검사도 적어 줘.

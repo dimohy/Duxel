@@ -2,6 +2,8 @@
 
 저장소를 받은 뒤 루트 디렉터리에서 명령을 실행하세요. [.NET 11 SDK](https://dotnet.microsoft.com/en-us/download/dotnet/11.0)와 Vulkan이 필요합니다. Linux는 [설치 안내](linux-platform.ko.md)를 참고하세요.
 
+**업그레이드하기 전에 시작 파일의 참조를 확인하세요.** 계산기, 대용량 목록, 모션 캔버스와 갤러리 보조 예제 두 개는 Fluent 컨트롤이 포함된 0.4.0 호스트를 사용합니다. 메모장은 저장소의 프로젝트를 직접 참조합니다. 새 앱은 [현재 호스트와 별도 Fluent 2 패키지](getting-started-fba.ko.md)를 사용하세요.
+
 공유 FBA는 빌드할 때 [Host 폴더](../samples/fba/Host)에서 운영체제에 맞는 C# 파일을 포함합니다. 예제를 다른 폴더로 복사할 때는 FBA 진입 파일 옆에 Host 폴더를 함께 둡니다.
 
 아래 네 앱은 Windows의 앱 색 모드를 따릅니다. Linux에서는 시작할 때 `gdbus`로 [데스크톱 색 모드 설정](https://flatpak.github.io/xdg-desktop-portal/docs/doc-org.freedesktop.portal.Settings.html)을 읽습니다. 데스크톱에 선호 설정이 없거나 WSLg처럼 설정 포털을 제공하지 않는 세션에서는 Fluent 밝은 테마를 사용합니다. Linux에서 색 모드를 바꿨다면 예제를 다시 실행하세요.
@@ -46,9 +48,9 @@ dotnet run --file samples/fba/duxel_large_list.cs
 dotnet run --file samples/fba/duxel_render_motion.cs
 ~~~
 
-## Fluent 2 YAML 미리 보기
+## 한 앱에서 YAML 화면 6개 실행하기
 
-YAML 화면 6개를 한 앱에 모았습니다. 작업 노트를 검토하거나 전송 진행률을 바꾸고, 릴리스 조건을 평가하거나 도구 단추로 카운터를 조작할 수 있습니다. 저장소에서 미리 보기용 생성기를 빌드해 실행합니다. [YAML 예제 실행법](dsl.ko.md)
+[시작 파일](../samples/fba/fluent_dsl/app.cs)은 공개된 `Duxel.Dsl`과 `Duxel.Fluent2` 패키지를 사용합니다. Views와 Actions 폴더도 함께 받으세요. [화면 6개 실행하기](dsl.ko.md#화면-6개가-있는-예제-실행)
 
 ## 더 작은 예제와 Gallery
 

@@ -7,12 +7,20 @@
 | | Duxel | WPF | Avalonia |
 | --- | --- | --- | --- |
 | 실행 환경 | Windows(Win32), Linux(X11 또는 XWayland). Vulkan이 필요합니다. | Windows | Windows, macOS, Linux, 모바일, WebAssembly. 지원 수준은 플랫폼마다 다릅니다. |
-| 화면 작성 | C#으로 Fluent 2 위젯을 쓰거나 YAML을 빌드할 때 타입이 지정된 상태와 바인딩을 포함한 C#으로 변환합니다. C# 한 파일과 화면 한 파일로 앱을 시작할 수 있습니다. | XAML과 C#을 사용합니다. 컨트롤, 스타일, 템플릿, 데이터 바인딩과 Windows 개발 도구를 갖추고 있습니다. | XAML과 C#으로 여러 플랫폼의 화면을 만듭니다. 컴파일된 바인딩, 스타일, 템플릿을 지원합니다. |
+| 화면 작성 | C#이나 YAML로 Fluent 2와 Material 3 위젯을 사용합니다. C# 한 파일과 화면 한 파일로 앱을 시작할 수 있습니다. | XAML과 C#을 사용합니다. 컨트롤, 스타일, 템플릿, 데이터 바인딩과 Windows 개발 도구를 갖추고 있습니다. | XAML과 C#으로 여러 플랫폼의 화면을 만듭니다. 컴파일된 바인딩, 스타일, 템플릿을 지원합니다. |
 | NativeAOT | 호환되는 앱을 게시할 수 있습니다. 소스 빌드에서는 내장 리소스를 줄이는 옵션을 켤 수 있습니다. | 표준 .NET WPF가 사용하는 기능 때문에 SDK에서 트리밍을 지원하지 않습니다. | 호환되는 앱을 게시할 수 있습니다. 컴파일된 바인딩과 트리밍을 지원하는 의존성이 필요합니다. |
 
 Duxel은 Windows와 Linux에서 C#을 공유하는 작은 유틸리티나 도구, 직접 그리는 화면에 잘 맞습니다. 파일 기반 앱으로 실행 가능한 예제부터 시작할 수 있고, Vulkan을 쓰는 한 창에서 일반 위젯과 즉시 그리기를 함께 쓸 수 있습니다. Windows 전용 XAML 코드와 기존 컨트롤·개발 도구를 활용한다면 WPF가 잘 맞습니다. macOS나 모바일, 웹까지 같은 제품의 대상으로 삼거나 여러 플랫폼에서 XAML 방식을 유지하려면 Avalonia를 살펴보세요.
 
 [Duxel YAML 가이드](dsl.ko.md) · [Duxel Linux 가이드](linux-platform.ko.md) · [WPF 개요](https://learn.microsoft.com/en-us/dotnet/desktop/wpf/overview) · [Microsoft 트리밍 호환성 문서](https://learn.microsoft.com/en-us/dotnet/core/deploying/trimming/incompatibilities#wpf) · [Avalonia 지원 플랫폼](https://docs.avaloniaui.net/docs/supported-platforms) · [Avalonia 컴파일된 바인딩](https://docs.avaloniaui.net/docs/data-binding/compiled-bindings) · [Avalonia Native AOT](https://docs.avaloniaui.net/docs/deployment/native-aot)
+
+## 이전 갤러리 시작 시간 실험
+
+아래 수치는 당시 개발 빌드와 0.4.3을 비교한 결과입니다. 0.4.772의 시작 시간은 이 실험에서 측정하지 않았습니다.
+
+당시 개발 빌드에서는 갤러리가 `DuxelFrameOptions.PrepareFirstFrameDuringStartup`을 켜서 Vulkan을 초기화하는 동안 첫 화면을 구성합니다. 앱에서도 그래픽 초기화가 끝나기 전에 화면 콜백을 실행할 수 있다면 이 옵션을 켤 수 있습니다. 화면 구성을 앞당길 때는 전체 글꼴 아틀라스를 사용하며, 투영 글리프에 GPU의 샘플 수 정보가 필요하면 장치가 준비될 때까지 기다립니다.
+
+RTX 5070 Ti Laptop GPU를 탑재한 Windows x64 PC에서 프로세스 시작 후 Gallery 탐색 메뉴의 글자가 화면에 보이기까지 걸린 시간의 중앙값은 0.4.3의 1,001ms에서 738ms로 줄었습니다. P90은 1,019ms에서 780ms로 줄었습니다. .NET 11 Release 빌드를 각각 두 번 예열하고 순서를 바꿔 가며 15회씩 측정했습니다. 별도의 Vulkan API 추적에서는 첫 프레임을 표시하기 전 GPU 메모리 속성 조회가 109회에서 1회로 줄었습니다.
 
 ## 0.4.2의 Windows 시작 시간
 
