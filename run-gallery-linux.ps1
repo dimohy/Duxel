@@ -53,7 +53,7 @@ if (-not $PSBoundParameters.ContainsKey('PublishedExecutable')) {
     if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($linuxRepository)) { throw 'Could not resolve the repository inside WSL.' }
     $linuxRepository = $linuxRepository.Trim()
 
-    $buildTargetsFile = Join-Path $PSScriptRoot 'scripts/LinuxGalleryBuild.targets'
+    $buildTargetsFile = Join-Path $PSScriptRoot 'scripts/GalleryBuild.targets'
     $buildTargets = & $wsl @distributionArgs --exec wslpath -u $buildTargetsFile
     if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($buildTargets)) {
         throw 'Could not resolve the temporary Linux restore configuration inside WSL.'
