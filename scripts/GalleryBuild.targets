@@ -1,5 +1,6 @@
 <Project>
   <Import Project="$(DuxelGallerySourceRoot)/Directory.Build.targets" />
+  <!-- Publish uses a platform-specific dependency graph. Keep its locks with this build. -->
   <PropertyGroup Condition="'$(RestorePackagesWithLockFile)' == 'true'">
     <NuGetLockFilePath>$(MSBuildProjectExtensionsPath)/packages.lock.json</NuGetLockFilePath>
   </PropertyGroup>
