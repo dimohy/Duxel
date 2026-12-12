@@ -36,6 +36,14 @@ curl -fsSLO https://github.com/dimohy/Duxel/releases/download/v0.4.773/duxel_gal
 
 Both commands launch 0.4.773. The screenshots show the SizedBox demo on Windows and the overview on Linux in the versions indicated above. [Browse the examples and run from source](docs/gallery-navigation.md).
 
+## Built with Duxel · DiskCanopy
+
+[DiskCanopy](https://github.com/dimohy/DiskCanopy) is a Windows disk usage explorer. While a drive is being scanned, the folder tree, treemap and table update together. Drag a divider to give the map more room, then rotate the 3D view or zoom in with the mouse wheel.
+
+The app uses Duxel’s Fluent 2 Standard and Compact presets, resizable panes and system theme support. [Explore the layout code](https://github.com/dimohy/DiskCanopy/blob/main/docs/fluent2-compact.md) · [Download for Windows x64](https://github.com/dimohy/DiskCanopy/releases/tag/v0.4)
+
+[![DiskCanopy v0.4 on Windows showing the sample folder tree, 3D treemap and size comparisons in Fluent 2 Compact](docs/images/diskcanopy-0.4-windows.png)](https://github.com/dimohy/DiskCanopy)
+
 ## Choose a widget set
 
 For YAML, pair `Duxel.Dsl` with the widget packages you use. For C#, select a platform host and your widgets. [Package and theme guide](docs/widget-sets.md)
