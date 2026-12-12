@@ -1,0 +1,12 @@
+<Project>
+  <!-- The source project imports this target too, with the repository as its root. -->
+  <PropertyGroup>
+    <_DuxelNoticesRoot Condition="'$(_DuxelNoticesRoot)' == ''">$(MSBuildThisFileDirectory)..</_DuxelNoticesRoot>
+  </PropertyGroup>
+  <ItemGroup>
+    <Content Include="$(_DuxelNoticesRoot)/LICENSE;$(_DuxelNoticesRoot)/NOTICE"
+             Link="Duxel.%(Filename).txt" TargetPath="Duxel.%(Filename).txt"
+             CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest"
+             Visible="false" Pack="false" />
+  </ItemGroup>
+</Project>

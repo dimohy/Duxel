@@ -9,7 +9,6 @@
     <Version>$(DuxelVersion)</Version>
     <Authors>dimohy</Authors>
     <Description>Linux X11 host for Duxel, a Vulkan-rendered .NET desktop UI library.</Description>
-    <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <RepositoryUrl>https://github.com/dimohy/Duxel</RepositoryUrl>
     <RepositoryType>git</RepositoryType>
     <PackageProjectUrl>https://github.com/dimohy/Duxel</PackageProjectUrl>

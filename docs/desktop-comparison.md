@@ -16,7 +16,7 @@ Duxel is a fit for small utilities, tools, and custom desktop UI that share C# c
 
 ## Earlier Gallery startup experiment
 
-These figures compare an earlier development build with 0.4.3. They do not measure 0.4.773.
+These figures compare an earlier development build with 0.4.3. They do not measure 0.4.774.
 
 In that experiment, the Gallery enabled `DuxelFrameOptions.PrepareFirstFrameDuringStartup` to build its first UI while Vulkan starts in the background. Apps can opt in when their screen callback can run before graphics initialization succeeds. Early preparation uses the full font atlas and waits for the device when projected glyphs need its sample limits.
 

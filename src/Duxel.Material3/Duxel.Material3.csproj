@@ -9,7 +9,6 @@
     <Authors>dimohy</Authors>
     <Description>Optional Material 3 widgets and themes for Duxel on Windows and Linux. Use the Material factory in C# or import Material in .duxel views.</Description>
     <PackageReadmeFile>README.md</PackageReadmeFile>
-    <PackageLicenseFile>Duxel.Material3.LICENSE.txt</PackageLicenseFile>
     <RepositoryUrl>https://github.com/dimohy/Duxel</RepositoryUrl>
     <RepositoryType>git</RepositoryType>
   </PropertyGroup>

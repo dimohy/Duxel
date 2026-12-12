@@ -10,7 +10,6 @@
     <Version>$(DuxelVersion)</Version>
     <Authors>dimohy</Authors>
     <Description>Windows host for Duxel, a .NET desktop UI library supporting immediate and retained modes with customizable Fluent 2 themes.</Description>
-    <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <RepositoryUrl>https://github.com/dimohy/Duxel</RepositoryUrl>
     <RepositoryType>git</RepositoryType>
     <PackageProjectUrl>https://github.com/dimohy/Duxel</PackageProjectUrl>

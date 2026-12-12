@@ -4,7 +4,7 @@ Duxel 화면은 YAML로 작성하고 `.duxel` 파일로 저장합니다. 빌드�
 
 ## Quick Note 실행
 
-[.NET 11 SDK](https://dotnet.microsoft.com/en-us/download/dotnet/11.0)와 Vulkan을 쓸 수 있는 그래픽 환경이 필요합니다. 저장소를 받은 뒤 루트에서 아래 명령을 실행합니다. [YAML 화면](../samples/fba/fluent_dsl_quickstart/QuickNote.duxel)과 [C# 진입 파일](../samples/fba/fluent_dsl_quickstart/app.cs)은 같은 폴더에 둡니다. 이 Fluent 2 예제는 [Duxel.Dsl 0.4.773](https://www.nuget.org/packages/Duxel.Dsl/0.4.773)을 사용합니다. 패키지는 같은 폴더의 `.duxel` 파일을 빌드와 파일 감시에 등록합니다.
+[.NET 11 SDK](https://dotnet.microsoft.com/en-us/download/dotnet/11.0)와 Vulkan을 쓸 수 있는 그래픽 환경이 필요합니다. 저장소를 받은 뒤 루트에서 아래 명령을 실행합니다. [YAML 화면](../samples/fba/fluent_dsl_quickstart/QuickNote.duxel)과 [C# 진입 파일](../samples/fba/fluent_dsl_quickstart/app.cs)은 같은 폴더에 둡니다. 이 Fluent 2 예제는 [Duxel.Dsl 0.4.774](https://www.nuget.org/packages/Duxel.Dsl/0.4.774)을 사용합니다. 패키지는 같은 폴더의 `.duxel` 파일을 빌드와 파일 감시에 등록합니다.
 
 ~~~powershell
 dotnet run --file samples/fba/fluent_dsl_quickstart/app.cs
@@ -37,15 +37,15 @@ WSL에서 Windows 드라이브에 둔 저장소는 위 명령처럼 파일 변�
 Fluent 2를 쓰려면 아래처럼 참조하고 `.duxel` 화면에 `using: [Fluent, Dux]`를 적습니다.
 
 ~~~csharp
-#:package Duxel.Dsl@0.4.773
-#:package Duxel.Fluent2@0.4.773
+#:package Duxel.Dsl@0.4.774
+#:package Duxel.Fluent2@0.4.774
 ~~~
 
 Material 3를 쓰려면 아래처럼 참조하고 `.duxel` 화면에 `using: [Material, Dux]`를 적습니다.
 
 ~~~csharp
-#:package Duxel.Dsl@0.4.773
-#:package Duxel.Material3@0.4.773
+#:package Duxel.Dsl@0.4.774
+#:package Duxel.Material3@0.4.774
 ~~~
 
 두 경우 모두 `Duxel.Generated.Views`의 `DslHost.Run(options, args)`로 앱을 실행합니다. 기존 앱을 `Duxel.Dsl`이 포함된 릴리스로 올릴 때는 `Duxel.FluentDsl` 참조를 `Duxel.Dsl`로 바꾸고 위젯 패키지도 같은 버전으로 맞춥니다. 기존 `.duxel` 파일과 `using` 선언은 그대로 쓸 수 있습니다. 기존 앱의 `FluentDslHost.Run` 호출도 동작합니다.

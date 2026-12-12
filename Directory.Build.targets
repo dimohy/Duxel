@@ -1,4 +1,9 @@
 <Project>
+  <!-- The DSL package uses its own nuspec. Other published packages use SDK pack. -->
+  <ItemGroup Condition="'$(IsPackable)' == 'true' and $(PackageId.StartsWith('Duxel.')) and '$(NuspecFile)' == ''">
+    <None Include="$(MSBuildThisFileDirectory)LICENSE;$(MSBuildThisFileDirectory)NOTICE" Pack="true" PackagePath="/" />
+  </ItemGroup>
+
   <Target Name="DuxelInjectAnalyzerForWindowsProjectReference"
           BeforeTargets="CoreCompile">
     <ItemGroup>

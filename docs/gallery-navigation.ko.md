@@ -2,7 +2,7 @@
 
 [Windows 또는 Linux에서 Gallery를 실행](../README.ko.md#갤러리-실행하기)합니다. Gallery에서 Fluent 2와 Material 3 위젯을 조작하고 C# 코드를 볼 수 있습니다.
 
-0.4.773의 갤러리에는 Fluent 2 위젯 56개와 Material 3 위젯 159개가 표시됩니다. [갤러리 메뉴 코드](../samples/Duxel.Gallery/GalleryNavigation.cs)는 위젯으로 등록된 예제를 집계합니다. [Material 3 구현 현황](material3-coverage.ko.md)의 152개는 AndroidX 1.5.0의 공개 구성요소 이름을 센 결과입니다.
+0.4.774의 갤러리에는 Fluent 2 위젯 56개와 Material 3 위젯 159개가 표시됩니다. [갤러리 메뉴 코드](../samples/Duxel.Gallery/GalleryNavigation.cs)는 위젯으로 등록된 예제를 집계합니다. [Material 3 구현 현황](material3-coverage.ko.md)의 152개는 AndroidX 1.5.0의 공개 구성요소 이름을 센 결과입니다.
 
 1. 탐색 메뉴에서 컴포넌트를 고릅니다. 화면에서 상태나 옵션을 바꿔 봅니다.
 2. CodeView에서 필요한 코드를 선택해 복사합니다. 오른쪽 버튼 메뉴에서 전체를 선택할 수도 있습니다.
