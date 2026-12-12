@@ -16,6 +16,8 @@
 | YAML 화면 추가 | [시작 파일](../samples/fba/fluent_dsl/app.cs), [화면](../samples/fba/fluent_dsl/Views)과 [동작](../samples/fba/fluent_dsl/Actions) | 시작 파일을 기준으로 `DuxelViewFiles`와 `#:include`의 경로를 확인하세요. |
 | Material 3 화면 만들기 | [필터 YAML](../samples/Duxel.Material3.Sample/MaterialFilters.duxel), [Program.cs](../samples/Duxel.Material3.Sample/Program.cs)와 [프로젝트 파일](../samples/Duxel.Material3.Sample/Duxel.Material3.Sample.csproj) | 일부 코드만 가져올 때는 테마, 이벤트 처리기와 앱에 등록한 위젯을 먼저 확인하세요. |
 | C#만 사용하기 | [현재 패키지로 만든 예제](getting-started-fba.ko.md)와 [호스트 파일](../samples/fba/Host) | 호스트와 [위젯 패키지](widget-sets.ko.md)를 선택하세요. 갤러리에서 복사한 코드가 예제 전용 함수를 쓰는지도 확인하세요. |
+| 시스템 테마 따르기 | [호스트 설정](../src/Duxel.Core/UiImmediateContext.cs) · [원형 전환 검사](../tests/Duxel.Graphics.Tests/ThemeTransitionRenderingTests.cs) | 0.4.773의 `ui.SystemColorScheme`과 사용자가 고른 모드를 구분하세요. 색상이 달라지면 버튼 중심에서 전환합니다. |
+| 밀도와 분할선 적용 | [일반과 Compact](widget-sets.ko.md#fluent-2-밀도와-분할선) · [갤러리 컨테이너](../samples/Duxel.Gallery/LayoutPage.cs) | 0.4.773 소스의 `Fluent2Density`와 `Dux.SplitView`를 확인하세요. 직접 그리는 영역은 `ui.Splitter`가 반환한 좌표를 사용합니다. |
 
 ## Material 3
 

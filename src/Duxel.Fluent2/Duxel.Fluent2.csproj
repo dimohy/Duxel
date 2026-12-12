@@ -32,6 +32,7 @@
              Link="%(Filename)%(Extension)" TargetPath="%(Filename)%(Extension)"
              CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest"
              Pack="true" PackagePath="buildTransitive/assets/" />
+    <Content Include="Assets/FluentIcons/*.json" Pack="true" PackagePath="buildTransitive/metadata/" />
     <None Include="buildTransitive/Duxel.Fluent2.targets" Pack="true" PackagePath="buildTransitive/" />
   </ItemGroup>
 </Project>

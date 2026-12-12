@@ -14,6 +14,8 @@ Gallery 0.4.772 displays 56 Fluent 2 widgets and 159 Material 3 widgets. [Galler
 | Layout | Align, SizedBox, UniformGrid, scroll views and virtual lists. |
 | Graphics and documents | Image file formats and fit, SVG, Markdown, and rendering diagnostics. |
 
+In the Gallery built from source, open **UI composition and input → Layout examples → SplitView**. Drag the divider to resize both panes, focus it and use the left or right arrow key, or double-click to restore the initial split. See [the density and split view example](widget-sets.md) for the code and version requirements.
+
 Use Settings to choose English, Korean, Japanese, or Simplified Chinese.
 
 The Gallery's theme switch reveals the new colors in an expanding circle centered on the switch. To use this transition in an app, pass `new UiThemeTransition(origin)` as the second argument to `ui.RequestTheme`. The origin uses logical window-client coordinates, and the default duration is 360 ms. Calling `ui.RequestTheme(theme)` applies the theme immediately. The transition respects the host's reduced-motion setting.

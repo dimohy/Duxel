@@ -188,6 +188,35 @@ internal static class LabelWidgetTests
         check(textChanges.Count == 1 && textChanges[0] is
             { Property : UiAccessibilityTextProperty.HelpText, OldValue : "Updated hint Required value", NewValue : "" },
             "removing ordinary field help emits an explicit empty HelpText value");
+        using var other = Fluent.Input("Other", new UiState<string>("").Binding, 100, 220);
+        void FocusFrame(bool request, bool visible = true, bool enabled = true, bool clipped = false)
+        {
+            Frame(custom : ui =>
+            {
+                if (request) ui.RequestFocus(input);
+                other.Render(ui);
+                if (!visible) return;
+                ui.SetCursorScreenPos(new(10, clipped ? 360 : 70));
+                ui.BeginDisabled(!enabled);
+                input.Render(ui);
+                ui.EndDisabled();
+            });
+        }
+        FocusFrame(false);
+        var target = native.Tree.CaptureSnapshot().Elements.Single(e => e.Node.Name == "Original name").Node.Id;
+        FocusFrame(true, visible : false);
+        FocusFrame(false);
+        check(context.State.FocusedId != target && context.State.FocusedId != Element().Node.Id,
+            "RequestFocus skips unrelated inputs and expires at the end of the requested frame");
+        FocusFrame(true, enabled : false);
+        FocusFrame(false);
+        check(context.State.FocusedId != target, "RequestFocus cannot activate a disabled input");
+        FocusFrame(true, clipped : true);
+        FocusFrame(false);
+        check(context.State.FocusedId != target, "RequestFocus cannot activate an offscreen input");
+        FocusFrame(true);
+        check(context.State.FocusedId == target && context.State.ActiveId == target,
+            "RequestFocus activates the named input after another input has rendered");
         LabelRelationshipTests.Run(check);
     }
     private sealed class Screen(Action<UiImmediateContext> action) : UiScreen

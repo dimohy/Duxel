@@ -762,6 +762,7 @@ public sealed partial class DuxelAppSession
                         InputDevices = inputDevices,
                         IsWindowCaptureExcluded = platform.IsWindowCaptureExcluded,
                         IdleWaitSeconds = idleWaitSeconds,
+                        SystemColorScheme = platformThemeProvider?.ColorScheme,
                         PrefersReducedMotion = platformThemeProvider?.PrefersReducedMotion == true,
                         ScreenReaderEnabled = accessibilityBackend?.ScreenReaderEnabled == true,
                         MinimumNotificationDurationSeconds = platformThemeProvider?.MinimumNotificationDurationSeconds ?? 0,

@@ -5,4 +5,13 @@
              CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest"
              Visible="false" />
   </ItemGroup>
+  <Target Name="DuxelFluent2IconMetadata" BeforeTargets="CoreCompile">
+    <ItemGroup>
+      <!-- A consumer can provide a reduced map for either face. The generator requires exactly one per face. -->
+      <AdditionalFiles Include="$(MSBuildThisFileDirectory)metadata/FluentSystemIcons-Regular.json"
+                       Condition="!@(AdditionalFiles->AnyHaveMetadataValue('Filename','FluentSystemIcons-Regular'))" />
+      <AdditionalFiles Include="$(MSBuildThisFileDirectory)metadata/FluentSystemIcons-Filled.json"
+                       Condition="!@(AdditionalFiles->AnyHaveMetadataValue('Filename','FluentSystemIcons-Filled'))" />
+    </ItemGroup>
+  </Target>
 </Project>

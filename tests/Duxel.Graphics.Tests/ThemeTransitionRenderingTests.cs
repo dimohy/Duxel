@@ -10,11 +10,29 @@ internal static class ThemeTransitionRenderingTests
     internal static void Run(string output, Action<bool, string> check, int frameSlots = 2)
     {
         Directory.CreateDirectory(output);
+        CheckSystemPreference(check);
         foreach (var samples in new[] { 1, 4 })
             CheckTheme(output, check, samples, frameSlots);
 #if WINDOWS
         CheckGallery(output, check);
 #endif
+    }
+
+    private static void CheckSystemPreference(Action<bool, string> check)
+    {
+        using var context = new UiContext(new(1, 1, UiTextureFormat.Rgba8Unorm, [255, 255, 255, 255]), new(1), new(2));
+        context.SetDesign(UiCompiledDesign.Windows11Dark);
+        UiSystemColorScheme? observed = null;
+        var screen = Dux.Screen(Dux.View(ui => observed = ui.SystemColorScheme));
+        foreach (UiSystemColorScheme? preference in new UiSystemColorScheme?[] { UiSystemColorScheme.Light, UiSystemColorScheme.Dark, null })
+        {
+            context.NewFrame(new(1f / 60, new(320, 240), new(1, 1)) { SystemColorScheme = preference },
+                Idle, new(0, 0, 320, 240), UiTextSettings.Default);
+            context.Render(screen);
+            using var data = context.GetDrawData();
+            check(observed == preference && context.GetStyle().FluentColorScheme == UiFluentColorScheme.Dark,
+                $"Host preference {preference?.ToString() ?? "absent"} stays independent of an explicit app theme");
+        }
     }
 
     private static void CheckTheme(string output, Action<bool, string> check, int samples, int frameSlots)
