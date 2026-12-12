@@ -145,9 +145,10 @@ public static class Ui
     {
         var rgba = color.Rgba;
         var a = ((rgba >> 24) & 0xFF) / 255f;
-        var r = ((rgba >> 16) & 0xFF) / 255f;
+        // UiColor stores red in the low byte, matching the RGBA vertex buffer.
+        var r = (rgba & 0xFF) / 255f;
         var g = ((rgba >> 8) & 0xFF) / 255f;
-        var b = (rgba & 0xFF) / 255f;
+        var b = ((rgba >> 16) & 0xFF) / 255f;
         return new UiVector4(r, g, b, a);
     }
 
@@ -157,8 +158,7 @@ public static class Ui
         var g = (byte)Math.Clamp((int)MathF.Round(color.Y * 255f), 0, 255);
         var b = (byte)Math.Clamp((int)MathF.Round(color.Z * 255f), 0, 255);
         var a = (byte)Math.Clamp((int)MathF.Round(color.W * 255f), 0, 255);
-        var rgba = (uint)(a << 24 | r << 16 | g << 8 | b);
-        return new UiColor(rgba);
+        return new UiColor(r, g, b, a);
     }
 
     public static void ColorConvertRGBtoHSV(float r, float g, float b, out float h, out float s, out float v)

@@ -205,6 +205,7 @@ public sealed partial class WindowsPlatformBackend : IPlatformBackend, IWin32Pla
     private const int VkEscape = 0x1B;
     private const int VkApps = 0x5D;
     private const int VkBrowserBack = 0xA6;
+    private const int VkBrowserForward = 0xA7;
     private const int VkF1 = 0x70;
     private const int VkF12 = 0x7B;
     private const int VkA = 0x41;
@@ -1421,7 +1422,7 @@ public sealed partial class WindowsPlatformBackend : IPlatformBackend, IWin32Pla
                 if (UpdateWindowInsets(hwnd, refreshSystemBars: false))
                     _frameInvalidated?.Invoke();
                 return 0;
-            case WmAppCommand when IsBrowserBackCommand(lParam):
+            case WmAppCommand when BrowserCommand(lParam) != UiKey.None:
                 return 1;
             case WmNcCalcSize:
                 if (_titleBarMode is not DuxelTitleBarMode.System)
@@ -1694,7 +1695,12 @@ public sealed partial class WindowsPlatformBackend : IPlatformBackend, IWin32Pla
         return DefWindowProcW(hwnd, message, wParam, lParam);
     }
 
-    private static bool IsBrowserBackCommand(nint lParam) => ((lParam >> 16) & 0x0FFF) == 1;
+    private static UiKey BrowserCommand(nint lParam) => ((lParam >> 16) & 0x0FFF) switch
+    {
+        1 => UiKey.BrowserBack,
+        2 => UiKey.BrowserForward,
+        _ => UiKey.None
+    };
     private static bool IsKeyboardAppCommand(nint lParam) => ((lParam >> 16) & 0xF000) == 0;
 
     private static bool TryHitTestResizeBorder(nint hwnd, nint lParam, out nint hitTest)
@@ -2131,8 +2137,8 @@ public sealed partial class WindowsPlatformBackend : IPlatformBackend, IWin32Pla
         private bool _middleReleasedEvent;
         private float _wheel;
         private float _wheelHorizontal;
-        private long? _keyboardBackCommandAt;
-        private bool _backKeyPairedWithCommand;
+        private (UiKey Key, long Time)? _keyboardNavigation;
+        private readonly HashSet<UiKey> _pairedNavigationKeys = [];
 
         public void SetWindowHandle(nint hwnd) => _hwnd = hwnd;
 
@@ -2302,15 +2308,16 @@ public sealed partial class WindowsPlatformBackend : IPlatformBackend, IWin32Pla
                 case WmSysKeyDown:
                     {
                         var key = MapVirtualKey((int)wParam);
-                        var precedingBackCommand = _keyboardBackCommandAt;
-                        _keyboardBackCommandAt = null;
-                        if (key == UiKey.BrowserBack)
+                        var precedingCommand = _keyboardNavigation;
+                        _keyboardNavigation = null;
+                        if (key is UiKey.BrowserBack or UiKey.BrowserForward)
                         {
-                            // Windows can send the keyboard app command just before posting VK_BROWSER_BACK.
-                            // Use receipt time because GetMessageTime still describes the previous queued message.
-                            if (precedingBackCommand is { } received && Environment.TickCount64 - received <= 32)
-                                _backKeyPairedWithCommand = true;
-                            if (_backKeyPairedWithCommand)
+                            // Keyboard app commands can precede the matching virtual key. Mouse
+                            // commands are independent and must never suppress a keyboard event.
+                            if (precedingCommand is { } received && received.Key == key &&
+                                Environment.TickCount64 - received.Time <= 32)
+                                _pairedNavigationKeys.Add(key);
+                            if (_pairedNavigationKeys.Contains(key))
                                 break;
                         }
                         if (key != UiKey.None)
@@ -2328,12 +2335,8 @@ public sealed partial class WindowsPlatformBackend : IPlatformBackend, IWin32Pla
                 case WmSysKeyUp:
                     {
                         var key = MapVirtualKey((int)wParam);
-                        _keyboardBackCommandAt = null;
-                        if (key == UiKey.BrowserBack && _backKeyPairedWithCommand)
-                        {
-                            _backKeyPairedWithCommand = false;
-                            break;
-                        }
+                        _keyboardNavigation = null;
+                        if (_pairedNavigationKeys.Remove(key)) break;
                         if (key != UiKey.None)
                         {
                             _heldKeys.Remove(key);
@@ -2341,14 +2344,16 @@ public sealed partial class WindowsPlatformBackend : IPlatformBackend, IWin32Pla
                         }
                         break;
                     }
-                case WmAppCommand when IsBrowserBackCommand(lParam):
+                case WmAppCommand:
+                    var navigation = BrowserCommand(lParam);
+                    if (navigation == UiKey.None) break;
                     var keyboardCommand = IsKeyboardAppCommand(lParam);
-                    if (keyboardCommand && (_backKeyPairedWithCommand || _heldKeys.Contains(UiKey.BrowserBack)))
+                    if (keyboardCommand && (_pairedNavigationKeys.Contains(navigation) || _heldKeys.Contains(navigation)))
                         break;
-                    _keyboardBackCommandAt = keyboardCommand ? Environment.TickCount64 : null;
-                    var backModifiers = GetModifiers();
-                    _keyEvents.Add(new(UiKey.BrowserBack, true, backModifiers));
-                    _keyEvents.Add(new(UiKey.BrowserBack, false, backModifiers));
+                    _keyboardNavigation = keyboardCommand ? (navigation, Environment.TickCount64) : null;
+                    var navigationModifiers = GetModifiers();
+                    _keyEvents.Add(new(navigation, true, navigationModifiers));
+                    _keyEvents.Add(new(navigation, false, navigationModifiers));
                     break;
                 case WmChar:
                     if (_characterDecoder.TryDecode((uint)wParam, WindowsInputRepetition.Count((nuint)lParam), out var scalar, out var scalarRepeats))
@@ -2361,8 +2366,8 @@ public sealed partial class WindowsPlatformBackend : IPlatformBackend, IWin32Pla
                 case 0x0008: // WM_KILLFOCUS
                     if (_touchPointer is { } touch)
                         CancelTouchPointer(touch);
-                    _keyboardBackCommandAt = null;
-                    _backKeyPairedWithCommand = false;
+                    _keyboardNavigation = null;
+                    _pairedNavigationKeys.Clear();
                     ReleaseHeldKeys();
                     _characterDecoder = default;
                     break;
@@ -2520,6 +2525,7 @@ public sealed partial class WindowsPlatformBackend : IPlatformBackend, IWin32Pla
                 VkEscape => UiKey.Escape,
                 VkApps => UiKey.ContextMenu,
                 VkBrowserBack => UiKey.BrowserBack,
+                VkBrowserForward => UiKey.BrowserForward,
                 >= VkA and <= VkZ => (UiKey)(UiKey.A + (virtualKey - VkA)),
                 >= VkF1 and <= VkF12 => (UiKey)(UiKey.F1 + (virtualKey - VkF1)),
                 _ => UiKey.None,

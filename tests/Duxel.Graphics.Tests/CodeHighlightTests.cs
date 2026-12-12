@@ -26,6 +26,24 @@ internal static class CodeHighlightTests
             document.Prepare(source, 0);
             check(document.ParseCount == previous, "unchanged interpolation syntax is not reparsed");
         }
+        var yaml = new UiCodeDocument(UiCodeLanguage.Yaml);
+        const string view = "schema: 1\nview:\n  Column:\n    - $spacing: 12\n    - Text: { text: \"서울 🎵 #1\" } # note\n    - Button: { label: \"A\\\"B\", onClick: Save }";
+        yaml.Prepare(view, 0);
+        UiCodeToken Kind(string word) => yaml.Runs.Single(run => run.Source.Start <= view.IndexOf(word, StringComparison.Ordinal)
+            && run.Source.Start + run.Source.Length > view.IndexOf(word, StringComparison.Ordinal)).Style.CodeToken;
+        check(string.Concat(yaml.Runs.Select(r => r.Display)) == view && Kind("schema") == UiCodeToken.Keyword &&
+            Kind("Column") == UiCodeToken.Type && Kind("label") == UiCodeToken.Property && Kind("12") == UiCodeToken.Number &&
+            Kind("서울") == UiCodeToken.String && Kind("#1") == UiCodeToken.String && Kind("# note") == UiCodeToken.Comment &&
+            Kind("onClick") == UiCodeToken.Method && Kind("$spacing") == UiCodeToken.Directive && Kind("\\\"") == UiCodeToken.Escape,
+            "YAML syntax preserves the buffer and distinguishes widgets, attributes, literals, escapes and comments");
+        yaml.Composition.Prepare("한글 IME", 2);
+        yaml.Prepare(view, view.Length);
+        check(yaml.Source == view && yaml.ParseCount == 1, "IME preview cannot replace the cached source syntax");
+        foreach (var line in new[] { "x: |-\n  # text\n  value: 3\ny: 1", "text: 'a''b'", "text: \"미완성\nButton: {}", "a: [ 1, true, # text" })
+        {
+            yaml.Prepare(line, 0);
+            check(string.Concat(yaml.Runs.Select(run => run.Display)) == line, "Partial YAML remains editable without projection loss");
+        }
         var sample = new UiCodeDocument();
         const string text = "var s = $\"name {Get(value + 12):F2} {{literal}}\\n\";";
         sample.Prepare(text, 0);

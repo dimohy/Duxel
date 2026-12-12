@@ -1,0 +1,12 @@
+schema: 1
+screen: GalleryNote
+using: [Dux, Fluent]
+state:
+  Note: "Duxel"
+view:
+  Column:
+    - $spacing: 12
+    - Text: { style: Title2, text: "Quick note" }
+    - Input: { label: "Note", value: { bind: Note }, width: 280 }
+    - Text: { text: { read: Note } }
+    - Button: { label: "Save", onClick: Save }

@@ -1,4 +1,4 @@
-<Project Sdk="Microsoft.NET.Sdk" TreatAsLocalProperty="PublishAot">
+<Project Sdk="Microsoft.NET.Sdk" TreatAsLocalProperty="PublishAot;PublishTrimmed">
   <PropertyGroup>
     <TargetFramework>netstandard2.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
@@ -6,6 +6,7 @@
     <LangVersion>latest</LangVersion>
     <EnforceExtendedAnalyzerRules>true</EnforceExtendedAnalyzerRules>
     <PublishAot>false</PublishAot>
+    <PublishTrimmed>false</PublishTrimmed>
     <DuxelDslVersion Condition="'$(DuxelDslVersion)' == ''">$(DuxelVersion)</DuxelDslVersion>
     <Version>$(DuxelDslVersion)</Version>
     <NuspecProperties>version=$(DuxelDslVersion);runtimeVersion=$(DuxelVersion);license=$(PackageLicenseExpression);copyright=$(Copyright)</NuspecProperties>

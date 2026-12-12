@@ -2,13 +2,15 @@
 
 Explore Duxel's controls, SVG and Markdown examples, layout tools, and C# samples in a Windows desktop app. The gallery supports English, Korean, Japanese, and Simplified Chinese.
 
-On Windows with the .NET 11 SDK and a Vulkan-capable GPU, save this file as `duxel_gallery.cs`.
+To run the app without installing .NET, [download the Windows x64 ZIP](https://github.com/dimohy/Duxel/releases/download/v0.4.780/Duxel.Gallery-0.4.780-win-x64-nativeaot.zip), extract it and open `Duxel.Gallery.exe`. Both launch options need Vulkan.
+
+To use the package with the .NET 11 SDK, save this file as `duxel_gallery.cs`.
 
 ```csharp
 #:property TargetFramework=net11.0-windows
 #:property PublishAot=false
 #:property SelfContained=false
-#:package Duxel.Gallery@0.4.774
+#:package Duxel.Gallery@0.4.780
 
 Duxel.Gallery.GalleryApp.Run(args);
 ```
@@ -23,4 +25,4 @@ dotnet run --file duxel_gallery.cs
 
 ## License
 
-Duxel code is licensed under the [Apache License, Version 2.0](https://github.com/dimohy/Duxel/blob/v0.4.774/LICENSE). See [NOTICE](https://github.com/dimohy/Duxel/blob/v0.4.774/NOTICE) for attribution to dimohy. Third-party components retain their own licenses.
+Duxel code is licensed under the [Apache License, Version 2.0](https://github.com/dimohy/Duxel/blob/v0.4.780/LICENSE). See [NOTICE](https://github.com/dimohy/Duxel/blob/v0.4.780/NOTICE) for attribution to dimohy. Third-party components retain their own licenses.

@@ -67,40 +67,55 @@ internal static partial class WindowsImeOwnershipTests
             check(!context.State.IsKeyDown(UiKey.A), prefix + " / subsequent keyup leaves Core released");
         }
 
-        const uint appCommand = 0x0319, keyDown = 0x0100, keyUp = 0x0101, browserBack = 0xA6;
-        const int keyboardBack = 0x10000;
-        var mouseBack = unchecked((nint)0x80010000u);
-        VerifyBack("standalone keyboard app command still emits Back", 1, () => Send(appCommand, flags: keyboardBack));
-        VerifyBack("app command followed by the matching virtual key emits Back once", 1, () =>
+        const uint appCommand = 0x0319, keyDown = 0x0100, keyUp = 0x0101, xDown = 0x020B, xUp = 0x020C;
+        foreach (var (key, vk, command) in new[] { (UiKey.BrowserBack, 0xA6u, 1), (UiKey.BrowserForward, 0xA7u, 2) })
         {
-            Send(appCommand, flags: keyboardBack);
-            Send(keyDown, browserBack, 1);
-            Send(keyUp, browserBack);
-        });
-        VerifyBack("keyboard app command while the virtual key is held is already covered", 1, () =>
+            var keyboard = (nint)(command << 16);
+            var mouse = unchecked((nint)(0x80000000u | (uint)keyboard));
+            Verify("standalone keyboard app command", () => Send(appCommand, flags: keyboard), key);
+            Verify("app command followed by the matching virtual key is paired", () =>
+            {
+                Send(appCommand, flags: keyboard);
+                Send(keyDown, vk, 1);
+                Send(keyUp, vk);
+            }, key);
+            Verify("keyboard app command while the virtual key is held is paired", () =>
+            {
+                Send(keyDown, vk, 1);
+                Send(appCommand, flags: keyboard);
+                Send(keyUp, vk);
+            }, key);
+            Verify("mouse app command and virtual key remain independent", () =>
+            {
+                Send(appCommand, flags: mouse);
+                Send(keyDown, vk, 1);
+                Send(keyUp, vk);
+            }, key, key);
+            Verify("physical side-button messages route once through the owned window", () =>
+            {
+                Send(xDown, (uint)keyboard | (command == 1 ? 0x20u : 0x40u));
+                Send(xUp, (uint)keyboard);
+            }, key);
+        }
+        Verify("opposite directions never suppress one another", () =>
         {
-            Send(keyDown, browserBack, 1);
-            Send(appCommand, flags: keyboardBack);
-            Send(keyUp, browserBack);
-        });
-        VerifyBack("mouse app command and virtual key remain independent", 2, () =>
-        {
-            Send(appCommand, flags: mouseBack);
-            Send(keyDown, browserBack, 1);
-            Send(keyUp, browserBack);
-        });
+            Send(appCommand, flags: 0x10000);
+            Send(keyDown, 0xA7, 1);
+            Send(keyUp, 0xA7);
+        }, UiKey.BrowserBack, UiKey.BrowserForward);
 
-        void VerifyBack(string description, int count, Action input)
+        void Verify(string description, Action input, params UiKey[] expected)
         {
             Send(0x0008);
             platform.PollEvents();
             input();
             var snapshot = platform.Input.Snapshot;
-            var keys = snapshot.KeyEvents.Where(key => key.Key == UiKey.BrowserBack).ToArray();
+            var keys = snapshot.KeyEvents.Where(key => key.Key is UiKey.BrowserBack or UiKey.BrowserForward).ToArray();
             var ordered = snapshot.OrderedInputs!.SelectMany(step => step.KeyEvents)
-                .Where(key => key.Key == UiKey.BrowserBack);
-            check(keys.Length == count * 2 && keys.Where((key, i) => key.IsDown == (i % 2 == 0)).Count() == keys.Length
-                && ordered.SequenceEqual(keys), "Native Back / " + description);
+                .Where(key => key.Key is UiKey.BrowserBack or UiKey.BrowserForward);
+            check(keys.Length == expected.Length * 2 && keys.Where((k, i) => k.IsDown == (i % 2 == 0)
+                && k.Key == expected[i / 2] && !k.IsRepeat).Count() == keys.Length && ordered.SequenceEqual(keys),
+                "Native " + string.Join("/", expected) + " / " + description);
         }
     }
 }

@@ -103,6 +103,11 @@ public sealed unsafe partial class LinuxX11PlatformBackend
                 case 7 when down:
                     _horizontal--;
                     break;
+                case 8 or 9 when down:
+                    var key = button == 8 ? UiKey.BrowserBack : UiKey.BrowserForward;
+                    Keys.Add(new(key, true, Modifiers));
+                    Keys.Add(new(key, false, Modifiers));
+                    break;
             }
         }
 
@@ -149,6 +154,7 @@ public sealed unsafe partial class LinuxX11PlatformBackend
                 0xff1b => UiKey.Escape,
                 0xff67 => UiKey.ContextMenu,
                 0x1008ff26 => UiKey.BrowserBack,
+                0x1008ff27 => UiKey.BrowserForward,
                 >= 0x61 and <= 0x7a => (UiKey)((int)UiKey.A + (int)(symbol - 0x61)),
                 >= 0x41 and <= 0x5a => (UiKey)((int)UiKey.A + (int)(symbol - 0x41)),
                 >= 0xffbe and <= 0xffc9 => (UiKey)((int)UiKey.F1 + (int)(symbol - 0xffbe)),
@@ -176,7 +182,7 @@ public sealed unsafe partial class LinuxX11PlatformBackend
             _left = _right = _middle = false;
             _leftPressed = _rightPressed = _middlePressed = false;
             Modifiers = default;
-            for (var key = UiKey.Tab; key <= UiKey.BrowserBack; key++)
+            for (var key = UiKey.Tab; key <= UiKey.BrowserForward; key++)
                 if ((_held & (1UL << (int)key)) != 0)
                     Keys.Add(new(key, false, default));
             _held = 0;

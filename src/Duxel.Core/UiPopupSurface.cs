@@ -128,17 +128,7 @@ public sealed partial class UiImmediateContext
         var direction = -1;
         var arrowHeight = 0f;
         if (rasterLayout.Arrow is { } arrow)
-        {
-            center = new((arrow.BaseStart.X + arrow.BaseEnd.X) / 2 - body.X, (arrow.BaseStart.Y + arrow.BaseEnd.Y) / 2 - body.Y);
-            var dx = arrow.Tip.X - body.X - center.X;
-            var dy = arrow.Tip.Y - body.Y - center.Y;
-            arrowHeight = MathF.Abs(dx) + MathF.Abs(dy);
-            var edge = MathF.Abs(arrow.BaseEnd.X - arrow.BaseStart.X) + MathF.Abs(arrow.BaseEnd.Y - arrow.BaseStart.Y);
-            if (!float.IsFinite(center.X) || !float.IsFinite(center.Y) || !float.IsFinite(arrowHeight)
-                || arrowHeight <= 0 || dx != 0 && dy != 0 || MathF.Abs(edge - arrowHeight * 1.414f) > .002f)
-                throw new ArgumentException("A Fluent arrow must face one axis and use the source square dimensions.", nameof(layout));
-            direction = dy > 0 ? 0 : dy < 0 ? 1 : dx < 0 ? 2 : 3;
-        }
+            (center, direction, arrowHeight) = arrow.FluentGeometry(body);
         var key = new FluentPopupSurfaceKey(body.Width, body.Height, body.X * scale - pixelX, body.Y * scale - pixelY,
             scale, center, direction, ControlFluentColorScheme == UiFluentColorScheme.Dark, false, arrowHeight, fill, 16, 8);
         var marginPixels = Math.Ceiling((72d + arrowHeight) * scale);

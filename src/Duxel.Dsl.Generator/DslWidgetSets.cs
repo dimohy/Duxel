@@ -4,14 +4,10 @@ using Microsoft.CodeAnalysis.CSharp;
 
 namespace Duxel.Dsl.Generator;
 
-internal enum DslParameterKind { Literal, Read, Binding, Action, Child, Children, TextList, Enum, Options, Reference, OptionsList, FloatList }
-
-internal sealed record DslParameter(string Name, bool Optional, DslParameterKind Kind, DslType Type, bool Nullable,
-    string? CSharpType = null, ImmutableArray<string> EnumValues = default, DslFactory? Options = null, bool IsInitializer = false)
+internal sealed partial record DslFactory
 {
-    internal string OptionKey => char.ToLowerInvariant(Name[0]) + Name.Substring(1);
+    internal IMethodSymbol? Declaration { get; init; }
 }
-internal sealed record DslFactory(string Target, IReadOnlyList<DslParameter> Parameters);
 
 internal sealed class DslWidgetSets
 {
@@ -23,6 +19,8 @@ internal sealed class DslWidgetSets
     private readonly Dictionary<string, (INamedTypeSymbol Type, bool Input)?> _references = new(StringComparer.Ordinal);
     private readonly HashSet<ITypeSymbol> _referenceTypes = new(SymbolEqualityComparer.Default);
 
+    internal IEnumerable<string> Names => _factories.Keys;
+    internal IEnumerable<string> ReferenceNames => _references.Keys;
     internal ImmutableArray<string> Typography { get; }
     internal ImmutableArray<string> AnimationEasings { get; }
     internal DslParameter? FluentTextOptions { get; }
@@ -51,7 +49,10 @@ internal sealed class DslWidgetSets
 
         // Keep the older built-in YAML signatures while describing new factories from their C# API.
         if (compilation.GetTypeByMetadataName("Duxel.Core.Dux") is { } dux)
+        {
             AddFactories("Dux", dux, coreWidget, "Menu");
+            AddFactories("Dux", dux, coreWidget, "MarkdownLabel");
+        }
         if (fluent is not null)
         {
             AddFactories("Fluent", fluent, coreWidget, "Menu");
@@ -136,7 +137,8 @@ internal sealed class DslWidgetSets
             var name = $"{group}.{method.Name}";
             if (!_factories.TryGetValue(name, out var overloads))
                 _factories.Add(name, overloads = []);
-            overloads.Add(new($"{factory.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat)}.@{method.Name}", parameters));
+            overloads.Add(new($"{factory.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat)}.@{method.Name}", parameters)
+                { Declaration = method });
         }
     }
 
@@ -303,7 +305,7 @@ internal sealed class DslWidgetSets
             fields.Add(nested! with { IsInitializer = true, Nullable = nested.Nullable || property.NullableAnnotation == NullableAnnotation.Annotated });
         }
         return fields.Select(field => field.OptionKey).Distinct(StringComparer.Ordinal).Count() == fields.Count
-            ? new($"new {options.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat)}", fields)
+            ? new($"new {options.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat)}", fields) { Declaration = constructors[0] }
             : null;
     }
 

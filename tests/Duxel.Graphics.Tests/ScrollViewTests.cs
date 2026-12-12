@@ -461,6 +461,25 @@ internal static class ScrollViewTests
         check(galleryBalanced, "paired scroll gallery stays balanced across twelve live size, label and content-scale transitions");
         context.SetContentScale(1);
 
+        // Restoring 48 DIP of filtered content after the sibling search box handled input used
+        // to constrain a fresh column to its previous 1010 x 1419.2 allocation.
+        var expanded = new UiState<bool>(false);
+        var showAll = false;
+        var results = Dux.ScrollView(new Results(expanded), new(Width: 1010 + thickness + 14, Height: 600));
+        using var filterTree = Dux.Column(new(MainAxisSize: UiMainAxisSize.Min),
+            new Pulse(() => expanded.Value = showAll), results);
+        Frame(filterTree.Render, display: new(1200, 900));
+        var collapsedRange = results.VerticalScrollRange;
+        showAll = true;
+        Frame(filterTree.Render, display: new(1200, 900));
+        check(MathF.Abs(results.VerticalScrollRange - collapsedRange - 48) < .001f,
+            "A filtered scroll child grows by 48 DIP in the same frame that its sibling clears the search");
+        results.Offset = new(0, results.VerticalScrollRange);
+        showAll = false;
+        Frame(filterTree.Render, display: new(1200, 900));
+        check(results.VerticalScrollRange == collapsedRange && results.Offset.Y == collapsedRange,
+            "Shrinking the search results immediately clamps the previous end offset");
+
         var firstChild = new Probe(new(20, 200));
         var firstScroll = Dux.ScrollView(firstChild, new(Width : 180, Height : 60));
         var secondScroll = Dux.ScrollView(new Probe(new(20, 200)), new(Width : 180, Height : 60));
@@ -690,6 +709,18 @@ internal static class ScrollViewTests
             AfterCount++;
             Post = (consumedVelocity, availableVelocity);
             return Math.CopySign(75, availableVelocity);
+        }
+    }
+
+    private sealed class Results(UiState<bool> expanded) : UiWidget
+    {
+        protected override IUiView Build(UiBuildContext context)
+        {
+            var all = context.Watch(expanded);
+            return context.Child(all ? "all" : "filtered", () =>
+                Dux.Padding(Dux.Column(new(Spacing: 0, MainAxisSize: UiMainAxisSize.Min,
+                    CrossAxisAlignment: UiCrossAxisAlignment.Stretch),
+                    new Probe(new(40, 1419.2f)), new Probe(new(40, all ? 48 : 0))), new(0, 4, 14, 18)));
         }
     }
 

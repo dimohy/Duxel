@@ -34,6 +34,34 @@ internal static class GalleryComponentExamples
         [CallerArgumentExpression(nameof(create))] string source = "")
         => new(name, description, GallerySample.Create(create, expression : source));
 
+    private static ComponentExamplePage EditorExample(string description, Func<string[], Func<string, UiCodeParameter[][]>, UiWidget> create,
+        [CallerArgumentExpression(nameof(create))] string source = "")
+    {
+        var catalog = new Dictionary<string, UiCodeParameter[][]>(StringComparer.Ordinal);
+        UiCodeParameter[][] GetParameters(string name)
+        {
+            if (catalog.TryGetValue(name, out var known)) return known;
+            if (GalleryApiIndex.Find(name) is not { } method) return [];
+            return catalog[name] = method.Overloads.Select(overload => overload.Select(p =>
+                new UiCodeParameter(p.Name, p.Declaration, GalleryApiGuide.Help(name, p))).ToArray()).ToArray();
+        }
+
+        // Keep the pasted example self-contained without embedding hundreds of API descriptions.
+        string Parameter(UiCodeParameter p) => $"new({GallerySample.String(p.Name)}, {GallerySample.String(p.Declaration)}, {GallerySample.String(p.Documentation)})";
+        string Overload(UiCodeParameter[] group) => "        [" + string.Join(", ", group.Select(Parameter)) + "]";
+        var calls = new[] { "Fluent.Button", "Material.Button", "Dux.CodeEditor" }.Select(name =>
+            $"    {GallerySample.String(name)} =>\n    [\n{string.Join(",\n", GetParameters(name).Select(Overload))}\n    ],");
+        var names = GalleryApiIndex.EditorMembers;
+        var rows = names.Chunk(4).Select(row => "    " + string.Join(", ", row.Select(GallerySample.String)));
+        var declarations = "static string[] GetFactoryNames() =>\n[\n" + string.Join(",\n", rows) + "\n];";
+        declarations = "// " + GalleryText.Get("This example includes parameter help for three methods. The Gallery uses the complete API catalog.") +
+            "\nstatic UiCodeParameter[][] GetParameters(string name) => name switch\n{\n" +
+            string.Join("\n", calls) + "\n    _ => []\n};\n\n" + declarations;
+        var sample = GallerySample.Create<UiWidget>(() => create(names, GetParameters), "var factoryNames = GetFactoryNames();",
+            declarations, expression: FactoryBody(source));
+        return new("CodeEditor", description, sample);
+    }
+
     private static string FactoryBody(string source)
     {
         var arrow = source.IndexOf("=>", StringComparison.Ordinal);
@@ -574,9 +602,10 @@ internal static class GalleryComponentExamples
         Stateful("Dropdown", "Open the list and choose a work location.", new UiState<string?>(null), selected =>
         {
             UiSelectOption Location(string id, string country, string code) =>
-                new(id, GalleryText.Get(country)) { Slots = new(Trailing: Fluent.Caption1(code)) };
+                new(id, country) { Slots = new(Trailing: Fluent.Caption1(code)) };
             return Fluent.Dropdown(GalleryText.Get("Work location"), selected.Binding,
-                [Location("kr", "South Korea", "KR"), Location("us", "United States", "US"), Location("jp", "Japan", "JP")],
+                [Location("kr", GalleryText.Get("South Korea"), "KR"), Location("us", GalleryText.Get("United States"), "US"),
+                 Location("jp", GalleryText.Get("Japan"), "JP")],
                 new(Placeholder : GalleryText.Get("Choose a location"), ExpandLabel : GalleryText.Get("Open list")));
         }, current => TextState("selected", current, nullable : true)),
         Stateful("Combobox", "Type a city name to filter the list or to enter a city of your own.", new UiState<string>(string.Empty), new UiState<string?>(null), (query, selected) =>
@@ -630,6 +659,58 @@ internal static class GalleryComponentExamples
             var source = "public static class Messages\n{\n" + string.Join("\n", lines) + "\n}";
             return new UiCodeView(source, new(Wrap : false, MaximumVisibleLines : 10, InitiallyExpanded : false),
                 GalleryText.CodeViewLabels() with { AccessibleName = GalleryText.Get("CodeView preview") });
+        }),
+        Example("MarkdownLabel", "Mix emphasis, inline code and color in a single label. Resize the window to see the text wrap.", () =>
+            Dux.Column(new(Spacing: 12, MainAxisSize: UiMainAxisSize.Min),
+                Dux.MarkdownLabel(GalleryText.Get("**Release notes** · Read `CHANGELOG.md` before publishing.")),
+                Dux.InlineText([
+                    new(GalleryText.Get("Passed"), UiInlineTextWeight.Bold) { Color = new(26, 154, 118) },
+                    new("   "),
+                    .. UiInlineTextRun.Code("bool Wrap = true"),
+                    new("   "),
+                    .. UiInlineTextRun.Markdown(GalleryText.Get("This **label** wraps without a scrollbar."))]))),
+        EditorExample("Type Fluent.Button( to see the current parameter. Ctrl+Space lists methods or named arguments. Enter or Tab inserts a suggestion. Esc closes it. Ctrl+Shift+Space reopens parameter help and Alt+↑/↓ switches overloads.", (factoryNames, GetParameters) =>
+        {
+            var source = new UiState<string>("UiWidget Build()\n{\n    return Fluent.Button(\"Save\");\n}");
+            var editor = Dux.CodeEditor("C#", source.Binding, new(Height: 230, Wrap: true)
+            {
+                SignatureHelp = request => request.GetCSharpCall() is { } call
+                    ? call.Describe(GetParameters(call.Name)) : null,
+                Completions = request =>
+                {
+                    static bool Identifier(char c) => char.IsLetterOrDigit(c) || c == '_';
+                    var start = request.Caret;
+                    var end = start;
+                    while (start > 0 && Identifier(request.Text[start - 1])) start--;
+                    while (end < request.Text.Length && Identifier(request.Text[end])) end++;
+                    var before = request.Text.AsSpan(0, start);
+                    string? scope = null;
+                    if (before.EndsWith("."))
+                    {
+                        var i = before.Length - 1;
+                        while (i > 0 && Identifier(before[i - 1])) i--;
+                        scope = before[i..^1].ToString();
+                        if (scope is not ("Fluent" or "Material" or "Dux")) return null;
+                    }
+                    else if (!request.Explicit && start == request.Caret)
+                        return null;
+
+                    if (scope is null && request.GetCSharpCall() is { } call &&
+                        call.CompleteNames(request, GetParameters(call.Name)) is { } arguments)
+                        return arguments;
+
+                    string[] roots = ["Fluent", "Dux", "Material", "UiWidget", "UiCodeEditorOptions",
+                        "UiState", "new", "return", "var"];
+                    var qualifier = scope is null ? "" : scope + ".";
+                    var prefix = qualifier + request.Text[start..request.Caret];
+                    var matches = (scope is null ? roots : factoryNames)
+                        .Where(key => key.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+                        .Select(key => key[qualifier.Length..])
+                        .Select(name => new UiCodeCompletion(name, name, scope ?? "C#")).ToArray();
+                    return matches.Length == 0 ? null : new UiCodeCompletionList(start, end - start, matches);
+                }
+            });
+            return editor;
         }),
         CreateAnimation(),
         CreateImage(imageDecoder)

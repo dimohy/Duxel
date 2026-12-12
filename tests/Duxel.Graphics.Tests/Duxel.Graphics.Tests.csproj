@@ -51,6 +51,8 @@
     <Compile Include="../../samples/Duxel.Gallery/TextFieldPage.cs" Link="Observer/TextFieldPage.cs" />
     <Compile Include="../../samples/Duxel.Gallery/CardNudgePage.cs" Link="Observer/CardNudgePage.cs" />
     <Compile Include="../../samples/Duxel.Gallery/CarouselPage.cs" Link="Observer/CarouselPage.cs" />
+    <Compile Include="../../samples/Duxel.Gallery/ColorSelectionPage.cs" Link="Observer/ColorSelectionPage.cs" />
+    <Compile Include="../../samples/Duxel.Gallery/GuidancePage.cs" Link="Observer/GuidancePage.cs" />
     <Compile Include="../../samples/Duxel.Gallery/NavigationBarPage.cs" Link="Observer/NavigationBarPage.cs" />
     <Compile Include="../../samples/Duxel.Gallery/CalendarPage.cs" Link="Observer/CalendarPage.cs" />
     <Compile Include="../../samples/Duxel.Gallery/GalleryCalendarCulture.cs" Link="Observer/GalleryCalendarCulture.cs" />
@@ -164,6 +166,8 @@
     <None Update="Fixtures/SliderPalette.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <PropertyGroup>
+    <!-- The linked Gallery reads its host version when it renders the navigation header. -->
+    <Version>$(DuxelVersion)</Version>
     <OutputType>Exe</OutputType>
     <TargetFramework Condition="'$(DuxelBenchmarkFramework)' == ''">net10.0-windows</TargetFramework>
     <TargetFramework Condition="'$(DuxelBenchmarkFramework)' != ''">$(DuxelBenchmarkFramework)</TargetFramework>
@@ -200,7 +204,7 @@
     <Compile Include="../../samples/Duxel.Gallery/LocalizationPage.cs" Link="Observer/LocalizationPage.cs" />
     <Compile Include="../../samples/Duxel.Gallery/GalleryText.cs" Link="Observer/GalleryText.cs" />
     <EmbeddedResource Include="../../samples/Duxel.Gallery/Assets/Localization/GalleryLocalization.tsv" LogicalName="GalleryLocalization.tsv" />
-    <EmbeddedResource Include="../../samples/Duxel.Scenes/LayerCompositionScene.cs;../../samples/Duxel.Scenes/MoonlakeScene.cs;../../samples/Duxel.Scenes/MoonlakeRegatta.cs;../../src/Duxel.Core/UiImmediateContext.Layers.cs;../../src/Duxel.Core/UiImmediateContext.Animation.cs;../../src/Duxel.Core/UiGpuParticles.cs;../../src/Duxel.Core/UiCamera2D.cs;../../src/Duxel.Core/UiParallaxCamera.cs;../../src/Duxel.Core/UiDrawListBuilder.Sprites.cs" LogicalName="GallerySource.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="../../samples/Duxel.Scenes/*.cs;../../src/Duxel.Core/UiImmediateContext.Layers.cs;../../src/Duxel.Core/UiImmediateContext.Animation.cs;../../src/Duxel.Core/UiGpuParticles.cs;../../src/Duxel.Core/UiCamera2D.cs;../../src/Duxel.Core/UiParallaxCamera.cs;../../src/Duxel.Core/UiDrawListBuilder.Sprites.cs" LogicalName="GallerySource.%(Filename)%(Extension)" />
     <EmbeddedResource Include="../../src/Duxel.Fluent2/Assets/FluentIcons/*.json" LogicalName="GalleryIcons.%(Filename)%(Extension)" />
     <Compile Include="../../samples/Duxel.Gallery/IconCatalogPage.cs" Link="Observer/IconCatalogPage.cs" />
     <Compile Include="../../samples/Duxel.Gallery/MotionPreview.cs" Link="Observer/MotionPreview.cs" />
@@ -333,6 +337,23 @@
     <Compile Include="../../samples/Duxel.Gallery/GalleryComponentExamples.cs" Link="Observer/GalleryComponentExamples.cs" />
     <Compile Include="../../samples/Duxel.Gallery/GallerySample.cs" Link="GallerySample.cs" />
     <Compile Include="../../samples/Duxel.Gallery/GalleryPageFrame.cs" Link="Observer/GalleryPageFrame.cs" />
+    <Compile Include="../../samples/Duxel.Gallery/BezierPage.cs" Link="Observer/BezierPage.cs" />
+    <Compile Include="../../samples/Duxel.Gallery/OrderDeskPage.cs" Link="Observer/OrderDeskPage.cs" />
+    <Compile Include="../../samples/Duxel.Gallery/CafeArtwork.cs" Link="Observer/CafeArtwork.cs" />
+    <Compile Include="../../samples/Duxel.Gallery/GalleryWorkspaceBody.cs" Link="Observer/GalleryWorkspaceBody.cs" />
+    <Compile Include="../../samples/Duxel.Gallery/SupportInboxPage.cs" Link="Observer/SupportInboxPage.cs" />
+    <Compile Include="../../samples/Duxel.Gallery/ObserverYamlControlProbe.cs" Link="Observer/ObserverYamlControlProbe.cs" />
+    <Compile Include="../../samples/Duxel.Gallery/GalleryYamlCompletions.cs" Link="Observer/GalleryYamlCompletions.cs" />
+    <Compile Include="../../samples/Duxel.Gallery/GalleryYamlCursor.cs" Link="Observer/GalleryYamlCursor.cs" />
+    <Compile Include="../../samples/Duxel.Gallery/GalleryYamlPage.cs" Link="Observer/GalleryYamlPage.cs" />
+    <Compile Include="../../samples/Duxel.Gallery/GalleryYamlPreview.cs" Link="Observer/GalleryYamlPreview.cs" />
+    <Compile Include="../../samples/Duxel.Gallery/GalleryYamlLessons.cs" Link="Observer/GalleryYamlLessons.cs" />
+    <Compile Include="../../samples/Duxel.Gallery/GalleryYamlBuiltIns.cs" Link="Observer/GalleryYamlBuiltIns.cs" />
+    <Compile Include="../../samples/Duxel.Gallery/GalleryYamlDocument.cs" Link="Observer/GalleryYamlDocument.cs" />
+    <Compile Include="../../samples/Duxel.Gallery/GalleryYamlRuntime.cs" Link="Observer/GalleryYamlRuntime.cs" />
+    <Compile Include="../../samples/Duxel.Gallery/GalleryApiCalls.cs" Link="Observer/GalleryApiCalls.cs" />
+    <Compile Include="../../samples/Duxel.Gallery/GalleryApiReference.cs" Link="Observer/GalleryApiReference.cs" />
+    <Compile Include="../../samples/Duxel.Gallery/GalleryApiGuide.cs" Link="Observer/GalleryApiGuide.cs" />
   </ItemGroup>
   <ItemGroup>
     <None Include="../../samples/Duxel.Gallery/Assets/Brand/*.svg" Link="Assets/Brand/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />

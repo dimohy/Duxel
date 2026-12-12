@@ -1,0 +1,13 @@
+schema: 1
+screen: GallerySupport
+using: [Dux, Fluent]
+state:
+  Draft: ""
+view:
+  Column:
+    - $spacing: 10
+    - MarkdownLabel: { markdown: "**#1048** · Missing export" }
+    - Text: { text: "The export completed, but where did the PDF go?" }
+    - Textarea: { label: "Draft reply", value: { bind: Draft }, width: 306, height: 100 }
+    - Text: { text: { read: Draft } }
+    - Button: { label: "Add reply", onClick: Reply }

@@ -21,11 +21,19 @@ internal static class RenderLabTests
         using var fixture = new PresentationReuseTests.Fixture(3, false, PresentationTestPlatform.Create(1280, 900), msaaSamples: 4);
         using var tree = new UiAccessibilityTree();
         using var gallery = new ObserverScreen(ObserverServices.CreateWindows());
+        var fonts = GalleryText.ConfigureFonts(new());
+        fixture.Context.SetTypographyFonts(fonts.Typography);
+        fixture.Context.SetDirectTextSecondaryFontPath(fonts.DirectTextSecondaryFontPath);
         fixture.Context.SetDesign(UiCompiledDesign.Windows11Dark);
         fixture.Context.SetAccessibilityTree(tree);
         var clipboard = new SourceClipboard();
         fixture.Context.SetClipboard(clipboard);
-        void Draw(UiImmediateContext ui) => gallery.Render(ui);
+        void Draw(UiImmediateContext ui)
+        {
+            var size = fixture.Context.GetIO().DisplaySize;
+            ui.GetWindowDrawList().AddRectFilled(new(0, 0, size.X, size.Y), ui.GetStyle().WindowBg);
+            gallery.Render(ui);
+        }
         byte[] Frame(UiInputState? input = null) => fixture.Capture(Draw, input);
         RenderLabPage Open(string id)
         {
@@ -36,6 +44,10 @@ internal static class RenderLabTests
             var headings = tree.CaptureSnapshot().Elements.Select(element => element.Node.Name).ToHashSet(StringComparer.Ordinal);
             Check(headings.Contains(GalleryText.Get("How to compare")) && headings.Contains(GalleryText.Get("What Duxel provides")),
                 "comparison instructions and Duxel advantage on " + id);
+            Act("Copy scene code");
+            Check(clipboard.Text == GalleryPageSource.ReadRaw(page.SceneSource) &&
+                clipboard.Text.Contains("namespace Duxel.Scenes;") && !clipboard.Text.Contains("GalleryText."),
+                "copied scene is the compiled, Gallery-independent C# for " + id);
             return page;
         }
         void Act(string key, UiAccessibilityAction action = UiAccessibilityAction.Invoke)
@@ -69,6 +81,12 @@ internal static class RenderLabTests
         for (int i = 0; i < 66; i++) fixture.Submit(Draw);
         Frame();
         Check(speed.SamplePairs == 30 && speed.Observation.Contains("AddSprites"), "matched CPU samples reached completion");
+        Check(speed.Observation.Contains("95") && speed.Observation.Contains("µs"), "draw-list timing includes tail latency and units");
+        Act("Set baseline");
+        Act("Copy readings");
+        Check(clipboard.Text.Contains(speed.Observation) && clipboard.Text.Contains("SpriteField.cs"), "copy includes the measured distribution");
+        for (int i = 0; i < 75; i++) fixture.Submit(Draw);
+        fixture.WriteCapturePng(Path.Combine(output, "sprites.png"), Frame());
         Act("UiDrawListBuilder.Sprites.cs");
         Check(speed.Samples[0].Source == GallerySample.LocalizeSource(GalleryPageSource.ReadRaw("UiDrawListBuilder.Sprites")), "selected API source");
         ClickScene(Pointer(Canvas(speed.Title)));
@@ -146,14 +164,22 @@ internal static class RenderLabTests
         var picking = (CameraPickingPage)Open("Camera and picking");
         area = Canvas(picking.Title);
         var mouse = Pointer(area);
-        var stableGeometry = picking.GeometryBuilds;
-        var startPixels = Region(Frame(), area);
+        // Move away from the nearest culling boundary before measuring replay. Depending on
+        // the preview width, even a short drag from the origin can cross a column of beacons.
+        const float delta = 8;
+        float edge = area.Width * .5f + BeaconGrid.Radius;
+        float offset = MathF.Abs(MathF.IEEERemainder(edge, BeaconGrid.SpacingX)) <= delta ? BeaconGrid.SpacingX / 2 : 0;
+        UiInputState Pan(float x) => mouse with { MousePosition = new(mouse.MousePosition.X + x, mouse.MousePosition.Y) };
         Frame(mouse with { LeftMouseDown = true, LeftMousePressed = true });
-        var shortDrag = mouse with { MousePosition = new(mouse.MousePosition.X + 8, mouse.MousePosition.Y) };
-        Frame(shortDrag with { LeftMouseDown = true });
-        var movedPixels = Region(Frame(shortDrag with { LeftMouseReleased = true }), area);
-        Check(picking.GeometryBuilds == stableGeometry && !startPixels.AsSpan().SequenceEqual(movedPixels),
-            "camera pan moves retained beacon geometry without rebuilding a stable visible range");
+        var startPixels = Region(Frame(Pan(offset) with { LeftMouseDown = true }), area);
+        var stableGeometry = picking.GeometryBuilds;
+        var beforePan = picking.Observation;
+        var movedPixels = Region(Frame(Pan(offset + delta) with { LeftMouseDown = true }), area);
+        Check(picking.GeometryBuilds == stableGeometry && picking.CameraCenter.X == -(offset + delta)
+            && beforePan == picking.Observation && !startPixels.AsSpan().SequenceEqual(movedPixels),
+            "camera pan moves retained geometry without rebuilding a stable visible range");
+        Frame(Pan(offset + BeaconGrid.SpacingX) with { LeftMouseReleased = true });
+        Check(picking.GeometryBuilds == stableGeometry + 1, "crossing a column rebuilds even if the visible count is unchanged");
         Act("Reset camera");
         Frame(mouse with { LeftMouseDown = true, LeftMousePressed = true });
         Frame(mouse with { LeftMouseReleased = true });
@@ -196,8 +222,16 @@ internal static class RenderLabTests
         Act("Reset camera");
         Act("Zoom in"); Act("Pan right");
         var culled = Region(Frame(), area);
+        var baseline = picking.Observation;
+        Act("Set baseline");
         Act("Cull offscreen objects", UiAccessibilityAction.Toggle);
         Check(picking.Observation.Contains("369/369") && culled.AsSpan().SequenceEqual(Region(Frame(), area)), "culling saves submissions and preserves pixels");
+        Act("Copy readings");
+        Check(clipboard.Text.Contains(baseline) && clipboard.Text.Contains("369/369") && clipboard.Text.Contains("DIP"),
+            "comparison preserves the culled reading, current result and viewport");
+        Act("Clear baseline");
+        Act("Copy readings");
+        Check(!clipboard.Text.Contains(baseline) && clipboard.Text.Contains("369/369"), "clearing a baseline keeps the live reading");
         Act("Copy full page C#");
         Check(clipboard.Text == gallery.FullImplementationForPage(picking.Title)
             && clipboard.Text.Contains("GalleryText.Get(\"Pan left\")", StringComparison.Ordinal),
@@ -232,7 +266,53 @@ internal static class RenderLabTests
         Check(motion.Target > .7f && motion.Observation.Contains("InOutSine", StringComparison.Ordinal) &&
               motion.Observation.Contains("OutCubic", StringComparison.Ordinal), "dragging the target updates the readout for all easing tracks");
         Frame(Pointer(area, .78f) with { LeftMouseReleased = true });
+        Act("At 25%");
+        Check(motion.LastPositions is { Linear: 25, Sine: 15, Cubic: 58, Target: 100 }, "sample the three curves at the same quarter time");
+        Act("Set baseline");
+        Act("At 75%");
+        var threeQuarters = Region(Frame(), area);
+        Check(motion.LastPositions is { Linear: 75, Sine: 85, Cubic: 98, Target: 100 } &&
+            threeQuarters.AsSpan().SequenceEqual(Region(Frame(), area)), "sampled curves hold steady between frames");
+        Act("Copy readings");
+        Check(clipboard.Text.Contains("InOutSine 15%") && clipboard.Text.Contains("InOutSine 85%"),
+            "curve comparison includes fixed times and positions");
+        for (int i = 0; i < 75; i++) fixture.Submit(Draw);
         fixture.WriteCapturePng(Path.Combine(output, "easing.png"), Frame());
+        Act("Reverse direction");
+        Check(motion.LastPositions is { Target: 0 }, "reversing exits the fixed-time view");
+
+        var bezier = (BezierPage)Open(BezierPage.PageTitle);
+        area = Canvas(bezier.Title);
+        var fixedFour = bezier.Comparison.Fixed;
+        var fine = bezier.Comparison.Adaptive;
+        Check(fixedFour.Segments == 4 && fine.Segments > 4 && fine.SampledError < .35f &&
+            fixedFour.SampledError > fine.SampledError, $"adaptive subdivision improves the coarse approximation ({fixedFour} vs {fine})");
+        Act("Set baseline");
+        Act("32 segments");
+        Check(bezier.Comparison.Fixed.SampledError < fixedFour.SampledError && bezier.Comparison.Adaptive == fine,
+            "increasing fixed segmentation leaves the adaptive curve unchanged");
+        Act("Fine tolerance", UiAccessibilityAction.Toggle);
+        Check(bezier.Comparison.Adaptive.Segments < fine.Segments && bezier.Comparison.Adaptive.SampledError <= 2,
+            "a looser tolerance uses fewer line segments");
+        Act("Straight line");
+        Check(bezier.Comparison.Adaptive is { Segments: 1, SampledError: < .001f }, "one segment suffices for a straight line");
+        var straight = Region(Frame(), area);
+        var handle = Pointer(area, .64f, .61f);
+        Frame(handle with { LeftMouseDown = true, LeftMousePressed = true });
+        Frame(Pointer(area, .84f, .16f) with { LeftMouseDown = true });
+        var bent = Frame(Pointer(area, .84f, .16f) with { LeftMouseReleased = true });
+        Check(bezier.Comparison.Adaptive.Segments > 1 && !straight.AsSpan().SequenceEqual(Region(bent, area)),
+            "dragging a control point in the right panel bends both paths");
+        Act("Reset curve");
+        Check(bezier.Comparison.Adaptive == fine && bezier.Comparison.Fixed == fixedFour, "reset restores both error measurements");
+        Act("Clear baseline");
+        for (int i = 0; i < 75; i++) fixture.Submit(Draw);
+        fixture.WriteCapturePng(Path.Combine(output, "bezier.png"), Frame());
+        var collapsed = new BezierComparison();
+        collapsed.Update(default, 12, .1f);
+        Check(collapsed.Adaptive is { Segments: 1, SampledError: 0 }, "coincident endpoints have a finite distance");
+        collapsed.Update(new(new(0, 0), new(40, 0), new(-20, 0), new(4, 0)), 4, .1f);
+        Check(collapsed.Adaptive is { Segments: > 1, SampledError: < .11f }, "collinear overshoots use the finite chord");
 
         var particles = (ParticleSimulationPage)Open("GPU particle simulation");
         area = Canvas(particles.Title);

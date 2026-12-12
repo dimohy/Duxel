@@ -1331,7 +1331,8 @@ public sealed partial class UiImmediateContext
                         {
                             var pressed = held && state.PressedValue == items[i].Value;
                             var touchActivated = touchItemFeedback && touchActivation == i;
-                            var visual = new UiButtonInteraction(touchActivated, hit == i || childIndex == i,
+                            var visual = new UiButtonInteraction(touchActivated, hit == i || childIndex == i ||
+                                state.HighlightEditorSelection && state.Focused == i,
                                 pressed || state.KeyboardPressed && state.Focused == i)
                             {
                                 Focused = interaction.Focused && state.Focused == i && childIndex < 0,

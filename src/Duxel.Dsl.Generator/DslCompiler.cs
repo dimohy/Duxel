@@ -1,10 +1,7 @@
 using System.Globalization;
-using Microsoft.CodeAnalysis.CSharp;
 using YamlDotNet.Core;
 
 namespace Duxel.Dsl.Generator;
-
-internal enum DslType { String, NullableString, Bool, Int, Float, NullableFloat, Double, Color, InteractionSource, ObjectReference }
 
 internal sealed record DslScreen(string Name, Mark Location, string Expression,
     IReadOnlyList<DslState> States, IReadOnlyList<string> Actions, bool IsComponent, IReadOnlyCollection<string> Dependencies);
@@ -30,16 +27,44 @@ internal sealed record DslState(string Name, DslType Type, string Initial, strin
     };
 }
 
-internal sealed class DslCompiler(DslWidgetSets widgetSets, IReadOnlyDictionary<string, DslComponent> components)
+internal sealed partial class DslCompiler(DslWidgetSets widgetSets, IReadOnlyDictionary<string, DslComponent> components)
 {
+    // The live Gallery consumes the same resolved names, normalized layout and overload choice.
+    // No preview dependency or callback is emitted in the source generator.
+    partial void Resolved(DslMap widget, string name, DslMap properties, DslFactory? factory);
+
     private const string ComponentPrefix = "Components.";
-    private static readonly string[] Widgets =
-        [
-            "Dux.Column", "Dux.Row", "Dux.Padding", "Dux.Wrap", "Dux.UniformGrid", "Dux.SizedBox", "Dux.ScrollView", "Dux.Stack", "Dux.PageSwitch", "Dux.Animate",
-            "Dux.Expanded", "Dux.Flexible", "Dux.FlexSpacer",
-            "Fluent.Text", "Fluent.Input", "Fluent.Textarea", "Fluent.Switch", "Fluent.Checkbox", "Fluent.Button",
-            "Fluent.Slider", "Fluent.ProgressBar", "Fluent.Badge", "Fluent.Divider", "Fluent.Card"
-        ];
+    // The compiler and code completion use one set of accepted keys and layout shorthand rules.
+    internal enum Body { Properties, Child, Children }
+    internal sealed record WidgetShape(Body Body, string[] Keys);
+    internal static readonly IReadOnlyDictionary<string, WidgetShape> Widgets =
+        new Dictionary<string, WidgetShape>(StringComparer.Ordinal)
+    {
+        ["Dux.Column"] = new(Body.Children, ["spacing", "crossAxisAlignment"]),
+        ["Dux.Row"] = new(Body.Children, ["spacing", "crossAxisAlignment"]),
+        ["Dux.Wrap"] = new(Body.Children, ["spacing", "runSpacing"]),
+        ["Dux.UniformGrid"] = new(Body.Children, ["columns", "spacing", "rowHeight"]),
+        ["Dux.Stack"] = new(Body.Children, ["fit"]),
+        ["Dux.PageSwitch"] = new(Body.Children, ["selected"]),
+        ["Dux.Animate"] = new(Body.Child, ["active", "from", "to", "durationMs", "easing", "curve", "clipToBounds"]),
+        ["Dux.Padding"] = new(Body.Child, ["all"]),
+        ["Dux.SizedBox"] = new(Body.Child, ["width", "height"]),
+        ["Dux.Expanded"] = new(Body.Child, ["flex"]),
+        ["Dux.Flexible"] = new(Body.Child, ["flex"]),
+        ["Dux.ScrollView"] = new(Body.Child, ["axis", "width", "height", "allowMouseContentDrag", "reverseVertical"]),
+        ["Fluent.Card"] = new(Body.Child, ["title"]),
+        ["Dux.FlexSpacer"] = new(Body.Properties, ["flex"]),
+        ["Fluent.Text"] = new(Body.Properties, ["style", "text", "options"]),
+        ["Fluent.Input"] = new(Body.Properties, ["label", "value", "maxLength", "width", "textLayoutState", "onTextLayout", "textGeometricTransform", "textMotion", "displayTransformation", "displayStyling", "displayParagraphStyling"]),
+        ["Fluent.Textarea"] = new(Body.Properties, ["label", "value", "maxLength", "width", "height", "textLayoutState", "onTextLayout", "textGeometricTransform", "textMotion", "displayTransformation", "displayStyling", "displayParagraphStyling", "preserveLineBreaks"]),
+        ["Fluent.Switch"] = new(Body.Properties, ["label", "value"]),
+        ["Fluent.Checkbox"] = new(Body.Properties, ["label", "value"]),
+        ["Fluent.Button"] = new(Body.Properties, ["label", "onClick"]),
+        ["Fluent.Slider"] = new(Body.Properties, ["label", "value", "minimum", "maximum", "step", "onValueChangeFinished", "interactionSource"]),
+        ["Fluent.ProgressBar"] = new(Body.Properties, ["value", "maximum", "height"]),
+        ["Fluent.Badge"] = new(Body.Properties, ["text"]),
+        ["Fluent.Divider"] = new(Body.Properties, ["text"]),
+    };
 
     private readonly Dictionary<string, StateUse> _states = new(StringComparer.Ordinal);
     private readonly HashSet<string> _actions = new(StringComparer.Ordinal);
@@ -80,7 +105,7 @@ internal sealed class DslCompiler(DslWidgetSets widgetSets, IReadOnlyDictionary<
             {
                 var group = node.Scalar();
                 if (!widgetSets.HasGroup(group.Text))
-                    throw new DslError(group.Start, $"Unknown widget group '{group.Text}'. Reference its widget package.");
+                    throw new DslError(group.Start, "Unknown widget group '{0}'. Reference its widget package.", group.Text);
                 if (!_imports.Add(group.Text))
                     throw new DslError(group.Start, $"Duplicate widget group '{group.Text}'.");
             }
@@ -97,7 +122,7 @@ internal sealed class DslCompiler(DslWidgetSets widgetSets, IReadOnlyDictionary<
         {
             var (nameKey, use) = (entry.Key, entry.Value);
             if (!use.Introduced)
-                throw new DslError(use.Location, $"Unknown state '{nameKey}'. Declare it in 'state' or introduce it with 'bind'.");
+                throw new DslError(use.Location, "Unknown state '{0}'. Declare it in 'state' or introduce it with 'bind'.", nameKey);
             if (nameKey == name + "State")
                 throw new DslError(use.Location, $"State '{nameKey}' matches the name of its generated state type.");
             if (_isComponent && use.Input && use.ComponentInput is null)
@@ -179,24 +204,22 @@ internal sealed class DslCompiler(DslWidgetSets widgetSets, IReadOnlyDictionary<
         var name = ResolveWidget(entry.Key);
         if (name.StartsWith(ComponentPrefix, StringComparison.Ordinal) &&
             components.TryGetValue(name.Substring(ComponentPrefix.Length), out var component))
-            return CompileComponent(component, entry.Value.Map());
-        if (widgetSets.HasWidget(name))
-            return CompileExternalWidget(name, entry.Value.Map());
-        var properties = name switch
         {
-            "Dux.Column" or "Dux.Row" => ReadChildren(entry.Value, "spacing", "crossAxisAlignment"),
-            "Dux.Wrap" => ReadChildren(entry.Value, "spacing", "runSpacing"),
-            "Dux.UniformGrid" => ReadChildren(entry.Value, "columns", "spacing", "rowHeight"),
-            "Dux.Stack" => ReadChildren(entry.Value, "fit"),
-            "Dux.PageSwitch" => ReadChildren(entry.Value, "selected"),
-            "Dux.Animate" => ReadChild(entry.Value.Map(), "active", "from", "to", "durationMs", "easing", "curve", "clipToBounds"),
-            "Dux.Padding" => ReadChild(entry.Value.Map(), "all"),
-            "Dux.SizedBox" => ReadChild(entry.Value.Map(), "width", "height"),
-            "Dux.Expanded" or "Dux.Flexible" => ReadChild(entry.Value.Map(), "flex"),
-            "Dux.ScrollView" => ReadChild(entry.Value.Map(), "axis", "width", "height", "allowMouseContentDrag", "reverseVertical"),
-            "Fluent.Card" => ReadChild(entry.Value.Map(), "title"),
+            Resolved(widget, name, entry.Value.Map(), null);
+            return CompileComponent(component, entry.Value.Map());
+        }
+        if (widgetSets.HasWidget(name))
+            return CompileExternalWidget(widget, name, entry.Value.Map());
+        var shape = Widgets[name];
+        var properties = shape.Body switch
+        {
+            Body.Children => ReadChildren(entry.Value, shape.Keys),
+            Body.Child => ReadChild(entry.Value.Map(), shape.Keys),
             _ => entry.Value.Map()
         };
+        if (shape.Body == Body.Properties)
+            properties.Allow(shape.Keys);
+        Resolved(widget, name, properties, null);
         switch (name)
         {
             case "Dux.Column":
@@ -244,7 +267,6 @@ internal sealed class DslCompiler(DslWidgetSets widgetSets, IReadOnlyDictionary<
                 var flex = properties.Optional("flex") is { } weight ? PositiveInteger(weight, "flex") : "1";
                 return Factory(name, $"{Child(properties)}, {flex}");
             case "Dux.FlexSpacer":
-                properties.Allow("flex");
                 return Factory(name, properties.Optional("flex") is { } spacerWeight ? PositiveInteger(spacerWeight, "flex") : "1");
             case "Dux.ScrollView":
                 var axis = properties.Optional("axis")?.Scalar();
@@ -269,32 +291,26 @@ internal sealed class DslCompiler(DslWidgetSets widgetSets, IReadOnlyDictionary<
             case "Dux.Animate":
                 return Animate(properties);
             case "Fluent.Text":
-                properties.Allow("style", "text", "options");
                 var style = properties.Optional("style")?.Scalar();
                 var styleName = style?.Text ?? "Body1";
                 if (!widgetSets.Typography.Contains(styleName))
-                    throw new DslError(style?.Start ?? entry.Key.Start, $"Unknown Fluent text style '{styleName}'.");
+                    throw new DslError(style?.Start ?? entry.Key.Start, "Unknown Fluent text style '{0}'.", styleName);
                 var fluentText = $"global::Duxel.Core.Text.{styleName}, {Text(properties.Required("text"))}";
                 if (properties.Optional("options") is { } typography)
                     fluentText += ", " + OptionsArgument(widgetSets.FluentTextOptions ??
                         throw new DslError(typography.Start, "The referenced Fluent 2 version does not support text options."), typography);
                 return Factory(name, fluentText);
             case "Fluent.Input":
-                properties.Allow("label", "value", "maxLength", "width", "textLayoutState", "onTextLayout", "textGeometricTransform", "textMotion", "displayTransformation", "displayStyling", "displayParagraphStyling");
                 return Factory(name, TextInput(properties) + TextLayoutOptions(properties));
             case "Fluent.Textarea":
-                properties.Allow("label", "value", "maxLength", "width", "height", "textLayoutState", "onTextLayout", "textGeometricTransform", "textMotion", "displayTransformation", "displayStyling", "displayParagraphStyling", "preserveLineBreaks");
                 return Factory(name, $"{TextInput(properties)}, {Number(properties.Optional("height"), "0f")}" +
                     TextLayoutOptions(properties, properties.Optional("preserveLineBreaks")));
             case "Fluent.Switch":
             case "Fluent.Checkbox":
-                properties.Allow("label", "value");
                 return Factory(name, $"{Label(properties)}, {Binding(properties, DslType.Bool)}");
             case "Fluent.Button":
-                properties.Allow("label", "onClick");
                 return Factory(name, $"{Label(properties)}, {Callback(properties.Required("onClick"))}");
             case "Fluent.Slider":
-                properties.Allow("label", "value", "minimum", "maximum", "step", "onValueChangeFinished", "interactionSource");
                 var minimum = FiniteNumber(properties.Required("minimum"));
                 var maximumNode = properties.Required("maximum");
                 var maximum = FiniteNumber(maximumNode);
@@ -308,7 +324,6 @@ internal sealed class DslCompiler(DslWidgetSets widgetSets, IReadOnlyDictionary<
                     sliderArguments += $", identity: default, onValueChangeFinished: {Callback(onFinished)}";
                 return Factory(name, sliderArguments);
             case "Fluent.ProgressBar":
-                properties.Allow("value", "maximum", "height");
                 var max = PositiveNumber(properties.Optional("maximum"), "100f", "maximum");
                 var progress = properties.Required("value");
                 var bar = Factory(name, progress is DslValue
@@ -318,10 +333,8 @@ internal sealed class DslCompiler(DslWidgetSets widgetSets, IReadOnlyDictionary<
                 var barHeight = PositiveNumber(properties.Optional("height"), "2f", "height");
                 return Factory("Dux.SizedBox", $"{bar}, height : {barHeight}");
             case "Fluent.Badge":
-                properties.Allow("text");
                 return Factory(name, Text(properties.Required("text")));
             case "Fluent.Divider":
-                properties.Allow("text");
                 return Factory(name, properties.Optional("text") is { } caption ? Text(caption) : Literal(""));
             case "Fluent.Card":
                 return Factory(name, $"{Literal(properties.Required("title").Scalar().Text)}, {Child(properties)}");
@@ -383,7 +396,7 @@ internal sealed class DslCompiler(DslWidgetSets widgetSets, IReadOnlyDictionary<
         return value;
     }
 
-    private string CompileExternalWidget(string name, DslMap properties)
+    private string CompileExternalWidget(DslMap widget, string name, DslMap properties)
     {
         var overloads = widgetSets.Factories(name);
         properties.Allow(overloads.SelectMany(factory => factory.Parameters).Select(parameter => parameter.Name)
@@ -405,6 +418,7 @@ internal sealed class DslCompiler(DslWidgetSets widgetSets, IReadOnlyDictionary<
             selected = ResolveOptionalFloatOverloads(tied, properties)
                 ?? throw new DslError(properties.Start, $"Properties are ambiguous for '{name}'.");
         }
+        Resolved(widget, name, properties, selected);
         return Construct(selected, properties);
     }
 
@@ -667,7 +681,7 @@ internal sealed class DslCompiler(DslWidgetSets widgetSets, IReadOnlyDictionary<
             {
                 var name = entry.Key.Text.Substring(1);
                 if (!options.Contains(name))
-                    throw new DslError(entry.Key.Start, $"Unknown layout property '{entry.Key.Text}'.");
+                    throw new DslError(entry.Key.Start, "Unknown layout property '{0}'.", entry.Key.Text);
                 property = entry with { Key = entry.Key with { Text = name } };
             }
             AddLayoutProperty(properties, property);
@@ -679,13 +693,13 @@ internal sealed class DslCompiler(DslWidgetSets widgetSets, IReadOnlyDictionary<
     {
         var key = property.Key;
         if (properties.ContainsKey(key.Text))
-            throw new DslError(key.Start, $"Duplicate layout property '{key.Text}'.");
+            throw new DslError(key.Start, "Duplicate layout property '{0}'.", key.Text);
         properties.Add(key.Text, property);
     }
 
     private string ResolveWidget(DslValue node)
     {
-        bool IsAvailable(string name) => widgetSets.HasWidget(name) || Widgets.Contains(name)
+        bool IsAvailable(string name) => widgetSets.HasWidget(name) || Widgets.ContainsKey(name)
             && widgetSets.HasGroup(name.Substring(0, name.IndexOf('.')));
 
         if (node.Text.Contains("."))
@@ -693,7 +707,7 @@ internal sealed class DslCompiler(DslWidgetSets widgetSets, IReadOnlyDictionary<
             if (IsAvailable(node.Text) || node.Text.StartsWith(ComponentPrefix, StringComparison.Ordinal) &&
                 components.ContainsKey(node.Text.Substring(ComponentPrefix.Length)))
                 return node.Text;
-            throw new DslError(node.Start, $"Unknown widget '{node.Text}'.");
+            throw new DslError(node.Start, "Unknown widget '{0}'.", node.Text);
         }
 
         var candidates = _imports.Select(group => $"{group}.{node.Text}").Where(IsAvailable);
@@ -704,7 +718,7 @@ internal sealed class DslCompiler(DslWidgetSets widgetSets, IReadOnlyDictionary<
         return matches.Length switch
         {
             1 => matches[0],
-            0 => throw new DslError(node.Start, $"Unknown widget '{node.Text}'. Add its group to 'using' or use a qualified widget name."),
+            0 => throw new DslError(node.Start, "Unknown widget '{0}'. Add its group to 'using' or use a qualified widget name.", node.Text),
             _ => throw new DslError(node.Start, $"Ambiguous widget '{node.Text}'. Use {string.Join(" or ", matches)}.")
         };
     }
@@ -835,16 +849,8 @@ internal sealed class DslCompiler(DslWidgetSets widgetSets, IReadOnlyDictionary<
     }
 
     private static string Factory(string name, string arguments) => $"global::Duxel.Core.{name}({arguments})";
-    private static string Literal(string value) => SymbolDisplay.FormatLiteral(value, quote : true);
     internal static string ActionParameter(string name) => "on" + name;
 
-    internal static string Identifier(DslValue value)
-    {
-        if (!SyntaxFacts.IsValidIdentifier(value.Text) || SyntaxFacts.GetKeywordKind(value.Text) != SyntaxKind.None
-            || value.Text.StartsWith("@", StringComparison.Ordinal))
-            throw new DslError(value.Start, $"'{value.Text}' is not a usable C# identifier.");
-        return value.Text;
-    }
 
     private static string Number(DslNode? node, string fallback)
     {

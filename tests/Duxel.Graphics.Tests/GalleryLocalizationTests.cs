@@ -1175,7 +1175,15 @@ internal static class GalleryLocalizationTests
                             node.Role == UiAccessibilityRole.Edit ? null : node.Value })
                         .Where(text => !string.IsNullOrEmpty(text) && ContainsHangul(text))
                         .Distinct(StringComparer.Ordinal).ToArray();
-                var snippets = nodes.Where(node => node.Role == UiAccessibilityRole.Edit && node.Name == GalleryText.Get("C# example source"))
+                bool SourceField(UiAccessibilityNode node) => node.Role == UiAccessibilityRole.Edit && page switch
+                {
+                    GalleryYamlPage.PageTitle => node.Name == GalleryText.Get("Duxel YAML editor"),
+                    YamlComponentsPage.Title => node.Name is "StatusCard.duxel" or "GalleryYamlComponents.duxel",
+                    "Material 3 / App bar in a custom vertical viewport" or "Material 3 / Carousel in a custom viewport" =>
+                        node.Name == GalleryText.Get("Example source"),
+                    _ => node.Name == GalleryText.Get("C# example source")
+                };
+                var snippets = nodes.Where(SourceField)
                     .Select(node => node.Value).Where(text => !string.IsNullOrEmpty(text)).ToArray();
                 var sourceCandidates = snippets.SelectMany(text => text!.Split('\n'))
                     .Where(ContainsHangul).Select(line => line.Trim()).Distinct(StringComparer.Ordinal).ToArray();
@@ -1184,7 +1192,7 @@ internal static class GalleryLocalizationTests
                 report.WriteLine(System.Text.Json.JsonSerializer.Serialize(result, json.GalleryLocalizationAuditPage));
 
                 if (!result.PaneFound || result.ObservedSources != result.ExpectedSources)
-                    failures.Add($"{result.Language} / {page}: expected the selected pane and {result.ExpectedSources} C# blocks, found {result.ObservedSources}.");
+                    failures.Add($"{result.Language} / {page}: expected the selected pane and {result.ExpectedSources} source blocks, found {result.ObservedSources}.");
                 if (page == "Localization")
                 {
                     var original = GalleryPageSource.OmitCommonImport(GalleryPageSource.ReadRaw(nameof(LocalizationPage)));
@@ -1220,6 +1228,16 @@ internal static class GalleryLocalizationTests
                     offscreenStrings = offscreenStrings.Where(text => text != "한국어").ToArray();
                     sourceCandidates = sourceCandidates.Where(line =>
                         line != "(\"ko\", message, \"선택한 파일: {0:N0}개\"),").ToArray();
+                }
+                if (page == "Material 3 / Text")
+                {
+                    // Phrase wrapping explicitly exercises Korean text with Locale = "ko" in every UI language.
+                    const string phrase = "대한민국의 역사와 문화";
+                    visibleStrings = visibleStrings.Where(text => text != phrase).ToArray();
+                    offscreenStrings = offscreenStrings.Where(text => text != phrase).ToArray();
+                    var sampleLines = new[] { "Normal wrapping", "Wrap by phrase" }
+                        .Select(label => $"CjkLineBreakColumn({GallerySample.String(GalleryText.Get(label))}, \"{phrase}\", 109,");
+                    sourceCandidates = sourceCandidates.Except(sampleLines, StringComparer.Ordinal).ToArray();
                 }
                 var unexpected = visibleStrings.Concat(offscreenStrings).Concat(sourceCandidates).ToArray();
                 if (unexpected.Length > 0)

@@ -12,6 +12,15 @@ public enum UiPopoverAppearance
 {
     Neutral, Inverted, Brand
 }
+public enum UiPopoverViewport
+{
+    /// <summary>Try the window first. Use the monitor work area when the popup would be clipped.</summary>
+    Auto,
+    /// <summary>Keep automatic positioning inside the window's content area.</summary>
+    Window,
+    /// <summary>Position against the monitor work area, falling back to the window on unsupported hosts.</summary>
+    WorkArea
+}
 internal readonly record struct UiTooltipPopoverBehavior(bool Persistent, bool EnableUserInput, double HoverDelaySeconds,
     bool FitContent = true, bool HasAction = false, bool DismissOnTouchRelease = false);
 internal enum UiTooltipOpenPriority { Programmatic, Hover, DirectInput }
@@ -47,7 +56,8 @@ public readonly record struct UiPopoverOptions(float Width = 280, UiPopoverSize 
     internal UiTooltipPopoverBehavior? TooltipBehavior { get; init; }
     internal string? TooltipAnchorDescription { get; init; }
     internal string? TooltipShowActionLabel { get; init; }
-    internal bool UseDesktopTooltipPlacement { get; init; }
+    /// <summary>Chooses the space available for placement. A separate window is used only for overflow.</summary>
+    public UiPopoverViewport Viewport { get; init; }
     internal bool TooltipContentOwnsSurface { get; init; }
     internal Func<UiControlContext, IUiOverlayMotion>? TooltipMotion { get; init; }
     internal UiPopoverSurfaceOverrides? SurfaceOverrides { get; init; }
@@ -56,6 +66,7 @@ public readonly record struct UiPopoverOptions(float Width = 280, UiPopoverSize 
     internal void Validate()
     {
         if (!float.IsFinite(Width) || Width <= 0 || (uint)Size > 2 || (uint)Appearance > 2
+            || (uint)Viewport > (uint)UiPopoverViewport.WorkArea
             || (uint)TriggerMode > 2 || !double.IsFinite(MouseLeaveDelaySeconds) || MouseLeaveDelaySeconds < 0
             || SurfaceRole is not (UiAccessibilityRole.Group or UiAccessibilityRole.Note or UiAccessibilityRole.Tooltip)
             || TooltipBehavior is { HoverDelaySeconds: var delay } && (!double.IsFinite(delay) || delay < 0)
@@ -120,12 +131,9 @@ internal sealed class UiPopoverInputState : UiOverlayInputState
             return false;
         if (UsesTriangleArrow)
             return arrow.Contains(point);
-        var center = new UiVector2((arrow.BaseStart.X + arrow.BaseEnd.X) / 2 - Bounds.X,
-            (arrow.BaseStart.Y + arrow.BaseEnd.Y) / 2 - Bounds.Y);
-        var dx = arrow.Tip.X - Bounds.X - center.X;
-        var dy = arrow.Tip.Y - Bounds.Y - center.Y;
+        var (center, direction, height) = arrow.FluentGeometry(Bounds);
         var key = new UiImmediateContext.FluentPopupSurfaceKey(Bounds.Width, Bounds.Height, 0, 0, 1, center,
-            dy > 0 ? 0 : dy < 0 ? 1 : dx < 0 ? 2 : 3, false, false, MathF.Abs(dx) + MathF.Abs(dy));
+            direction, false, false, height);
         return UiImmediateContext.FluentPopupArrowContains(point.X - Bounds.X, point.Y - Bounds.Y, key);
     }
     internal override void CancelPendingDismissal() => HoverCloseAt = HoverOpenAt = ProgrammaticCloseAt = null;
@@ -155,6 +163,7 @@ public class UiPopover<TBehavior, TPresentation> : UiControlWidget, IUiLabelTarg
     private UiBinding<bool>? _open;
     private bool? _pending;
     private Action<bool>? _changed;
+    internal Action? ResetOnClose { get; set; }
     private readonly UiPopoverInputState _input = new();
     private readonly UiScrollView _viewport;
     private readonly UiWidget? _anchor;
@@ -225,7 +234,11 @@ public class UiPopover<TBehavior, TPresentation> : UiControlWidget, IUiLabelTarg
         _viewport = Dux.ScrollView(content);
         OwnChild("surface-content", _viewport);
         _input.CanChangeOpen = RequestChange;
-        _input.Changed = value => _changed?.Invoke(value);
+        _input.Changed = value =>
+        {
+            if (!value) ResetOnClose?.Invoke();
+            _changed?.Invoke(value);
+        };
     }
     internal UiPopover(UiWidget anchor, string label, UiWidget content, UiPopoverOptions options)
         : this(label, content, options)
@@ -294,6 +307,7 @@ public class UiPopover<TBehavior, TPresentation> : UiControlWidget, IUiLabelTarg
     private protected override void ReleaseOwnedResources()
     {
         _changed = null;
+        ResetOnClose = null;
         _open = null;
         _anchorMeasurement = null;
         _pending = null;

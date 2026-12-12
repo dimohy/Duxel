@@ -1,0 +1,16 @@
+schema: 1
+screen: GalleryMaterialList
+using: [Dux, Material]
+view:
+  Column:
+    - $spacing: 8
+    - TopAppBar: { title: "Document library" }
+    - ListItem:
+        headline: "Recent activity"
+        supportingText: "Downloaded"
+        onClick: Open
+    - HorizontalDivider: {}
+    - ListItem:
+        headline: "Settings"
+        trailing: { Icon: { symbol: More, size: 20 } }
+    - Badge: { text: "New" }

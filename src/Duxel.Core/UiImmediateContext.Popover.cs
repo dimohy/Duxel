@@ -7,13 +7,21 @@ public sealed partial class UiImmediateContext
     private readonly record struct PopoverMeasurement(UiWidget Content, UiEdgeInsets Padding, float PreferredWidth, float MinimumHeight)
         : IUiPopupMeasurement<PopoverMeasurement>
     {
+        internal static float PaddedHeight(float content, float padding)
+        {
+            // Subtracting the padding must not take a fraction of a pixel away
+            // from the child. A false scrollbar can wrap an entire extra line.
+            var height = content + padding;
+            return height - padding < content ? MathF.BitIncrement(height) : height;
+        }
+
         public static UiPopupContentMeasure Measure(UiControlContext context, PopoverMeasurement content, UiPopupMeasureRequest request)
         {
             var width = MathF.Max(1, MathF.Min(request.Width ?? content.PreferredWidth, request.MaxWidth ?? float.PositiveInfinity));
             var padding = content.Padding;
             var innerWidth = MathF.Max(0, width - padding.Left - padding.Right);
             var natural = context.MeasureParentDataChild(content.Content, null, new(innerWidth, innerWidth, 0, float.PositiveInfinity));
-            var height = MathF.Max(content.MinimumHeight, natural.Y + padding.Top + padding.Bottom);
+            var height = MathF.Max(content.MinimumHeight, PaddedHeight(natural.Y, padding.Top + padding.Bottom));
             height = MathF.Max(1, MathF.Min(request.Height ?? height, request.MaxHeight ?? float.PositiveInfinity));
             return new(new(width, height));
         }
@@ -284,9 +292,14 @@ public sealed partial class UiImmediateContext
                 || padding.Left < 0 || padding.Top < 0 || padding.Right < 0 || padding.Bottom < 0)
                 throw new InvalidOperationException("Popover padding must be finite and nonnegative.");
             var display = new UiRect(0, 0, _displaySize.X, _displaySize.Y);
-            var desktopPlacement = options.UseDesktopTooltipPlacement && (options.TooltipContentOwnsSurface
+            var desktopPlacement = options.Viewport != UiPopoverViewport.Window && (options.TooltipContentOwnsSurface
                 ? HostSupportsBitmapPopups : HostSupportsOwnedMenuPopups);
-            var boundary = desktopPlacement ? ResolveDesktopPopupBoundary(display) : display;
+            var window = tooltipBehavior.HasValue ? display : GetOverlayViewport();
+            if (window.Height <= 0) window = display;
+            var desktop = desktopPlacement ? ResolveDesktopPopupBoundary(window) : window;
+            var preferDesktop = options.Viewport == UiPopoverViewport.WorkArea ||
+                (options.Width > window.Width && desktop.Width > window.Width && !options.Positioning.MatchTargetWidth);
+            var boundary = preferDesktop ? desktop : window;
             var width = MathF.Min(options.Width, boundary.Width);
             var maximumHeight = MathF.Min(options.MaximumHeight ?? boundary.Height, boundary.Height);
             var contentWidth = MathF.Max(0, width - horizontalPadding);
@@ -327,8 +340,28 @@ public sealed partial class UiImmediateContext
             else
             {
                 var contentSize = context.MeasureParentDataChild(viewport.Child, null, new(contentWidth, contentWidth, 0, float.PositiveInfinity));
-                var height = MathF.Min(maximumHeight, MathF.Max(1, MathF.Max(minimumHeight, contentSize.Y + verticalPadding)));
+                var naturalHeight = MathF.Max(1, MathF.Max(minimumHeight, PopoverMeasurement.PaddedHeight(contentSize.Y, verticalPadding)));
+                var height = MathF.Min(maximumHeight, naturalHeight);
                 layout = UiPopupPlacement.ArrangeProvided(target, new(width, height), boundary, positioning, options.PositionProvider);
+                if (options.PositionProvider is null && !tooltipBehavior.HasValue)
+                {
+                    // The window pass already tried all permitted directions. Reuse the
+                    // measured content when only the placement boundary changes.
+                    if (boundary != desktop && (!ContainsPopup(window, layout.Bounds) ||
+                        height < MathF.Min(naturalHeight, options.MaximumHeight ?? float.PositiveInfinity)))
+                    {
+                        boundary = desktop;
+                        height = MathF.Min(naturalHeight, MathF.Min(options.MaximumHeight ?? desktop.Height, desktop.Height));
+                        layout = UiPopupPlacement.Arrange(target, new(width, height), boundary, positioning);
+                    }
+                    if (!positioning.Pinned && !ContainsPopup(boundary, layout.Bounds))
+                    {
+                        var room = UiPopupPlacement.AvailableSize(layout.Bounds, layout.Position,
+                            positioning.OverflowBoundary ?? boundary, positioning);
+                        if (room.Y > 0 && room.Y < height)
+                            layout = UiPopupPlacement.Arrange(target, new(width, room.Y), boundary, positioning);
+                    }
+                }
             }
             contentWidth = MathF.Max(0, layout.Bounds.Width - horizontalPadding);
             var contentHeight = MathF.Max(0, layout.Bounds.Height - verticalPadding);
@@ -364,14 +397,15 @@ public sealed partial class UiImmediateContext
             }
             var rasterLayout = layout;
             var nativeLayout = desktopPlacement
-                ? ResolveNativeTooltip(input, layout, options.SurfaceOverrides, display, surfaceId,
+                ? ResolveNativePopover(input, layout, options.SurfaceOverrides, window, surfaceId,
                     context.Theme.ForcedColors.HasValue, options.TooltipContentOwnsSurface)
                 : null;
             input.NativeTooltip = nativeLayout;
             input.NativePresentation = nativeLayout is { Animated: true } ? input.NativePresentation ?? new() : null;
             if (nativeLayout.HasValue && !HostSupportsOwnedMenuPopupMotion)
                 input.TooltipMotion = null;
-            var legacyMotion = options.TooltipMotion is null && options.MotionEnabled && (!tooltipBehavior.HasValue || !HostPrefersReducedMotion);
+            var legacyMotion = options.TooltipMotion is null && options.MotionEnabled && !HostPrefersReducedMotion
+                && (!nativeLayout.HasValue || HostSupportsOwnedMenuPopupMotion);
             if (opened && legacyMotion)
                 input.EnterStartedAt = _state.TimeSeconds;
             var motionActive = legacyMotion && input.EnterStartedAt is { } started
@@ -385,7 +419,21 @@ public sealed partial class UiImmediateContext
             {
                 var motion = UiPopoverMotion.Sample(_state.TimeSeconds - input.EnterStartedAt!.Value, layout.Position, positioning.RightToLeft);
                 opacity = motion.Opacity;
-                layout = UiPopoverMotion.Translate(layout, motion.Offset);
+                var offset = motion.Offset;
+                if (nativeLayout is { } moving)
+                {
+                    // Move the owned window with its contents. Keep its pixel extent
+                    // and raster phase stable throughout the entry transition.
+                    var x = (int)MathF.Round(offset.X * ContentScale);
+                    var y = (int)MathF.Round(offset.Y * ContentScale);
+                    offset = new(x / ContentScale, y / ContentScale);
+                    nativeLayout = moving with
+                    {
+                        Menu = moving.Menu with { X = moving.Menu.X + offset.X, Y = moving.Menu.Y + offset.Y },
+                        Bounds = moving.Bounds with { X = moving.Bounds.X + x, Y = moving.Bounds.Y + y }
+                    };
+                }
+                layout = UiPopoverMotion.Translate(layout, offset);
                 input.MotionNextAt = Math.Min(input.EnterStartedAt.Value + UiPopoverMotion.DurationSeconds, _state.TimeSeconds + 1d / 60);
             }
             else
@@ -419,12 +467,8 @@ public sealed partial class UiImmediateContext
                 input.AdditionalBlockingBounds = blockingArrow.Bounds;
             else if (layout.Arrow is { } blockingArrowLegacy)
             {
-                var center = new UiVector2((blockingArrowLegacy.BaseStart.X + blockingArrowLegacy.BaseEnd.X) / 2,
-                    (blockingArrowLegacy.BaseStart.Y + blockingArrowLegacy.BaseEnd.Y) / 2);
-                var dx = blockingArrowLegacy.Tip.X - center.X;
-                var dy = blockingArrowLegacy.Tip.Y - center.Y;
-                var extent = MathF.Abs(dx) + MathF.Abs(dy);
-                input.AdditionalBlockingBounds = dx == 0
+                var (center, direction, extent) = blockingArrowLegacy.FluentGeometry(default);
+                input.AdditionalBlockingBounds = direction < 2
                     ? new(center.X - extent, MathF.Min(center.Y, blockingArrowLegacy.Tip.Y), extent * 2, extent)
                     : new(MathF.Min(center.X, blockingArrowLegacy.Tip.X), center.Y - extent, extent, extent * 2);
             }
@@ -436,7 +480,7 @@ public sealed partial class UiImmediateContext
             PushPopup();
             var tooltipBuilder = input.TooltipGroup is not null && _builder.IsPresentationPass ? _builder : null;
             var tooltipDrawStart = tooltipBuilder?.BeginSurfaceDrawRange() ?? 0;
-            var viewportBounds = nativeLayout?.Viewport ?? display;
+            var viewportBounds = nativeLayout?.Viewport ?? window;
             PushClipRect(viewportBounds, false);
             var parent = _accessibilityParent;
             var widget = _accessibilityWidget;

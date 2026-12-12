@@ -1,0 +1,18 @@
+schema: 1
+screen: GalleryMaterialFilters
+using: [Dux, Material]
+state:
+  Offline: true
+  Recent: false
+view:
+  Column:
+    - $spacing: 12
+    - Wrap:
+        - $spacing: 8
+        - $runSpacing: 8
+        - FilterChip: { label: "Downloaded", selected: { bind: Offline } }
+        - ElevatedFilterChip: { label: "New", selected: { bind: Recent } }
+    - Checkbox: { label: "Downloaded", value: { bind: Offline } }
+    - HorizontalDivider: {}
+    - AssistChip: { label: "Help", onClick: Help }
+    - SuggestionChip: { label: "Recent activity", onClick: RecentActivity }

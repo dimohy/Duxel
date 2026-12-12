@@ -104,7 +104,10 @@ internal static partial class GallerySample
     }
     internal static UiCodeView InlineCode(string source, bool localize = true, UiCodeViewLabels? labels = null)
         => new(localize ? LocalizeSource(source) : source,
-            new(MaximumVisibleLines : null, ShowToolbar : false), labels ?? GalleryText.CodeViewLabels());
+            new(MaximumVisibleLines : null, ShowToolbar : false)
+            {
+                Language = source.AsSpan().TrimStart().StartsWith("schema:") ? UiCodeLanguage.Yaml : UiCodeLanguage.CSharp
+            }, labels ?? GalleryText.CodeViewLabels());
 
     internal static GallerySample<T> Create<T>(Func<T> create, string setup = "", string declarations = "",
         Func<UiWidget, UiWidget>? layout = null,

@@ -25,9 +25,9 @@ internal static class CarouselTests
             Fluent.Button("Outside"), carousel);
         var screen = new Screen(root.Render);
         var idle = new UiInputState(new(-100, -100), false, false, false, false, false, false, 0, 0, [], [], default, default);
-        void Frame(float elapsed = 1f / 60, UiInputState? input = null)
+        void Frame(float elapsed = 1f / 60, UiInputState? input = null, bool inactive = false)
         {
-            context.NewFrame(new(elapsed, new(320, 320), new(1, 1)), input ?? idle, new(0, 0, 320, 320), UiTextSettings.Default);
+            context.NewFrame(new(elapsed, new(320, 320), new(1, 1)) { IsWindowInactive = inactive }, input ?? idle, new(0, 0, 320, 320), UiTextSettings.Default);
             context.Render(screen);
             using var draw = context.GetDrawData();
         }
@@ -78,6 +78,12 @@ internal static class CarouselTests
         Act("Auto-play", UiAccessibilityAction.Toggle);
         check(carousel.IsPlaying && context.State.NextScheduledFrameTimeSeconds.HasValue,
             "playing declares a deadline in event-wait mode");
+        for (var i = 0; i < 12; i++) Frame(.1f, inactive: true);
+        check(selected == "b" && context.State.NextScheduledFrameTimeSeconds is null,
+            "an inactive window suspends autoplay without losing playback intent");
+        Frame();
+        check(selected == "b" && context.State.NextScheduledFrameTimeSeconds.HasValue,
+            "reactivating the window starts a fresh interval");
         var body = Find("Second action").Node.Bounds;
         var hovered = idle with { MousePosition = new(body.X + 5, body.Y - 4) };
         for (var i = 0; i < 12; i++)
@@ -176,8 +182,9 @@ internal static class CarouselTests
             for (var x = 0; x < compactWidth; x++)
             {
                 var offset = (y * compactWidth + x) * 4;
-                if (compactPixels[offset] < 50 && compactPixels[offset + 1] is > 70 and < 155
-                    && compactPixels[offset + 2] > 155)
+                // The responsive sea illustration includes a yellow sun and shaded blue layers.
+                if (compactPixels[offset] < 50 && compactPixels[offset + 1] is > 55 and < 155
+                    && compactPixels[offset + 2] > 100 && compactPixels[offset + 2] - compactPixels[offset + 1] > 35)
                     matches++;
             }
             if (matches >= 300)

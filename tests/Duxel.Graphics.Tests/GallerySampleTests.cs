@@ -10,6 +10,8 @@ internal static class GallerySampleTests
             ("평가", "Rating"), ("접기·펼치기", "Accordion"), ("스켈레톤", "Skeleton"),
             ("인물 정보", "Persona"), ("Image", "Image"), ("MenuBar", "MenuBar"), ("Calendar", "Calendar"),
             ("DatePicker", "DatePicker"), ("DateTimePicker", "DateTimePicker"),
+            ("ColorPicker", "ColorPicker"), ("SwatchPicker", "SwatchPicker"),
+            ("InfoButton", "InfoButton"), ("TeachingPopover", "TeachingPopover"),
             ("RangeCalendar", "RangeCalendar"), ("TimePicker", "TimePicker")
         ];
         foreach (var language in Enum.GetValues<GalleryLanguage>())
@@ -2789,6 +2791,8 @@ internal static class GallerySampleTests
     internal static string ComponentFactoryMarker(string title, int index = 0) => title switch
     {
         "CodeView" => "new UiCodeView(",
+        "CodeEditor" => "Dux.CodeEditor(",
+        "MarkdownLabel" => "Dux.MarkdownLabel(",
         "Switch" when index == 1 => "Fluent.IconSwitch(",
         "RadioGroup" when index == 1 => "UiFluentRadioGroupPresentation<UiRadioHorizontalLayout>",
         "RadioGroup" when index == 2 => "UiFluentRadioGroupPresentation<UiRadioHorizontalStackedLayout>",

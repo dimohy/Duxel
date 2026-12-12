@@ -75,7 +75,9 @@ internal static partial class WindowsOwnedPopupCaptureTests
         var state = GCHandle.Alloc((Owner: owner, Windows: result));
         try
         {
-            _ = EnumThreadWindows(GetCurrentThreadId(), &CollectOwnedWindow, GCHandle.ToIntPtr(state));
+            var thread = GetWindowThreadProcessId(owner, out _);
+            if (thread == 0) throw new Win32Exception();
+            _ = EnumThreadWindows(thread, &CollectOwnedWindow, GCHandle.ToIntPtr(state));
             return result;
         }
         finally { state.Free(); }
@@ -97,5 +99,5 @@ internal static partial class WindowsOwnedPopupCaptureTests
 
     [LibraryImport("user32.dll")] private static partial nint GetWindow(nint window, uint command);
     [LibraryImport("user32.dll")] private static unsafe partial int EnumThreadWindows(uint thread, delegate* unmanaged[Stdcall]<nint, nint, int> callback, nint data);
-    [LibraryImport("kernel32.dll")] private static partial uint GetCurrentThreadId();
+    [LibraryImport("user32.dll", SetLastError = true)] private static partial uint GetWindowThreadProcessId(nint window, out uint processId);
 }

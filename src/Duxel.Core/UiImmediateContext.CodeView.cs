@@ -61,8 +61,8 @@ public sealed partial class UiImmediateContext
                 cache.RemoveAt(i);
     }
 
-    private float CodeGutter(UiCodeView code) => code.Options.LineNumbers
-        ? MeasureTextInternal(code.GetLineNumberText(code.LineStarts.Length), _textSettings, _lineHeight).X + 24
+    private float CodeGutter(UiCodeLineNumbers numbers, bool visible) => visible
+        ? MeasureTextInternal(numbers.GetLineNumberText(numbers.Count), _textSettings, _lineHeight).X + 24
         : 8;
     internal UiVector2 MeasureCodeView(UiCodeView code)
     {
@@ -71,10 +71,10 @@ public sealed partial class UiImmediateContext
         var constraints = context.LayoutConstraints;
         var width = constraints.MaxWidth;
         if (!float.IsFinite(width)) throw new InvalidOperationException("Code view needs a finite parent width.");
-        var height = code.LineStarts.Length * type.LineHeight;
+        var height = code.Numbers.Count * type.LineHeight;
         if (code.Options.Wrap)
         {
-            var contentWidth = MathF.Max(1, width - CodeGutter(code) - 16);
+            var contentWidth = MathF.Max(1, width - CodeGutter(code.Numbers, code.Options.LineNumbers) - 16);
             var measurement = code.Measurements.ForWidth(contentWidth);
             if (!measurement.TryMeasureCodeHeight(this, code.Document, code.Code, contentWidth, type.LineHeight, out height))
             {
@@ -119,7 +119,7 @@ public sealed partial class UiImmediateContext
             return;
         }
         using var type = context.BeginTypography<UiMonospaceTypeface, UiFluentType300>();
-        var gutter = CodeGutter(code);
+        var gutter = CodeGutter(code.Numbers, code.Options.LineNumbers);
         code.Owner.Bind(this, root);
         code.Owner.UsePreparedLines(code.Options.Wrap && (code.Expanded || code.Options.MaximumVisibleLines is null)
             ? code.Measurements.ForWidth(MathF.Max(1, bounds.Width - gutter - 16)) : code.IndependentPaintLines);
@@ -167,7 +167,7 @@ public sealed partial class UiImmediateContext
                 if (code.Options.LineNumbers)
                 {
                     _retainCodeLineNumbers = true;
-                    try { PaintCodeLineNumbers(code, context, gutter, bounds, clipBounds, area, edit.ScrollY); }
+                    try { PaintCodeLineNumbers(code.Numbers, code.Owner.Lines, context, gutter, bounds, clipBounds, area, edit.ScrollY); }
                     finally { _retainCodeLineNumbers = false; }
                 }
             }
@@ -238,21 +238,20 @@ public sealed partial class UiImmediateContext
         }
     }
 
-    private void PaintCodeLineNumbers(UiCodeView code, UiControlContext context, float gutter, UiRect bounds,
+    private void PaintCodeLineNumbers(UiCodeLineNumbers numbers, UiVisualTextLines visual, UiControlContext context, float gutter, UiRect bounds,
         UiRect clip, UiRect content, float scroll)
     {
         context.Frame(new(bounds.X + gutter - 4, bounds.Y + 8, 1, MathF.Max(0, bounds.Height - 16)),
             context.Theme.Separator, default, 0, 0);
-        var visual = code.Owner.Lines;
         for (var line = visual.LineAtY(MathF.Max(0, clip.Y - content.Y + scroll)); line < visual.Count; line++)
         {
             var y = content.Y + visual.Y(line) - scroll;
             if (y >= clip.Y + clip.Height)
                 break;
-            var number = Array.BinarySearch(code.LineStarts, visual[line].Start);
+            var number = numbers.IndexOf(visual[line].Start);
             if (number < 0)
                 continue;
-            var label = code.GetLineNumberText(number + 1);
+            var label = numbers.GetLineNumberText(number + 1);
             var measured = context.MeasureText(label);
             PaintInputRun(label, new(bounds.X + gutter - 12 - measured.X, y),
                 context.Theme.ForcedColors?.CanvasText ?? context.Theme.TextDisabled, clip, true);

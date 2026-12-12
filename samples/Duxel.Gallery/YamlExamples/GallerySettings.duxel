@@ -1,0 +1,16 @@
+schema: 1
+screen: GallerySettings
+using: [Dux, Fluent]
+state:
+  Alerts: true
+  Level: { type: float, initial: 35 }
+view:
+  Card:
+    title: "Settings"
+    Column:
+      - $spacing: 10
+      - Switch: { label: "Notifications", value: { bind: Alerts } }
+      - Checkbox: { label: "Notifications", value: { bind: Alerts } }
+      - Divider: { text: "Volume" }
+      - Slider: { label: "Volume", value: { bind: Level }, minimum: 0, maximum: 100, step: 5 }
+      - ProgressBar: { value: { read: Level }, height: 8 }

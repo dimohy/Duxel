@@ -22,6 +22,9 @@ internal sealed class DocumentLibraryPage : IObserverPage, IObserverNaturalPage,
     private readonly UiState<Material3SheetValue> _sheet = new(Material3SheetValue.Hidden);
     private readonly UiState<bool> _draftOffline = new(false);
     private readonly UiState<bool> _draftTripPack = new(false);
+    private readonly UiState<bool> _draftReviewed = new(false);
+    private readonly UiState<string> _review = new(string.Empty);
+    private readonly UiState<string> _storage = new(string.Empty);
     private readonly UiState<string> _draftNotes = new(string.Empty);
     private readonly UiState<string> _results = new(string.Empty);
     private readonly UiState<string> _readiness = new(string.Empty);
@@ -54,8 +57,15 @@ internal sealed class DocumentLibraryPage : IObserverPage, IObserverNaturalPage,
             Material.Text(() => _readiness.Value, Material3TextStyle.BodyMedium),
             Dux.SizedBox(Material.LinearProgressIndicator(() => _packed == 0 ? 0 : (float)_available / _packed), width: 246),
             Material.FilledTonalButton(GalleryText.Get("Prepare trip pack"), PrepareTripPack));
+        var checklist = Dux.Column(new(Spacing: 7, MainAxisSize: UiMainAxisSize.Min),
+            Material.Text(GalleryText.Get("Before you leave"), Material3TextStyle.TitleMedium),
+            Material.Text(() => _review.Value, Material3TextStyle.BodyMedium),
+            Material.Text(() => _storage.Value, Material3TextStyle.BodyMedium),
+            Dux.Wrap(new(Spacing: 8, CrossAlignment: UiWrapCrossAlignment.Center),
+                Material.OutlinedButton(GalleryText.Get("Review next"), ReviewNext),
+                new UiCopyButton(TripSummary, GalleryText.Get("Copy trip summary"), GalleryText.Get("Copied"), showHoverHint: true)));
         var hero = Material.Card(Dux.Wrap(new(Spacing: 18, RunSpacing: 14, CrossAlignment: UiWrapCrossAlignment.Center),
-            photo, Dux.SizedBox(trip, width: 246)),
+            photo, Dux.SizedBox(trip, width: 246), Dux.SizedBox(checklist, width: 236)),
             new Material3CardOptions(CornerRadius: 20) { Padding = new(16) });
 
         var tabs = Material.PrimaryTabRow(GalleryText.Get("Document collections"),
@@ -98,6 +108,8 @@ internal sealed class DocumentLibraryPage : IObserverPage, IObserverNaturalPage,
         var details = Dux.Column(new(Spacing: 12, MainAxisSize: UiMainAxisSize.Min),
             Material.Text(() => _selected?.Title ?? string.Empty, Material3TextStyle.TitleLarge),
             Material.Text(() => _selected?.Metadata ?? string.Empty, Material3TextStyle.BodyMedium),
+            Material.Text(() => _selected?.Excerpt ?? string.Empty, Material3TextStyle.BodyLarge),
+            Material.Switch(GalleryText.Get("Reviewed"), _draftReviewed.Binding),
             Material.Switch(GalleryText.Get("Include in trip pack"), _draftTripPack.Binding),
             Material.Switch(GalleryText.Get("Keep available offline"), _draftOffline.Binding),
             Material.OutlinedTextField(GalleryText.Get("Notes"), _draftNotes.Binding,
@@ -141,6 +153,7 @@ internal sealed class DocumentLibraryPage : IObserverPage, IObserverNaturalPage,
     private void OpenDetails(Document document)
     {
         _selected = document;
+        _draftReviewed.Value = document.Settings.Reviewed;
         _draftOffline.Value = document.Offline;
         _draftTripPack.Value = document.TripPack;
         _draftNotes.Value = document.Notes;
@@ -153,12 +166,37 @@ internal sealed class DocumentLibraryPage : IObserverPage, IObserverNaturalPage,
         if (_selected is not { } document)
             return;
         var previous = document.Settings;
-        var settings = new DocumentSettings(_draftNotes.Value.Trim(), _draftOffline.Value, _draftTripPack.Value);
+        var settings = new DocumentSettings(_draftNotes.Value.Trim(), _draftOffline.Value, _draftTripPack.Value, _draftReviewed.Value);
         if (previous == settings)
             return;
         document.Settings = settings;
         UpdateResults(resetScroll: false);
         Notify(GalleryText.Format("Updated {0}.", document.Title), () => document.Settings = previous);
+    }
+
+    private void ReviewNext()
+    {
+        if (_documents.FirstOrDefault(document => document.TripPack && !document.Settings.Reviewed) is { } next)
+        {
+            OpenDetails(next);
+            return;
+        }
+        _snackbars.Dismiss();
+        _snackbars.ShowSnackbar(GalleryText.Get(_packed == 0
+            ? "Add documents to the trip pack first." : "You reviewed every document in the trip pack."));
+    }
+
+    private string TripSummary()
+    {
+        var lines = new List<string> { GalleryText.Get("Alpine lake weekend"), _readiness.Value, _review.Value, _storage.Value };
+        foreach (var document in _documents.Where(document => document.TripPack))
+        {
+            lines.Add($"[{(document.Settings.Reviewed ? "x" : " ")}] {document.Title} · {GalleryText.Get(document.Offline ? "Offline" : "Online only")}");
+            lines.Add(document.Excerpt);
+            if (document.Notes.Length != 0)
+                lines.Add(document.Notes);
+        }
+        return string.Join(Environment.NewLine, lines);
     }
 
     private void PrepareTripPack()
@@ -195,6 +233,8 @@ internal sealed class DocumentLibraryPage : IObserverPage, IObserverNaturalPage,
     {
         _visible.Clear();
         _packed = _available = 0;
+        var remainingKb = 0;
+        var reviewed = 0;
         var query = _query.Trim();
         foreach (var document in _documents)
         {
@@ -203,14 +243,22 @@ internal sealed class DocumentLibraryPage : IObserverPage, IObserverNaturalPage,
                 _packed++;
                 if (document.Offline)
                     _available++;
+                else
+                    remainingKb += document.SizeKb;
+                if (document.Settings.Reviewed)
+                    reviewed++;
             }
             if ((_collection == 0 || document.TripPack) && (!_offlineOnly || document.Offline) &&
                 (_type is null || document.Type == _type) &&
-                _comparison.IndexOf(document.Title, query, CompareOptions.IgnoreCase) >= 0)
+                (_comparison.IndexOf(document.Title, query, CompareOptions.IgnoreCase) >= 0 ||
+                 _comparison.IndexOf(document.Notes, query, CompareOptions.IgnoreCase) >= 0))
                 _visible.Add(document);
         }
         _visible.Sort(CompareDocuments);
         _readiness.Value = GalleryText.Format("{0} of {1} trip documents available offline", _available, _packed);
+        _review.Value = GalleryText.Format("{0} of {1} reviewed", reviewed, _packed);
+        _storage.Value = _packed == 0 ? GalleryText.Get("No documents in the trip pack") :
+            remainingKb == 0 ? GalleryText.Get("Ready offline") : GalleryText.Format("To download · {0}", FormatSize(remainingKb));
         _results.Value = _visible.Count == 0
             ? GalleryText.Get("No documents match these filters.")
             : GalleryText.Format("Documents shown: {0} of {1}", _visible.Count, _collection == 0 ? _documents.Length : _packed);
@@ -236,12 +284,13 @@ internal sealed class DocumentLibraryPage : IObserverPage, IObserverNaturalPage,
     private static string TypeName(DocumentType type) =>
         type == DocumentType.Pdf ? "PDF" : GalleryText.Get("Spreadsheet");
 
+    private static string FormatSize(int sizeKb) => sizeKb >= 1024
+        ? GalleryText.Format("{0:N1} MB", sizeKb / 1024.0)
+        : GalleryText.Format("{0:N0} KB", sizeKb);
+
     private static string FormatMetadata(DocumentType type, int sizeKb, DateOnly updated)
     {
-        var formattedSize = sizeKb >= 1024
-            ? GalleryText.Format("{0:N1} MB", sizeKb / 1024.0)
-            : GalleryText.Format("{0:N0} KB", sizeKb);
-        return GalleryText.Format("{0} · {1} · {2}", TypeName(type), formattedSize,
+        return GalleryText.Format("{0} · {1} · {2}", TypeName(type), FormatSize(sizeKb),
             updated.ToString("d", CultureInfo.GetCultureInfo(GalleryText.RegionalCultureName)));
     }
 
@@ -256,14 +305,20 @@ internal sealed class DocumentLibraryPage : IObserverPage, IObserverNaturalPage,
             document.Title,
             supportingContent: Material.TextWithLayout(document.Metadata,
                 new Material3TextLayoutOptions(MaxLines: 1, Overflow: Material3TextOverflow.Ellipsis)),
-            trailing: Material.Text(() => document.Offline ? offlineLabel : string.Empty, Material3TextStyle.LabelMedium));
+            trailing: Material.Text(() => (document.Settings.Reviewed, document.Offline) switch
+            {
+                (true, true) => GalleryText.Get("Reviewed · Offline"),
+                (true, false) => GalleryText.Get("Reviewed"),
+                (false, true) => offlineLabel,
+                _ => GalleryText.Get("Online only")
+            }, Material3TextStyle.LabelMedium));
     }
 
     // A virtual row owns the widget for one immutable ID and reads its editable settings.
     void IUiVirtualListSource.Bind(UiWidget widget, int index) { }
 
     private enum DocumentType { Pdf, Spreadsheet }
-    private readonly record struct DocumentSettings(string Notes, bool Offline, bool TripPack);
+    private readonly record struct DocumentSettings(string Notes, bool Offline, bool TripPack, bool Reviewed);
 
     private sealed class Document(string id, string name, DocumentType type, int sizeKb, DateOnly updated,
         string notes, bool offline, bool tripPack)
@@ -274,7 +329,17 @@ internal sealed class DocumentLibraryPage : IObserverPage, IObserverNaturalPage,
         public int SizeKb { get; } = sizeKb;
         public DateOnly Updated { get; } = updated;
         public string Metadata { get; } = FormatMetadata(type, sizeKb, updated);
-        public DocumentSettings Settings { get; set; } = new(notes.Length == 0 ? string.Empty : GalleryText.Get(notes), offline, tripPack);
+        public DocumentSettings Settings { get; set; } = new(notes.Length == 0 ? string.Empty : GalleryText.Get(notes), offline, tripPack, false);
+        public string Excerpt { get; } = GalleryText.Get(id switch
+        {
+            "route" => "Lake loop · 8 km. Meet at the north gate at 09:00.",
+            "guide" => "Visitor center · Open from 08:30 to 17:00.",
+            "budget" => "Split the lodge and shuttle costs among four travelers.",
+            "tickets" => "Outbound 07:15 · Coach 4, seats 12–15. Return 18:20.",
+            "gear" => "Bring a raincoat, a headlamp and a spare battery.",
+            "stay" => "Pine Lodge · Check in after 15:00, check out by 11:00.",
+            _ => throw new ArgumentOutOfRangeException(nameof(id))
+        });
         public string Notes => Settings.Notes;
         public bool TripPack => Settings.TripPack;
         public bool Offline

@@ -12,15 +12,101 @@
 
 **YAML** — [Duxel.Dsl](dsl.md#use-duxeldsl) brings in both desktop hosts and selects one for the build. Add the widget packages at the same version. Each Gallery package includes both designs for demonstration.
 
-## Packages in 0.4.774
+## Choosing a color in Fluent 2
+
+Open **Input and selection** in the 0.4.780 source Gallery to try `SwatchPicker` and `ColorPicker`. Both examples use C# with `Duxel.Fluent2`.
+
+```csharp
+var selected = new UiState<string?>("sea");
+var palette = Fluent.SwatchPicker("Palette", selected.Binding, new UiColorSwatch[]
+{
+    new("sea", "Sea", new(15, 108, 189)),
+    new("leaf", "Leaf", new(16, 124, 16))
+}, new(Shape: UiSwatchShape.Circular));
+
+var color = new UiState<UiHsvColor>(new(208, .92f, .74f));
+var picker = Fluent.ColorPicker(color.Binding);
+```
+
+Use `SwatchPicker` for a fixed palette. Move focus with the arrow keys and commit with Space or Enter. Localizing the label preserves the selected key. `Columns` limits how many swatches fit on one row.
+
+Use `ColorPicker` for a custom color. Move horizontally to set saturation and vertically to set brightness. The sliders adjust hue and opacity. Pass `new(ShowAlpha: false)` as the second argument to hide opacity. Read the current color with `color.Value.ToColor()`. For a custom layout, share the binding between `Fluent.ColorArea`, `Fluent.ColorSlider` and `Fluent.AlphaSlider`.
+
+## Contextual help in Fluent 2
+
+In the 0.4.780 source Gallery, open **Alerts and progress**. Use `Fluent.InfoButton("Opacity", new UiFluentWrappedText("Zero is transparent."))` beside a field. Give the button an accessible name that describes the information.
+
+For a walkthrough, pass a `UiTeachingStep[]` to `Fluent.TeachingPopover`. Each step has a title and a description. Pass translated button labels in `UiTeachingPopoverOptions`. Only **Done** on the final step calls `completed`. Escape closes the walkthrough and the next visit starts at the first step.
+
+`UiPopoverOptions.Viewport` controls how much space the popover can use. The default `Auto` measures the full content, including the actions. When there is too little room above a button but enough below, the popover opens below. Near the bottom it can open above. If neither side fits, a supported Windows host can display an owned popup outside the window. Use `Window` to stay inside the client area, or `WorkArea` to use the monitor's work area from the start. Hosts without owned popup support use the in-window layout. Keep scrolling available for content larger than the available space.
+
+~~~csharp
+var guide = Fluent.TeachingPopover("Tour",
+    new UiTeachingStep[] { new("Search", "Enter a widget name in the search box.") },
+    new(Popover: new UiPopoverOptions(Width: 328, WithArrow: true)
+    {
+        Viewport = UiPopoverViewport.Auto
+    }));
+~~~
+
+See the Fluent 2 guidance on [popover placement](https://fluent2.microsoft.design/components/web/react/core/popover/usage) and [teaching popovers](https://fluent2.microsoft.design/components/web/react/core/teachingpopover/usage).
+
+## Code editor and formatted labels
+
+In the 0.4.780 source Gallery, open **CodeEditor** and type `Fluent.Button(`. The active parameter appears in bold with a description. Enter `"Save", ` to move to `activated`. The Gallery reads the public Fluent, Material and Dux declarations at build time. To supply your own signatures, register one parameter array per overload. This small example handles one method.
+
+~~~csharp
+var source = new UiState<string>("Fluent.Button(");
+UiCodeParameter[][] buttons =
+[
+    [new("label", "string label", "The text on the button."),
+     new("activated", "Action? activated = null", "Called when the user invokes the button."),
+     new("identity", "UiWidgetIdentity identity = UiWidgetIdentity.Instance")]
+];
+
+var editor = Dux.CodeEditor("C#", source.Binding, new(Height: 220, Wrap: true)
+{
+    SignatureHelp = request => request.GetCSharpCall() is { Name: "Fluent.Button" } call
+        ? call.Describe(buttons) : null,
+    Completions = request => request.GetCSharpCall() is { Name: "Fluent.Button" } call
+        ? call.CompleteNames(request, buttons) : null
+});
+~~~
+
+| While editing | Action |
+| --- | --- |
+| Ctrl+Space | Request suggestions at the caret. In a call, complete an unused named argument. |
+| Up / Down, Enter or Tab | Select a suggestion and insert it. |
+| Esc | Dismiss the list, then the parameter hint. |
+| Ctrl+Shift+Space | Reopen the hint for the current call. |
+| Alt+Up / Down | Switch between matching overloads. |
+
+![The active callback and named argument suggestions in the Gallery](images/gallery-codeeditor-signature.png)
+
+`GetCSharpCall()` reads the editor's tokens. Commas in strings, comments and nested calls do not advance the outer argument. It matches positions and names without inferring C# expression types. For another language supply `UiCodeSignatureHelp` directly. Both the replacement range in `UiCodeCompletionList` and the highlight in `UiCodeSignature` use UTF-16 offsets. The replacement range refers to the source and the highlight refers to `Label`. Return `null` where the feature does not apply. See the [editor options](../src/Duxel.Core/UiCodeEditor.cs), [C# call helper](../src/Duxel.Core/UiCSharpCall.cs) and [live YAML editor](dsl.md#edit-yaml-in-the-gallery).
+
+For formatted text at the natural height of a label, choose `Dux.MarkdownLabel`. Use `Dux.InlineText` for a mix of custom colors, weights and code. The result wraps as a single accessible label. The system palette takes precedence in high contrast. Use `MarkdownView` for tables, images and interactive links.
+
+~~~csharp
+var summary = Dux.MarkdownLabel("**Save** edits to `Note`.");
+var status = Dux.InlineText([
+    new("Ready  ", UiInlineTextWeight.Bold) { Color = new(30, 140, 105) },
+    .. UiInlineTextRun.Code("string label"),
+    new("  Button caption")
+]);
+~~~
+
+[Example of an API reference with formatted labels](images/gallery-codeeditor-reference.png) · [Label implementation](../src/Duxel.Core/UiInlineText.cs)
+
+## Packages in 0.4.780
 
 | Purpose | Package IDs |
 | --- | --- |
-| Shared runtime | [`Duxel.App`](https://www.nuget.org/packages/Duxel.App/0.4.774) |
-| Platform hosts | [`Duxel.Windows.App`](https://www.nuget.org/packages/Duxel.Windows.App/0.4.774), [`Duxel.Linux.App`](https://www.nuget.org/packages/Duxel.Linux.App/0.4.774) |
-| Optional widget sets | [`Duxel.Fluent2`](https://www.nuget.org/packages/Duxel.Fluent2/0.4.774), [`Duxel.Material3`](https://www.nuget.org/packages/Duxel.Material3/0.4.774) |
-| Gallery apps | [`Duxel.Gallery`](https://www.nuget.org/packages/Duxel.Gallery/0.4.774), [`Duxel.Gallery.Linux`](https://www.nuget.org/packages/Duxel.Gallery.Linux/0.4.774) |
-| YAML compiler | [`Duxel.Dsl`](https://www.nuget.org/packages/Duxel.Dsl/0.4.774) |
+| Shared runtime | [`Duxel.App`](https://www.nuget.org/packages/Duxel.App/0.4.780) |
+| Platform hosts | [`Duxel.Windows.App`](https://www.nuget.org/packages/Duxel.Windows.App/0.4.780), [`Duxel.Linux.App`](https://www.nuget.org/packages/Duxel.Linux.App/0.4.780) |
+| Optional widget sets | [`Duxel.Fluent2`](https://www.nuget.org/packages/Duxel.Fluent2/0.4.780), [`Duxel.Material3`](https://www.nuget.org/packages/Duxel.Material3/0.4.780) |
+| Gallery apps | [`Duxel.Gallery`](https://www.nuget.org/packages/Duxel.Gallery/0.4.780), [`Duxel.Gallery.Linux`](https://www.nuget.org/packages/Duxel.Gallery.Linux/0.4.780) |
+| YAML compiler | [`Duxel.Dsl`](https://www.nuget.org/packages/Duxel.Dsl/0.4.780) |
 
 Set `Design` to `Material3Theme.Light` or `Material3Theme.Dark`. Use `Material3Theme.Create` to change the color scheme or `Material3Theme.Scope` for a subtree. [Material 3 components and interactions](material3-coverage.md)
 
@@ -59,7 +145,7 @@ For a custom canvas, call `density.BeginRoot(ui)` before the first control. For 
 
 For a shortcut that opens a text box, call `ui.RequestFocus(target)` before rendering that widget in the same frame. Disabled and clipped inputs cannot take the request. Use `UiSearchBoxOptions.DisplayTransformation` to return a list of `UiTextDisplayEdit` changes while keeping the original query.
 
-Manage density and theme separately. In 0.4.774, [ui.SystemColorScheme](../src/Duxel.Core/UiImmediateContext.cs) reports the host preference even when the app selects a different theme. It returns `null` if the host provides no preference. Use this value in System mode and preserve explicit Dark or Light choices. On a visible change, call `ui.RequestTheme(design.Theme, new UiThemeTransition(center))` with the center of the theme button's actual bounds.
+Manage density and theme separately. In 0.4.780, [ui.SystemColorScheme](../src/Duxel.Core/UiImmediateContext.cs) reports the host preference even when the app selects a different theme. It returns `null` if the host provides no preference. Use this value in System mode and preserve explicit Dark or Light choices. On a visible change, call `ui.RequestTheme(design.Theme, new UiThemeTransition(center))` with the center of the theme button's actual bounds.
 
 The NuGet build of this version supplies the glyph maps for both `[UiFluentIcon]` faces. An explicit `AdditionalFiles` map for either face takes precedence for that face.
 

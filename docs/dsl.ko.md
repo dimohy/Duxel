@@ -4,7 +4,7 @@ Duxel 화면은 YAML로 작성하고 `.duxel` 파일로 저장합니다. 빌드�
 
 ## Quick Note 실행
 
-[.NET 11 SDK](https://dotnet.microsoft.com/en-us/download/dotnet/11.0)와 Vulkan을 쓸 수 있는 그래픽 환경이 필요합니다. 저장소를 받은 뒤 루트에서 아래 명령을 실행합니다. [YAML 화면](../samples/fba/fluent_dsl_quickstart/QuickNote.duxel)과 [C# 진입 파일](../samples/fba/fluent_dsl_quickstart/app.cs)은 같은 폴더에 둡니다. 이 Fluent 2 예제는 [Duxel.Dsl 0.4.774](https://www.nuget.org/packages/Duxel.Dsl/0.4.774)을 사용합니다. 패키지는 같은 폴더의 `.duxel` 파일을 빌드와 파일 감시에 등록합니다.
+[.NET 11 SDK](https://dotnet.microsoft.com/en-us/download/dotnet/11.0)와 Vulkan을 쓸 수 있는 그래픽 환경이 필요합니다. 저장소를 받은 뒤 루트에서 아래 명령을 실행합니다. [YAML 화면](../samples/fba/fluent_dsl_quickstart/QuickNote.duxel)과 [C# 진입 파일](../samples/fba/fluent_dsl_quickstart/app.cs)은 같은 폴더에 둡니다. 이 Fluent 2 예제는 [Duxel.Dsl 0.4.780](https://www.nuget.org/packages/Duxel.Dsl/0.4.780)을 사용합니다. 패키지는 같은 폴더의 `.duxel` 파일을 빌드와 파일 감시에 등록합니다.
 
 ~~~powershell
 dotnet run --file samples/fba/fluent_dsl_quickstart/app.cs
@@ -30,6 +30,37 @@ WSL에서 Windows 드라이브에 둔 저장소는 위 명령처럼 파일 변�
 | 바인딩 타입을 바꿈 | `dotnet watch`를 멈추고 상태 선언과 그 상태에 바인딩한 컨트롤을 함께 바꾼 뒤 다시 실행하세요. 새 프로세스는 YAML에 적은 초기값으로 시작합니다. |
 | `.duxel` 화면을 추가함 | 진입 파일 옆이나 `DuxelViewFiles`로 지정한 경로에 파일을 추가하세요. `dotnet watch`를 다시 실행하면 새 화면의 C# 코드가 생성됩니다. |
 
+## 갤러리에서 YAML 편집하기
+
+저장소에서 `./run-gallery.ps1`을 실행하고 **YAML 실습실 → 메모 입력과 표시**를 여세요. 위젯 예제의 **YAML 편집**을 눌러도 해당 위젯을 쓰는 실습으로 이동합니다. 실습은 27개입니다. [실습 목록](../samples/Duxel.Gallery/GalleryYamlLessons.cs)에서 위젯별 `.duxel` 원본을 찾을 수 있습니다.
+
+~~~yaml
+schema: 1
+screen: GalleryNote
+using: [Dux, Fluent]
+state:
+  Note: "Duxel"
+view:
+  Column:
+    - $spacing: 12
+    - Text: { style: Title2, text: "간단한 메모" }
+    - Input: { label: "메모", value: { bind: Note }, width: 280 }
+    - Text: { text: { read: Note } }
+    - Button: { label: "저장", onClick: Save }
+~~~
+
+1. `$spacing`을 12에서 24로 바꿔 보세요. 입력할 때마다 미리보기에서 간격이 바뀝니다. 새 줄에 `- But`를 입력하고 Tab을 누르면 버튼 코드가 들어갑니다. 중괄호 안에서 Ctrl+Space를 누르면 더 넣을 수 있는 속성이 보입니다. Enter로 선택하고 Esc로 목록을 닫습니다.
+2. 미리보기의 **메모** 칸에 글을 쓰세요. 입력란은 `bind`로 `Note` 값을 바꾸고 그 아래 문구는 `read`로 같은 값을 읽습니다. **저장**을 누르면 실습실에 호출한 동작의 이름이 표시됩니다. 앱에서 실제로 저장할 코드는 C#에 작성합니다.
+3. 마지막 줄의 닫는 중괄호를 지워 보세요. 오류가 난 위치를 알려 주고 직전까지 정상적으로 표시한 화면을 유지합니다. 중괄호를 다시 넣으면 편집한 결과가 나타납니다. **예제 초기화**는 선택한 실습을 처음 상태로 되돌리고 **YAML 복사**는 현재 코드를 복사합니다.
+
+![속성을 입력할 때 열리는 후보 목록과 오류가 있어도 유지되는 미리보기](images/gallery-yaml-completion.png)
+
+### NativeAOT로 배포한 뒤에도 편집할 수 있는 범위
+
+[실습실](../samples/Duxel.Gallery/GalleryYamlPreview.cs)은 실행 중에 YAML을 읽고 [빌드할 때 생성한 코드](../samples/Duxel.Gallery/Gallery.Yaml.targets)를 통해 위젯과 바인딩을 연결합니다. Windows 갤러리를 NativeAOT로 배포해도 YAML의 화면 구성, 상태, 동작 이름을 바꿀 수 있습니다. 실습실에서 임의의 C#을 컴파일하거나 새 사용자 위젯을 불러오지는 않습니다. 직접 만든 동작을 연결하려면 복사한 뷰를 [C# 진입 파일](../samples/fba/fluent_dsl_quickstart/app.cs) 옆에 두고 해당 화면의 이벤트 처리 코드를 작성한 뒤 `Duxel.Dsl`로 앱을 빌드하세요.
+
+[편집기 단축키와 인자 안내](widget-sets.ko.md#코드-편집기와-서식-있는-라벨) · [메모 예제 원본](../samples/Duxel.Gallery/YamlExamples/GalleryNote.duxel)
+
 ## Duxel.Dsl 사용
 
 파일 기반 앱에서는 `Duxel.Dsl`과 사용할 위젯 패키지를 참조합니다. Duxel 패키지는 모두 같은 버전으로 맞춥니다.
@@ -37,15 +68,15 @@ WSL에서 Windows 드라이브에 둔 저장소는 위 명령처럼 파일 변�
 Fluent 2를 쓰려면 아래처럼 참조하고 `.duxel` 화면에 `using: [Fluent, Dux]`를 적습니다.
 
 ~~~csharp
-#:package Duxel.Dsl@0.4.774
-#:package Duxel.Fluent2@0.4.774
+#:package Duxel.Dsl@0.4.780
+#:package Duxel.Fluent2@0.4.780
 ~~~
 
 Material 3를 쓰려면 아래처럼 참조하고 `.duxel` 화면에 `using: [Material, Dux]`를 적습니다.
 
 ~~~csharp
-#:package Duxel.Dsl@0.4.774
-#:package Duxel.Material3@0.4.774
+#:package Duxel.Dsl@0.4.780
+#:package Duxel.Material3@0.4.780
 ~~~
 
 두 경우 모두 `Duxel.Generated.Views`의 `DslHost.Run(options, args)`로 앱을 실행합니다. 기존 앱을 `Duxel.Dsl`이 포함된 릴리스로 올릴 때는 `Duxel.FluentDsl` 참조를 `Duxel.Dsl`로 바꾸고 위젯 패키지도 같은 버전으로 맞춥니다. 기존 `.duxel` 파일과 `using` 선언은 그대로 쓸 수 있습니다. 기존 앱의 `FluentDslHost.Run` 호출도 동작합니다.

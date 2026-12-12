@@ -9,7 +9,10 @@ Start at the [Gallery launch commands](../README.md#run-the-gallery) to try a wi
 | [Write a YAML view](dsl.md) | Quick Note, bindings, actions, reusable views and Hot Reload |
 | [Build a C# app](getting-started-fba.md) | A shared UI with platform-specific hosts |
 | [Select packages](widget-sets.md) | Host dependencies, Fluent 2, Material 3, mixed views and extensions |
-| [Explore the Gallery](gallery-navigation.md) | Find examples, copy code, run from source and verify a page |
+| [Explore the Gallery](gallery-navigation.md) | Find API signatures, copy examples and try complete workflows |
+| [Edit YAML in the Gallery](dsl.md#edit-yaml-in-the-gallery) | Live preview, binding, error recovery and NativeAOT |
+| [Build a code editor or formatted label](widget-sets.md#code-editor-and-formatted-labels) | Completion, parameter help, Markdown and colored text |
+| [Compare rendering approaches](rendering.md#read-the-rendering-experiments) | Use a baseline and interpret the measurements |
 | [Look up Material 3 behavior](material3-coverage.md) | 152 component names, styles, input and accessibility |
 | [Run a desktop example](fba-run-samples.md) | Calculator, notepad, virtual list and animated canvas |
 | [Set up Linux or WSLg](linux-platform.md) | X11, Vulkan, fonts and text input |

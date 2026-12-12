@@ -4,7 +4,7 @@ Write Duxel views in YAML and save them as `.duxel` files. The `Duxel.Dsl` sourc
 
 ## Run Quick Note
 
-Install the [.NET 11 SDK](https://dotnet.microsoft.com/en-us/download/dotnet/11.0) and use a graphical desktop with Vulkan. Clone Duxel and run these commands from the repository root. Keep [the YAML view](../samples/fba/fluent_dsl_quickstart/QuickNote.duxel) beside [the C# entry file](../samples/fba/fluent_dsl_quickstart/app.cs). This Fluent 2 sample uses [Duxel.Dsl 0.4.774](https://www.nuget.org/packages/Duxel.Dsl/0.4.774). The package adds the adjacent `.duxel` files to the build and watcher.
+Install the [.NET 11 SDK](https://dotnet.microsoft.com/en-us/download/dotnet/11.0) and use a graphical desktop with Vulkan. Clone Duxel and run these commands from the repository root. Keep [the YAML view](../samples/fba/fluent_dsl_quickstart/QuickNote.duxel) beside [the C# entry file](../samples/fba/fluent_dsl_quickstart/app.cs). This Fluent 2 sample uses [Duxel.Dsl 0.4.780](https://www.nuget.org/packages/Duxel.Dsl/0.4.780). The package adds the adjacent `.duxel` files to the build and watcher.
 
 ~~~powershell
 dotnet run --file samples/fba/fluent_dsl_quickstart/app.cs
@@ -30,6 +30,37 @@ Follow the [Quick Note Hot Reload example](../README.md#update-the-running-app-w
 | Change a binding's type | Stop `dotnet watch`, update the state declaration and the control that binds to it, then start the app again. The new process uses the YAML initial values. |
 | Add a `.duxel` screen | Add the file next to the entry file or under its configured `DuxelViewFiles` path. Restart `dotnet watch` to discover the new generated view. |
 
+## Edit YAML in the Gallery
+
+Run `./run-gallery.ps1` and open **YAML playground → A live note**. You can also choose **Edit YAML** from a widget page. The source Gallery includes 27 editable examples. The [lesson list](../samples/Duxel.Gallery/GalleryYamlLessons.cs) maps each widget to a working `.duxel` file.
+
+~~~yaml
+schema: 1
+screen: GalleryNote
+using: [Dux, Fluent]
+state:
+  Note: "Duxel"
+view:
+  Column:
+    - $spacing: 12
+    - Text: { style: Title2, text: "Quick note" }
+    - Input: { label: "Note", value: { bind: Note }, width: 280 }
+    - Text: { text: { read: Note } }
+    - Button: { label: "Save", onClick: Save }
+~~~
+
+1. Change `$spacing` from 12 to 24. The preview updates as you type. In a new row, enter `- But` and press Tab to insert a Button. Inside the mapping, press Ctrl+Space to see the remaining properties. Enter accepts a suggestion and Esc closes the list.
+2. Type in the **Note** field in the preview. The input writes to `Note` through `bind`. The next line reads that same state. Click **Save** to inspect the action name. The playground records the call. Your app supplies its handler in C#.
+3. Remove the closing brace on the last line. The diagnostic points to the edit and the last valid preview stays available. Restore the brace to continue. **Reset example** restores the selected lesson. **Copy YAML** copies your current source.
+
+![An incomplete Button mapping, property suggestions and the last working preview](images/gallery-yaml-completion.png)
+
+### What runs in NativeAOT
+
+The [playground](../samples/Duxel.Gallery/GalleryYamlPreview.cs) parses the edited YAML at runtime. It resolves supported controls and bindings through [adapters generated at build time](../samples/Duxel.Gallery/Gallery.Yaml.targets). You can change the YAML, state and action names after publishing the Windows Gallery with NativeAOT. The preview cannot compile arbitrary C# or load a new application-specific control. To add your own code, put the copied view next to a [C# entry file](../samples/fba/fluent_dsl_quickstart/app.cs), implement the actions for that screen and rebuild the app with `Duxel.Dsl`.
+
+[Editor shortcuts and signature help](widget-sets.md#code-editor-and-formatted-labels) · [Editable note source](../samples/Duxel.Gallery/YamlExamples/GalleryNote.duxel)
+
 ## Use Duxel.Dsl
 
 In a file-based app, reference `Duxel.Dsl` and the widget set you intend to use. Use the same release version for all Duxel packages.
@@ -37,15 +68,15 @@ In a file-based app, reference `Duxel.Dsl` and the widget set you intend to use.
 For Fluent 2, add these directives and use `using: [Fluent, Dux]` in the `.duxel` view.
 
 ~~~csharp
-#:package Duxel.Dsl@0.4.774
-#:package Duxel.Fluent2@0.4.774
+#:package Duxel.Dsl@0.4.780
+#:package Duxel.Fluent2@0.4.780
 ~~~
 
 For Material 3, add these directives and use `using: [Material, Dux]` in the `.duxel` view.
 
 ~~~csharp
-#:package Duxel.Dsl@0.4.774
-#:package Duxel.Material3@0.4.774
+#:package Duxel.Dsl@0.4.780
+#:package Duxel.Material3@0.4.780
 ~~~
 
 Both use `DslHost.Run(options, args)` from `Duxel.Generated.Views`. When moving an existing app to a release that provides `Duxel.Dsl`, replace the `Duxel.FluentDsl` package reference with `Duxel.Dsl` and use the same release version for the widget packages. Keep the existing `.duxel` files and their imports. The previous `FluentDslHost.Run` entry point remains available for existing apps.

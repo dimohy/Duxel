@@ -44,6 +44,8 @@ internal sealed class GalleryNavigation : IDisposable
     private readonly UiBinding<string?> _selection;
     private readonly Dictionary<string, Route> _routes = new(StringComparer.Ordinal);
     private readonly Dictionary<string, string> _pageKeys = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, string[]> _apis = new(StringComparer.Ordinal);
+    internal string[] ApisForPage(string page) => _apis[page];
     private readonly UiFluentNav _navigation;
     private readonly GalleryMenuSearch _search;
     private readonly Action<string> _openSearchResult;
@@ -52,6 +54,10 @@ internal sealed class GalleryNavigation : IDisposable
     private readonly List<GalleryDestination> _destinations = [];
 
     internal IReadOnlyList<GalleryDestination> Destinations => _destinations;
+    // These public entry points supplement the documented design-site inventory.
+    internal static IReadOnlyList<string> AdditionalFluentComponents { get; } =
+        [nameof(Fluent.DataGrid), nameof(Fluent.MenuBar), nameof(Fluent.ColorPicker), nameof(Fluent.SwatchPicker),
+         nameof(Fluent.InfoButton), nameof(Fluent.TeachingPopover)];
 
     internal static bool IsNewMenu(DateTimeOffset? registeredAt, DateTimeOffset now) =>
         registeredAt is { } added && now >= added && now - added < NewMenuDuration;
@@ -60,6 +66,8 @@ internal sealed class GalleryNavigation : IDisposable
     {
         "NavigationBar" => new(2026, 11, 20, 0, 0, 0, TimeSpan.FromHours(9)),
         "DataGrid" => new(2026, 11, 21, 0, 0, 0, TimeSpan.FromHours(9)),
+        "ColorPicker" or "SwatchPicker" => new(2026, 12, 12, 14, 32, 0, TimeSpan.FromHours(9)),
+        "InfoButton" or "TeachingPopover" => new(2026, 12, 12, 14, 44, 0, TimeSpan.FromHours(9)),
         _ => null
     };
 
@@ -124,16 +132,16 @@ internal sealed class GalleryNavigation : IDisposable
         (string Label, string Description, UiMenuIcon Icon, string[] Components)[] groups =
         [
             ("Actions and navigation", "Commands, links, and page navigation", navigation, ["Breadcrumb", "Button", "Link", "Menu", "MenuBar", "Nav", "NavigationBar", "TabList", "Toolbar"]),
-            ("Input and selection", "Input, validation, selection, and value adjustment", input, ["Checkbox", "Combobox", "Dropdown", "Field", "Input", "Label", "RadioGroup", "Rating", "SearchBox", "SegmentedControl", "Select", "Slider", "SpinButton", "Switch", "TagPicker", "Textarea", "TextField"]),
+            ("Input and selection", "Input, validation, selection, and value adjustment", input, ["Checkbox", "ColorPicker", "Combobox", "Dropdown", "Field", "Input", "Label", "RadioGroup", "Rating", "SearchBox", "SegmentedControl", "Select", "Slider", "SpinButton", "SwatchPicker", "Switch", "TagPicker", "Textarea", "TextField"]),
             ("Content and lists", "Content layout, lists, and hierarchies", content, ["Accordion", "Card", "CardNudge", "Carousel", "DataGrid", "Divider", "List", "Tag", "Tree"]),
             ("People", "Avatars, profiles, and badges", people, ["Avatar", "AvatarGroup", "Badge", "Persona"]),
-            ("Alerts and progress", "Notices, pop-ups, help, and loading", feedback, ["ActivityIndicator", "Dialog", "Drawer", "HeadsUpDisplay", "InfoLabel", "MessageBar", "Popover", "ProgressBar", "ProgressIndicator", "Shimmer", "Skeleton", "Spinner", "Toast", "Tooltip"]),
+            ("Alerts and progress", "Notices, pop-ups, help, and loading", feedback, ["ActivityIndicator", "Dialog", "Drawer", "HeadsUpDisplay", "InfoButton", "InfoLabel", "MessageBar", "Popover", "ProgressBar", "ProgressIndicator", "Shimmer", "Skeleton", "Spinner", "TeachingPopover", "Toast", "Tooltip"]),
             ("Text and graphics", "Fonts, icons, and images", media, ["Icon", "Image", "Text"]),
             ("Themes and settings", "Design and shared settings", settings, ["FluentProvider"])
         ];
         var components = groups.SelectMany(static group => group.Components).ToArray();
         if (components.Distinct(StringComparer.Ordinal).Count() != components.Length
-            || !Fluent.RequiredComponentNames.ToArray().Concat(["DataGrid", "MenuBar"]).ToHashSet(StringComparer.Ordinal).SetEquals(components))
+            || !Fluent.RequiredComponentNames.ToArray().Concat(AdditionalFluentComponents).ToHashSet(StringComparer.Ordinal).SetEquals(components))
             throw new InvalidOperationException("Gallery groups must cover each Fluent destination exactly once.");
         var componentPages = CatalogPage.Groups.SelectMany(static group => group.Components.Select(component => (component, group.Page)))
             .ToDictionary(static entry => entry.component, static entry => entry.Page, StringComparer.Ordinal);
@@ -167,10 +175,17 @@ internal sealed class GalleryNavigation : IDisposable
             }
         }
         AddSection("Get started", "Introduction and examples", home,
-            [new("개요", "Overview", "개요"), new("관찰 범위", "Feature index", "관찰 범위")], preferredPage: true, kind: GalleryDestinationKind.Overview);
+            [new("개요", "Overview", "개요"), new("관찰 범위", "Feature index", "관찰 범위"),
+             new(GalleryYamlPage.PageTitle, GalleryYamlPage.PageTitle, GalleryYamlPage.PageTitle,
+                 new(2026, 12, 12, 19, 29, 0, TimeSpan.FromHours(9)))],
+            preferredPage: true, kind: GalleryDestinationKind.Overview);
         AddSection("Combined examples", "Interactive examples with complete workflows", content,
             [new(ProjectBoardPage.PageTitle, GalleryText.Format("{0} · Fluent 2", GalleryText.Get(ProjectBoardPage.PageTitle)), ProjectBoardPage.PageTitle),
              new(DocumentLibraryPage.PageTitle, GalleryText.Format("{0} · Material 3", GalleryText.Get(DocumentLibraryPage.PageTitle)), DocumentLibraryPage.PageTitle),
+             new(SupportInboxPage.PageTitle, GalleryText.Format("{0} · Fluent 2", GalleryText.Get(SupportInboxPage.PageTitle)), SupportInboxPage.PageTitle,
+                 new(2026, 12, 12, 20, 37, 0, TimeSpan.FromHours(9))),
+             new(OrderDeskPage.PageTitle, GalleryText.Format("{0} · Material 3", GalleryText.Get(OrderDeskPage.PageTitle)), OrderDeskPage.PageTitle,
+                 new(2026, 12, 12, 20, 58, 0, TimeSpan.FromHours(9))),
              new("Moonlake", GalleryText.Get("Moonlake"), "Moonlake")],
             preferredPage: true, kind: GalleryDestinationKind.Integration, labelsLocalized: true);
         AddHeader("section-rendering-api", "Rendering APIs");
@@ -180,7 +195,9 @@ internal sealed class GalleryNavigation : IDisposable
              new("Layers and caching", "Layers and caching", "Layers and caching", renderingRegisteredAt),
              new("Camera and picking", "Camera and picking", "Camera and picking", renderingRegisteredAt),
              new("GPU particle simulation", "GPU particle simulation", "GPU particle simulation", renderingRegisteredAt),
-             new("Motion and easing", "Motion and easing", "Motion and easing", renderingRegisteredAt)],
+             new("Motion and easing", "Motion and easing", "Motion and easing", renderingRegisteredAt),
+             new(BezierPage.PageTitle, BezierPage.PageTitle, BezierPage.PageTitle,
+                 new(2026, 12, 12, 21, 8, 0, TimeSpan.FromHours(9)))],
             preferredPage: true, kind: GalleryDestinationKind.Duxel);
         AddSection("Clipping, masks and projection", "Inspect coverage, grouping and compositing", media,
             [new("렌더링", "Rendering", "렌더링")],
@@ -213,7 +230,9 @@ internal sealed class GalleryNavigation : IDisposable
              new("공휴일 제공자", GalleryText.Get("Holiday provider"), "공휴일 제공자")],
             preferredPage: true, kind: GalleryDestinationKind.Duxel, labelsLocalized: true);
         AddSection("Documents and graphics", "Duxel document and vector widgets", media,
-            [new("CodeView", "CodeView", "CodeView", new(2026, 11, 23, 0, 0, 0, TimeSpan.FromHours(9))), new("SVG", "SVG", "SVG"), new("Markdown", "Markdown", "Markdown"),
+            [new("CodeView", "CodeView", "CodeView", new(2026, 11, 23, 0, 0, 0, TimeSpan.FromHours(9))),
+             new("CodeEditor", "CodeEditor", "CodeEditor", new(2026, 12, 12, 19, 54, 0, TimeSpan.FromHours(9))), new("SVG", "SVG", "SVG"), new("Markdown", "Markdown", "Markdown"),
+             new("MarkdownLabel", "MarkdownLabel", "MarkdownLabel", new(2026, 12, 12, 20, 22, 0, TimeSpan.FromHours(9))),
              new("Localization", "Localization", "Localization")],
             preferredPage: true, kind: GalleryDestinationKind.Duxel);
         AddSection("Motion", "Transitions and reduced motion", media,
@@ -244,8 +263,12 @@ internal sealed class GalleryNavigation : IDisposable
         var apiNames = MaterialWidgetExamples.All.ToDictionary(example => example.Page,
             example => $"Material.{example.Name} {example.ApiText}", StringComparer.Ordinal);
         foreach (var destination in _destinations)
-            if (_pageKinds[destination.Page] == GalleryDestinationKind.Fluent)
-                apiNames.Add(destination.Page, "Fluent." + destination.Key);
+        {
+            var keys = GalleryApiGuide.Keys(destination.Key, _pageKinds[destination.Page]);
+            _apis.Add(destination.Page, keys);
+            apiNames[destination.Page] = string.Join(" ", keys.Select(k => k + " " + GalleryApiIndex.Keywords(k))
+                .Prepend(apiNames.GetValueOrDefault(destination.Page)));
+        }
         _search = new(scroll, _destinations, apiNames, OpenSearchResult);
         var searchLabel = GalleryText.Get("Search gallery menu");
         var searchBox = Fluent.SearchBox(searchLabel, new UiBinding<string>(() => _search.Query, _search.SetQuery),

@@ -588,9 +588,10 @@ public static partial class Material
                         ui.RenderMaskedLayoutChild(masked, content, mask, masked.ResolveMask(new UiControlContext(ui).Theme, mask, rightToLeft));
                     else if (card is MaterialCard surface)
                     {
-                        // Apply keyline clipping without cutting a fully visible card's own outline.
+                        // A full-width card can still be shorter than its text. Keep
+                        // overflow clipped just as it is for partially masked cards.
                         if (mask.Width >= content.Width)
-                            ui.RenderLayoutChild(surface, content, area);
+                            ui.RenderClippedLayoutChild(surface, content, area);
                         else
                             ui.RenderMaskedLayoutChild(surface, content, mask,
                                 surface.ResolveOutline(new UiControlContext(ui).Theme, mask, rightToLeft));

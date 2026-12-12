@@ -14,7 +14,7 @@ internal static class PopoverGallerySource
         + $"    Positioning : {Positioning(value.Positioning)}, WithArrow : {GallerySample.Boolean(value.WithArrow)},\n"
         + $"    TriggerMode : UiPopoverTriggerMode.{value.TriggerMode}, MouseLeaveDelaySeconds : {value.MouseLeaveDelaySeconds.ToString("R", CultureInfo.InvariantCulture)}d,\n"
         + $"    MotionEnabled : {GallerySample.Boolean(value.MotionEnabled)})\n"
-        + $"{{ CloseOnFocusLeave = {GallerySample.Boolean(value.CloseOnFocusLeave)}, SurfaceRole = UiAccessibilityRole.{value.SurfaceRole} }}";
+        + $"{{ CloseOnFocusLeave = {GallerySample.Boolean(value.CloseOnFocusLeave)}, SurfaceRole = UiAccessibilityRole.{value.SurfaceRole}, Viewport = UiPopoverViewport.{value.Viewport} }}";
     private static string Positioning(UiPopupPositioning value)
     {
         if (value == default) return "new UiPopupPositioning()";

@@ -1,0 +1,16 @@
+schema: 1
+screen: GalleryOrder
+using: [Dux, Material]
+state:
+  Name: "Hana"
+  OwnCup: false
+view:
+  Column:
+    - $spacing: 12
+    - Text: { text: "Current order", style: TitleLarge }
+    - Text: { text: "Café latte" }
+    - Text: { text: "₩4,500" }
+    - Switch: { label: "Reusable cups · ₩300 off each drink", value: { bind: OwnCup } }
+    - OutlinedTextField: { label: "Pickup name", value: { bind: Name }, width: 248 }
+    - Text: { text: { read: Name } }
+    - Button: { label: "Review order", onClick: Review }

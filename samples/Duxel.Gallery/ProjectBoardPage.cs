@@ -15,6 +15,11 @@ internal sealed class ProjectBoardPage : IObserverPage, IObserverNaturalPage
     private readonly UiSelectOption[] _statuses = Choices("To do", "In progress", "Complete");
     private readonly List<ProjectTask> _tasks = [];
     private readonly Queue<string> _activity = new();
+    private readonly Stack<(string Key, ProjectTask? Before)> _history = new();
+    private readonly UiState<bool> _showCards = new(false);
+    private readonly UiState<(bool Cards, bool Stack, int Revision)> _view = new(default);
+    private int _revision;
+    private IReadOnlyList<ProjectTask> _visible = [];
     private readonly UiState<string> _results = new(string.Empty);
     private readonly UiState<string> _activityText = new(string.Empty);
     private readonly UiState<string> _draftName = new(string.Empty);
@@ -93,30 +98,97 @@ internal sealed class ProjectBoardPage : IObserverPage, IObserverNaturalPage
                 [Fluent.Button(GalleryText.Get("Save task"), SaveTask), Fluent.Button(GalleryText.Get("Cancel"), CloseEditor)]),
             new(Position: UiDrawerPosition.End, Extent: 400, CloseLabel: GalleryText.Get("Close")));
 
-        var actions = Dux.Wrap(new(Spacing: 8, RunSpacing: 8, CrossAlignment: UiWrapCrossAlignment.Center),
+        var actions = Dux.Wrap(new(Spacing: 10, RunSpacing: 8, CrossAlignment: UiWrapCrossAlignment.Center),
             Fluent.Button(GalleryText.Get("Add task"), () => EditTask(null)),
-            Fluent.Button(GalleryText.Get("Edit selected task"), () => WithSelection(EditTask)),
-            Fluent.Button(GalleryText.Get("Complete selected task"), () => WithSelection(CompleteTask)),
-            search);
-        _root = Dux.Column(new(Spacing: 14, MainAxisSize: UiMainAxisSize.Min, CrossAxisAlignment: UiCrossAxisAlignment.Stretch),
-            Fluent.Title3(GalleryText.Get("Release checklist")),
-            Fluent.Caption1(() => GalleryText.Format("{0} of {1} tasks complete", _completed, _tasks.Count)),
-            progress, summary, Fluent.Divider(), actions, filter, _grid,
-            Fluent.Caption1(() => _results.Value), Fluent.Divider(),
+            Fluent.Button(GalleryText.Get("Undo change"), Undo),
+            search, Fluent.Switch(GalleryText.Get("Board view"), _showCards.Binding));
+        var table = Dux.Column(new(Spacing: 10, MainAxisSize: UiMainAxisSize.Min, CrossAxisAlignment: UiCrossAxisAlignment.Stretch),
+            Dux.Wrap(new(Spacing: 8, RunSpacing: 8),
+                Fluent.Button(GalleryText.Get("Edit selected task"), () => WithSelection(EditTask)),
+                Fluent.Button(GalleryText.Get("Complete selected task"), () => WithSelection(CompleteTask))),
+            _grid, Fluent.Caption1(() => _results.Value));
+        _root = Dux.Column(new(Spacing: 12, MainAxisSize: UiMainAxisSize.Min, CrossAxisAlignment: UiCrossAxisAlignment.Stretch),
+            Dux.Wrap(new(Spacing: 12, RunSpacing: 6, Alignment: UiMainAxisAlignment.SpaceBetween, CrossAlignment: UiWrapCrossAlignment.Center),
+                Fluent.Title3(GalleryText.Get("Release checklist")),
+                Fluent.Body1(() => GalleryText.Format("{0} of {1} tasks complete", _completed, _tasks.Count))),
+            progress, summary, Fluent.Divider(), actions, filter, new TaskView(this, table), Fluent.Divider(),
             Fluent.Subtitle2(GalleryText.Get("Recent activity")), Fluent.Body1(() => _activityText.Value));
         Record(GalleryText.Get("The team prepared the demo data and checked the package versions."));
         UpdateResults();
     }
 
     public string Title => PageTitle;
-    public string Description => "Plan a release, sort and filter its checklist, and update tasks in the details pane.";
+    public string Description => "Sort release tasks in the table. Switch to the board to move a card, edit its details or undo a change.";
     UiWidget IObserverNaturalPage.MeasureRoot => _root;
+    // A control earlier in the column may change the view during painting. Keep the layout
+    // measured for that frame and commit the new selection before the next measurement.
+    public void PrepareContent(UiImmediateContext ui) =>
+        _view.Value = (_showCards.Value, ui.GetContentRegionAvail().X < 780, _revision);
     public void Render(UiImmediateContext ui) => _root.Render(ui);
     public void RenderOverlays(UiImmediateContext ui) => _editor.Render(ui);
     public void Dispose()
     {
         _root.Dispose();
         _editor.Dispose();
+    }
+
+    private sealed class TaskView(ProjectBoardPage page, UiWidget table) : UiWidget
+    {
+        protected override IUiView Build(UiBuildContext context)
+        {
+            // Retain the table's sort order, selection and scroll offset while the cards are visible.
+            var grid = context.Child("table", () => table);
+            var (cards, stack, revision) = context.Watch(page._view);
+            if (!cards) return grid;
+            return context.Child($"cards-{revision}-{stack}", () => page.Board(stack));
+        }
+    }
+
+    private UiWidget Board(bool stack)
+    {
+        if (_visible.Count == 0)
+            return Fluent.Body1(GalleryText.Get("No tasks match these filters."));
+        var lanes = Enum.GetValues<TaskStatus>().Select(status =>
+        {
+            var cards = _visible.Where(task => task.Status == status).OrderBy(task => task.Priority).Select(TaskCard).ToList();
+            var count = cards.Count;
+            if (count == 0)
+                cards.Add(Fluent.Caption1(GalleryText.Get("No tasks in this column.")));
+            return (UiWidget)Dux.Column(new(Spacing: 10, MainAxisSize: UiMainAxisSize.Min, CrossAxisAlignment: UiCrossAxisAlignment.Stretch),
+                [Dux.Row(new(Spacing: 8, CrossAxisAlignment: UiCrossAxisAlignment.Center),
+                    Fluent.Subtitle2(_statuses[(int)status].Text), Fluent.CounterBadge(() => new(count))), .. cards]);
+        }).ToArray();
+        return stack
+            ? Dux.Column(new(Spacing: 16, MainAxisSize: UiMainAxisSize.Min, CrossAxisAlignment: UiCrossAxisAlignment.Stretch), lanes)
+            : Dux.Row(new(Spacing: 14, CrossAxisAlignment: UiCrossAxisAlignment.Start), lanes.Select(lane => Dux.Expanded(lane)).ToArray());
+    }
+
+    private UiWidget TaskCard(ProjectTask task)
+    {
+        var owner = _owners[task.Owner].Text;
+        var next = task.Status switch
+        {
+            TaskStatus.ToDo => TaskStatus.InProgress,
+            TaskStatus.InProgress => TaskStatus.Complete,
+            _ => TaskStatus.ToDo
+        };
+        var action = GalleryText.Get(next switch
+        {
+            TaskStatus.InProgress => "Start task",
+            TaskStatus.Complete => "Mark complete",
+            _ => "Reopen task"
+        });
+        var move = Fluent.Button(action, () => ChangeStatus(task, next));
+        move.AccessibleName = GalleryText.Format("{0} · {1}", action, task.Name);
+        var edit = Fluent.Button(GalleryText.Get("Edit"), () => EditTask(task));
+        edit.AccessibleName = GalleryText.Format("Edit {0}", task.Name);
+        var color = task.Priority switch { Priority.High => UiBadgeColor.Danger, Priority.Low => UiBadgeColor.Informative, _ => UiBadgeColor.Brand };
+        return Fluent.Card(task.Name, Dux.Column(new(Spacing: 10, MainAxisSize: UiMainAxisSize.Min, CrossAxisAlignment: UiCrossAxisAlignment.Stretch),
+            Dux.Wrap(new(Spacing: 7, RunSpacing: 6, CrossAlignment: UiWrapCrossAlignment.Center),
+                Fluent.Avatar(owner, new(UiAvatarSize.Size24, Color: UiAvatarColor.Colorful)), Fluent.Caption1(owner),
+                Fluent.Badge(_priorities[(int)task.Priority].Text, new(Appearance: UiBadgeAppearance.Tint, Color: color))),
+            new UiInlineText([new(task.Name)]),
+            Dux.Wrap(new(Spacing: 6, RunSpacing: 6), move, edit)), new(Appearance: UiCardAppearance.Outline));
     }
 
     private static UiSelectOption[] Choices(params string[] labels) =>
@@ -178,6 +250,7 @@ internal sealed class ProjectBoardPage : IObserverPage, IObserverNaturalPage
         var task = new ProjectTask(key, name, ReadChoice(_draftOwner.Value), (Priority)ReadChoice(_draftPriority.Value),
             (TaskStatus)ReadChoice(_draftStatus.Value), _draftNotes.Value.Trim());
         var index = _tasks.FindIndex(task => task.Key == key);
+        _history.Push((key, index < 0 ? null : _tasks[index]));
         if (index < 0)
             _tasks.Insert(0, task);
         else
@@ -201,9 +274,32 @@ internal sealed class ProjectBoardPage : IObserverPage, IObserverNaturalPage
             _results.Value = GalleryText.Get("The selected task is already complete.");
             return;
         }
-        _tasks[_tasks.FindIndex(item => item.Key == task.Key)] = task with { Status = TaskStatus.Complete };
+        ChangeStatus(task, TaskStatus.Complete);
+    }
+
+    private void ChangeStatus(ProjectTask task, TaskStatus next)
+    {
+        _history.Push((task.Key, task));
+        _tasks[_tasks.FindIndex(item => item.Key == task.Key)] = task with { Status = next };
         UpdateResults();
-        Record(GalleryText.Format("Completed {0}.", task.Name));
+        Record(GalleryText.Format("Moved {0} to {1}.", task.Name, _statuses[(int)next].Text));
+    }
+
+    private void Undo()
+    {
+        if (!_history.TryPop(out var change))
+        {
+            Record(GalleryText.Get("No changes to undo."));
+            return;
+        }
+        var index = _tasks.FindIndex(item => item.Key == change.Key);
+        var current = _tasks[index];
+        if (change.Before is null)
+            _tasks.RemoveAt(index);
+        else
+            _tasks[index] = change.Before;
+        UpdateResults();
+        Record(GalleryText.Format("Undid the change to {0}.", current.Name));
     }
 
     private void Record(string entry)
@@ -233,7 +329,9 @@ internal sealed class ProjectBoardPage : IObserverPage, IObserverNaturalPage
             if (Matches(task, query))
                 visible.Add(task);
         }
+        _visible = visible;
         _grid.SetRows(visible);
+        _revision++;
         UpdateSelection();
     }
 

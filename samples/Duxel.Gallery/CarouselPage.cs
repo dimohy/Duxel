@@ -44,10 +44,33 @@ internal sealed class CarouselPage : IObserverPage, IObserverNaturalPage, IGalle
         };
         var chooseLabel = GalleryText.Get("Choose {0}");
         var selectionCount = GalleryText.Get("Selections: {0}");
+        // Capture the same illustration function in the copyable C# sample.
+        var landscape = GallerySample.Define("landscape", () => new Func<byte, byte, byte, UiImageSource>((r, g, b) =>
+        {
+            const int width = 840, height = 144;
+            var pixels = new byte[width * height * 4];
+            for (var x = 0; x < width; x++)
+            {
+                var phase = x * .018 + g;
+                var ridge = 73 + 19 * Math.Sin(phase) + 10 * Math.Cos(phase * 2.4);
+                var shore = 105 + 11 * Math.Sin(phase * .7);
+                for (var y = 0; y < height; y++)
+                {
+                    var sun = (x - 455) * (x - 455) + (y - 40) * (y - 40) < 24 * 24;
+                    var light = y < ridge ? .86 + y * .003 : y < shore ? .76 : .64 + .05 * Math.Sin(phase + y);
+                    var i = (y * width + x) * 4;
+                    pixels[i] = sun && y < ridge ? (byte)255 : (byte)(r * light);
+                    pixels[i + 1] = sun && y < ridge ? (byte)242 : (byte)(g * light);
+                    pixels[i + 2] = sun && y < ridge ? (byte)193 : (byte)(b * light);
+                    pixels[i + 3] = 255;
+                }
+            }
+            return new UiImageSource(new(width, height, pixels));
+        }));
         var sample = GallerySample.Create(() => Fluent.Carousel(label, selected.Binding,
             slides.Select(item =>
             {
-                var image = CreateSlideImage(item.R, item.G, item.B);
+                var image = landscape.Value(item.R, item.G, item.B);
                 var body = Dux.Column(new(Spacing: 8, MainAxisSize: UiMainAxisSize.Min),
                     new UiImage(image) { Size = new(420, 72), Fit = UiImageFit.Contain },
                     Fluent.Button(string.Format(chooseLabel, item.Label), () => opened.Value++),
@@ -60,11 +83,9 @@ internal sealed class CarouselPage : IObserverPage, IObserverNaturalPage, IGalle
                 $"    Slide({GallerySample.String(item.Key)}, {GallerySample.String(item.Label)}, {item.R}, {item.G}, {item.B})"));
             return $"var selected = new UiState<string>({GallerySample.String(state.Key)});\n"
                 + $"var opened = new UiState<int>({state.Opened});\n"
+                + landscape.Source + "\n"
                 + "UiCarouselSlide Slide(string key, string label, byte r, byte g, byte b)\n{\n"
-                + "    var pixels = new byte[35 * 6 * 4];\n"
-                + "    for (var i = 0; i < pixels.Length; i += 4)\n    {\n"
-                + "        pixels[i] = r;\n        pixels[i + 1] = g;\n        pixels[i + 2] = b;\n        pixels[i + 3] = 255;\n    }\n"
-                + "    var image = new UiImageSource(new(35, 6, pixels));\n"
+                + "    var image = landscape(r, g, b);\n"
                 + "    var body = Dux.Column(new(Spacing: 8, MainAxisSize: UiMainAxisSize.Min),\n"
                 + "        new UiImage(image) { Size = new(420, 72), Fit = UiImageFit.Contain },\n"
                 + $"        Fluent.Button(string.Format({GallerySample.String(chooseLabel)}, label), () => opened.Value++),\n"
@@ -80,18 +101,5 @@ internal sealed class CarouselPage : IObserverPage, IObserverNaturalPage, IGalle
                 + "carousel.Render(ui);";
         });
         return sample;
-    }
-
-    private static UiImageSource CreateSlideImage(byte red, byte green, byte blue)
-    {
-        var pixels = new byte[35 * 6 * 4];
-        for (var i = 0; i < pixels.Length; i += 4)
-        {
-            pixels[i] = red;
-            pixels[i + 1] = green;
-            pixels[i + 2] = blue;
-            pixels[i + 3] = 255;
-        }
-        return new UiImageSource(new(35, 6, pixels));
     }
 }

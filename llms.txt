@@ -4,7 +4,7 @@
 
 Base URL: https://raw.githubusercontent.com/dimohy/Duxel/main/
 
-These links track main. Match the consuming app's resolved package version before copying APIs. For release 0.4.774 replace /main/ with /v0.4.774/ in source URLs. The libraries support .NET 8–11. The file-based examples below use the .NET 11 SDK and a graphical session with Vulkan.
+These links track main. Match the consuming app's resolved package version before copying APIs. For release 0.4.780 replace /main/ with /v0.4.780/ in source URLs. The libraries support .NET 8–11. The file-based examples below use the .NET 11 SDK and a graphical session with Vulkan.
 
 ## License and attribution
 
@@ -40,6 +40,10 @@ These links track main. Match the consuming app's resolved package version befor
 - [Material 3 examples](https://raw.githubusercontent.com/dimohy/Duxel/main/samples/Duxel.Gallery/MaterialWidgetExamples.cs): Search for one DuxelApi name in this large source file.
 - [Fluent 2 examples](https://raw.githubusercontent.com/dimohy/Duxel/main/samples/Duxel.Gallery/GalleryComponentExamples.cs): Examples used by the Gallery.
 - [Gallery guide](https://raw.githubusercontent.com/dimohy/Duxel/main/docs/gallery-navigation.md): Navigation, source launchers and page verification.
+- [CodeEditor options](https://raw.githubusercontent.com/dimohy/Duxel/main/src/Duxel.Core/UiCodeEditor.cs) — Bind text and provide completion and parameter help.
+- [C# argument context](https://raw.githubusercontent.com/dimohy/Duxel/main/src/Duxel.Core/UiCSharpCall.cs) — Resolve nested calls, overloads and named arguments.
+- [YAML playground lessons](https://raw.githubusercontent.com/dimohy/Duxel/main/samples/Duxel.Gallery/GalleryYamlLessons.cs) — Find an editable example by widget name.
+- [Rendering experiments](https://raw.githubusercontent.com/dimohy/Duxel/main/docs/rendering.md) — Compare CPU draw-list timing, layer reuse and curve error.
 - [Gallery page names](https://raw.githubusercontent.com/dimohy/Duxel/main/samples/Duxel.Gallery/GalleryNavigation.cs): Identify a page before requesting a presentation check.
 
 ## Repository work
@@ -55,6 +59,8 @@ These links track main. Match the consuming app's resolved package version befor
 - [시작하기](https://raw.githubusercontent.com/dimohy/Duxel/main/README.ko.md): Windows와 Linux에서 갤러리 및 Quick Note 실행.
 - [AI 안내와 API별 소스](https://raw.githubusercontent.com/dimohy/Duxel/main/docs/duxel-agent-reference.ko.md): 버전 확인, 작업별 예제와 문제 해결.
 - [문서 목록](https://raw.githubusercontent.com/dimohy/Duxel/main/docs/README.ko.md): 작업별 안내서.
+- [갤러리 안내](https://raw.githubusercontent.com/dimohy/Duxel/main/docs/gallery-navigation.ko.md) — API 레퍼런스, YAML 편집과 종합 예제.
+- [렌더링 실험](https://raw.githubusercontent.com/dimohy/Duxel/main/docs/rendering.ko.md) — 장면을 재사용하고 측정값을 읽는 방법.
 - [위젯 세트](https://raw.githubusercontent.com/dimohy/Duxel/main/docs/widget-sets.ko.md): 패키지, 테마, Fluent 2 밀도, 분할선 선택.
 - [YAML 안내](https://raw.githubusercontent.com/dimohy/Duxel/main/docs/dsl.ko.md): 상태, 바인딩과 C# 동작.
 - [Material 3 구현 현황](https://raw.githubusercontent.com/dimohy/Duxel/main/docs/material3-coverage.ko.md): 구성요소별 동작과 사용법.

@@ -160,6 +160,25 @@ public readonly record struct UiPopupPositioning
 /// <summary>A custom surface can paint this triangle or use its anchor for another arrow shape.</summary>
 public readonly record struct UiPopupArrow(UiVector2 Tip, UiVector2 BaseStart, UiVector2 BaseEnd)
 {
+    internal (UiVector2 Center, int Direction, float Height) FluentGeometry(UiRect body)
+    {
+        // A fractional anchor can round the two ends of the base in opposite
+        // directions. Read the axis from the base, not an exact midpoint test.
+        var vertical = BaseStart.Y == BaseEnd.Y;
+        var delta = vertical ? Tip.Y - BaseStart.Y : Tip.X - BaseStart.X;
+        var height = MathF.Abs(delta);
+        var edge = vertical ? BaseEnd.X - BaseStart.X : BaseEnd.Y - BaseStart.Y;
+        var skew = vertical ? Tip.X - (BaseStart.X + BaseEnd.X) * .5f
+            : Tip.Y - (BaseStart.Y + BaseEnd.Y) * .5f;
+        var center = vertical ? new UiVector2(Tip.X - body.X, BaseStart.Y - body.Y)
+            : new UiVector2(BaseStart.X - body.X, Tip.Y - body.Y);
+        if ((!vertical && BaseStart.X != BaseEnd.X) || !float.IsFinite(center.X) || !float.IsFinite(center.Y)
+            || !float.IsFinite(height) || height <= 0 || !(MathF.Abs(skew) <= .002f)
+            || !(MathF.Abs(MathF.Abs(edge) - height * 1.414f) <= .002f))
+            throw new ArgumentException("A Fluent arrow must face one axis and use the source square dimensions.");
+        return (center, vertical ? (delta > 0 ? 0 : 1) : (delta < 0 ? 2 : 3), height);
+    }
+
     internal UiRect Bounds
     {
         get

@@ -15,7 +15,7 @@ internal sealed record DslList(IReadOnlyList<DslNode> Items, Mark Start) : DslNo
 internal sealed record DslMap(IReadOnlyDictionary<string, DslEntry> Items, Mark Start) : DslNode(Start)
 {
     internal DslNode Required(string name) => Optional(name)
-        ?? throw new DslError(Start, $"Missing '{name}'.");
+        ?? throw new DslError(Start, "Missing '{0}'.", name);
 
     internal DslNode? Optional(string name) => Items.TryGetValue(name, out var entry) ? entry.Value : null;
 
@@ -24,7 +24,7 @@ internal sealed record DslMap(IReadOnlyDictionary<string, DslEntry> Items, Mark 
         foreach (var entry in Items.Values)
         {
             if (!names.Contains(entry.Key.Text))
-                throw new DslError(entry.Key.Start, $"Unknown property '{entry.Key.Text}'.");
+                throw new DslError(entry.Key.Start, "Unknown property '{0}'.", entry.Key.Text);
         }
     }
 }
@@ -34,6 +34,11 @@ internal sealed record DslEntry(DslValue Key, DslNode Value);
 internal sealed class DslError(Mark mark, string message) : Exception(message)
 {
     internal Mark Mark { get; } = mark;
+    // The IDE can translate a diagnostic without parsing formatted text or translating source names.
+    internal (string Template, string Name)? NamedDiagnostic { get; }
+    internal DslError(Mark mark, string template, string name)
+        : this(mark, string.Format(System.Globalization.CultureInfo.InvariantCulture, template, name))
+        => NamedDiagnostic = (template, name);
 }
 
 internal static class DslYaml
@@ -68,7 +73,7 @@ internal static class DslYaml
                 {
                     var key = Read(parser, depth + 1).Scalar();
                     if (entries.ContainsKey(key.Text))
-                        throw new DslError(key.Start, $"Duplicate key '{key.Text}'.");
+                        throw new DslError(key.Start, "Duplicate key '{0}'.", key.Text);
                     entries.Add(key.Text, new(key, Read(parser, depth + 1)));
                 }
                 return new DslMap(entries, map.Start);

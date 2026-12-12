@@ -93,7 +93,7 @@ internal static class GameCameraTests
             throw new InvalidOperationException("Moonlake did not resume.");
         bool SourceMatches(string file) => gallery.MoonlakePage.Samples.Single().Source
             .Equals(GallerySample.LocalizeSource(GalleryPageSource.ReadRaw(file)), StringComparison.Ordinal);
-        foreach (var file in new[] { "UiParallaxCamera", "UiDrawListBuilder.Sprites", "MoonlakePage", "MoonlakeScene" })
+        foreach (var file in new[] { "UiParallaxCamera", "UiDrawListBuilder.Sprites", "MoonlakePage", "MoonlakeLandscape", "MoonlakeCourse", "MoonlakeBoat", "MoonlakeScene" })
         {
             Invoke(file + ".cs");
             if (!SourceMatches(file))
@@ -111,7 +111,7 @@ internal static class GameCameraTests
         Frame();
         gallery.SelectedPage = "Moonlake";
         Frame();
-        Console.WriteLine($"PASS Gallery preview {preview}, playback, four source files and page reentry.");
+        Console.WriteLine($"PASS Gallery preview {preview}, playback, all scene sources and page reentry.");
     }
 
     internal static void CheckScrolledGalleryDamage(string output)
@@ -202,7 +202,14 @@ internal static class GameCameraTests
         Directory.CreateDirectory(output);
         var game = new MoonlakeRegatta();
         float[] course = [0, -.52f, .46f, .18f, -.62f, .54f, -.34f, 0];
-        foreach (float target in course) game.Advance(5f / 2.8f, target);
+        var split = new MoonlakeRegatta();
+        foreach (float target in course)
+        {
+            game.Advance(5f / 2.8f, target);
+            for (int i = 0; i < 80; i++) split.Advance(5f / 2.8f / 80, target);
+            if (MathF.Abs(game.Position - split.Position) > .0001f)
+                throw new InvalidOperationException("Steering depends on host frame rate.");
+        }
         if (!game.Finished || game.Score != 8) throw new InvalidOperationException("Perfect route scoring failed.");
         game.Restart();
         game.Advance(100, 1);
@@ -237,6 +244,21 @@ internal static class GameCameraTests
             {
                 var pixels = fixture.Capture(ui => game.Play(ui, bounds, 0, view), input);
                 fixture.WriteCapturePng(Path.Combine(output, $"{view}-{frame}.png"), pixels);
+                if (frame == 72)
+                {
+                    var paused = fixture.Capture(ui => game.Play(ui, bounds, 0, view), input);
+                    if (!pixels.AsSpan().SequenceEqual(paused))
+                        throw new InvalidOperationException($"{view} moved without simulation time.");
+                    // The warm sail panels survive compositing between the two differently projected cameras.
+                    var coral = 0;
+                    for (var y = 335; y < 580; y++)
+                        for (var x = 520; x < 750; x++)
+                        {
+                            var p = (y * 1280 + x) * 4;
+                            if (pixels[p] > 202 && pixels[p + 1] < 152 && pixels[p + 2] < 121) coral++;
+                        }
+                    if (coral < 100) throw new InvalidOperationException($"{view} has lost its sail geometry ({coral} pixels).");
+                }
             }
             if (game.Finished) { passed = true; break; }
         }

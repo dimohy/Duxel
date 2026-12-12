@@ -1,0 +1,16 @@
+schema: 1
+screen: GalleryScroll
+using: [Dux, Fluent]
+view:
+  SizedBox:
+    $width: 260
+    $height: 134
+    ScrollView:
+      $axis: Vertical
+      Column:
+        - $spacing: 10
+        - Text: { text: "Settings", style: Title2 }
+        - Switch: { label: "Wi-Fi", value: { bind: Wifi } }
+        - Switch: { label: "Bluetooth", value: { bind: Bluetooth } }
+        - Switch: { label: "VPN", value: { bind: Vpn } }
+        - Button: { label: "Save", onClick: Save }

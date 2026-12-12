@@ -4314,7 +4314,7 @@ internal static class MaterialWidgetExamples
                     titleContent: Dux.PageSwitch(mode, () => Material.TimePickerDialogTitle(title),
                         () => Material.TimePickerDialogTitle(GalleryText.Get("Enter time"))));
             return Dux.Column(new UiFlexOptions(Spacing: 8),
-                Material.Text(() => applied.Value.ToString()),
+                Material.Text(() => GalleryText.Format("{0:t}", applied.Value)),
                 Material.Button(GalleryText.Get("Open a dialog"), () =>
                 {
                     draft.Time = applied.Value;
@@ -4343,7 +4343,7 @@ internal static class MaterialWidgetExamples
         var dialog = Material.{{name}}(GalleryText.Get("Time selection"), open.Binding, content, confirm,
             Material.{{dismissSkin}}(GalleryText.Get("Cancel"), () => open.Value = false), modeButton{{titleArgument}});
         var example = Dux.Column(new UiFlexOptions(Spacing: 8),
-            Material.Text(() => applied.Value.ToString()),
+            Material.Text(() => GalleryText.Format("{0:t}", applied.Value)),
             Material.Button(GalleryText.Get("Open a dialog"), () =>
             {
                 draft.Time = applied.Value;

@@ -73,7 +73,7 @@ public sealed partial class UiImmediateContext
     internal UiRadioGroupInteraction ProcessRadioGroup(string id, UiRect bounds, ReadOnlySpan<UiRadioOption> items,
         ReadOnlySpan<UiRadioOptionLayout> layouts, string? selected, UiRadioGroupInputState state, UiButtonActivation activation,
         bool rightToLeft = false, bool suppressPointerActivation = false, Func<UiVector2, UiVector2, int, int>? dragHitTest = null,
-        bool dragSelectionActive = true, bool explicitKeyboardSelection = false)
+        bool dragSelectionActive = true, bool explicitKeyboardSelection = false, int gridColumns = 0)
     {
         EnsureNotMeasuring();
         state.Begin(selected);
@@ -181,12 +181,35 @@ public sealed partial class UiImmediateContext
                 var direction = key.Key is UiKey.LeftArrow or UiKey.UpArrow ? -1 : key.Key is UiKey.RightArrow or UiKey.DownArrow ? 1 : 0;
                 if (rightToLeft && key.Key is UiKey.LeftArrow or UiKey.RightArrow)
                     direction = -direction;
+                if (gridColumns > 0 && key.Key is UiKey.Home or UiKey.End)
+                {
+                    focused = key.Key == UiKey.Home ? first : items.Length - 1;
+                    while (!items[focused].Enabled) focused--;
+                    state.AccessibilityFocusedValue = items[focused].Value;
+                    continue;
+                }
                 if (direction == 0)
                     continue;
-                do
+                if (gridColumns > 0 && key.Key is UiKey.UpArrow or UiKey.DownArrow)
                 {
-                    focused = (focused + direction + items.Length) % items.Length;
-                } while (!items[focused].Enabled);
+                    // Keep the column through a short last row. A column with no other
+                    // enabled cell must terminate without moving or selecting a neighbour.
+                    var column = focused % gridColumns;
+                    var count = 1 + (items.Length - 1 - column) / gridColumns;
+                    var row = focused / gridColumns;
+                    do
+                    {
+                        row = (row + direction + count) % count;
+                        focused = row * gridColumns + column;
+                    } while (!items[focused].Enabled);
+                }
+                else
+                {
+                    do
+                    {
+                        focused = (focused + direction + items.Length) % items.Length;
+                    } while (!items[focused].Enabled);
+                }
                 if (explicitKeyboardSelection)
                     state.AccessibilityFocusedValue = items[focused].Value;
                 else

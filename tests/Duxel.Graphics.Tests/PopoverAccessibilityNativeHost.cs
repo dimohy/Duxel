@@ -48,8 +48,8 @@ internal static class PopoverAccessibilityNativeHost
             Visit(platform.AccessibilityTree.Root.First);
             var model = page.ModelName;
             return $"open={page.Preview?.IsOpen} mode={page.Preview?.Options.TriggerMode} focus={context.State.FocusedId} active={context.State.ActiveId} "
-                + $"editor={editor is not null} editorFocus={editor?.Focused} editorLength={editor?.Value?.Length} editorInitial={editor?.Value == "정세일"} editorUpdated={editor?.Value == "한글 Popover"} "
-                + $"modelLength={model?.Length} modelInitial={model == "정세일"} modelUpdated={model == "한글 Popover"}";
+                + $"editor={editor is not null} editorFocus={editor?.Focused} editorLength={editor?.Value?.Length} editorInitial={editor?.Value == "디모이"} editorUpdated={editor?.Value == "한글 Popover"} "
+                + $"modelLength={model?.Length} modelInitial={model == "디모이"} modelUpdated={model == "한글 Popover"}";
         }
         while (!finished && !platform.ShouldClose && Environment.TickCount64 < limit)
         {

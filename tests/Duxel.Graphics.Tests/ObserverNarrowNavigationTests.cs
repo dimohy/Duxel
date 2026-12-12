@@ -64,7 +64,8 @@ internal static class ObserverNarrowNavigationTests
             && initial.Node.LabeledBy is null && initial.Node.Bounds.Width >= 300,
             "gallery compact main content is named and uses the full available width while navigation is closed");
         OpenNavigation();
-        var required = Fluent.RequiredComponentNames.ToArray().ToDictionary(static name => name, StringComparer.Ordinal);
+        var required = Fluent.RequiredComponentNames.ToArray().Concat(GalleryNavigation.AdditionalFluentComponents)
+            .ToDictionary(static name => name, StringComparer.Ordinal);
         var missing = Fluent.MissingComponentNames.ToArray().ToHashSet(StringComparer.Ordinal);
         var now = DateTimeOffset.UtcNow;
         var added = new DateTimeOffset(2026, 12, 3, 10, 45, 26, TimeSpan.FromHours(9));
@@ -74,7 +75,7 @@ internal static class ObserverNarrowNavigationTests
             && !GalleryNavigation.IsNewMenu(added, added.AddDays(7))
             && !GalleryNavigation.IsNewMenu(null, added), "NEW badge lasts seven days from registration");
         var navigation = tree.CaptureSnapshot().Elements;
-        var fluentWidgets = required.Keys.Concat(["DataGrid", "MenuBar"]).Count(name => name != "FluentProvider" && !missing.Contains(name));
+        var fluentWidgets = required.Keys.Count(name => name != "FluentProvider" && !missing.Contains(name));
         var materialWidgets = MaterialWidgetExamples.All.Count(example => example.IsWidget);
         bool Displays(string label) => navigation.Any(element => !element.Node.Offscreen && element.Node.Name == label);
         check(Displays(GalleryText.Format("{0} Fluent 2 widgets", fluentWidgets)) &&
@@ -94,6 +95,8 @@ internal static class ObserverNarrowNavigationTests
             {
                 "NavigationBar" => new(2026, 11, 20, 0, 0, 0, TimeSpan.FromHours(9)),
                 "DataGrid" => new(2026, 11, 21, 0, 0, 0, TimeSpan.FromHours(9)),
+                "ColorPicker" or "SwatchPicker" => new(2026, 12, 12, 14, 32, 0, TimeSpan.FromHours(9)),
+                "InfoButton" or "TeachingPopover" => new(2026, 12, 12, 14, 44, 0, TimeSpan.FromHours(9)),
                 _ => null
             };
             var badge = missing.Contains(component) ? GalleryText.Get("Planned")
@@ -105,6 +108,10 @@ internal static class ObserverNarrowNavigationTests
         check(experiments.All(experiment => Find(GalleryText.Get(experiment), UiAccessibilityRole.Link)?.Node.Hint == expectedNewBadge
             && Find(GalleryText.Get(experiment), UiAccessibilityRole.Link) is not null),
             "each rendering experiment shows its registration badge within the NEW window");
+        var curves = Find(GalleryText.Get("Bézier curves"), UiAccessibilityRole.Link);
+        var curvesAdded = new DateTimeOffset(2026, 12, 12, 21, 8, 0, TimeSpan.FromHours(9));
+        check(curves is not null && curves.Value.Node.Hint == (GalleryNavigation.IsNewMenu(curvesAdded, now) ? GalleryText.Get("NEW") : null),
+            "the Bézier experiment has its own registration date");
         check(Find(GalleryText.Get("Rendering"), UiAccessibilityRole.Link) is { Node.Hint: null },
             "moving an existing destination does not reset its registration");
         foreach (var group in componentTabs.GroupBy(static element => element.Node.ParentId))

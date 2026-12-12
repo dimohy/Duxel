@@ -1855,6 +1855,7 @@ public enum UiKey
     F12,
     ContextMenu,
     BrowserBack,
+    BrowserForward,
 }
 
 public readonly record struct UiKeyEvent(UiKey Key, bool IsDown, KeyModifiers Modifiers)

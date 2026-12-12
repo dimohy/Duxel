@@ -1,0 +1,21 @@
+schema: 1
+screen: GalleryMotion
+using: [Dux, Fluent]
+state:
+  Moving: false
+view:
+  Column:
+    - $spacing: 18
+    - Switch: { label: "Move the preview", value: { bind: Moving } }
+    - Stack:
+        - SizedBox:
+            $width: 220
+            $height: 82
+            Card:
+              title: "Preview"
+              Text: { text: "Duxel" }
+        - Animate:
+            $active: { ref: Moving }
+            $to: { x: 112, y: 30, rotation: 12, scale: 1.2 }
+            $durationMs: 450
+            Badge: { text: "New" }

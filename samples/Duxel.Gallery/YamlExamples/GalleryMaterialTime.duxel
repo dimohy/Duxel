@@ -1,0 +1,10 @@
+schema: 1
+screen: GalleryMaterialTime
+using: [Dux, Material]
+state:
+  Minutes: 555
+view:
+  Column:
+    - $spacing: 8
+    - TimePicker: { value: { bind: Minutes } }
+    - TimeInput: { value: { bind: Minutes } }

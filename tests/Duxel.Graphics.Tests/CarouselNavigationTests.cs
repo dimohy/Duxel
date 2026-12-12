@@ -54,7 +54,7 @@ internal static class CarouselNavigationTests
         Frame();
         var next = Find("Next slide").Node.Bounds;
         var previous = Find("Previous slide").Node;
-        check(!previous.Enabled && (previous.Bounds.X > next.X) == rtl && (next.Width == 72) == customWidth,
+        check(!previous.Enabled && (previous.Bounds.X > next.X) == rtl && next.Width == (customWidth ? 72 : 32),
             name + " measures the chosen presentation, orders RTL arrows and disables the first edge");
         var point = new UiVector2(next.X + next.Width / 2, next.Y + next.Height / 2);
         Frame(idle with { MousePosition = point, LeftMousePressed = true, LeftMouseDown = true });

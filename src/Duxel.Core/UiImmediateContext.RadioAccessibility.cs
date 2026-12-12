@@ -8,7 +8,7 @@ public sealed partial class UiImmediateContext
         => ApplyRadioAccessibility(id, label, bounds, content.Items, content.Layouts, content.Input, interaction,
             exposeFieldHelpOnItems: true);
 
-    private UiRadioGroupInteraction ApplyRadioAccessibility(string id, string label, UiRect bounds,
+    internal UiRadioGroupInteraction ApplyRadioAccessibility(string id, string label, UiRect bounds,
         ReadOnlySpan<UiRadioOption> items, ReadOnlySpan<UiRadioOptionLayout> layouts,
         UiRadioGroupInputState state, UiRadioGroupInteraction interaction, bool selectionRequired = true,
         UiBinding<string?>? valueBinding = null, Action? beforePublication = null, bool exposeFieldHelpOnItems = false)

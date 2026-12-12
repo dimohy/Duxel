@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using Duxel.Core;
+using Duxel.Scenes;
 
 namespace Duxel.Gallery;
 
@@ -13,8 +14,10 @@ internal sealed class SpriteTimingPage : RenderLabPage
         "AddSprites takes an ordered span with one texture and clip. It removes per-sprite API calls without changing draw order. The measured ratio is local to this run and covers CPU draw-list construction only.";
     protected override string ApiNotes => GalleryText.Get("AddImage appends one quad per call. AddSprites accepts an ordered span with the same texture and clip. The charts show CPU draw-list construction time. Gold shows AddImage and cyan shows AddSprites. Both methods draw the same stars.");
     protected override string ApiSource => "UiDrawListBuilder.Sprites";
-    private UiSprite[]? _stars;
-    private UiRect _previous;
+    internal override string SceneSource => nameof(SpriteField);
+    protected override string Settings => GalleryText.Get("CPU draw-list time · alternating paths");
+    private SpriteField? _field;
+    private readonly long[] _single = new long[Pairs], _batch = new long[Pairs];
     private int _count = 512;
     private const int Pairs = 30;
     private int _frame;
@@ -35,38 +38,22 @@ internal sealed class SpriteTimingPage : RenderLabPage
         if (PressedScene(ui, area)) Restart();
         if (!ui.IsPresentationPass) return;
 
-        if (_stars?.Length != _count || _previous != area)
+        if (_field is null || _field.Count != _count || _field.Area != area)
         {
-            _stars = new UiSprite[_count];
-            for (int i = 0; i < _stars.Length; i++)
-            {
-                float scatter = Hash01((uint)i);
-                float distance = MathF.Sqrt((i + .5f) / _count);
-                float angle = (i % 4) * MathF.PI * .5f + distance * MathF.Tau + (scatter - .5f) * .85f;
-                float x = area.X + area.Width * (.5f + .46f * distance * MathF.Cos(angle));
-                float y = area.Y + area.Height * (.5f + .44f * distance * MathF.Sin(angle));
-                float radius = i % 11 == 0 ? 2.6f : .85f + scatter * .75f;
-                var color = i % 11 == 0 ? new UiColor(255, 214, 138) : i % 4 == 1
-                    ? new(183, 156, 255, 148) : new(130, 220, 231, 166);
-                _stars[i] = new(new(x, y), new(x + radius, y + radius), default, new(1, 1), color);
-            }
-            _previous = area;
+            _field = new(area, _count);
             Restart();
         }
         var draw = ui.GetWindowDrawList();
         var texture = ui.WhiteTextureId;
         bool individual = (_frame & 1) == 0 && _frame < 4 + 2 * Pairs;
         long start = Stopwatch.GetTimestamp();
-        if (individual)
-            foreach (ref readonly var star in _stars.AsSpan())
-                draw.AddImage(texture, star.Min, star.Max, star.UvMin, star.UvMax, star.Tint);
-        else
-            draw.AddSprites(texture, _stars);
+        _field.Submit(draw, texture, batch: !individual);
         long elapsed = Stopwatch.GetTimestamp() - start;
         if (_frame < 4 + 2 * Pairs)
         {
             if (_frame >= 4)
             {
+                (individual ? _single : _batch)[(_frame - 4) / 2] = elapsed;
                 if (individual) _individualTicks += elapsed;
                 else _batchTicks += elapsed;
             }
@@ -85,7 +72,8 @@ internal sealed class SpriteTimingPage : RenderLabPage
             var ratio = _batchTicks > 0
                 ? GalleryText.Format("{0:F2}×", (double)_individualTicks / _batchTicks) : "—";
             Status = GalleryText.Format("{0} sprites · 30 paired samples · AddImage {1:F1} µs · AddSprites {2:F1} µs · time ratio {3}",
-                _count, individualTime, batchTime, ratio);
+                _count, individualTime, batchTime, ratio) + "\n" +
+                GalleryText.Format("Median / P95 · AddImage {0} µs · AddSprites {1} µs", Distribution(_single), Distribution(_batch));
         }
         else
             Status = GalleryText.Format("{0} sprites · sampling {1}/30", _count, SamplePairs);
@@ -101,10 +89,13 @@ internal sealed class SpriteTimingPage : RenderLabPage
         draw.AddRectFilled(new(panel.X + 9, panel.Y + 24, MathF.Max(1, width * (float)(_batchTicks / maximum)), 8), new(102, 219, 221), texture);
     }
 
-    private static float Hash01(uint value)
+    private static string Distribution(long[] samples)
     {
-        value = unchecked((value ^ (value >> 16)) * 0x45d9f3bu);
-        value = unchecked((value ^ (value >> 16)) * 0x45d9f3bu);
-        return ((value ^ (value >> 16)) & 0xffff) / 65535f;
+        Span<long> ordered = stackalloc long[Pairs];
+        samples.CopyTo(ordered);
+        ordered.Sort();
+        var us = 1_000_000d / Stopwatch.Frequency;
+        var median = (ordered[Pairs / 2 - 1] + ordered[Pairs / 2]) * .5 * us;
+        return GalleryText.Format("{0:F1} / {1:F1}", median, ordered[(int)Math.Ceiling(.95 * Pairs) - 1] * us);
     }
 }

@@ -40,6 +40,7 @@ internal sealed class ObserverPresentationVerificationScreen : UiScreen
     private DateOnly? _holidayDate;
     private bool _holidayDateQueued;
     private ObserverTemporalPickerControlProbe? _temporalProbe;
+    private ObserverYamlControlProbe? _yamlProbe;
 
     internal ObserverPresentationVerificationScreen(ObserverScreen observer, DuxelAppSession session, string output,
         bool gpuCamera = false, bool liveHoliday = false, bool highResolutionCamera = true, IReadOnlyList<string>? pages = null)
@@ -172,6 +173,7 @@ internal sealed class ObserverPresentationVerificationScreen : UiScreen
                 scenario.DrawerAction is null ? null : _observer.DrawerPage.Overlay.IsOpen,
                 scenario.DrawerAction is null ? null : _observer.DrawerPage.Saves)
             {
+                Yaml = _yamlProbe?.Evidence,
                 ContentScale = ui.ContentScale,
                 TextScale = ui.TextScale,
                 InputDevices = ui.InputDevices
@@ -190,6 +192,7 @@ internal sealed class ObserverPresentationVerificationScreen : UiScreen
             _holidayDate = null;
             _holidayDateQueued = false;
             _temporalProbe = null;
+            _yamlProbe = null;
             Write(false, null);
         }
         if (_index == _scenarios.Length)
@@ -213,6 +216,8 @@ internal sealed class ObserverPresentationVerificationScreen : UiScreen
             _scenarioStarted = ui.GetTime();
             if (_scenarios[_index].MessageAction is { } action)
                 _observer.MessageBarPage.ApplyVerificationAction(action);
+            if (_scenarios[_index].Page == GalleryYamlPage.PageTitle)
+                _yamlProbe = new(_observer.YamlPage.Editor);
             if (_scenarios[_index].TemporalPicker)
                 _temporalProbe = new(_observer.TemporalPickerForPage(_scenarios[_index].Page));
             if (_scenarios[_index].LiveHoliday)
@@ -250,6 +255,12 @@ internal sealed class ObserverPresentationVerificationScreen : UiScreen
             QueueHolidayOutageProbe(ui.AccessibilityTree);
         if (_warmupFrames == 1 && _scenarios[_index].LiveHoliday)
             QueueLiveHolidayProbe(ui.AccessibilityTree);
+        if (_warmupFrames >= 1 && _yamlProbe is { Ready: false } yaml)
+        {
+            if (_warmupFrames > 24)
+                throw new InvalidOperationException($"The live YAML probe stalled at {yaml.Stage}. {_observer.YamlPage.Editor.Preview.Error}");
+            yaml.Advance(ui.AccessibilityTree ?? throw new InvalidOperationException("The YAML probe needs the Gallery accessibility tree."));
+        }
         if (_warmupFrames >= 1 && _temporalProbe is { Ready: false } probe)
             probe.Advance(ui.AccessibilityTree ?? throw new InvalidOperationException("Picker verification requires an accessibility tree."));
         if (_warmupFrames == 1 && _scenarios[_index].DrawerAction is { } drawerCommand)
@@ -348,6 +359,7 @@ internal sealed class ObserverPresentationVerificationScreen : UiScreen
             && (!_scenarios[_index].NavAction || NavActionReady())
             && (!_scenarios[_index].HolidayOutage || HolidayOutageReady(ui.AccessibilityTree))
             && (!_scenarios[_index].LiveHoliday || LiveHolidayReady(ui.AccessibilityTree))
+            && (_yamlProbe is null || _yamlProbe.Ready)
             && (_temporalProbe is null || _temporalProbe.Ready)
             && (_scenarios[_index].DrawerAction is not { } drawerToPresent
                 || ui.GetTime() - _scenarioStarted.Value >= .4 && DrawerReady(ui.AccessibilityTree, drawerToPresent))
@@ -489,11 +501,15 @@ internal sealed record ObserverPresentationPresentedPage(string Title, ulong Fra
     UiFluentColorScheme? GalleryColorScheme = null, UiColor? SvgTargetBackground = null,
     long? SvgArcRasterizationsBefore = null, int? SvgArcPreviews = null, int? NavSecondaryActions = null, bool? DrawerOpen = null, int? DrawerSaves = null)
 {
+    public ObserverYamlChecks? Yaml { get; init; }
     public float ContentScale { get; init; }
     public float TextScale { get; init; }
     public UiInputDevices InputDevices { get; init; }
 }
 internal sealed record ObserverPresentationVerification(string Framework, string Scope, bool Completed, string? Failure,
-    int ExpectedPages, ObserverPresentationPresentedPage[] Pages, string? PendingPage);
+    int ExpectedPages, ObserverPresentationPresentedPage[] Pages, string? PendingPage)
+{
+    public bool DynamicCodeSupported => System.Runtime.CompilerServices.RuntimeFeature.IsDynamicCodeSupported;
+}
 [JsonSerializable(typeof(ObserverPresentationVerification))]
 internal partial class ObserverPresentationVerificationJson : JsonSerializerContext;
