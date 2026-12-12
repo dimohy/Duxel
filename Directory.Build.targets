@@ -1,7 +1,12 @@
 <Project>
   <!-- The DSL package uses its own nuspec. Other published packages use SDK pack. -->
   <ItemGroup Condition="'$(IsPackable)' == 'true' and $(PackageId.StartsWith('Duxel.')) and '$(NuspecFile)' == ''">
-    <None Include="$(MSBuildThisFileDirectory)LICENSE;$(MSBuildThisFileDirectory)NOTICE" Pack="true" PackagePath="/" />
+    <None Include="$(MSBuildThisFileDirectory)LICENSE;$(MSBuildThisFileDirectory)NOTICE" Pack="true" PackagePath="/">
+      <!-- Keep the original package names. Only the app output needs a prefix. -->
+      <TargetPath Condition="'$(PackageId)' == 'Duxel.App'">Duxel.%(Filename).txt</TargetPath>
+      <CopyToOutputDirectory Condition="'$(PackageId)' == 'Duxel.App'">PreserveNewest</CopyToOutputDirectory>
+      <CopyToPublishDirectory Condition="'$(PackageId)' == 'Duxel.App'">PreserveNewest</CopyToPublishDirectory>
+    </None>
   </ItemGroup>
 
   <Target Name="DuxelInjectAnalyzerForWindowsProjectReference"
