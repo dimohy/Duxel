@@ -56,6 +56,20 @@ wc -c out/native/duxel_hello
 
 가장 작은 Linux 빌드를 재현하려면 SDK 11을 그대로 사용하고 예제 대상 프레임워크 지시문을 `#:property TargetFramework=net10.0`으로 바꿉니다. 위 Linux 명령에서 결과와 중간 파일을 저장할 폴더를 각각 새 경로로 지정합니다.
 
+## YAML 실습실을 포함한 갤러리 배포하기
+
+[Windows x64용 ZIP 파일](https://github.com/dimohy/Duxel/releases/download/v0.4.780/Duxel.Gallery-0.4.780-win-x64-nativeaot.zip)을 내려받아 압축을 모두 풀고 `Duxel.Gallery.exe`를 실행하세요. DLL과 글꼴, 데이터 폴더는 압축을 푼 위치에 그대로 두세요. Vulkan을 지원하는 드라이버가 필요합니다.
+
+직접 ZIP을 만들려면 Windows에 [NativeAOT 빌드 도구](https://learn.microsoft.com/ko-kr/dotnet/core/deploying/native-aot/)와 `global.json`에서 지정한 SDK를 설치합니다. 저장소 루트에서 PowerShell 7.4 이상으로 다음 명령을 실행하세요. 실행할 때마다 새 출력 폴더를 지정합니다.
+
+~~~powershell
+./scripts/Publish-GalleryWindows.ps1 -OutputDirectory artifacts/gallery-win-x64
+~~~
+
+[배포 스크립트](../scripts/Publish-GalleryWindows.ps1)는 전체 트리밍과 크기 최적화를 적용한 뒤 앱과 리소스를 ZIP 파일로 압축합니다. ZIP 옆에 SHA-256 체크섬 파일을 만듭니다. 디버그 심벌은 빌드 폴더에 별도로 보관합니다.
+
+배포한 갤러리에서 **YAML 실습실**을 열고 [메모 예제](dsl.ko.md#갤러리에서-yaml-편집하기)를 고쳐 보세요. 실습실은 실행 중에 바뀐 YAML을 읽고 빌드할 때 앱에 포함한 코드로 위젯을 연결합니다. 동적 코드 실행이 꺼져 있어도 미리보기에서 입력값을 바인딩하고 버튼으로 동작을 호출할 수 있습니다. 위에서 측정한 실행 파일 크기는 경량 예제를 기준으로 합니다. 갤러리에는 위젯, 실습과 렌더링 장면이 더 들어 있습니다.
+
 ## 내 앱에 맞는 옵션 고르기
 
 1. 사용하는 앱 호스트와 기능을 참조합니다. 먼저 `-p:PublishAot=true`로 게시한 뒤, `-p:OptimizationPreference=Size`를 추가해 같은 환경에서 파일 크기와 동작을 비교합니다.

@@ -173,6 +173,14 @@ internal static class GalleryVisualTests
             (new(2026, 11, 20, 0, 0, 0, koreaOffset), ["NavigationBar"]),
             (new(2026, 11, 21, 0, 0, 0, koreaOffset), ["DataGrid", "File dialogs"]),
             (new(2026, 11, 23, 0, 0, 0, koreaOffset), ["CodeView", "Animation"]),
+            (new(2026, 12, 12, 14, 32, 0, koreaOffset), ["ColorPicker", "SwatchPicker"]),
+            (new(2026, 12, 12, 14, 44, 0, koreaOffset), ["InfoButton", "TeachingPopover"]),
+            (new(2026, 12, 12, 19, 29, 0, koreaOffset), ["YAML playground"]),
+            (new(2026, 12, 12, 19, 54, 0, koreaOffset), ["CodeEditor"]),
+            (new(2026, 12, 12, 20, 22, 0, koreaOffset), ["MarkdownLabel"]),
+            (new(2026, 12, 12, 20, 58, 0, koreaOffset), ["Order desk"]),
+            (new(2026, 12, 12, 20, 37, 0, koreaOffset), ["Support inbox"]),
+            (new(2026, 12, 12, 21, 8, 0, koreaOffset), ["Bézier curves"]),
             (experimentsAdded, ["Sprite throughput", "Layers and caching", "Camera and picking", "GPU particle simulation", "Motion and easing"])
         ];
         var destinations = tree.CaptureSnapshot().Elements.Where(element => element.Node.Role == UiAccessibilityRole.Link).ToArray();
@@ -188,8 +196,13 @@ internal static class GalleryVisualTests
         var newMenus = destinations.Where(element => element.Node.ItemStatus == newBadge
                 && !materialCategories.Contains(Category(element)!)).Select(element => element.Node.Name).ToHashSet(StringComparer.Ordinal);
         check(newMenus.SetEquals(registrationGroups.Where(group => GalleryNavigation.IsNewMenu(group.Added, now))
-            .SelectMany(group => group.Menus).Select(GalleryText.Get)),
-            "implemented Gallery destinations display NEW for seven days after registration");
+            .SelectMany(group => group.Menus).Select(key => key switch
+            {
+                "Support inbox" => GalleryText.Format("{0} · Fluent 2", GalleryText.Get(key)),
+                "Order desk" => GalleryText.Format("{0} · Material 3", GalleryText.Get(key)),
+                _ => GalleryText.Get(key)
+            })),
+            "implemented Gallery destinations display NEW for seven days after registration: " + string.Join(", ", newMenus));
         var materialMenus = destinations.Where(link => materialCategories.Contains(Category(link)!)).ToArray();
         var mismatchedBadges = materialMenus.Where(link =>
                 !materialDates.TryGetValue((Category(link)!, link.Node.Name), out var registered)

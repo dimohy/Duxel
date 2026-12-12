@@ -1,5 +1,13 @@
 # Duxel 버전 이력
 
+## 0.4.780
+
+- [Windows x64용 갤러리](https://github.com/dimohy/Duxel/releases/download/v0.4.780/Duxel.Gallery-0.4.780-win-x64-nativeaot.zip)의 압축을 풀고 `Duxel.Gallery.exe`를 실행하세요. NativeAOT와 트리밍을 적용해 .NET 설치 없이 실행할 수 있습니다. Vulkan을 지원하는 드라이버가 필요합니다.
+- [위젯별 API 레퍼런스](gallery-navigation.ko.md)에서 호출 예제를 복사하거나 속성을 검색할 수 있습니다. 마우스 뒤로 가기와 앞으로 가기로 검색 결과와 YAML 초안을 다시 열 수 있습니다. 검색어를 지울 때 스크롤 영역을 다시 계산해 갤러리가 종료되던 문제를 고쳤습니다.
+- [YAML 실습 27개](dsl.ko.md#갤러리에서-yaml-편집하기)에서 코드를 바꾸고 미리보기를 직접 조작할 수 있습니다. [CodeEditor](widget-sets.ko.md)는 C#과 YAML 구문을 강조하고 Ctrl+Space로 자동 완성 후보를 보여 줍니다. C# 호출을 입력하면 현재 인자를 안내합니다.
+- Fluent 2에 색 선택기, 색상표, 정보 버튼, 단계별 안내 팝오버를 추가했습니다. 팝오버는 여유 공간에 맞춰 방향을 바꾸고 Windows에서는 창 밖까지 표시합니다. 마크다운 라벨과 인라인 코드에 색과 강조를 적용할 수 있습니다.
+- 고객 문의함과 카페 주문 예제를 추가하고 프로젝트 보드, 문서 보관함, Moonlake의 2D·3D 보트 경기를 개선했습니다. [렌더링 실험](rendering.ko.md)에서는 설정에 따른 차이를 측정하고 예제 코드를 확인할 수 있습니다.
+
 ## 0.4.774
 
 - Duxel 자체 코드를 [Apache License 2.0](../LICENSE)으로 배포합니다. [NOTICE](../NOTICE)에 저작권자 dimohy를 명시했습니다. 기존 배포본과 타사 구성 요소에는 각각 원래 라이선스가 적용됩니다.

@@ -9,6 +9,10 @@ internal sealed class GalleryPageFrame : IDisposable
     private readonly IObserverPage _page;
     private readonly UiWidget _root;
     private readonly ExampleHost? _body;
+    private enum View { Example, Reference, Yaml }
+    private GalleryApiReference? _reference;
+    private GalleryYamlEditor? _yaml;
+    private View _current, _forward;
     private readonly string? _source;
     internal string? Source => _samples is null ? _codeView?.Code : string.Join("\n\n", _samples.Select(sample => sample.Source));
     private readonly UiCodeView? _codeView;
@@ -32,14 +36,29 @@ internal sealed class GalleryPageFrame : IDisposable
             return (metrics.MeasurementBuilds, metrics.PaintBuilds, metrics.SyntaxParses);
         }
     }
-    internal GalleryPageFrame(IObserverPage page, string? navigationLabel = null)
+    internal GalleryPageFrame(IObserverPage page, string? navigationLabel = null, string[]? apis = null)
     {
         _page = page;
         var title = Fluent.Title2(navigationLabel ?? GalleryText.PageTitle(page.Title));
-        var heading = Dux.Row(new(Spacing : 12, CrossAxisAlignment : UiCrossAxisAlignment.Center),
-            Dux.Expanded(title), new UiCopyButton(() => GalleryPageSource.FullImplementation(page),
-                GalleryText.Get("Copy full page C#"), GalleryText.Get("Copied"),
-                showHoverHint : true, position : UiPopupPosition.BelowEnd));
+        var actions = new List<UiWidget>();
+        if (apis is { Length: > 0 })
+            actions.Add(Fluent.Button(GalleryText.Get("API reference"), () =>
+            {
+                _reference ??= new(apis, page.Description, Example, Back);
+                Open(View.Reference);
+            }));
+        if (apis is not null && GalleryYamlLesson.For(page.Title, apis) is { } lesson)
+            actions.Add(Fluent.Button(GalleryText.Get("Edit YAML"), () =>
+            {
+                _yaml ??= new(lesson, Back);
+                Open(View.Yaml);
+            }));
+        actions.Add(new UiCopyButton(() => GalleryPageSource.FullImplementation(page),
+            GalleryText.Get("Copy full page C#"), GalleryText.Get("Copied"),
+            showHoverHint : true, position : UiPopupPosition.BelowEnd));
+        var heading = Dux.Wrap(new(Spacing: 12, RunSpacing: 8, Alignment: UiMainAxisAlignment.SpaceBetween,
+            CrossAlignment: UiWrapCrossAlignment.Center), title,
+            Dux.Wrap(new(Spacing: 8, RunSpacing: 8, CrossAlignment: UiWrapCrossAlignment.Center), [.. actions]));
         var header = string.IsNullOrWhiteSpace(page.Description)
             ? (UiWidget)heading
             : Dux.Column(new(Spacing : 6, MainAxisSize : UiMainAxisSize.Min, CrossAxisAlignment : UiCrossAxisAlignment.Stretch),
@@ -67,8 +86,60 @@ internal sealed class GalleryPageFrame : IDisposable
         _root = scroll;
     }
     internal static bool HasSource(string title) => title is not ("개요" or "관찰 범위") && !Fluent.MissingComponentNames.Contains(title);
+    private string? Example(string key)
+    {
+        var code = GalleryApiCalls.For(key) ?? _samples?.Select(s => s.Source)
+            .Where(source => source.Contains(key, StringComparison.Ordinal) && !source.Contains("namespace Duxel.Gallery", StringComparison.Ordinal))
+            .MinBy(source => source.Length);
+        if (code is null) return null;
+        var imports = GalleryApiGuide.Imports(key).Split('\n').Where(i => !code.Contains(i, StringComparison.Ordinal));
+        var prefix = string.Join("\n", imports);
+        return prefix.Length == 0 ? code : prefix + "\n\n" + code;
+    }
+
+    // Each page has one example and one active detail. Keep the instantiated views
+    // so returning to a search or an edited YAML draft also restores its state.
+    private void Open(View detail)
+    {
+        _current = detail;
+        _forward = View.Example;
+    }
+
+    private void Back()
+    {
+        if (_current == View.Example) return;
+        _forward = _current;
+        _current = View.Example;
+    }
+
+    internal void Navigate(UiImmediateContext ui)
+    {
+        if (!ui.IsHostWindowActive) return;
+        var modifiers = ui.GetKeyModifiers();
+        if (_current != View.Example)
+        {
+            if (modifiers == KeyModifiers.None && ui.Shortcut(UiKey.BrowserBack) ||
+                modifiers == KeyModifiers.Alt && ui.Shortcut(UiKey.LeftArrow, KeyModifiers.Alt))
+                Back();
+        }
+        else if (_forward != View.Example &&
+            (modifiers == KeyModifiers.None && ui.Shortcut(UiKey.BrowserForward) ||
+             modifiers == KeyModifiers.Alt && ui.Shortcut(UiKey.RightArrow, KeyModifiers.Alt)))
+            Open(_forward);
+    }
+
     internal void Render(UiImmediateContext ui)
     {
+        if (_current == View.Yaml)
+        {
+            _yaml!.Render(ui);
+            return;
+        }
+        if (_current == View.Reference)
+        {
+            _reference!.Render(ui);
+            return;
+        }
         if (_page is IObserverNaturalPage prepared) prepared.PrepareContent(ui);
         if (_samples is not null && _page is IGallerySourcePage { SynchronizesOwnSources: false })
             foreach (var sample in _samples) sample.SynchronizeSource();
@@ -115,7 +186,12 @@ internal sealed class GalleryPageFrame : IDisposable
         protected override void RenderControl(UiImmediateContext ui) => _host.Render(ui);
         protected override void OnDispose() => _host.Dispose();
     }
-    public void Dispose() => _root.Dispose();
+    public void Dispose()
+    {
+        _reference?.Dispose();
+        _yaml?.Dispose();
+        _root.Dispose();
+    }
 }
 
 internal static class GalleryPageSource
@@ -147,8 +223,12 @@ internal static class GalleryPageSource
         var main = ImplementationFile(page);
         string[] files = page.Title switch
         {
-            _ when page is RenderLabPage { SceneSource: { } scene } => [main, scene, nameof(RenderLabPage)],
-            _ when page is RenderLabPage => [main, nameof(RenderLabPage)],
+            _ when page is OrderDeskPage => [main, nameof(CafeArtwork), nameof(GalleryWorkspaceBody), nameof(GalleryMaterialPreview)],
+            _ when page is SupportInboxPage => [main, nameof(GalleryWorkspaceBody)],
+            _ when page is MoonlakePage => [main, "MoonlakeRegatta", "MoonlakeBoat", "MoonlakeCourse", "MoonlakeScene", "MoonlakeLandscape"],
+            _ when page is GalleryYamlPage => [main, "GalleryYamlLessons", nameof(GalleryYamlPreview),
+                nameof(GalleryYamlRuntime), "GalleryYamlBuiltIns", "GalleryYamlDocument", nameof(GalleryYamlCursor), nameof(GalleryYamlCompletions)],
+            _ when page is RenderLabPage lab => [main, lab.SceneSource, nameof(RenderLabPage)],
             "Animation" => [main, nameof(MotionPreview), nameof(RotationMotionPreview),
                 nameof(ScrollbarMotionPreview), nameof(PresenceMotionPreview)],
             "갱신 관찰" => [main, nameof(RepaintExperiment)],

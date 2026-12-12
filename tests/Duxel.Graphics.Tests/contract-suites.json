@@ -4,6 +4,7 @@
     "popover-only",
     "button-contrast-only",
     "radio-contrast-only",
+    "color-selection-only",
     "toggle-button-contrast-only",
     "popup-input-only",
     "toolbar-only",
@@ -86,6 +87,7 @@
     "fluent-provider-retention-only",
     "gallery-component-source-only",
     "gallery-legacy-source-only",
+    "gallery-reference-input-only",
     "gallery-samples-only",
     "gallery-workflows-only",
     "holiday-provider-only",
@@ -147,6 +149,10 @@
     "windows-shaping-only"
   ],
   "excludedGraphicsModes": [
+    {
+      "reason": "Teaching popover navigation and owned window placement require a running Windows Vulkan application session",
+      "id": "native-teaching-popover-only"
+    },
     {
       "reason": "Windows owned popup and shadow capture checks run in a standalone native window session without a graphics result file",
       "id": "owned-popup-capture-only"

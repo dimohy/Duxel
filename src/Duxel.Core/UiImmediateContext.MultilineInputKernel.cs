@@ -238,6 +238,10 @@ public sealed partial class UiImmediateContext
         var keyboardOptions = layout.Options.KeyboardOptions;
         var imeOwnsKeys = layout.Options.ImeOwnsSearchKeys || keyboardOptions?.HasAction == true;
         var imeComposing = imeOwnsKeys && !string.IsNullOrEmpty(preedit);
+        var completionChord = active && !imeComposing && layout.Options.PresentationData is UiCodeEditor chordEditor
+            && HasCompletionChord(chordEditor.Options);
+        if (completionChord && committedText == " ")
+            committedText = null;
         var hadImeCommit = !string.IsNullOrEmpty(committedText);
         if (!string.IsNullOrEmpty(committedText))
         {
@@ -313,6 +317,10 @@ public sealed partial class UiImmediateContext
                     continue;
                 }
                 if (toolbarAction == UiTextEditCommand.Autofill && IsAutofillSuggestionShortcut(keyEvent))
+                    continue;
+
+                if (layout.Options.PresentationData is UiCodeEditor code && !imeComposing && !hadImeCommit &&
+                    ProcessCodeKey(code, keyEvent, buffer, ref text, ref caretIndex, ref selection, ref changed))
                     continue;
 
                 if (_state.KeyRepeatSource == UiKeyRepeatSource.Engine && IsRepeatableKey(keyEvent.Key) && !_state.HasRepeatTime(keyEvent.Key))
@@ -474,7 +482,7 @@ public sealed partial class UiImmediateContext
                     }
 
                     var rune = new System.Text.Rune((int)charEvent.CodePoint);
-                    if (rune.Value < 0x20)
+                    if (rune.Value < 0x20 || completionChord && rune.Value == ' ')
                     {
                         continue;
                     }

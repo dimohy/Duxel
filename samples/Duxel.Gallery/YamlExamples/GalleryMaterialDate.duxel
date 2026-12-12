@@ -1,0 +1,10 @@
+schema: 1
+screen: GalleryMaterialDate
+using: [Dux, Material]
+state:
+  Day: ""
+view:
+  Column:
+    - $spacing: 8
+    - DatePicker: { label: "Date", selected: { bind: Day } }
+    - Text: { text: { read: Day } }

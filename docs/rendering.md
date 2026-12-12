@@ -22,7 +22,17 @@ CodeView packs syntax-highlighted text and line numbers into a shared texture, s
 dotnet run --project samples/Duxel.Moonlake -c Release
 ```
 
-Run the same eight-gate race from above with `dotnet run --project samples/Duxel.Moonlake -c Release -- --2d`, or use `--3d` to follow the boat with a perspective camera. Move the pointer horizontally to steer. Both views share [MoonlakeRegatta](../samples/Duxel.Scenes/MoonlakeRegatta.cs). Its `Play(ui, bounds, elapsedSeconds, view)` method handles input, simulation and drawing. The water uses `AddFilledRects` to submit 48 ripples together. Gate geometry stays resident while its camera transform changes.
+![The Moonlake panorama rendered in Duxel](images/moonlake-dusk.png)
+
+Run the eight-gate race from above with `dotnet run --project samples/Duxel.Moonlake -c Release -- --2d`, or use `--3d` for the chase camera. Move the pointer horizontally to steer. The compass points to the next gate. A check marks a successful crossing and a cross marks a miss. Click after the last gate to restart the standalone sample.
+
+| [Chart](images/moonlake-chart.png) | [Chase camera](images/moonlake-chase.png) |
+| --- | --- |
+| ![Dotted course and curved wake](images/moonlake-chart.png) | ![The sail and projected gate markers](images/moonlake-chase.png) |
+
+Both cameras share [MoonlakeRegatta](../samples/Duxel.Scenes/MoonlakeRegatta.cs). Its `Play(ui, bounds, elapsedSeconds, view)` method handles input, simulation and drawing. The [hull, sails and wake](../samples/Duxel.Scenes/MoonlakeBoat.cs) use the same position as the [gates](../samples/Duxel.Scenes/MoonlakeCourse.cs). The chase camera projects the gates through `UiLayer3D` and reuses their geometry. The water batches moving reflections with `AddSprites`. Keep one game instance when switching views. Call `Remove(ui)` before discarding its retained layers in a long-lived context.
+
+In the Gallery, try **Watch a perfect run**, then **Start new race**. Switch between views without resetting the boat. **Replay last race** plays the last completed run at a fixed simulation rate of 120 steps per second. The demonstration and replay leave your personal best unchanged.
 
 In Gallery, **Rendering APIs → Rendering experiments** shows what to change and how to read each comparison. Time `AddImage` and `AddSprites` on the same input, compare layer builds and reuse, see what culling changes while picking objects, inspect each easing track's position, or step a GPU particle simulation. Each experiment explains the result and links to its C# source. **Clipping, masks and projection** demonstrates masked drawing and paint groups.
 
@@ -46,3 +56,20 @@ For your own artwork, [UiParallaxCamera](../src/Duxel.Core/UiParallaxCamera.cs) 
 For 2D sprites that share a texture, pass a span of `UiSprite` to `UiDrawListBuilder.AddSprites`. It preserves the input order, tint, UVs and current clip while writing a batch of quads. With 3D layers, Vulkan omits fully off-camera dynamic geometry from the streamed buffers. Partially visible geometry still draws, and static geometry stays resident when the camera moves away.
 
 When permanently removing a scene from a long-lived view, call `_lake.Remove(ui)` to release its retained layers.
+
+## Read the rendering experiments
+
+Open [Rendering experiments](gallery-navigation.md#try-the-rendering-experiments) in the source Gallery. Set a baseline, change one variable and copy the readings with the scene size. Compare runs at the same scale and viewport. Use **Copy scene code** for a standalone class. The adjacent C# tab shows the host's setup, input handling and draw call.
+
+| Page | Try this | What to compare |
+| --- | --- | --- |
+| Sprite throughput | Pick 4,096 sprites and collect all 30 pairs. | The mean, median and 95th percentile in microseconds describe CPU time to build draw lists. The ratio divides `AddImage` time by `AddSprites` time. GPU frame time is measured separately. |
+| Layers and caching | Drag a panel, then turn off geometry retention and drag again. | Compare the rebuild and replay counts for the same 216 objects. |
+| Camera and picking | Zoom into a marker and switch culling on and off. | The marker under the pointer stays put. Compare how many objects reach the draw list. |
+| Motion and easing | Pause at 50% and drag the target. | Each curve has the same duration. Compare position at the same point in time. |
+| GPU particle simulation | Fill the arena and drag the gate. | Step through the updated bounds to see how the simulation responds. |
+| Bézier curves | Drag a handle, then toggle **Fine tolerance**. | Compare the number of line segments and maximum sampled error in logical pixels. |
+
+![Fixed and adaptive subdivisions of the same cubic curve](images/gallery-bezier.png)
+
+[BezierComparison](../samples/Duxel.Scenes/BezierComparison.cs) evaluates the cubic at 257 evenly spaced parameter values. For each sample it measures the distance to the nearest segment of the polyline. The largest of these distances estimates the error. The adaptive algorithm uses a subdivision tolerance of 2 or 0.35 logical pixels. The displayed sample maximum can miss peaks between sample points.

@@ -171,6 +171,7 @@ public class UiBadge<TSource, TBehavior, TPresentation> : UiControlWidget
     private TSource _source;
     private UiFluentBadgeOptions _options;
     private string? _accessibleLabel;
+    private string? _accessibilityIdentity;
     public UiBadge(TSource source, UiFluentBadgeOptions options = default, UiWidgetIdentity identity = UiWidgetIdentity.Instance) : base(identity)
     {
         TBehavior.ValidateOptions(options);
@@ -230,10 +231,16 @@ public class UiBadge<TSource, TBehavior, TPresentation> : UiControlWidget
     {
         TBehavior.ValidateOptions(Options);
         var content = ReadContent();
-        ui.Badge<TPresentation>(content with
+        var label = AccessibleLabel ?? content.AccessibleLabel;
+        ui.Badge<TPresentation>(content with { AccessibleLabel = label }, Options, constrainLayout: true);
+        // An arranged badge owns one text root. Badges painted inside another
+        // control are decorative and never take this path.
+        if (content.Visible && (label ?? content.Text) is { Length: > 0 } name && TPresentation.CanArrange)
         {
-            AccessibleLabel = AccessibleLabel ?? content.AccessibleLabel
-        }, Options, constrainLayout : true);
+            var position = ui.GetItemRectMin();
+            var size = ui.GetItemRectSize();
+            ui.ExposePassiveText(ref _accessibilityIdentity, name, new(position.X, position.Y, size.X, size.Y));
+        }
     }
     private protected override void ReleaseOwnedResources()
     {
@@ -246,6 +253,7 @@ public class UiBadge<TSource, TBehavior, TPresentation> : UiControlWidget
             _behavior = default;
             _source = default!;
             _accessibleLabel = null;
+            _accessibilityIdentity = null;
             base.ReleaseOwnedResources();
         }
     }

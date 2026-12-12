@@ -138,7 +138,14 @@ public partial class UiScrollView : UiControlWidget, IUiVerticalScrollNode
     }
 
     protected override bool CanRetainMeasurement => _retained is { IsValid: true };
-    internal override void InvalidateRetainedMeasurement() => _retained?.Invalidate();
+    internal override void InvalidateRetainedMeasurement()
+    {
+        // A sibling (e.g. a search box) can replace the scroll child after the parent measured
+        // this frame. Keep the assigned viewport, but never constrain the new tree to the
+        // previous content extent, even when the viewport itself has exactly the same size.
+        _retained?.Invalidate();
+        _retained?.Clear();
+    }
 
     private UiScrollLayout GetLayout(UiControlContext context, bool render = false)
     {

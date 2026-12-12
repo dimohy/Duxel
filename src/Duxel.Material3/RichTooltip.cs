@@ -183,7 +183,7 @@ public static partial class Material
             PositionProvider = positionProvider,
             OnDismissRequest = onDismissRequest,
             TooltipBehavior = behavior,
-            UseDesktopTooltipPlacement = true,
+            Viewport = UiPopoverViewport.WorkArea,
             TooltipMotion = static context => Material3Theme.TooltipMotion(context.Theme),
             SurfaceOverrides = surface with { ResolveOutline = outline.Resolve }
         };

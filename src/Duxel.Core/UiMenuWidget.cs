@@ -363,6 +363,7 @@ internal sealed class UiMenuInputState : IUiVerticalScrollNode
     internal bool TriggerMenuActivationDisabled;
     internal string? FocusOwnerId;
     internal bool EnterFromEditorOnTab;
+    internal bool HighlightEditorSelection;
     internal string? EditorAnchorId;
     internal UiVector2? EditorAnchorPress;
     internal bool EditorAnchorClicked;

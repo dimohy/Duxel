@@ -46,6 +46,7 @@ internal sealed partial class ObserverScreen : UiScreen, IDisposable
         }
     }
     internal GalleryDestinationKind NavigationKindForPage(string page) => _navigation.KindForPage(page);
+    internal string[] ApisForPage(string page) => _navigation.ApisForPage(page);
     internal string SourceKindForPage(string title)
     {
         var page = _pages.Single(item => item.Title == title);
@@ -68,6 +69,7 @@ internal sealed partial class ObserverScreen : UiScreen, IDisposable
     private readonly ControlsPage _controls = new();
     internal VirtualPage VirtualPage { get; } = new();
     internal MoonlakePage MoonlakePage { get; } = new();
+    internal GalleryYamlPage YamlPage { get; } = new();
     internal RenderingPage RenderingPage { get; } = new();
     internal SvgPage SvgPage
     {
@@ -237,8 +239,11 @@ internal sealed partial class ObserverScreen : UiScreen, IDisposable
         _pages =
         [
             new WidgetPage("개요", string.Empty, CreateOverview()),
+            YamlPage,
             new ProjectBoardPage(),
             new DocumentLibraryPage(),
+            new SupportInboxPage(),
+            new OrderDeskPage(),
             new LegacyPage(),
             new FluentProviderPage(services.TypographyFonts),
             new Material3Page(),
@@ -254,6 +259,10 @@ internal sealed partial class ObserverScreen : UiScreen, IDisposable
             new TextFieldPage(),
             new CardNudgePage(),
             new CarouselPage(),
+            new ColorSelectionPage(palette: true),
+            new ColorSelectionPage(palette: false),
+            new GuidancePage(tour: false),
+            new GuidancePage(tour: true),
             new CalendarPage(false, services.TypographyFonts),
             new CalendarPage(true, services.TypographyFonts),
             new TemporalPickerPage(TemporalPickerKind.Date, services.TypographyFonts),
@@ -279,6 +288,7 @@ internal sealed partial class ObserverScreen : UiScreen, IDisposable
             new LayerCompositionPage(),
             new CameraPickingPage(),
             new MotionCurvesPage(),
+            new BezierPage(),
             new ParticleSimulationPage(),
             SvgPage,
             WidgetLayoutPage,
@@ -348,7 +358,8 @@ internal sealed partial class ObserverScreen : UiScreen, IDisposable
             Dux.Padding(Dux.Column(new(Spacing : 12, MainAxisSize : UiMainAxisSize.Min, CrossAxisAlignment : UiCrossAxisAlignment.Stretch),
                 Fluent.Title1(intro),
                 new UiInlineText([new(GalleryText.Get("Try Duxel controls, graphics, and document features, and inspect the C# examples."))]),
-                Dux.Align(browse, UiAlignment.TopLeft)), new(12)),
+                Dux.Wrap(new(Spacing: 10, RunSpacing: 8), browse,
+                    Fluent.Button(GalleryText.Get("YAML playground"), () => SelectRoute(GalleryYamlPage.PageTitle)))), new(12)),
             new(Appearance : UiCardAppearance.FilledAlternative));
 
         return Dux.Padding(Dux.Column(new(Spacing : 24, MainAxisSize : UiMainAxisSize.Min,
@@ -451,7 +462,10 @@ internal sealed partial class ObserverScreen : UiScreen, IDisposable
             if (SelectedPage == _pages[index].Title)
             {
                 var page = _pages[index];
-                var frame = _pageFrames[index] ??= new GalleryPageFrame(page, _navigation.LabelForPage(page.Title));
+                var frame = _pageFrames[index] ??= new GalleryPageFrame(page, _navigation.LabelForPage(page.Title),
+                    _navigation.ApisForPage(page.Title));
+                if (!_navigationDrawer.IsOpen && _settings?.IsOpen != true)
+                    frame.Navigate(ui);
                 _navigation.RenderPanel(ui, page.Title, frame.Render, navigationVisible : !_compactNavigation);
                 break;
             }

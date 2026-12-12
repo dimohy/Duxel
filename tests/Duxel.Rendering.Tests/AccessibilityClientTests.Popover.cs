@@ -39,6 +39,14 @@ internal static unsafe partial class AccessibilityClientTests
             }
             return 0;
         }
+        void Reveal(nint element)
+        {
+            if (!Boolean(element, 30022)) return;
+            var item = Pattern(element, 10017);
+            try { Ok(((delegate* unmanaged[Stdcall]<nint, int>)Slot(item, 3))(item)); }
+            finally { Marshal.Release(item); }
+            Wait(() => !Boolean(element, 30022));
+        }
         void Invoke(nint e)
         {
             var p = Pattern(e, 10000);
@@ -67,7 +75,7 @@ internal static unsafe partial class AccessibilityClientTests
         Wait(() => (surface = Find("프로필 편집 열기", "Duxel.Group")) != 0);
         check(Text(surface, 30101) == "group" && !Boolean(surface, 30009), "external default Popover publishes passive group and real child autofocus");
         var initialValue = Text(editor, 30045);
-        check(initialValue == "정세일", "external Popover editor retains actual Korean bound value : " + initialValue);
+        check(initialValue == "디모이", "external Popover editor retains actual Korean bound value : " + initialValue);
         var value = Pattern(editor, 10002);
         var text = Marshal.StringToBSTR("한글 Popover");
         try
@@ -81,8 +89,10 @@ internal static unsafe partial class AccessibilityClientTests
         Ok(((delegate* unmanaged[Stdcall]<nint, int>)Slot(close, 3))(close));
         Wait(() => Boolean(close, 30008));
         Key(0x09);
-        Wait(() => Boolean(found["팝업 포커스 제한"], 30008));
-        check(Find("이름", "Duxel.Input") != 0 && Boolean(found["팝업 포커스 제한"], 30008), "external nonmodal Popover actual Windows Tab reaches background");
+        // The focusable source viewer now follows the profile preview in the page's tab order.
+        nint source = 0;
+        Wait(() => (source = Find("C# 예제 소스")) != 0 && Boolean(source, 30008));
+        check(Find("이름", "Duxel.Input") != 0 && Boolean(source, 30008), "external nonmodal Popover actual Windows Tab reaches the background source viewer");
         Ok(((delegate* unmanaged[Stdcall]<nint, int>)Slot(editor, 3))(editor));
         Wait(() => Boolean(editor, 30008));
         Key(0x1b);
@@ -121,6 +131,7 @@ internal static unsafe partial class AccessibilityClientTests
         Wait(() => Find("이름", "Duxel.Input") == 0 && Boolean(trigger, 30008));
         check(Boolean(trigger, 30008), "external context Escape closes and restores real trigger focus");
         var customTrigger = Find("넓은 장식 팝업 열기");
+        Reveal(customTrigger);
         Invoke(customTrigger);
         nint customSurface = 0, customClose = 0;
         Wait(() => (customSurface = Find("넓은 장식 팝업 열기", "Duxel.Group")) != 0
@@ -130,6 +141,7 @@ internal static unsafe partial class AccessibilityClientTests
         Invoke(customClose);
         Wait(() => Find("장식 팝업 닫기") == 0);
         check(TooltipElementUnavailable(customClose), "external custom paint-extent close retires its real child provider");
+        Reveal(found["팝업 포커스 제한"]);
         Invoke(found["팝업 포커스 제한"]);
         Invoke(found["팝업 열기 방식"]);
         Invoke(Find("포커스 이탈 시 닫기"));
@@ -139,7 +151,7 @@ internal static unsafe partial class AccessibilityClientTests
         Ok(((delegate* unmanaged[Stdcall]<nint, int>)Slot(close, 3))(close));
         Wait(() => Boolean(close, 30008));
         Key(0x09);
-        Wait(() => Find("이름", "Duxel.Input") == 0 && Boolean(found["팝업 포커스 제한"], 30008));
+        Wait(() => Find("이름", "Duxel.Input") == 0 && Boolean(source, 30008));
         check(TooltipElementUnavailable(editor) && !Boolean(trigger, 30008),
             "external focus-leave Popover closes on actual Windows Tab and preserves the next background focus");
         Invoke(found["Finish Popover"]);

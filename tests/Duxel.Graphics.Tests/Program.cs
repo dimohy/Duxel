@@ -7,6 +7,12 @@ using Duxel.Vulkan;
 
 Console.OutputEncoding = new System.Text.UTF8Encoding(false);
 
+if (args is ["native-teaching-popover-only"])
+{
+    WindowsOwnedPopupCaptureTests.TeachingPopover();
+    return;
+}
+
 if (args is ["owned-popup-capture-only"])
 {
     WindowsOwnedPopupCaptureTests.Run();
@@ -332,7 +338,7 @@ if (args is [var treeOutput, "tree-gpu" or "tree-label-gpu"])
     return;
 }
 
-if (args is [var selectOutput, "select-gpu" or "select-gallery-only" or "tree-gallery-only" or "textfield-gallery-only" or "card-nudge-gallery-only" or "carousel-gallery-only" or "navigation-bar-gallery-only" or "provider-direction-only"])
+if (args is [var selectOutput, "select-gpu" or "select-gallery-only" or "tree-gallery-only" or "textfield-gallery-only" or "card-nudge-gallery-only" or "carousel-gallery-only" or "navigation-bar-gallery-only" or "provider-direction-only" or "color-selection-only"])
 {
     Directory.CreateDirectory(selectOutput);
     var passed = new List<string>();
@@ -347,6 +353,7 @@ if (args is [var selectOutput, "select-gpu" or "select-gallery-only" or "tree-ga
     else if (args[1] == "textfield-gallery-only") TextFieldTests.RunGallery(selectOutput, CheckSelect);
     else if (args[1] == "card-nudge-gallery-only") CardNudgeTests.RunGallery(selectOutput, CheckSelect);
     else if (args[1] == "carousel-gallery-only") CarouselTests.Run(selectOutput, CheckSelect);
+    else if (args[1] == "color-selection-only") ColorSelectionTests.Run(CheckSelect);
     else if (args[1] == "navigation-bar-gallery-only") NavigationBarTests.Run(selectOutput, CheckSelect);
     else if (args[1] == "provider-direction-only") FluentProviderTests.RunDirection(selectOutput, CheckSelect);
     else SelectRenderingTests.Run(selectOutput, CheckSelect);
@@ -871,7 +878,7 @@ if (args.Length == 2 && args[1] == "gallery-icon-assets")
     return;
 }
 
-if (args is [_, "gallery-workflows-only" or "gallery-workspaces-visual" or "gallery-carousel-outline"])
+if (args is [_, "gallery-workflows-only" or "gallery-workspaces-visual" or "gallery-carousel-outline" or "gallery-reference-input-only"])
 {
     Directory.CreateDirectory(args[0]);
     var passed = new List<string>();
@@ -882,7 +889,9 @@ if (args is [_, "gallery-workflows-only" or "gallery-workspaces-visual" or "gall
         passed.Add(name);
         Console.WriteLine("PASS " + name);
     }
-    if (args[1] == "gallery-workspaces-visual")
+    if (args[1] == "gallery-reference-input-only")
+        GalleryWorkflowTests.ReferenceInput(CheckGalleryWorkflow);
+    else if (args[1] == "gallery-workspaces-visual")
         GalleryWorkflowTests.CaptureWorkspaces(args[0], CheckGalleryWorkflow);
     else if (args[1] == "gallery-carousel-outline")
         GalleryWorkflowTests.RunCarouselOutline(args[0], CheckGalleryWorkflow);
@@ -1002,6 +1011,7 @@ if ((args.Length == 2 || args is [_, "gallery-component-source-only", _]) && arg
     else if (args[1] == "popover-only")
     {
         PopoverTests.Run(CheckComposite);
+        PopoverPlacementTests.Run(CheckComposite);
         PopoverFocusLeaveTests.Run(CheckComposite);
         PopupSurfaceTests.Run(CheckComposite);
         PopoverTriggerTests.Run(CheckComposite);
@@ -4078,11 +4088,13 @@ if (args.Length >= 2 && args[1] is "observer-gallery" or "observer-rendering" or
         var offset = (y * size.Width + x) * 4;
         return focusedPanel[offset + 2] > focusedPanel[offset] + 20 && focusedPanel[offset + 1] > focusedPanel[offset] + 20;
     }
-    const int galleryContentLeft = 8 + 280 + 28;
+    // In the 1280 DIP fixture the navigation pane uses 27% of the available width.
+    // Keep the fractional layout edge for accessibility and sample the pixel it covers.
+    var galleryContentLeft = 8 + MathF.Min(Duxel.Gallery.GalleryNavigation.PaneWidth, (size.Width - 16) * .27f) + 28;
     Check(panelBounds.X == galleryContentLeft && panelBounds.X + panelBounds.Width == size.Width - 8
         && panelBounds.Y + panelBounds.Height == size.Height - 8,
         "observer editing panel reserves matching right and bottom content padding");
-    Check(PanelInk(galleryContentLeft, 800) && PanelInk(size.Width - 9, 800)
+    Check(PanelInk((int)MathF.Floor(galleryContentLeft), 800) && PanelInk(size.Width - 9, 800)
         && PanelInk(900, (int)panelBounds.Y) && PanelInk(900, size.Height - 9),
         "observer actual editing panel paints every focus edge within its padded viewport");
     observer.SelectedPage = "기존 API";

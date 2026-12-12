@@ -112,6 +112,19 @@ internal static class BadgeAllocationTests
         icon.AccessibleLabel = "Completed";
         Frame(ui => check(icon.Measure(ui, new(200, 200)) == new UiVector2(20, 20), "icon-only Badge measures fixed icon metrics without painting"));
 
+        using (var accessibility = new UiAccessibilityTree())
+        {
+            context.SetAccessibilityTree(accessibility);
+            Frame(ui => box.Render(ui));
+            var label = accessibility.CaptureSnapshot().Elements.Single(e => e.Node.Name == "Hi").Node;
+            check(label.Bounds == badge.Bounds && !label.Focusable && label.Role == UiAccessibilityRole.Label,
+                "The visible badge text is exposed at its assigned bounds without taking keyboard focus");
+            Frame(ui => icon.Render(ui));
+            check(accessibility.CaptureSnapshot().Elements.Count(e => e.Node.Name == "Completed") == 1,
+                "An icon-only badge exposes its accessible label once");
+            context.SetAccessibilityTree(null);
+        }
+
         using var missing = Dux.SizedBox(new UiBadge<string, UiTextBadgeBehavior, UnmeasuredBadgePresentation>("Custom"), 80, 64);
         using var invalid = new UiBadge<string, UiTextBadgeBehavior, InvalidBadgePresentation>("Custom");
         using var multiple = Dux.SizedBox(new UiBadge<string, UiTextBadgeBehavior, MultipleBadgePresentation>("Custom"), 80, 64);

@@ -1,0 +1,16 @@
+schema: 1
+screen: GalleryMaterialForm
+using: [Dux, Material]
+state:
+  Name: "Duxel"
+  Notes: ""
+  Notify: true
+view:
+  Column:
+    - $spacing: 12
+    - Text: { text: "Contact", style: TitleLarge }
+    - TextField: { label: "Name", value: { bind: Name }, width: 260 }
+    - OutlinedTextField: { label: "Notes", value: { bind: Notes }, width: 260 }
+    - Switch: { label: "Notifications", value: { bind: Notify } }
+    - Text: { text: { read: Name } }
+    - Button: { label: "Save", onClick: Save }

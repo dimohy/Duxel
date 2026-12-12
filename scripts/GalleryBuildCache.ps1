@@ -36,7 +36,8 @@ function Get-GallerySourceBuildKey {
     # Run ignored-file queries inside the input directories. Git otherwise walks unrelated ignored trees.
     $ignoredPatterns = @{
         'src' = @(':(glob)**/*.cs')
-        'samples/Duxel.Gallery' = @(':(glob)**/*.cs', ':(glob)Assets/**')
+        'samples/Duxel.Gallery' = @(':(glob)**/*.cs', ':(glob)YamlExamples/*.duxel', ':(glob)Assets/**')
+        'samples/Duxel.Gallery.ReferenceGenerator' = @(':(glob)**/*.cs')
         'samples/Duxel.Gallery.Linux' = @(':(glob)**/*.cs', ':(glob)Assets/**')
         'samples/Duxel.Scenes' = @(':(glob)**/*.cs')
         'tests/Duxel.Svg.Managed.Tests/Fixtures/Browser' = @('.')

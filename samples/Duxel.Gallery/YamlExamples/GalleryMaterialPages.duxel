@@ -1,0 +1,15 @@
+schema: 1
+screen: GalleryMaterialPages
+using: [Dux, Material]
+state:
+  Page: 0
+  Notes: "Duxel"
+view:
+  Column:
+    - $spacing: 12
+    - PrimaryTabRow: { label: "Sections", selected: { bind: Page }, labels: [Home, Notes] }
+    - PageSwitch:
+        - $selected: { ref: Page }
+        - Text: { style: TitleMedium, text: "Home" }
+        - TextField: { label: "Notes", value: { bind: Notes }, width: 260 }
+    - NavigationBar: { label: "Navigation", selected: { bind: Page }, labels: [Home, Notes] }

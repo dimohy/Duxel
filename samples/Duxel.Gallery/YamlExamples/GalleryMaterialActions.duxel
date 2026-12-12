@@ -1,0 +1,14 @@
+schema: 1
+screen: GalleryMaterialActions
+using: [Dux, Material]
+view:
+  Wrap:
+    - $spacing: 8
+    - $runSpacing: 8
+    - Button: { label: "Save", onClick: Save }
+    - ElevatedButton: { label: "Add", onClick: Add }
+    - FilledTonalButton: { label: "Edit", onClick: Edit }
+    - OutlinedButton: { label: "Reset", onClick: Reset }
+    - TextButton: { label: "Cancel", onClick: Cancel }
+    - IconButton: { label: "More", symbol: More, onClick: More }
+    - FloatingActionButton: { label: "Add", symbol: Add, onClick: Add }

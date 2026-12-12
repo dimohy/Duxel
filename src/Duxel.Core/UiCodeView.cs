@@ -3,8 +3,12 @@ namespace Duxel.Core;
 public readonly record struct UiCodeViewOptions(bool Wrap = true, bool LineNumbers = true, int? MaximumVisibleLines = 32, bool InitiallyExpanded = true, bool ShowToolbar = true)
 {
     public UiCodeViewOptions() : this(true, true, 32, true, true) { }
+    /// <summary>Syntax palette for the displayed source.</summary>
+    public UiCodeLanguage Language { get; init; }
+
     internal void Validate()
     {
+        if (!Enum.IsDefined(Language)) throw new ArgumentOutOfRangeException(nameof(Language));
         if (MaximumVisibleLines is <= 0) throw new ArgumentOutOfRangeException(nameof(MaximumVisibleLines));
     }
 }
@@ -27,37 +31,18 @@ public sealed record UiCodeViewLabels(string Title, string LineCountFormat, stri
 
 public readonly record struct UiCodeViewMetrics(int MeasurementBuilds, int PaintBuilds, int SyntaxParses);
 
-/// <summary>A selectable, read-only C# block with cached syntax, line numbers and shared text navigation.</summary>
+/// <summary>A selectable, read-only code block with cached syntax, line numbers and shared text navigation.</summary>
 public sealed class UiCodeView : UiWidget
 {
     private string _code;
     private UiCodeViewOptions _options;
     private bool _expanded;
-    internal readonly UiCodeDocument Document = new();
+    internal UiCodeDocument Document { get; private set; }
     internal readonly UiMultilineInputOwner Owner = new();
     internal readonly UiVisualTextVariants Measurements = new();
     internal readonly UiVisualTextLines IndependentPaintLines = new();
     internal SelectionPopup? SelectionMenu { get; set; }
-    internal int[] LineStarts { get; private set; } = [];
-    // Cache a viewport's worth of labels without retaining a string for each source line.
-    private const int LineLabelCapacity = 128;
-    private (int Number, string? Text)[]? _lineLabels;
-
-    internal string GetLineNumberText(int number)
-    {
-        // The runtime already reuses decimal strings below 300 on CoreCLR and NativeAOT.
-        if (number < 300)
-            return number.ToString(System.Globalization.CultureInfo.InvariantCulture);
-
-        var entries = _lineLabels ??= new (int, string?)[LineLabelCapacity];
-        ref var entry = ref entries[number & (LineLabelCapacity - 1)];
-        if (entry.Number == number)
-            return entry.Text!;
-
-        var text = number.ToString(System.Globalization.CultureInfo.InvariantCulture);
-        entry = (number, text);
-        return text;
-    }
+    internal readonly UiCodeLineNumbers Numbers = new();
 
     public string Code
     {
@@ -69,7 +54,7 @@ public sealed class UiCodeView : UiWidget
             if (_code == normalized) return;
             ThrowIfBuilding();
             _code = normalized;
-            SetLineStarts();
+            Numbers.Update(_code);
             Owner.ClearLines();
             RequestRebuild();
         }
@@ -81,7 +66,16 @@ public sealed class UiCodeView : UiWidget
         {
             ThrowIfDisposed(); value.Validate();
             if (_options == value) return;
-            ThrowIfBuilding(); _options = value; RequestRebuild();
+            ThrowIfBuilding();
+            if (_options.Language != value.Language)
+            {
+                Document = new(value.Language);
+                Owner.ClearLines();
+                Measurements.Clear();
+                IndependentPaintLines.Clear();
+            }
+            _options = value;
+            RequestRebuild();
         }
     }
     public UiCodeViewLabels Labels { get; }
@@ -94,8 +88,9 @@ public sealed class UiCodeView : UiWidget
         _code = Normalize(code);
         _options = options ?? new();
         _options.Validate();
+        Document = new(_options.Language);
         _expanded = _options.InitiallyExpanded;
-        SetLineStarts();
+        Numbers.Update(_code);
     }
     internal bool Expanded => _expanded;
     public UiCodeViewMetrics Metrics => new(Measurements.Builds, IndependentPaintLines.Builds, Document.ParseCount);
@@ -105,12 +100,6 @@ public sealed class UiCodeView : UiWidget
         if (code.Length > 1_048_576) throw new ArgumentOutOfRangeException(nameof(code));
         return code.Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n');
     }
-    private void SetLineStarts()
-    {
-        var starts = new List<int> { 0 };
-        for (var index = 0; index < _code.Length; index++) if (_code[index] == '\n') starts.Add(index + 1);
-        LineStarts = starts.ToArray();
-    }
     protected override IUiView Build(UiBuildContext context) => context.Child<UiWidget>("root", () =>
     {
         var source = Dux.Stack(new UiStackOptions(), new Surface(this),
@@ -119,7 +108,7 @@ public sealed class UiCodeView : UiWidget
         return Dux.Column(new(Spacing : 8, MainAxisSize : UiMainAxisSize.Min, CrossAxisAlignment : UiCrossAxisAlignment.Stretch),
             Dux.Wrap(new(Spacing : 12, RunSpacing : 8, CrossAlignment : UiWrapCrossAlignment.Center),
                 new UiFluentSubtitle2(Labels.Title),
-                new UiFluentDynamicCaption1(() => string.Format(System.Globalization.CultureInfo.CurrentCulture, Labels.LineCountFormat, LineStarts.Length)),
+                new UiFluentDynamicCaption1(() => string.Format(System.Globalization.CultureInfo.CurrentCulture, Labels.LineCountFormat, Numbers.Count)),
                 new UiToggle<bool, UiBooleanToggleValue, UiSpaceButtonBehavior, UiSkinSwitchPresentation>(
                     Labels.Wrap, new(() => Options.Wrap, value => Options = Options with { Wrap = value })),
                 new UiToggle<bool, UiBooleanToggleValue, UiSpaceButtonBehavior, UiSkinSwitchPresentation>(
@@ -138,7 +127,7 @@ public sealed class UiCodeView : UiWidget
         Owner.Dispose();
         Measurements.Clear();
         IndependentPaintLines.Clear();
-        _lineLabels = null;
+        Numbers.Clear();
         base.ReleaseOwnedResources();
     }
 

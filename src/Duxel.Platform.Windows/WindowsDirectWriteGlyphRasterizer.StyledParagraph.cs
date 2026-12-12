@@ -204,6 +204,7 @@ internal sealed unsafe partial class WindowsDirectWriteGlyphRasterizer
             var caretPositions = new PlatformTextParagraphCaret[request.Text.Length + 1];
             var caretHits = new ParagraphHitMetrics[caretPositions.Length];
             var lines = new List<PlatformTextParagraphLine>();
+            var widest = 0;
             var horizontalBounds = request.UseHintedAdvances ? new List<PlatformParagraphAdvanceProjection.LineBounds>() : null;
             var breakPositions = Array.Empty<int>();
             ParagraphMetrics metrics = default;
@@ -296,6 +297,8 @@ internal sealed unsafe partial class WindowsDirectWriteGlyphRasterizer
                             visibleWidth = visible.Length == 0 ? 0 : visible.Max(region => region.Left + region.Width) - visibleLeft;
                         }
                         horizontalBounds?.Add(new(left, visibleLeft));
+                        if (lines.Count > 0 && visibleWidth > lines[widest].WidthWithoutTrailingWhitespace)
+                            widest = lines.Count;
                         lines.Add(new(from, stop - from, end - stop, top, line.Height, line.Baseline, new(advance, carets, characters.ToArray()))
                         {
                             WidthWithoutTrailingWhitespace = visibleWidth
@@ -327,6 +330,11 @@ internal sealed unsafe partial class WindowsDirectWriteGlyphRasterizer
             }
             var objects = paragraph.Objects.Select(item => new PlatformTextParagraphObjectPlacement(sourceMap[item.Start],
                 new(item.X, item.Y, item.Width, item.Height), item.RightToLeft)).ToArray();
+            // DirectWrite fits lines by summing advances. Hit-test rectangles can be
+            // a few ULPs narrower and cause an extra wrap at the measured width.
+            // Width excludes trailing whitespace, unlike WidthIncludingTrailingWhitespace.
+            if (horizontalBounds is null && lines.Count > 0 && metrics.Width > lines[widest].WidthWithoutTrailingWhitespace)
+                lines[widest] = lines[widest] with { WidthWithoutTrailingWhitespace = metrics.Width };
             var width = metrics.WidthIncludingTrailingWhitespace;
             if (horizontalBounds is not null && runs.Count != 0)
             {

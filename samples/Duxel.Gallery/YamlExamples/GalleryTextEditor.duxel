@@ -1,0 +1,14 @@
+schema: 1
+screen: GalleryTextEditor
+using: [Dux, Fluent]
+state:
+  Heading: "Duxel"
+  Body: "Hello!"
+view:
+  Column:
+    - $spacing: 12
+    - TextField: { label: "Title", text: { bind: Heading } }
+    - Textarea: { label: "Notes", value: { bind: Body }, height: 100, width: 290 }
+    - Divider: {}
+    - Text: { style: Title3, text: { read: Heading } }
+    - Text: { text: { read: Body } }

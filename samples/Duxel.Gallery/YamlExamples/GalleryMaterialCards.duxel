@@ -1,0 +1,17 @@
+schema: 1
+screen: GalleryMaterialCards
+using: [Dux, Material]
+state:
+  Enabled: true
+view:
+  Column:
+    - $spacing: 12
+    - Card:
+        title: "Project board"
+        content: { Text: { text: "In progress" } }
+    - ElevatedCard:
+        title: "Document library"
+        content: { Text: { text: "Downloaded" } }
+    - OutlinedCard:
+        title: "Settings"
+        content: { Switch: { label: "Notifications", value: { bind: Enabled } } }

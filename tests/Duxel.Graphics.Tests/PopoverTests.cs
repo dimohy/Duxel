@@ -270,6 +270,42 @@ internal static class PopoverTests
         Frame();
         check(!popover.IsOpen && Nodes().All(e => e.Node.Name != "Name"), "Popover disposal releases surface and owned content");
         check(Fluent.ComponentNames.Contains("Popover") && !Fluent.MissingComponentNames.Contains("Popover"), "Popover connects official catalog");
+        using var info = Fluent.InfoButton("Opacity", Fluent.Text(Text.Body1, "Opacity ranges from 0 to 100."));
+        current = info;
+        visible = true;
+        Frame();
+        Send("Opacity", UiAccessibilityAction.Expand);
+        check(Find("Opacity", UiAccessibilityRole.Note).Node.Role == UiAccessibilityRole.Note, "Standalone information button opens a named note");
+        Key(UiKey.Escape);
+        check(Find("Opacity").Node.Expansion == UiAccessibilityExpansionState.Collapsed, "Escape dismisses the note");
+
+        var completions = 0;
+        using var guide = Fluent.TeachingPopover("Guide",
+            new UiTeachingStep[] { new("First", "Start here."), new("Second", "Finish here.") },
+            new(Popover: new(Width: 328, MotionEnabled: false)), () => completions++);
+        changes.Clear();
+        guide.OpenChanged = changes.Add;
+        current = guide;
+        Frame();
+        Send("Guide", UiAccessibilityAction.Expand);
+        void Press(string label)
+        {
+            Send(label, UiAccessibilityAction.Invoke);
+            Frame();
+        }
+        Press("Next");
+        check(Nodes().Any(e => e.Node.Name == "Done"), "Guide advances to last step");
+        Press("Back");
+        Press("Next");
+        Key(UiKey.Escape);
+        check(!guide.IsOpen && completions == 0 && changes.SequenceEqual([true, false]), "Cancelling a guide notifies the open observer without completing");
+        Send("Guide", UiAccessibilityAction.Expand);
+        Press("Dismiss");
+        check(!guide.IsOpen && completions == 0, "Reopened guide starts at step one and supports explicit dismissal");
+        Send("Guide", UiAccessibilityAction.Expand);
+        Press("Next");
+        Press("Done");
+        check(!guide.IsOpen && completions == 1, "Finishing the last step completes exactly once");
     }
     private sealed class Screen(Action<UiImmediateContext> draw) : UiScreen
     {

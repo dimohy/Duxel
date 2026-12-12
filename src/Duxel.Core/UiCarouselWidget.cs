@@ -133,7 +133,7 @@ public class UiCarouselWidget<TButtonBehavior, TButtonPresentation> : UiControlW
             Select(requested);
         }
         if (_options.AutoPlayInterval is not { } interval || !IsPlaying || !visible
-            || hovered || focused || !CanMove(1) || !ui.IsControlEnabled)
+            || hovered || focused || !CanMove(1) || !ui.IsControlEnabled || !ui.IsHostWindowActive)
         {
             _deadline = null;
             return;
@@ -178,19 +178,43 @@ public class UiCarouselWidget<TButtonBehavior, TButtonPresentation> : UiControlW
             _rightToLeft = rightToLeft;
         }
 
-        private string Glyph(bool inherited) => _previous != (_rightToLeft || inherited) ? "‹" : "›";
+        private bool PointsLeft(bool inherited) => _previous != (_rightToLeft || inherited);
+        private string Glyph(bool inherited) => PointsLeft(inherited) ? "‹" : "›";
+        // The standard text button reserves 96 px for a label. Use the 32 px
+        // Fluent icon button here, and leave user-supplied presentations in charge
+        // of their own metrics, activation and glyph rendering.
+        private static bool IconOnly => typeof(TButtonPresentation) == typeof(UiFluentButtonPresentation);
         protected override UiVector2 MeasureContent(UiControlContext context) =>
-            context.MeasureButton<TButtonPresentation>(Glyph(context.RightToLeft), Size);
+            IconOnly ? context.MeasureButton<ChevronButton>(Label, Size, new(default, IconOnly: true))
+                : context.MeasureButton<TButtonPresentation>(Glyph(context.RightToLeft), Size);
 
         private protected override bool RenderButton(UiImmediateContext ui, string id)
         {
             ui.BeginDisabled(!_enabled());
             try
             {
+                if (IconOnly)
+                    return ui.Button<TButtonBehavior, ChevronButton>(id, Label, Size, constrainLayout: true,
+                        content: new(PointsLeft(ui.RightToLeft) ? ChevronButton.Left : ChevronButton.Right, IconOnly: true));
                 return ui.Button<TButtonBehavior, TButtonPresentation>(id, Glyph(ui.RightToLeft), Size,
                     constrainLayout : true);
             }
             finally { ui.EndDisabled(); }
+        }
+    }
+
+    private readonly struct ChevronButton : IUiButtonPresentation
+    {
+        internal static readonly UiMenuIcon Left = UiMenuIcon.Create<UiBreadcrumbChevronLeft, UiBreadcrumbChevronLeft>();
+        internal static readonly UiMenuIcon Right = UiMenuIcon.Create<UiBreadcrumbChevronRight, UiBreadcrumbChevronRight>();
+        public static UiControlTypographyScope BeginText(UiControlContext context, bool hasText) => default;
+        public static UiVector2 Measure(UiControlContext context, UiVector2 textSize, UiVector2 requestedSize) => new(32, 32);
+        public static void Paint(UiControlContext context, string text, UiVector2 textSize, UiRect bounds, UiButtonInteraction interaction)
+        {
+            var color = UiFluentSubtleButtonAppearance<UiFluentCircularButtonShape>.Paint(context, bounds, interaction);
+            var side = Math.Min(20, Math.Min(bounds.Width, bounds.Height));
+            context.ButtonIcon.Paint(context, new(bounds.X + (bounds.Width - side) / 2,
+                bounds.Y + (bounds.Height - side) / 2, side, side), color, interaction);
         }
     }
 
@@ -274,7 +298,9 @@ public class UiCarouselWidget : UiCarouselWidget<UiReleaseButtonBehavior, UiFlue
 public readonly partial struct UiControlContext
 {
     internal void PaintCarouselPreview(UiImage image, UiRect bounds) =>
-        _ui.PaintImage(image, bounds, new(255, 255, 255), 0, UiImageFit.Contain);
+        // Navigation uses a small square icon. Crop only that preview so a wide
+        // banner remains recognizable. The slide itself keeps the caller's fit.
+        _ui.PaintImage(image, bounds, new(255, 255, 255), 3, UiImageFit.Cover);
 }
 
 public sealed partial class UiImmediateContext

@@ -1,0 +1,12 @@
+schema: 1
+screen: GalleryMaterialProgress
+using: [Dux, Material]
+state:
+  Level: { type: float, initial: 0.45 }
+view:
+  Column:
+    - $spacing: 16
+    - Text: { text: "Volume", style: TitleMedium }
+    - Slider: { label: "Volume", value: { bind: Level }, minimum: 0, maximum: 1 }
+    - LinearProgressIndicator: { progress: { read: Level } }
+    - CircularProgressIndicator: { progress: { read: Level } }

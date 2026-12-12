@@ -56,6 +56,20 @@ The window should display **Hello, Duxel**. The executable includes the .NET run
 
 To reproduce the smallest Linux build, keep SDK 11 and set the sample's target framework directive to `#:property TargetFramework=net10.0`. Run the Linux commands above with different output and artifact directories.
 
+## Publish the Gallery with the YAML playground
+
+To run the published build, [download the Windows x64 ZIP](https://github.com/dimohy/Duxel/releases/download/v0.4.780/Duxel.Gallery-0.4.780-win-x64-nativeaot.zip), extract all files and open `Duxel.Gallery.exe`. Keep the DLL, data folders and fonts alongside the executable. A Vulkan driver is required.
+
+To reproduce the archive on Windows, install the [NativeAOT build prerequisites](https://learn.microsoft.com/dotnet/core/deploying/native-aot/), use the SDK selected by `global.json` and run this command from the repository root in PowerShell 7.4 or later. Choose a new directory each time.
+
+~~~powershell
+./scripts/Publish-GalleryWindows.ps1 -OutputDirectory artifacts/gallery-win-x64
+~~~
+
+The [packaging script](../scripts/Publish-GalleryWindows.ps1) uses full trimming and optimizes for size. It compresses the app and its assets into a ZIP and writes the SHA-256 checksum next to it. The build directory holds the debug symbols. Keep those separate from the distribution.
+
+Open **YAML playground** in the published Gallery and [edit the note](dsl.md#edit-yaml-in-the-gallery). The preview parses your new source at runtime and uses widget adapters built into the application. The interactive preview, including input binding and callbacks, works with dynamic code disabled. The compact app sizes above apply to the measured sample. The Gallery includes additional components, lessons and scenes.
+
 ## Choose settings for your app
 
 1. Start with the app host and features you use. Publish with `-p:PublishAot=true`, then compare `-p:OptimizationPreference=Size` with the same workflow on each target.

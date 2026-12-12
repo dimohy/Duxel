@@ -6,7 +6,7 @@ internal sealed partial class UiCodeDocument
 
     // Lexical colors preserve the original UTF-16 buffer; no compiler or runtime
     // semantic model is required for a read-only source example.
-    private sealed class Tokenizer(string source)
+    private sealed partial class Tokenizer(string source)
     {
         private readonly List<TokenSpan> _spans = [];
         private int _at;

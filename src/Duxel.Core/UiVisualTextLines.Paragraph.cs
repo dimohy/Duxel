@@ -364,6 +364,10 @@ public sealed partial class UiImmediateContext
         for (var index = 0; index < native.Length; index++)
         {
             var style = styles.Length == 0 ? default : styles[index];
+            // A single coverage mask cannot preserve different foreground colors or span decorations.
+            if (style.Style.Defaults is not null || style.Style.CodeToken != UiCodeToken.None ||
+                (style.Style.Flags & ~(UiStyledTextFlags.Bold | UiStyledTextFlags.Semibold)) != 0)
+                plainInline = false;
             var defaults = style.Style.Defaults?.Resolve(TextDefaults);
             if (style.Style.EditorDisplay && EditorHasShaping && defaults is { } editorDefault)
             {

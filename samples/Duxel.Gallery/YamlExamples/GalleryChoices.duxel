@@ -1,0 +1,28 @@
+schema: 1
+screen: GalleryChoices
+using: [Dux, Fluent]
+state:
+  Choice: { type: 'string?', initial: blue }
+  Query: ""
+view:
+  Column:
+    - $spacing: 12
+    - Dropdown:
+        label: "Color"
+        selection: { bind: Choice }
+        items:
+          - { value: blue, text: "Blue" }
+          - { value: green, text: "Green" }
+    - Select:
+        label: "Color"
+        selection: { bind: Choice }
+        items:
+          - { value: blue, text: "Blue" }
+          - { value: green, text: "Green" }
+    - Combobox:
+        label: "Search"
+        text: { bind: Query }
+        selection: { bind: Choice }
+        items:
+          - { value: blue, text: "Blue" }
+          - { value: green, text: "Green" }

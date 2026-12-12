@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using Duxel.App;
 using Duxel.Core;
 using Duxel.Platform.Windows;
@@ -307,6 +308,7 @@ internal static partial class WindowsImeOwnershipTests
                             prefix + " / removed inputs retain no pending commit, live hidden inputs consume theirs, and removal cancels the native session");
                     ime.SetCompositionOwner(null);
                 }
+        VerifyCodeCompletion(platform, ime, check);
         RunNativeInputTime(platform, check);
         RunNativeInputRepetition(platform, check);
         RunNativeFocusKeyLifetime(platform, check);
@@ -329,6 +331,132 @@ internal static partial class WindowsImeOwnershipTests
         }
         check(!platform.ValidationWindowShown, "ordered native capture uses an unshown owned HWND without global pointer or keyboard input");
         platform.ValidationCaptureOrderedPointer(new(-100, -100), false);
+    }
+
+    // Change only this fixture thread's key state. No SendInput or global keyboard hook.
+    [LibraryImport("user32.dll", SetLastError = true)]
+    private static unsafe partial int GetKeyboardState(byte* keys);
+    [LibraryImport("user32.dll", SetLastError = true)]
+    private static unsafe partial int SetKeyboardState(byte* keys);
+
+    private static unsafe void VerifyCodeCompletion(WindowsPlatformBackend platform, WindowsImeHandler ime, Action<bool, string> check)
+    {
+        using var context = new UiContext(new(1, 1, UiTextureFormat.Rgba8Unorm, [255, 255, 255, 255]), new(1), new(2));
+        using var tree = new UiAccessibilityTree();
+        ControlFontFixture.Configure(context);
+        context.SetImeHandler(ime);
+        context.SetAccessibilityTree(tree);
+        var text = new UiState<string>("But");
+        var explicitRequests = 0;
+        var signatureRequests = 0;
+        using var editor = Dux.CodeEditor("Code", text.Binding, new(Height: 130)
+        {
+            SignatureHelp = request =>
+            {
+                if (request.Explicit) signatureRequests++;
+                return request.GetCSharpCall() is { Name: "Button" } call
+                    ? call.Describe([[new("label", "string label", "Button caption")]]) : null;
+            },
+            Completions = request =>
+            {
+                if (!request.Explicit) return null;
+                explicitRequests++;
+                return new(0, request.Caret, [new("Button", "Button")]);
+            }
+        });
+        var screen = new Screen(ui =>
+        {
+            ui.EnableRootViewportContentLayout(contentPadding: 0);
+            editor.Render(ui);
+        });
+        void Flush()
+        {
+            var inputs = AppInputSnapshots.ToLogical(AppInputSnapshots.Copy(platform.Input.Snapshot), 1)
+                ?? throw new InvalidOperationException("Native code editor verification requires ordered input.");
+            context.NewInputBatch(new(1f / 60, new(400, 300), new(1, 1)), inputs, new(0, 0, 400, 300), UiTextSettings.Default);
+            context.Render(screen);
+            using var data = context.GetDrawData();
+            platform.PollEvents();
+        }
+        void Send(uint message, uint key, nint flags = 1) => SendMessageW(platform.WindowHandle, message, key, flags);
+        void Key(uint key)
+        {
+            Send(0x0100, key);
+            Send(0x0101, key);
+        }
+        platform.PollEvents();
+        platform.ValidationCaptureOrderedPointer(new(-100, -100), false);
+        Flush();
+        var id = tree.CaptureSnapshot().Elements.Single(n => n.Node.Role == UiAccessibilityRole.Edit).Node.Id;
+        context.State.ActiveId = context.State.FocusedId = id;
+        context.State.SetCursor(id, 3);
+        context.State.SetSelection(id, new(3, 3));
+        platform.ValidationCaptureOrderedPointer(new(-100, -100), false);
+        Flush();
+
+        byte* original = stackalloc byte[256];
+        byte* keyboard = stackalloc byte[256];
+        if (GetKeyboardState(original) == 0) throw new System.ComponentModel.Win32Exception();
+        new Span<byte>(keyboard, 256).Clear();
+        try
+        {
+            keyboard[0x11] = keyboard[0xa2] = 0x80; // VK_CONTROL + VK_LCONTROL
+            if (SetKeyboardState(keyboard) == 0) throw new System.ComponentModel.Win32Exception();
+            Send(0x0100, 0x20);
+            Send(0x0102, ' ');
+            Send(0x0101, 0x20);
+            Flush();
+            check(explicitRequests == 1 && editor.SuggestionsOpen && text.Value == "But",
+                $"Native Ctrl+Space and translated WM_CHAR request one completion, preserving the prefix ({explicitRequests}, '{text.Value}')");
+            keyboard[0x11] = keyboard[0xa2] = 0;
+            if (SetKeyboardState(keyboard) == 0) throw new System.ComponentModel.Win32Exception();
+            Key(0x0d);
+            Send(0x0102, ' ');
+            Flush();
+            check(!editor.SuggestionsOpen && text.Value == "Button ",
+                "Native Enter inserts the suggestion and the next ordinary space is preserved");
+
+            Send(0x010D, 0);
+            ime.ValidationSetCompositionStrings("한", "한");
+            Send(0x010F, 0, 0x8);
+            Flush();
+            keyboard[0x11] = keyboard[0xa2] = 0x80;
+            if (SetKeyboardState(keyboard) == 0) throw new System.ComponentModel.Win32Exception();
+            Key(0x20);
+            Flush();
+            check(explicitRequests == 1 && !editor.SuggestionsOpen && ime.GetCompositionText() == "한",
+                "Ctrl+Space during Korean preedit leaves the native composition alone");
+            Send(0x010F, 0, 0x800);
+            Send(0x010E, 0);
+            Flush();
+            check(text.Value == "Button 한", "The Korean composition commits exactly once after Ctrl+Space");
+
+            keyboard[0x11] = keyboard[0xa2] = 0;
+            if (SetKeyboardState(keyboard) == 0) throw new System.ComponentModel.Win32Exception();
+            Key(0x08);
+            Key(0x08);
+            Send(0x0102, '(');
+            Flush();
+            check(editor.CurrentSignature?.Label == "Button(string label)" && text.Value == "Button(",
+                "Native opening parenthesis shows the active parameter");
+            Key(0x1b);
+            Flush();
+            check(editor.CurrentSignature is null, "Native Escape dismisses the signature");
+            keyboard[0x11] = keyboard[0xa2] = keyboard[0x10] = keyboard[0xa0] = 0x80;
+            if (SetKeyboardState(keyboard) == 0) throw new System.ComponentModel.Win32Exception();
+            Send(0x0100, 0x20);
+            Send(0x0102, ' ');
+            Send(0x0101, 0x20);
+            Flush();
+            check(signatureRequests == 1 && explicitRequests == 1 && !editor.SuggestionsOpen &&
+                editor.CurrentSignature?.ActiveLength == 12 && text.Value == "Button(",
+                "Native Ctrl+Shift+Space restores help without inserting WM_CHAR or opening suggestions");
+        }
+        finally
+        {
+            ime.SetCompositionOwner(null);
+            if (SetKeyboardState(original) == 0) throw new System.ComponentModel.Win32Exception();
+        }
     }
 
     private sealed class OrderedUiWriter : IDisposable

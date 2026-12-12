@@ -4,19 +4,24 @@ namespace Duxel.Core;
 
 public sealed partial class UiImmediateContext
 {
-    private UiOwnedMenuPopupLayout? ResolveNativeTooltip(UiPopoverInputState input, UiPopupLayout layout,
+    private static bool ContainsPopup(UiRect viewport, UiRect popup) =>
+        popup.X >= viewport.X && popup.Y >= viewport.Y &&
+        popup.X + popup.Width <= viewport.X + viewport.Width && popup.Y + popup.Height <= viewport.Y + viewport.Height;
+
+    private UiOwnedMenuPopupLayout? ResolveNativePopover(UiPopoverInputState input, UiPopupLayout layout,
         UiPopoverSurfaceOverrides? surface, UiRect display, string id, bool forcedColors, bool bitmapPresentation)
     {
         var body = layout.Bounds;
         var extent = layout.Arrow is { } arrow ? UiPopupCaretOutline.IncludeTip(body, arrow.Tip) : body;
-        if (extent is not { Width: > 0, Height: > 0 } || IntersectRect(extent, display) == extent)
+        if (extent is not { Width: > 0, Height: > 0 } || ContainsPopup(display, extent))
             return null;
         var animate = input.TooltipMotion is not null && HostSupportsOwnedMenuPopupMotion;
         if (bitmapPresentation)
             return UiOwnedMenuPopupLayout.Create(id, extent, null, ContentScale, animate, bitmapPresentation: true,
                 capturePolicy: input.PaintCapturePolicy);
 
-        var radius = surface?.CornerRadius ?? 0;
+        surface ??= UiFluentPopoverPresentation.NativeSurface(ControlFluentColorScheme);
+        var radius = surface.Value.CornerRadius;
         var corners = surface?.Corners;
         var outline = surface?.Polygon;
         if (layout.Arrow is { } caret)

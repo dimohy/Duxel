@@ -1,0 +1,8 @@
+schema: 1
+screen: GalleryMarkdown
+using: [Dux]
+view:
+  Column:
+    - $spacing: 12
+    - MarkdownLabel: { markdown: "**Release notes** · Read `CHANGELOG.md` before publishing." }
+    - MarkdownLabel: { markdown: "This **label** wraps without a scrollbar.", color: "#1A9A76" }

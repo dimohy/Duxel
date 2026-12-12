@@ -38,6 +38,7 @@ internal readonly record struct UiStyledTextPalette(UiColor Foreground, UiColor 
     }
     private UiColor CodeColor(UiCodeToken token) => token switch
     {
+        UiCodeToken.Property => Dark ? new(156, 220, 254) : new(0, 83, 137),
         UiCodeToken.Keyword => Dark ? new(86, 156, 214) : new(0, 0, 180),
         UiCodeToken.String => Dark ? new(206, 145, 120) : new(163, 21, 21),
         UiCodeToken.Interpolation => Dark ? new(218, 112, 214) : new(145, 32, 140),

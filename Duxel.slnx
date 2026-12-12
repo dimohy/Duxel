@@ -5,6 +5,7 @@
     <Project Path="samples/Duxel.Material3.Sample/Duxel.Material3.Sample.csproj" />
     <Project Path="samples/Duxel.Gallery/Duxel.Gallery.csproj" />
     <Project Path="samples/Duxel.Gallery.Linux/Duxel.Gallery.Linux.csproj" />
+    <Project Path="samples/Duxel.Gallery.ReferenceGenerator/Duxel.Gallery.ReferenceGenerator.csproj" />
   </Folder>
   <Folder Name="/src/">
     <Project Path="src/Duxel.App/Duxel.App.csproj" />

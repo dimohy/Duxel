@@ -1,10 +1,16 @@
 <Project>
   <ItemGroup>
+    <ProjectReference Include="$(MSBuildThisFileDirectory)../Duxel.Gallery.ReferenceGenerator/Duxel.Gallery.ReferenceGenerator.csproj"
+                      OutputItemType="Analyzer" ReferenceOutputAssembly="false" PrivateAssets="all"
+                      GlobalPropertiesToRemove="PublishAot;SelfContained;RuntimeIdentifier" />
     <ProjectReference Include="$(MSBuildThisFileDirectory)../../src/Duxel.Dsl.Generator/Duxel.Dsl.Generator.csproj"
                       OutputItemType="Analyzer" ReferenceOutputAssembly="false"
                       GlobalPropertiesToRemove="PublishAot;SelfContained;RuntimeIdentifier" />
-    <PackageReference Include="YamlDotNet" Version="16.3.0" GeneratePathProperty="true" PrivateAssets="all" ExcludeAssets="all" />
+    <!-- The live editor and build-time generator share the parser, validator and C# emitter. -->
+    <Compile Include="$(MSBuildThisFileDirectory)../../src/Duxel.Dsl.Generator/DslYaml.cs;$(MSBuildThisFileDirectory)../../src/Duxel.Dsl.Generator/DslCompiler.cs;$(MSBuildThisFileDirectory)../../src/Duxel.Dsl.Generator/DslSignatures.cs;$(MSBuildThisFileDirectory)../../src/Duxel.Dsl.Generator/DslComponent.cs;$(MSBuildThisFileDirectory)../../src/Duxel.Dsl.Generator/DslEmitter.cs" Link="Dsl/%(Filename).cs" />
+    <PackageReference Include="YamlDotNet" Version="16.3.0" GeneratePathProperty="true" />
     <Analyzer Include="$(PkgYamlDotNet)/lib/netstandard2.0/YamlDotNet.dll" />
+    <Compile Include="$(MSBuildThisFileDirectory)../Duxel.Material3.Sample/DemoWidgetSet.cs" Link="Shared/DemoWidgetSet.cs" />
     <AdditionalFiles Include="$(MSBuildThisFileDirectory)YamlExamples/*.duxel" />
     <Watch Include="@(AdditionalFiles->WithMetadataValue('Extension', '.duxel'))" />
     <EmbeddedResource Include="@(AdditionalFiles->WithMetadataValue('Extension', '.duxel'))"

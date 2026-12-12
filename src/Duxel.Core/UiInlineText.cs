@@ -5,11 +5,63 @@ public enum UiInlineTextWeight
     Regular, Semibold, Bold
 }
 
-/// <summary>Literal text with an explicit face; no Markdown or markup is interpreted.</summary>
+/// <summary>A literal span. Use Markdown or Code explicitly to parse formatted content.</summary>
 public readonly record struct UiInlineTextRun(string Text, UiInlineTextWeight Weight = UiInlineTextWeight.Regular)
 {
+    /// <summary>Override the label's foreground for this span. System high contrast still takes priority.</summary>
+    public UiColor? Color { get; init; }
+
+    internal UiStyledTextFlags Flags { get; init; }
+    internal UiCodeToken Token { get; init; }
+    internal bool CodeScript { get; init; }
     internal UiTextDefaults? Defaults { get; init; }
     internal UiInlineLinkStyle? LinkStyle { get; init; }
+
+    /// <summary>Read emphasis, strikethrough and code from a Markdown label. Link captions are passive.</summary>
+    public static UiInlineTextRun[] Markdown(string markdown)
+    {
+        var document = new UiMarkdownDocument(markdown);
+        if (document.Images.Count != 0 || document.Tables.Count != 0)
+            throw new ArgumentException("Use MarkdownView for images and tables.", nameof(markdown));
+        var spans = new List<UiInlineTextRun>();
+        foreach (var run in document.Runs)
+        {
+            if (run.Syntax || run.Display.Length == 0) continue;
+            var flags = run.Style.Flags;
+            var weight = (flags & UiStyledTextFlags.Bold) != 0 ? UiInlineTextWeight.Bold : UiInlineTextWeight.Regular;
+            spans.Add(new(run.Display, weight)
+            {
+                Flags = flags & (UiStyledTextFlags.Italic | UiStyledTextFlags.Strike | UiStyledTextFlags.Code)
+            });
+        }
+        return spans.ToArray();
+    }
+
+    /// <summary>Highlight a snippet with the same language and theme as CodeView, inside a wrapping label.</summary>
+    public static UiInlineTextRun[] Code(string source, UiCodeLanguage language = UiCodeLanguage.CSharp)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        if (language is not (UiCodeLanguage.CSharp or UiCodeLanguage.Yaml))
+            throw new ArgumentOutOfRangeException(nameof(language));
+        var code = new UiCodeDocument(language);
+        code.Prepare(source, -1);
+        return code.Runs.Select(run => new UiInlineTextRun(run.Display)
+        {
+            Token = run.Style.CodeToken,
+            CodeScript = run.Style.CodeScript
+        }).ToArray();
+    }
+}
+
+public static partial class Dux
+{
+    /// <summary>One accessible label containing literal, colored, Markdown or code spans.</summary>
+    public static UiInlineText InlineText(IReadOnlyList<UiInlineTextRun> runs, bool wrap = true, UiColor? color = null) =>
+        new(runs, wrap, color);
+
+    /// <summary>Display inline Markdown at its natural height, without an editor frame or inner scrollbar.</summary>
+    public static UiInlineText MarkdownLabel(string markdown, bool wrap = true, UiColor? color = null) =>
+        new(UiInlineTextRun.Markdown(markdown), wrap, color);
 }
 
 /// <summary>One Body1 text root with retained, mixed-weight wrapping and passive accessibility.</summary>
@@ -312,8 +364,16 @@ internal sealed class UiInlineTextSource(UiStyledTextFlags baseFlags = UiStyledT
             };
             var style = BaseStyle with
             {
-                Flags = flags | baseFlags,
+                Flags = flags | baseFlags | run.Flags,
+                CodeToken = run.Color.HasValue ? UiCodeToken.None : run.Token,
+                CodeScript = run.CodeScript,
                 Defaults = run.LinkStyle is { } link ? new(run.Defaults ?? default, link)
+                    : run.Color is { } color ? new(new UiTextDefaults(Weight: run.Weight switch
+                    {
+                        UiInlineTextWeight.Bold => UiTextWeight.Bold,
+                        UiInlineTextWeight.Semibold => UiTextWeight.Semibold,
+                        _ => UiTextWeight.Regular
+                    }, Color: color))
                     : run.Defaults is { } defaults && defaults != default ? new(defaults) : BaseStyle.Defaults
             };
             if (styled.Count > 0 && styled[^1].Style == style)

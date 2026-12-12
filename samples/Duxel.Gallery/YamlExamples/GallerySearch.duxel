@@ -1,0 +1,12 @@
+schema: 1
+screen: GallerySearch
+using: [Dux, Fluent]
+state:
+  Tab: { type: 'string?', initial: All }
+  Query: "Duxel"
+view:
+  Column:
+    - $spacing: 12
+    - TabList: { label: "Filter", labels: [All, Open, Done], selected: { bind: Tab } }
+    - SearchBox: { label: "Search", text: { bind: Query } }
+    - Text: { text: { read: Query } }

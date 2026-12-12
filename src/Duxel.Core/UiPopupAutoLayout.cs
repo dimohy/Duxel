@@ -180,7 +180,7 @@ public static partial class UiPopupPlacement
         };
     }
 
-    private static UiVector2 AvailableSize(UiRect bounds, UiPopupPosition position, UiRect boundary, UiPopupPositioning options)
+    internal static UiVector2 AvailableSize(UiRect bounds, UiPopupPosition position, UiRect boundary, UiPopupPositioning options)
     {
         var padding = options.OverflowBoundaryPadding;
         var left = boundary.X + (options.RightToLeft ? padding.End : padding.Start) - bounds.X;

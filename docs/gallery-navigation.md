@@ -2,11 +2,20 @@
 
 [Launch Gallery on Windows or Linux](../README.md#run-the-gallery). The Gallery runs actual Duxel widgets and shows C# examples for Fluent 2 and Material 3.
 
-Gallery 0.4.774 displays 56 Fluent 2 widgets and 159 Material 3 widgets. [Gallery navigation](../samples/Duxel.Gallery/GalleryNavigation.cs) counts registered widget examples. The [Material 3 inventory](material3-coverage.md) counts 152 public AndroidX 1.5.0 component names.
+To run from source, use `./run-gallery.ps1` from this checkout. Gallery 0.4.780 displays 60 Fluent 2 widgets and 159 Material 3 widgets. [Gallery navigation](../samples/Duxel.Gallery/GalleryNavigation.cs) counts registered widget examples. The [Material 3 inventory](material3-coverage.md) counts 152 public AndroidX 1.5.0 component names.
 
-1. Choose a component from the navigation. Try variants and states directly in the example.
-2. Select code in CodeView and copy it. You can also open the context menu to select all.
-3. Paste the widget into a [file-based app](getting-started-fba.md) and keep the platform host from the app.
+Try [color selection](widget-sets.md#choosing-a-color-in-fluent-2) under **Fluent controls → Input and selection**. In **Carousel**, move the pointer away from the slides and move keyboard focus outside the carousel to allow autoplay. Switching to another window pauses the timer.
+
+## Use a widget in an app
+
+1. Find **Button** in the menu and try the control. Open **API reference** at the top right to see how to call `Fluent.Button`, the arguments you can omit, their defaults and the callbacks. On pages using several APIs, choose one at the top.
+2. Search for `activated` to find the click handler. Clear the search and select **Copy example** for a call with the relevant `using` directives. Paste it into a [file-based app](getting-started-fba.md) and connect the handler to your model.
+3. Choose **Back to example** to continue where you left off. Copy a selection in CodeView or use **Copy full page C#** to inspect the implementation. Adapt Gallery helpers and project references when you move the full code to your app.
+4. Where **Edit YAML** is available, open a related [live lesson](dsl.md#edit-yaml-in-the-gallery) and try the controls as you edit. See also [CodeEditor and formatted labels](widget-sets.md#code-editor-and-formatted-labels).
+
+The mouse **Back** button or Alt+Left returns from **API reference** or **Edit YAML** to the example. The **Forward** button or Alt+Right restores the last detail view, including your filter or YAML draft. Forward also works after **Back to example**. Opening another detail replaces that forward destination.
+
+The reference reflects the public APIs available when the Gallery was built. If you use another package version, check its signatures and default values.
 
 | Explore | Look for |
 | --- | --- |
@@ -20,15 +29,28 @@ Use Settings to choose English, Korean, Japanese, or Simplified Chinese.
 
 The Gallery's theme switch reveals the new colors in an expanding circle centered on the switch. To use this transition in an app, pass `new UiThemeTransition(origin)` as the second argument to `ui.RequestTheme`. The origin uses logical window-client coordinates, and the default duration is 360 ms. Calling `ui.RequestTheme(theme)` applies the theme immediately. The transition respects the host's reduced-motion setting.
 
+## Try a complete workflow
+
+| Example | What to try |
+| --- | --- |
+| [Project board](../samples/Duxel.Gallery/ProjectBoardPage.cs) · Fluent 2 | Sort the table, select a task and move its card on the board. Undo the move and check that the same task is still selected. |
+| [Document library](../samples/Duxel.Gallery/DocumentLibraryPage.cs) · Material 3 | Add documents to a trip pack, write a note, check how much is left to save offline and copy the summary. |
+| [Support inbox](../samples/Duxel.Gallery/SupportInboxPage.cs) · Fluent 2 | Claim a ticket, start a reply and switch tickets. Return to the draft, resolve the ticket and reopen it. [Narrow view](images/gallery-support-inbox.png) |
+| [Order desk](../samples/Duxel.Gallery/OrderDeskPage.cs) · Material 3 | Fill the cart, apply a reusable cup discount, enter the pickup name and confirm the order. Copy the receipt or repeat and edit the order. [Order screen](images/gallery-order-desk.png) |
+| [Moonlake](rendering.md#game-rendering-and-camera-layers) | Explore the landscape, start the eight-gate race and switch between the chart and chase camera. Replay the crossing results after the finish. |
+
+These examples keep their data inside the Gallery. They do not send replies or charge customers.
+
 ## Try the rendering experiments
 
-Open **Rendering APIs → Rendering experiments**. Each scene shows the APIs it uses and the matching C# source.
+Open **Rendering APIs → Rendering experiments**. Choose **Set baseline**, change one setting, then **Copy readings**. Compare both readings with the viewport size and settings. **Copy scene code** gives you the [standalone scene](../samples/Duxel.Scenes). Open the page's C# tab to see how to call it.
 
 - **Layers and caching** lets you drag three overlapping panels with 72 objects each. Click a panel to bring it forward. Reverse the order to change which panel is in front, or switch geometry retention off to see the build count rise. The `LayerCompositionScene.cs` tab contains the independent scene used by the page.
 - **Camera and picking** has a draggable minimap, pointer-centered zoom, beacon selection, and a culling switch.
-- **Motion and easing** gives three animation curves the same draggable target. Slow motion makes the difference in their timing easier to see.
-- **Sprite throughput** compares two draw-list APIs on up to 16,384 stars and shows their CPU times.
+- **Motion and easing** gives three animation curves the same draggable target. Freeze the animation at 25%, 50% or 75% of the duration to compare their positions.
+- **Sprite throughput** compares CPU time for building draw lists of up to 16,384 stars. Check the mean, median and 95th percentile over 30 pairs.
 - **GPU particle simulation** lets you fill the arena, shrink it with a draggable gate, and step through the simulation.
+- **Bézier curves** lets you drag one handle to change both curves. Compare the [segment count and sampled error](rendering.md#read-the-rendering-experiments) for fixed and adaptive subdivision.
 
 ## Source launchers and page checks
 

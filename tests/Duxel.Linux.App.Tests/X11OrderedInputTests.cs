@@ -26,12 +26,16 @@ internal static unsafe partial class X11OrderedInputTests
             Send(5, 8, 1);
             Send(4, 4, 5);
             Send(4, 4, 6);
+            Send(4, 4, 8);
+            Send(5, 8, 8);
+            Send(4, 4, 9);
+            Send(5, 8, 9);
             _ = XSync(display, 0);
             platform.PollEvents();
 
             var snapshot = platform.Input.Snapshot;
             var steps = snapshot.OrderedInputs;
-            Check(steps is { Count: 10 }, "One ordered step per delivered native event.");
+            Check(steps is { Count: 12 }, "Each native input change creates one ordered step.");
             var actual = steps!;
             Check(actual[0].KeyEvents is [{ Key: UiKey.X, IsDown: true }] && actual[0].CharEvents is [{ CodePoint: 'x' }]
                 && actual[1].KeyEvents is [{ Key: UiKey.X, IsDown: false }] && actual[1].CharEvents.Count == 0,
@@ -48,6 +52,9 @@ internal static unsafe partial class X11OrderedInputTests
             Check(actual[8].MouseWheel == -1 && actual[8].MouseWheelHorizontal == 0
                 && actual[9].MouseWheel == 0 && actual[9].MouseWheelHorizontal == 1,
                 "Wheel steps contain only their own axis delta.");
+            Check(actual[10].KeyEvents is [{ Key: UiKey.BrowserBack, IsDown: true }, { Key: UiKey.BrowserBack, IsDown: false }]
+                && actual[11].KeyEvents is [{ Key: UiKey.BrowserForward, IsDown: true }, { Key: UiKey.BrowserForward, IsDown: false }],
+                "X11 side buttons deliver one ordered Back and Forward command without autorepeat.");
             Check(actual.All(step => step.CoordinateScale == platform.ContentScale)
                 && snapshot.KeyEvents.SequenceEqual(actual.SelectMany(step => step.KeyEvents))
                 && snapshot.CharEvents.SequenceEqual(actual.SelectMany(step => step.CharEvents)),

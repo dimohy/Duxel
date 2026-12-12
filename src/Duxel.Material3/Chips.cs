@@ -275,6 +275,7 @@ public static partial class Material
         private Layout MeasureContent(UiControlContext context, UiVector2 text, float width, float height, IconFrame icons,
             IconSizes? measuredIcons = null)
         {
+            var available = width;
             width = MathF.Max(0, width - _padding.Left - _padding.Right - _leadingGap - _trailingGap);
             height = MathF.Max(0, height - _padding.Top - _padding.Bottom);
             var naturalLeading = measuredIcons?.Leading ?? (icons.Leading.Width > 0
@@ -292,10 +293,19 @@ public static partial class Material
                 label = MeasureSlot(content, labelWidth, height);
             }
             else
-                label = new(MathF.Min(text.X, labelWidth), MathF.Min(text.Y, height));
+            {
+                // Compare in the same order used for measurement. Subtracting
+                // padding and icons from the allocated width can lose one ULP
+                // and ellipsize a perfectly fitting label.
+                var full = WidthWithSlots(text.X) <= available;
+                label = new(full ? text.X : MathF.Min(text.X, labelWidth), MathF.Min(text.Y, height));
+            }
             return new(new(naturalLeading, naturalTrailing), new(leading, trailing), label,
-                _padding.Left + leading.X + _leadingGap + label.X + _trailingGap + trailing.X + _padding.Right,
+                WidthWithSlots(label.X),
                 MathF.Max(32, _padding.Top + MathF.Max(label.Y, MathF.Max(leading.Y, trailing.Y)) + _padding.Bottom));
+
+            float WidthWithSlots(float size) =>
+                _padding.Left + leading.X + _leadingGap + size + _trailingGap + trailing.X + _padding.Right;
 
             UiVector2 MeasureSlot(UiWidget? slot, float available, float cross)
                 => slot is null || available <= 0 || cross <= 0 ? default

@@ -14,7 +14,8 @@ internal sealed class GalleryTextShaderPreview : UiWidget
         return new(code);
     });
 
-    private readonly UiShaderBrush _brush = new(Program.Value, static _ =>
+    private readonly UiShaderBrush _brush = CreateBrush();
+    internal static UiShaderBrush CreateBrush() => new(Program.Value, static _ =>
         new(new(.87f, .30f, .55f, 1), new(.12f, .66f, .77f, 1)));
     private readonly UiWidget _content;
 

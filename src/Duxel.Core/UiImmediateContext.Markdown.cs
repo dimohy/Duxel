@@ -38,7 +38,7 @@ public sealed partial class UiImmediateContext
                 binding.Value = text;
                 var accepted = UiMarkdownWidget.ValidateSource(binding.Value, options.MaxLength);
                 if (accepted != text)
-                    edit = ReconcileMarkdownEdit(root, accepted, layout, edit);
+                    edit = ReconcileStyledEdit(root, accepted, layout, edit);
                 // An earlier consumer may already have painted this binding in the current frame.
                 if (accepted != initial)
                     RequestFrameAt(_state.TimeSeconds);
@@ -73,38 +73,5 @@ public sealed partial class UiImmediateContext
             _accessibilityParent = parent;
             FinishLayoutBox(origin, size);
         }
-    }
-
-    private UiMultilineEditResult ReconcileMarkdownEdit(string id, string accepted, UiMultilineInputLayout layout, UiMultilineEditResult edit)
-    {
-        var buffer = _state.GetEditBuffer(id, accepted);
-        buffer.Sync(accepted);
-        var caret = buffer.SnapTextElement(Math.Min(edit.CaretIndex, accepted.Length));
-        var selection = new UiTextSelection(caret, caret);
-        _state.SetCursor(id, caret);
-        _state.SetSelection(id, selection);
-        var visual = layout.VisualLines!;
-        var map = new UiCompositionTextMap(caret, edit.CompositionText?.Length ?? 0);
-        var content = PrepareMultilineVisual(layout, accepted, visual, caret, map, edit.CompositionText);
-        var displayed = string.IsNullOrEmpty(edit.CompositionText) ? visual : visual.Composition;
-        var maxY = MathF.Max(0, displayed.Height - content.Height);
-        var maxX = layout.Wrap && !displayed.HasUnwrappedOverflow ? 0 : MathF.Max(0, displayed.Width - content.Width);
-        return edit with
-        {
-            Text = accepted,
-            CaretIndex = caret,
-            Selection = selection,
-            ScrollX = Math.Clamp(edit.ScrollX, 0, maxX),
-            ScrollY = Math.Clamp(edit.ScrollY, 0, maxY),
-            MaximumScrollX = maxX,
-            MaximumScrollY = maxY,
-            ContentWidth = displayed.Width,
-            ContentHeight = displayed.Height,
-            VisualContent = content,
-            VisualVersion = visual.Version,
-            CompositionMap = map,
-            CompositionVersion = edit.CompositionLines?.Version ?? 0,
-            AccessibilityText = CaptureAccessibilityText(id, accepted, caret, caret)
-        };
     }
 }

@@ -1,0 +1,22 @@
+schema: 1
+screen: GalleryFlex
+using: [Dux, Fluent]
+state:
+  Name: "Duxel"
+view:
+  Padding:
+    $all: 12
+    Column:
+      - $spacing: 14
+      - Text: { style: Subtitle2, text: "Task name" }
+      - Row:
+          - $spacing: 8
+          - $crossAxisAlignment: Center
+          - Expanded:
+              Input: { label: "Name", value: { bind: Name } }
+          - Button: { label: "Add", onClick: Add }
+      - Row:
+          - Flexible:
+              Text: { text: { read: Name } }
+          - FlexSpacer: { flex: 1 }
+          - Badge: { text: "New" }

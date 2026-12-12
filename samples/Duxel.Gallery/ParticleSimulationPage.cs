@@ -1,4 +1,5 @@
 using Duxel.Core;
+using Duxel.Scenes;
 
 namespace Duxel.Gallery;
 
@@ -12,7 +13,12 @@ internal sealed class ParticleSimulationPage : RenderLabPage
         "The host sends the initial particles, collision bounds and time step. Vulkan computes positions and draws from the resulting state, so the application does not recalculate and upload every particle's position on every frame.";
     protected override string ApiNotes => GalleryText.Get("Append adds seeds while preserving the particles already in motion. Dragging the gate changes UiGpuParticleFrame.Bounds. AddGpuParticles sends the new bounds and time step to the Vulkan simulation.");
     protected override string ApiSource => "UiGpuParticles";
-    private UiGpuParticleSystem? _system;
+    internal override string SceneSource => nameof(ParticleArena);
+    protected override string Settings => GalleryText.Format("Running {0} · speed {1} DIP/s · elapsed {2:F2} s",
+        OnOff(_playing), Speed, _elapsed);
+    private readonly ParticleArena _arena = new();
+    private double _elapsed;
+    private float Speed => _fast ? 240 : 110;
     private bool _playing;
     private int _count = 64, _steps;
     private int _submittedUpdates;
@@ -32,8 +38,9 @@ internal sealed class ParticleSimulationPage : RenderLabPage
 
     private void Reset()
     {
-        _system?.Dispose();
-        _system = null;
+        _arena.Reset();
+        _elapsed = 0;
+        _fast = false;
         _count = 64;
         _playing = false;
         _steps = 0;
@@ -68,31 +75,12 @@ internal sealed class ParticleSimulationPage : RenderLabPage
         var bounds = area with { Width = area.Width * _gate };
         var draw = ui.GetWindowDrawList();
         PaintArena(draw, ui.WhiteTextureId, area, bounds);
-        int previousCount = _system?.Count ?? 0;
-        if (previousCount < _count)
-        {
-            var seeds = new UiGpuParticle[_count - previousCount];
-            for (int j = 0; j < seeds.Length; j++)
-            {
-                int i = previousCount + j;
-                float x = ((i * 131 + 41) % 521) / 521f, y = ((i * 73 + 19) % 509) / 509f;
-                float angle = i * 2.4f;
-                seeds[j] = new()
-                {
-                    Position = new(bounds.X + 5 + x * (bounds.Width - 10), bounds.Y + 5 + y * (bounds.Height - 10)),
-                    Direction = new(MathF.Cos(angle), MathF.Sin(angle)), SpeedScale = .65f + (i % 7) * .11f,
-                    SizeScale = .68f + (i % 5) * .11f, AngularSpeed = (i % 2 == 0 ? 1 : -1) * .7f, SideOffset = i % 3,
-                    Color = (i % 3 == 0 ? new UiColor(251, 194, 104) : new UiColor(90, 213, 196)).Rgba
-                };
-            }
-            if (_system is null) _system = new(seeds);
-            else _system.Append(seeds);
-        }
         var now = ui.GetTime();
         float dt = _steps > 0 ? .04f : _playing && _previous.HasValue ? (float)Math.Clamp(now - _previous.Value, 0, .05) : 0;
         if (_steps > 0) _steps--;
         _previous = now;
-        draw.AddGpuParticles(new(_system!, bounds, dt, Radius: 4, Speed: _fast ? 240 : 110));
+        _arena.Draw(draw, bounds, _count, dt, Speed);
+        _elapsed += dt;
         if (dt > 0)
             _submittedUpdates++;
         Status = GalleryText.Format("Particles {0}/512 · update requests {1} · step {2:F1} ms · arena width {3:P0}",
@@ -118,5 +106,5 @@ internal sealed class ParticleSimulationPage : RenderLabPage
             draw.AddLine(new(right - 3, yMid + i * 6), new(right + 3, yMid + i * 6), new(12, 48, 66), 1, texture);
     }
 
-    public override void Dispose() { _system?.Dispose(); base.Dispose(); }
+    public override void Dispose() { _arena.Dispose(); base.Dispose(); }
 }

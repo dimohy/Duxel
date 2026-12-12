@@ -13,6 +13,8 @@ internal sealed class LayerCompositionPage : RenderLabPage
         "Duxel can replay a cached layer after its position, opacity or stacking order changes. Updating the drawing invalidates its content version. The counts show each frame's geometry work and the running number of builds.";
     protected override string ApiSource => "UiImmediateContext.Layers";
     internal override string SceneSource => nameof(LayerCompositionScene);
+    protected override string Settings => GalleryText.Format("Cache {0} · reversed {1} · hidden {2} · dimmed {3}",
+        OnOff(_retain), OnOff(_reverse), OnOff(_hideFront), OnOff(_dim));
     protected override string ApiNotes => GalleryText.Get("CaptureLeftPointer tracks the drag. Selection changes the submission order of BeginLayer and EndLayer. ContentVersion and TryReplayLayer reuse geometry when order, Translation or Opacity changes.");
 
     private readonly LayerCompositionScene _scene = new("render-lab/panels");

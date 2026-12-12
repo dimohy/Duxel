@@ -1,5 +1,13 @@
 # Duxel version history
 
+## 0.4.780
+
+- [Download Gallery for Windows x64](https://github.com/dimohy/Duxel/releases/download/v0.4.780/Duxel.Gallery-0.4.780-win-x64-nativeaot.zip). Extract the ZIP and launch `Duxel.Gallery.exe` with a Vulkan-capable driver. This trimmed NativeAOT build runs without a separate .NET installation.
+- Search the [widget API reference](gallery-navigation.md), copy a call and use the mouse back and forward buttons to revisit your search or YAML draft. Clearing a search now refreshes the scroll extent without closing the Gallery.
+- Edit [27 live YAML lessons](dsl.md#edit-yaml-in-the-gallery) and interact with the preview. [CodeEditor](widget-sets.md) highlights C# and YAML, completes names with Ctrl+Space and shows the active C# parameter.
+- Fluent 2 adds color and swatch pickers, information buttons and guided popovers. Popovers can switch sides or extend beyond the parent window on Windows. Inline code and Markdown labels support emphasis and color.
+- Try the support inbox, order desk, expanded project board and document library, or switch views in the Moonlake regatta. [Rendering experiments](rendering.md) include editable controls, measurements and example code.
+
 ## 0.4.774
 
 - Duxel code is now distributed under the [Apache License, Version 2.0](../LICENSE). The [NOTICE](../NOTICE) identifies dimohy as the copyright holder. Earlier releases and third-party components retain their respective licenses.

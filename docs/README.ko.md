@@ -9,7 +9,10 @@
 | [YAML로 화면 만들기](dsl.ko.md) | Quick Note부터 바인딩, C# 동작, 화면 재사용과 Hot Reload까지 |
 | [C# 앱 만들기](getting-started-fba.ko.md) | 같은 화면을 Windows와 Linux에서 실행하는 방법 |
 | [패키지 선택하기](widget-sets.ko.md) | 호스트 의존성, Fluent 2와 Material 3 선택, 혼합 사용과 확장 |
-| [갤러리 둘러보기](gallery-navigation.ko.md) | 예제 찾기, 코드 복사, 소스 실행과 화면 확인 |
+| [갤러리 둘러보기](gallery-navigation.ko.md) | API 호출법 찾기, 코드 복사와 종합 예제 실습 |
+| [갤러리에서 YAML 편집하기](dsl.ko.md#갤러리에서-yaml-편집하기) | 실시간 미리보기, 바인딩, 오류 복구와 NativeAOT |
+| [코드 편집기와 서식 있는 라벨](widget-sets.ko.md#코드-편집기와-서식-있는-라벨) | 자동 완성, 인자 안내, 마크다운과 글자색 지정 |
+| [렌더링 실험 비교하기](rendering.ko.md#렌더링-실험의-측정값-읽기) | 기준값을 정하고 측정값을 해석하는 방법 |
 | [Material 3 동작 확인하기](material3-coverage.ko.md) | 공식 구성요소 152개의 스타일, 입력과 접근성 |
 | [데스크톱 예제 실행하기](fba-run-samples.ko.md) | 계산기, 메모장, 가상 목록과 애니메이션 캔버스 |
 | [Linux와 WSLg 준비하기](linux-platform.ko.md) | X11, Vulkan, 글꼴과 입력기 |
