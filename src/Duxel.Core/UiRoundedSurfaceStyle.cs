@@ -12,18 +12,26 @@ internal readonly record struct UiRoundedSurfaceStyle(UiColor Background, UiColo
         => RoundBottomCorners ? bounds : bounds with { Height = bounds.Height + FitRadius(bounds) };
 
     internal UiRoundedClipScope ClipContents(UiControlContext context, UiRect bounds, float scaleY = 1)
-        => scaleY != 1 ? context.Immediate.BeginScaledRoundedClip(ExtendedShape(bounds), FitRadius(bounds), scaleY)
-            : Polygon is { } polygon ? context.PolygonClip(bounds, polygon)
-            : Corners is { } corners ? ClipCorners(context, bounds, corners)
+        => Polygon is { } polygon ? context.PolygonClip(ScaleVertical(bounds, bounds.Y, scaleY), polygon)
+            : Corners is { } corners ? context.Immediate.BeginRoundedClip(bounds, corners, cutCorners: CutCorners, scaleY: scaleY)
+            : scaleY != 1 ? context.Immediate.BeginScaledRoundedClip(ExtendedShape(bounds), FitRadius(bounds), scaleY)
             : FitRadius(bounds) > 0 ? context.RoundedClip(ExtendedShape(bounds), FitRadius(bounds)) : default;
 
     internal bool ContainsPointer(UiRect bounds, UiVector2 pointer)
-        => Polygon is { } polygon ? polygon.Contains(bounds, pointer)
-            : Corners is { } corners ? CutCorners ? ContainsCutCorners(bounds, corners, pointer) : corners.Contains(bounds, pointer)
-            : !RoundBottomCorners || Radius <= 0 || UiImmediateContext.ContainsRoundedRect(bounds, FitRadius(bounds), pointer);
+        => UiWidgetClipGeometry.Contains(bounds, pointer) &&
+            (Polygon is { } polygon ? polygon.Contains(bounds, pointer)
+                : Corners is { } corners ? CutCorners ? ContainsCutCorners(bounds, corners, pointer) : corners.Contains(bounds, pointer)
+                : Radius <= 0 || UiImmediateContext.ContainsRoundedRect(ExtendedShape(bounds), FitRadius(bounds), pointer));
 
     internal void PaintShadow(UiControlContext context, UiRect bounds, UiBoxShadow shadow, float scaleY = 1)
-        => context.BoxShadowFittingBudget(shadow, ExtendedShape(bounds), FitRadius(bounds), Polygon, Corners, scaleY);
+    {
+        var outline = ExtendedShape(bounds);
+        var radius = FitRadius(bounds);
+        if (shadow.Options.IsProjected && Polygon is null && scaleY == 1)
+            context.SoftBoxShadow(shadow.Options, outline, radius, Corners, CutCorners);
+        else
+            context.BoxShadowFittingBudget(shadow, outline, radius, Polygon, Corners, scaleY, CutCorners);
+    }
 
     internal void Paint(UiControlContext context, UiRect bounds, float scaleY = 1)
     {
@@ -50,17 +58,22 @@ internal readonly record struct UiRoundedSurfaceStyle(UiColor Background, UiColo
             PaintOutline(context, bounds, context.Theme.ForcedColors?.CanvasText ?? BorderColor, width);
     }
 
-    internal void PaintOutline(UiControlContext context, UiRect bounds, UiColor color, float width)
+    internal void PaintOutline(UiControlContext context, UiRect bounds, UiColor color, float width, float strokeInset = 0)
     {
         if (Polygon is { } polygon)
         {
-            using var clip = context.PolygonStrokeClip(bounds, polygon, width);
+            using var clip = context.PolygonStrokeClip(bounds, polygon, width, strokeInset);
             context.Frame(bounds, color, default, 0, 0);
         }
         else if (Corners is { } corners)
-            context.PaintCornerOutline(bounds, corners, color, width, CutCorners);
+            context.PaintCornerOutline(bounds, corners, color, width, CutCorners, strokeInset);
         else
-            context.Frame(bounds, default, color, FitRadius(bounds), width);
+        {
+            var radius = MathF.Max(0, FitRadius(bounds) - strokeInset);
+            var strokeBounds = new UiRect(bounds.X + strokeInset, bounds.Y + strokeInset,
+                bounds.Width - 2 * strokeInset, bounds.Height - 2 * strokeInset);
+            context.Frame(strokeBounds, default, color, radius, width);
+        }
     }
 
     private UiRoundedClipScope ClipCorners(UiControlContext context, UiRect bounds, UiCornerRadii corners)

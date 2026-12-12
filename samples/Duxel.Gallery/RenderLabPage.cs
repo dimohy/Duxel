@@ -6,6 +6,8 @@ internal abstract class RenderLabPage : IObserverPage, IObserverNaturalPage, IGa
 {
     public abstract string Title { get; }
     public abstract string Description { get; }
+    protected abstract string ComparisonSteps { get; }
+    protected abstract string DuxelAdvantage { get; }
     protected abstract string ApiNotes { get; }
     protected abstract UiWidget[] Controls();
     protected abstract void Draw(UiImmediateContext ui, UiRect area);
@@ -17,15 +19,13 @@ internal abstract class RenderLabPage : IObserverPage, IObserverNaturalPage, IGa
     private IGallerySample[]? _samples;
     private string? _source;
     private UiSizedBox? _previewBox;
-    private const float StatusHeight = 39;
     private float _sceneHeight = 220;
 
     void IObserverNaturalPage.PrepareContent(UiImmediateContext ui)
     {
-        // Reserve headings, controls, status and API notes. Split the remaining first screen between scene and source.
-        _sceneHeight = MathF.Max(180, MathF.Round((ui.GetContentRegionAvail().Y - 320) * .4f));
-        if (_previewBox is { } box && box.Options.Height != _sceneHeight + StatusHeight)
-            box.Options = box.Options with { Height = _sceneHeight + StatusHeight };
+        _sceneHeight = MathF.Max(180, MathF.Round((ui.GetContentRegionAvail().Y - 360) * .4f));
+        if (_previewBox is { } box && box.Options.Height != _sceneHeight)
+            box.Options = box.Options with { Height = _sceneHeight };
     }
 
     protected static bool OverScene(UiImmediateContext ui, UiRect area) =>
@@ -46,11 +46,16 @@ internal abstract class RenderLabPage : IObserverPage, IObserverNaturalPage, IGa
         var example = GetType().Name;
         _source = example;
         var preview = new UiViewHost(new UiView(Paint)) { AccessibleName = GalleryText.Format("{0} preview", GalleryText.Get(Title)) };
-        _previewBox = Dux.SizedBox(preview, height: _sceneHeight + StatusHeight);
+        _previewBox = Dux.SizedBox(preview, height: _sceneHeight);
         var children = new List<UiWidget>
         {
+            Fluent.Subtitle2(GalleryText.Get("How to compare")),
+            new UiInlineText([new(GalleryText.Get(ComparisonSteps))]),
             Dux.Wrap(new(Spacing: 8, RunSpacing: 6), Controls()),
             _previewBox,
+            Fluent.Body1(() => Status),
+            Fluent.Subtitle2(GalleryText.Get("What Duxel provides")),
+            new UiInlineText([new(GalleryText.Get(DuxelAdvantage))]),
             Fluent.Subtitle2(GalleryText.Get("APIs used")),
             new UiInlineText([new(ApiNotes)]),
             Fluent.Subtitle2(GalleryText.Get("C# source"))
@@ -90,7 +95,6 @@ internal abstract class RenderLabPage : IObserverPage, IObserverNaturalPage, IGa
             }
         }
         ui.Dummy(new(area.Width, area.Height));
-        ui.Text(Status);
     }
     public void Render(UiImmediateContext ui) => Sample.Render(ui);
     public virtual void Dispose() => _sample?.Dispose();

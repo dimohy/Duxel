@@ -72,10 +72,11 @@ public readonly struct UiFluentTextareaPresentation<TSize, TAppearance> : IUiMul
         };
     public static void Paint(UiControlContext context, in UiMultilineInputLayout layout, in UiMultilineEditResult edit)
     {
-        var state = !context.IsEnabled ? UiButtonVisualState.Disabled : edit.Active ? UiButtonVisualState.Pressed
+        var focused = edit.Active || (edit.ExternalInteractions & UiInteraction.Focus) != 0;
+        var state = !context.IsEnabled ? UiButtonVisualState.Disabled : focused ? UiButtonVisualState.Pressed
             : edit.Hovered ? UiButtonVisualState.Hover : UiButtonVisualState.Rest;
         var palette = UiFluentInputPalette.Resolve(context, state, TAppearance.Kind, layout.Options.Invalid);
-        TAppearance.Paint(context, layout.Field, palette, edit.Active && context.IsEnabled);
+        TAppearance.Paint(context, layout.Field, palette, focused && context.IsEnabled);
         context.PaintEditableMultiline(layout, edit, new(palette.Text, context.Theme.InputSelectionBg, palette.Text)
             { Typography = true }, palette.Placeholder);
     }
@@ -90,10 +91,11 @@ public sealed partial class UiImmediateContext
         var hovered = ItemHoverable(id, layout.Field);
         _lastItemId = id;
         _lastItemFlags = _currentItemFlags;
-        var navigation = ProcessControlKeyboard<RangeControlKeys>(layout.Field, new(false, hovered, false));
+        var navigation = ProcessControlKeyboard<RangeControlKeys>(layout.Field, new(false, hovered, false),
+            textEditor: !layout.Options.ReadOnly);
         var scrollbarCaptured = _state.ActiveId is { } active && active.StartsWith(id, StringComparison.Ordinal)
             && active.AsSpan(id.Length) is var suffix && (suffix.SequenceEqual("##scroll-v") || suffix.SequenceEqual("##scroll-h"));
-        if (navigation.Focused && !scrollbarCaptured
+        if (navigation.Focused && !scrollbarCaptured && !layout.SearchClear.Held
             && (!_leftMousePressed || _fieldFocusedControlId == id || _accessibilityFocus == id) && _state.ActiveId != id)
         {
             _state.ActiveId = id;

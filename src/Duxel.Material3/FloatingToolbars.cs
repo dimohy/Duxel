@@ -5,6 +5,22 @@ namespace Duxel.Material3;
 /// <summary>The logical end of the toolbar that holds the FAB. Vertical toolbars use top and bottom.</summary>
 public enum Material3FloatingToolbarFabPosition { Start, End }
 
+/// <summary>Configures the spring for the shared FAB and actions expansion progress.</summary>
+[UiDslOptions]
+public sealed record Material3FloatingToolbarSpring(float Stiffness = 1500, float DampingRatio = 1,
+    float VisibilityThreshold = .01f)
+{
+    internal void Validate()
+    {
+        if (!float.IsFinite(Stiffness) || Stiffness <= 0)
+            throw new ArgumentOutOfRangeException(nameof(Stiffness));
+        if (!float.IsFinite(DampingRatio) || DampingRatio < 0)
+            throw new ArgumentOutOfRangeException(nameof(DampingRatio));
+        if (!float.IsFinite(VisibilityThreshold) || VisibilityThreshold <= 0)
+            throw new ArgumentOutOfRangeException(nameof(VisibilityThreshold));
+    }
+}
+
 /// <summary>Configures a floating toolbar's slots, colors, outline and expansion.</summary>
 [UiDslOptions]
 public sealed record Material3FloatingToolbarOptions(
@@ -13,8 +29,26 @@ public sealed record Material3FloatingToolbarOptions(
     UiEdgeInsets? Padding = null, bool Vibrant = false, UiColor? ContainerColor = null, UiColor? ContentColor = null,
     UiColor? FabContainerColor = null, UiColor? FabContentColor = null,
     float? CornerRadius = null, Material3SurfaceCorners? Corners = null,
-    float? ExpandedElevation = null, float? CollapsedElevation = null, bool ScrollableActions = false,
-    bool ReducedMotion = false, Material3FabMotionTiming? Timing = null, UiBinding<bool>? TouchExploration = null);
+    float? ExpandedElevation = null, float? CollapsedElevation = null, bool ScrollableActions = true,
+    bool ReducedMotion = false, Material3FabMotionTiming? Timing = null, UiBinding<bool>? TouchExploration = null)
+{
+    /// <summary>Optional caller-owned collapse override that can be restored when the toolbar is recreated.</summary>
+    /// <remarks>Touch exploration saves this choice separately from the normal expansion binding.</remarks>
+    [UiDslOptions]
+    public UiBinding<bool>? AccessibilityCollapsed { get; init; }
+
+    /// <summary>Overrides the toolbar outline with polygon vertices or path contours.</summary>
+    [UiDslOptions]
+    public Material3SurfacePolygon? Polygon { get; init; }
+
+    /// <summary>Uses straight cuts for the configured corner sizes.</summary>
+    [UiDslOptions]
+    public bool CutCorners { get; init; }
+
+    /// <summary>Overrides expansion for a toolbar with a FAB. Use instead of <see cref="Timing"/>.</summary>
+    [UiDslOptions]
+    public Material3FloatingToolbarSpring? Spring { get; init; }
+}
 
 public static partial class Material
 {
@@ -45,13 +79,20 @@ public static partial class Material
             || !ValidSurfaceDimension(options.CornerRadius ?? 0) || !ValidSurfaceDimension(options.ExpandedElevation ?? 0)
             || !ValidSurfaceDimension(options.CollapsedElevation ?? 0))
             throw new ArgumentOutOfRangeException(nameof(options));
-        if (options.CornerRadius.HasValue && options.Corners is not null)
+        if (options.CornerRadius.HasValue && options.Corners is not null || options.Polygon is not null &&
+            (options.CornerRadius.HasValue || options.Corners is not null || options.CutCorners))
             throw new ArgumentException("Specify one toolbar outline.", nameof(options));
         var leading = options.Leading ?? [];
         var trailing = options.Trailing ?? [];
         var fab = options.FloatingActionButton;
         if (fab is not null && (leading.Length != 0 || trailing.Length != 0))
             throw new ArgumentException("A floating toolbar with a FAB has one actions slot.", nameof(options));
+        if (options.Spring is { } spring)
+        {
+            if (fab is null || options.Timing is not null)
+                throw new ArgumentException("A toolbar spring requires a FAB and replaces timed easing.", nameof(options));
+            spring.Validate();
+        }
         options.Corners?.Validate();
         var timing = options.Timing?.ToTransition();
         var widgets = new HashSet<UiWidget>(ReferenceEqualityComparer.Instance);
@@ -68,14 +109,11 @@ public static partial class Material
         var content = Group(actions);
         if (fab is null)
         {
-            // The vertical leading slot is at the bottom. Render slots in keyboard traversal order.
-            var before = vertical ? trailing : leading;
-            var after = vertical ? leading : trailing;
             return new AdaptiveFloatingToolbar(label, expanded, options, timing, padding, vertical,
-                [Group(before), content, Group(after)], content, null, canCollapse: before.Length + after.Length != 0);
+                [Group(leading), content, Group(trailing)], content, null, canCollapse: leading.Length + trailing.Length != 0);
         }
         var main = options.ScrollableActions ? new UiScrollView(content,
-            new UiScrollOptions(vertical ? UiScrollAxis.Vertical : UiScrollAxis.Horizontal)) : content;
+            new UiScrollOptions(vertical ? UiScrollAxis.Vertical : UiScrollAxis.Horizontal) { HideScrollbars = true }) : content;
         var toolbar = new AdaptiveFloatingToolbar(label, expanded, options, timing, padding, vertical,
             [main, fab], content, fab, canCollapse: true);
         if (fab is FabActionButton button)
@@ -99,35 +137,61 @@ public static partial class Material
         private readonly UiRect[] _clips = new UiRect[slots.Length];
         private readonly float _expandedElevation = MathF.Min(24, options.ExpandedElevation ?? (fab is null ? 0 : 1));
         private readonly float _collapsedElevation = MathF.Min(24, options.CollapsedElevation ?? 0);
-        private VisibilityChannel _visibility = new(timing);
-        private VisibilityChannel _balance = new(null);
-        private MaterialEffectsSpring _standaloneElevation;
+        private MotionChannel _visibility, _balance, _standaloneElevation, _sideAlignmentOffset;
+        private UiBoxShadow? _polygonShadow;
         private UiRect _surface;
-        private bool _initialized, _forceCollapsed;
+        private bool _initialized, _forceCollapsed, _leadingFromEnd;
 
         internal override bool AllowsVisualOverflow => true;
-        internal bool TouchExploration => options.TouchExploration?.Value == true;
+        internal bool ExploreByTouch(UiImmediateContext ui) => ui.HostScreenReaderEnabled || options.TouchExploration?.Value == true;
+        internal bool HasFab => fab is not null;
         internal UiBinding<bool>? ScrollExpansion => canCollapse ? expanded : null;
-        private bool IsOpen => !canCollapse || (TouchExploration ? !_forceCollapsed : expanded.Value);
-        private bool HasVisibleSideActions => canCollapse && IsOpen;
+        private bool AccessibilityCollapsed => options.AccessibilityCollapsed?.Value ?? _forceCollapsed;
+        private bool IsOpen(UiImmediateContext ui) => !canCollapse || !AccessibilityCollapsed && (ExploreByTouch(ui) || expanded.Value);
         private bool Reduced(UiImmediateContext ui) => options.ReducedMotion || ui.HostPrefersReducedMotion || ui.ButtonTheme.ForcedColors.HasValue;
-        private float Progress(UiImmediateContext ui) => !_initialized || Reduced(ui) ? IsOpen ? 1 : 0 : _visibility.Sample(ui.GetTime());
+        private UiTransitionOptions? SpatialTiming(UiImmediateContext ui) =>
+            options.Spring is null ? timing ?? Material3Theme.CustomMotion(ui.ButtonTheme)?.Spatial : null;
+        private float MotionProgress(UiImmediateContext ui) => !_initialized || Reduced(ui)
+            || SpatialTiming(ui) is { ReducedMotion: true } or { TotalDurationSeconds: 0 }
+            ? IsOpen(ui) ? 1 : 0
+            : _visibility.Sample(ui.GetTime());
 
         protected override void RenderControl(UiImmediateContext ui)
         {
-            if (!TouchExploration)
-                _forceCollapsed = false;
-            var expressive = Material3Theme.IsExpressive(ui.ButtonTheme);
+            var theme = ui.ButtonTheme;
             var reduced = Reduced(ui);
-            var open = IsOpen;
-            var damping = expressive ? .6 : .9;
-            var stiffness = expressive ? 800 : 1400;
-            _visibility.Advance(ui, open ? 1 : 0, reduced, damping, stiffness);
+            var open = IsOpen(ui);
+            var spring = options.Spring;
+            var fallback = Material3Theme.Spring(theme, Material3SpringRole.FastSpatial);
+            var damping = spring?.DampingRatio ?? fallback.DampingRatio;
+            var stiffness = spring?.Stiffness ?? fallback.Stiffness;
+            var motion = Material3Theme.CustomMotion(theme);
+            var spatial = spring is null ? timing ?? motion?.Spatial : null;
+            if (fab is null && canCollapse && !vertical)
+            {
+                // Keep the original alignment while a transition is visible. An interrupted
+                // entrance moves the clip towards the exit edge from its displayed position.
+                var atEndpoint = !_initialized || reduced || _visibility.Sample(ui.GetTime()) is <= 0 or >= 1;
+                if (atEndpoint)
+                    _leadingFromEnd = !open;
+                _sideAlignmentOffset.Advance(ui, !_leadingFromEnd && !open ? 1 : 0, atEndpoint, damping, stiffness, spatial);
+            }
+            // Bound both displacement and velocity so a custom spring settles within its visibility threshold.
+            var positionTolerance = spring is null ? .001 : spring.VisibilityThreshold / Math.Sqrt(2);
+            var velocityTolerance = spring is null ? .02 : positionTolerance * Math.Sqrt(stiffness);
+            var measuredProgress = fab is not null ? MotionProgress(ui) : 0;
+            var visibleProgress = _visibility.Advance(ui, open ? 1 : 0, reduced, damping, stiffness, spatial, positionTolerance,
+                velocityTolerance);
+            // The parent can measure just before the spring snaps. Keep its stable outer box and update the inner geometry.
+            if (fab is not null && measuredProgress != visibleProgress)
+                DiscardPreparedArrangement();
             if (fab is null && canCollapse)
             {
-                _balance.Advance(ui, open ? 0 : 1, reduced, 1, 1600);
+                var effects = Material3Theme.Spring(theme, Material3SpringRole.DefaultEffects);
+                _balance.Advance(ui, open ? 0 : 1, reduced, effects.DampingRatio, effects.Stiffness, motion?.Effects);
                 if (!timing.HasValue && _expandedElevation != _collapsedElevation)
-                    _standaloneElevation.Update(ui, open ? _expandedElevation : _collapsedElevation, reduced, damping, stiffness);
+                    _standaloneElevation.Advance(ui, open ? _expandedElevation : _collapsedElevation, reduced, damping, stiffness,
+                        motion?.Spatial, .05, .5);
             }
             _initialized = true;
             base.RenderControl(ui);
@@ -138,11 +202,13 @@ public static partial class Material
             if (!canCollapse || _expandedElevation == _collapsedElevation)
                 return _expandedElevation;
             if (Reduced(ui))
-                return IsOpen ? _expandedElevation : _collapsedElevation;
+                return IsOpen(ui) ? _expandedElevation : _collapsedElevation;
             // The FAB variant uses the same progress for its layout and its toolbar's shadow.
-            if (fab is not null || timing.HasValue)
-                return float.Lerp(_collapsedElevation, _expandedElevation, Progress(ui));
-            return MathF.Max(0, _standaloneElevation.SamplePosition(ui.GetTime()));
+            if (fab is not null)
+                return Math.Clamp(float.Lerp(_collapsedElevation, _expandedElevation, Math.Clamp(MotionProgress(ui), -1, 1)), 0, 24);
+            if (timing.HasValue)
+                return float.Lerp(_collapsedElevation, _expandedElevation, Math.Clamp(MotionProgress(ui), 0, 1));
+            return MathF.Max(0, _standaloneElevation.Sample(ui.GetTime()));
         }
 
         protected override UiVector2 ArrangeChildren(UiControlContext context, Span<UiRect> bounds)
@@ -159,34 +225,37 @@ public static partial class Material
             // Keep action groups at natural length while the viewport animates. Measuring a rigid
             // flex row at its visible length would make it throw as soon as a slot starts closing.
             var constraints = ChildConstraints(float.PositiveInfinity, crossMax);
-            var progress = Progress(context.Immediate);
+            var motionProgress = MotionProgress(context.Immediate);
+            var progress = Math.Clamp(motionProgress, 0, 1);
             if (fab is not null)
             {
                 var actionMax = MathF.Max(0, innerMax - (ExpandedFab + FabGap));
                 var natural = context.MeasureConstrained(content, constraints);
                 var naturalMain = Main(natural);
                 var naturalCross = Cross(natural);
-                if (options.ScrollableActions && naturalMain > actionMax)
-                    naturalCross += context.ScrollViewScrollbarThickness;
                 var full = MathF.Min(Main(max), MathF.Min(naturalMain, actionMax) + before + after);
                 var barCross = MathF.Max(ToolbarSize, naturalCross + crossStart + crossEnd);
                 var size = box.Constrain(Vector(MathF.Max(CollapsedFab, full + ExpandedFab + FabGap), MathF.Max(CollapsedFab, barCross)));
                 var main = Main(size);
                 var cross = Cross(size);
-                var edge = MathF.Min(MathF.Min(main, cross), float.Lerp(CollapsedFab, ExpandedFab, progress));
+                // Size follows the spring beyond the resting values; the viewport and its footprint stay bounded.
+                var edge = float.Lerp(CollapsedFab, ExpandedFab, Math.Clamp(motionProgress, -1, 2));
+                var available = MathF.Min(main, cross);
+                if (available < CollapsedFab)
+                    edge = MathF.Min(available, edge);
                 var start = options.FabPosition == Material3FloatingToolbarFabPosition.Start;
                 bounds[1] = Rect(start ? 0 : main - edge, edge, (cross - edge) * .5f, edge);
-                var gap = MathF.Min(FabGap, main - edge);
-                var extent = MathF.Min(full * progress, main - edge - gap);
-                var barStart = start ? edge + gap : main - edge - gap - extent;
+                // The toolbar animates around its expanded edge while the FAB grows independently.
+                var extent = full * progress;
+                var barStart = start ? main - full : full - extent;
                 var barHeight = MathF.Min(barCross, cross);
                 var barY = (cross - barHeight) * .5f;
                 _surface = Rect(barStart, extent, barY, barHeight);
-                var actionLength = MathF.Max(0, full - before - after);
+                var actionLength = MathF.Max(0, extent - before - after);
                 var actionHeight = MathF.Min(naturalCross, MathF.Max(0, barHeight - crossStart - crossEnd));
                 var actionY = barY + MathF.Min(crossStart, barHeight) +
                     MathF.Max(0, barHeight - crossStart - crossEnd - actionHeight) * .5f;
-                var actionOrigin = (start ? barStart : barStart + extent - full) + before;
+                var actionOrigin = barStart + MathF.Min(extent, before);
                 bounds[0] = Rect(actionOrigin, options.ScrollableActions ? actionLength : naturalMain, actionY, actionHeight);
                 _clips[0] = Intersect(Rect(actionOrigin, actionLength, actionY, actionHeight), _surface);
                 return size;
@@ -205,34 +274,46 @@ public static partial class Material
             var lastLength = MathF.Min(sideSpace - firstLength, Main(last) * progress);
             var maxChildCross = MathF.Max(Cross(center) + Cross(balance), MathF.Max(Cross(first), Cross(last)));
             var centerStart = before + firstLength;
-            var total = box.Constrain(Vector(centerStart + centerLength + mainBalance + lastLength + after,
+            var contentLength = centerStart + centerLength + mainBalance + lastLength + after;
+            var total = box.Constrain(Vector(contentLength,
                 MathF.Max(ToolbarSize, crossStart + maxChildCross + crossEnd)));
+            var mainOffset = MathF.Max(0, Main(total) - contentLength) * .5f;
             _surface = new(0, 0, total.X, total.Y);
-            SetSlot(bounds, 0, first, before, firstLength, !IsOpen && !vertical);
-            SetSlot(bounds, 1, center, centerStart + MathF.Floor(mainBalance * .5f), centerLength, false);
-            SetSlot(bounds, 2, last, centerStart + centerLength + mainBalance, lastLength, IsOpen || vertical);
+            var alignmentOffset = Math.Clamp(_sideAlignmentOffset.Sample(context.Immediate.GetTime()), 0, 1);
+            SetSlot(bounds, 0, first, before, firstLength, ClipFromEnd(first, firstLength));
+            SetSlot(bounds, 1, center, centerStart + MathF.Floor(mainBalance * .5f), centerLength, 0);
+            SetSlot(bounds, 2, last, centerStart + centerLength + mainBalance, lastLength,
+                Main(last) - lastLength - ClipFromEnd(last, lastLength));
             return total;
 
-            void SetSlot(Span<UiRect> positions, int index, UiVector2 natural, float x, float visible, bool endAnchor)
+            float ClipFromEnd(UiVector2 natural, float visible)
+            {
+                var length = Main(natural);
+                var hidden = length - visible;
+                return vertical || _leadingFromEnd ? hidden : MathF.Min(hidden, length * alignmentOffset);
+            }
+
+            void SetSlot(Span<UiRect> positions, int index, UiVector2 natural, float x, float visible, float hiddenStart)
             {
                 var cross = MathF.Min(Cross(natural), MathF.Max(0, Cross(total) - crossStart - crossEnd));
                 var y = MathF.Min(crossStart, Cross(total)) + MathF.Max(0, Cross(total) - crossStart - crossEnd - cross) * .5f;
                 var length = Main(natural);
-                var leadingClip = endAnchor ? visible - length : 0;
-                positions[index] = LocalRect(x + leadingClip, length, y, cross, Main(total), rtl);
-                _clips[index] = Intersect(LocalRect(x, visible, y, cross, Main(total), rtl), _surface);
+                positions[index] = LocalRect(mainOffset + x - hiddenStart, length, y, cross, Main(total), rtl);
+                _clips[index] = Intersect(LocalRect(mainOffset + x, visible, y, cross, Main(total), rtl), _surface);
             }
         }
 
         private UiVector2 BalancedPadding(UiControlContext context, UiVector2 center)
         {
             // When both side slots are present, the center uses the regular group spacing.
-            if (HasVisibleSideActions && options.Leading is { Length: > 0 } && options.Trailing is { Length: > 0 })
-                return default;
             var ui = context.Immediate;
+            var hasVisibleSideActions = canCollapse && IsOpen(ui);
+            if (hasVisibleSideActions && options.Leading is { Length: > 0 } && options.Trailing is { Length: > 0 })
+                return default;
             var progress = !_initialized || !canCollapse || Reduced(ui)
-                ? HasVisibleSideActions ? 0 : 1
-                : _balance.Sample(ui.GetTime());
+                || Material3Theme.CustomMotion(ui.ButtonTheme)?.Effects is { ReducedMotion: true } or { DurationSeconds: 0 }
+                ? hasVisibleSideActions ? 0 : 1
+                : Math.Clamp(_balance.Sample(ui.GetTime()), 0, 1);
             if (progress <= 0 || content.GetInteractiveContentOffset(center, context.RightToLeft) is not { } offset)
                 return default;
             var difference = (offset.Y - offset.X) * (2 * progress);
@@ -246,23 +327,43 @@ public static partial class Material
             var scope = ui.BeginToolbar<UiDefaultToolbarBehavior>(label, root, _input, controls);
             try
             {
-                if (canCollapse && ui.ApplyToolbarExpansion(root, IsOpen) is { } request)
-                {
-                    if (TouchExploration)
-                        _forceCollapsed = !request;
-                    expanded.Value = request;
-                    RequestFrame();
-                }
+                if (canCollapse && ui.ApplyAccessibilityExpansion(UiControlWidget.PrimaryControlId, root, IsOpen(ui)) is { } request)
+                    ApplyExpansion(ui, request);
 
                 var fabFirst = fab is not null && options.FabPosition == Material3FloatingToolbarFabPosition.Start;
-                if (fabFirst)
-                    DrawFab(ui, layout[1], root);
+                var traversalStart = fabFirst ? ui.CaptureTraversalPosition() : default;
                 if (visibleSurface is { Width: > 0, Height: > 0 })
                     DrawSurface(ui, visibleSurface, layout, root);
-                if (fab is not null && !fabFirst)
+                if (fab is not null)
+                {
+                    var traversalSplit = fabFirst ? ui.CaptureTraversalPosition() : default;
                     DrawFab(ui, layout[1], root);
+                    if (fabFirst)
+                        ui.PromoteTrailingTraversal(traversalStart, traversalSplit);
+                }
             }
             finally { ui.EndToolbar(scope, _input); }
+        }
+
+        private void ApplyExpansion(UiImmediateContext ui, bool open)
+        {
+            if (ExploreByTouch(ui))
+                SetAccessibilityCollapsed(!open);
+            else
+            {
+                if (open && AccessibilityCollapsed)
+                    SetAccessibilityCollapsed(false);
+                expanded.Value = open;
+            }
+            RequestFrame();
+        }
+
+        private void SetAccessibilityCollapsed(bool value)
+        {
+            if (options.AccessibilityCollapsed is { } binding)
+                binding.Value = value;
+            else
+                _forceCollapsed = value;
         }
 
         private void DrawSurface(UiImmediateContext ui, UiRect surface, ReadOnlySpan<UiRect> layout, UiRect root)
@@ -273,18 +374,34 @@ public static partial class Material
             var defaultFill = options.Vibrant ? colors.PrimaryContainer : colors.SurfaceContainer;
             var fill = options.ContainerColor ?? defaultFill;
             var ink = theme.ForcedColors?.CanvasText ?? options.ContentColor ?? SurfaceContentColor(colors, defaultFill, theme.Text);
-            var open = IsOpen;
+            var open = IsOpen(ui);
+            var polygon = options.Polygon?.ForDirection(context.RightToLeft);
             var corners = options.Corners?.Resolve(new(surface.Width, surface.Height), context.RightToLeft);
-            var radius = corners is { } contour
+            var radius = polygon is not null ? 0 : corners is { } contour
                 ? contour.Uniform ? contour.TopLeft : 0
                 : options.CornerRadius ?? MathF.Min(surface.Width, surface.Height) * .5f;
+            if (options.CutCorners)
+                corners ??= new UiCornerRadii(radius, radius, radius, radius).Fit(new(surface.Width, surface.Height));
             var style = new UiRoundedSurfaceStyle(theme.ForcedColors?.Canvas ?? fill, ink, radius, default, default,
-                RoundBottomCorners: true, Corners: corners is { Uniform: false } ? corners : null);
-            if (theme.ForcedColors is null && ShadowElevation(ui) is > 0 and var elevation)
-                context.SoftBoxShadow(MaterialSurfaceShadow(elevation), surface, style.FitRadius(surface), style.Corners);
+                RoundBottomCorners: true, Polygon: polygon,
+                Corners: options.CutCorners || corners is { Uniform: false } ? corners : null, CutCorners: options.CutCorners);
+            if (theme.ForcedColors is null && context.IsPresentationPass && ShadowElevation(ui) is > 0 and var elevation)
+            {
+                var shadow = MaterialSurfaceShadow(elevation);
+                if (polygon is null)
+                    context.SoftBoxShadow(shadow, surface, style.FitRadius(surface), style.Corners, style.CutCorners);
+                else
+                {
+                    _polygonShadow ??= new(shadow);
+                    _polygonShadow.Options = shadow;
+                    style.PaintShadow(context, surface, _polygonShadow);
+                }
+            }
             style.Paint(context, surface);
             using var shape = style.ClipContents(context, surface);
             using var text = context.BeginTextDefaults(new(Color: ink));
+            var pointerBlocked = !style.ContainsPointer(surface, ui.GetMousePos()) ||
+                fab is not null && ui.IsLayoutPointerInside(Offset(layout[1], root), surface);
             ui.PushStyleColor(UiStyleColor.Text, ink);
             try
             {
@@ -296,7 +413,13 @@ public static partial class Material
                     var bounds = Offset(layout[i], root);
                     using var paintClip = context.Clip(clip);
                     if (open || fab is null && i == 1)
-                        ui.RenderParentDataChild(Children[i], null, bounds, clip, !style.ContainsPointer(surface, ui.GetMousePos()));
+                    {
+                        var actionTarget = canCollapse && fab is null && i == 1;
+                        var start = actionTarget ? ui.StagedAccessibilityCount : 0;
+                        ui.RenderParentDataChild(Children[i], null, bounds, clip, pointerBlocked);
+                        if (actionTarget)
+                            ShareExpansionWithActions(ui, start);
+                    }
                     else
                         ui.RenderLayoutDecoration(Children[i], bounds, paintClip: clip);
                 }
@@ -307,7 +430,28 @@ public static partial class Material
         private void DrawFab(UiImmediateContext ui, UiRect local, UiRect root)
         {
             if (local.Width > 0 && local.Height > 0)
-                ui.RenderParentDataChild(fab!, null, Offset(local, root), root, clipToAllocation: false);
+            {
+                var bounds = Offset(local, root);
+                var left = MathF.Min(root.X, bounds.X);
+                var top = MathF.Min(root.Y, bounds.Y);
+                var right = MathF.Max(root.X + root.Width, bounds.X + bounds.Width);
+                var bottom = MathF.Max(root.Y + root.Height, bounds.Y + bounds.Height);
+                var start = ui.StagedAccessibilityCount;
+                ui.RenderParentDataChild(fab!, null, bounds, new(left, top, right - left, bottom - top), clipToAllocation: false);
+                ShareExpansionWithActions(ui, start);
+            }
+        }
+
+        private void ShareExpansionWithActions(UiImmediateContext ui, int start)
+        {
+            if (ui.ApplyAccessibilityChildExpansion(PrimaryControlId, start, IsOpen(ui)) is { } open)
+                ApplyExpansion(ui, open);
+        }
+
+        protected override void OnDispose()
+        {
+            _polygonShadow?.Dispose();
+            base.OnDispose();
         }
 
         private UiVector2 Vector(float main, float cross) => vertical ? new(cross, main) : new(main, cross);

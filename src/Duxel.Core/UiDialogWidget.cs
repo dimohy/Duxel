@@ -31,6 +31,8 @@ public interface IUiDialogPresentation : IUiSurfacePresentation;
 
 internal sealed class UiDialogInputState : UiOverlayInputState
 {
+    internal UiDialogInputState() => EndsTextInputOnClose = true;
+
     internal bool BackdropPressed, MotionEnabled;
     internal UiBoxShadow? Shadow;
     internal UiPaintGroup? SurfacePaint;
@@ -67,11 +69,21 @@ public class UiDialog<TCloseBehavior, TPresentation> : UiControlWidget
     private UiDialogOptions _options;
     private readonly UiSurfaceVisibility _visibility;
     internal readonly UiDialogInputState Input = new();
-    internal readonly UiSurfaceBody<TPresentation> Body;
+    internal readonly UiSurfaceBody<TPresentation>? Body;
     internal readonly UiScrollView Viewport;
+    internal Action<float>? ConfigureBodyHeight { get; init; }
+    internal Func<UiControlContext, UiRect, UiRoundedSurfaceStyle>? ResolveSurfaceStyle { get; init; }
+    internal Action? DismissRequested { get; init; }
+    internal bool DismissOnBack { get; init; }
+    internal bool AllowAlertLightDismiss { get; init; }
+    internal float MinimumBodyWidth { get; init; }
 
     public UiDialog(string title, UiWidget content, UiWidget[]? actions = null, UiDialogOptions? options = null,
-        UiWidgetIdentity identity = UiWidgetIdentity.Instance) : base(identity)
+        UiWidgetIdentity identity = UiWidgetIdentity.Instance)
+        : this(title, content, actions, options, identity, customBody: false) { }
+
+    internal UiDialog(string title, UiWidget content, UiWidget[]? actions, UiDialogOptions? options,
+        UiWidgetIdentity identity, bool customBody) : base(identity)
     {
         ValidateTitle(title);
         ArgumentNullException.ThrowIfNull(content);
@@ -89,8 +101,9 @@ public class UiDialog<TCloseBehavior, TPresentation> : UiControlWidget
         }
         _title = title;
         _visibility = new(Input, RequestRebuild);
-        Body = new(title, content, actions, () => Close(), closeActivation: TCloseBehavior.PointerActivation);
-        Viewport = Dux.ScrollView(Body);
+        if (!customBody)
+            Body = new(title, content, actions, () => Close(), closeActivation: TCloseBehavior.PointerActivation);
+        Viewport = Dux.ScrollView((UiWidget?)Body ?? content);
         OwnChild("surface", Viewport);
     }
 
@@ -105,12 +118,13 @@ public class UiDialog<TCloseBehavior, TPresentation> : UiControlWidget
                 return;
             ThrowIfBuilding();
             _title = value;
-            Body.Title.Text = value;
+            if (Body is { } body)
+                body.Title.Text = value;
             RequestRebuild();
         }
     }
-    public UiWidget Content => Body.Content.Child;
-    public ReadOnlySpan<UiWidget> Actions => Body.Actions.Children;
+    public UiWidget Content => Body?.Content.Child ?? Viewport.Child;
+    public ReadOnlySpan<UiWidget> Actions => Body is { } body ? body.Actions.Children : [];
     public bool IsOpen => Input.Open;
     public UiDialogOptions Options
     {
@@ -182,4 +196,7 @@ public class UiDialog<TPresentation> : UiDialog<UiReleaseButtonBehavior, TPresen
 {
     public UiDialog(string title, UiWidget content, UiWidget[]? actions = null, UiDialogOptions? options = null,
         UiWidgetIdentity identity = UiWidgetIdentity.Instance) : base(title, content, actions, options, identity) { }
+
+    internal UiDialog(string title, UiWidget body, UiDialogOptions options)
+        : base(title, body, null, options, UiWidgetIdentity.Instance, customBody: true) { }
 }

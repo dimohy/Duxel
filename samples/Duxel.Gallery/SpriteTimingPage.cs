@@ -6,7 +6,11 @@ namespace Duxel.Gallery;
 internal sealed class SpriteTimingPage : RenderLabPage
 {
     public override string Title => "Sprite throughput";
-    public override string Description => GalleryText.Get("Switch between 512, 4,096 and 16,384 stars to stress the same galaxy. Click the scene to run both drawing methods again and compare their CPU bars.");
+    public override string Description => "Compare the CPU cost of building a draw list for the same sprite scene.";
+    protected override string ComparisonSteps =>
+        "Select 512, 4,096 or 16,384 sprites, then run the comparison. Gold is one AddImage call per sprite and cyan is one AddSprites call for the same scene. Compare the time and ratio after all 30 pairs complete.";
+    protected override string DuxelAdvantage =>
+        "AddSprites takes an ordered span with one texture and clip. It removes per-sprite API calls without changing draw order. The measured ratio is local to this run and covers CPU draw-list construction only.";
     protected override string ApiNotes => GalleryText.Get("AddImage appends one quad per call. AddSprites accepts an ordered span with the same texture and clip. The charts show CPU draw-list construction time. Gold shows AddImage and cyan shows AddSprites. Both methods draw the same stars.");
     protected override string ApiSource => "UiDrawListBuilder.Sprites";
     private UiSprite[]? _stars;
@@ -76,7 +80,12 @@ internal sealed class SpriteTimingPage : RenderLabPage
         if (SamplePairs == Pairs)
         {
             double scale = 1_000_000d / Stopwatch.Frequency / Pairs;
-            Status = GalleryText.Format("{0} sprites · mean of 30 runs · AddImage {1:F1} µs · AddSprites {2:F1} µs", _count, _individualTicks * scale, _batchTicks * scale);
+            var individualTime = _individualTicks * scale;
+            var batchTime = _batchTicks * scale;
+            var ratio = _batchTicks > 0
+                ? GalleryText.Format("{0:F2}×", (double)_individualTicks / _batchTicks) : "—";
+            Status = GalleryText.Format("{0} sprites · 30 paired samples · AddImage {1:F1} µs · AddSprites {2:F1} µs · time ratio {3}",
+                _count, individualTime, batchTime, ratio);
         }
         else
             Status = GalleryText.Format("{0} sprites · sampling {1}/30", _count, SamplePairs);

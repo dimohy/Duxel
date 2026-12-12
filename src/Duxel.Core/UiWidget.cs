@@ -158,6 +158,7 @@ public abstract partial class UiWidget : IUiView, IDisposable
             var scope = IdentityScope;
             var previousWidget = scope is not null ? ui.PushWidgetIdentity(this, scope) : null;
             var previousAccessibility = ui.SwapAccessibilityWidget(this);
+            var decorationName = ui.CaptureDecorationName(this);
             try
             {
                 // Batched inline text keeps real child identities and its prepared-frame geometry.
@@ -174,7 +175,13 @@ public abstract partial class UiWidget : IUiView, IDisposable
                         ui.RenderWidgetMargin(this, presentation.Margin);
                 }
             }
-            finally { ui.SwapAccessibilityWidget(previousAccessibility); if (scope is not null) ui.PopWidgetIdentity(previousWidget); }
+            finally
+            {
+                ui.RestoreDecorationName(decorationName);
+                ui.SwapAccessibilityWidget(previousAccessibility);
+                if (scope is not null)
+                    ui.PopWidgetIdentity(previousWidget);
+            }
         }
         finally { _rendering = false; _renderingContext = previousRenderingContext; }
     }

@@ -1,0 +1,42 @@
+schema: 1
+component: GalleryYamlComponents
+using: [Dux, Fluent]
+inputs:
+  ConnectionsTitle: string
+  QuickSettingsTitle: string
+  WifiDescription: string
+  BluetoothDescription: string
+  VpnDescription: string
+state:
+  WifiEnabled: true
+  BluetoothEnabled: false
+  VpnEnabled: false
+view:
+  Column:
+    - $spacing: 12
+    - Text: { style: Subtitle2, text: { read: ConnectionsTitle } }
+    - Wrap:
+        spacing: 12
+        runSpacing: 12
+        children:
+          - StatusCard:
+              Title: Wi-Fi
+              Description: { read: WifiDescription }
+              Enabled: { bind: WifiEnabled }
+          - StatusCard:
+              Title: Bluetooth
+              Description: { read: BluetoothDescription }
+              Enabled: { bind: BluetoothEnabled }
+          - StatusCard:
+              Title: VPN
+              Description: { read: VpnDescription }
+              Enabled: { bind: VpnEnabled }
+    - Divider: {}
+    - Text: { style: Subtitle2, text: { read: QuickSettingsTitle } }
+    - Wrap:
+        spacing: 20
+        runSpacing: 8
+        children:
+          - Switch: { label: Wi-Fi, value: { bind: WifiEnabled } }
+          - Switch: { label: Bluetooth, value: { bind: BluetoothEnabled } }
+          - Switch: { label: VPN, value: { bind: VpnEnabled } }

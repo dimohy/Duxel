@@ -34,7 +34,7 @@ internal sealed class DuxelWindowChromeScreen(
         var rect = new UiRect(0f, 0f, width, _titleBarHeight);
         var drawList = ui.GetForegroundDrawList();
         var titleBg = ui.GetColorU32(UiStyleColor.TitleBgActive);
-        var textColor = ui.GetColorU32(UiStyleColor.WindowTitleText);
+        var textColor = ui.WindowBarAppearance?.StatusBarForeground ?? ui.GetColorU32(UiStyleColor.WindowTitleText);
         var borderColor = ui.GetColorU32(UiStyleColor.Border);
 
         drawList.AddRectFilled(rect, titleBg, ui.WhiteTextureId, rect);

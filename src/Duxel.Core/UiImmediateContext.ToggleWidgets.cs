@@ -33,7 +33,7 @@ public sealed partial class UiImmediateContext
 
     internal bool Toggle<TValue,TValuePolicy,TBehavior,TPresentation>(string id,string label,ref TValue value,bool constrainLayout=false,
         bool focusOnly = false, bool reducedMotion = false, UiSwitchIcons? switchIcons = null, UiButtonContent content = default,
-        UiControlWidget? paintOwner = null)
+        UiControlWidget? paintOwner = null, bool readOnly = false)
         where TValuePolicy:IUiToggleValue<TValue>
         where TBehavior:IUiButtonBehavior
         where TPresentation:IUiTogglePresentation
@@ -46,13 +46,21 @@ public sealed partial class UiImmediateContext
         var (displayText, textSize, layout) = MeasureToggleLocal<TPresentation>(context, text, typography.LineHeight, constrainLayout);
         var cursor=AdvanceCursor(layout.Size);
         var bounds=new UiRect(cursor.X,cursor.Y,layout.Size.X,layout.Size.Y);
-        var disabledFocusable = focusOnly && TBehavior.AccessibilityFocus;
-        var interaction = ProcessPlacedToggle<TBehavior>(context, id, bounds, out var resolvedId, focusOnly);
-        if(interaction.Activated)value=TValuePolicy.Activate(value);
+        var presentation = context with { ReducedToggleMotion = reducedMotion, SwitchIcons = switchIcons };
         var checkedValue = TValuePolicy.Checked(value);
-        TPresentation.Paint(context with { MotionKey = resolvedId, ReducedToggleMotion = reducedMotion, SwitchIcons = switchIcons },
+        var inputBounds = readOnly ? bounds : TPresentation.InputBounds(presentation, bounds, checkedValue);
+        var disabledFocusable = focusOnly && TBehavior.AccessibilityFocus;
+        var resolvedId = readOnly ? ResolveId(id) : string.Empty;
+        var interaction = readOnly ? default : ProcessPlacedToggle<TBehavior>(context, id, inputBounds, out resolvedId, focusOnly);
+        if (interaction.Activated)
+        {
+            value = TValuePolicy.Activate(value);
+            checkedValue = TValuePolicy.Checked(value);
+        }
+        TPresentation.Paint(presentation with { MotionKey = resolvedId },
             displayText, textSize, bounds, layout, interaction, checkedValue);
-        PublishPlacedToggle<TBehavior>(resolvedId, label, bounds, TPresentation.AccessibilityRole, checkedValue, disabledFocusable);
+        if (!readOnly)
+            PublishPlacedToggle<TBehavior>(resolvedId, label, inputBounds, TPresentation.AccessibilityRole, checkedValue, disabledFocusable);
         return interaction.Activated;
     }
 

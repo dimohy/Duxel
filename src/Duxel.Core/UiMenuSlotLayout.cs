@@ -1,34 +1,41 @@
 namespace Duxel.Core;
 
 internal readonly record struct UiMenuSlotLayout(float Width, float Height, float LeadingColumn, float LabelColumn,
-    float TrailingColumn, float PrimaryHeight, float SupportingHeight, float LeadingHeight, float TrailingHeight)
+    float TrailingColumn, float PrimaryHeight, float SupportingHeight, float LeadingHeight, float TrailingHeight,
+    float LeadingWidth, float TrailingWidth)
 {
-    private const float Gap = 8;
     private enum TextPart { Label, Supporting, Trailing }
 
     internal static UiVector2 MeasureWidget(UiControlContext context, UiWidget widget, float width)
         => context.Immediate.MeasureClippedLayoutDecoration(widget, new(0, width, 0, float.PositiveInfinity));
 
+    private static float TrailingTextPadding(UiMenuItemContent content, UiMenuItemSlots slots, UiMenuTextStyles typography)
+        => slots.Trailing is null && content.SecondaryContent is not null ? typography.TrailingTextEndPadding : 0;
+
     internal static UiMenuSlotLayout Measure(UiControlContext context, UiMenuItemContent content,
         UiMenuItemSlots slots, float width, float inset, UiMenuTextStyles typography)
     {
-        var free = MathF.Max(0, width - 2 * inset - (content.HasSubmenu ? 24 : 0));
+        var fixedWidth = 2 * inset + (content.HasSubmenu ? 24 : 0) + TrailingTextPadding(content, slots, typography);
+        var free = MathF.Max(0, width - fixedWidth);
         var leading = slots.Leading is { } icon ? MeasureWidget(context, icon, free) : default;
         var selected = slots.SelectedLeading is { } selectedIcon ? MeasureWidget(context, selectedIcon, free) : default;
-        var standardIcon = content.HasIcons || content.HasCheckmarks ? 20 : 0;
+        var standardIcon = content.HasIcons ? typography.IconSize : content.HasCheckmarks ? 20 : 0;
         var leadingSize = new UiVector2(MathF.Max(standardIcon, MathF.Max(leading.X, selected.X)),
             MathF.Max(standardIcon, MathF.Max(leading.Y, selected.Y)));
         var leadingWidth = MathF.Min(leadingSize.X, free);
-        var leadingColumn = leadingWidth == 0 ? 0 : MathF.Min(free, leadingWidth + Gap);
+        var leadingGap = slots.LeadingSpacing ?? typography.LeadingIconSpacing ?? 8;
+        var leadingColumn = leadingWidth == 0 ? 0 : MathF.Min(free, leadingWidth + leadingGap);
         var trailing = SlotMeasure(context, slots.Trailing, content.SecondaryContent, free - leadingColumn,
             typography, TextPart.Trailing);
-        var trailingColumn = trailing.X == 0 ? 0 : MathF.Min(free - leadingColumn, trailing.X + Gap);
+        var trailingWidth = MathF.Min(trailing.X, free - leadingColumn);
+        var trailingGap = slots.TrailingSpacing ?? typography.TrailingGap;
+        var trailingColumn = trailingWidth == 0 ? 0 : MathF.Min(free - leadingColumn, trailingWidth + trailingGap);
         var column = free - leadingColumn - trailingColumn;
         var label = SlotMeasure(context, slots.Label, content.Label, column, typography, TextPart.Label);
         var description = SlotMeasure(context, slots.Supporting, content.SubText, column, typography, TextPart.Supporting);
-        return new(2 * inset + leadingColumn + trailingColumn + MathF.Max(label.X, description.X) + (content.HasSubmenu ? 24 : 0),
+        return new(fixedWidth + leadingColumn + trailingColumn + MathF.Max(label.X, description.X),
             MathF.Max(label.Y + description.Y, MathF.Max(leadingSize.Y, trailing.Y)), leadingColumn, column, trailingColumn,
-            label.Y, description.Y, leadingSize.Y, trailing.Y);
+            label.Y, description.Y, leadingSize.Y, trailing.Y, leadingWidth, trailingWidth);
     }
 
     private static UiVector2 SlotMeasure(UiControlContext context, UiWidget? widget, string? fallback, float width,
@@ -43,32 +50,38 @@ internal readonly record struct UiMenuSlotLayout(float Width, float Height, floa
             return MeasureWidget(context, widget, width);
         }
         var measure = UiMenuContentLayout.MeasureLabel(context, fallback!, width, wrap: true).Size;
-        return new(MathF.Min(measure.X, width), measure.Y);
+        var measuredWidth = float.IsPositiveInfinity(width) ? typography.IntrinsicTextWidth(context, measure.X) : measure.X;
+        return new(MathF.Min(measuredWidth, width), measure.Y);
     }
 
     internal static void Paint(UiControlContext context, UiMenuItemContent content, UiMenuItemSlots slots, UiRect bounds,
         UiButtonInteraction interaction, UiMenuOptions options, UiColor label, UiColor leading, UiColor trailing, UiColor supporting,
-        float inset, UiMenuTextStyles typography, UiMenuIcon selectedMark, UiMenuIcon submenuMark)
+        float inset, UiMenuTextStyles typography, UiMenuIcon selectedMark, UiMenuIcon submenuMark, UiMenuLeadingReveal? reveal)
     {
         var layout = Measure(context, content, slots, bounds.Width, inset, typography);
         var rtl = options.RightToLeft;
         UiRect Place(float start, float width, float y, float height) => new(
             rtl ? bounds.X + bounds.Width - start - width : bounds.X + start, y, width, height);
         float Center(float height) => bounds.Y + (bounds.Height - height) * .5f;
-        var labelStart = inset + layout.LeadingColumn;
         var labelTop = Center(layout.PrimaryHeight + layout.SupportingHeight);
-        var leadingWidth = MathF.Max(0, layout.LeadingColumn - Gap);
-        var trailingWidth = MathF.Max(0, layout.TrailingColumn - Gap);
+        var leadingWidth = layout.LeadingWidth;
+        var gained = leadingWidth * (1 - (reveal?.WidthFraction ?? 1));
+        var labelStart = inset + layout.LeadingColumn - gained;
+        var labelWidth = layout.LabelColumn + gained;
 
-        var icon = content.Checked == true ? slots.SelectedLeading ?? slots.Leading : slots.Leading;
+        var icon = content.Checked == true || reveal.HasValue ? slots.SelectedLeading ?? slots.Leading : slots.Leading;
         if (leadingWidth > 0)
         {
             var leadingBounds = Place(inset, leadingWidth, Center(layout.LeadingHeight), layout.LeadingHeight);
             if (icon is not null)
             {
                 var size = MeasureWidget(context, icon, leadingWidth);
-                RenderWidget(context, icon, new(leadingBounds.X + (leadingBounds.Width - size.X) * .5f,
-                    Center(size.Y), size.X, size.Y), leading);
+                var widgetBounds = new UiRect(leadingBounds.X + (leadingBounds.Width - size.X) * .5f, Center(size.Y), size.X, size.Y);
+                if (reveal is { } widgetMotion)
+                    widgetMotion.Paint(context, widgetBounds, leadingBounds, rtl, (context, icon, leading),
+                        static (item, rect) => RenderWidget(item.context, item.icon, rect, item.leading));
+                else
+                    RenderWidget(context, icon, widgetBounds, leading);
             }
             else if (content.Checked == true && content.Icon.IsEmpty)
             {
@@ -78,15 +91,22 @@ internal readonly record struct UiMenuSlotLayout(float Width, float Height, floa
                     selectedMark.Paint(context, leadingBounds, leading, interaction);
             }
             else if (!content.Icon.IsEmpty)
-                content.Icon.Paint(context, leadingBounds, leading, interaction);
+            {
+                if (reveal is { } iconMotion)
+                    iconMotion.Paint(context, leadingBounds, leadingBounds, rtl, (context, content.Icon, leading, interaction),
+                        static (item, rect) => item.Icon.Paint(item.context, rect, item.leading, item.interaction));
+                else
+                    content.Icon.Paint(context, leadingBounds, leading, interaction);
+            }
         }
 
-        PaintSlot(context, slots.Label, content.Label, Place(labelStart, layout.LabelColumn, labelTop, layout.PrimaryHeight),
+        PaintSlot(context, slots.Label, content.Label, Place(labelStart, labelWidth, labelTop, layout.PrimaryHeight),
             label, rtl, typography, TextPart.Label);
         PaintSlot(context, slots.Supporting, content.SubText,
-            Place(labelStart, layout.LabelColumn, labelTop + layout.PrimaryHeight, layout.SupportingHeight), supporting, rtl, typography, TextPart.Supporting);
+            Place(labelStart, labelWidth, labelTop + layout.PrimaryHeight, layout.SupportingHeight), supporting, rtl, typography, TextPart.Supporting);
         PaintSlot(context, slots.Trailing, content.SecondaryContent,
-            Place(labelStart + layout.LabelColumn + Gap, trailingWidth, Center(layout.TrailingHeight), layout.TrailingHeight),
+            Place(labelStart + labelWidth + layout.TrailingColumn - layout.TrailingWidth,
+                layout.TrailingWidth, Center(layout.TrailingHeight), layout.TrailingHeight),
             trailing, rtl, typography, TextPart.Trailing);
         if (content.HasSubmenu)
         {

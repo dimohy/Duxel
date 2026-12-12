@@ -49,14 +49,30 @@ public sealed class UiPaintGroupContent : IDisposable
     {
     }
 
+    internal UiPaintGroupContent(UiRect bounds, UiVector2 framebufferScale, IReadOnlyList<UiDrawList> lists,
+        UiPaintGroupTextMode textMode, PlatformSize pixelSize)
+        : this(bounds, framebufferScale, lists, textMode, takeOwnedBuffers: false, pixelSize)
+    {
+    }
+
     private UiPaintGroupContent(UiRect bounds, UiVector2 framebufferScale, IReadOnlyList<UiDrawList> lists,
-        UiPaintGroupTextMode textMode, bool takeOwnedBuffers)
+        UiPaintGroupTextMode textMode, bool takeOwnedBuffers, PlatformSize? pixelSize = null)
     {
         ArgumentNullException.ThrowIfNull(lists);
         if ((uint)textMode > 1)
             throw new ArgumentOutOfRangeException(nameof(textMode));
         TextMode = textMode;
-        var (width, height) = ValidateViewport(bounds, framebufferScale);
+        var (width, height) = MeasureViewport(bounds, framebufferScale);
+        if (pixelSize is { } exact)
+        {
+            // An already-rounded native extent is authoritative. Converting its
+            // DIP size back through a fractional scale can cross an integer by one ULP.
+            if (exact.Width <= 0 || exact.Height <= 0 || Math.Abs(width - (long)exact.Width) > 1 ||
+                Math.Abs(height - (long)exact.Height) > 1)
+                throw new ArgumentOutOfRangeException(nameof(pixelSize));
+            (width, height) = (exact.Width, exact.Height);
+        }
+        ValidateTargetBudget(width, height);
         long bytes = 0;
         var dependencies = new HashSet<UiTextureId>();
         foreach (var list in lists)
@@ -76,8 +92,8 @@ public sealed class UiPaintGroupContent : IDisposable
                 if (command.ElementCount == 0)
                     continue;
                 dependencies.Add(command.TextureId);
-                if (command.WhiteBackdropTextureId is { } white)
-                    dependencies.Add(white);
+                if (command.SecondaryTextureId is { } secondary)
+                    dependencies.Add(secondary);
             }
         }
         Bounds = bounds;
@@ -124,15 +140,28 @@ public sealed class UiPaintGroupContent : IDisposable
 
     internal static (int Width, int Height) ValidateViewport(UiRect bounds, UiVector2 framebufferScale)
     {
+        var (width, height) = MeasureViewport(bounds, framebufferScale);
+        ValidateTargetBudget(width, height);
+        return (width, height);
+    }
+
+    private static (int Width, int Height) MeasureViewport(UiRect bounds, UiVector2 framebufferScale)
+    {
         UiDrawListBuilder.ValidateBackdropBounds(bounds, 1);
         if (bounds.Width <= 0 || bounds.Height <= 0 || !float.IsFinite(framebufferScale.X)
             || !float.IsFinite(framebufferScale.Y) || framebufferScale.X <= 0 || framebufferScale.Y <= 0)
             throw new ArgumentOutOfRangeException(nameof(framebufferScale));
         var width = Math.Ceiling((double)bounds.Width * framebufferScale.X);
         var height = Math.Ceiling((double)bounds.Height * framebufferScale.Y);
-        if (width > int.MaxValue || height > int.MaxValue || width * height * 8 > 64 * 1024 * 1024)
-            throw new ArgumentOutOfRangeException(nameof(bounds), "The two paint targets must fit64MiB.");
+        if (width > int.MaxValue || height > int.MaxValue)
+            throw new ArgumentOutOfRangeException(nameof(bounds), "Paint target dimensions exceed the integer range.");
         return ((int)width, (int)height);
+    }
+
+    private static void ValidateTargetBudget(int width, int height)
+    {
+        if ((long)width * height > 64 * 1024 * 1024 / 8)
+            throw new ArgumentOutOfRangeException("bounds", "The two paint targets must fit within 64 MiB.");
     }
 
     public UiPaintGroupLease Acquire()

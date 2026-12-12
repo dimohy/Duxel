@@ -6,15 +6,43 @@ internal sealed partial class UiVisualTextLines
     private readonly List<LineGeometry?> _geometry = [];
     private int _hitAffinityIndex = -1;
     private int _hitAffinityLine = -1;
+    private int _hitAffinityDisplay = -1;
     private float _hitAffinityX;
+
+    internal (PlatformTextLineGeometry? Geometry, float Scale) EditorLineGeometry(int line)
+        => _geometry.Count > line && _geometry[line] is { } geometry ? (geometry.Layout, geometry.Scale) : (null, 1);
 
     private void PrepareGeometry(UiImmediateContext ui)
     {
         _geometry.Clear();
         if (_nativeParagraph is { } paragraph)
         {
-            foreach (var row in paragraph.Lines.Span)
-                _geometry.Add(AtomicGeometry(new(row.Geometry, row.Start, _nativeParagraphScale)));
+            var editorText = (_styledSource as UiDisplayStyledTextSource)?.Projection.Text;
+            var rows = paragraph.Lines.Span;
+            for (var line = 0; line < rows.Length; line++)
+            {
+                var row = rows[line];
+                var direction = EditorLineRightToLeft(row);
+                var geometry = direction is { } rightToLeft
+                    ? row.Geometry.WithParagraphPrimaryCarets(rightToLeft)
+                    : row.Geometry;
+                if (editorText is not null)
+                {
+                    var end = row.Start + row.Length;
+                    if (Wrap && row.NewlineLength == 0 && line + 1 < rows.Length && rows[line + 1].Start == end)
+                    {
+                        // Native shapers disagree on the width of spaces consumed by a soft wrap.
+                        var start = end;
+                        while (start > row.Start && PlatformParagraphJustification.IsLineEndSpace(editorText[start - 1]))
+                            start--;
+                        if (start < end)
+                            geometry = geometry.WithCollapsedTrailingSpaces(start - row.Start,
+                                direction ?? _inlineIndentRightToLeft);
+                    }
+                    geometry = geometry.WithDistributedLigatureCarets(editorText, row.Start);
+                }
+                _geometry.Add(AtomicGeometry(new(geometry, row.Start, _nativeParagraphScale)));
+            }
             return;
         }
         for (var line = 0; line < Count; line++)
@@ -36,8 +64,8 @@ internal sealed partial class UiVisualTextLines
                 continue;
             }
             var projection = styled.Projection;
-            var start = projection.SourceToDisplay[row.Start];
-            var end = projection.SourceToDisplay[row.End];
+            var start = row.DisplayStart >= 0 ? row.DisplayStart : projection.SourceToDisplay[row.Start];
+            var end = row.DisplayStart >= 0 ? row.DisplayStart + row.Text.Length : projection.SourceToDisplay[row.End];
             var style = projection.StyleAt(start);
             var uniform = !StyledTableRows.ContainsKey(line) && style.ImageIndex == 0 && style.ObjectIndex == 0
                 && (style.Flags & (UiStyledTextFlags.Task | UiStyledTextFlags.Rule)) == 0;
@@ -60,8 +88,33 @@ internal sealed partial class UiVisualTextLines
             ? Math.Clamp(projection.Display(source, end) - geometry.DisplayStart, 0, geometry.Layout.Length)
             : (_styledSource?.Projection.SourceToDisplay[source] ?? source) - geometry.DisplayStart;
 
+    internal int ProjectedCaret(int source) =>
+        DisplayProjection is { } projection
+            ? _hitAffinityIndex == source && projection.IsCaretBoundary(source, _hitAffinityDisplay)
+                ? _hitAffinityDisplay
+                : projection.Display(source, end: true)
+            : source;
+
+    internal void PositionProjectedCaret(int source, int display, int? targetLine = null)
+    {
+        if (DisplayProjection is not { } projection)
+            return;
+        var line = targetLine ?? FindLine(source);
+        var row = _lines[line];
+        var geometry = _geometry.Count > line ? _geometry[line] : null;
+        display = Math.Clamp(display, row.DisplayStart, row.DisplayStart + row.Text.Length);
+        _hitAffinityDisplay = projection.SnapCaret(source, display, geometry?.Layout, row.DisplayStart);
+        _hitAffinityIndex = source;
+        _hitAffinityLine = line;
+        var local = Math.Clamp(_hitAffinityDisplay - row.DisplayStart, 0, row.Text.Length);
+        _hitAffinityX = row.HorizontalOffset + (geometry is { } measured ? measured.Layout.CaretX(local) * measured.Scale
+            : _advances[Array.BinarySearch(_boundaries, source)]);
+    }
+
     internal PlatformTextSelectionFragment[] SelectionFragments(int start, int end, int line)
     {
+        if (_ellipsisLine is { } ellipsis && ellipsis.Line == line)
+            return EllipsisFragments(ellipsis, start, end);
         if (StyledTableRows.TryGetValue(line, out var table))
         {
             var fragments = new List<PlatformTextSelectionFragment>();
@@ -86,40 +139,46 @@ internal sealed partial class UiVisualTextLines
             var last = GeometryPosition(end, geometry, end: true);
             if (DisplayProjection is not null && first >= last)
                 return [];
-            return ScaleSelectionFragments(geometry, first, last);
+            return ScaleSelectionFragments(geometry, first, last, _lines[line].HorizontalOffset);
         }
         var left = X(start, line);
         return [new(left, MathF.Max(0, X(end, line) - left))];
     }
 
+    internal (float X, bool RightToLeft)? SelectionEdge(int source, int line, bool trailing)
+        => _geometry.Count > line && _geometry[line] is { } geometry
+            && geometry.Layout.SelectionEdge(GeometryPosition(source, geometry, trailing), trailing) is { } edge
+                ? (_lines[line].HorizontalOffset + edge.X * geometry.Scale, edge.RightToLeft) : null;
+
     internal float DisplayedCaretX(UiImmediateContext ui, int offset, int line)
     {
         var row = _lines[line];
         var local = Math.Clamp(offset - row.DisplayStart, 0, row.Text.Length);
-        return _geometry.Count > line && _geometry[line] is { } geometry
+        return row.HorizontalOffset + (_geometry.Count > line && _geometry[line] is { } geometry
             ? geometry.Layout.CaretX(local) * geometry.Scale
-            : ui.MeasureMultilineSpan(row.Text.AsSpan(0, local));
+            : ui.MeasureMultilineSpan(row.Text.AsSpan(0, local)));
     }
 
     internal PlatformTextSelectionFragment[] DisplayedSelectionFragments(int start, int end, int line)
         => end > start && _geometry.Count > line && _geometry[line] is { } geometry
-            ? ScaleSelectionFragments(geometry, start - geometry.DisplayStart, end - geometry.DisplayStart)
+            ? ScaleSelectionFragments(geometry, start - geometry.DisplayStart, end - geometry.DisplayStart, _lines[line].HorizontalOffset)
             : [];
 
-    private static PlatformTextSelectionFragment[] ScaleSelectionFragments(LineGeometry geometry, int first, int last)
+    private static PlatformTextSelectionFragment[] ScaleSelectionFragments(LineGeometry geometry, int first, int last, float offset)
     {
         var fragments = geometry.Layout.SelectionFragments(first, last);
         for (var index = 0; index < fragments.Length; index++)
         {
             var fragment = fragments[index];
-            fragments[index] = new(fragment.Left * geometry.Scale, fragment.Width * geometry.Scale);
+            fragments[index] = new(offset + fragment.Left * geometry.Scale, fragment.Width * geometry.Scale);
         }
         return fragments;
     }
 
-    private int HitGeometry(float x, int line, LineGeometry geometry)
+    private int HitGeometry(float x, int line, LineGeometry geometry, bool primaryCaret)
     {
-        var hit = geometry.Layout.HitTestCaret(x / geometry.Scale);
+        x = (x - _lines[line].HorizontalOffset) / geometry.Scale;
+        var hit = primaryCaret ? geometry.Layout.HitTestPrimaryCaret(x) : geometry.Layout.HitTestCaret(x);
         return AcceptGeometryHit(hit, line, geometry);
     }
 
@@ -128,7 +187,7 @@ internal sealed partial class UiVisualTextLines
         var display = hit.Position + geometry.DisplayStart;
         var row = _lines[line];
         var source = DisplayProjection is { } projection ? Math.Clamp(projection.Source(display), row.Start, row.End) : display;
-        if (_styledSource is { } styled)
+        if (DisplayProjection is null && _styledSource is { } styled)
         {
             var low = _lines[line].Start;
             var high = _lines[line].End;
@@ -149,8 +208,10 @@ internal sealed partial class UiVisualTextLines
         source = AtomicBoundary(Snap(source), forward: hit.Trailing);
         _hitAffinityIndex = source;
         _hitAffinityLine = line;
-        var mapped = DisplayProjection is not null ? GeometryPosition(source, geometry) : hit.Position;
-        _hitAffinityX = (mapped == hit.Position ? hit.X : geometry.Layout.CaretX(mapped)) * geometry.Scale;
+        _hitAffinityDisplay = DisplayProjection?.SnapCaret(source, display, geometry.Layout, geometry.DisplayStart) ?? -1;
+        var mapped = DisplayProjection is not null
+            ? Math.Clamp(_hitAffinityDisplay - geometry.DisplayStart, 0, geometry.Layout.Length) : hit.Position;
+        _hitAffinityX = row.HorizontalOffset + (mapped == hit.Position ? hit.X : geometry.Layout.CaretX(mapped)) * geometry.Scale;
         return source;
     }
 }
@@ -174,14 +235,20 @@ public sealed partial class UiImmediateContext
     internal bool TryPrepareLineGeometry(string text, out PlatformTextLineGeometry? geometry, out float scale)
     {
         geometry = null;
-        scale = 1f / _contentScale;
+        var horizontalScale = _editorTextGeometry?.ScaleX ?? 1;
+        scale = (horizontalScale > 0 ? horizontalScale : 1) / _contentScale;
         if (text.Length == 0 || _platformTextBackend is not IPlatformTextGeometryBackend backend
             || !ShouldUseDirectTextForText(text, _textSettings))
             return false;
         geometry = backend.CreateLineGeometry(new(_directTextPrimaryFontPath!, _directTextSecondaryFontPath,
-            text, ResolveDirectTextFontSize(_textSettings)), IsVectorTextLayer());
+            text, ResolveDirectTextFontSize(_textSettings)) { LetterSpacing = _controlLetterSpacing }, IsVectorTextLayer());
         if (geometry.Length != text.Length)
             throw new InvalidOperationException("Line geometry must preserve every original UTF16 source boundary.");
+        if (horizontalScale != 0 && (_editorTextGeometry is not null ||
+            (_paragraphTextMotion ?? _controlTextMotion ?? TextDefaults.TextMotion) is UiTextMotion.Animated))
+            geometry = geometry.WithDistributedLigatureCarets(text);
+        if (horizontalScale <= 0)
+            geometry = geometry.ProjectHorizontal(horizontalScale);
         return true;
     }
 }

@@ -13,12 +13,24 @@ public static partial class Material
         float? step, Material3ValueLabel valueLabel)
         => CreateSlider(label, value, minimum, maximum, step, vertical: false, valueLabel);
 
+    public static UiWidget Slider(Action onValueChangeFinished, string label, UiBinding<float> value, float minimum,
+        float maximum, float? step = null, Material3ValueLabel valueLabel = Material3ValueLabel.None)
+        => CreateSlider(label, value, minimum, maximum, step, vertical: false, valueLabel, onValueChangeFinished: onValueChangeFinished);
+
     public static UiWidget VerticalSlider(string label, UiBinding<float> value, float minimum, float maximum, float? step = null)
-        => CreateSlider(label, value, minimum, maximum, step, vertical: true);
+        => VerticalSlider(label, value, minimum, maximum, step, Material3ValueLabel.None);
 
     public static UiWidget VerticalSlider(string label, UiBinding<float> value, float minimum, float maximum,
         float? step, Material3ValueLabel valueLabel)
-        => CreateSlider(label, value, minimum, maximum, step, vertical: true, valueLabel);
+        => VerticalSlider(label, value, minimum, maximum, step, valueLabel, topToBottom: true);
+
+    public static UiWidget VerticalSlider(string label, UiBinding<float> value, float minimum, float maximum,
+        float? step, Material3ValueLabel valueLabel, bool topToBottom)
+        => CreateSlider(label, value, minimum, maximum, step, vertical: true, valueLabel, reversed: topToBottom);
+
+    public static UiWidget VerticalSlider(Action onValueChangeFinished, string label, UiBinding<float> value, float minimum,
+        float maximum, float? step = null, Material3ValueLabel valueLabel = Material3ValueLabel.None, bool topToBottom = true)
+        => CreateSlider(label, value, minimum, maximum, step, vertical: true, valueLabel, reversed: topToBottom, onValueChangeFinished);
 
     public static UiWidget RangeSlider(string label, UiBinding<UiSliderRange> value, float minimum, float maximum,
         float? step = null, string lowerLabel = "Lower value", string upperLabel = "Upper value")
@@ -26,16 +38,33 @@ public static partial class Material
 
     public static UiWidget RangeSlider(string label, UiBinding<UiSliderRange> value, float minimum, float maximum,
         float? step, Material3ValueLabel valueLabel, string lowerLabel = "Lower value", string upperLabel = "Upper value")
+        => CreateRangeSlider(label, value, minimum, maximum, step, valueLabel, lowerLabel, upperLabel, null);
+
+    public static UiWidget RangeSlider(Action onValueChangeFinished, string label, UiBinding<UiSliderRange> value,
+        float minimum, float maximum, float? step = null, Material3ValueLabel valueLabel = Material3ValueLabel.None,
+        string lowerLabel = "Lower value", string upperLabel = "Upper value")
+        => CreateRangeSlider(label, value, minimum, maximum, step, valueLabel, lowerLabel, upperLabel, onValueChangeFinished);
+
+    private static UiWidget CreateRangeSlider(string label, UiBinding<UiSliderRange> value, float minimum, float maximum,
+        float? step, Material3ValueLabel valueLabel, string lowerLabel, string upperLabel, Action? onValueChangeFinished,
+        Material3SliderAppearance? appearance = null, Material3RangeSliderState? state = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(label);
         ValidateValueLabel(valueLabel);
-        var slider = new UiRangeSlider<MaterialSliderPresentation>(value,
-            new(minimum, maximum, step) { Stepping = UiSliderStepping.IncludeEndpoints }, lowerLabel, upperLabel);
-        if (valueLabel != Material3ValueLabel.None)
-        {
-            var labels = new SliderValueLabels(valueLabel, range: true);
-            slider.AttachOverlay(labels.Content, labels.Draw);
-        }
+        appearance?.Validate(range: true);
+        if (appearance?.Track is SliderTrackWidget { Style.CenteredTrack: true })
+            throw new ArgumentException("A centered track is available for a single-value slider.", nameof(appearance));
+        UiRangeSlider<MaterialSliderPresentation> slider = state is null
+            ? new UiRangeSlider<MaterialSliderPresentation>(value, SliderOptions(minimum, maximum, step), lowerLabel, upperLabel)
+                { UseAxisPointerGesture = true }
+            : new StatefulRangeSlider(value, state, lowerLabel, upperLabel) { UseAxisPointerGesture = true };
+        slider.OnValueChangeFinished = onValueChangeFinished;
+        var labels = valueLabel == Material3ValueLabel.None ? null : new SliderValueLabels(valueLabel, range: true);
+        if (appearance is not null)
+            slider.AttachInteractionSources(appearance.InteractionSource ?? (appearance.Thumb as SliderThumbWidget)?.Source,
+                appearance.UpperInteractionSource ?? (appearance.UpperThumb as SliderThumbWidget)?.Source);
+        var composition = new SliderComposition(appearance, labels, range: true);
+        slider.AttachDecoration(composition.Decoration, appearance?.Thumb, appearance?.UpperThumb, appearance?.Track, labels?.Content);
         return Dux.Column(new UiFlexOptions(Spacing: 2), Text(label), slider);
     }
 
@@ -46,10 +75,19 @@ public static partial class Material
     public static UiWidget RangeSlider(string label, UiBinding<float> lower, UiBinding<float> upper,
         float minimum, float maximum, float? step, Material3ValueLabel valueLabel,
         string lowerLabel = "Lower value", string upperLabel = "Upper value")
+        => CreateRangeSlider(label, BindSliderRange(lower, upper), minimum, maximum, step, valueLabel, lowerLabel, upperLabel, null);
+
+    public static UiWidget RangeSlider(Action onValueChangeFinished, string label, UiBinding<float> lower, UiBinding<float> upper,
+        float minimum, float maximum, float? step = null, Material3ValueLabel valueLabel = Material3ValueLabel.None,
+        string lowerLabel = "Lower value", string upperLabel = "Upper value")
+        => CreateRangeSlider(label, BindSliderRange(lower, upper), minimum, maximum, step, valueLabel, lowerLabel, upperLabel,
+            onValueChangeFinished);
+
+    private static UiBinding<UiSliderRange> BindSliderRange(UiBinding<float> lower, UiBinding<float> upper)
     {
         ArgumentNullException.ThrowIfNull(lower);
         ArgumentNullException.ThrowIfNull(upper);
-        var value = new UiBinding<UiSliderRange>(() => new(lower.Value, upper.Value), range =>
+        return new(() => new(lower.Value, upper.Value), range =>
         {
             if (range.Lower > upper.Value)
                 upper.Value = range.Upper;
@@ -58,25 +96,41 @@ public static partial class Material
             if (upper.Value != range.Upper)
                 upper.Value = range.Upper;
         });
-        return RangeSlider(label, value, minimum, maximum, step, valueLabel, lowerLabel, upperLabel);
     }
 
     private static UiWidget CreateSlider(string label, UiBinding<float> value, float minimum, float maximum,
-        float? step, bool vertical, Material3ValueLabel valueLabel = Material3ValueLabel.None)
+        float? step, bool vertical, Material3ValueLabel valueLabel = Material3ValueLabel.None, bool reversed = false,
+        Action? onValueChangeFinished = null, Material3SliderAppearance? appearance = null, Material3SliderState? state = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(label);
         ValidateValueLabel(valueLabel);
-        var slider = new UiSlider<UiFluentSliderBehavior, MaterialSliderPresentation>(label, value, minimum, maximum, step)
-        {
-            Options = new(minimum, maximum, step, Vertical: vertical) { Stepping = UiSliderStepping.IncludeEndpoints },
-        };
-        if (valueLabel != Material3ValueLabel.None)
-        {
-            var labels = new SliderValueLabels(valueLabel, range: false);
-            slider.AttachOverlay(labels.Content, labels.Draw);
-        }
+        appearance?.Validate(range: false);
+        var source = appearance?.InteractionSource ?? (appearance?.Thumb as SliderThumbWidget)?.Source;
+        UiSlider<MaterialSliderBehavior, MaterialSliderPresentation> slider = state is null
+            ? new UiSlider<MaterialSliderBehavior, MaterialSliderPresentation>(label, value, minimum, maximum, step)
+            : new StatefulSlider(label, value, state, vertical, source);
+        slider.Options = (state?.Options ?? SliderOptions(minimum, maximum, step)) with { Vertical = vertical, Reversed = reversed };
+        slider.OnValueChangeFinished = onValueChangeFinished;
+        var labels = valueLabel == Material3ValueLabel.None ? null : new SliderValueLabels(valueLabel, range: false);
+        if (state is null && source is not null)
+            slider.AttachInteractionSource(source);
+        var composition = new SliderComposition(appearance, labels, range: false);
+        slider.AttachDecoration(composition.Decoration, appearance?.Thumb, appearance?.Track, labels?.Content);
         return Dux.Column(new UiFlexOptions(Spacing: 2), Text(label), slider);
     }
+
+    private readonly struct MaterialSliderBehavior : IUiSliderBehavior
+    {
+        public static UiSliderInteraction Process(UiControlContext context, string id, UiRect bounds, UiSliderLayout layout,
+            UiSliderOptions options, float value) => context.Immediate.ProcessAxisSlider(id, bounds, layout, options, value);
+    }
+
+    internal static UiSliderOptions SliderOptions(float minimum, float maximum, float? step) =>
+        new(minimum, maximum, step)
+        {
+            Stepping = UiSliderStepping.IncludeEndpoints,
+            AxisKeyboardNavigation = true,
+        };
 
     private static void ValidateValueLabel(Material3ValueLabel valueLabel)
     {
@@ -106,18 +160,20 @@ public static partial class Material
             if ((options.Vertical ? rail.Height : rail.Width) <= 0)
                 return;
 
-            DrawThumb(_first, first, second?.Control.Held == true, "ValueLabel");
+            DrawThumb(_first, first, layout.PrimaryThumbSize, second?.Control.Held == true, "ValueLabel");
             if (_second is { } secondLabel && second is { } upper)
-                DrawThumb(secondLabel, upper, first.Control.Held, "UpperValueLabel");
+                DrawThumb(secondLabel, upper, layout.SecondaryThumbSize, first.Control.Held, "UpperValueLabel");
 
-            void DrawThumb(ValueLabel label, UiSliderInteraction interaction, bool otherHeld, string id)
+            void DrawThumb(ValueLabel label, UiSliderInteraction interaction, UiVector2? customSize, bool otherHeld, string id)
             {
-                var fraction = options.Fraction(interaction.Value);
                 var reversed = options.Vertical ? !options.Reversed : options.IsReversedInLayout(ui.RightToLeft);
-                var offset = (options.Vertical ? rail.Height : rail.Width) * (reversed ? 1 - fraction : fraction);
-                var thumb = ThumbBounds(bounds, rail, options.Vertical, offset, interaction.Control.Held);
+                var logicalOffset = layout.TrackOffset(options.Fraction(interaction.Value), options.Vertical);
+                var length = options.Vertical ? rail.Height : rail.Width;
+                var offset = reversed ? length - logicalOffset : logicalOffset;
+                var thumb = ThumbBounds(bounds, rail, options.Vertical, offset, interaction, customSize);
+                var external = interaction.ExternalInteraction & UiInteractionSource.PointerInteractions;
                 if (_mode != Material3ValueLabel.Always && (!ui.IsControlEnabled ||
-                    !interaction.Control.Held && (otherHeld || !ui.IsControlHovering(thumb))))
+                    !interaction.Control.Held && external == UiInteraction.None && (otherHeld || !ui.IsControlHovering(thumb))))
                     return;
                 label.SetValue(interaction.Value);
                 // The slider already exposes this value through the accessible RangeValue pattern.
@@ -144,12 +200,29 @@ public static partial class Material
         }
     }
 
-    private static UiRect ThumbBounds(UiRect bounds, UiRect rail, bool vertical, float offset, bool held)
+    private static bool CompressesThumb(UiSliderInteraction interaction) =>
+        interaction.Control.Held || interaction.Control.Focused || CompressesThumb(interaction.ExternalInteraction);
+
+    private static float ThumbWidth(UiSliderInteraction interaction) => CompressesThumb(interaction) ? DefaultThumbWidth / 2 : DefaultThumbWidth;
+
+    private const float DefaultThumbWidth = 4;
+    private const float InsetFocusPadding = 4;
+
+    private static UiRect ThumbBounds(UiRect bounds, UiRect rail, bool vertical, float offset,
+        UiSliderInteraction interaction, UiVector2? customSize, bool nominal = false)
     {
-        var width = held ? 2 : 4;
+        var main = customSize is { } size ? (vertical ? size.Y : size.X)
+            : nominal ? DefaultThumbWidth : ThumbWidth(interaction);
+        var cross = customSize is { } shape ? (vertical ? shape.X : shape.Y) : MathF.Min(44, vertical ? bounds.Width : bounds.Height);
         return vertical
-            ? new(bounds.X + 2, rail.Y + offset - width / 2, MathF.Max(0, bounds.Width - 4), width)
-            : new(rail.X + offset - width / 2, bounds.Y + 2, width, MathF.Max(0, bounds.Height - 4));
+            ? new(bounds.X + (bounds.Width - cross) / 2, rail.Y + offset - main / 2, cross, main)
+            : new(rail.X + offset - main / 2, bounds.Y + (bounds.Height - cross) / 2, main, cross);
+    }
+
+    private struct SliderFocusEffects
+    {
+        internal MaterialRipple? Primary;
+        internal MaterialRipple? Secondary;
     }
 
     private readonly struct MaterialSliderPresentation : IUiRangeSliderPresentation
@@ -169,124 +242,106 @@ public static partial class Material
             UiVector2 size)
         {
             var main = options.Vertical ? size.Y : size.X;
-            var margin = MathF.Min(8, main / 2);
+            var margin = MathF.Min(2, main / 2);
             var cross = MathF.Min(16, options.Vertical ? size.X : size.Y);
             var track = options.Vertical
                 ? new UiRect((size.X - cross) / 2, margin, cross, MathF.Max(0, main - 2 * margin))
                 : new UiRect(margin, (size.Y - cross) / 2, MathF.Max(0, main - 2 * margin), cross);
-            return new(size, track, 4, 0);
+            return new(size, track, 4, 0)
+            {
+                InteriorTickInset = options.HasDiscreteTicks ? MathF.Min(cross / 2, (main - 2 * margin) / 4) : 0,
+            };
         }
 
         public static void Paint(UiControlContext context, UiRect bounds, UiSliderLayout layout,
             UiSliderOptions options, UiSliderInteraction interaction)
         {
-            var theme = context.Theme;
-            ref readonly var colors = ref Material3Theme.Colors(theme);
-            var forced = theme.ForcedColors;
-            var active = forced?.Highlight ?? colors.Primary;
-            var trackInk = forced?.CanvasText ?? colors.SecondaryContainer ?? colors.SurfaceContainer;
-            if (!context.IsEnabled)
-            {
-                active = forced?.GrayText ?? Material3Theme.WithOpacity(colors.OnSurface, .38f);
-                trackInk = forced?.GrayText ?? Material3Theme.WithOpacity(colors.OnSurface, .12f);
-            }
-            var rail = layout.Track with { X = bounds.X + layout.Track.X, Y = bounds.Y + layout.Track.Y };
-            var length = options.Vertical ? rail.Height : rail.Width;
-            if (length <= 0)
-                return;
-            var lowAtEnd = options.Vertical ? !options.Reversed : options.Reversed ^ context.RightToLeft;
-            var fraction = options.Fraction(interaction.Value);
-            var at = length * (lowAtEnd ? 1 - fraction : fraction);
-            var gap = interaction.Control.Held ? 4 : 6;
-            var before = MathF.Max(0, at - gap);
-            var after = MathF.Min(length, at + gap);
-            PaintSegment(0, before, lowAtEnd ? trackInk : active);
-            PaintSegment(after, length, lowAtEnd ? active : trackInk);
-
-            if (options.Step is { } step && options.ShowStepMarkers)
-            {
-                var pitch = length * ((double)step / ((double)options.Maximum - options.Minimum));
-                if (pitch >= 4)
-                {
-                    for (double offset = pitch; offset < length; offset += pitch)
-                    {
-                        var tick = lowAtEnd ? length - (float)offset : (float)offset;
-                        if (tick < before || tick > after)
-                            PaintStop(tick, (tick < at) == lowAtEnd ? active : trackInk);
-                    }
-                }
-            }
-            var thumb = ThumbBounds(bounds, rail, options.Vertical, at, interaction.Control.Held);
-            context.Frame(thumb, active, default, 2, 0);
-            if (interaction.Control.FocusVisible)
-                context.FocusOutline(bounds, 8);
-
-            void PaintSegment(float start, float end, UiColor color)
-            {
-                if (end <= start)
-                    return;
-                var segment = options.Vertical ? rail with { Y = rail.Y + start, Height = end - start }
-                    : rail with { X = rail.X + start, Width = end - start };
-                context.Frame(segment, color, default, 8, 0);
-            }
-            void PaintStop(float position, UiColor color)
-                => context.Circle(options.Vertical
-                    ? new(rail.X + rail.Width / 2, rail.Y + position)
-                    : new(rail.X + position, rail.Y + rail.Height / 2), 1.5f, color);
+            SliderFocusEffects focus = default;
+            PaintSlider(context, bounds, layout, options, interaction, null, ref focus);
         }
 
         public static void PaintRange(UiControlContext context, UiRect bounds, UiSliderLayout layout,
             UiSliderOptions options, UiSliderInteraction lower, UiSliderInteraction upper)
         {
-            var rail = layout.Track with { X = layout.Track.X + bounds.X, Y = layout.Track.Y + bounds.Y };
+            SliderFocusEffects focus = default;
+            PaintSlider(context, bounds, layout, options, upper, lower, ref focus);
+        }
+
+        internal static void PaintSlider(UiControlContext context, UiRect bounds, UiSliderLayout layout,
+            UiSliderOptions options, UiSliderInteraction endThumb, UiSliderInteraction? startThumb,
+            ref SliderFocusEffects focus, Material3SliderAppearance? appearance = null,
+            Material3SliderTrackOptions? trackStyle = null)
+        {
+            var rail = layout.Track with { X = bounds.X + layout.Track.X, Y = bounds.Y + layout.Track.Y };
+            var vertical = options.Vertical;
+            var length = vertical ? rail.Height : rail.Width;
             if (rail.Width <= 0 || rail.Height <= 0)
                 return;
-            var theme = context.Theme;
-            ref readonly var colors = ref Material3Theme.Colors(theme);
-            var (active, inactive) = ProgressColors(context);
-            if (!context.IsEnabled)
+            var reversed = vertical ? !options.Reversed : options.IsReversedInLayout(context.RightToLeft);
+            var inset = MaterialRipple.UsesInsetFocus(context);
+            var startFocused = startThumb is { } leadingThumb && ShowFocus(leadingThumb);
+            var endFocused = ShowFocus(endThumb);
+            var range = startThumb.HasValue;
+            var start = startThumb is { } lower ? layout.TrackOffset(options.Fraction(lower.Value), vertical) : 0;
+            var end = layout.TrackOffset(options.Fraction(endThumb.Value), vertical);
+            var endSize = range ? layout.SecondaryThumbSize : layout.PrimaryThumbSize;
+            if (appearance?.Track is { } track and not SliderTrackWidget)
+                context.Immediate.RenderLayoutDecoration(track, rail, clipOverflow: true);
+            else
+                PaintSliderTrack(context, rail, layout, options, start, end, range, reversed, startFocused,
+                    endFocused, trackStyle ?? DefaultSliderTrackOptions, appearance?.Colors);
+            if (startThumb is { } firstHandle)
+                PaintThumb(start, firstHandle, layout.PrimaryThumbSize, appearance?.Thumb);
+            PaintThumb(end, endThumb, endSize, range ? appearance?.UpperThumb : appearance?.Thumb);
+            if (range)
             {
-                active = theme.ForcedColors?.GrayText ?? Material3Theme.WithOpacity(colors.OnSurface, .38f);
-                inactive = theme.ForcedColors?.GrayText ?? Material3Theme.WithOpacity(colors.OnSurface, .12f);
+                PaintFocus(start, startThumb!.Value, layout.PrimaryThumbSize, startFocused, ref focus.Primary);
+                PaintFocus(end, endThumb, endSize, endFocused, ref focus.Secondary);
             }
-            var reverse = options.Reversed ^ context.RightToLeft;
-            float Offset(float fraction) => rail.Width * (reverse ? 1 - fraction : fraction);
-            var lowAt = Offset(options.Fraction(lower.Value));
-            var highAt = Offset(options.Fraction(upper.Value));
-            var first = MathF.Min(lowAt, highAt);
-            var last = MathF.Max(lowAt, highAt);
-            const float gap = 6;
-            Track(0, first - gap, inactive);
-            Track(first + gap, last - gap, active);
-            Track(last + gap, rail.Width, inactive);
-            if (options.Step is { } step && options.ShowStepMarkers)
-            {
-                var pitch = rail.Width * ((double)step / ((double)options.Maximum - options.Minimum));
-                if (pitch >= 4)
-                    for (double position = pitch; position < rail.Width; position += pitch)
-                    {
-                        var offset = reverse ? rail.Width - (float)position : (float)position;
-                        if (MathF.Abs(offset - first) > gap && MathF.Abs(offset - last) > gap)
-                            context.Circle(new(rail.X + offset, rail.Y + rail.Height / 2), 1.5f,
-                                offset > first && offset < last ? inactive : active);
-                    }
-            }
-            Thumb(lowAt, lower.Control);
-            Thumb(highAt, upper.Control);
+            else
+                PaintFocus(end, endThumb, endSize, endFocused, ref focus.Primary);
 
-            void Track(float start, float end, UiColor color)
+            bool ShowFocus(UiSliderInteraction input) => context.IsEnabled && context.Immediate.IsHostWindowActive &&
+                (input.Control.FocusVisible || (input.ExternalInteraction & UiInteraction.Focus) != 0);
+
+            void PaintThumb(float offset, UiSliderInteraction interaction, UiVector2? size, UiWidget? widget)
             {
-                if (end > start)
-                    context.Frame(rail with { X = rail.X + start, Width = end - start }, color, default, rail.Height / 2, 0);
+                offset = reversed ? length - offset : offset;
+                var thumb = ThumbBounds(bounds, rail, vertical, offset, interaction, size, nominal: true);
+                if (widget is null)
+                    PaintSliderThumb(context, thumb, vertical, CompressesThumb(interaction),
+                        SliderThumbColor(context.Theme, context.IsEnabled, appearance?.Colors));
+                else if (widget is SliderThumbWidget standard)
+                    standard.Paint(context, thumb, vertical, CompressesThumb(interaction), appearance?.Colors);
+                else
+                    context.Immediate.RenderLayoutDecoration(widget, thumb, clipOverflow: true);
             }
-            void Thumb(float offset, UiButtonInteraction interaction)
+
+            void PaintFocus(float offset, UiSliderInteraction interaction, UiVector2? size, bool focused, ref MaterialRipple? effect)
             {
-                var x = rail.X + offset;
-                var thumb = ThumbBounds(bounds, rail, vertical: false, offset, interaction.Held);
-                context.Frame(thumb, active, default, 2, 0);
-                if (interaction.FocusVisible)
-                    context.FocusOutline(new(x - 12, bounds.Y, 24, bounds.Height), 8);
+                offset = reversed ? length - offset : offset;
+                if (inset)
+                {
+                    var nominal = ThumbBounds(bounds, rail, vertical, offset, interaction, size, nominal: true);
+                    var padding = focused ? InsetFocusPadding : 0;
+                    var outline = new UiRect(nominal.X - padding, nominal.Y - padding,
+                        nominal.Width + 2 * padding, nominal.Height + 2 * padding);
+                    var style = new UiRoundedSurfaceStyle(default, default, MathF.Min(outline.Width, outline.Height) / 2, default, default);
+                    MaterialRipple.PaintInsetFocus(ref effect, context, outline, style, focused);
+                }
+                else
+                {
+                    effect = null;
+                    if (!interaction.Control.FocusVisible || !MaterialRipple.UsesLegacyFocus(context))
+                        return;
+                    var thumb = ThumbBounds(bounds, rail, vertical, offset, interaction, size);
+                    var target = !range ? bounds : size.HasValue
+                        ? new(thumb.X - 10, bounds.Y, thumb.Width + 20, bounds.Height)
+                        : new(rail.X + offset - 12, bounds.Y, 24, bounds.Height);
+                    context.FocusOutline(target, 8);
+                }
             }
         }
+
     }
 }

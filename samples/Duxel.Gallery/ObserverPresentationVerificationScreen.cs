@@ -170,7 +170,12 @@ internal sealed class ObserverPresentationVerificationScreen : UiScreen
                 scenario.SvgArcs ? _arcRasterizations : null, scenario.SvgArcs ? _observer.SvgPage.ArcPreviews.Count : null,
                 scenario.NavAction ? _observer.NavigationPage.PinActions : null,
                 scenario.DrawerAction is null ? null : _observer.DrawerPage.Overlay.IsOpen,
-                scenario.DrawerAction is null ? null : _observer.DrawerPage.Saves));
+                scenario.DrawerAction is null ? null : _observer.DrawerPage.Saves)
+            {
+                ContentScale = ui.ContentScale,
+                TextScale = ui.TextScale,
+                InputDevices = ui.InputDevices
+            });
             Console.WriteLine("PASS Observer presentation : " + scenario.Name);
             _index++;
             _pendingFrame = 0;
@@ -482,7 +487,12 @@ internal sealed record ObserverPresentationPresentedPage(string Title, ulong Fra
     long? SvgCpuRasterizations = null, long? SvgGpuRenderRequests = null, int? MessageBarRequestedCount = null, int? MessageBarPhysicalCount = null,
     int? MessageBarAnnouncements = null, ObserverMessageBarOptionSnapshot? MessageBarOptions = null, bool? ParagraphRightToLeft = null,
     UiFluentColorScheme? GalleryColorScheme = null, UiColor? SvgTargetBackground = null,
-    long? SvgArcRasterizationsBefore = null, int? SvgArcPreviews = null, int? NavSecondaryActions = null, bool? DrawerOpen = null, int? DrawerSaves = null);
+    long? SvgArcRasterizationsBefore = null, int? SvgArcPreviews = null, int? NavSecondaryActions = null, bool? DrawerOpen = null, int? DrawerSaves = null)
+{
+    public float ContentScale { get; init; }
+    public float TextScale { get; init; }
+    public UiInputDevices InputDevices { get; init; }
+}
 internal sealed record ObserverPresentationVerification(string Framework, string Scope, bool Completed, string? Failure,
     int ExpectedPages, ObserverPresentationPresentedPage[] Pages, string? PendingPage);
 [JsonSerializable(typeof(ObserverPresentationVerification))]

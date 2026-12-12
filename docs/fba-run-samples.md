@@ -48,7 +48,7 @@ dotnet run --file samples/fba/duxel_render_motion.cs
 
 ## Fluent 2 YAML preview
 
-Run the notes editor, transfer progress, release checklist, and tool grid in a single app with six YAML views. Build the preview analyzer from the checkout. [Build and run the YAML samples](fluent-dsl.md)
+Run the notes editor, transfer progress, release checklist, and tool grid in a single app with six YAML views. Build the preview analyzer from the checkout. [Build and run the YAML samples](dsl.md)
 
 ## Smaller examples and the Gallery
 

@@ -27,6 +27,10 @@ internal static class GallerySampleTests
             gallery.SelectedPage = "공휴일 제공자";
             check(gallery.SelectedNavigationLabel == GalleryText.Get("Holiday provider"),
                 $"{language}: Gallery localizes the Holiday provider example");
+            gallery.SelectedPage = YamlComponentsPage.Title;
+            check(gallery.SelectedNavigationLabel == GalleryText.Get(YamlComponentsPage.Title)
+                && gallery.SourceKindForPage(YamlComponentsPage.Title) == "inline",
+                $"{language}: Gallery opens the localized YAML components example with inline source");
             foreach (var name in new[] { "SizedBox", "ConstrainedBox", "Row", "Column", "Wrap", "UniformGrid", "Stack", "Positioned",
                 "Align", "Center", "Padding", "Container", "ScrollView", "Expanded", "Flexible", "FlexSpacer",
                 "Expand", "VerticalWrap", "HorizontalGrid", "Overflow", "VerticalOverflow" })
@@ -93,6 +97,7 @@ internal static class GallerySampleTests
         RunRating(check);
         RunAvatars(check);
         RunSearch(check);
+        RunYamlComponents(check);
         RunLayout(check, output);
         RunNumericAndToolbar(check);
         RunAvatarGroup(check);
@@ -266,6 +271,56 @@ internal static class GallerySampleTests
         check(GallerySample.DocumentString("a\nb\u2028c\u2029d") == "\"a\\nb\\u2028c\\u2029d\"",
             "Gallery document literals preserve Unicode line and paragraph separators as explicit escapes");
     }
+    private static void RunYamlComponents(Action<bool, string> check)
+    {
+        using var context = new UiContext(new(1, 1, UiTextureFormat.Rgba8Unorm, [255, 255, 255, 255]), new(1), new(2));
+        ControlFontFixture.Configure(context);
+        using var tree = new UiAccessibilityTree();
+        context.SetAccessibilityTree(tree);
+        using var frame = new GalleryPageFrame(new WidgetPage(YamlComponentsPage.Title,
+            YamlComponentsPage.Description, YamlComponentsPage.Create()));
+        var idle = new UiInputState(new(-100, -100), false, false, false, false, false, false, 0, 0, [], [], default, default);
+        void Frame(UiInputState input)
+        {
+            context.NewFrame(new(.016f, new(1280, 1800), new(1, 1)), input, new(0, 0, 1280, 1800), UiTextSettings.Default);
+            context.Render(new Screen(ui => { ui.EnableRootViewportContentLayout(contentPadding: 0); frame.Render(ui); }));
+            using var data = context.GetDrawData();
+        }
+        UiAccessibilityNode[] Nodes() => tree.CaptureSnapshot().Elements.Select(element => element.Node).ToArray();
+        UiAccessibilityNode[] Switches(string name) => Nodes().Where(node =>
+            node.Name == name && node.Role == UiAccessibilityRole.Switch).OrderBy(node => node.Bounds.X).ToArray();
+        void Click(UiAccessibilityNode node)
+        {
+            var point = new UiVector2(node.Bounds.X + node.Bounds.Width / 2, node.Bounds.Y + node.Bounds.Height / 2);
+            Frame(idle with { MousePosition = point, LeftMouseDown = true, LeftMousePressed = true });
+            Frame(idle with { MousePosition = point, LeftMouseReleased = true });
+            Frame(idle);
+        }
+
+        Frame(idle);
+        Frame(idle);
+        const string enabledLabel = "On / Off";
+        const string pinnedLabel = "Pin";
+        var enabled = Switches(enabledLabel);
+        var pinned = Switches(pinnedLabel);
+        check(enabled.Length == 3 && pinned.Length == 3 &&
+            enabled.Select(node => node.Checked).SequenceEqual(new bool?[] { true, false, false }),
+            "YAML page renders all three named widget instances with their respective initial state");
+        Click(enabled[0]);
+        Click(Switches("Bluetooth").Single());
+        Click(Switches("VPN").Single());
+        check(Switches("Wi-Fi").Single().Checked == false &&
+            Switches(enabledLabel).Select(node => node.Checked).SequenceEqual(new bool?[] { false, true, true }),
+            "YAML page synchronizes each connection between its card and Quick settings");
+        Click(pinned[0]);
+        Click(pinned[2]);
+        check(Switches(pinnedLabel).Select(node => node.Checked).SequenceEqual(new bool?[] { true, false, true }),
+            "YAML cards keep independent pin settings after pointer clicks");
+        foreach (var file in new[] { "StatusCard.duxel", "GalleryYamlComponents.duxel" })
+            check(Nodes().Single(node => node.Name == file && node.Role == UiAccessibilityRole.Edit).Value
+                == GalleryPageSource.ReadAsset(file), $"YAML page exposes the exact embedded {file} source");
+    }
+
     private static void RunLayout(Action<bool, string> check, string? output)
     {
         using var context = new UiContext(new(1, 1, UiTextureFormat.Rgba8Unorm, [255, 255, 255, 255]), new(1), new(2));
@@ -1386,8 +1441,8 @@ internal static class GallerySampleTests
         }
         Frame(); Frame();
         var sources = tree.CaptureSnapshot().Elements.Where(element => element.Node.Name == "C# 예제 소스").Select(element => element.Node).ToArray();
-        check(examples.Samples.Count == 8 && sources.Length == 8,
-            "tab overflow, priority overflow and six menu examples each own an adjacent source");
+        check(examples.Samples.Count == 9 && sources.Length == examples.Samples.Count,
+            "tab overflow, priority overflow and seven menu examples each own an adjacent source");
         var selected = tree.CaptureSnapshot().Elements.Single(element => element.Node.Name == "선택한 값 : 홈").Node;
         check(sources[0].Bounds.Y >= selected.Bounds.Y + selected.Bounds.Height
             && sources[0].Bounds.Y - selected.Bounds.Y - selected.Bounds.Height <= 24,
@@ -1430,23 +1485,30 @@ internal static class GallerySampleTests
             && examples.Samples[3].Source.Contains("Fluent 선택 : last", StringComparison.Ordinal),
             "Fluent menu command updates the corresponding independent source");
         Action("긴 메뉴·문자 탐색"); Action("Apple", UiAccessibilityRole.MenuItem);
-        check(examples.Samples[4].Source.Contains("MaximumHeight = 210f", StringComparison.Ordinal)
-            && examples.Samples[4].Source.Contains("긴 메뉴 선택 : apple", StringComparison.Ordinal),
+        string MenuSource(string variable) => examples.Samples.Single(sample =>
+            sample.Source.Contains($"var {variable} =", StringComparison.Ordinal)).Source;
+        check(MenuSource("controlledOpen").Contains("onDismissRequest: () => controlledOpen.Value = false", StringComparison.Ordinal),
+            "controlled menu has its own source with the actual dismissal callback");
+        var longMenuSource = MenuSource("longOptions");
+        check(longMenuSource.Contains("MaximumHeight = 210f", StringComparison.Ordinal)
+            && longMenuSource.Contains("긴 메뉴 선택 : apple", StringComparison.Ordinal),
             "long menu source includes its real height limit and executed command");
         Action("체크 메뉴 열기"); Action("상세 정보 표시", UiAccessibilityRole.MenuItem);
-        check(examples.Samples[5].Source.Contains("new UiState<bool>(false)", StringComparison.Ordinal)
-            && examples.Samples[7].Source.Contains("var showDetails = new UiState<bool>(false)", StringComparison.Ordinal),
+        check(MenuSource("checkedOptions").Contains("var showDetails = new UiState<bool>(false)", StringComparison.Ordinal)
+            && MenuSource("iconOptions").Contains("var showDetails = new UiState<bool>(false)", StringComparison.Ordinal),
             "borrowed menu checkbox changes update both examples sharing its actual state");
         Action("설정 마침", UiAccessibilityRole.MenuItem);
         Action("라디오 메뉴 열기"); Action("날짜순 정렬", UiAccessibilityRole.MenuItem);
         Action("라디오 메뉴 열기"); Action("넓게 보기", UiAccessibilityRole.MenuItem);
-        check(examples.Samples[6].Source.Contains("new UiState<string?>(\"date\")", StringComparison.Ordinal)
-            && examples.Samples[6].Source.Contains("new UiState<string?>(\"wide\")", StringComparison.Ordinal),
+        var radioSource = MenuSource("radioOptions");
+        check(radioSource.Contains("new UiState<string?>(\"date\")", StringComparison.Ordinal)
+            && radioSource.Contains("new UiState<string?>(\"wide\")", StringComparison.Ordinal),
             "both independent menu radio groups retain their selected values in current code");
         Action("메뉴 방향 : LTR"); Action("아이콘 메뉴 열기"); Action("새 항목 선택", UiAccessibilityRole.MenuItem);
-        check(examples.Samples[7].Source.Contains("RightToLeft : true", StringComparison.Ordinal)
-            && examples.Samples[7].Source.Contains("UiFluentAddFilledIcon", StringComparison.Ordinal)
-            && examples.Samples[7].Source.Contains("아이콘 메뉴 선택 : new", StringComparison.Ordinal),
+        var iconSource = MenuSource("iconOptions");
+        check(iconSource.Contains("RightToLeft : true", StringComparison.Ordinal)
+            && iconSource.Contains("UiFluentAddFilledIcon", StringComparison.Ordinal)
+            && iconSource.Contains("아이콘 메뉴 선택 : new", StringComparison.Ordinal),
             "icon menu code includes its actual icon factory, content and current direction/command");
         var parses = examples.Samples.Select(sample => sample.Metrics.SyntaxParses).ToArray();
         Frame(); Frame();
@@ -2039,8 +2101,9 @@ internal static class GallerySampleTests
         }
         Frame(); Frame();
         var sources = tree.CaptureSnapshot().Elements.Where(element => element.Node.Name == "C# 예제 소스" && element.Node.Role == UiAccessibilityRole.Edit).ToArray();
-        check(content.Samples.Count == 7 + Enum.GetValues<UiTabListAppearance>().Length && sources.Length == content.Samples.Count,
-            "Fluent counter,toggle,checkbox,radio,progress,link,Spinner and every tab appearance own distinct source blocks");
+        var appearanceCount = Enum.GetValues<UiTabListAppearance>().Length;
+        check(content.Samples.Count == 8 + appearanceCount && sources.Length == content.Samples.Count,
+            "Fluent controls, tab appearances and the independently scrolling tabs own distinct source blocks");
         var counter = Find("카운터 증가", UiAccessibilityRole.Button).Node;
         check(sources[0].Node.Bounds.Y - counter.Bounds.Y - counter.Bounds.Height is >= 0 and <= 24,
             "Fluent counter source immediately follows its live preview");
@@ -2087,10 +2150,15 @@ internal static class GallerySampleTests
         check(tree.RequestAction(document.Node.Id, document.RuntimeId, UiAccessibilityAction.Select, wait : false) == UiAccessibilityResult.Success,
             "icon-only tab example accepts actual shared selection");
         Frame(); Frame();
-        check(content.Samples.Skip(7).All(sample => sample.Source.Contains("new UiState<string?>(\"document\")", StringComparison.Ordinal)
+        var appearanceSources = content.Samples.Where(sample => sample.Source.Contains("var appearance = UiTabListAppearance.", StringComparison.Ordinal)).ToArray();
+        check(appearanceSources.Length == appearanceCount && appearanceSources.All(sample =>
+            sample.Source.Contains("new UiState<string?>(\"document\")", StringComparison.Ordinal)
             && sample.Source.Contains("UiTabIcon.Create<HomeTabIcon, HomeTabFilledIcon>()", StringComparison.Ordinal)
             && sample.Source.Contains("partial struct HomeTabIcon", StringComparison.Ordinal)),
             "all appearance snippets reflect shared tab selection and include their real regular/filled generated icon declarations");
+        check(content.Samples.Count(sample => sample.Source.Contains("AnimatedTarget = scrollTarget.Binding", StringComparison.Ordinal)
+            && sample.Source.Contains("MaximumOffset = scrollMaximum.Binding", StringComparison.Ordinal)) == 1,
+            "the scrolling tabs show their independent offset bindings");
     }
     private static void RunSvgTabDrag(Action<bool, string> check)
     {
@@ -2355,6 +2423,9 @@ internal static class GallerySampleTests
             string Source() => samples[0].Source;
             using var context = new UiContext(new(1, 1, UiTextureFormat.Rgba8Unorm, [255, 255, 255, 255]), new(1), new(2));
             ControlFontFixture.Configure(context);
+            var fonts = GalleryText.ConfigureFonts(new());
+            context.SetDirectTextSecondaryFontPath(fonts.DirectTextSecondaryFontPath);
+            context.SetTypographyFonts(fonts.Typography);
             using var tree = new UiAccessibilityTree();
             context.SetAccessibilityTree(tree);
             var clipboard = new SampleClipboard();

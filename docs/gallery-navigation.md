@@ -14,6 +14,8 @@
 
 Use Settings to choose English, Korean, Japanese, or Simplified Chinese.
 
+The Gallery's theme switch reveals the new colors in an expanding circle centered on the switch. To use this transition in an app, pass `new UiThemeTransition(origin)` as the second argument to `ui.RequestTheme`. The origin uses logical window-client coordinates, and the default duration is 360 ms. Calling `ui.RequestTheme(theme)` applies the theme immediately. The transition respects the host's reduced-motion setting.
+
 ## Try the rendering experiments
 
 Open **Rendering APIs → Rendering experiments**. Each scene shows the APIs it uses and the matching C# source.

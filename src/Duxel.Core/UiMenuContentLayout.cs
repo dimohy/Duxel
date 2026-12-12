@@ -13,6 +13,14 @@ internal readonly record struct UiMenuTextStyles(Func<UiControlContext, UiContro
     internal UiTextDefaults SlotLabel { get; init; }
     internal UiTextDefaults SlotSupporting { get; init; }
     internal UiTextDefaults SlotTrailing { get; init; }
+    internal float? LeadingIconSize { get; init; }
+    internal float? LeadingIconSpacing { get; init; }
+    internal float? TrailingSpacing { get; init; }
+    internal float TrailingTextEndPadding { get; init; }
+    internal bool ReserveTrackingWidth { get; init; }
+    internal float IconSize => LeadingIconSize ?? 20;
+    internal float IconColumn => IconSize + (LeadingIconSpacing ?? 4);
+    internal float TrailingGap => TrailingSpacing ?? 8;
 
     internal UiControlTypographyScope BeginLabel(UiControlContext context) =>
         Label?.Invoke(context) ?? context.BeginTypography<UiRegularTypeface, UiFluentType300>();
@@ -20,6 +28,46 @@ internal readonly record struct UiMenuTextStyles(Func<UiControlContext, UiContro
         Supporting?.Invoke(context) ?? context.BeginTypography<UiRegularTypeface, UiFluentType100>();
     internal UiControlTypographyScope BeginTrailing(UiControlContext context) =>
         Trailing?.Invoke(context) ?? context.BeginTypography<UiRegularTypeface, UiMenuSecondaryMetrics>();
+
+    internal float IntrinsicTextWidth(UiControlContext context, float width) =>
+        ReserveTrackingWidth ? context.Immediate.MeasureTrackedMenuWidth(width) : width;
+}
+
+public sealed partial class UiImmediateContext
+{
+    internal float MeasureTrackedMenuWidth(float width)
+    {
+        if (width <= 0 || _controlLetterSpacing == 0)
+            return width;
+        // Android rounds the glyph advance up, then allows half a pixel for
+        // tracked text. The integer menu layout rounds that allowance up again.
+        var scale = DisplayFramebufferScale.X;
+        return (MathF.Ceiling(width * scale) + 1) / scale;
+    }
+}
+
+internal readonly record struct UiMenuLeadingReveal(float WidthFraction, float Opacity, UiPaintGroup? PaintGroup)
+{
+    internal void Paint<T>(UiControlContext context, UiRect bounds, UiRect clipBounds, bool rtl,
+        T state, Action<T, UiRect> paint)
+    {
+        if (WidthFraction <= 0 || Opacity <= 0)
+            return;
+        if (WidthFraction >= 1 && PaintGroup is null)
+        {
+            paint(state, bounds);
+            return;
+        }
+        var hidden = clipBounds.Width * (1 - WidthFraction);
+        var visible = clipBounds with { X = clipBounds.X + (rtl ? hidden : 0), Width = clipBounds.Width - hidden };
+        var moved = bounds with { X = bounds.X + (rtl ? hidden : -hidden) };
+        using var clip = context.Clip(visible);
+        if (PaintGroup is { } group)
+            context.Immediate.PaintInteractiveContent(group, visible, Opacity, (State: state, Bounds: moved, Paint: paint),
+                static frame => frame.Paint(frame.State, frame.Bounds));
+        else
+            paint(state, moved);
+    }
 }
 
 public readonly record struct UiMenuContentLayout(UiRect Checkmark, UiRect Icon, UiRect Label, UiRect Secondary)
@@ -32,14 +80,17 @@ public readonly record struct UiMenuContentLayout(UiRect Checkmark, UiRect Icon,
         if (content.Slots is { } slots)
             return UiMenuSlotLayout.Measure(context, content, slots, float.PositiveInfinity, textInset, textStyles).Width;
         float label;
-        using (textStyles.BeginLabel(context)) label = context.MeasureTextBlock(content.Label).Size.X;
+        using (textStyles.BeginLabel(context))
+            label = textStyles.IntrinsicTextWidth(context, context.MeasureTextBlock(content.Label).Size.X);
         if (content.SubText is { } description)
             using (textStyles.BeginSupporting(context))
-                label = MathF.Max(label, context.MeasureTextBlock(description).Size.X);
+                label = MathF.Max(label, textStyles.IntrinsicTextWidth(context, context.MeasureTextBlock(description).Size.X));
         var trailing = 0f;
         if (content.SecondaryContent is { } secondary)
-            using (textStyles.BeginTrailing(context)) trailing = context.MeasureTextBlock(secondary).Size.X + 8;
-        return label + 2 * textInset + (content.HasCheckmarks ? 20 : 0) + (content.HasIcons ? 24 : 0)
+            using (textStyles.BeginTrailing(context))
+                trailing = textStyles.IntrinsicTextWidth(context, context.MeasureTextBlock(secondary).Size.X)
+                    + textStyles.TrailingGap + textStyles.TrailingTextEndPadding;
+        return label + 2 * textInset + (content.HasCheckmarks ? 20 : 0) + (content.HasIcons ? textStyles.IconColumn : 0)
             + trailing + (content.HasSubmenu ? 24 : 0);
     }
 
@@ -63,23 +114,24 @@ public readonly record struct UiMenuContentLayout(UiRect Checkmark, UiRect Icon,
     }
 
     internal static UiMenuContentLayout Arrange(UiControlContext context, UiMenuItemContent content, UiRect bounds,
-        bool rightToLeft, float textInset, float slotInset, UiMenuTextStyles textStyles = default)
+        bool rightToLeft, float textInset, float slotInset, UiMenuTextStyles textStyles = default, float leadingFraction = 1)
     {
         var checks = content.HasCheckmarks ? 20 : 0;
-        var icons = content.HasIcons ? 24 : 0;
+        var icons = content.HasIcons ? textStyles.IconColumn - textStyles.IconSize * (1 - leadingFraction) : 0;
         var indicator = content.HasSubmenu ? 24 : 0;
-        var available = MathF.Max(0, bounds.Width - 2 * textInset - checks - icons - indicator);
+        var endPadding = content.SecondaryContent is null ? 0 : textStyles.TrailingTextEndPadding;
+        var available = MathF.Max(0, bounds.Width - 2 * textInset - checks - icons - indicator - endPadding);
         var secondary = 0f;
         if (content.SecondaryContent is { } text)
             using (textStyles.BeginTrailing(context))
-                secondary = MathF.Min(context.MeasureTextBlock(text).Size.X, MathF.Max(0, available - 8));
-        var trailing = content.SecondaryContent is null ? 0 : secondary + 8;
+                secondary = MathF.Min(context.MeasureTextBlock(text).Size.X, MathF.Max(0, available - textStyles.TrailingGap));
+        var trailing = content.SecondaryContent is null ? 0 : secondary + textStyles.TrailingGap;
         UiRect Slot(float start, float width, float height) => new(
             rightToLeft ? bounds.X + bounds.Width - start - width : bounds.X + start,
             bounds.Y + (bounds.Height - height) * .5f, width, height);
-        return new(Slot(slotInset, 16, 16), Slot(slotInset + checks, 20, 20),
+        return new(Slot(slotInset, 16, 16), Slot(slotInset + checks, textStyles.IconSize, textStyles.IconSize),
             Slot(textInset + checks + icons, MathF.Max(0, available - trailing), bounds.Height),
-            Slot(bounds.Width - textInset - secondary - indicator, secondary, 20));
+            Slot(bounds.Width - textInset - secondary - indicator - endPadding, secondary, 20));
     }
 
     public static void Paint(UiControlContext context, UiMenuItemContent content, UiRect bounds, UiButtonInteraction interaction,
@@ -91,17 +143,17 @@ public readonly record struct UiMenuContentLayout(UiRect Checkmark, UiRect Icon,
     internal static void Paint(UiControlContext context, UiMenuItemContent content, UiRect bounds, UiButtonInteraction interaction,
         UiMenuOptions options, UiColor labelColor, UiColor iconColor, UiColor secondaryColor, UiColor secondaryHover,
         float textInset, float slotInset, bool wrapLabel, UiColor? subTextColor, UiMenuTextStyles textStyles,
-        UiMenuIcon selectedMarker, UiMenuIcon submenuMarker = default)
+        UiMenuIcon selectedMarker, UiMenuIcon submenuMarker = default, UiMenuLeadingReveal? reveal = null)
     {
         using var clip = context.Clip(bounds);
         if (content.Slots is { } contentSlots)
         {
             UiMenuSlotLayout.Paint(context, content, contentSlots, bounds, interaction, options, labelColor, iconColor,
-                secondaryColor, subTextColor ?? secondaryColor, textInset, textStyles, selectedMarker, submenuMarker);
+                secondaryColor, subTextColor ?? secondaryColor, textInset, textStyles, selectedMarker, submenuMarker, reveal);
             return;
         }
         var slots = wrapLabel || content.SubText is not null ? bounds with { Height = MathF.Min(bounds.Height, options.ItemHeight) } : bounds;
-        var layout = Arrange(context, content, slots, options.RightToLeft, textInset, slotInset, textStyles);
+        var layout = Arrange(context, content, slots, options.RightToLeft, textInset, slotInset, textStyles, reveal?.WidthFraction ?? 1);
         if (content.Checked == true)
         {
             if (selectedMarker.IsEmpty)
@@ -109,7 +161,14 @@ public readonly record struct UiMenuContentLayout(UiRect Checkmark, UiRect Icon,
             else
                 selectedMarker.Paint(context, layout.Checkmark, iconColor, interaction);
         }
-        if (!content.Icon.IsEmpty) content.Icon.Paint(context, layout.Icon, iconColor, interaction);
+        if (!content.Icon.IsEmpty)
+        {
+            if (reveal is { } motion)
+                motion.Paint(context, layout.Icon, layout.Icon, options.RightToLeft, (context, content.Icon, iconColor, interaction),
+                    static (item, rect) => item.Icon.Paint(item.context, rect, item.iconColor, item.interaction));
+            else
+                content.Icon.Paint(context, layout.Icon, iconColor, interaction);
+        }
         if (content.HasSubmenu)
         {
             var centerX = options.RightToLeft ? bounds.X + 16 : bounds.X + bounds.Width - 16;

@@ -16,8 +16,8 @@ public sealed unsafe partial class LinuxPlatformTextBackend
 
     private LinuxParagraphFontSet ParagraphFonts(LinuxFontResource[] resources)
     {
-        var distinct = resources.DistinctBy(font => (font.Path, font.Oblique)).ToArray();
-        var key = string.Concat(distinct.Select(font => font.Path.Length + ":" + font.Path + (font.Oblique ? "1" : "0")));
+        var distinct = resources.DistinctBy(font => (font.Path, font.Simulation)).ToArray();
+        var key = string.Concat(distinct.Select(font => font.Path.Length + ":" + font.Path + (int)font.Simulation));
         if (_paragraphFonts.TryGetValue(key, out var fonts))
             return fonts;
         fonts = new(distinct);
@@ -161,7 +161,8 @@ public sealed unsafe partial class LinuxPlatformTextBackend
             }
             bytes[^1] = byteIndex;
             var normalizedUtf8 = Encoding.UTF8.GetBytes(normalized.ToString());
-            var layout = ParagraphFonts(primary, secondary).CreateLayout(normalized.ToString(), request.FontSize, primary, secondary, out var selections);
+            var layout = ParagraphFonts(primary, secondary).CreateLayout(normalized.ToString(), request.FontSize, primary, secondary,
+                out var selections, letterSpacing: request.LetterSpacing);
             try
             {
                 var iterator = pango_layout_get_iter(layout);

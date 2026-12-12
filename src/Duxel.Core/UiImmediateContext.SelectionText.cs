@@ -9,6 +9,6 @@ public sealed partial class UiImmediateContext
         ReadOnlySpan<PlatformTextSelectionFragment> fragments, float scale = 1)
     {
         foreach (var region in new UiTextSelectionPaintRegions(clip, position.X, fragments, scale))
-            PaintInputRun(text, position, region.Selected ? selectedForeground : foreground, region.Clip, typography);
+            PaintEditableRun(text, position, region.Selected ? selectedForeground : foreground, region.Clip, typography);
     }
 }

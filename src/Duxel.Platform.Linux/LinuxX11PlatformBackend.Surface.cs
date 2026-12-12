@@ -5,7 +5,7 @@ namespace Duxel.Platform.Linux;
 
 public sealed unsafe partial class LinuxX11PlatformBackend
 {
-    private sealed class SurfaceSource(LinuxX11PlatformBackend owner) : IVulkanSurfaceSource, IDisposable
+    private sealed class SurfaceSource(LinuxX11PlatformBackend owner, nuint surfaceWindow = 0) : IVulkanSurfaceSource, IDisposable
     {
         private nint _presentationDisplay;
         private static readonly string[] Extensions = ["VK_KHR_surface", "VK_KHR_xlib_surface"];
@@ -14,7 +14,8 @@ public sealed unsafe partial class LinuxX11PlatformBackend
         public nuint CreateSurface(nuint instanceHandle)
         {
             owner.CheckOwner();
-            if (owner._window == 0 || instanceHandle == 0)
+            var window = surfaceWindow == 0 ? owner._window : surfaceWindow;
+            if (window == 0 || instanceHandle == 0)
                 throw new InvalidOperationException("X11 Vulkan surface requires a live window and instance.");
             var function = GetInstanceProcAddr(instanceHandle, "vkCreateXlibSurfaceKHR");
             if (function == 0)
@@ -30,7 +31,7 @@ public sealed unsafe partial class LinuxX11PlatformBackend
                     throw new InvalidOperationException("The Vulkan presentation X11 connection could not be opened.");
             }
             var create = (delegate* unmanaged<nuint, SurfaceInfo*, void*, nuint*, int>)function;
-            var info = new SurfaceInfo { Type = 1000004000, Display = _presentationDisplay, Window = owner._window };
+            var info = new SurfaceInfo { Type = 1000004000, Display = _presentationDisplay, Window = window };
             nuint surface;
             var result = create(instanceHandle, &info, null, &surface);
             if (result != 0)

@@ -14,6 +14,18 @@ public sealed partial class UiAccessibilityTree
         get; set;
     }
 
+    internal void SetScreenPointGeometry(string id, IUiAccessibilityPointGeometry geometry)
+    {
+        if (!_entries.TryGetValue(id, out var entry) || entry.Seen != _generation)
+            return;
+        var node = entry.Staged;
+        entry.Staged = node with
+        {
+            PointGeometry = geometry,
+            ClickablePoint = node.ClickablePoint is { } point && geometry.ContainsPoint(point.X, point.Y) ? point : null
+        };
+    }
+
     private UiAccessibilityNode MapWidgetNode(UiAccessibilityNode node, ref UiRect? revealBounds)
     {
         if (WidgetCoordinates == Matrix3x2.Identity && WidgetClipGeometry is null)
@@ -25,13 +37,17 @@ public sealed partial class UiAccessibilityTree
         var offscreen = node.Offscreen || !visible;
         var point = UiWidgetAffineLayout.MapPoint(node.ClickablePoint ?? new(node.Bounds.X + node.Bounds.Width / 2,
             node.Bounds.Y + node.Bounds.Height / 2), WidgetCoordinates);
+        // Clipping down to a single floating-point step can round the interior point onto the excluded edge.
+        bool IsVisiblePoint(UiVector2 candidate) => UiWidgetClipGeometry.Contains(clip, candidate)
+            && geometry.ContainsPoint(candidate.X, candidate.Y);
+        UiVector2? clickable = offscreen ? null : IsVisiblePoint(point) ? point : IsVisiblePoint(interior) ? interior : null;
         if (revealBounds is { } reveal)
             revealBounds = UiWidgetAffineLayout.MapBounds(reveal, WidgetCoordinates);
         return node with
         {
             Bounds = clip,
             Offscreen = offscreen,
-            ClickablePoint = offscreen ? null : geometry.ContainsPoint(point.X, point.Y) ? point : interior,
+            ClickablePoint = clickable,
             PointGeometry = geometry,
             TextLayout = node.TextLayout?.WithWidgetCoordinates(WidgetCoordinates, WidgetClip, WidgetClipGeometry)
         };

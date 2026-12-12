@@ -55,6 +55,15 @@ internal static class FluentTooltipFactoryTests
         tree.TryGet(target.FirstChild!, out surface);
         check(target.Node.GetHelpText() == tooltip.Text && surface.Node.Name == tooltip.Text,
             "generated Fluent Tooltip updates the target description and visible surface together");
+        var away = new UiVector2(225, 170);
+        Frame(.01f, away);
+        Frame(.08f, new(52, 110));
+        Frame(.32f, new(52, 110));
+        check(tooltip.IsOpen, "returning before the hide delay keeps the tooltip open");
+        Frame(.01f, away);
+        Frame(.26f, away);
+        check(tree.TryGet(target.Node.Id, out target) && target.Node.Focused && !tooltip.IsOpen && target.FirstChild is null,
+            "a tooltip closes after the second in-window hover exit while its clicked trigger retains focus");
         include = false;
         Frame(.01f, new(-100, -100));
         check(!tooltip.IsOpen && tree.Count == 0,

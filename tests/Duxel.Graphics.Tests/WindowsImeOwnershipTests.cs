@@ -33,6 +33,19 @@ internal static partial class WindowsImeOwnershipTests
                 Send(ImeChar, '정');
         }
         check(!platform.ValidationWindowShown, "Native IME validation owns an unshown window without changing user focus");
+        ime.SetCompositionOwner("A");
+        Send(Start);
+        ime.ValidationSetCompositionStrings("한글", "정", 1);
+        Send(Composition, flags: 0x88);
+        check(ime.GetComposition() == new UiImeComposition("한글", 1), "Windows composition publishes text and caret together");
+        ime.ValidationSetCompositionStrings("ignored", "정", 0);
+        Send(Composition, flags: 0x80);
+        check(ime.GetComposition() == new UiImeComposition("한글", 0), "Windows caret-only notification retains preedit text");
+        ime.SetCompositionOwner("B");
+        check(ime.GetComposition() == default, "Windows hides preedit text and caret from another editor");
+        ime.SetCompositionOwner("A");
+        Send(End);
+        check(ime.GetComposition() == default, "Windows retires caret metadata at composition end");
         foreach (var resultString in new[] { false, true })
         {
             foreach (var worker in new[] { false, true })
@@ -98,11 +111,30 @@ internal static partial class WindowsImeOwnershipTests
             check(ime.ConsumeCommittedText("B") == "R", "Native WM_IME_CHAR outside composition follows current input");
             check(ime.ConsumeRecentCommittedText() == "ZR", "Recent ordinary input preserves native message order");
         }
+        foreach (var resultString in new[] { false, true })
+        {
+            ime.SetCompositionOwner("A");
+            ime.ConsumeRecentCommittedText();
+            StartSession();
+            ime.DiscardComposition("A");
+            check(ime.GetComposition() == default, $"Discarding preedit clears it while the input remains active : resultString={resultString}");
+            Commit(resultString);
+            Send(End);
+            check(ime.ConsumeCommittedText("A") is null && ime.ConsumeRecentCommittedText() is null,
+                $"A late result from discarded preedit cannot change the selected value : resultString={resultString}");
+            StartSession();
+            check(ime.GetCompositionText() == "한", $"The same input can start a fresh composition after discarding : resultString={resultString}");
+            Commit(resultString);
+            Send(End);
+            check(ime.ConsumeCommittedText("A") == "정", $"Only the fresh composition can commit after discarding : resultString={resultString}");
+            platform.PollEvents();
+        }
         RunCompositionFlags(platform, ime, check);
         RunScalarMessages(platform, ime, check);
         RunScalarConsumers(platform, ime, check);
         RunConsumerFlow(platform, ime, check);
         RunFocusConsumers(platform, ime, check);
+        RunExpandedSearchDismissal(platform, ime, check);
         RunInputRetirement(platform, ime, check);
         RunFocusHandoff(platform, ime, check);
         check(!platform.ValidationWindowShown, "Native IME validation leaves its window unshown");

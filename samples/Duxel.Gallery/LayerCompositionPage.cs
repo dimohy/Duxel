@@ -6,7 +6,11 @@ namespace Duxel.Gallery;
 internal sealed class LayerCompositionPage : RenderLabPage
 {
     public override string Title => "Layers and caching";
-    public override string Description => GalleryText.Get("Click a panel to bring it to the front. Drag it to move all 72 objects together. Reverse the order or dim the panels to see what's underneath.");
+    public override string Description => "See when moving, reordering or editing a layer requires rebuilding its geometry.";
+    protected override string ComparisonSteps =>
+        "With Retain geometry on, drag a panel or change the order and watch the built and reused counts. Turn retention off and redraw. Turn it back on, warm the cache, then change the artwork to see the rebuild.";
+    protected override string DuxelAdvantage =>
+        "Duxel can replay a cached layer after its position, opacity or stacking order changes. Updating the drawing invalidates its content version. The counts show each frame's geometry work and the running number of builds.";
     protected override string ApiSource => "UiImmediateContext.Layers";
     internal override string SceneSource => nameof(LayerCompositionScene);
     protected override string ApiNotes => GalleryText.Get("CaptureLeftPointer tracks the drag. Selection changes the submission order of BeginLayer and EndLayer. ContentVersion and TryReplayLayer reuse geometry when order, Translation or Opacity changes.");
@@ -43,8 +47,8 @@ internal sealed class LayerCompositionPage : RenderLabPage
             2 => GalleryText.Get("Amber relays"),
             _ => "—"
         };
-        Status = GalleryText.Format("{0} layers · {1} objects · selected {2} · built {3}/{4} · redraws {5}",
+        Status = GalleryText.Format("{0} layers · {1} objects · selected {2} · this frame built {3}, reused {4} · total builds {5} · manual redraws {6}",
             frame.VisibleLayers, frame.VisibleLayers * LayerCompositionScene.ObjectsPerLayer,
-            selected, frame.BuiltLayers, frame.TotalBuilds, _redraws);
+            selected, frame.BuiltLayers, frame.VisibleLayers - frame.BuiltLayers, frame.TotalBuilds, _redraws);
     }
 }

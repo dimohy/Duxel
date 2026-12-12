@@ -52,6 +52,9 @@ public sealed record Material3SegmentedButtonOptions(Material3SegmentedButtonCol
     /// <summary>Replaces the text or leading icons with custom visual widgets.</summary>
     [UiDslOptions]
     public Material3SegmentedButtonContent? Content { get; init; }
+
+    /// <summary>Uses the 36 DIP precision-pointer face while retaining a 48 DIP minimum hit height.</summary>
+    [UiDslOptions] public bool PrecisionPointerSizing { get; init; }
 }
 
 public static partial class Material
@@ -172,7 +175,7 @@ public static partial class Material
 
     private sealed class MultiChoiceRow(UiWidget[] children, float width, float space) : UiArrangedChildrenWidget(children)
     {
-        private readonly (int Index, int Depth)[] _paintOrder = new (int, int)[children.Length];
+        private readonly (int Depth, int Index)[] _paintOrder = new (int, int)[children.Length];
         protected override bool CanRetainArrangement => true;
 
         protected override UiVector2 ArrangeChildren(UiControlContext context, Span<UiRect> bounds)
@@ -188,26 +191,17 @@ public static partial class Material
                 bounds[i] = new(0, 0, 0, measured.Y);
             }
             var count = bounds.Length;
-            var naturalOverlap = count == 1 ? 0 : MathF.Min(space, maxWidth * .5f);
-            var size = limits.Constrain(new(width > 0 ? width : maxWidth * count - naturalOverlap * (count - 1), maxHeight));
-            var overlap = ResolveOverlap(size.X, count);
-            var faceWidth = (size.X + overlap * (count - 1)) / count;
-            var step = faceWidth - overlap;
+            var size = limits.Constrain(new(width > 0 ? width : UiJoinedSegmentRow.NaturalWidth(maxWidth, count, space), maxHeight));
+            var row = new UiJoinedSegmentRow(size.X, count, space);
             for (var i = 0; i < count; i++)
-            {
-                // Split the overlapping strips at their midpoints for disjoint hit and accessibility bounds.
-                var start = step * i + (i == 0 ? 0 : overlap / 2);
-                var end = i == count - 1 ? size.X : step * (i + 1) + overlap / 2;
-                var height = bounds[i].Height;
-                bounds[i] = new(context.RightToLeft ? size.X - end : start, (size.Y - height) / 2, end - start, height);
-            }
+                bounds[i] = row.Slot(i, bounds[i].Height, size.Y, context.RightToLeft);
             return size;
         }
 
         protected override void RenderArrangedChildren(UiImmediateContext ui, ReadOnlySpan<UiRect> layout, UiRect root)
         {
             var children = Children;
-            var overlap = ResolveOverlap(root.Width, layout.Length);
+            var overlap = new UiJoinedSegmentRow(root.Width, layout.Length, space).Overlap;
             try
             {
                 // Publish focus and accessibility in logical order before painting in visual depth order.
@@ -220,8 +214,9 @@ public static partial class Material
                 {
                     if (((MultiChoiceSegment)children[index]).PendingPaint is not { } paint)
                         continue;
-                    InsertSegmentPaint(_paintOrder, count++, index, paint.Depth);
+                    _paintOrder[count++] = (paint.Depth, index);
                 }
+                _paintOrder.AsSpan(0, count).Sort();
                 for (var position = 0; position < count; position++)
                 {
                     var paint = ((MultiChoiceSegment)children[_paintOrder[position].Index]).PendingPaint!.Value;
@@ -236,19 +231,6 @@ public static partial class Material
             }
         }
 
-        private float ResolveOverlap(float width, int count) => SegmentOverlap(width, count, space);
-    }
-
-    private static float SegmentOverlap(float width, int count, float space) => count <= 1 ? 0 : MathF.Min(space, width / (count + 1));
-
-    private static void InsertSegmentPaint(Span<(int Index, int Depth)> order, int position, int index, int depth)
-    {
-        while (position > 0 && order[position - 1].Depth > depth)
-        {
-            order[position] = order[position - 1];
-            position--;
-        }
-        order[position] = (index, depth);
     }
 
     private sealed class MultiChoiceSegment : MaterialPressToggle<SegmentToggleBehavior, SegmentPresentation>
@@ -261,6 +243,7 @@ public static partial class Material
         internal MaterialSegmentIconMotion IconMotion;
         internal SegmentPolygonBand PolygonBand;
         internal SegmentPresentation.InteractiveLayout InteractiveSlots;
+        internal float FaceHeight { get; set; }
         internal float Overlap { get; set; }
         internal bool InRow { get; private set; }
         internal bool Leading { get; private set; } = true;
@@ -325,13 +308,13 @@ public static partial class Material
             var rtl = context.RightToLeft;
             var polygon = segment.SegmentOptions.Polygon?.ForDirection(rtl);
             var blocked = polygon is not null && !polygon.Contains(SegmentPresentation.SurfaceBounds(bounds,
-                rtl ? segment.Trailing : segment.Leading, rtl ? segment.Leading : segment.Trailing, segment.Overlap),
+                rtl ? segment.Trailing : segment.Leading, rtl ? segment.Leading : segment.Trailing, segment.Overlap, segment.FaceHeight),
                 context.Immediate.GetMousePos());
             if (segment.SegmentOptions.Content is { HasInteractiveContent: true } content)
             {
                 var label = content.Label is null ? UiImmediateContext.GetDisplayLabel(segment.Label) : string.Empty;
                 segment.InteractiveSlots = SegmentPresentation.MeasureInteractiveSlots(context, bounds,
-                    segment.SegmentOptions, segment.Icons, content, label, rtl, segment.Leading, segment.Trailing, segment.Overlap,
+                    segment.SegmentOptions, segment.Icons, content, label, rtl, segment.Leading, segment.Trailing, segment.Overlap, segment.FaceHeight,
                     ref segment.PolygonBand);
                 blocked |= segment.InteractiveSlots.ContainsPointer(context.Immediate, bounds, content, segment.Value.Value);
             }
@@ -367,49 +350,51 @@ public static partial class Material
     private readonly record struct SegmentFace(UiRect Bounds, string Text, UiVector2 TextSize,
         Material3SegmentedButtonOptions Options, MaterialSegmentIcons Icons, UiButtonInteraction Interaction, UiInteraction External,
         bool Selected, bool Enabled, bool RightToLeft, bool Leading, bool Trailing, bool ReducedMotion,
-        float Selection, float Overlap, UiVector2? Pointer = null);
+        float Overlap, float Height, UiVector2? Pointer = null);
 
     private readonly struct SegmentPresentation : IUiTogglePresentation
     {
         private const float IconSize = 18;
         private const float IconSlot = 26;
-        private const float SurfaceInset = 4;
 
         public static bool CanRetainMeasurement => true;
         public static UiControlTypographyScope BeginText(UiControlContext context, bool hasText)
-            => context.BeginTypography<UiSemiboldTypeface, LabelLargeScale>(hasText);
+            => context.BeginTypography<UiMediumTypeface, LabelLargeScale>(hasText);
         public static UiToggleLayout Measure(UiControlContext context, UiVector2 textSize, bool hasLabel)
         {
             var segment = (MultiChoiceSegment)context.PaintOwner!;
-            return new(MeasureFace(context, textSize, segment.SegmentOptions, segment.Icons.HasIcon), default, default);
+            var size = MeasureFace(context, textSize, segment.SegmentOptions, out var faceHeight);
+            segment.FaceHeight = faceHeight;
+            return new(size, default, default);
         }
 
-        internal static UiVector2 MeasureFace(UiControlContext context, UiVector2 textSize, Material3SegmentedButtonOptions options, bool hasIcon)
+        internal static UiVector2 MeasureFace(UiControlContext context, UiVector2 textSize, Material3SegmentedButtonOptions options, out float faceHeight)
         {
             var padding = options.ContentPadding ?? DefaultSegmentPadding;
             var icon = default(UiVector2);
-            var reserve = hasIcon ? IconSlot : 0;
+            var reserve = IconSlot;
             if (options.Content is { } content)
             {
                 var constraints = context.LayoutConstraints;
                 var available = new UiVector2(MathF.Max(0, constraints.MaxWidth - padding.Left - padding.Right),
-                    MathF.Max(0, constraints.MaxHeight - padding.Top - padding.Bottom - 2 * SurfaceInset));
+                    MathF.Max(0, constraints.MaxHeight - padding.Top - padding.Bottom));
                 if (content.Icon is { } iconWidget)
                 {
                     icon = context.Immediate.MeasureClippedLayoutDecoration(iconWidget, UiBoxConstraints.Loose(available));
-                    reserve = icon.X > 0 && icon.Y > 0 ? icon.X + (IconSlot - IconSize) : 0;
+                    reserve = MathF.Max(IconSize, icon.X) + (IconSlot - IconSize);
                 }
                 else if (content.Icons is { } stateIcons)
                 {
                     icon = MeasureIcons(context.Immediate, stateIcons, available).Extent;
-                    reserve = icon.X > 0 ? icon.X + (IconSlot - IconSize) : 0;
+                    reserve = MathF.Max(IconSize, icon.X) + (IconSlot - IconSize);
                 }
                 if (content.Label is { } labelWidget)
                     textSize = context.Immediate.MeasureClippedLayoutDecoration(labelWidget,
                         UiBoxConstraints.Loose(new(MathF.Max(0, available.X - reserve), available.Y)));
             }
-            return new(MathF.Max(80, textSize.X + padding.Left + padding.Right + reserve),
-                MathF.Max(48, MathF.Max(textSize.Y, icon.Y) + padding.Top + padding.Bottom + 2 * SurfaceInset));
+            var compact = options.PrecisionPointerSizing || Material3Theme.UsesPrecisionPointerSizing(context);
+            faceHeight = MathF.Max(compact ? 36 : 40, MathF.Max(textSize.Y, icon.Y) + padding.Top + padding.Bottom);
+            return new(MathF.Max(58, textSize.X + padding.Left + padding.Right + reserve), MathF.Max(48, faceHeight));
         }
         public static UiToggleLayout Arrange(UiControlContext context, UiToggleLayout layout, UiVector2 allocatedSize)
             => layout with { Size = allocatedSize };
@@ -448,22 +433,21 @@ public static partial class Material
             var context = paint.Context;
             var segment = paint.Segment;
             var reducedMotion = context.ReducedToggleMotion || context.Immediate.HostPrefersReducedMotion || context.Theme.ForcedColors.HasValue;
-            var selection = reducedMotion ? paint.Selected ? 1 : 0 : context.AnimateSelection(paint.Selected);
             var face = new SegmentFace(paint.Bounds, paint.Text, paint.TextSize, segment.SegmentOptions, segment.Icons,
                 paint.Interaction, paint.External, paint.Selected, paint.Enabled, context.RightToLeft, segment.Leading, segment.Trailing,
-                reducedMotion, selection, overlap);
+                reducedMotion, overlap, segment.FaceHeight);
             DrawFace(context, face, ref ((IMaterialRippleHost)segment).Ripple, ref segment.IconMotion, ref segment.PolygonBand);
             if (segment.SegmentOptions.Content is { HasInteractiveContent: true } content && context.MotionKey is { } id)
                 RenderInteractiveSlots(context, content, segment.InteractiveSlots, id, id, segment.SegmentOptions,
                     paint.Enabled, paint.Selected, face.RightToLeft, reducedMotion, segment.Icons, ref segment.IconMotion);
         }
 
-        internal static UiRect SurfaceBounds(UiRect bounds, bool leftEdge, bool rightEdge, float overlap)
+        internal static UiRect SurfaceBounds(UiRect bounds, bool leftEdge, bool rightEdge, float overlap, float faceHeight)
         {
             var leftExtra = leftEdge ? 0 : overlap / 2;
             var rightExtra = rightEdge ? 0 : overlap / 2;
-            return new(bounds.X - leftExtra, bounds.Y + SurfaceInset, bounds.Width + leftExtra + rightExtra,
-                MathF.Max(0, bounds.Height - 2 * SurfaceInset));
+            var height = MathF.Min(bounds.Height, faceHeight);
+            return new(bounds.X - leftExtra, bounds.Y + (bounds.Height - height) / 2, bounds.Width + leftExtra + rightExtra, height);
         }
 
         private static UiCornerRadii ResolveCorners(Material3SegmentedButtonOptions options, UiRect surface,
@@ -487,11 +471,11 @@ public static partial class Material
 
         internal static InteractiveLayout MeasureInteractiveSlots(UiControlContext context, UiRect bounds, Material3SegmentedButtonOptions options,
             MaterialSegmentIcons icons, Material3SegmentedButtonContent widgets, string text, bool rtl, bool leading, bool trailing,
-            float overlap, ref SegmentPolygonBand band)
+            float overlap, float faceHeight, ref SegmentPolygonBand band)
         {
             var leftEdge = rtl ? trailing : leading;
             var rightEdge = rtl ? leading : trailing;
-            var surface = SurfaceBounds(bounds, leftEdge, rightEdge, overlap);
+            var surface = SurfaceBounds(bounds, leftEdge, rightEdge, overlap, faceHeight);
             if (surface.Width <= 0 || surface.Height <= 0)
                 return default;
             var content = ResolveContentBounds(surface, ResolveCorners(options, surface, rtl, leftEdge, rightEdge),
@@ -556,7 +540,7 @@ public static partial class Material
             var clip = context.ClipRect;
             var frame = motion.Update(ui, icons, selected,
                 reducedMotion || layout.IconSlot.Width <= 0 || clip.Width <= 0 || clip.Height <= 0,
-                Material3Theme.IsExpressive(context.Theme));
+                context.Theme);
             using var slotClip = layout.IconSlot.Width > 0 && layout.IconSlot.Height > 0 ? context.Clip(layout.IconSlot) : default;
             if (selected)
                 DrawStateIcon(ui, states.Inactive, layout.States.Inactive, layout.IconSlot, ink, enabled, rtl,
@@ -604,14 +588,13 @@ public static partial class Material
             var rtl = face.RightToLeft;
             var leftEdge = rtl ? face.Trailing : face.Leading;
             var rightEdge = rtl ? face.Leading : face.Trailing;
-            var surface = SurfaceBounds(face.Bounds, leftEdge, rightEdge, face.Overlap);
+            var surface = SurfaceBounds(face.Bounds, leftEdge, rightEdge, face.Overlap, face.Height);
             if (surface.Width <= 0 || surface.Height <= 0) return;
             var corners = ResolveCorners(options, surface, rtl, leftEdge, rightEdge);
 
             using var clip = context.Clip(surface);
-            var selection = face.Selection;
             var fill = forced is { } contrast ? selected && enabled ? contrast.Highlight : contrast.Canvas
-                : TransitionFill(inactive?.Container ?? default, active?.Container ?? colors.SecondaryContainer ?? colors.PrimaryContainer, selection);
+                : state?.Container ?? (selected ? colors.SecondaryContainer ?? colors.PrimaryContainer : default);
             var stroke = StrokeWidth(options, surface);
             var polygon = options.Polygon?.ForDirection(rtl);
             var style = new UiRoundedSurfaceStyle(fill, ink, 0, default, default, RoundBottomCorners: true,
@@ -624,17 +607,6 @@ public static partial class Material
                 style.PaintOutline(context, surface, border, stroke);
             using var contentClip = polygon is not null ? style.ClipContents(context, surface) : default;
             PaintLabel(context, face, surface, corners, ink, polygon, stroke, ref iconMotion, ref polygonBand);
-        }
-
-        private static UiColor TransitionFill(UiColor from, UiColor to, float progress)
-        {
-            if (progress <= 0) return from;
-            if (progress >= 1) return to;
-            var fromAlpha = (from.Rgba >> 24) * (1 - progress);
-            var toAlpha = (to.Rgba >> 24) * progress;
-            var alpha = fromAlpha + toAlpha;
-            if (alpha == 0) return default;
-            return Material3Theme.WithOpacity(Material3Theme.Blend(from, to, toAlpha / alpha), alpha / 255);
         }
 
         private static UiRect ResolveContentBounds(UiRect surface, UiCornerRadii corners, UiPolygon? polygon, float stroke,
@@ -691,7 +663,7 @@ public static partial class Material
             var (reserve, roomForIcon, iconSize, widgetIcons) = MeasureIconSlots(context.Immediate, content, icons, iconWidget, gap);
             var clip = context.ClipRect;
             var frame = motion.Update(context.Immediate, icons, face.Selected,
-                face.ReducedMotion || !roomForIcon || clip.Width <= 0 || clip.Height <= 0, Material3Theme.IsExpressive(context.Theme));
+                face.ReducedMotion || !roomForIcon || clip.Width <= 0 || clip.Height <= 0, context.Theme);
             if (iconSize.X > 0 && iconSize.Y > 0)
                 frame = new(1, 1, 0, 1);
             if (labelWidget is not null)

@@ -141,7 +141,8 @@ public sealed partial class UiDrawListBuilder
     }
 
     internal void AppendVectorGlyph(ReadOnlySpan<UiVector2> points, ReadOnlySpan<uint> indices,
-        UiVector2 offset, UiVector2 position, float scale, UiColor color, UiTextureId texture, UiRect clip)
+        UiVector2 offset, UiVector2 position, float scale, UiColor color, UiTextureId texture, UiRect clip,
+        UiTextGeometricTransform? geometry = null)
     {
         if (!IsPresentationPass)
             return;
@@ -160,8 +161,9 @@ public sealed partial class UiDrawListBuilder
         var maximum = new UiVector2(float.NegativeInfinity, float.NegativeInfinity);
         for (var i = 0; i < points.Length; i++)
         {
-            var point = new UiVector2(position.X + (points[i].X + offset.X) * scale,
-                position.Y + (points[i].Y + offset.Y) * scale);
+            var local = geometry?.Apply(points[i]) ?? points[i];
+            var point = new UiVector2(position.X + (local.X + offset.X) * scale,
+                position.Y + (local.Y + offset.Y) * scale);
             vertices[i] = new(point, default, color);
             minimum = new(MathF.Min(minimum.X, point.X), MathF.Min(minimum.Y, point.Y));
             maximum = new(MathF.Max(maximum.X, point.X), MathF.Max(maximum.Y, point.Y));
@@ -286,7 +288,8 @@ public sealed partial class UiDrawListBuilder
         uint geometryVariant = 0u,
         uint primitiveSlots = 1u,
         bool opaqueRange = false,
-        bool tintFromTextureAlpha = false)
+        bool tintFromTextureAlpha = false,
+        UiTextureId? textBrushTexture = null)
     {
         if (!IsPresentationPass)
             return;
@@ -322,7 +325,7 @@ public sealed partial class UiDrawListBuilder
         if (_hasPendingPrimitiveCommand)
             CommitPrimitiveCommand();
         _commandStorage.Add(new UiDrawCommand(clipRect, textureId, primitiveOffset, primitiveSlots, geometryVariant, UserData: userData, Kind: UiDrawCommandKind.RectFilledPrimitives, Bounds: bounds, HasBounds: true, CircleCutoutIndexPlusOne: cutout)
-        { OpaqueAnalyticRange = opaqueRange, TintFromTextureAlpha = tintFromTextureAlpha });
+        { OpaqueAnalyticRange = opaqueRange, TintFromTextureAlpha = tintFromTextureAlpha, TextBrushTextureId = textBrushTexture });
     }
 
     public void AddText(
@@ -1704,8 +1707,9 @@ public sealed partial class UiDrawListBuilder
                 && a.Kind == b.Kind
                 && a.VertexOffset == b.VertexOffset
                 && a.CircleCutoutIndexPlusOne == b.CircleCutoutIndexPlusOne
-            && a.WhiteBackdropTextureId == b.WhiteBackdropTextureId
-            && a.TintFromTextureAlpha == b.TintFromTextureAlpha
+                && a.WhiteBackdropTextureId == b.WhiteBackdropTextureId
+                && a.TextBrushTextureId == b.TextBrushTextureId
+                && a.TintFromTextureAlpha == b.TintFromTextureAlpha
                 && a.IndexOffset + a.ElementCount == b.IndexOffset
                 && MathF.Abs(a.Opacity - b.Opacity) <= 0.000001f
                 && a.Callback is null && b.Callback is null
@@ -2344,6 +2348,7 @@ public sealed partial class UiDrawListBuilder
                 && last.VertexOffset == cmd.VertexOffset
                 && last.CircleCutoutIndexPlusOne == cmd.CircleCutoutIndexPlusOne
                 && last.WhiteBackdropTextureId == cmd.WhiteBackdropTextureId
+                && last.TextBrushTextureId == cmd.TextBrushTextureId
                 && last.TintFromTextureAlpha == cmd.TintFromTextureAlpha
                 && MathF.Abs(last.Opacity - cmd.Opacity) <= 0.000001f
                 && last.Callback is null && cmd.Callback is null
@@ -2828,7 +2833,7 @@ public sealed partial class UiDrawListBuilder
         return new UiRect(x1, y1, x2 - x1, y2 - y1);
     }
 
-    private static UiRect Union(UiRect a, UiRect b)
+    internal static UiRect Union(UiRect a, UiRect b)
     {
         var x1 = MathF.Min(a.X, b.X);
         var y1 = MathF.Min(a.Y, b.Y);
@@ -2889,7 +2894,7 @@ public sealed partial class UiDrawListBuilder
         return new UiRect(bounds.X - padding, bounds.Y - padding, bounds.Width + padding * 2f, bounds.Height + padding * 2f);
     }
 
-    private static UiRect GetEffectiveSchedulingBounds(in UiDrawCommand command)
+    internal static UiRect GetEffectiveSchedulingBounds(in UiDrawCommand command)
     {
         var bounds = command.Bounds;
         if (command.Translation == default)

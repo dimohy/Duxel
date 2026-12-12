@@ -58,7 +58,7 @@ public static partial class Material
         protected override UiVector2 MeasureContent(UiControlContext context)
         {
             var text = _getter?.Invoke() ?? _text;
-            using var typography = context.BeginTypography<UiSemiboldTypeface, LabelSmallScale>(_child is null && !string.IsNullOrEmpty(text));
+            using var typography = context.BeginTypography<UiMediumTypeface, LabelSmallScale>(_child is null && !string.IsNullOrEmpty(text));
             return MeasureBadge(context, text, out _, out _);
         }
 
@@ -66,7 +66,7 @@ public static partial class Material
         {
             var context = new UiControlContext(ui);
             var text = _getter?.Invoke() ?? _text;
-            using var typography = context.BeginTypography<UiSemiboldTypeface, LabelSmallScale>(_child is null && !string.IsNullOrEmpty(text));
+            using var typography = context.BeginTypography<UiMediumTypeface, LabelSmallScale>(_child is null && !string.IsNullOrEmpty(text));
             var size = context.ConstrainToLayout(MeasureBadge(context, text, out var childSize, out var block));
             var origin = ui.AllocateLayoutBox(size);
             if (size.X <= 0 || size.Y <= 0)
@@ -88,7 +88,7 @@ public static partial class Material
             {
                 var inner = new UiRect(bounds.X + (bounds.Width - childSize.X) / 2,
                     bounds.Y + (bounds.Height - childSize.Y) / 2, childSize.X, childSize.Y);
-                using var defaults = ui.BeginTextDefaults(ToTextDefaults(Material3TextStyle.LabelSmall) with { Color = actualInk });
+                using var defaults = ui.BeginTextDefaults(ToTextDefaults(context.Theme, Material3TextStyle.LabelSmall) with { Color = actualInk });
                 ui.PushStyleColor(UiStyleColor.Text, actualInk);
                 try { ui.RenderClippedLayoutChild(child, inner, bounds); }
                 finally { ui.PopStyleColor(); }
@@ -107,7 +107,7 @@ public static partial class Material
             if (_child is { } child)
             {
                 var constraints = context.LayoutConstraints;
-                using var defaults = context.BeginTextDefaults(ToTextDefaults(Material3TextStyle.LabelSmall));
+                using var defaults = context.BeginTextDefaults(ToTextDefaults(context.Theme, Material3TextStyle.LabelSmall));
                 childSize = context.Immediate.MeasureClippedLayoutDecoration(child,
                     new(0, MathF.Max(0, constraints.MaxWidth - 2 * BadgePadding), 0, constraints.MaxHeight));
             }
@@ -124,37 +124,77 @@ public static partial class Material
 
     private sealed class MaterialBadgedBox(UiWidget anchor, UiWidget badge) : UiMultiChildWidget([anchor, badge], childKeys: ["anchor", "badge"])
     {
-        private UiRetainedLayout<UiVector2>? _anchorLayout;
+        private readonly record struct AnchorLayout(UiContainerLayoutResult Layout, UiBoxConstraints Parent, bool MeasuredBaselines);
+        private UiRetainedLayout<AnchorLayout>? _anchorLayout;
 
         internal override bool AllowsVisualOverflow => true;
         protected override bool CanRetainMeasurement => CanRetainOwnedMeasurement(Children[0]);
         internal override void InvalidateRetainedMeasurement() => _anchorLayout?.Invalidate();
 
         protected override UiVector2 MeasureContent(UiControlContext context)
-            => MeasureOwnedChild(this, Children[0], context, context.LayoutConstraints, ref _anchorLayout, render: false);
+        {
+            var layout = MeasureAnchor(context, render: false).Layout;
+            context.SetMeasuredTextBaselines(layout.TextBaselines);
+            return layout.Size;
+        }
+
+        private AnchorLayout MeasureAnchor(UiControlContext context, bool render)
+        {
+            var cache = _anchorLayout ??= new();
+            var retain = context.CanRetainLayoutMeasurement && CanRetainOwnedMeasurement(Children[0]);
+            if ((!context.MeasuresTextBaselines || cache.CachedResult.MeasuredBaselines) &&
+                cache.TryGet(context, render, out var prepared, allowMeasurementReuse: retain))
+                return prepared;
+            var attempt = cache.Begin(context);
+            var constraints = context.LayoutConstraints;
+            var layout = UiSingleChildLayoutGeometry.Align(context, Children[0], UiAlignment.Center, new(1, 1), constraints);
+            var result = new AnchorLayout(layout, constraints, context.MeasuresTextBaselines);
+            cache.Commit(context, attempt, result, layout.Size, retain);
+            return result;
+        }
 
         internal override UiVector2? InteractiveContentOffset(UiVector2 size, bool rightToLeft)
-            => Children[0].GetInteractiveContentOffset(size, rightToLeft);
+        {
+            if (_anchorLayout is not { CachedResult.Layout: var layout } || layout.Size != size)
+                return Children[0].GetInteractiveContentOffset(size, rightToLeft);
+            var child = layout.Child;
+            return Children[0].GetInteractiveContentOffset(new(child.Width, child.Height), rightToLeft) is { } offset
+                ? new UiVector2(child.X + offset.X, child.Y + offset.Y)
+                : null;
+        }
 
         protected override void RenderControl(UiImmediateContext ui)
         {
             var context = new UiControlContext(ui);
-            var constraints = context.LayoutConstraints;
-            var size = MeasureOwnedChild(this, Children[0], context, constraints, ref _anchorLayout, render: true);
+            var (layout, parent, _) = MeasureAnchor(context, render: true);
+            var size = layout.Size;
             var clip = context.ClipRect;
-            // The allocated box belongs to the anchor. A badge can be larger than that box.
-            var badgeSize = context.MeasureConstrained(Children[1], new(0, clip.Width, 0, clip.Height));
+            // A decoration host reserves space around the anchor for the badge.
+            var placement = ui.DecorationPlacement;
+            var badgeSize = context.MeasureConstrained(Children[1], new(0, placement?.Bounds.Width ?? parent.MaxWidth,
+                0, placement?.Bounds.Height ?? parent.MaxHeight));
             var origin = ui.AllocateLayoutBox(size);
             var root = new UiRect(origin.X, origin.Y, size.X, size.Y);
-            ui.RenderParentDataChild(Children[0], null, root, root);
+            var anchorBounds = layout.Child with { X = origin.X + layout.Child.X, Y = origin.Y + layout.Child.Y };
+            ui.RenderParentDataChild(Children[0], null, anchorBounds, root);
 
             if (badgeSize.X > 0 && badgeSize.Y > 0)
             {
-                var hasContent = badgeSize.X > DotBadgeSize;
+                // The slot inherits minimum width, but its child keeps its natural width at the logical start.
+                var slotWidth = MathF.Max(parent.MinWidth, badgeSize.X);
+                var hasContent = slotWidth > DotBadgeSize;
                 var horizontalOverlap = hasContent ? 12 : 6;
                 var verticalOverlap = hasContent ? 14 : 6;
-                var x = context.RightToLeft ? root.X + horizontalOverlap - badgeSize.X : root.X + root.Width - horizontalOverlap;
-                var bounds = new UiRect(x, root.Y + verticalOverlap - badgeSize.Y, badgeSize.X, badgeSize.Y);
+                var rtl = placement?.RightToLeft ?? context.RightToLeft;
+                var x = rtl ? root.X + horizontalOverlap - slotWidth : root.X + root.Width - horizontalOverlap;
+                var y = root.Y + verticalOverlap - badgeSize.Y;
+                if (placement is { Bounds: var limits })
+                {
+                    x = rtl ? MathF.Max(x, limits.X) : MathF.Min(x, limits.X + limits.Width - slotWidth);
+                    y = MathF.Max(y, limits.Y);
+                }
+                if (rtl) x += slotWidth - badgeSize.X;
+                var bounds = new UiRect(x, y, badgeSize.X, badgeSize.Y);
                 ui.RenderParentDataChild(Children[1], null, bounds, clip);
             }
             ui.FinishLayoutBox(origin, size);

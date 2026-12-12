@@ -2,12 +2,14 @@ using Duxel.Core;
 
 namespace Duxel.Material3;
 
-// Timing follows the Material 3 common ripple implementation. Android uses RippleDrawable.
+// Material's common timing is used unless a surface follows Android's patterned touch ripple.
 internal sealed class MaterialRipple
 {
     private const double ExpansionSeconds = .225;
     private const double FadeInSeconds = .075;
     private const double FadeOutSeconds = .15;
+    private const double PatternedEnterSeconds = .45;
+    private const double PatternedExitSeconds = .375;
     private const float PressOpacity = .1f;
     private static readonly UiCubicBezier Expansion = new(.4, 0, .2, 1);
 
@@ -18,13 +20,30 @@ internal sealed class MaterialRipple
     private double _layerDuration;
     private bool _held;
     private int _lastFrame;
-    private MaterialEffectsSpring _buttonFocus;
-    private int _buttonFocusFrame;
+    private MaterialEffectsSpring _insetFocus;
+    private int _insetFocusFrame;
+
+    private static Material3RippleOptions? Scope(UiControlContext context) =>
+        context.Immediate.ControlFeedback as Material3RippleOptions;
+
+    internal static bool FocusUsesRing(UiControlContext context, bool defaultRing) =>
+        context.Theme.ForcedColors.HasValue || (Scope(context)?.Focus switch
+        {
+            Material3RippleFocus.StateLayer => false,
+            Material3RippleFocus.InsetRing => true,
+            _ => defaultRing
+        });
+
+    internal static bool UsesLegacyFocus(UiControlContext context) =>
+        context.Theme.ForcedColors.HasValue || Scope(context) is null or { Enabled: true, Focus: null };
+
+    internal static bool UsesInsetFocus(UiControlContext context) =>
+        Scope(context) is { Enabled: true, Focus: Material3RippleFocus.InsetRing };
 
     internal static void Paint(ref MaterialRipple? state, UiControlContext context, UiRect bounds,
         UiRoundedSurfaceStyle shape, UiColor ink, UiButtonInteraction input, UiInteraction external,
         bool enabled, bool useFocusRing, bool reducedMotion = false, UiVector2? pointerPosition = null,
-        UiRect? shapeBounds = null, float? pressRadius = null, bool deferFocusRing = false)
+        UiRect? shapeBounds = null, float? pressRadius = null, bool deferFocusRing = false, bool patternedTouch = false)
     {
         var ui = context.Immediate;
         if (!enabled || !ui.IsHostWindowActive || bounds.Width <= 0 || bounds.Height <= 0)
@@ -46,7 +65,18 @@ internal sealed class MaterialRipple
             return;
         }
 
-        if (focused && useFocusRing && !deferFocusRing)
+        var options = Scope(context);
+        if (options is { Enabled: false })
+        {
+            state = null;
+            return;
+        }
+
+        ink = options?.Color ?? ink;
+        var pressOpacity = options?.PressOpacity ?? PressOpacity;
+        useFocusRing = FocusUsesRing(context, useFocusRing);
+        var paintInsetRing = !deferFocusRing && options?.Focus == Material3RippleFocus.InsetRing;
+        if (focused && useFocusRing && !deferFocusRing && !paintInsetRing)
             Outline(context, bounds, shape, Material3Theme.Colors(theme).Primary);
         var activeLayers = (hovered ? UiInteraction.Hover : UiInteraction.None) |
             (focused && !useFocusRing ? UiInteraction.Focus : UiInteraction.None) |
@@ -54,24 +84,29 @@ internal sealed class MaterialRipple
         if (reducedMotion || ui.HostPrefersReducedMotion)
         {
             state = null;
-            var opacity = held ? PressOpacity : dragged ? .16f : focused && !useFocusRing ? .1f : hovered ? .08f : 0;
+            var layer = dragged ? UiInteraction.Drag : focused && !useFocusRing ? UiInteraction.Focus :
+                hovered ? UiInteraction.Hover : UiInteraction.None;
+            var opacity = held && pressOpacity > 0 ? pressOpacity : LayerOpacity(layer, options);
             if (opacity > 0)
             {
                 using var clip = context.Clip(bounds);
                 using var outline = shape.ClipContents(context, shapeBounds ?? bounds);
                 context.Frame(bounds, Material3Theme.WithOpacity(ink, opacity), default, 0, 0);
             }
-            return;
+        }
+        else if (state is not null || (pressOpacity > 0 && (held || input.Activated)) || activeLayers != UiInteraction.None)
+        {
+            (state ??= new()).Advance(ui, context, bounds, shape, ink, input, held, activeLayers, pointerPosition,
+                shapeBounds ?? bounds, pressRadius, pressOpacity, options, patternedTouch);
         }
 
-        if (state is null && !held && !input.Activated && activeLayers == UiInteraction.None)
-            return;
-        (state ??= new()).Advance(ui, context, bounds, shape, ink, input, held, activeLayers, pointerPosition, shapeBounds ?? bounds, pressRadius);
+        if (paintInsetRing)
+            PaintInsetFocus(ref state, context, shapeBounds ?? bounds, shape, focused, reducedMotion);
     }
 
     private void Advance(UiImmediateContext ui, UiControlContext context, UiRect bounds, UiRoundedSurfaceStyle shape,
         UiColor ink, UiButtonInteraction input, bool held, UiInteraction activeLayers, UiVector2? pointerPosition, UiRect shapeBounds,
-        float? pressRadius)
+        float? pressRadius, float pressOpacity, Material3RippleOptions? options, bool patternedTouch)
     {
         var frame = ui.GetFrameCount();
         if (frame > _lastFrame + 1 || frame < _lastFrame)
@@ -86,7 +121,13 @@ internal sealed class MaterialRipple
         var now = ui.GetTime();
         UpdateLayers(activeLayers);
 
-        if (!_held && (held || input.Activated))
+        if (pressOpacity <= 0)
+        {
+            _press = null;
+            _outgoing?.Clear();
+            held = false;
+        }
+        else if (!_held && (held || input.Activated))
         {
             if (_press is { } previous && previous.EndTime > now)
                 (_outgoing ??= []).Add(previous with { Released = previous.Released ?? now });
@@ -96,13 +137,13 @@ internal sealed class MaterialRipple
             var origin = localPointer
                 ? new UiVector2(point.X - bounds.X, point.Y - bounds.Y)
                 : new UiVector2(bounds.Width * .5f, bounds.Height * .5f);
-            _press = new(now, origin, held ? null : now);
+            _press = new(now, origin, held ? null : now, patternedTouch && localPointer && ui.IsTouchContact);
         }
         else if (_held && !held && _press is { } released)
             _press = released with { Released = now };
         _held = held;
 
-        var opacity = ui.AnimateFloat(ref _stateOpacity, LayerOpacity(_layers.Current),
+        var opacity = ui.AnimateFloat(ref _stateOpacity, LayerOpacity(_layers.Current, options),
             new UiTransitionOptions(_layerDuration, UiAnimationEasing.Linear));
         if (_press is { } current && now >= current.EndTime)
             _press = null;
@@ -119,9 +160,9 @@ internal sealed class MaterialRipple
             context.Frame(bounds, Material3Theme.WithOpacity(ink, opacity), default, 0, 0);
         if (_outgoing is { Count: > 0 } outgoing)
             foreach (var wave in outgoing)
-                DrawWave(ui, context, bounds, ink, wave, now, pressRadius);
+                DrawWave(ui, context, bounds, ink, wave, now, pressRadius, pressOpacity);
         if (_press is { } press)
-            DrawWave(ui, context, bounds, ink, press, now, pressRadius);
+            DrawWave(ui, context, bounds, ink, press, now, pressRadius, pressOpacity);
     }
 
     private void UpdateLayers(UiInteraction active)
@@ -137,21 +178,39 @@ internal sealed class MaterialRipple
             };
     }
 
-    private static float LayerOpacity(UiInteraction layer) => layer switch
+    private static float LayerOpacity(UiInteraction layer, Material3RippleOptions? options) => layer switch
     {
-        UiInteraction.Hover => .08f,
-        UiInteraction.Focus => .1f,
-        UiInteraction.Drag => .16f,
+        UiInteraction.Hover => options?.HoverOpacity ?? .08f,
+        UiInteraction.Focus => options?.FocusOpacity ?? .1f,
+        UiInteraction.Drag => options?.DragOpacity ?? .16f,
         _ => 0
     };
 
     private static void DrawWave(UiImmediateContext ui, UiControlContext context, UiRect bounds, UiColor ink, Wave wave,
-        double now, float? pressRadius)
+        double now, float? pressRadius, float pressOpacity)
     {
         var age = Math.Max(0, now - wave.Started);
+        if (wave.Patterned)
+        {
+            var enter = Math.Clamp(age / PatternedEnterSeconds, 0, 1);
+            var exit = Math.Clamp((now - wave.FadeStart) / PatternedExitSeconds, 0, 1);
+            var progress = (float)(enter < 1 ? Expansion.Evaluate((float)enter) * .5 : .5 + exit * .5);
+            var radius = pressRadius ?? float.Hypot(bounds.Width, bounds.Height) * .5f + 10;
+            var scale = ui.ContentScale;
+            var roundedRadius = MathF.Floor(radius * scale + .5f) / scale;
+            var phase = (float)((wave.Started * 1000 % 8000) + Math.Min(age * 1000, 7000) / 214);
+            context.PatternedRipple(bounds, wave.Origin, roundedRadius * 2.3f,
+                Material3Theme.WithOpacity(ink, pressOpacity), progress, phase);
+            if (enter < 1 || wave.Released.HasValue)
+            {
+                var boundary = enter < 1 ? wave.Started + PatternedEnterSeconds : wave.EndTime;
+                ui.RequestFrameAt(Math.Min(boundary, now + UiTransitionOptions.DefaultFrameIntervalSeconds));
+            }
+            return;
+        }
         var linear = (float)Math.Min(age / ExpansionSeconds, 1);
         var fade = wave.Released.HasValue ? Math.Clamp((now - wave.FadeStart) / FadeOutSeconds, 0, 1) : 0;
-        var opacity = PressOpacity * (float)((wave.Released.HasValue ? 1 : Math.Min(age / FadeInSeconds, 1)) * (1 - fade));
+        var opacity = pressOpacity * (float)((wave.Released.HasValue ? 1 : Math.Min(age / FadeInSeconds, 1)) * (1 - fade));
         if (opacity > 0)
         {
             var center = new UiVector2(bounds.X + float.Lerp(wave.Origin.X, bounds.Width * .5f, linear),
@@ -179,8 +238,8 @@ internal sealed class MaterialRipple
         context.Frame(inner, default, ink, MathF.Max(0, style.FitRadius(bounds) - inset), MathF.Min(2, MathF.Min(inner.Width, inner.Height) * .5f));
     }
 
-    internal static void PaintButtonFocus(ref MaterialRipple? state, UiControlContext context, UiRect bounds,
-        UiRoundedSurfaceStyle shape, bool focused)
+    internal static void PaintInsetFocus(ref MaterialRipple? state, UiControlContext context, UiRect bounds,
+        UiRoundedSurfaceStyle shape, bool focused, bool reducedMotion = false)
     {
         var ui = context.Immediate;
         if (!context.IsPresentationPass || !context.IsEnabled || !ui.IsHostWindowActive ||
@@ -188,47 +247,58 @@ internal sealed class MaterialRipple
             return;
 
         var forced = context.Theme.ForcedColors;
+        var options = Scope(context);
+        if (!forced.HasValue && options is { Enabled: false })
+            return;
         var progress = focused ? 1f : 0f;
-        if (!forced.HasValue && !context.ReducedToggleMotion && !ui.HostPrefersReducedMotion)
+        if (!forced.HasValue && !reducedMotion && !context.ReducedToggleMotion && !ui.HostPrefersReducedMotion)
         {
             if (state is null && !focused)
                 return;
-            progress = (state ??= new()).AdvanceButtonFocus(ui, focused, Material3Theme.IsExpressive(context.Theme));
+            var spring = Material3Theme.Spring(context.Theme, focused ? Material3SpringRole.FastSpatial : Material3SpringRole.FastEffects);
+            progress = (state ??= new()).AdvanceInsetFocus(ui, focused, spring);
         }
         if (progress <= 0)
             return;
 
         var palette = Material3Theme.Colors(context.Theme);
-        var outer = forced?.Highlight ?? palette.Secondary ?? palette.Primary;
-        var inner = forced?.HighlightText ?? palette.OnSecondary ?? palette.OnPrimary;
-        // The inner stroke starts one unit into the shape. The outer stroke covers its inset.
+        var outer = forced?.Highlight ?? options?.OuterStrokeColor ?? palette.Secondary ?? palette.Primary;
+        var inner = forced?.HighlightText ?? options?.InnerStrokeColor ?? palette.OnSecondary ?? palette.OnPrimary;
+        var strokeOptions = forced.HasValue ? null : options;
         var maximum = MathF.Min(bounds.Width, bounds.Height) * .5f;
         var scale = ui.ContentScale;
-        var outerWidth = MathF.Ceiling(2 * progress * scale) / scale;
-        var innerExtent = (MathF.Ceiling(progress * scale) + MathF.Ceiling(3 * progress * scale)) / scale;
-        shape.PaintOutline(context, bounds, inner, MathF.Min(innerExtent, maximum));
-        shape.PaintOutline(context, bounds, outer, MathF.Min(outerWidth, maximum));
+        PaintStroke(inner, strokeOptions?.InnerStrokeInset ?? 1, strokeOptions?.InnerStrokeWidth ?? 3);
+        PaintStroke(outer, strokeOptions?.OuterStrokeInset ?? 0, strokeOptions?.OuterStrokeWidth ?? 2);
+
+        void PaintStroke(UiColor color, float inset, float width)
+        {
+            var offset = RoundPixels(inset);
+            var thickness = MathF.Min(width == 0 ? 1 / scale : RoundPixels(width), maximum - offset);
+            if (thickness > 0)
+                shape.PaintOutline(context, bounds, color, thickness, offset);
+        }
+
+        float RoundPixels(float value) => MathF.Ceiling(value * progress * scale) / scale;
     }
 
-    private float AdvanceButtonFocus(UiImmediateContext ui, bool focused, bool expressive)
+    private float AdvanceInsetFocus(UiImmediateContext ui, bool focused, Material3SpringSpec spring)
     {
         var frame = ui.GetFrameCount();
         var now = ui.GetTime();
-        if (_buttonFocusFrame == 0 || frame > _buttonFocusFrame + 1 || frame < _buttonFocusFrame)
-            _buttonFocus.Reset(0, now);
-        _buttonFocusFrame = frame;
-        var damping = focused ? expressive ? .6 : .9 : 1;
-        var stiffness = focused ? expressive ? 800 : 1400 : 3800;
-        var progress = _buttonFocus.Advance(now, focused ? 1 : 0, false, damping, stiffness, .001, .02);
-        if (!_buttonFocus.Settled)
+        if (_insetFocusFrame == 0 || frame > _insetFocusFrame + 1 || frame < _insetFocusFrame)
+            _insetFocus.Reset(0, now);
+        _insetFocusFrame = frame;
+        var progress = _insetFocus.Advance(now, focused ? 1 : 0, false, spring, .001, .02);
+        if (!_insetFocus.Settled)
             ui.RequestFrameAt(now + UiTransitionOptions.DefaultFrameIntervalSeconds);
         return Math.Clamp(progress, 0, 1);
     }
 
-    private readonly record struct Wave(double Started, UiVector2 Origin, double? Released)
+    private readonly record struct Wave(double Started, UiVector2 Origin, double? Released, bool Patterned)
     {
-        internal double FadeStart => Math.Max(Started + ExpansionSeconds, Released ?? double.PositiveInfinity);
-        internal double EndTime => FadeStart + FadeOutSeconds;
+        internal double FadeStart => Math.Max(Started + (Patterned ? PatternedEnterSeconds : ExpansionSeconds),
+            Released ?? double.PositiveInfinity);
+        internal double EndTime => FadeStart + (Patterned ? PatternedExitSeconds : FadeOutSeconds);
     }
 }
 
@@ -288,20 +358,22 @@ internal struct MaterialItemRipples
 public static partial class Material
 {
     private static void PaintShapedButtonFeedback(UiControlContext context, UiRect bounds,
-        UiRoundedSurfaceStyle shape, UiColor ink, UiButtonInteraction input, UiInteraction external)
+        UiRoundedSurfaceStyle shape, UiColor ink, UiButtonInteraction input, UiInteraction external, bool useFocusRing = true)
     {
         var host = (IMaterialRippleHost)context.PaintOwner!;
-        PaintShapedButtonFeedback(ref host.Ripple, context, bounds, shape, ink, input, external);
+        PaintShapedButtonFeedback(ref host.Ripple, context, bounds, shape, ink, input, external, useFocusRing);
     }
 
     private static void PaintShapedButtonFeedback(ref MaterialRipple? ripple, UiControlContext context, UiRect bounds,
-        UiRoundedSurfaceStyle shape, UiColor ink, UiButtonInteraction input, UiInteraction external)
+        UiRoundedSurfaceStyle shape, UiColor ink, UiButtonInteraction input, UiInteraction external, bool useFocusRing = true)
     {
+        useFocusRing = MaterialRipple.FocusUsesRing(context, useFocusRing);
         MaterialRipple.Paint(ref ripple, context, bounds, shape, ink, input, external, context.IsEnabled,
-            useFocusRing: true, reducedMotion: context.ReducedToggleMotion, deferFocusRing: true);
+            useFocusRing, reducedMotion: context.ReducedToggleMotion, deferFocusRing: useFocusRing);
         shape.PaintBorder(context, bounds);
-        MaterialRipple.PaintButtonFocus(ref ripple, context, bounds, shape,
-            input.FocusVisible || (external & UiInteraction.Focus) != 0);
+        if (useFocusRing)
+            MaterialRipple.PaintInsetFocus(ref ripple, context, bounds, shape,
+                input.FocusVisible || (external & UiInteraction.Focus) != 0);
     }
 
     private class MaterialPressButton<TPresentation>(string label, Action onClick)

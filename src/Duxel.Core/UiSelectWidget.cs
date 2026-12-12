@@ -1,5 +1,6 @@
 namespace Duxel.Core;
 
+[UiDslOptions]
 public readonly record struct UiSelectOptions(float Width = 250, UiDropdownSize Size = UiDropdownSize.Medium,
     UiInputAppearance Appearance = UiInputAppearance.Outline, bool RightToLeft = false,
     float? MaximumPopupHeight = null, bool Invalid = false, string ExpandLabel = "Show options")
@@ -37,8 +38,8 @@ public class UiSelect<TBehavior, TPresentation> : UiControlWidget, IUiLabelTarge
         ArgumentException.ThrowIfNullOrWhiteSpace(label);
         ArgumentNullException.ThrowIfNull(items);
         _options = options ?? new(); _options.Validate();
-        if (items.Any(item => !item.Icon.IsEmpty || item.Description is not null))
-            throw new ArgumentException("Select accepts plain text options. Use Dropdown for icons or descriptions.", nameof(items));
+        if (items.Any(item => !item.Icon.IsEmpty || item.Description is not null || item.Slots is not null))
+            throw new ArgumentException("Select accepts plain text options. Use Dropdown for icons, descriptions or slots.", nameof(items));
         _selection = new(items, selection) { Required = Array.Exists(items, static item => item.Enabled) };
         _selection.Synchronize();
         if (selection.Value is null && Array.FindIndex(items, static item => item.Enabled) is var first && first >= 0)

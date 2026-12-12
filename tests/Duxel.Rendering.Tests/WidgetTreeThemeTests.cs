@@ -247,7 +247,12 @@ internal static class WidgetTreeThemeTests
         check(widgetAllocation <= legacyAllocation,
             $"inheritable factory construction does not increase allocated bytes: legacy={legacyAllocation}, widget={widgetAllocation}, count=1024");
         check(widgetAllocation * 4 <= legacyAllocation * 3,
-            "unowned declarative factories preserve the measured25-percent allocation reduction without retained identity storage");
+            "unowned declarative factories preserve the measured 25-percent allocation reduction without retained identity storage");
+        var iconContent = new UiButtonContent(UiMenuIcon.Create<UiFluentAddIcon, UiFluentAddFilledIcon>().WithContentVersion(42), IconOnly: true);
+        using (var withContent = new UiFluentButton("Icon") { Content = iconContent })
+        using (var textOnly = new UiFluentButton("Text") { Content = default })
+            check(withContent.Content == iconContent && textOnly.Content == default,
+                "optional button content retains the icon version and icon-only flag without changing plain buttons");
         using var inheritedButton = new DerivedButton();
         Frame(ui => { ui.SetCursorScreenPos(new(10, 10)); inheritedButton.Render(ui); },
             idle with

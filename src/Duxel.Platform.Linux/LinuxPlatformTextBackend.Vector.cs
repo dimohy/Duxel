@@ -8,34 +8,61 @@ public sealed unsafe partial class LinuxPlatformTextBackend
 {
     internal const float ObliqueSlant = 0.21255656f; // tan(12 degrees)
     private const string ObliquePrefix = "duxel-linux-oblique:";
+    private const string BoldPrefix = "duxel-linux-bold:";
+    private const string BoldObliquePrefix = "duxel-linux-bold-oblique:";
     private const int VectorGlyphCapacity = 512;
-    private readonly record struct VectorKey(string Path, float Size, bool Oblique, uint Glyph, float Tolerance);
+    private readonly record struct VectorKey(string Path, float Size, PlatformFontSimulation Simulation, uint Glyph, float Tolerance);
     private readonly record struct VectorGlyph(UiVector2[] Vertices, uint[] Indices, UiVectorCurve[] Curves);
     private readonly Dictionary<VectorKey, VectorGlyph> _vectorGlyphs = [];
     private readonly Queue<VectorKey> _vectorOrder = new();
     private nint _drawFunctions;
 
-    private static (string Path, bool Oblique) ResolveResource(string resource)
+    private static (string Path, PlatformFontSimulation Simulation) ResolveResource(string resource)
     {
-        var oblique = resource.StartsWith(ObliquePrefix, StringComparison.Ordinal);
-        var path = oblique ? Uri.UnescapeDataString(resource[ObliquePrefix.Length..]) : resource;
-        if (oblique && hb_version_atleast(3, 3, 0) == 0)
-            throw new NotSupportedException("Oblique font simulation requires HarfBuzz 3.3 or later.");
-        return (Path.GetFullPath(path), oblique);
+        if (resource.StartsWith(BoldObliquePrefix, StringComparison.Ordinal))
+            return ResolveVariant(resource, BoldObliquePrefix, PlatformFontSimulation.BoldOblique);
+        if (resource.StartsWith(BoldPrefix, StringComparison.Ordinal))
+            return ResolveVariant(resource, BoldPrefix, PlatformFontSimulation.Bold);
+        if (resource.StartsWith(ObliquePrefix, StringComparison.Ordinal))
+            return ResolveVariant(resource, ObliquePrefix, PlatformFontSimulation.Oblique);
+        return (Path.GetFullPath(resource), PlatformFontSimulation.None);
+
+        static (string, PlatformFontSimulation) ResolveVariant(string resource, string prefix, PlatformFontSimulation simulation)
+        {
+            CheckSimulation(simulation);
+            return (Path.GetFullPath(Uri.UnescapeDataString(resource[prefix.Length..])), simulation);
+        }
     }
+
+    private static void CheckSimulation(PlatformFontSimulation simulation)
+    {
+        if ((simulation & PlatformFontSimulation.Oblique) != 0 && hb_version_atleast(3, 3, 0) == 0)
+            throw new NotSupportedException("Oblique font simulation requires HarfBuzz 3.3 or later.");
+        if ((simulation & PlatformFontSimulation.Bold) != 0 && hb_version_atleast(7, 0, 0) == 0)
+            throw new NotSupportedException("Bold font simulation requires HarfBuzz 7 or later.");
+    }
+
+    private static string FontResourceKey(string path, PlatformFontSimulation simulation) => simulation switch
+    {
+        PlatformFontSimulation.None => path,
+        PlatformFontSimulation.Oblique => ObliquePrefix + Uri.EscapeDataString(path),
+        PlatformFontSimulation.Bold => BoldPrefix + Uri.EscapeDataString(path),
+        PlatformFontSimulation.BoldOblique => BoldObliquePrefix + Uri.EscapeDataString(path),
+        _ => throw new ArgumentOutOfRangeException(nameof(simulation)),
+    };
 
     public string GetFontVariantResource(string fontResource, PlatformFontSimulation simulation)
     {
         lock (_sync)
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
-            if (simulation is not (PlatformFontSimulation.None or PlatformFontSimulation.Oblique))
+            if ((simulation & ~PlatformFontSimulation.BoldOblique) != 0)
                 throw new ArgumentOutOfRangeException(nameof(simulation));
             var resource = ResolveResource(fontResource);
             if (!File.Exists(resource.Path))
                 throw new FileNotFoundException("The requested font file does not exist.", resource.Path);
-            return simulation == PlatformFontSimulation.None ? fontResource
-                : ObliquePrefix + Uri.EscapeDataString(resource.Path);
+            CheckSimulation(simulation);
+            return simulation == PlatformFontSimulation.None ? fontResource : FontResourceKey(resource.Path, simulation | resource.Simulation);
         }
     }
 
@@ -60,7 +87,8 @@ public sealed unsafe partial class LinuxPlatformTextBackend
             AppendVectorGlyphs(layout.Runs, request, layout.Metrics.FontAscent, glyphs);
             return new(ReadOnlyMemory<UiVector2>.Empty, layout.Metrics.Advance, layout.LogicalHeight, layout.Metrics.FontAscent)
             {
-                Glyphs = glyphs.ToArray()
+                Glyphs = glyphs.ToArray(),
+                LineBaselines = layout.Metrics.LineBaselines.Translate(layout.Metrics.FontAscent - layout.Metrics.Baseline)
             };
         }
     }
@@ -75,15 +103,18 @@ public sealed unsafe partial class LinuxPlatformTextBackend
         var width = 0f;
         var baseline = 0f;
         var y = 0f;
+        float? firstLineBaseline = null, lastLineBaseline = null;
         var lines = request.Text.Replace("\r\n", "\n", StringComparison.Ordinal)
             .Replace('\r', '\n')
             .Replace("\t", "    ", StringComparison.Ordinal).Split('\n');
         foreach (var line in lines)
         {
+            var runs = ShapeProjectedParagraph(line.Length == 0 ? " " : line, primary, secondary, y, out var advance,
+                out var lineBaseline, request.RightToLeft, request.LetterSpacing);
+            lastLineBaseline = y + lineBaseline;
+            firstLineBaseline ??= lastLineBaseline;
             if (line.Length != 0)
             {
-                var runs = ShapeProjectedParagraph(line, primary, secondary, y, out var advance,
-                    out var lineBaseline, request.RightToLeft, request.LetterSpacing);
                 width = MathF.Max(width, advance);
                 baseline = MathF.Max(baseline, lineBaseline);
                 AppendVectorGlyphs(runs, request, 0, glyphs);
@@ -92,7 +123,8 @@ public sealed unsafe partial class LinuxPlatformTextBackend
         }
         return new(ReadOnlyMemory<UiVector2>.Empty, width, y, baseline)
         {
-            Glyphs = glyphs.ToArray()
+            Glyphs = glyphs.ToArray(),
+            LineBaselines = new(firstLineBaseline, lastLineBaseline)
         };
     }
 
@@ -118,7 +150,7 @@ public sealed unsafe partial class LinuxPlatformTextBackend
     {
         if (_drawFunctions == 0)
             _drawFunctions = LinuxGlyphOutline.CreateFunctions();
-        var key = new VectorKey(font.Path, font.Size, font.Oblique, index, outlineOnly ? 0f : tolerance);
+        var key = new VectorKey(font.Path, font.Size, font.Simulation, index, outlineOnly ? 0f : tolerance);
         if (_vectorGlyphs.TryGetValue(key, out var mesh))
             return mesh;
         var outline = LinuxGlyphOutline.Extract(font.Shaper, index, _drawFunctions, tolerance, outlineOnly);

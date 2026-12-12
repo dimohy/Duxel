@@ -8,13 +8,20 @@ Build **Windows and Linux** desktop apps with **C# / .NET** and **Vulkan**. Duxe
 
 ## Choose a widget set
 
-Duxel 0.4.349 ships Fluent 2 and Material 3 as independent NuGet packages. Reference `Duxel.Fluent2` for Fluent controls and icon fonts, or `Duxel.Material3` for Material widgets and light, dark, or custom themes. Add `Duxel.FluentDsl` to compile YAML views with either set. [Package references and sample screens](docs/widget-sets.md)
+For YAML apps, the shared `Duxel.Dsl` compiler turns `.duxel` views and typed bindings into C#. Add `Duxel.Dsl` and the widget packages your app uses. A single view can use both sets. [Use Duxel.Dsl](docs/dsl.md#use-duxeldsl)
+
+| Widget set | NuGet package | YAML import |
+| --- | --- | --- |
+| Fluent 2 | `Duxel.Fluent2` | `using: [Fluent, Dux]` |
+| Material 3 | `Duxel.Material3` | `using: [Material, Dux]` |
 
 The Material 3 gallery includes component demos and a combined filters screen with C# and YAML examples. The support list uses AndroidX Compose Material 3 1.5.0 as its reference and tracks which components still need variant or behavior checks. [Material 3 coverage](docs/material3-coverage.md)
 
-## Fluent 2 YAML quickstart
+## YAML quickstart with Fluent 2
 
 **One YAML view and one C# file make a desktop app.** Duxel compiles the layout into Fluent 2 widget calls. The YAML binding creates a typed `Note` state that the C# button handler reads.
+
+Quick Note uses `Duxel.Dsl` and `Duxel.Fluent2` from the same release. [Use Duxel.Dsl in a new app](docs/dsl.md#use-duxeldsl)
 
 | Before · Quick note | After · Release note |
 | --- | --- |
@@ -44,8 +51,8 @@ view:
 
 ~~~csharp
 #!/usr/bin/env dotnet
-#:package Duxel.FluentDsl@0.4.349
-#:package Duxel.Fluent2@0.4.349
+#:package Duxel.Dsl@0.4.772
+#:package Duxel.Fluent2@0.4.772
 
 using Duxel.App;
 using Duxel.Generated.Views;
@@ -56,16 +63,16 @@ using var note = QuickNoteView.Create(
         : $"Preview: {state.Note.Value.Trim()}",
     requestFrame: DuxelApp.RequestFrame);
 
-FluentDslHost.Run(DuxelApp.Options(note.View, title: "Duxel Quick Note", width: 440, height: 260), args);
+DslHost.Run(DuxelApp.Options(note.View, title: "Duxel Quick Note", width: 440, height: 260), args);
 ~~~
 
-With the .NET 11 SDK installed, run the app from the repository root. The [NuGet package](https://www.nuget.org/packages/Duxel.FluentDsl) finds the `.duxel` view next to `app.cs` and selects the platform host. See the [Linux commands](docs/fluent-dsl.md#run-quick-note) for font setup.
+With the .NET 11 SDK installed, run the app from the repository root. The [NuGet package](https://www.nuget.org/packages/Duxel.Dsl) finds the `.duxel` view next to `app.cs` and selects the platform host. See the [Linux commands](docs/dsl.md#run-quick-note) for font setup.
 
 ~~~sh
 dotnet run --file samples/fba/fluent_dsl_quickstart/app.cs
 ~~~
 
-The example uses the YAML compiler and Fluent 2 at the same release version. [How to refresh the package](docs/fluent-dsl.md#use-the-latest-package)
+The example uses the YAML compiler and Fluent 2 at the same release version. [How to refresh the package](docs/dsl.md#use-duxeldsl)
 
 ### Run Quick Note from GitHub
 
@@ -125,7 +132,7 @@ dotnet watch --file samples/fba/fluent_dsl_quickstart/app.cs
 
 The heading and spacing change in the same window. The input and its preview keep their values.
 
-[Setup, YAML syntax, and the six-screen example](docs/fluent-dsl.md)
+[Setup, YAML syntax, and the six-screen example](docs/dsl.md)
 
 ## Why Duxel?
 
@@ -156,7 +163,7 @@ Duxel's median time to the first visible frame was **7.5% lower with NativeAOT**
 
 Give a web-enabled agent the [Duxel documentation index (`llms.txt`)](https://raw.githubusercontent.com/dimohy/Duxel/main/llms.txt). It links directly to the raw guides and runnable source. Agents working in a checkout can read [`AGENTS.md`](AGENTS.md) for repository instructions. [AI agent guide and API source map](docs/duxel-agent-reference.md)
 
-## Try Duxel Gallery 0.4.349
+## Try Duxel Gallery 0.4.772
 
 Install the [.NET 11 SDK](https://dotnet.microsoft.com/en-us/download/dotnet/11.0) and use a graphical desktop with Vulkan. The Gallery shows working controls, layout, images, SVG, and Markdown with C# examples you can copy.
 
@@ -165,7 +172,7 @@ Install the [.NET 11 SDK](https://dotnet.microsoft.com/en-us/download/dotnet/11.
 Paste this line into PowerShell to download and launch Gallery.
 
 ~~~powershell
-curl.exe -fsSLO https://github.com/dimohy/Duxel/releases/download/v0.4.349/duxel_gallery.cs; if ($?) { dotnet run --file duxel_gallery.cs }
+curl.exe -fsSLO https://github.com/dimohy/Duxel/releases/download/v0.4.772/duxel_gallery.cs; if ($?) { dotnet run --file duxel_gallery.cs }
 ~~~
 
 ### Start a Linux app
@@ -173,18 +180,20 @@ curl.exe -fsSLO https://github.com/dimohy/Duxel/releases/download/v0.4.349/duxel
 Use Bash on Linux or WSLg with X11/Xwayland and Vulkan. [Linux setup](docs/linux-platform.md)
 
 ~~~bash
-curl -fsSLO https://github.com/dimohy/Duxel/releases/download/v0.4.349/duxel_gallery_linux.cs && dotnet run --file duxel_gallery_linux.cs
+curl -fsSLO https://github.com/dimohy/Duxel/releases/download/v0.4.772/duxel_gallery_linux.cs && dotnet run --file duxel_gallery_linux.cs
 ~~~
 
 | Windows | Linux · Ubuntu 24.04 on WSLg |
 | --- | --- |
 | ![Windows Duxel Gallery showing the SizedBox demo and C# source](docs/images/duxel-0.4.0-gallery.png) | ![Linux Duxel Gallery showing the overview in Ubuntu 24.04 on WSLg](docs/images/duxel-0.4.0-gallery-linux.png) |
 
-From this repository, the library and both Gallery projects build for .NET **8, 9, 10, and 11**. See the [Gallery guide](docs/gallery-navigation.md) to select a runtime when running from source. The download commands above use the published 0.4.349 launchers.
+From this repository, the library and both Gallery projects build for .NET **8, 9, 10, and 11**. See the [Gallery guide](docs/gallery-navigation.md) to select a runtime when running from source. The download commands above use the published 0.4.772 launchers.
 
 On a Windows development machine, run `./run-gallery.ps1` for Windows or `./run-gallery-linux.ps1` for Ubuntu on WSLg. Both scripts use the checkout containing the launcher, normally the repository root on `main`. They report its commit and include local edits when checking build inputs. When the build inputs and output match, the launcher reuses the existing Windows build or Linux publish output. A changed input or missing output triggers a build and displays compiler output. Each window uses a temporary runtime copy that is removed when it closes. Use `-Verbose` to see paths and runtime diagnostics. `-SourceRoot` selects a particular checkout.
 
-To verify a particular sequence of pages, use `./run-gallery.ps1 -VerifyPages @('Moonlake', 'Sprite throughput')`. On WSLg, use `./run-gallery-linux.ps1 -Managed -SampleArguments @('--verify-pages', 'artifacts/gallery-page-check', 'Moonlake', 'Sprite throughput')`. Use a fresh output directory for each run. The resulting `result.json` lists the pages confirmed by Vulkan and identifies the pending page if verification stops early.
+To verify a particular sequence of pages, use `./run-gallery.ps1 -VerifyPages @('Moonlake', 'Sprite throughput')`. On WSLg, use `./run-gallery-linux.ps1 -Managed -SampleArguments @('--verify-pages', 'artifacts/gallery-page-check', 'Moonlake', 'Sprite throughput')`. Use a fresh output directory for each run. The resulting `result.json` records the Vulkan presentations, content scale and text scale, and identifies the pending page if verification stops early.
+
+When the default Linux Gallery runs on WSLg, it uses the installed Windows fonts and accessibility text size if the Windows files and interop are available. WSLg controls the window scale for each monitor.
 
 For throughput measurements, set `DUXEL_GALLERY_CONTINUOUS=1` to start with event-driven mode off. You can also switch it off in the Gallery toolbar. Set `DUXEL_VK_PRESENT_REUSE=0` when measuring a new Vulkan presentation on every frame, including frames with identical content.
 
@@ -208,7 +217,7 @@ A minimal Fluent 2 app published to **4.85 MB on Windows x64** targeting .NET 11
 ## Build with Duxel
 
 - Lay out Fluent 2 controls with `Dux`, style them with `Fluent`, and bind their values with `UiState<T>`.
-- Reference the Windows or Linux host in a project or via `#:package` in a file-based app. The source projects target .NET 8, 9, 10, and 11. The 0.4.349 host packages target the same four .NET versions. The launchers above use the .NET 11 SDK.
+- Reference the Windows or Linux host in a project or via `#:package` in a file-based app. The source projects target .NET 8, 9, 10, and 11. The 0.4.772 host packages target the same four .NET versions. The launchers above use the .NET 11 SDK.
 
 [Start a C# app](docs/getting-started-fba.md)
 
@@ -232,13 +241,13 @@ dotnet run --project samples/Duxel.Moonlake -c Release
 
 Run the same eight-gate race from above with `dotnet run --project samples/Duxel.Moonlake -c Release -- --2d`, or use `--3d` to follow the boat with a perspective camera. Move the pointer horizontally to steer. Both views share [MoonlakeRegatta](samples/Duxel.Scenes/MoonlakeRegatta.cs). Its `Play(ui, bounds, elapsedSeconds, view)` method handles input, simulation and drawing. The water uses `AddFilledRects` to submit 48 ripples together. Gate geometry stays resident while its camera transform changes.
 
-In Gallery, **Rendering APIs → Rendering experiments** groups related calls by what you can try. Time `AddImage` and `AddSprites` on the same input, inspect retained layers, pick objects through a pan-and-zoom camera, compare easing curves, or advance a GPU particle simulation. Each experiment includes a live preview, API notes and its C# source. **Clipping, masks and projection** demonstrates masked drawing and paint groups.
+In Gallery, **Rendering APIs → Rendering experiments** shows what to change and how to read each comparison. Time `AddImage` and `AddSprites` on the same input, compare layer builds and reuse, see what culling changes while picking objects, inspect each easing track's position, or step a GPU particle simulation. Each experiment explains the result and links to its C# source. **Clipping, masks and projection** demonstrates masked drawing and paint groups.
 
 The preview grows with the window. Drag the camera scene to pan and scroll down to zoom out around the pointer. Drag a disc in the layer experiment or click a track to redirect all three lights in the motion experiment.
 
 For a pannable scene, use [`UiCamera2D`](src/Duxel.Core/UiCamera2D.cs) from `Duxel.Core`. The [camera and picking example](samples/Duxel.Gallery/CameraPickingPage.cs) uses the same transform for drawing, pointer input and culling.
 
-In Gallery, open **System integration → Combined examples → Moonlake · combined** to play or pause the scene, read the API notes and switch between the exact C# files used by the build.
+In Gallery, open **Combined examples → Moonlake** to play or pause the scene, read the API notes and switch between the exact C# files used by the build. **Project board · Fluent 2** follows a release checklist from a sortable task table and editor to progress and recent activity. **Document library · Material 3** lets you organize a weekend trip, search and sort documents, edit notes, and prepare the whole travel pack for offline use with undo. The document library uses sample data.
 
 To embed the scene elsewhere, reference the [Duxel.Scenes project](samples/Duxel.Scenes/Duxel.Scenes.csproj) and keep one `MoonlakeScene` per view. The host supplies the drawing area and time:
 

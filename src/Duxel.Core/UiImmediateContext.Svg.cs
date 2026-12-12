@@ -100,7 +100,7 @@ public sealed partial class UiImmediateContext
                 continue;
             foreach (var list in layer.Lists)
                 foreach (var command in list.LocalCommands)
-                    if (command.TextureId == texture || command.WhiteBackdropTextureId == texture)
+                    if (command.TextureId == texture || command.SecondaryTextureId == texture)
                         return true;
         }
         return false;

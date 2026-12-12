@@ -3,11 +3,15 @@ using Duxel.Material3;
 
 internal static class Material3SelectionRenderingTests
 {
-    internal static void Run(string output, Action<bool, string> check)
+    internal static void RunMenu(string output, Action<bool, string> check)
     {
-        Material3SheetSurfaceRenderingTests.Run(output, check);
-        Material3SnackbarRenderingTests.Run(check);
-        Material3SnackbarHostTests.Run(check);
+        Material3MenuGroupRenderingTests.Run(output, check);
+        Material3MenuPlacementTests.Run(check);
+        Material3MenuItemRenderingTests.Run(output, check);
+    }
+
+    internal static void RunTooltips(Action<bool, string> check)
+    {
         Material3RichTooltipTests.Run(check);
         Material3PlainTooltipTests.Run(check);
         Material3TooltipPriorityTests.Run(check);
@@ -15,11 +19,24 @@ internal static class Material3SelectionRenderingTests
         Material3TooltipShapeTests.Run(check);
         Material3TooltipPathTests.Run(check);
         Material3TooltipPlacementTests.Run(check);
+    }
+
+    internal static void Run(string output, Action<bool, string> check)
+    {
+        Material3ScaffoldTests.Run(check);
+        Material3SheetSurfaceRenderingTests.Run(output, check);
+        Material3SnackbarRenderingTests.Run(check);
+        Material3SnackbarHostTests.Run(check);
+        RunTooltips(check);
         Material3RippleRenderingTests.Run(output, check);
+        Material3StandaloneSelectionTests.Run(check);
+        Material3ChipRenderingTests.Run(check);
         Material3ButtonSizesTests.Run(output, check);
+        Material3ToggleButtonSizesTests.Run(check);
         Material3IconButtonVariantsTests.Run(output, check);
         Material3ButtonOutlineTests.Run(output, check);
         Material3SplitFabFeedbackTests.Run(output, check);
+        Material3FabMenuTests.Run(check);
         Material3SplitFabFeedbackTests.CheckSplitShadowsAndPadding(output, check);
         Material3ButtonGroupTests.Run(output, check);
         Material3ButtonGroupOverflowTests.Run(output, check);
@@ -27,7 +44,9 @@ internal static class Material3SelectionRenderingTests
         Material3FloatingToolbarScrollTests.Run(check);
         Material3NavigationRippleRenderingTests.Run(output, check);
         Material3NavigationDestinationTests.Run(output, check);
+        Material3AppBarRenderingTests.Run(output, check);
         Material3DismissibleDrawerGestureTests.Run(check);
+        Material3ModalDrawerGestureTests.Run(check);
         Material3GroupedRippleRenderingTests.Run(output, check);
         Material3SegmentIconTests.Run(output, check);
         Material3SegmentPolygonTests.Run(output, check);
@@ -35,18 +54,20 @@ internal static class Material3SelectionRenderingTests
         Material3ListItemTests.Run(output, check);
         Material3SearchBarTests.Run(output, check);
         Material3CardRenderingTests.Run(output, check);
+        Material3ProgressTests.Run(output, check);
+        Material3WavyProgressTests.Run(output, check);
         Material3DividerRenderingTests.Run(check);
         Material3BadgeRenderingTests.Run(output, check);
         Material3ScrimRenderingTests.Run(check);
         Material3IconRenderingTests.Run(output, check);
         Material3DragHandleTests.Run(output, check);
-        Material3MenuGroupRenderingTests.Run(output, check);
-        Material3MenuPlacementTests.Run(check);
-        Material3MenuItemRenderingTests.Run(output, check);
+        RunMenu(output, check);
         Material3TextFieldRenderingTests.Run(check);
         Material3AutofillRenderingTests.Run(check);
         Material3AutofillSaveTests.Run(check);
         Material3AutofillSuggestionTests.Run(check);
+        Material3SwipeRenderingTests.Run(output, check);
+        Material3ElevationShadowTests.Run(output, check);
         using var fixture = new PresentationReuseTests.Fixture(1, true, PresentationTestPlatform.CreatePixelSized(660, 220));
         using var tree = new UiAccessibilityTree();
         fixture.Context.SetAccessibilityTree(tree);
@@ -423,7 +444,8 @@ internal static class Material3SelectionRenderingTests
 
             var refreshing = new UiState<bool>(false);
             using var circularRefresh = Material.PullToRefreshBox(new CarouselPaint(new(70, 105, 130)), refreshing.Binding,
-                () => { }, "새로고침", height: 142, width: 240, reducedMotion: true, threshold: 18);
+                () => { }, "새로고침", new Material3RefreshIndicatorOptions(MaxDistance: 18),
+                height: 142, width: 240, reducedMotion: true, threshold: 18);
             active = circularRefresh;
             var refreshRest = fixture.Capture(Draw, idle);
             refreshing.Value = true;
@@ -433,7 +455,7 @@ internal static class Material3SelectionRenderingTests
                 Pixel(circular, 96, 16) == Pixel(refreshRest, 96, 16),
                 $"Circular refresh stays clipped at the top with a local shadow (dark={dark})");
             using var flatRefresh = Material.PullToRefreshBox(new CarouselPaint(new(70, 105, 130)), refreshing.Binding,
-                () => { }, "낮은 새로고침", new Material3RefreshIndicatorOptions(Elevation: 0),
+                () => { }, "낮은 새로고침", new Material3RefreshIndicatorOptions(Elevation: 0, MaxDistance: 18),
                 height: 142, width: 240, reducedMotion: true, threshold: 18);
             active = flatRefresh;
             var flat = fixture.Capture(Draw, idle);
@@ -444,7 +466,8 @@ internal static class Material3SelectionRenderingTests
 
             var beforeExpressive = shadowStats.Uploads;
             using var expressiveRefresh = Material.PullToRefreshBox(new CarouselPaint(new(70, 105, 130)), refreshing.Binding,
-                () => { }, "강조형 새로고침", height: 142, width: 240, reducedMotion: true, threshold: 18,
+                () => { }, "강조형 새로고침", new Material3RefreshIndicatorOptions(MaxDistance: 18),
+                height: 142, width: 240, reducedMotion: true, threshold: 18,
                 indicatorStyle: Material3RefreshIndicatorStyle.Expressive);
             active = expressiveRefresh;
             var expressive = fixture.Capture(Draw, idle);
@@ -488,6 +511,25 @@ internal static class Material3SelectionRenderingTests
             check(Pixel(paintedContent, 132, 58) == 0xE46F51 && Pixel(paintedContent, 113, 39) != 0xE46F51 &&
                 Pixel(paintedContent, 154, 79) != 0xE46F51,
                 $"The configured indicator outline clips caller-supplied content (dark={dark})");
+
+            using var sizedRefresh = Material.PullToRefreshBox(new CarouselPaint(new(70, 105, 130)), refreshing.Binding,
+                () => { }, "넓은 새로고침", new Material3RefreshIndicatorOptions(Elevation: 0, ContainerColor: new(37, 96, 88))
+                { Width = 74, Height = 24 }, indicator: new CarouselPaint(new(228, 111, 81)),
+                height: 142, width: 240, threshold: 42);
+            active = sizedRefresh;
+            var sizedContent = fixture.Capture(Draw, idle);
+            check(Pixel(sizedContent, 104, 80) == 0xE46F51 && Pixel(sizedContent, 160, 80) == 0xE46F51 &&
+                Pixel(sizedContent, 132, 70) == 0xE46F51 && Pixel(sizedContent, 132, 93) != 0xE46F51 &&
+                Pixel(sizedContent, 96, 68) != 0xE46F51 && Pixel(sizedContent, 132, 45) != 0xE46F51,
+                $"A 74 by 24 custom indicator clips to its capsule and follows the independent 80-unit travel (dark={dark})");
+
+            using var shortRefresh = Material.PullToRefreshBox(new CarouselPaint(new(70, 105, 130)), refreshing.Binding,
+                () => { }, "낮은 새로고침 영역", height: 50, width: 240);
+            active = shortRefresh;
+            fixture.Capture(Draw, idle);
+            var clippedBounds = Find("낮은 새로고침 영역", UiAccessibilityRole.ProgressBar).Node.Bounds;
+            check(clippedBounds.Y == padding + 40 && clippedBounds.Width == 40 && clippedBounds.Height == 10,
+                $"A short viewport clips the refreshing indicator without moving its 80-unit anchor (dark={dark})");
 
             using var narrowRefresh = Material.PullToRefreshBox(new CarouselPaint(new(70, 105, 130)), refreshing.Binding,
                 () => { }, "좁은 새로고침", height: 142, width: 6, reducedMotion: true, threshold: 18);
@@ -533,6 +575,44 @@ internal static class Material3SelectionRenderingTests
             check(MarkChanges(spinner, spinning) > 12 && Pixel(spinner, 132, 56) == Pixel(spinning, 132, 56),
                 $"Only the refresh mark rotates after the surface has settled (dark={dark})");
 
+            foreach (var indicatorStyle in Enum.GetValues<Material3RefreshIndicatorStyle>())
+            {
+                var slow = CaptureRefreshMotion(indicatorStyle, 90);
+                var fast = CaptureRefreshMotion(indicatorStyle, 6400);
+                check(slow.Bounds == fast.Bounds && MarkChanges(slow.Blend, fast.Blend) > 12,
+                    $"The {indicatorStyle} refresh crossfade follows the scoped DefaultEffects spring (dark={dark})");
+                if (indicatorStyle == Material3RefreshIndicatorStyle.Circular)
+                    check(MarkChanges(slow.Arrow, fast.Arrow) > 12,
+                        $"The pull arrow opacity follows the scoped DefaultEffects spring at the threshold (dark={dark})");
+            }
+
+            (byte[] Arrow, byte[] Blend, UiRect Bounds) CaptureRefreshMotion(Material3RefreshIndicatorStyle indicatorStyle, double stiffness)
+            {
+                const string label = "Scoped refresh motion";
+                var busy = new UiState<bool>(false);
+                var body = Material.PullToRefreshBox(new CarouselPaint(new(70, 105, 130)), busy.Binding, () => { },
+                    label, height: 142, width: 240, indicatorStyle: indicatorStyle);
+                using var scopedRefresh = Material.MaterialTheme(body,
+                    new() { SpringScheme = new(DefaultEffects: new(1, stiffness)) });
+                active = scopedRefresh;
+                fixture.Capture(Draw, idle);
+                fixture.Capture(Draw, idle with { MousePosition = new(130, 32), LeftMouseDown = true, LeftMousePressed = true });
+                var below = idle with { MousePosition = new(130, 176), LeftMouseDown = true };
+                fixture.Capture(Draw, below);
+                fixture.Capture(Draw, below);
+                fixture.Context.State.AdvanceTime(.2f);
+                fixture.Capture(Draw, below);
+                var atThreshold = below with { MousePosition = new(130, 192) };
+                fixture.Capture(Draw, atThreshold);
+                fixture.Context.State.AdvanceTime(.04f);
+                var arrowFrame = fixture.Capture(Draw, atThreshold);
+                busy.Value = true;
+                fixture.Capture(Draw, idle);
+                fixture.Context.State.AdvanceTime(.06f);
+                var blendFrame = fixture.Capture(Draw, idle);
+                return (arrowFrame, blendFrame, Find(label, UiAccessibilityRole.ProgressBar).Node.Bounds);
+            }
+
             var loadingProgress = 0f;
             using var shapedLoading = Material.ContainedLoadingIndicator(() => loadingProgress);
             active = shapedLoading;
@@ -558,6 +638,10 @@ internal static class Material3SelectionRenderingTests
             var circleArea = LoadingInkArea(loadingCircle);
             var middleArea = LoadingInkArea(loadingMiddle);
             var flowerArea = LoadingInkArea(loadingFlower);
+            var activeWidth = Enumerable.Range((int)loadingBounds.X, (int)loadingBounds.Width)
+                .Count(x => Pixel(loadingCircle, x, loadingY) == loadingInk);
+            check(loadingBounds.Width == 48 && loadingBounds.Height == 48 && activeWidth is >= 37 and <= 39,
+                $"Contained loading uses the 48-unit container and 38-unit active circle (dark={dark}, active={activeWidth})");
             check(circleArea > middleArea && middleArea > flowerArea && flowerArea > 150 &&
                 Pixel(loadingCircle, loadingX, containerY) == Pixel(loadingFlower, loadingX, containerY),
                 $"Loading progress morphs through distinct filled shapes with a stationary container (dark={dark}, ink={circleArea}/{middleArea}/{flowerArea})");
@@ -693,6 +777,43 @@ internal static class Material3SelectionRenderingTests
                 Pixel(customLoop, loadingX, containerY) == Pixel(customLoop, 8, 8),
                 $"Custom uncontained loading loops to its first polygon and remains accessible (dark={dark})");
 
+            var readProgress = float.NaN;
+            using var plainProgress = Material.LoadingIndicator(() => readProgress,
+                new Material3LoadingIndicatorOptions { AccessibleLabel = "File transfer" });
+            active = plainProgress;
+            var invalidProgressFrame = fixture.Capture(Draw, idle);
+            var invalidProgress = Find("File transfer", UiAccessibilityRole.ProgressBar).Node;
+            readProgress = float.NegativeInfinity;
+            var minimumFrame = fixture.Capture(Draw, idle);
+            var minimumProgress = Find("File transfer", UiAccessibilityRole.ProgressBar).Node;
+            readProgress = float.PositiveInfinity;
+            var maximumFrame = fixture.Capture(Draw, idle);
+            var maximumProgress = Find("File transfer", UiAccessibilityRole.ProgressBar).Node;
+            check(invalidProgress.Bounds.Width == 48 && invalidProgress.Bounds.Height == 48 &&
+                invalidProgress.Range?.Value == 0 && minimumProgress.Range?.Value == 0 && maximumProgress.Range?.Value == 1 &&
+                !invalidProgress.Busy && invalidProgressFrame.AsSpan().SequenceEqual(minimumFrame) &&
+                !minimumFrame.AsSpan().SequenceEqual(maximumFrame),
+                $"Plain loading clamps progress and exposes its getter range and name (dark={dark})");
+
+            using var plainStopped = Material.LoadingIndicator(new Material3LoadingIndicatorOptions
+            {
+                AccessibleLabel = "Waiting for files",
+                ReducedMotion = true,
+            });
+            active = plainStopped;
+            var stoppedFrame = fixture.Capture(Draw, idle);
+            var stoppedNode = Find("Waiting for files", UiAccessibilityRole.ProgressBar).Node;
+            fixture.Context.State.AdvanceTime(.21f);
+            check(stoppedNode is { Busy: true, Range: null } && stoppedFrame.AsSpan().SequenceEqual(fixture.Capture(Draw, idle)),
+                $"The loading option freezes the shape and retains indeterminate semantics (dark={dark})");
+            using var hostStopsMotion = Material.LoadingIndicator();
+            active = hostStopsMotion;
+            var hostStoppedFrame = fixture.Capture(Draw, idle, prefersReducedMotion: true);
+            fixture.Context.State.AdvanceTime(.35f);
+            check(hostStoppedFrame.AsSpan().SequenceEqual(stoppedFrame) &&
+                hostStoppedFrame.AsSpan().SequenceEqual(fixture.Capture(Draw, idle, prefersReducedMotion: true)),
+                $"Both the host preference and explicit option freeze the same loading shape (dark={dark})");
+
             using var split = Material.SplitButtonLayout("현재 필터 적용", () => { }, "옵션 더 보기", () => { });
             active = split;
             var splitIdle = fixture.Capture(Draw, idle);
@@ -780,7 +901,7 @@ internal static class Material3SelectionRenderingTests
             var sliderIdle = fixture.Capture(Draw, idle);
             var sliderBounds = Find("현재 수준", UiAccessibilityRole.Slider).Node.Bounds;
             var thumbX = (int)(sliderBounds.X + sliderBounds.Width / 2);
-            var maxX = (int)(sliderBounds.X + sliderBounds.Width - 8);
+            var maxX = (int)(sliderBounds.X + sliderBounds.Width - 2);
             var labelY = (int)sliderBounds.Y - 8;
             var thumbPointer = idle with { MousePosition = new(thumbX, sliderBounds.Y + sliderBounds.Height / 2) };
             var hoverLabel = fixture.Capture(Draw, thumbPointer);
@@ -810,8 +931,8 @@ internal static class Material3SelectionRenderingTests
             var rangeFrame = fixture.Capture(Draw, idle);
             var lower = Find("라벨 하한", UiAccessibilityRole.Slider).Node;
             var upper = Find("라벨 상한", UiAccessibilityRole.Slider).Node;
-            var railLeft = lower.Bounds.X + 8;
-            var railWidth = upper.Bounds.X + upper.Bounds.Width - railLeft - 8;
+            var railLeft = lower.Bounds.X + 10;
+            var railWidth = upper.Bounds.X + upper.Bounds.Width - railLeft - 10;
             var lowX = (int)(railLeft + railWidth * .25f);
             var highX = (int)(railLeft + railWidth * .75f);
             var above = (int)lower.Bounds.Y - 8;
@@ -826,8 +947,8 @@ internal static class Material3SelectionRenderingTests
             var mirroredRange = fixture.Capture(Draw, idle);
             var rtlLower = Find("라벨 하한", UiAccessibilityRole.Slider).Node.Bounds;
             var rtlUpper = Find("라벨 상한", UiAccessibilityRole.Slider).Node.Bounds;
-            var rtlRailLeft = rtlUpper.X + 8;
-            var rtlRailWidth = rtlLower.X + rtlLower.Width - rtlRailLeft - 8;
+            var rtlRailLeft = rtlUpper.X + 10;
+            var rtlRailWidth = rtlLower.X + rtlLower.Width - rtlRailLeft - 10;
             var mirroredLowX = (int)(rtlRailLeft + rtlRailWidth * .85f);
             var mirroredHighX = (int)(rtlRailLeft + rtlRailWidth * .35f);
             var unmirroredLowX = (int)(rtlRailLeft + rtlRailWidth * .15f);
@@ -851,7 +972,7 @@ internal static class Material3SelectionRenderingTests
             var verticalIdle = fixture.Capture(Draw, idle);
             var verticalBounds = Find("세로 값", UiAccessibilityRole.Slider).Node.Bounds;
             var verticalX = (int)(verticalBounds.X + verticalBounds.Width / 2);
-            var verticalY = (int)(verticalBounds.Y + 8 + (verticalBounds.Height - 16) * .75f);
+            var verticalY = (int)(verticalBounds.Y + 10 + (verticalBounds.Height - 20) * .25f);
             var verticalHover = fixture.Capture(Draw, idle with { MousePosition = new(verticalX, verticalY) });
             check(Pixel(verticalHover, verticalX + 9, verticalY - 7) != Pixel(verticalIdle, verticalX + 9, verticalY - 7) &&
                 Pixel(verticalHover, verticalX + 9, verticalY + 7) == Pixel(verticalIdle, verticalX + 9, verticalY + 7),

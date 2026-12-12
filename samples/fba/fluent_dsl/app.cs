@@ -1,7 +1,7 @@
 #!/usr/bin/env dotnet
 #:property DuxelViewFiles=Views/**/*.duxel
-#:package Duxel.FluentDsl@0.4.349
-#:package Duxel.Fluent2@0.4.349
+#:package Duxel.Dsl@0.4.772
+#:package Duxel.Fluent2@0.4.772
 #:include Actions/*.cs
 
 using Duxel.App;
@@ -30,8 +30,8 @@ var root = new UiView(ui =>
     navigation.Render(ui);
     activeView.Render(ui);
 });
-var options = DuxelApp.Options(root, title : "Duxel Fluent DSL", width : 720, height : 500);
-FluentDslHost.Run(options with
+var options = DuxelApp.Options(root, title : "Duxel YAML · Fluent 2", width : 720, height : 500);
+DslHost.Run(options with
 {
     Window = options.Window with { MinWidth = 460, MinHeight = 420 },
     Design = UiCompiledDesign.Windows11,

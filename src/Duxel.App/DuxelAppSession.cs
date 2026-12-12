@@ -53,6 +53,8 @@ public sealed partial class DuxelAppSession
         ArgumentNullException.ThrowIfNull(options);
         ArgumentNullException.ThrowIfNull(platform);
         DuxelApp.ValidateOptions(options);
+        if (options.Window.ExcludeFromCapture && !platform.IsWindowCaptureExcluded)
+            throw new NotSupportedException("This platform did not configure native window capture exclusion.");
         Interlocked.Exchange(ref _exitRequested, 0);
 
         var previousFontAtlasDiagnosticsLog = UiFontAtlasBuilder.DiagnosticsLog;
@@ -76,6 +78,8 @@ public sealed partial class DuxelAppSession
         var fontOptions = options.Font;
         var frameOptions = options.Frame;
         var platformEventWake = platform as IPlatformEventWakeBackend;
+        var ownedMenus = platform is IPlatformOwnedPopupHost popupHost && platformEventWake is { } ownsPopupWake
+            ? new DuxelOwnedMenuPopups(popupHost, ownsPopupWake) : null;
         if (frameOptions.RequiresPlatformEventWake && platformEventWake is null)
             throw new NotSupportedException("An event-driven platform loop requires IPlatformEventWakeBackend.");
         var useEventDrivenPlatformLoop = platformEventWake is not null && frameOptions.UseEventDrivenPlatformLoop;
@@ -90,6 +94,8 @@ public sealed partial class DuxelAppSession
         var observedForcedColors = platformThemeProvider?.ForcedColors;
         var followsPlatformTheme = DuxelApp.UsesPlatformDefaultTheme(options);
         var contentScale = platform.ContentScale;
+        if (fontOptions.TextScaleOverride is { } textScaleOverride && (!float.IsFinite(textScaleOverride) || textScaleOverride <= 0))
+            throw new ArgumentOutOfRangeException(nameof(fontOptions.TextScaleOverride));
         var logicalBaseFontSize = fontOptions.FontSize;
         var appProfilingEnabled = ParseProfilingEnabled("DUXEL_APP_PROFILE");
         var appMemoryProfilingEnabled = Environment.GetEnvironmentVariable("DUXEL_APP_PROFILE_MEMORY") switch
@@ -367,7 +373,9 @@ public sealed partial class DuxelAppSession
             lastFontRebuildTime = previousTime;
             var lastObservedInput = default(InputSnapshot);
             UiRect? lastObservedPopupWorkArea = null;
+            UiRect? lastObservedDisplayBounds = null;
             UiWindowInsets lastObservedWindowInsets = default;
+            var lastObservedInputDevices = UiInputDevices.None;
             var lastRenderedBlinkState = true;
             var lastSubmitTimeMs = 0f;
             long idleWaitTicks = 0;
@@ -396,7 +404,9 @@ public sealed partial class DuxelAppSession
                 renderer.SetClearColor(work.ClearColor);
                 var t3 = Stopwatch.GetTimestamp();
                 var rendererAllocatedBefore = work.AllocationSample.HasValue ? GC.GetAllocatedBytesForCurrentThread() : 0;
+                ownedMenus?.PrepareFrame(renderer, work.Data.OwnedMenuPopups);
                 var frameAccepted = renderer.TryRenderDrawData(work.Data);
+                var popupsPresented = !frameAccepted || ownedMenus?.TryPresent(work.Data.OwnedMenuPopups) != false;
                 var rendererAllocated = work.AllocationSample.HasValue
                     ? GC.GetAllocatedBytesForCurrentThread() - rendererAllocatedBefore : 0;
                 var framePresented = frameAccepted && !renderer.LastFrameMetrics.PresentationReused;
@@ -418,7 +428,7 @@ public sealed partial class DuxelAppSession
                 }
                 // Out-of-date acquisition can retire a swapchain without presenting.
                 // Event-driven idle must retry with fresh synchronization objects.
-                if (!frameAccepted || renderer.HasPendingPresentationWork)
+                if (!frameAccepted || !popupsPresented || renderer.HasPendingPresentationWork)
                     RequestFrame();
                 var t4 = Stopwatch.GetTimestamp();
                 Volatile.Write(ref lastSubmitTimeMs, (t4 - t3) * (1000f / Stopwatch.Frequency));
@@ -430,6 +440,7 @@ public sealed partial class DuxelAppSession
 
             try
             {
+                using var menuLifetime = ownedMenus;
                 if (!frameOptions.PrepareFirstFrameDuringStartup || !rendererStartup.CanPrepareFirstFrame(fullAtlasTask))
                     FinishRendererStartup();
                 using var renderQueue = frameOptions.EnableRenderPipeline
@@ -521,13 +532,18 @@ public sealed partial class DuxelAppSession
                     }
 
                     var popupWorkArea = platform.PopupWorkArea;
+                    var displayBoundsInClient = platform.DisplayBoundsInClient;
                     var windowInsets = platform.WindowInsets;
+                    var inputDevices = platform.InputDevices;
                     var hasInputInvalidation = popupWorkArea != lastObservedPopupWorkArea ||
-                        windowInsets != lastObservedWindowInsets ||
+                        displayBoundsInClient != lastObservedDisplayBounds ||
+                        windowInsets != lastObservedWindowInsets || inputDevices != lastObservedInputDevices ||
                         AppInputSnapshots.HasInputDrivenInvalidation(snapshot, lastObservedInput);
                     lastObservedInput = AppInputSnapshots.Clear(snapshot);
                     lastObservedPopupWorkArea = popupWorkArea;
+                    lastObservedDisplayBounds = displayBoundsInClient;
                     lastObservedWindowInsets = windowInsets;
+                    lastObservedInputDevices = inputDevices;
                     var hasPendingRenderWork = fontTextureDirty || pendingGlyphs > 0 || fullAtlasTask is not null || incrementalAtlasTask is not null;
                     // A native size commit can arrive after sampling the size but
                     // before consuming its wake. Keep scheduling until it presents.
@@ -606,7 +622,7 @@ public sealed partial class DuxelAppSession
                     var framebufferScale = new UiVector2(fbScaleX, fbScaleY);
 
                     var clipRect = new UiRect(0, 0, displaySize.X, displaySize.Y);
-                    var textScale = platform.TextScale;
+                    var textScale = fontOptions.TextScaleOverride ?? platform.TextScale;
                     if (!float.IsFinite(textScale) || textScale <= 0f)
                         throw new InvalidOperationException("The platform supplied an invalid text scale.");
                     var textSettings = new UiTextSettings(textScale, frameOptions.LineHeightScale, frameOptions.PixelSnap, frameOptions.UseBaseline, true);
@@ -733,7 +749,18 @@ public sealed partial class DuxelAppSession
                             ? new UiRect(workArea.X / contentScale, workArea.Y / contentScale,
                                 workArea.Width / contentScale, workArea.Height / contentScale)
                             : popupWorkArea,
+                        HostDisplayBounds = displayBoundsInClient is { } displayBounds && contentScale > 0
+                            ? new UiRect(displayBounds.X / contentScale, displayBounds.Y / contentScale,
+                                displayBounds.Width / contentScale, displayBounds.Height / contentScale)
+                            : displayBoundsInClient,
+                        SupportsOwnedMenuPopups = ownedMenus is not null,
+                        SupportsOwnedMenuPopupMotion = platform is IPlatformOwnedPopupMotionHost { SupportsPopupMotion: true },
+                        SupportsBitmapPopups = ownedMenus is not null && platform is IPlatformBitmapPopupHost { SupportsBitmapPopups: true },
+                        SupportsOwnedPopupCapturePolicy = ownedMenus is not null &&
+                            platform is IPlatformOwnedPopupCaptureHost { SupportsOwnedPopupCapturePolicy: true },
                         WindowInsets = windowInsets.ToLogical(contentScale),
+                        InputDevices = inputDevices,
+                        IsWindowCaptureExcluded = platform.IsWindowCaptureExcluded,
                         IdleWaitSeconds = idleWaitSeconds,
                         PrefersReducedMotion = platformThemeProvider?.PrefersReducedMotion == true,
                         ScreenReaderEnabled = accessibilityBackend?.ScreenReaderEnabled == true,
@@ -812,7 +839,8 @@ public sealed partial class DuxelAppSession
                     if (windowThemeController is not null)
                     {
                         var current = uiContext.GetStyle();
-                        var colors = (Caption : current.TitleBgActive, Text : current.WindowTitleText, Border : current.Border);
+                        var colors = (Caption : current.TitleBgActive,
+                            Text : uiContext.WindowBarAppearance?.StatusBarForeground ?? current.WindowTitleText, Border : current.Border);
                         if (queuedWindowColors != colors)
                         {
                             queuedWindowColors = colors;
@@ -933,6 +961,7 @@ public sealed partial class DuxelAppSession
 
             while (!platform.ShouldClose && !Volatile.Read(ref stopRequested) && !IsExitRequested)
             {
+                ownedMenus?.DrainPlatformWork();
                 if (platform.ShouldClose || IsExitRequested)
                 {
                     Volatile.Write(ref stopRequested, true);
@@ -995,7 +1024,10 @@ public sealed partial class DuxelAppSession
                         platform.CancelInteractiveResizeWait();
                         // The render thread can be waiting for WSI to dispatch a native message.
                         while (!renderThread.Join(0))
+                        {
+                            ownedMenus?.DrainPlatformWork();
                             platform.WaitEvents(1);
+                        }
                     }
                     EmitAppTiming("Shutdown", "RenderThreadStopped");
                 }

@@ -8,6 +8,11 @@
         "resolved": "1.1.15",
         "contentHash": "KuA7N3Nv/lIeawJdQBQJR6oqWD9KETHLbWzBqapwFs+Tby+R5I4crkKujKMm5bXcSuFZ8LNtflFQVadsWCbBjg=="
       },
+      "Clipper2": {
+        "type": "Transitive",
+        "resolved": "2.0.0",
+        "contentHash": "2X23RZxJrjRjOSZc20aqXY9jpmHLekDRy4PIMfrsi2LPNzxFYlnuqzX/nLdk77fbURHUeX+gMhUn2a1z9/wMTQ=="
+      },
       "Markdig": {
         "type": "Transitive",
         "resolved": "1.4.0",
@@ -21,6 +26,7 @@
       "duxel.core": {
         "type": "Project",
         "dependencies": {
+          "Clipper2": "[2.0.0, )",
           "Markdig": "[1.4.0, )",
           "System.IO.Hashing": "[10.0.13, )"
         }
@@ -33,6 +39,11 @@
         "resolved": "1.1.15",
         "contentHash": "KuA7N3Nv/lIeawJdQBQJR6oqWD9KETHLbWzBqapwFs+Tby+R5I4crkKujKMm5bXcSuFZ8LNtflFQVadsWCbBjg=="
       },
+      "Clipper2": {
+        "type": "Transitive",
+        "resolved": "2.0.0",
+        "contentHash": "2X23RZxJrjRjOSZc20aqXY9jpmHLekDRy4PIMfrsi2LPNzxFYlnuqzX/nLdk77fbURHUeX+gMhUn2a1z9/wMTQ=="
+      },
       "Markdig": {
         "type": "Transitive",
         "resolved": "1.4.0",
@@ -46,6 +57,7 @@
       "duxel.core": {
         "type": "Project",
         "dependencies": {
+          "Clipper2": "[2.0.0, )",
           "Markdig": "[1.4.0, )",
           "System.IO.Hashing": "[10.0.13, )"
         }
@@ -58,6 +70,11 @@
         "resolved": "1.1.15",
         "contentHash": "KuA7N3Nv/lIeawJdQBQJR6oqWD9KETHLbWzBqapwFs+Tby+R5I4crkKujKMm5bXcSuFZ8LNtflFQVadsWCbBjg=="
       },
+      "Clipper2": {
+        "type": "Transitive",
+        "resolved": "2.0.0",
+        "contentHash": "2X23RZxJrjRjOSZc20aqXY9jpmHLekDRy4PIMfrsi2LPNzxFYlnuqzX/nLdk77fbURHUeX+gMhUn2a1z9/wMTQ=="
+      },
       "Markdig": {
         "type": "Transitive",
         "resolved": "1.4.0",
@@ -71,6 +88,7 @@
       "duxel.core": {
         "type": "Project",
         "dependencies": {
+          "Clipper2": "[2.0.0, )",
           "Markdig": "[1.4.0, )",
           "System.IO.Hashing": "[10.0.13, )"
         }
@@ -83,6 +101,11 @@
         "resolved": "1.1.15",
         "contentHash": "KuA7N3Nv/lIeawJdQBQJR6oqWD9KETHLbWzBqapwFs+Tby+R5I4crkKujKMm5bXcSuFZ8LNtflFQVadsWCbBjg=="
       },
+      "Clipper2": {
+        "type": "Transitive",
+        "resolved": "2.0.0",
+        "contentHash": "2X23RZxJrjRjOSZc20aqXY9jpmHLekDRy4PIMfrsi2LPNzxFYlnuqzX/nLdk77fbURHUeX+gMhUn2a1z9/wMTQ=="
+      },
       "Markdig": {
         "type": "Transitive",
         "resolved": "1.4.0",
@@ -96,6 +119,7 @@
       "duxel.core": {
         "type": "Project",
         "dependencies": {
+          "Clipper2": "[2.0.0, )",
           "Markdig": "[1.4.0, )",
           "System.IO.Hashing": "[10.0.13, )"
         }

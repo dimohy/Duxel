@@ -19,9 +19,10 @@ public sealed class Material3TooltipState
     internal UiState<long> RequestOrder { get; } = new(0);
     public bool IsVisible => Visible.Value;
     internal long GetRequestOrder() => RequestOrder.Value;
+    internal void BeginShowRequest() => RequestOrder.Value = Interlocked.Increment(ref _nextRequest);
     public void Show()
     {
-        RequestOrder.Value = Interlocked.Increment(ref _nextRequest);
+        BeginShowRequest();
         Visible.Value = true;
     }
     public void Dismiss() => Visible.Value = false;
@@ -79,6 +80,10 @@ public sealed record Material3RichTooltipOptions(float MaxWidth = 320, UiPopupPo
     [UiDslOptions]
     public Action? OnDismissRequest { get; init; }
 
+    /// <summary>Accessible name for the action that reveals the tooltip. Null hides this action.</summary>
+    [UiDslOptions]
+    public string? ShowActionLabel { get; init; } = "Show tooltip";
+
     internal void Validate()
     {
         if (!float.IsFinite(MaxWidth) || MaxWidth <= 0 || !float.IsFinite(Gap) || Gap < 0 ||
@@ -88,6 +93,7 @@ public sealed record Material3RichTooltipOptions(float MaxWidth = 320, UiPopupPo
             throw new ArgumentOutOfRangeException(nameof(Material3RichTooltipOptions));
         Corners?.Validate();
         CaretSize?.Validate();
+        Material.ValidateTooltipActionLabel(ShowActionLabel);
         if (Corners is not null && Polygon is not null)
             throw new ArgumentException("Specify corner radii or a body polygon.", nameof(Polygon));
     }
@@ -127,20 +133,24 @@ public static partial class Material
     {
         var items = new List<UiWidget>(3);
         if (title is not null)
-            items.Add(new RichTooltipSlot(title, options.TitleContentColor, action: false, new(0, 10, 0, 4)));
+            items.Add(new TooltipContentSlot(title, TooltipContentRole.Title, options.TitleContentColor, top: 28, alignFirstBaseline: true));
         var simple = title is null && action is null;
-        items.Add(Dux.Padding(content, new UiEdgeInsets(0, simple ? 4 : 6, 0, simple ? 4 : 16)));
+        items.Add(new TooltipContentSlot(content, TooltipContentRole.Body, options.ContentColor,
+            top: simple ? 4 : 24, bottom: simple ? 4 : 16, alignFirstBaseline: !simple));
         if (action is not null)
-            items.Add(new RichTooltipSlot(Dux.ConstrainedBox(action, new(0, float.PositiveInfinity, 36, float.PositiveInfinity)),
-                options.ActionContentColor, action: true, new(0, 0, 0, 8)));
+            items.Add(new TooltipContentSlot(action, TooltipContentRole.Action, options.ActionContentColor, bottom: 8, minimumHeight: 36));
         return new TooltipPopoverWidget(target, accessibleName, Dux.Column(new UiFlexOptions(), [.. items]), state,
             TooltipPopoverOptions(options.MaxWidth, options.Position, options.Gap, options.WithCaret, options.FocusOnOpen || options.Focusable,
                 new(options.Persistent, options.EnableUserInput, options.HoverDelaySeconds, fitContent,
                     HasAction: action is not null || options.HasAction),
                 new(options.ContainerColor, options.ContentColor, options.CornerRadius, MaterialSurfaceShadow(options.ShadowElevation),
-                options.TonalElevation), options.Corners, options.CaretSize, options.Polygon, options.CaretPolygon,
+                options.TonalElevation), options.Corners, options.CaretSize, options.Polygon, options.CaretPolygon, isPlain: false,
                 MaterialTooltipPlacement.Resolve(options.PositionProvider, options.AnchorPosition), options.OnDismissRequest)
-                with { TooltipAnchorDescription = description, TrapFocus = options.Focusable });
+                with
+                {
+                    ContentPadding = new(16, 0), TooltipAnchorDescription = description, TrapFocus = options.Focusable,
+                    TooltipShowActionLabel = options.EnableUserInput ? options.ShowActionLabel : null
+                });
     }
 
     private static void ValidateTooltipContent(UiWidget target, UiWidget content, string accessibleName)
@@ -154,13 +164,14 @@ public static partial class Material
 
     private static UiPopoverOptions TooltipPopoverOptions(float width, UiPopupPosition position, float gap, bool withCaret, bool focusOnOpen,
         UiTooltipPopoverBehavior behavior, UiPopoverSurfaceOverrides surface, Material3SurfaceCorners? corners,
-        Material3TooltipCaretSize? caretSize, Material3SurfacePolygon? polygon, Material3SurfacePolygon? caretPolygon,
+        Material3TooltipCaretSize? caretSize, Material3SurfacePolygon? polygon, Material3SurfacePolygon? caretPolygon, bool isPlain,
         UiPopupPositionProvider? positionProvider, Action? onDismissRequest,
         UiPopoverAppearance appearance = UiPopoverAppearance.Neutral)
     {
         var body = polygon?.Outline;
         var caret = caretPolygon?.Outline;
-        var path = body is not null || caret is not null ? new TooltipPath(body, caret) : null;
+        var themeOutline = corners is null && body is null && surface.CornerRadius == (isPlain ? 4 : 12);
+        var outline = new TooltipOutline(corners, body, caret, themeOutline, isPlain);
         return new UiPopoverOptions(Width: width, DisableAutoFocus: !focusOnOpen, Appearance: appearance, TriggerMode: UiPopoverTriggerMode.Hover,
             Positioning: new UiPopupPositioning { Position = position, Gap = gap,
                 ArrowHeight = caretSize?.Height ?? 8, ArrowWidth = caretSize?.Width ?? 16,
@@ -172,14 +183,9 @@ public static partial class Material
             PositionProvider = positionProvider,
             OnDismissRequest = onDismissRequest,
             TooltipBehavior = behavior,
-            TooltipMotion = static context => Material3Theme.IsExpressive(context.Theme)
-                ? MaterialTooltipMotion.Expressive : MaterialTooltipMotion.Standard,
-            SurfaceOverrides = surface with
-            {
-                ResolveCorners = corners is null ? null : corners.Resolve,
-                Polygon = body,
-                CombineCaret = path is null ? null : path.Combine
-            }
+            UseDesktopTooltipPlacement = true,
+            TooltipMotion = static context => Material3Theme.TooltipMotion(context.Theme),
+            SurfaceOverrides = surface with { ResolveOutline = outline.Resolve }
         };
     }
 
@@ -193,7 +199,7 @@ public static partial class Material
         {
             _state = state;
             _popover = new(anchor, label, content, options) { Open = state.Visible.Binding };
-            _popover.SetTooltipGroup(state.Group, state.GetRequestOrder);
+            _popover.SetTooltipGroup(state.Group, state.GetRequestOrder, state.BeginShowRequest);
             OwnChild("popover", _popover);
         }
 
@@ -210,17 +216,56 @@ public static partial class Material
             => MeasureOwnedChild(this, _popover, context, context.LayoutConstraints, ref _measurement, false);
     }
 
-    private sealed class RichTooltipSlot(UiWidget child, UiColor? color, bool action, UiEdgeInsets padding)
-        : UiContainerBox<UiBoxContainerLayout, UiPlainContainerPresentation>(child, new(Padding: padding))
+    private enum TooltipContentRole { Plain, Title, Body, Action }
+
+    private sealed class TooltipContentSlot(UiWidget child, TooltipContentRole role, UiColor? color,
+        float top = 0, float bottom = 0, float minimumHeight = 0, bool alignFirstBaseline = false)
+        : UiArrangedChildrenWidget([child])
     {
+        private UiTextDefaults Style(in UiTheme theme) => ToTextDefaults(theme, role switch
+        {
+            TooltipContentRole.Plain => Material3TextStyle.BodySmall,
+            TooltipContentRole.Title => Material3TextStyle.TitleSmall,
+            TooltipContentRole.Action => Material3TextStyle.LabelLarge,
+            _ => Material3TextStyle.BodyMedium
+        });
+
+        protected override UiVector2 ArrangeChildren(UiControlContext context, Span<UiRect> bounds)
+        {
+            var constraints = context.LayoutConstraints;
+            var childConstraints = new UiBoxConstraints(0, constraints.MaxWidth, 0, MathF.Max(0, constraints.MaxHeight - bottom));
+            using var defaults = context.BeginTextDefaults(Style(context.Theme) with { Color = ResolveInk(context.Theme) });
+            UiTextBaselines baselines = default;
+            var size = alignFirstBaseline || context.MeasuresTextBaselines
+                ? context.MeasureConstrained(child, childConstraints, out baselines)
+                : context.MeasureConstrained(child, childConstraints);
+            var before = alignFirstBaseline ? top - baselines.First.GetValueOrDefault() : top;
+            before = Math.Clamp(before, 0, MathF.Max(0, childConstraints.MaxHeight - size.Y));
+            var slot = constraints.Constrain(new(size.X, MathF.Max(minimumHeight, before + size.Y + bottom)));
+            bounds[0] = new(context.RightToLeft ? slot.X - size.X : 0, before, size.X, size.Y);
+            context.SetMeasuredTextBaselines(baselines.Translate(before));
+            return slot;
+        }
+
         protected override void RenderControl(UiImmediateContext ui)
         {
-            var theme = new UiControlContext(ui).Theme;
-            ref readonly var colors = ref Material3Theme.Colors(theme);
-            var ink = theme.ForcedColors?.CanvasText ?? color ?? (action ? colors.Primary : colors.OnSurfaceVariant ?? colors.OnSurface);
+            var theme = ui.GetStyle();
+            var ink = ResolveInk(theme);
+            using var defaults = ui.BeginTextDefaults(Style(theme) with { Color = ink });
             ui.PushStyleColor(UiStyleColor.Text, ink);
             try { base.RenderControl(ui); }
             finally { ui.PopStyleColor(); }
+        }
+
+        private UiColor ResolveInk(in UiTheme theme)
+        {
+            ref readonly var colors = ref Material3Theme.Colors(theme);
+            return theme.ForcedColors?.CanvasText ?? color ?? (role switch
+            {
+                TooltipContentRole.Plain => colors.InverseOnSurface ?? colors.Surface,
+                TooltipContentRole.Action => colors.Primary,
+                _ => colors.OnSurfaceVariant ?? colors.OnSurface
+            });
         }
     }
 }

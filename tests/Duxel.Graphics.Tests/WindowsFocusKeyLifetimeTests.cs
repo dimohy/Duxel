@@ -66,5 +66,41 @@ internal static partial class WindowsImeOwnershipTests
             Flush();
             check(!context.State.IsKeyDown(UiKey.A), prefix + " / subsequent keyup leaves Core released");
         }
+
+        const uint appCommand = 0x0319, keyDown = 0x0100, keyUp = 0x0101, browserBack = 0xA6;
+        const int keyboardBack = 0x10000;
+        var mouseBack = unchecked((nint)0x80010000u);
+        VerifyBack("standalone keyboard app command still emits Back", 1, () => Send(appCommand, flags: keyboardBack));
+        VerifyBack("app command followed by the matching virtual key emits Back once", 1, () =>
+        {
+            Send(appCommand, flags: keyboardBack);
+            Send(keyDown, browserBack, 1);
+            Send(keyUp, browserBack);
+        });
+        VerifyBack("keyboard app command while the virtual key is held is already covered", 1, () =>
+        {
+            Send(keyDown, browserBack, 1);
+            Send(appCommand, flags: keyboardBack);
+            Send(keyUp, browserBack);
+        });
+        VerifyBack("mouse app command and virtual key remain independent", 2, () =>
+        {
+            Send(appCommand, flags: mouseBack);
+            Send(keyDown, browserBack, 1);
+            Send(keyUp, browserBack);
+        });
+
+        void VerifyBack(string description, int count, Action input)
+        {
+            Send(0x0008);
+            platform.PollEvents();
+            input();
+            var snapshot = platform.Input.Snapshot;
+            var keys = snapshot.KeyEvents.Where(key => key.Key == UiKey.BrowserBack).ToArray();
+            var ordered = snapshot.OrderedInputs!.SelectMany(step => step.KeyEvents)
+                .Where(key => key.Key == UiKey.BrowserBack);
+            check(keys.Length == count * 2 && keys.Where((key, i) => key.IsDown == (i % 2 == 0)).Count() == keys.Length
+                && ordered.SequenceEqual(keys), "Native Back / " + description);
+        }
     }
 }

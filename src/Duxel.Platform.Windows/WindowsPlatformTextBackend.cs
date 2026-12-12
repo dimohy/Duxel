@@ -41,7 +41,8 @@ public sealed partial class WindowsPlatformTextBackend : IPlatformTextBackend, I
             return false;
         result = new(line.Width, line.Height, line.Baseline, line.FontAscent, line.Advance)
         {
-            OriginX = line.OriginX
+            OriginX = line.OriginX,
+            LineBaselines = line.LineBaselines
         };
         return true;
     }
@@ -64,7 +65,8 @@ public sealed partial class WindowsPlatformTextBackend : IPlatformTextBackend, I
             rasterized.Advance)
         {
             PixelOwner = rasterized.PixelOwner,
-            OriginX = rasterized.OriginX
+            OriginX = rasterized.OriginX,
+            LineBaselines = rasterized.LineBaselines
         };
         return true;
     }
@@ -115,10 +117,12 @@ public sealed partial class WindowsPlatformTextBackend : IPlatformTextBackend, I
             var multilineWidth = Math.Max(1, maxWidth);
             var multilineHeight = Math.Max(1, lineAdvance * lines.Length);
             var logicalAdvance = letterSpacing == 0 ? multilineWidth : maxAdvance;
+            var firstLine = lineRasters[0];
+            var lineBaselines = new UiTextBaselines(firstLine.Baseline, (lines.Length - 1) * (float)lineAdvance + lineRasters[^1].Baseline);
             if (!rasterizePixels)
             {
                 line = new(multilineWidth, multilineHeight, ReadOnlyMemory<byte>.Empty, lineAdvance,
-                    lineRasters.Count > 0 ? lineRasters[0].FontAscent : 0f, logicalAdvance);
+                    firstLine.FontAscent, logicalAdvance) { LineBaselines = lineBaselines };
                 return true;
             }
             var pixelOwner = new PooledRasterPixels(checked(multilineWidth * multilineHeight * 4));
@@ -168,7 +172,11 @@ public sealed partial class WindowsPlatformTextBackend : IPlatformTextBackend, I
                     }
                 }
 
-                line = new RasterizedLine(multilineWidth, multilineHeight, pixelOwner.Memory, lineAdvance, lineRasters.Count > 0 ? lineRasters[0].FontAscent : 0f, logicalAdvance) { PixelOwner = pixelOwner };
+                line = new RasterizedLine(multilineWidth, multilineHeight, pixelOwner.Memory, lineAdvance, firstLine.FontAscent, logicalAdvance)
+                {
+                    PixelOwner = pixelOwner,
+                    LineBaselines = lineBaselines
+                };
                 transferred = true;
                 return true;
             }
@@ -395,6 +403,9 @@ public sealed partial class WindowsPlatformTextBackend : IPlatformTextBackend, I
         => rune.Value < 0x20 || category == UnicodeCategory.Format
             || rune.Value is >= 0x180B and <= 0x180D or 0x180F or >= 0xFE00 and <= 0xFE0F or >= 0xE0100 and <= 0xE01EF;
 
+    bool IPlatformTextGlyphCoverageBackend.ContainsGlyph(string fontPath, string? secondaryFontPath, float fontSize, Rune glyph)
+        => TryResolveFontPathForRune(fontPath, secondaryFontPath, glyph.Value, out _);
+
     string IPlatformTextGlyphCoverageBackend.MaskMissingGlyphs(in PlatformTextMeasureRequest request, char preferredMask)
     {
         var primary = request.FontPath;
@@ -429,6 +440,8 @@ public sealed partial class WindowsPlatformTextBackend : IPlatformTextBackend, I
     internal readonly record struct FontRun(string FontPath, string Text);
     private readonly record struct RasterizedLine(int Width, int Height, ReadOnlyMemory<byte> Pixels, float Baseline, float FontAscent, float Advance)
     {
+        internal UiTextBaselines LineBaselines { get; init; }
+
         internal float OriginX
         {
             get; init;

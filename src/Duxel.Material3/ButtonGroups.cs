@@ -11,6 +11,9 @@ public sealed record Material3ButtonGroupItem(string Label, Action? OnClick = nu
 {
     [UiDslOptions]
     public Material3ConnectedButtonShapes? Shapes { get; init; }
+    /// <summary>Overrides the group's vertical alignment for this item.</summary>
+    [UiDslOptions]
+    public UiCrossAxisAlignment? VerticalAlignment { get; init; }
     /// <summary>Owned interactive content displayed in this item's place inside the overflow popup.</summary>
     [UiDslOptions]
     public UiWidget? MenuContent { get; init; }
@@ -21,6 +24,8 @@ public sealed record Material3ButtonGroupOptions(float Spacing = 12, float Expan
     UiCrossAxisAlignment VerticalAlignment = UiCrossAxisAlignment.Start, bool ReducedMotion = false)
 {
     internal bool Connected { get; init; }
+    [UiDslOptions]
+    public UiMainAxisAlignment HorizontalAlignment { get; init; } = UiMainAxisAlignment.Start;
     [UiDslOptions]
     public Material3ButtonGroupOverflowOptions? Overflow { get; init; }
 }
@@ -103,7 +108,7 @@ public static partial class Material
         ArgumentNullException.ThrowIfNull(items);
         options ??= new();
         if (!ValidSurfaceDimension(options.Spacing) || !ValidSurfaceDimension(options.ExpandedRatio) ||
-            options.VerticalAlignment is not (UiCrossAxisAlignment.Start or UiCrossAxisAlignment.Center or UiCrossAxisAlignment.End))
+            !IsGroupAlignment(options.VerticalAlignment) || !Enum.IsDefined(options.HorizontalAlignment))
             throw new ArgumentOutOfRangeException(nameof(options));
         if (options.Overflow is { Trigger: not null, Expanded: null })
             throw new ArgumentException("A custom overflow trigger requires a shared expanded binding.", nameof(options));
@@ -122,6 +127,8 @@ public static partial class Material
                 throw new ArgumentException("Provide either an action, a checked binding, or both inline and menu content.", nameof(items));
             if (!ValidSurfaceDimension(item.Weight) || item.CompressionLimit is { } limit && !ValidSurfaceDimension(limit))
                 throw new ArgumentOutOfRangeException(nameof(items), "Weights and compression limits must be finite and nonnegative.");
+            if (item.VerticalAlignment is { } alignment && !IsGroupAlignment(alignment))
+                throw new ArgumentOutOfRangeException(nameof(items), "Vertical alignment must be Start, Center, or End.");
             if (item.Shapes is { } shapes)
             {
                 if (!options.Connected || item.Content is not null)
@@ -144,6 +151,9 @@ public static partial class Material
         }
     }
 
+    private static bool IsGroupAlignment(UiCrossAxisAlignment alignment)
+        => alignment is UiCrossAxisAlignment.Start or UiCrossAxisAlignment.Center or UiCrossAxisAlignment.End;
+
     private static UiWidget CreateButtonGroup(string label, Material3ButtonGroupItem[] items, Material3ButtonGroupOptions options,
         UiMenuOptions menuOptions)
     {
@@ -165,7 +175,7 @@ public static partial class Material
             actions[i] = action;
             controlled |= item.MenuContent is not null;
             entries[i] = new(item, source, item.CompressionLimit ?? (item.Content is null ? 24 : 0));
-            var face = options.Connected && item.Content is null ? new ConnectedButtonFace(item.Shapes, options.ReducedMotion) : null;
+            var face = item.Content is null ? new GroupButtonFace(item.Shapes, options.Connected, options.ReducedMotion) : null;
             controls[i] = item.Content ?? (item.Checked is { } selection
                 ? new GroupToggle(item.Label, selection, source, face) { Content = new(icon) }
                 : new GroupAction(item.Label, action!, source, face) { Content = new(icon) });
@@ -200,14 +210,14 @@ public static partial class Material
     private interface IButtonGroupPressTarget
     {
         UiControlInteraction Interaction { get; }
-        ConnectedButtonFace? Face { get; }
+        GroupButtonFace? Face { get; }
     }
 
     private sealed class GroupAction : MaterialPressButton<GroupActionPresentation>, IButtonGroupPressTarget
     {
         public UiControlInteraction Interaction { get; }
-        public ConnectedButtonFace? Face { get; }
-        internal GroupAction(string label, Action action, UiInteractionSource source, ConnectedButtonFace? face) : base(label, action)
+        public GroupButtonFace? Face { get; }
+        internal GroupAction(string label, Action action, UiInteractionSource source, GroupButtonFace? face) : base(label, action)
         {
             Interaction = new(source, RequestFrame);
             Face = face;
@@ -222,8 +232,8 @@ public static partial class Material
     private sealed class GroupToggle : MaterialPressToggle<UiReleaseButtonBehavior, GroupTogglePresentation>, IButtonGroupPressTarget
     {
         public UiControlInteraction Interaction { get; }
-        public ConnectedButtonFace? Face { get; }
-        internal GroupToggle(string label, UiBinding<bool> value, UiInteractionSource source, ConnectedButtonFace? face) : base(label, value)
+        public GroupButtonFace? Face { get; }
+        internal GroupToggle(string label, UiBinding<bool> value, UiInteractionSource source, GroupButtonFace? face) : base(label, value)
         {
             Interaction = new(source, RequestFrame);
             Face = face;
@@ -240,8 +250,8 @@ public static partial class Material
     {
         var target = (IButtonGroupPressTarget)context.PaintOwner!;
         var external = target.Interaction.Update(context.Immediate, interaction, context.IsEnabled);
-        var face = target.Face?.Sample(context, bounds, interaction.Held || (external & UiInteraction.Press) != 0, selected == true);
-        PaintButton<Filled>(context, text, textSize, bounds, interaction, selected, face, selected.HasValue && face.HasValue);
+        var face = target.Face?.Sample(context, bounds, interaction.Held || (external & UiInteraction.Press) != 0, selected);
+        PaintButton<Filled>(context, text, textSize, bounds, interaction, selected, face, groupToggle: selected.HasValue);
     }
 
     private readonly struct GroupActionPresentation : IUiButtonPresentation
@@ -275,19 +285,18 @@ public static partial class Material
         private readonly ButtonGroupEntry[] _entries;
         private readonly Action<UiImmediateContext, int> _showItems;
         private readonly Material3ButtonGroupOptions _options;
-        private readonly UiOverflowItem[] _items;
-        private readonly bool[] _visible;
+        private readonly float[] _widths;
         private readonly UiVector2[] _sizes;
         private readonly MaterialEffectsSpring[] _presses;
-        private UiOverflowResult _layout;
+        private int _visibleCount;
+        private float _indicatorWidth;
         private bool _moving;
 
         internal AdaptiveButtonGroup(UiWidget[] children, ButtonGroupEntry[] entries,
             Action<UiImmediateContext, int> showItems, Material3ButtonGroupOptions options) : base(children)
         {
             (_entries, _showItems, _options) = (entries, showItems, options);
-            _items = new UiOverflowItem[entries.Length];
-            _visible = new bool[entries.Length];
+            _widths = new float[entries.Length];
             _sizes = new UiVector2[children.Length];
             _presses = new MaterialEffectsSpring[entries.Length];
             if (options.ExpandedRatio > 0)
@@ -297,7 +306,7 @@ public static partial class Material
 
         protected override bool CanRetainArrangement => _options.ExpandedRatio == 0 || _entries.Length < 2;
         protected override bool ShouldRenderChild(int index) => index == _entries.Length
-            ? _layout.IndicatorExtent > 0 : _visible[index] && _items[index].Extent > 0;
+            ? _indicatorWidth > 0 : index < _visibleCount && _widths[index] > 0;
 
         protected override UiVector2 ArrangeChildren(UiControlContext context, Span<UiRect> bounds)
         {
@@ -310,7 +319,7 @@ public static partial class Material
                 var item = _entries[i].Item;
                 var size = context.MeasureParentDataChild(Children[i], null, new(0, float.PositiveInfinity, 0, box.MaxHeight));
                 _sizes[i] = size;
-                _items[i] = new(size.X);
+                _widths[i] = size.X;
                 naturalWidth += size.X;
                 if (item.Weight == 0)
                     fixedWidth += size.X;
@@ -321,41 +330,75 @@ public static partial class Material
             if (weights > 0 && float.IsFinite(box.MaxWidth) && fixedWidth < available)
             {
                 var unit = (available - fixedWidth) / weights;
-                for (var i = 0; i < _items.Length; i++)
+                for (var i = 0; i < _widths.Length; i++)
                     if (_entries[i].Item.Weight is > 0 and var weight)
                     {
                         var exact = weight * unit;
                         var extent = (float)exact;
                         // A rounded-up share must not eject a weighted item from a fully allocated row.
-                        _items[i] = new(extent > exact ? MathF.BitDecrement(extent) : extent);
+                        _widths[i] = extent > exact ? MathF.BitDecrement(extent) : extent;
                     }
             }
 
             var indicator = context.MeasureParentDataChild(Children[^1], null, new(0, float.PositiveInfinity, 0, box.MaxHeight));
-            _layout = UiOverflowLayout.Resolve(_items, available, indicator.X, _visible, new(Spacing: spacing));
+            var occupied = ResolveVisiblePrefix(available, indicator.X, spacing);
             _sizes[^1] = indicator;
             MovePressedWidths(context);
 
-            var height = _layout.IsOverflowing ? indicator.Y : 0;
-            for (var i = 0; i < _sizes.Length - 1; i++)
+            var height = _visibleCount < _widths.Length ? indicator.Y : 0;
+            for (var i = 0; i < _visibleCount; i++)
                 if (ShouldRenderChild(i))
                     height = MathF.Max(height, _sizes[i].Y);
-            var sizeOfRow = box.Constrain(new(UiLayoutDistribution.Finite(_layout.OccupiedExtent), height));
+            var sizeOfRow = box.Constrain(new(UiLayoutDistribution.Finite(occupied), height));
             var rtl = context.RightToLeft;
-            var position = 0f;
+            var displayedCount = _visibleCount + (_indicatorWidth > 0 ? 1 : 0);
+            var freeWidth = MathF.Max(0, sizeOfRow.X - UiLayoutDistribution.Finite(occupied));
+            var (position, gap) = UiLayoutDistribution.Distribute(_options.HorizontalAlignment, freeWidth, displayedCount, spacing);
             bounds.Clear();
-            for (var i = 0; i < _sizes.Length; i++)
+            for (var i = 0; i < _visibleCount; i++)
             {
-                if (!ShouldRenderChild(i)) continue;
-                var width = i == _entries.Length ? _layout.IndicatorExtent : _items[i].Extent;
+                var width = _widths[i];
                 var childHeight = _sizes[i].Y;
                 var freeHeight = MathF.Max(0, sizeOfRow.Y - childHeight);
+                var alignment = _entries[i].Item.VerticalAlignment ?? _options.VerticalAlignment;
+                var top = alignment == UiCrossAxisAlignment.Center ? freeHeight * .5f
+                    : alignment == UiCrossAxisAlignment.End ? freeHeight : 0;
+                bounds[i] = new(rtl ? sizeOfRow.X - position - width : position, top, width, childHeight);
+                position += width + gap;
+            }
+            if (_indicatorWidth > 0)
+            {
+                var freeHeight = MathF.Max(0, sizeOfRow.Y - indicator.Y);
                 var top = _options.VerticalAlignment == UiCrossAxisAlignment.Center ? freeHeight * .5f
                     : _options.VerticalAlignment == UiCrossAxisAlignment.End ? freeHeight : 0;
-                bounds[i] = new(rtl ? sizeOfRow.X - position - width : position, top, width, childHeight);
-                position += width + spacing;
+                bounds[^1] = new(rtl ? sizeOfRow.X - position - _indicatorWidth : position, top, _indicatorWidth, indicator.Y);
             }
             return sizeOfRow;
+        }
+
+        private double ResolveVisiblePrefix(float available, float indicator, float spacing)
+        {
+            // A button group always moves a trailing suffix into its menu.
+            double width = Math.Max(0, _widths.Length - 1) * (double)spacing;
+            foreach (var item in _widths)
+                width += item;
+            _visibleCount = _widths.Length;
+            _indicatorWidth = 0;
+            if (width <= available)
+                return width;
+
+            _indicatorWidth = MathF.Min(indicator, available);
+            width = _indicatorWidth;
+            _visibleCount = 0;
+            foreach (var item in _widths)
+            {
+                var required = (double)spacing + item;
+                if (width + required > available)
+                    break;
+                width += required;
+                _visibleCount++;
+            }
+            return width;
         }
 
         private void MovePressedWidths(UiControlContext context)
@@ -364,32 +407,34 @@ public static partial class Material
             if (_options.ExpandedRatio == 0 || _entries.Length < 2) return;
             var ui = context.Immediate;
             var reduced = _options.ReducedMotion || ui.HostPrefersReducedMotion || context.Theme.ForcedColors.HasValue;
-            var expressive = Material3Theme.IsExpressive(context.Theme);
+            var spring = Material3Theme.Spring(context.Theme, Material3SpringRole.FastSpatial);
             var now = ui.GetTime();
             for (var i = 0; i < _entries.Length; i++)
             {
-                var canExpand = _visible[i] && _layout.VisibleCount > 1;
+                var canExpand = i < _visibleCount && _visibleCount > 1;
                 var held = canExpand && _entries[i].Item.Enabled && (_entries[i].Source.Active & UiInteraction.Press) != 0;
                 var progress = _presses[i].Advance(now, held ? 1 : 0, reduced || !canExpand,
-                    expressive ? .6 : .9, expressive ? 800 : 1400, .001, .02);
+                    spring, .001, .02);
                 _moving |= !_presses[i].Settled;
                 if (progress <= 0) continue;
                 var before = i > 0;
-                var after = i + 1 < _layout.VisibleCount;
-                var desired = (double)_items[i].Extent * _options.ExpandedRatio;
+                var after = i + 1 < _visibleCount;
+                var desired = (double)_widths[i] * _options.ExpandedRatio;
                 if (before && after)
                     desired = Math.Min(desired / 2, Math.Min(_entries[i - 1].CompressionLimit, _entries[i + 1].CompressionLimit));
+                else
+                    desired = Math.Min(desired, _entries[before ? i - 1 : i + 1].CompressionLimit);
                 var request = Math.Clamp(progress, 0, 1) * desired;
                 var growth = (before ? TakeWidth(i - 1, request) : 0) + (after ? TakeWidth(i + 1, request) : 0);
-                _items[i] = new(_items[i].Extent + growth);
+                _widths[i] += growth;
             }
         }
 
         private float TakeWidth(int index, double request)
         {
-            var width = _items[index].Extent;
-            var amount = (float)Math.Min(request, Math.Min(width, _entries[index].CompressionLimit));
-            _items[index] = new(width - amount);
+            var width = _widths[index];
+            var amount = (float)Math.Min(request, width);
+            _widths[index] -= amount;
             return amount;
         }
 
@@ -398,7 +443,7 @@ public static partial class Material
             if (_moving)
                 ui.RequestFrameAt(ui.GetTime() + UiTransitionOptions.DefaultFrameIntervalSeconds);
 
-            _showItems(ui, _layout.IndicatorExtent > 0 ? _layout.VisibleCount : _entries.Length);
+            _showItems(ui, _indicatorWidth > 0 ? _visibleCount : _entries.Length);
 
             for (var i = 0; i < Children.Length; i++)
             {
@@ -411,7 +456,7 @@ public static partial class Material
                     if (Children[i] is IButtonGroupPressTarget { Face: { } face })
                     {
                         face.AtStart = i == 0;
-                        face.AtEnd = i == _layout.VisibleCount - 1;
+                        face.AtEnd = i == _visibleCount - 1;
                     }
                     ui.RenderParentDataChild(Children[i], null, position with { X = root.X + position.X, Y = root.Y + position.Y }, root);
                 }

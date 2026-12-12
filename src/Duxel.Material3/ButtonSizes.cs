@@ -16,10 +16,13 @@ public sealed record Material3ButtonShapes(Material3ButtonShapePreset Preset = M
 {
     [UiDslOptions] public Material3ButtonCornerKind RestKind { get; init; }
     [UiDslOptions] public Material3ButtonCornerKind PressedKind { get; init; }
+    [UiDslOptions] public Material3SurfaceCorners? Checked { get; init; }
+    [UiDslOptions] public Material3ButtonCornerKind CheckedKind { get; init; }
     /// <summary>Overrides the resting corners with a closed, normalized outline.</summary>
     [UiDslOptions] public Material3SurfacePolygon? RestOutline { get; init; }
     /// <summary>Overrides the pressed corners with a closed, normalized outline.</summary>
     [UiDslOptions] public Material3SurfacePolygon? PressedOutline { get; init; }
+    [UiDslOptions] public Material3SurfacePolygon? CheckedOutline { get; init; }
 }
 
 /// <summary>Overrides the style's enabled and disabled container and content colors.</summary>
@@ -40,6 +43,8 @@ public sealed record Material3ButtonOptions(Material3ButtonSize Size = Material3
     [UiDslOptions] public Material3ButtonShapes? Shapes { get; init; }
     [UiDslOptions] public bool ReducedMotion { get; init; }
     [UiDslOptions] public Material3ButtonColors? Colors { get; init; }
+    /// <summary>Checked container and content colors for a toggle button, including its disabled state.</summary>
+    [UiDslOptions] public Material3ButtonColors? CheckedColors { get; init; }
     [UiDslOptions] public Material3SurfaceBorder? Border { get; init; }
     [UiDslOptions] public Material3ButtonElevation? Elevation { get; init; }
     [UiDslOptions] public UiInteractionSource? InteractionSource { get; init; }
@@ -47,6 +52,8 @@ public sealed record Material3ButtonOptions(Material3ButtonSize Size = Material3
     [UiDslOptions] public UiEdgeInsets? ContentPadding { get; init; }
     /// <summary>Decorative content in place of the visible label. The button owns this widget and retains its accessible label.</summary>
     [UiDslOptions] public UiWidget? Content { get; init; }
+    /// <summary>Uses the 36 DIP small face and compact padding on the edges carrying icons.</summary>
+    [UiDslOptions] public bool PrecisionPointerSizing { get; init; }
 }
 
 public static partial class Material
@@ -61,20 +68,43 @@ public static partial class Material
         => SizedButton<Outlined>(label, onClick, options);
     public static UiWidget TextButton(string label, Action onClick, Material3ButtonOptions options)
         => SizedButton<TextOnly>(label, onClick, options);
+    public static UiWidget ToggleButton(string label, UiBinding<bool> selected, Material3ButtonOptions options)
+        => SizedToggle<Filled>(label, selected, options);
+    public static UiWidget ElevatedToggleButton(string label, UiBinding<bool> selected, Material3ButtonOptions options)
+        => SizedToggle<Elevated>(label, selected, options);
+    public static UiWidget FilledTonalToggleButton(string label, UiBinding<bool> selected, Material3ButtonOptions options)
+        => SizedToggle<Tonal>(label, selected, options);
+    public static UiWidget OutlinedToggleButton(string label, UiBinding<bool> selected, Material3ButtonOptions options)
+        => SizedToggle<Outlined>(label, selected, options);
 
-    private static UiWidget SizedButton<TStyle>(string label, Action onClick, Material3ButtonOptions options)
+    private static UiWidget SizedButton<TStyle>(string label, Action onClick, Material3ButtonOptions options, bool classic = false)
         where TStyle : IActionButtonStyle
     {
         ArgumentException.ThrowIfNullOrEmpty(label);
         ArgumentNullException.ThrowIfNull(onClick);
+        return new SizedActionButton<TStyle>(label, onClick, CreateButtonFace(options, toggle: false, classic));
+    }
+
+    private static UiWidget SizedToggle<TStyle>(string label, UiBinding<bool> selected, Material3ButtonOptions options)
+        where TStyle : IActionButtonStyle
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(label);
+        ArgumentNullException.ThrowIfNull(selected);
+        return new SizedToggleButton<TStyle>(label, selected, CreateButtonFace(options, toggle: true, classic: false));
+    }
+
+    private static SizedButtonFace CreateButtonFace(Material3ButtonOptions options, bool toggle, bool classic)
+    {
         ArgumentNullException.ThrowIfNull(options);
         var shapes = options.Shapes;
         if (shapes is not null && (shapes.Preset is not (Material3ButtonShapePreset.Round or Material3ButtonShapePreset.Square) ||
             (uint)shapes.RestKind > (uint)Material3ButtonCornerKind.Cut ||
-            (uint)shapes.PressedKind > (uint)Material3ButtonCornerKind.Cut))
+            (uint)shapes.PressedKind > (uint)Material3ButtonCornerKind.Cut ||
+            (uint)shapes.CheckedKind > (uint)Material3ButtonCornerKind.Cut))
             throw new ArgumentOutOfRangeException(nameof(options));
         shapes?.Rest?.Validate();
         shapes?.Pressed?.Validate();
+        shapes?.Checked?.Validate();
         var metrics = ButtonSizeMetrics.For(options.Size);
         var padding = options.ContentPadding ?? new UiEdgeInsets(metrics.HorizontalPadding, metrics.VerticalPadding);
         if (!ValidSurfaceDimension(padding.Left) || !ValidSurfaceDimension(padding.Right) ||
@@ -83,9 +113,9 @@ public static partial class Material
             options.Border is { } border && !ValidSurfaceDimension(border.Width) ||
             !ValidButtonElevation(options.Elevation))
             throw new ArgumentOutOfRangeException(nameof(options), "Button padding, border, and elevations must be finite and nonnegative.");
-        return new SizedActionButton<TStyle>(label, onClick, options, new(metrics, padding,
+        return new SizedButtonFace(options, new(metrics, padding,
             options.LeadingIcon is { } leading ? Symbol(leading) : default,
-            options.TrailingIcon is { } trailing ? Symbol(trailing) : default));
+            options.TrailingIcon is { } trailing ? Symbol(trailing) : default), toggle, classic);
     }
 
     private readonly record struct ButtonSizeMetrics(float Height, float HorizontalPadding, float VerticalPadding,
@@ -109,8 +139,8 @@ public static partial class Material
         private float HorizontalPadding => Padding.Left + Padding.Right;
         private float VerticalPadding => Padding.Top + Padding.Bottom;
 
-        internal UiVector2 Measure(UiVector2 text) => new(
-            MathF.Max(58, text.X + HorizontalPadding + IconCount * (Metrics.IconSize + Metrics.IconSpacing)),
+        internal UiVector2 Measure(UiVector2 text, float minimumWidth) => new(
+            MathF.Max(minimumWidth, text.X + HorizontalPadding + IconCount * (Metrics.IconSize + Metrics.IconSpacing)),
             MathF.Max(Metrics.Height, MathF.Max(text.Y, IconCount == 0 ? 0 : Metrics.IconSize) + VerticalPadding));
 
         internal void Paint(UiControlContext context, UiRect surface, string text, UiVector2 textSize,
@@ -161,94 +191,234 @@ public static partial class Material
     private sealed class SizedActionButton<TStyle> : MaterialPressButton<SizedActionPresentation<TStyle>>
         where TStyle : IActionButtonStyle
     {
-        private static readonly Material3ButtonElevation? DefaultElevation = TStyle.HasElevation ? RaisedButtonElevation : null;
-        private MaterialEffectsSpring _shapeProgress;
-        private ButtonElevationMotion _elevation;
-        private readonly UiControlInteraction? _interactionSource;
+        internal SizedButtonFace Face { get; }
 
-        internal SizedActionButton(string label, Action onClick, Material3ButtonOptions options, SizedButtonContent layout)
-            : base(label, onClick)
+        internal SizedActionButton(string label, Action onClick, SizedButtonFace face) : base(label, onClick)
         {
-            Options = options;
-            Layout = layout;
-            if (options.Content is { } child)
+            Face = face;
+            if (face.Options.Content is { } child)
             {
                 OwnChild("content", child);
                 Content = new(default, IconOnly: true);
             }
-            if (options.InteractionSource is { } source)
-                _interactionSource = new(source, RequestFrame);
+            face.Connect(RequestFrame);
         }
 
-        internal Material3ButtonOptions Options { get; }
-        internal SizedButtonContent Layout { get; }
-        internal UiVector2 ContentSize { get; set; }
-        protected override bool CanRetainMeasurement => Options.Content is null;
-        internal float TargetInset { get; set; }
-        internal UiVector2 FaceInset(float height) => new(0, MathF.Min(TargetInset, height * .5f));
-        internal override UiVector2? InteractiveContentOffset(UiVector2 size, bool rightToLeft)
-            => FaceInset(size.Y);
-
-        internal UiInteraction ObserveInteraction(UiControlContext context, UiButtonInteraction interaction)
-            => _interactionSource?.Update(context.Immediate, interaction, context.IsEnabled) ?? UiInteraction.None;
-
+        protected override bool CanRetainMeasurement => Face.Options.Content is null;
+        internal override UiVector2? InteractiveContentOffset(UiVector2 size, bool rightToLeft) => Face.Inset(size);
         protected override void OnDispose()
+        {
+            Face.Dispose();
+            base.OnDispose();
+        }
+    }
+
+    private sealed class SizedToggleButton<TStyle> : MaterialPressToggle<UiReleaseButtonBehavior, SizedTogglePresentation<TStyle>>
+        where TStyle : IActionButtonStyle
+    {
+        internal SizedButtonFace Face { get; }
+
+        internal SizedToggleButton(string label, UiBinding<bool> selected, SizedButtonFace face) : base(label, selected)
+        {
+            Face = face;
+            if (face.Options.Content is { } child)
+            {
+                OwnChild("content", child);
+                Content = new(default, IconOnly: true);
+            }
+            face.Connect(RequestFrame);
+        }
+
+        protected override bool CanRetainMeasurement => Face.Options.Content is null;
+        internal override UiVector2? InteractiveContentOffset(UiVector2 size, bool rightToLeft) => Face.Inset(size);
+        protected override void OnDispose()
+        {
+            Face.Dispose();
+            base.OnDispose();
+        }
+    }
+
+    private sealed class SizedButtonFace(Material3ButtonOptions options, SizedButtonContent layout, bool toggle, bool classic)
+    {
+        private ButtonCornerMotion _corners;
+        private ButtonElevationMotion _elevation;
+        private MaterialEffectsSpring _borderWidth, _borderOpacity;
+        private UiControlInteraction? _interactionSource;
+        private UiVector2 _inset, _contentSize;
+        internal Material3ButtonOptions Options => options;
+
+        internal void Connect(Action invalidate)
+        {
+            if (options.InteractionSource is { } source)
+                _interactionSource = new(source, invalidate);
+        }
+
+        internal void Dispose()
         {
             _interactionSource?.Dispose();
             _elevation.Dispose();
-            base.OnDispose();
         }
 
-        internal void PaintElevation(UiControlContext context, UiRect surface, UiRoundedSurfaceStyle shape,
-            UiButtonInteraction interaction, UiInteraction external)
-            => _elevation.Paint(context, surface, shape, Options.Elevation ?? DefaultElevation,
-                interaction, external, Options.ReducedMotion);
-
-        internal UiRoundedSurfaceStyle SampleShape(UiControlContext context, UiRect surface, bool held)
+        private SizedButtonContent ResolveLayout(UiControlContext context)
         {
-            var size = new UiVector2(surface.Width, surface.Height);
-            var shapes = Options.Shapes;
-            if ((held ? shapes?.PressedOutline : shapes?.RestOutline) is { } outline)
-                return ButtonOutline(outline, context.RightToLeft);
-            var restingRadius = shapes?.Preset == Material3ButtonShapePreset.Square
-                ? Layout.Metrics.SquareRadius : MathF.Min(size.X, size.Y) * .5f;
-            var rest = shapes?.Rest?.ResolveUnfitted(size, context.RightToLeft) ?? Uniform(restingRadius);
-            var pressed = shapes?.Pressed?.ResolveUnfitted(size, context.RightToLeft) ?? Uniform(Layout.Metrics.PressedRadius);
-            var restKind = shapes?.RestKind ?? Material3ButtonCornerKind.Rounded;
-            var pressedKind = shapes?.PressedKind ?? Material3ButtonCornerKind.Rounded;
-            if (shapes?.RestOutline is not null || shapes?.PressedOutline is not null)
-                return ButtonCorners(held ? pressed : rest, held ? pressedKind : restKind, size);
-            var ui = context.Immediate;
-            var now = ui.GetTime();
-            var target = held ? 1 : 0;
-            var snap = Options.ReducedMotion || ui.HostPrefersReducedMotion || context.Theme.ForcedColors.HasValue ||
-                rest == pressed && restKind == pressedKind;
-            // AndroidX drives both shape endpoints with the non-overshooting DefaultEffects spring.
-            var progress = _shapeProgress.Advance(now, target, snap, 1, 1600, .001, .02);
-            if (!_shapeProgress.Settled)
-                ui.RequestFrameAt(now + UiTransitionOptions.DefaultFrameIntervalSeconds);
-            var weight = Math.Clamp(progress, 0, 1);
-            if (restKind != pressedKind)
-            {
-                // The reference switches between different shape families at the interpolation midpoint.
-                var usePressed = weight >= .5f;
-                return ButtonCorners(usePressed ? pressed : rest, usePressed ? pressedKind : restKind, size);
-            }
-            return ButtonCorners(new(
-                float.Lerp(rest.TopLeft, pressed.TopLeft, weight), float.Lerp(rest.TopRight, pressed.TopRight, weight),
-                float.Lerp(rest.BottomRight, pressed.BottomRight, weight), float.Lerp(rest.BottomLeft, pressed.BottomLeft, weight)),
-                restKind, size);
-
-            static UiCornerRadii Uniform(float radius) => new(radius, radius, radius, radius);
+            if (options.Size != Material3ButtonSize.Small ||
+                !(options.PrecisionPointerSizing || Material3Theme.UsesPrecisionPointerSizing(context)))
+                return layout;
+            // Compose keeps the small toggle 40 DIP high when the theme enables compact padding.
+            var minimumHeight = toggle && !options.PrecisionPointerSizing ? 40 : 36;
+            var padding = options.ContentPadding ?? new UiEdgeInsets(layout.Leading.IsEmpty ? 16 : 12, 8,
+                layout.Trailing.IsEmpty ? 16 : 12, 8);
+            return layout with { Metrics = layout.Metrics with { Height = minimumHeight }, Padding = padding };
         }
 
-        internal UiTextDefaults ContentTypography => ToTextDefaults(Options.Size switch
+        internal UiVector2 Inset(UiVector2 size) =>
+            new(MathF.Min(_inset.X, size.X * .5f), MathF.Min(_inset.Y, size.Y * .5f));
+
+        private UiTextDefaults ContentTypography(in UiTheme theme) => ToTextDefaults(theme, options.Size switch
         {
             Material3ButtonSize.Medium => Material3TextStyle.TitleMedium,
             Material3ButtonSize.Large => Material3TextStyle.HeadlineSmall,
             Material3ButtonSize.ExtraLarge => Material3TextStyle.HeadlineLarge,
             _ => Material3TextStyle.LabelLarge
         });
+
+        internal UiControlTypographyScope BeginText(UiControlContext context, bool hasText) => options.Size switch
+        {
+            Material3ButtonSize.Medium => context.BeginTypography<UiMediumTypeface, TitleMediumScale>(hasText),
+            Material3ButtonSize.Large => context.BeginTypography<UiRegularTypeface, HeadlineSmallScale>(hasText),
+            Material3ButtonSize.ExtraLarge => context.BeginTypography<UiRegularTypeface, HeadlineLargeScale>(hasText),
+            _ => context.BeginTypography<UiMediumTypeface, LabelLargeScale>(hasText)
+        };
+
+        internal UiVector2 Measure(UiControlContext context, UiVector2 textSize, UiVector2 requestedSize)
+        {
+            var resolved = ResolveLayout(context);
+            if (options.Content is { } child)
+            {
+                using var defaults = context.BeginTextDefaults(ContentTypography(context.Theme));
+                _contentSize = textSize = context.Immediate.MeasureClippedLayoutDecoration(child,
+                    new(0, float.PositiveInfinity, 0, float.PositiveInfinity));
+            }
+            var face = resolved.Measure(textSize, minimumWidth: toggle ? 0 : 58);
+            var width = MathF.Max(face.X, requestedSize.X);
+            var height = MathF.Max(face.Y, requestedSize.Y);
+            var minimum = InteractiveLayoutSize(context);
+            _inset = new(MathF.Max(0, (minimum - width) * .5f), MathF.Max(0, (minimum - height) * .5f));
+            var size = new UiVector2(MathF.Max(minimum, width), MathF.Max(minimum, height));
+            if (context.MeasuresTextBaselines && context.ButtonHasText)
+            {
+                var allocatedHeight = context.LayoutConstraints.Constrain(size).Y;
+                var labelOffset = (allocatedHeight - textSize.Y + resolved.Padding.Top - resolved.Padding.Bottom) / 2;
+                var baseline = labelOffset + context.TypographyBaseline;
+                context.SetMeasuredTextBaselines(new(baseline, baseline));
+            }
+            return size;
+        }
+
+        private UiRoundedSurfaceStyle SampleShape(UiControlContext context, UiRect surface, bool pressed, bool selected)
+        {
+            var size = new UiVector2(surface.Width, surface.Height);
+            var shapes = options.Shapes;
+            var restingRadius = shapes?.Preset == Material3ButtonShapePreset.Square
+                ? layout.Metrics.SquareRadius : MathF.Min(size.X, size.Y) * .5f;
+            if (classic)
+                return ButtonCorners(new(restingRadius, restingRadius, restingRadius, restingRadius), Material3ButtonCornerKind.Rounded, size);
+
+            var (outline, corners, kind, radius) = pressed
+                ? (shapes?.PressedOutline, shapes?.Pressed, shapes?.PressedKind, layout.Metrics.PressedRadius)
+                : selected
+                    ? (shapes?.CheckedOutline, shapes?.Checked, shapes?.CheckedKind, layout.Metrics.SquareRadius)
+                    : (shapes?.RestOutline, shapes?.Rest, shapes?.RestKind, restingRadius);
+            if (outline is not null)
+                return ButtonOutline(outline, context.RightToLeft);
+            var useThemeShape = corners is null && kind != Material3ButtonCornerKind.Cut &&
+                (pressed || selected || shapes?.Preset == Material3ButtonShapePreset.Square);
+            var themeShape = useThemeShape ? Material3Theme.ButtonShape(context.Theme, options.Size, pressed) : null;
+            var target = corners?.ResolveUnfitted(size, rightToLeft: false)
+                ?? themeShape?.Resolve(size, rightToLeft: false) ?? new UiCornerRadii(radius, radius, radius, radius);
+            var mirrored = corners?.MirrorInRightToLeft == true
+                ? new UiCornerRadii(target.TopRight, target.TopLeft, target.BottomLeft, target.BottomRight)
+                : themeShape?.Resolve(size, rightToLeft: true) ?? target;
+            var hasPolygon = shapes is { RestOutline: not null } or { PressedOutline: not null } ||
+                toggle && shapes?.CheckedOutline is not null;
+            var (damping, stiffness) = Material3Theme.Spring(context.Theme,
+                toggle ? Material3SpringRole.FastSpatial : Material3SpringRole.DefaultEffects);
+            var cornerKind = themeShape?.CutCorners == true ? Material3ButtonCornerKind.Cut : kind ?? Material3ButtonCornerKind.Rounded;
+            return _corners.Sample(context.Immediate, size, target, cornerKind,
+                Snap(context) || hasPolygon, damping, stiffness,
+                mirrored, context.RightToLeft);
+        }
+
+        private bool Snap(UiControlContext context) => options.ReducedMotion ||
+            context.Immediate.HostPrefersReducedMotion || context.Theme.ForcedColors.HasValue;
+
+        internal void Paint<TStyle>(UiControlContext context, string text, UiVector2 textSize, UiRect bounds,
+            UiButtonInteraction interaction, bool selected) where TStyle : IActionButtonStyle
+        {
+            var ui = context.Immediate;
+            var external = _interactionSource?.Update(ui, interaction, context.IsEnabled) ?? UiInteraction.None;
+            var inset = Inset(new(bounds.Width, bounds.Height));
+            var surface = new UiRect(bounds.X + inset.X, bounds.Y + inset.Y, bounds.Width - 2 * inset.X, bounds.Height - 2 * inset.Y);
+            if (surface.Width <= 0 || surface.Height <= 0)
+                return;
+            var enabled = context.IsEnabled;
+            var palette = Material3Theme.Colors(context.Theme);
+            var (fill, ink, outline) = toggle ? TStyle.ResolveToggle(palette, selected) : TStyle.Resolve(palette);
+            var border = TStyle.HasOutline && !selected ? 1f : 0f;
+            if (context.Theme.ForcedColors is { } forced)
+            {
+                var highlight = enabled && (selected || interaction.Held || interaction.Hovered ||
+                    (external & (UiInteraction.Press | UiInteraction.Hover)) != 0);
+                fill = highlight ? forced.Highlight : forced.ButtonFace;
+                ink = !enabled ? forced.GrayText : highlight ? forced.HighlightText : forced.ButtonText;
+                outline = ink;
+                border = 1;
+            }
+            else
+            {
+                if (!enabled)
+                {
+                    fill = TStyle.HasFill ? Material3Theme.WithOpacity(palette.OnSurface, .12f)
+                        : toggle && TStyle.HasOutline ? Material3Theme.WithOpacity(outline, .12f) : default;
+                    ink = Material3Theme.WithOpacity(TStyle.HasOutline ? palette.OnSurfaceVariant ?? palette.OnSurface : palette.OnSurface, .38f);
+                    outline = Material3Theme.WithOpacity(outline, .12f);
+                }
+                var custom = selected ? options.CheckedColors : options.Colors;
+                fill = (enabled ? custom?.Container
+                    : custom?.DisabledContainer ?? options.Colors?.DisabledContainer) ?? fill;
+                ink = (enabled ? custom?.Content
+                    : custom?.DisabledContent ?? options.Colors?.DisabledContent) ?? ink;
+                if (options.Border is { } stroke)
+                {
+                    border = stroke.Width;
+                    outline = stroke.Color ?? (enabled ? palette.Outline : Material3Theme.WithOpacity(palette.OnSurface, .12f));
+                }
+                else if (toggle && TStyle.HasOutline)
+                {
+                    var now = context.TimeSeconds;
+                    var snap = Snap(context);
+                    var opacity = _borderOpacity.Advance(now, border, snap,
+                        Material3Theme.Spring(context.Theme, Material3SpringRole.DefaultEffects), .001, .02);
+                    border = MathF.Max(0, _borderWidth.Advance(now, border, snap,
+                        Material3Theme.Spring(context.Theme, Material3SpringRole.FastSpatial), .001, .02));
+                    outline = Material3Theme.WithOpacity(outline, Math.Clamp(opacity, 0, 1));
+                    if (!_borderWidth.Settled || !_borderOpacity.Settled)
+                        ui.RequestFrameAt(now + UiTransitionOptions.DefaultFrameIntervalSeconds);
+                }
+            }
+
+            var pressed = enabled && (interaction.Held || (external & UiInteraction.Press) != 0);
+            var shape = SampleShape(context, surface, pressed, selected) with
+            { Background = fill, Foreground = ink, BorderColor = outline, BorderWidth = border };
+            _elevation.Paint(context, surface, shape, options.Elevation ?? TStyle.DefaultElevation, interaction, external, options.ReducedMotion);
+            shape.Paint(context, surface);
+            PaintShapedButtonFeedback(context with { ReducedToggleMotion = options.ReducedMotion }, surface, shape,
+                ink, interaction, external, useFocusRing: false);
+            using var clip = shape.ClipContents(context, surface);
+            var content = options.Content;
+            ResolveLayout(context).Paint(context, surface, text, content is null ? textSize : _contentSize, ink,
+                interaction, content, content is null ? default : ContentTypography(context.Theme));
+        }
     }
 
     private static UiRoundedSurfaceStyle ButtonOutline(Material3SurfacePolygon outline, bool rightToLeft)
@@ -264,16 +434,20 @@ public static partial class Material
 
     private struct ButtonCornerMotion
     {
+        private readonly record struct CornersByDirection(UiCornerRadii LeftToRight, UiCornerRadii RightToLeft,
+            Material3ButtonCornerKind Kind);
+
         private MaterialEffectsSpring _progress;
-        private (UiCornerRadii Corners, Material3ButtonCornerKind Kind) _from, _to;
+        private CornersByDirection _from, _to;
         private bool _initialized;
 
         internal UiRoundedSurfaceStyle Sample(UiImmediateContext ui, UiVector2 size, UiCornerRadii corners,
-            Material3ButtonCornerKind kind, bool snap)
+            Material3ButtonCornerKind kind, bool snap, double damping, double stiffness,
+            UiCornerRadii? rightToLeftCorners = null, bool rightToLeft = false)
         {
-            var target = (corners, kind);
+            var target = new CornersByDirection(corners, rightToLeftCorners ?? corners, kind);
             var time = ui.GetTime();
-            if (!_initialized || snap)
+            if (!_initialized || snap || _to.Kind != kind)
             {
                 _from = _to = target;
                 _progress.Reset(1, time);
@@ -281,64 +455,62 @@ public static partial class Material
             }
             else if (_to != target)
             {
-                _from = Interpolate(Math.Clamp(_progress.SamplePosition(time), 0, 1));
-                _to = target;
-                _progress.Reset(0, time);
+                var (currentProgress, velocity) = _progress.Sample(time);
+                if (_from == target)
+                {
+                    // The same contour is visible when the endpoints and direction are reversed.
+                    (_from, _to) = (_to, _from);
+                    _progress.Reset(1 - Math.Clamp(currentProgress, 0, 1), time, velocity: -velocity);
+                }
+                else
+                {
+                    _from = Interpolate(Math.Clamp(currentProgress, 0, 1));
+                    _to = target;
+                    _progress.Reset(0, time);
+                }
             }
-            var position = Math.Clamp(_progress.Advance(time, 1, snap, 1, 1600, .001, .02), 0, 1);
+            var position = Math.Clamp(_progress.Advance(time, 1, snap, damping, stiffness, .001, .02), 0, 1);
             if (!_progress.Settled)
                 ui.RequestFrameAt(time + UiTransitionOptions.DefaultFrameIntervalSeconds);
-            var (sample, family) = Interpolate(position);
-            return ButtonCorners(sample, family, size);
+            var sample = rightToLeft ? Blend(_from.RightToLeft, _to.RightToLeft, position) : Blend(_from.LeftToRight, _to.LeftToRight, position);
+            return ButtonCorners(sample, _to.Kind, size);
         }
 
-        private (UiCornerRadii Corners, Material3ButtonCornerKind Kind) Interpolate(float progress)
-        {
-            if (_from.Kind != _to.Kind)
-                return progress < .5f ? _from : _to;
-            var from = _from.Corners;
-            var to = _to.Corners;
-            return (new(float.Lerp(from.TopLeft, to.TopLeft, progress), float.Lerp(from.TopRight, to.TopRight, progress),
-                float.Lerp(from.BottomRight, to.BottomRight, progress), float.Lerp(from.BottomLeft, to.BottomLeft, progress)), _to.Kind);
-        }
+        private CornersByDirection Interpolate(float progress) => new(
+            Blend(_from.LeftToRight, _to.LeftToRight, progress), Blend(_from.RightToLeft, _to.RightToLeft, progress), _to.Kind);
+
+        private static UiCornerRadii Blend(UiCornerRadii from, UiCornerRadii to, float amount) => new(
+            float.Lerp(from.TopLeft, to.TopLeft, amount), float.Lerp(from.TopRight, to.TopRight, amount),
+            float.Lerp(from.BottomRight, to.BottomRight, amount), float.Lerp(from.BottomLeft, to.BottomLeft, amount));
     }
 
     private readonly struct SizedActionPresentation<TStyle> : IUiButtonPresentation where TStyle : IActionButtonStyle
     {
         public static bool CanRetainMeasurement => true;
-        private static SizedActionButton<TStyle> Owner(UiControlContext context) => (SizedActionButton<TStyle>)context.PaintOwner!;
 
-        public static UiControlTypographyScope BeginText(UiControlContext context, bool hasText)
-            => Owner(context).Options.Size switch
-            {
-                Material3ButtonSize.Medium => context.BeginTypography<UiSemiboldTypeface, TitleMediumScale>(hasText),
-                Material3ButtonSize.Large => context.BeginTypography<UiRegularTypeface, HeadlineSmallScale>(hasText),
-                Material3ButtonSize.ExtraLarge => context.BeginTypography<UiRegularTypeface, HeadlineLargeScale>(hasText),
-                _ => context.BeginTypography<UiSemiboldTypeface, LabelLargeScale>(hasText)
-            };
-
+        public static UiControlTypographyScope BeginText(UiControlContext context, bool hasText) => Face(context).BeginText(context, hasText);
         public static UiVector2 Measure(UiControlContext context, UiVector2 textSize, UiVector2 requestedSize)
-        {
-            var owner = Owner(context);
-            if (owner.Options.Content is { } child)
-            {
-                using var defaults = context.BeginTextDefaults(owner.ContentTypography);
-                textSize = context.Immediate.MeasureClippedLayoutDecoration(child, new(0, float.PositiveInfinity, 0, float.PositiveInfinity));
-                owner.ContentSize = textSize;
-            }
-            var face = owner.Layout.Measure(textSize);
-            var height = MathF.Max(face.Y, requestedSize.Y);
-            owner.TargetInset = MathF.Max(0, (48 - height) * .5f);
-            return new(MathF.Max(face.X, requestedSize.X), MathF.Max(48, height));
-        }
+            => Face(context).Measure(context, textSize, requestedSize);
+        public static void Paint(UiControlContext context, string text, UiVector2 textSize, UiRect bounds, UiButtonInteraction interaction)
+            => Face(context).Paint<TStyle>(context, text, textSize, bounds, interaction, selected: false);
 
-        public static void Paint(UiControlContext context, string text, UiVector2 textSize,
-            UiRect bounds, UiButtonInteraction interaction)
-        {
-            var owner = Owner(context);
-            if (owner.Options.ReducedMotion)
-                context = context with { ReducedToggleMotion = true };
-            PaintButton<TStyle>(context, text, textSize, bounds, interaction, selection: null, sizedButton: owner);
-        }
+        private static SizedButtonFace Face(UiControlContext context) => ((SizedActionButton<TStyle>)context.PaintOwner!).Face;
+    }
+
+    private readonly struct SizedTogglePresentation<TStyle> : IUiTogglePresentation where TStyle : IActionButtonStyle
+    {
+        public static bool CanRetainMeasurement => true;
+        public static UiAccessibilityRole AccessibilityRole => UiAccessibilityRole.Checkbox;
+
+        public static UiControlTypographyScope BeginText(UiControlContext context, bool hasText) => Face(context).BeginText(context, hasText);
+        public static UiToggleLayout Measure(UiControlContext context, UiVector2 textSize, bool hasLabel)
+            => new(Face(context).Measure(context, textSize, default), default, default);
+        public static UiToggleLayout Arrange(UiControlContext context, UiToggleLayout layout, UiVector2 allocatedSize)
+            => layout with { Size = allocatedSize };
+        public static void Paint(UiControlContext context, string text, UiVector2 textSize, UiRect bounds,
+            UiToggleLayout layout, UiButtonInteraction interaction, bool? value)
+            => Face(context).Paint<TStyle>(context, text, textSize, bounds, interaction, value == true);
+
+        private static SizedButtonFace Face(UiControlContext context) => ((SizedToggleButton<TStyle>)context.PaintOwner!).Face;
     }
 }

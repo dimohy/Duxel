@@ -16,7 +16,7 @@ internal static class DuxelCaptionButtonRenderer
     {
         var drawList = ui.GetCaptionButtonDrawList((int)kind);
         var theme = ui.GetStyle();
-        var iconColor = theme.WindowTitleText;
+        var iconColor = ui.WindowBarAppearance?.StatusBarForeground ?? theme.WindowTitleText;
         if (hovered)
         {
             var close = kind == DuxelCaptionButtonKind.Close;

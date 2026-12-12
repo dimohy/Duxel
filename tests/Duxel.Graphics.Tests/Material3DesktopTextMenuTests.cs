@@ -5,8 +5,10 @@ internal static class Material3DesktopTextMenuTests
 {
     internal static void Run(Action<bool, string> check)
     {
-        using var context = new UiContext(new(1, 1, UiTextureFormat.Rgba8Unorm, [255, 255, 255, 255]), new(1), new(2));
-        using var tree = new UiAccessibilityTree();
+        using var primaryContext = new UiContext(new(1, 1, UiTextureFormat.Rgba8Unorm, [255, 255, 255, 255]), new(1), new(2));
+        using var primaryTree = new UiAccessibilityTree();
+        var context = primaryContext;
+        var tree = primaryTree;
         context.SetAccessibilityTree(tree);
         ControlFontFixture.Configure(context);
         var clipboard = new Clipboard();
@@ -82,7 +84,9 @@ internal static class Material3DesktopTextMenuTests
         check(selected.Length > 0 && Selection() == selectedRange
             && Menu() is { Bounds: { Width: > 0, Height: > 0 } } && Item("Copy field") is { SupportsInvoke: true },
             "Right click preserves existing text selection and exposes an invokable menu item");
+        check(!context.State.NavCursorVisible, "A pointer-opened Material edit menu does not show keyboard focus styling");
         Press(UiKey.DownArrow);
+        check(context.State.NavCursorVisible, "Keyboard navigation in the pointer-opened Material edit menu reveals focus styling");
         check(Selection() == selectedRange && context.State.GetCursor(Field().Id, 0) == caret,
             "Menu arrow navigation leaves the input caret and selection untouched");
         Press(UiKey.Enter);
@@ -102,8 +106,8 @@ internal static class Material3DesktopTextMenuTests
         Click(Glyph(3));
         Press(UiKey.F10, KeyModifiers.Shift);
         var anchor = Menu();
-        check(anchor is { Bounds: { Height: > 40 } } && context.State.FocusedId != Field().Id,
-            "Shift+F10 opens the vertical editing popup from the focused input");
+        check(anchor is { Bounds: { Height: > 40 } } && context.State.FocusedId != Field().Id && context.State.NavCursorVisible,
+            "Shift+F10 opens the vertical editing popup with keyboard focus styling");
         Press(UiKey.Escape);
         check(Menu() is null && context.State.FocusedId == Field().Id, "Escape dismisses the edit menu and restores its editor");
 
@@ -138,6 +142,174 @@ internal static class Material3DesktopTextMenuTests
         check(Item("Copy field") is not null && Item("Cut") is null && Item("Paste field") is null,
             "A read-only field offers Copy without offering changes");
         Press(UiKey.Escape);
+
+        var processed = new List<UiTextProcessingRequest>();
+        context.SetTextProcessingActions([new("Inspect text", processed.Add)]);
+        var readOnlySelection = Selection();
+        RightClick(Glyph(2));
+        check(Item("Inspect text") is { SupportsInvoke: true }, "A right-click menu exposes registered text actions");
+        Click(Center(Item("Inspect text")!.Value.Bounds));
+        Frame();
+        check(processed.SequenceEqual(new[] { new UiTextProcessingRequest(raw.Value, true, false) })
+            && Selection() == readOnlySelection && Menu() is null && context.State.FocusedId == Field().Id,
+            "A pointer action receives the selected read-only text and preserves the selection and focus");
+
+        editor = single;
+        Frame();
+        Click(Glyph(1));
+        Press(UiKey.ContextMenu);
+        check(Item("Inspect text") is null, "A collapsed caret does not offer a text processing action");
+        Press(UiKey.Escape);
+
+        editor = multiline;
+        Frame();
+        Click(Glyph(12));
+        Press(UiKey.A, KeyModifiers.Ctrl);
+        Press(UiKey.ContextMenu);
+        Press(UiKey.End);
+        Press(UiKey.Enter);
+        check(processed.Count == 2 && processed[1] == new UiTextProcessingRequest(lines.Value, false, false)
+            && Selection() == new UiTextSelection(0, lines.Value.Length),
+            "A keyboard action gets the complete multiline selection, including its newline");
+
+        Press(UiKey.ContextMenu);
+        context.SetTextProcessingActions([new("Other action", processed.Add)]);
+        Press(UiKey.Enter);
+        check(processed.Count == 2 && Menu() is null, "Replacing registrations invalidates open actions before invocation");
+
+        editor = secure;
+        secret.Value = "Secret";
+        Frame();
+        Click(Center(Field().Bounds));
+        Press(UiKey.A, KeyModifiers.Ctrl);
+        Press(UiKey.ContextMenu);
+        Press(UiKey.End);
+        Press(UiKey.Enter);
+        check(processed.Count == 3 && processed[2] == new UiTextProcessingRequest("••••••", false, true)
+            && secret.Value == "Secret" && clipboard.Text == "!", "An obscured password action only receives masks and changes neither field nor clipboard");
+
+        var classified = new List<string>();
+        var suggestions = new UiSmartTextClassification(Actions:
+        [
+            new("Inspect address", request => classified.Add("inspect " + request.Text)),
+            new("Address details", request => classified.Add("details " + request.Text))
+        ]);
+        var delayed = new TaskCompletionSource<UiSmartTextClassification?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var requests = new System.Collections.Concurrent.ConcurrentQueue<(UiSmartTextSelectionRequest Request, bool Suggest)>();
+        var classifier = new Material3TestTextClassifier((request, suggest, _) =>
+        {
+            requests.Enqueue((request, suggest));
+            return new(delayed.Task);
+        });
+        context.SetSmartTextSelectionProvider(classifier);
+        void ReceiveClassification(UiSmartTextClassification? result)
+        {
+            var pending = context.State.SmartTextSelection ?? throw new InvalidOperationException("No menu classification was requested.");
+            delayed.SetResult(result);
+            if (!SpinWait.SpinUntil(() => pending.Completion.IsCompleted, TimeSpan.FromSeconds(2)))
+                throw new InvalidOperationException("Menu classification did not finish.");
+            Frame();
+        }
+
+        editor = readOnly;
+        Frame();
+        Click(Glyph(1));
+        Press(UiKey.A, KeyModifiers.Ctrl);
+        RightClick(Glyph(2));
+        check(Item("Copy field") is not null && Item("Inspect address") is null,
+            "Existing edit commands are usable before desktop classification finishes");
+        Press(UiKey.Home);
+        ReceiveClassification(suggestions);
+        var primary = Item("Inspect address")!.Value.Bounds;
+        var copy = Item("Copy field")!.Value.Bounds;
+        var secondary = Item("Address details")!.Value.Bounds;
+        var app = Item("Other action")!.Value.Bounds;
+        check(primary.Y < copy.Y && copy.Y < secondary.Y && secondary.Y < app.Y
+            && copy.Y - primary.Y > primary.Height && secondary.Y - copy.Y > copy.Height
+            && requests.SequenceEqual(new[] { (new UiSmartTextSelectionRequest(raw.Value, new(0, raw.Value.Length)), false) }),
+            "Desktop classification orders primary, divided stock and secondary commands, then application actions");
+        Press(UiKey.Enter);
+        check(classified.Count == 0 && clipboard.Text == raw.Value && Menu() is null,
+            "Adding a primary recommendation preserves the keyboard's previously focused edit command");
+
+        delayed = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        Press(UiKey.A, KeyModifiers.Ctrl);
+        RightClick(Glyph(2));
+        ReceiveClassification(suggestions);
+        var keptSelection = Selection();
+        Click(Center(Item("Address details")!.Value.Bounds));
+        Frame();
+        check(classified.SequenceEqual(new[] { "details " + raw.Value }) && Selection() == keptSelection && Menu() is null,
+            "Clicking a classified menu command invokes it with the selected text and leaves the selection intact");
+
+        delayed = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        editor = multiline;
+        Frame();
+        Click(Glyph(12));
+        Press(UiKey.A, KeyModifiers.Ctrl);
+        Press(UiKey.ContextMenu);
+        var canceled = context.State.SmartTextSelection ?? throw new InvalidOperationException("No keyboard menu classification was requested.");
+        Press(UiKey.Escape);
+        delayed.SetResult(suggestions);
+        Frame();
+        check(canceled.Cancellation.IsCancellationRequested && context.State.SmartTextSelection is null
+            && Menu() is null && context.State.SmartTextSelectionActions is null,
+            "Closing a menu cancels its classification and an old response cannot reopen it");
+
+        delayed = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        Press(UiKey.ContextMenu);
+        var oldText = context.State.SmartTextSelection ?? throw new InvalidOperationException("No classification to replace.");
+        lines.Value = "A new value";
+        Frame();
+        delayed.SetResult(suggestions);
+        Frame();
+        check(oldText.Cancellation.IsCancellationRequested && Item("Inspect address") is null && Menu() is null,
+            "Changing an open menu's text discards a pending recommendation for the previous value");
+
+        using var recommendationOnly = new UiContext(new(1, 1, UiTextureFormat.Rgba8Unorm, [255, 255, 255, 255]), new(1), new(2));
+        using var recommendationTree = new UiAccessibilityTree();
+        using var recommendationEditor = Material.OutlinedTextField("Editor", raw.Binding, options, width: 330, readOnly: true);
+        context = recommendationOnly;
+        tree = recommendationTree;
+        editor = recommendationEditor;
+        context.SetAccessibilityTree(tree);
+        context.SetSmartTextSelectionProvider(classifier);
+        ControlFontFixture.Configure(context);
+        delayed = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        Frame();
+        Click(Glyph(1));
+        Press(UiKey.A, KeyModifiers.Ctrl);
+        RightClick(Glyph(1));
+        check(Menu() is null && context.State.SmartTextSelection is not null, "An empty edit menu waits for pending recommendations without opening a blank popup");
+        ReceiveClassification(suggestions);
+        check(Menu() is not null && Item("Inspect address") is not null && Item("Copy field") is null,
+            "An edit menu with only recommendations opens when classification finishes");
+
+        Press(UiKey.Escape);
+        context.SetSmartTextSelectionProvider(null);
+        context.SetTextProcessingActions([new("Host command", _ => { })]);
+        var source = new Material3TestActionSource { Actions = [new("Installed command", processed.Add)] };
+        context.SetTextProcessingActionSource(source);
+        Click(Glyph(0));
+        RightClick(Glyph(0));
+        check(source.Reads == 0 && Item("Installed command") is null, "A caret-only menu never asks the installed handler catalog");
+        Press(UiKey.Escape);
+        Press(UiKey.A, KeyModifiers.Ctrl);
+        RightClick(Glyph(2));
+        var hostCommand = Item("Host command")!.Value.Bounds;
+        var externalCommand = Item("Installed command")!.Value.Bounds;
+        source.Actions = [new("Replacement command", processed.Add)];
+        Frame();
+        check(source.Reads == 1 && externalCommand.Y - hostCommand.Y > hostCommand.Height && Item("Replacement command") is null,
+            "Discovered commands are separated from host commands and stay stable until the menu is dismissed");
+        Press(UiKey.Escape);
+        RightClick(Glyph(2));
+        check(source.Reads == 2 && Item("Installed command") is null && Item("Replacement command") is not null,
+            "Reopening a desktop selection menu uses the current installed handler catalog");
+        Click(Center(Item("Replacement command")!.Value.Bounds));
+        Frame();
+        check(processed.Count == 4 && processed[^1] == new UiTextProcessingRequest(raw.Value, true, false)
+            && Selection().HasSelection && Menu() is null, "Invoking a discovered entry passes the selected text without replacing it");
     }
 
     private sealed class Clipboard : IUiClipboard
@@ -154,5 +326,24 @@ internal static class Material3DesktopTextMenuTests
             ui.EnableRootViewportContentLayout(contentPadding: 24);
             editor.Render(ui);
         }
+    }
+}
+
+internal sealed class Material3TestTextClassifier(
+    Func<UiSmartTextSelectionRequest, bool, CancellationToken, ValueTask<UiSmartTextClassification?>> classify) : IUiSmartTextClassificationProvider
+{
+    public ValueTask<UiSmartTextClassification?> ClassifyTextAsync(UiSmartTextSelectionRequest request, bool suggestSelection,
+        CancellationToken cancellationToken) => classify(request, suggestSelection, cancellationToken);
+}
+
+internal sealed class Material3TestActionSource : IUiTextProcessingActionSource
+{
+    internal int Reads { get; private set; }
+    internal UiTextProcessingAction[] Actions { get; set; } = [];
+
+    public IReadOnlyList<UiTextProcessingAction> GetActions()
+    {
+        Reads++;
+        return Actions;
     }
 }

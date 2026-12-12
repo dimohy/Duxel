@@ -10,6 +10,7 @@ internal static class Material3ScopeTests
         context.SetAccessibilityTree(tree);
         context.SetDesign(Material3Theme.Light);
         ControlFontFixture.Configure(context);
+        check(UiMediumTypeface.Select(new("r", "s", "b") { Medium = "m" }).Primary == "m", "Medium uses its own font face");
 
         var anchorClicks = 0;
         var overlayClicks = 0;
@@ -372,6 +373,9 @@ internal static class Material3ScopeTests
         check(automatic.Scheme == UiFluentColorScheme.Light && automatic.Foreground == Material3Theme.ExpressiveLightColors.OnSurface,
             "An expressive scope refreshes on a non-Material color mode change with the same design tokens");
         context.SetDesign(Material3Theme.Light);
+        CheckThemeNesting(context, check);
+        CheckScopedSurfaceShapes(check);
+        CheckMotionScheme(context, check);
         check(Material3Theme.ExpressiveLightColors.OnPrimaryContainer == new UiColor(79, 55, 139) &&
             Material3Theme.ExpressiveLightColors.OnSecondaryContainer == new UiColor(74, 68, 88) &&
             Material3Theme.ExpressiveLightColors.OnTertiaryContainer == new UiColor(99, 59, 72) &&
@@ -480,7 +484,8 @@ internal static class Material3ScopeTests
             Frame();
             var original = GetPane();
             var originalTitle = Require(caption).Node.Bounds;
-            check(original.Scroll is { Offset.Y: 0 } && originalTitle.Y > original.Bounds.Y - 48,
+            check(original.Scroll is { Offset.Y: 0 } &&
+                originalTitle.Y >= original.Bounds.Y - 48 && originalTitle.Y + originalTitle.Height <= original.Bounds.Y,
                 $"The expanded {mode} bar starts above an unscrolled viewport");
             Click(Center(Require("Navigation").Node.Bounds));
             check(navigationCount == 1, $"The {mode} scroll wrapper preserves navigation click input");
@@ -755,7 +760,7 @@ internal static class Material3ScopeTests
             active = page;
             Frame();
             var content = (UiMultiChildWidget)((UiMultiChildWidget)page).Children[1];
-            var connection = ((UiScrollView)content.Children[0]).VerticalScrollConnection!;
+            var connection = ((UiScrollView)content.Children[0]).NestedScrollConnection!;
             connection.OnPreScroll(UiScrollAxis.Vertical, UiNestedScrollSource.Drag, 20);
             connection.OnPostScroll(UiScrollAxis.Vertical, UiNestedScrollSource.Drag, 20, 0);
             var used = connection.OnPostFling(UiScrollAxis.Vertical, -140, -360);
@@ -1020,6 +1025,223 @@ internal static class Material3ScopeTests
         }
     }
 
+    private static void CheckMotionScheme(UiContext context, Action<bool, string> check)
+    {
+        CheckComposeSpringDuration(check);
+        var standard = Material3MotionScheme.Standard;
+        var expressive = Material3MotionScheme.Expressive;
+        check(standard == new Material3MotionScheme(new Material3SpringSpec(.9, 700), new Material3SpringSpec(.9, 1400),
+                new Material3SpringSpec(.9, 300), new Material3SpringSpec(1, 1600), new Material3SpringSpec(1, 3800), new Material3SpringSpec(1, 800)),
+            "The six standard spring specifications match Android Material 3 1.5.0");
+        check(expressive == standard with { DefaultSpatial = new(.8, 380), FastSpatial = new(.6, 800), SlowSpatial = new(.8, 200) },
+            "The six expressive spring specifications match Android Material 3 1.5.0");
+
+        var fastSpatial = new Material3SpringSpec(.75, 96);
+        var fastEffects = new Material3SpringSpec(1.4, 120);
+        var outer = new StyleProbe();
+        var inner = new StyleProbe();
+        var reset = new StyleProbe();
+        var firstExpressive = new StyleProbe();
+        var sibling = new StyleProbe();
+        using var scope = Dux.Column(new UiFlexOptions(Spacing: 0),
+            Material.MaterialTheme(Dux.Column(new UiFlexOptions(Spacing: 0),
+                outer,
+                Material.MaterialTheme(inner, new() { SpringScheme = new(FastEffects: fastEffects) }),
+                Material.MaterialTheme(reset, new(MotionPreset: Material3MotionPreset.Standard)
+                    { TypographyPreset = Material3TypographyPreset.Standard }),
+                Material.MaterialExpressiveTheme(firstExpressive, new Material3ExpressiveOptions
+                {
+                    SpringScheme = new(FastEffects: fastEffects)
+                })),
+                new() { SpringScheme = new(FastSpatial: fastSpatial), TypographyPreset = Material3TypographyPreset.Emphasized }),
+            sibling);
+        var idle = new UiInputState(new(-100, -100), false, false, false, false, false, false, 0, 0, [], [], default, default);
+        context.NewFrame(new(1f / 60, new(640, 480), new(1, 1)), idle, new(0, 0, 640, 480), UiTextSettings.Default);
+        context.Render(new Screen(ui =>
+        {
+            ui.EnableRootViewportContentLayout(contentPadding: 8);
+            scope.Render(ui);
+        }));
+        using var data = context.GetDrawData();
+        check(outer.MotionScheme == standard with { FastSpatial = fastSpatial }
+            && inner.MotionScheme == standard with { FastSpatial = fastSpatial, FastEffects = fastEffects },
+            "A nested Material scope overrides individual spring roles and inherits all others");
+        check(reset.MotionScheme == standard && sibling.MotionScheme == standard
+            && firstExpressive.MotionScheme == expressive with { FastEffects = fastEffects },
+            "Explicit presets and the first expressive scope choose their own defaults and leave siblings untouched");
+        check(outer.EmphasizedDisplay is { Weight: UiTextWeight.Medium, LetterSpacing: 0 }
+            && inner.EmphasizedDisplay == outer.EmphasizedDisplay
+            && reset.EmphasizedDisplay is { Weight: UiTextWeight.Regular, LetterSpacing: -.2f }
+            && firstExpressive.EmphasizedDisplay == reset.EmphasizedDisplay
+            && sibling.EmphasizedDisplay == reset.EmphasizedDisplay,
+            "Emphasized typography inherits independently of motion and resets in the first Expressive scope");
+
+        var opening = new UiOverlayMotionSample(.8f, 0, 0);
+        var tooltip = new MaterialTooltipMotion(inner.MotionScheme!);
+        var defaultTooltip = MaterialTooltipMotion.Standard;
+        var timing = tooltip.EntryTiming(opening, default);
+        var sample = tooltip.Enter(.1, opening, default, timing);
+        var baseline = defaultTooltip.Enter(.1, opening, default, defaultTooltip.EntryTiming(opening, default));
+        var settled = tooltip.Enter(timing.Duration, opening, default, timing);
+        check(sample.Scale < baseline.Scale && sample.Opacity < baseline.Opacity && settled.Scale == 1 && settled.Opacity == 1,
+            "Tooltip scale and opacity follow their separate scoped springs until both reach the target");
+
+        var overlayStart = new UiOverlayMotionSample(1, 1, 0, new(350, 350));
+        var sheet = MaterialModalSheetMotion.Standard;
+        var sheetTiming = sheet.EntryTiming(overlayStart, new(0, 350));
+        check(sheetTiming == new UiOverlayMotionTiming(.474, .165) &&
+            sheet.Enter(.165, overlayStart, default, sheetTiming).BackdropOpacity == 1 &&
+            sheet.Enter(.165, overlayStart, default, sheetTiming).Translation.Y != 0 &&
+            sheet.Enter(.474, overlayStart, default, sheetTiming).Translation.Y == 0,
+            "The sheet's position and scrim have separate Compose spring cutoffs");
+
+        var closing = new UiOverlayMotionSample(1, 1, 1) { SettlingGesture = true, TranslationVelocity = new(0, 3000) };
+        var expressiveSheet = new MaterialModalSheetMotion(expressive);
+        var closingTarget = new UiVector2(0, 240);
+        var closeTiming = expressiveSheet.ExitTiming(closing, closingTarget);
+        check(closeTiming == new UiOverlayMotionTiming(.648, .165) &&
+            expressiveSheet.Exit(.648, closing, closingTarget, closeTiming).Translation.Y == 240,
+            "The expressive sheet settles at the Compose duration of its released drag");
+
+        check(MaterialNavigationDrawerMotion.Standard.EntryTiming(overlayStart, new(350, 0)).Duration == .474 &&
+            MaterialNavigationDrawerMotion.Standard.Duration(10, 0, 0, opening: true, settlingGesture: false) == .324 &&
+            defaultTooltip.EntryTiming(opening, default) == new UiOverlayMotionTiming(.113, .107),
+            "Drawer travel and tooltip scale and opacity use the pinned Compose durations");
+
+        var menu = new MaterialFadeScaleMotion(Material3Theme.ExpressiveLight.Theme, initiallyOpen: false);
+        menu.Advance(0, open: true);
+        var beforeFade = menu.Advance(.106, open: true);
+        var afterFade = menu.Advance(.107, open: true);
+        var settledMenu = menu.Advance(.189, open: true);
+        check(MathF.Abs(beforeFade.Scale - 1.007577896f) < .000002f && MathF.Abs(beforeFade.Opacity - .989054382f) < .000002f &&
+            afterFade.Opacity == 1 && MathF.Abs(afterFade.Scale - 1.008353233f) < .000002f && afterFade.Active &&
+            settledMenu == new UiMenuMotionSample(1, 1, false),
+            "Expressive menu fade reaches its Compose cutoff before its scale settles");
+    }
+
+    private static void CheckComposeSpringDuration(Action<bool, string> check)
+    {
+        // Measured with FloatSpringSpec from animation-core-android 1.12.0.
+        (float Damping, float Stiffness, float From, float To, float Velocity, int Milliseconds)[] cases =
+        [
+            (.9f, 700, 350, 0, 0, 474), (.9f, 700, 10, 0, 0, 324), (.9f, 700, 10, 3500, 0, 570),
+            (.8f, 380, 350, 0, 0, 703), (.8f, 380, 0, 240, 3000, 648), (.8f, 380, 120, 240, -3000, 684),
+            (.9f, 1400, .8f, 1, 0, 113), (.6f, 800, .8f, 1, 0, 189), (.6f, 800, 1, .8f, 0, 189),
+            (1, 1600, 0, 1, 0, 165), (1, 3800, 1, 0, 0, 107), (1, 3800, 0, 240, 0, 206),
+            (1, 800, 0, 1, 0, 234), (1, 100, .25f, 0, -100, 908), (1, 100, .25f, 0, 100, 914),
+            (1.6f, 100, .25f, 0, -100, 1686), (1.6f, 100, .25f, 0, 100, 1726), (1.6f, 100, -40, 20, 3000, 2435),
+            (1, 100, .25f, .25f, 0, 0), (1, 100, 5, 5, 50, 833), (1.0001f, 100, 5, 0, 0, 846),
+            (.9999f, 100, 5, 0, 0, 1047), (.8f, 380, .0001f, 0, 0, 0)
+        ];
+        foreach (var (damping, stiffness, from, to, velocity, expected) in cases)
+        {
+            var actual = UiSpringDuration.ComposeSeconds(stiffness, damping, from - to, velocity, .01f);
+            check(actual == expected / 1000d,
+                $"Compose spring duration with damping {damping}, stiffness {stiffness}, {from} to {to}, velocity {velocity} ({actual * 1000:F0}/{expected} ms)");
+        }
+    }
+
+    private static void CheckThemeNesting(UiContext context, Action<bool, string> check)
+    {
+        var primary = new UiColor(40, 80, 128);
+        var alternate = new UiColor(33, 92, 72);
+        var baseline = Material3Theme.LightColors.Primary;
+        var partialRoles = new StyleProbe();
+        var cases = new List<(string Name, StyleProbe Probe, UiColor Primary, float Radius, float BodySize, bool Motion)>();
+        UiWidget Probe(string name, UiColor color, float radius, float bodySize, bool motion)
+        {
+            var probe = new StyleProbe();
+            cases.Add((name, probe, color, radius, bodySize, motion));
+            return probe;
+        }
+
+        using var scope = Material.MaterialTheme(Dux.Column(new UiFlexOptions(Spacing: 0),
+            Probe("root", primary, 24, 28, false),
+            Material.MaterialTheme(Dux.Column(new UiFlexOptions(Spacing: 0),
+                Probe("standard-inherits", primary, 24, 28, false),
+                Material.MaterialTheme(partialRoles, new(Shapes: new(Small: new(19)),
+                    Typography: [new(Material3TextStyle.BodyLarge, new(FontSize: 30)),
+                        new(Material3TextStyle.LabelLarge, new(LineHeight: 31))])),
+                Material.MaterialTheme(Probe("standard-color", alternate, 24, 28, false),
+                    new(Colors: Material3Theme.LightColors with { Primary = alternate })),
+                Material.MaterialExpressiveTheme(Dux.Column(new UiFlexOptions(Spacing: 0),
+                    Probe("first-expressive", baseline, 12, 16, true),
+                    Material.MaterialTheme(Dux.Column(new UiFlexOptions(Spacing: 0),
+                        Probe("standard-in-expressive", baseline, 5, 16, true),
+                        Material.MaterialExpressiveTheme(Probe("expressive-in-standard", baseline, 5, 16, true)),
+                        Material.MaterialTheme(Probe("standard-motion", baseline, 5, 16, false),
+                            new(MotionPreset: Material3MotionPreset.Standard))),
+                        new(Shapes: new(Medium: new(5)))),
+                    Probe("expressive-restored", baseline, 12, 16, true))))),
+            Probe("root-restored", primary, 24, 28, false)),
+            new(Colors: Material3Theme.LightColors with { Primary = primary }, Shapes: new(Medium: new(24)),
+                Typography: [new(Material3TextStyle.BodyLarge, new(FontSize: 28, LineHeight: 36)),
+                    new(Material3TextStyle.TitleSmall, new(LineHeight: 30))]));
+
+        var idle = new UiInputState(new(-100, -100), false, false, false, false, false, false, 0, 0, [], [], default, default);
+        context.NewFrame(new(1f / 60, new(640, 480), new(1, 1)), idle, new(0, 0, 640, 480), UiTextSettings.Default);
+        context.Render(new Screen(ui =>
+        {
+            ui.EnableRootViewportContentLayout(contentPadding: 8);
+            scope.Render(ui);
+        }));
+        using var data = context.GetDrawData();
+        check(partialRoles.MediumRadius == 24 && partialRoles.SmallRadius == 19 &&
+            partialRoles.Painted is { FontSize: 30, LineHeight: 36 } && partialRoles.Measured == partialRoles.Painted
+            && partialRoles.TitleSmallHeight == 30,
+            "A nested Material theme retains unlisted corner and text roles and merges an individual role's fields");
+        foreach (var (name, probe, color, radius, bodySize, motion) in cases)
+        {
+            check(probe.Primary == color && probe.MediumRadius == radius && probe.Painted.FontSize == bodySize
+                && probe.Measured == probe.Painted && probe.ExpressiveMotion == motion && probe.BodySize == bodySize
+                && probe.ExtraSmallRadius == 4 && probe.ExtraExtraLargeRadius == 48,
+                $"Android Material 1.5.0 theme scope: {name} ({probe.Primary.Rgba:X8}, {probe.MediumRadius}, {probe.Painted.FontSize}, {probe.ExpressiveMotion})");
+        }
+
+        const int width = 360;
+        using var fixture = new PresentationReuseTests.Fixture(1, true, PresentationTestPlatform.CreatePixelSized(width, 192));
+        using var access = new UiAccessibilityTree();
+        fixture.Context.SetDesign(Material3Theme.Light);
+        fixture.Context.SetAccessibilityTree(access);
+        var face = new UiColor(43, 87, 132);
+        UiWidget Card(string name, Material3SurfaceCorners? corners = null)
+            => Material.Card(Dux.SizedBox(Material.Text(name, Material3TextStyle.BodyLarge), width: 84, height: 66),
+                name, () => { }, new(Colors: new(Container: face), Corners: corners) { Padding = new(12) });
+        using var row = Dux.Row(new UiFlexOptions(Spacing: 4),
+            Material.MaterialTheme(Dux.Row(new UiFlexOptions(Spacing: 4), Card("Scoped card"), Card("Explicit card", new())),
+                new(Shapes: new(Medium: new(24, CutCorners: true)),
+                    Typography: [new(Material3TextStyle.BodyLarge, new(FontSize: 26, LineHeight: 32))])),
+            Card("Sibling card"));
+        using var themedText = Material.MaterialTheme(Material.Text("Text metrics", Material3TextStyle.BodyLarge),
+            new(Typography: [new(Material3TextStyle.BodyLarge, new(FontSize: 26, LineHeight: 32))]));
+        using var siblingText = Material.Text("Text metrics", Material3TextStyle.BodyLarge);
+        UiVector2 themedSize = default, siblingSize = default;
+        var pixels = fixture.Capture(ui =>
+        {
+            ui.EnableRootViewportContentLayout(contentPadding: 6);
+            var control = new UiControlContext(ui);
+            var constraints = new UiBoxConstraints(0, 260, 0, float.PositiveInfinity);
+            themedSize = control.MeasureConstrained(themedText, constraints);
+            siblingSize = control.MeasureConstrained(siblingText, constraints);
+            row.Render(ui);
+        }, idle);
+        UiRect Bounds(string name, UiAccessibilityRole role) => access.CaptureSnapshot().Elements
+            .Single(element => element.Node.Name == name && element.Node.Role == role).Node.Bounds;
+        uint Corner(string name)
+        {
+            var bounds = Bounds(name, UiAccessibilityRole.Button);
+            var index = 4 * (((int)bounds.Y + 6) * width + (int)bounds.X + 6);
+            return System.Buffers.Binary.BinaryPrimitives.ReadUInt32LittleEndian(pixels.AsSpan(index, 4));
+        }
+        var themedCorner = Corner("Scoped card");
+        var explicitCorner = Corner("Explicit card");
+        var siblingCorner = Corner("Sibling card");
+        check(themedCorner != face.Rgba && explicitCorner == face.Rgba && siblingCorner == face.Rgba,
+            $"A themed card clips its cut corners while an explicit shape and the sibling keep their geometry ({themedCorner:X8}/{explicitCorner:X8}/{siblingCorner:X8})");
+        check(siblingSize.Y > 0 && themedSize.Y >= siblingSize.Y + 6 && themedSize.X > siblingSize.X,
+            $"An explicit BodyLarge text widget measures its scoped metrics and restores the sibling role ({themedSize}/{siblingSize})");
+    }
+
     private static void CheckLetterSpacing(UiContext context, Action<bool, string> check)
     {
         const string text = "AV AV AV AV AV";
@@ -1056,12 +1278,104 @@ internal static class Material3ScopeTests
         using var data = context.GetDrawData();
     }
 
+    private static void CheckScopedSurfaceShapes(Action<bool, string> check)
+    {
+        const int width = 480;
+        const int height = 300;
+        var fill = new UiColor(23, 110, 145);
+        var background = new UiColor(240, 237, 240);
+        var idle = new UiInputState(new(-100, -100), false, false, false, false, false, false, 0, 0, [], [], default, default);
+        var shapes = new Material3ThemeShapes(
+            ExtraSmall: new(Corners: new(TopStart: new(20), TopEnd: new(8), BottomEnd: new(16), BottomStart: new(12)), CutCorners: true),
+            Large: new(Corners: new(TopStart: new(7), TopEnd: new(30), BottomEnd: new(20), BottomStart: new(9)), CutCorners: true),
+            ExtraLarge: new(Corners: new(TopStart: new(36), TopEnd: new(12), BottomEnd: new(20), BottomStart: new(9)), CutCorners: true));
+        using var fixture = new PresentationReuseTests.Fixture(1, true, PresentationTestPlatform.CreatePixelSized(width, height));
+        fixture.Context.SetDesign(Material3Theme.Light);
+        foreach (var kind in new[] { "snackbar", "date", "time", "vibrant", "drawer", "search" })
+        foreach (var expressive in new[] { false, true })
+        foreach (var rightToLeft in new[] { false, true })
+        foreach (var explicitOutline in new[] { false, true })
+        {
+            var open = new UiState<bool>(true);
+            var explicitCorners = explicitOutline ? new Material3SurfaceCorners() : null;
+            var surface = kind switch
+            {
+                "search" => Gapped(),
+                "snackbar" => Material.Snackbar(new Material3SnackbarOptions(ContainerColor: fill, Corners: explicitCorners), "Saved"),
+                "date" => Material.DatePickerDialog("Date", open.Binding, Dux.SizedBox(width: 150, height: 80),
+                    Material.TextButton("OK", static () => { }),
+                    options: new(Width: 230, MotionEnabled: false, ContainerColor: fill) { Corners = explicitCorners }),
+                "time" => Material.TimePickerDialog("Time", open.Binding, Dux.SizedBox(width: 150, height: 80),
+                    Material.TextButton("OK", static () => { }),
+                    options: new(MaxWidth: 230, MotionEnabled: false, ContainerColor: fill) { Corners = explicitCorners }),
+                "vibrant" => Material.VibrantTimePickerDialog("Time", open.Binding, Dux.SizedBox(width: 150, height: 80),
+                    Material.TextButton("OK", static () => { }),
+                    options: new(MaxWidth: 230, MotionEnabled: false, ContainerColor: fill) { Corners = explicitCorners }),
+                _ => Material.ModalNavigationDrawer("Drawer", open.Binding, Material.Text("Navigation"), Dux.SizedBox(),
+                    width: 180, options: new(Surface: new(ContainerColor: fill, Corners: explicitCorners)))
+            };
+            UiWidget Gapped()
+            {
+                var state = new Material3SearchBarState(Material3SearchBarValue.Expanded);
+                return Dux.Column(new UiFlexOptions(),
+                    Dux.SizedBox(Material.SearchBar(state, Dux.SizedBox(height: 56)), width: 220),
+                    Material.ExpandedDockedSearchBarWithGap("Search", Dux.SizedBox(width: 220, height: 56), state,
+                        new Material3SearchSurfaceOptions(ContainerColor: fill, ResultsContainerColor: background,
+                            ScrimColor: new UiColor(0u)) { Shape = explicitOutline ? new(CornerRadius: 0) : null },
+                        Dux.SizedBox(height: 40), reducedMotion: true));
+            }
+            var inner = Material.MaterialTheme(surface);
+            using var root = expressive
+                ? Material.MaterialExpressiveTheme(inner, new Material3ExpressiveOptions { Shapes = shapes })
+                : Material.MaterialTheme(inner, new(Shapes: shapes));
+            var pixels = fixture.Capture(ui =>
+            {
+                ui.EnableRootViewportContentLayout(contentPadding: 8);
+                ui.GetWindowDrawList().AddRectFilled(new(0, 0, width, height), background, ui.WhiteTextureId);
+                using var direction = ui.BeginFluentProvider(null, direction: rightToLeft
+                    ? UiFlowDirection.RightToLeft : UiFlowDirection.LeftToRight);
+                root.Render(ui);
+            }, idle, prefersReducedMotion: true);
+            bool Painted(int x, int y) => x >= 0 && x < width && y >= 0 && y < height &&
+                System.Buffers.Binary.BinaryPrimitives.ReadUInt32LittleEndian(pixels.AsSpan(4 * (y * width + x), 4)) == fill.Rgba;
+            var left = width;
+            var right = -1;
+            var top = height;
+            for (var y = 0; y < height; y++)
+            for (var x = 0; x < width; x++)
+            {
+                if (!Painted(x, y))
+                    continue;
+                left = Math.Min(left, x);
+                right = Math.Max(right, x);
+                top = Math.Min(top, y);
+            }
+            var start = Painted(rightToLeft ? right - 9 : left + 9, top + 6);
+            var end = Painted(rightToLeft ? left + 9 : right - 9, top + 6);
+            var expectStart = explicitOutline || kind == "drawer";
+            var expectEnd = explicitOutline || kind != "drawer";
+            check(right - left >= 100 && start == expectStart && end == expectEnd,
+                $"Scoped container corners ({kind}, expressive={expressive}, RTL={rightToLeft}, explicit={explicitOutline}): " +
+                $"{start}/{end} at {left},{top}–{right}");
+        }
+    }
+
     private sealed class StyleProbe : UiControlWidget
     {
         internal UiTextDefaults Measured { get; private set; }
         internal UiTextDefaults Painted { get; private set; }
         internal UiFluentColorScheme Scheme { get; private set; }
         internal UiColor Foreground { get; private set; }
+        internal UiColor Primary { get; private set; }
+        internal float MediumRadius { get; private set; }
+        internal float SmallRadius { get; private set; }
+        internal float ExtraSmallRadius { get; private set; }
+        internal float ExtraExtraLargeRadius { get; private set; }
+        internal float? BodySize { get; private set; }
+        internal float? TitleSmallHeight { get; private set; }
+        internal bool ExpressiveMotion { get; private set; }
+        internal Material3MotionScheme? MotionScheme { get; private set; }
+        internal UiTextDefaults EmphasizedDisplay { get; private set; }
 
         protected override UiVector2 MeasureContent(UiControlContext context)
         {
@@ -1075,6 +1389,17 @@ internal static class Material3ScopeTests
             Painted = context.TextDefaults;
             Scheme = context.Theme.FluentColorScheme;
             Foreground = context.Theme.Text;
+            Primary = Material3Theme.Colors(context.Theme).Primary;
+            var shapeScheme = Material3Theme.ShapeScheme(context.Theme);
+            MediumRadius = shapeScheme.Medium!.Resolve(new(240, 96), false).TopLeft;
+            SmallRadius = shapeScheme.Small!.Radius;
+            ExtraSmallRadius = shapeScheme.ExtraSmall!.Radius;
+            ExtraExtraLargeRadius = shapeScheme.ExtraExtraLarge!.Radius;
+            BodySize = Material3Typography.GetStyle(context.Theme, Material3TextStyle.BodyLarge).FontSize;
+            TitleSmallHeight = Material3Typography.GetStyle(context.Theme, Material3TextStyle.TitleSmall).LineHeight;
+            ExpressiveMotion = Material3Theme.UsesExpressiveMotion(context.Theme);
+            MotionScheme = Material3Theme.MotionScheme(context.Theme);
+            EmphasizedDisplay = Material3Typography.GetStyle(context.Theme, Material3TextStyle.DisplayLargeEmphasized);
             var size = MeasureContent(context);
             var origin = ui.AllocateLayoutBox(size);
             ui.FinishLayoutBox(origin, size);

@@ -65,6 +65,8 @@ internal sealed class GalleryNavigation : IDisposable
 
     internal static DateTimeOffset MaterialMenuRegisteredAt(string component) => component switch
     {
+        nameof(Material.DropdownMenuTrailingIcon)
+            => new(2026, 12, 12, 8, 59, 43, TimeSpan.FromHours(9)),
         nameof(Material.TonalElevationScope)
             => new(2026, 12, 4, 7, 32, 45, TimeSpan.FromHours(9)),
         nameof(Material.ExposedDropdownMenuBox) or nameof(Material.ExposedDropdownMenu)
@@ -94,6 +96,9 @@ internal sealed class GalleryNavigation : IDisposable
             => new(2026, 12, 4, 3, 31, 31, TimeSpan.FromHours(9)),
         nameof(Material.ScrollableFloatingToolbar)
             => new(2026, 12, 6, 7, 28, 22, TimeSpan.FromHours(9)),
+        nameof(Material.TimePickerDialogTitle) or nameof(Material.TimePickerDisplayModeToggle)
+            or nameof(Material.TimePickerScrollDisplayModeToggle)
+            => new(2026, 12, 9, 2, 36, 0, TimeSpan.FromHours(9)),
         _ => new(2026, 12, 3, 22, 55, 0, TimeSpan.FromHours(9))
     };
 
@@ -163,9 +168,14 @@ internal sealed class GalleryNavigation : IDisposable
         }
         AddSection("Get started", "Introduction and examples", home,
             [new("개요", "Overview", "개요"), new("관찰 범위", "Feature index", "관찰 범위")], preferredPage: true, kind: GalleryDestinationKind.Overview);
+        AddSection("Combined examples", "Interactive examples with complete workflows", content,
+            [new(ProjectBoardPage.PageTitle, GalleryText.Format("{0} · Fluent 2", GalleryText.Get(ProjectBoardPage.PageTitle)), ProjectBoardPage.PageTitle),
+             new(DocumentLibraryPage.PageTitle, GalleryText.Format("{0} · Material 3", GalleryText.Get(DocumentLibraryPage.PageTitle)), DocumentLibraryPage.PageTitle),
+             new("Moonlake", GalleryText.Get("Moonlake"), "Moonlake")],
+            preferredPage: true, kind: GalleryDestinationKind.Integration, labelsLocalized: true);
         AddHeader("section-rendering-api", "Rendering APIs");
         var renderingRegisteredAt = new DateTimeOffset(2026, 12, 3, 10, 45, 26, TimeSpan.FromHours(9));
-        AddSection("Rendering experiments", "Compare drawing speed, layers, cameras and motion", media,
+        AddSection("Rendering experiments", "Drawing cost, caching, cameras, GPU and motion", media,
             [new("Sprite throughput", "Sprite throughput", "Sprite throughput", renderingRegisteredAt),
              new("Layers and caching", "Layers and caching", "Layers and caching", renderingRegisteredAt),
              new("Camera and picking", "Camera and picking", "Camera and picking", renderingRegisteredAt),
@@ -180,6 +190,9 @@ internal sealed class GalleryNavigation : IDisposable
             AddSection(group.Label, group.Description, group.Icon, group.Components.Order(StringComparer.Ordinal).Select(component =>
                 new Route(component, component, available.Contains(component) ? component
                     : component is "TabList" or "Menu" ? "컨테이너" : componentPages[component], FluentMenuRegisteredAt(component))));
+        AddSection("Fluent control examples", "Compare Fluent controls and selection patterns", content,
+            [new("Fluent", "Fluent control sampler", "Fluent"), new("선택 목록", "Selection lists", "선택 목록")],
+            preferredPage: true, kind: GalleryDestinationKind.Duxel);
         AddHeader("section-material", "Material 3");
         AddSection("Material 3 examples", "Themes and controls for Android-style apps", content,
             [new("Material 3", "Combined Material 3 example", "Material 3", new(2026, 12, 3, 21, 18, 0, TimeSpan.FromHours(9)))],
@@ -205,20 +218,17 @@ internal sealed class GalleryNavigation : IDisposable
             preferredPage: true, kind: GalleryDestinationKind.Duxel);
         AddSection("Motion", "Transitions and reduced motion", media,
             [new("Animation", "Animation", "Animation", new(2026, 11, 23, 0, 0, 0, TimeSpan.FromHours(9)))], preferredPage: true, kind: GalleryDestinationKind.Duxel);
-        AddSection("Layout and input", "Layout, transforms, virtualization, and input", content,
-            [new("컨테이너", "Layout examples", "컨테이너"), new("위젯 배치", "Widget transforms", "위젯 배치"),
+        AddSection("UI composition and input", "Layouts, YAML components, transforms, virtualization, and pop-up input", content,
+            [new("컨테이너", "Layout examples", "컨테이너"), new(YamlComponentsPage.Title, YamlComponentsPage.Title, YamlComponentsPage.Title),
+             new("배치 통합", "Layout integration", "배치 통합"), new("입력·IME", "Input and IME", "입력·IME"),
+             new("위젯 배치", "Widget transforms", "위젯 배치"),
              new("가상 목록", "Virtual list", "가상 목록"), new("가상 그리드", "Virtual grid", "가상 그리드"),
              new("팝업 입력", "Pop-up input", "팝업 입력")],
             preferredPage: true, kind: GalleryDestinationKind.Duxel);
-        string[] tools = ["갱신 관찰", "측정 재사용", "기존 API"];
         AddHeader("section-integration", "System integration");
         AddSection("Files and folders", "Operating system file and folder selection", settings,
             [new("파일 대화 상자", "File dialogs", "파일 대화 상자", new(2026, 11, 21, 0, 0, 0, TimeSpan.FromHours(9)))],
             preferredPage: true, kind: GalleryDestinationKind.Integration);
-        var combined = available.Except(_pageKeys.Keys, StringComparer.Ordinal).Except(tools, StringComparer.Ordinal)
-            .Order(StringComparer.Ordinal).Select(page => new Route(page, GalleryText.Format("{0} · combined", GalleryText.PageTitle(page)), page)).ToArray();
-        if (combined.Length > 0) AddSection("Combined examples", "Examples that combine several components", settings, combined,
-            preferredPage: true, kind: GalleryDestinationKind.Integration, labelsLocalized: true);
         AddHeader("section-development", "Development tools");
         AddSection("Rendering and diagnostics", "Drawing, caching, and repaint regions", settings,
             [new("갱신 관찰", "Repaint observer", "갱신 관찰"), new("측정 재사용", "Measurement reuse", "측정 재사용"),
@@ -226,7 +236,8 @@ internal sealed class GalleryNavigation : IDisposable
         if (_routes.Values.Select(static route => route.Page).Distinct(StringComparer.Ordinal).Count() != _routes.Count)
             throw new InvalidOperationException("Each Gallery destination must have its own example page.");
         if (!available.SetEquals(_pageKeys.Keys))
-            throw new InvalidOperationException("Every persistent gallery page must have a navigation route.");
+            throw new InvalidOperationException("Gallery pages without navigation routes: " +
+                string.Join(", ", available.Except(_pageKeys.Keys, StringComparer.Ordinal).Order(StringComparer.Ordinal)));
         _navigation = Fluent.Nav(GalleryText.Get("Gallery navigation"), selection, sections.ToArray(), new(Width: PaneWidth));
         var scroll = Dux.ScrollView(_navigation);
         scroll.AccessibleName = GalleryText.Get("Gallery navigation");

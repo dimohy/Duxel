@@ -31,6 +31,7 @@
     <Content Include="Assets/FluentIcons/*.ttf;Assets/FluentIcons/FluentSystemIcons-LICENSE.txt"
              Link="%(Filename)%(Extension)" TargetPath="%(Filename)%(Extension)"
              CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest"
-             Pack="true" PackagePath="contentFiles/any/any/" PackageCopyToOutput="true" />
+             Pack="true" PackagePath="buildTransitive/assets/" />
+    <None Include="buildTransitive/Duxel.Fluent2.targets" Pack="true" PackagePath="buildTransitive/" />
   </ItemGroup>
 </Project>

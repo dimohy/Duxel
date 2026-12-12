@@ -5,7 +5,7 @@ using Duxel.Core;
 
 internal static unsafe partial class AtSpiProbe
 {
-    internal enum GalleryProbe { TimePicker, DatePickers, Holidays, ProviderDirection, Tree, ScrollView, VirtualList, VirtualHorizontal, VirtualRtl, VirtualGrid, SearchInput, Rating, NavigationBar, RangeCalendar, RadioGroup, SvgPixels, SvgThumb, SvgLayerMix, Tooltip, Carousel, NavigationRepaint, Fps, Drawer, Dialog, CardNudge, MenuSubText, TagPicker, Select, Combobox, Dropdown, InlineFab, ToggleFab, ExtendedFab, VisibleFab, ButtonGroup, ConnectedGroup, CustomGroupMenu, FloatingToolbar, FloatingToolbarScroll }
+    internal enum GalleryProbe { TimePicker, DatePickers, Holidays, ProviderDirection, Tree, ScrollView, VirtualList, VirtualHorizontal, VirtualRtl, VirtualGrid, SearchInput, Rating, NavigationBar, RangeCalendar, RadioGroup, SvgPixels, SvgThumb, SvgLayerMix, Tooltip, Carousel, NavigationRepaint, Fps, Drawer, Dialog, CardNudge, MenuSubText, OwnedMenu, TagPicker, Select, Combobox, Dropdown, InlineFab, ToggleFab, ExtendedFab, VisibleFab, ButtonGroup, ConnectedGroup, CustomGroupMenu, FloatingToolbar, FloatingToolbarScroll }
 
     internal static void RunGalleryControls(uint parentPid, string output, GalleryProbe probe = GalleryProbe.TimePicker,
         nuint? nativeWindow = null, bool profileScroll = false, bool capturePixels = false)
@@ -185,6 +185,18 @@ internal static unsafe partial class AtSpiProbe
                 Navigate("배치 통합 · 종합", "통합 예제");
                 VerifyGalleryMenuSubText(window.Value, Required, WaitForRemoval, checks,
                     nativeWindow ?? throw new InvalidOperationException("The Menu probe requires an owned X11 window."));
+            }
+            else if (probe == GalleryProbe.OwnedMenu)
+            {
+                using var koreanSection = FindName(window.Value, "탐색과 앱 바", 43);
+                var korean = koreanSection is not null;
+                Navigate("DropdownMenuPopup", korean ? "탐색과 앱 바" : "Material navigation and app bars");
+                VerifyOwnedMenu(window.Value, korean ? "창 밖으로 열리는 메뉴" : "Menu beyond window edge", "click",
+                    korean ? "최근 활동" : "Recent activity", () =>
+                    {
+                        using var selected = FindName(window.Value, "recent");
+                        return selected is not null;
+                    }, checks);
             }
             else if (probe == GalleryProbe.RangeCalendar)
             {

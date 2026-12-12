@@ -57,6 +57,7 @@ internal static class Material3GroupedRippleRenderingTests
         rtl = false;
         CheckKeyboard();
         CheckScrolled();
+        CheckJoinedSizing(check);
 
         void CheckKeyboard()
         {
@@ -197,6 +198,106 @@ internal static class Material3GroupedRippleRenderingTests
                 if (!rtl && style == Material3SplitButtonStyle.Tonal)
                     fixture.WriteCapturePng(Path.Combine(output, dark ? "split-ripple-dark.png" : "split-ripple-light.png"), captured);
             }
+        }
+    }
+
+    internal static void CheckJoinedSizing(Action<bool, string> check)
+    {
+        using var fixture = new PresentationReuseTests.Fixture(1, true, PresentationTestPlatform.CreatePixelSized(600, 132));
+        using var tree = new UiAccessibilityTree();
+        fixture.Context.SetAccessibilityTree(tree);
+        fixture.Context.SetDesign(Material3Theme.Light);
+        const string narrow = "I";
+        const string tall = "높은 항목";
+        const string wide = "다운로드한 문서와 최근에 사용한 파일";
+        var selected = new UiState<string?>("middle");
+        var firstToggle = new UiState<bool>(false);
+        var middleToggle = new UiState<bool>(true);
+        var lastToggle = new UiState<bool>(false);
+        var precision = new Material3SegmentedButtonOptions(Colors: new(Inactive: new(Container: new(7, 112, 83))))
+        { PrecisionPointerSizing = true };
+        const float space = 4;
+        UiWidget? current = null;
+        var rtl = false;
+        void Draw(UiImmediateContext ui)
+        {
+            ui.EnableRootViewportContentLayout(contentPadding: 8);
+            using var direction = ui.BeginFluentProvider(null,
+                direction: rtl ? UiFlowDirection.RightToLeft : UiFlowDirection.Inherit);
+            current!.Render(ui);
+        }
+        UiAccessibilityNode Find(string name, UiAccessibilityRole role) =>
+            tree.CaptureSnapshot().Elements.Single(element => element.Node.Role == role && element.Node.Name == name).Node;
+
+        Material3SegmentedButtonOptions TallOptions() => new()
+        {
+            Content = new(Label: Dux.SizedBox(width: 6, height: 54)),
+        };
+
+        using var single = Material.SingleChoiceSegmentedButtonRow("Intrinsic radio row", selected.Binding,
+            [Material.SegmentedButton("first", narrow, precision),
+             Material.SegmentedButton("middle", tall, TallOptions()),
+             Material.SegmentedButton("last", "i", new Material3SegmentedButtonOptions())], 0, space);
+        using var multi = Material.MultiChoiceSegmentedButtonRow(
+            [Material.MultiChoiceSegmentedButton(narrow, firstToggle.Binding, precision),
+             Material.MultiChoiceSegmentedButton(tall, middleToggle.Binding, TallOptions()),
+             Material.MultiChoiceSegmentedButton("i", lastToggle.Binding)], 0, space);
+        using var wideSingle = Material.SingleChoiceSegmentedButtonRow("Long label radio row", selected.Binding,
+            [Material.SegmentedButton("first", narrow, new Material3SegmentedButtonOptions()),
+             Material.SegmentedButton("middle", wide, new Material3SegmentedButtonOptions()),
+             Material.SegmentedButton("last", "i", new Material3SegmentedButtonOptions())], 0, space);
+        using var wideMulti = Material.MultiChoiceSegmentedButtonRow(
+            [Material.MultiChoiceSegmentedButton(narrow, firstToggle.Binding),
+             Material.MultiChoiceSegmentedButton(wide, middleToggle.Binding),
+             Material.MultiChoiceSegmentedButton("i", lastToggle.Binding)], 0, space);
+
+        foreach (var rightToLeft in new[] { false, true })
+        {
+            rtl = rightToLeft;
+            current = single;
+            var radioPixels = fixture.Capture(Draw);
+            var radio = Read(tall, UiAccessibilityRole.RadioButton);
+            current = multi;
+            var togglePixels = fixture.Capture(Draw);
+            var toggle = Read(tall, UiAccessibilityRole.Checkbox);
+            const float minFace = 58;
+            check(radio == toggle && Close(radio.First.Width + space / 2, minFace) &&
+                Close(radio.Middle.Width + space, minFace) && Close(radio.Last.Width + space / 2, minFace) &&
+                Close(UnionWidth(radio), minFace * 3 - space * 2),
+                $"Segmented variants share 58 DIP natural faces and account for both outline joins (rtl={rtl}, {radio}, {toggle})");
+            check(radio.First.Height == 48 && radio.Middle.Height == 70 && radio.Last.Height == 48 &&
+                Close(CenterY(radio.First), CenterY(radio.Middle)) && Close(CenterY(radio.Last), CenterY(radio.Middle)) &&
+                (radio.First.X > radio.Last.X) == rtl,
+                $"A tall custom segment keeps its own height and centers its shorter neighbors (rtl={rtl})");
+            check(HasPrecisionInset(radioPixels, radio.First) && HasPrecisionInset(togglePixels, toggle.First),
+                $"Both precision-pointer faces paint within a 36 DIP band inside the 48 DIP hit target (rtl={rtl})");
+
+            current = wideSingle;
+            using (fixture.Build(Draw)) { }
+            var naturalRadio = Read(wide, UiAccessibilityRole.RadioButton);
+            current = wideMulti;
+            using (fixture.Build(Draw)) { }
+            var naturalToggle = Read(wide, UiAccessibilityRole.Checkbox);
+            check(naturalRadio == naturalToggle && UnionWidth(naturalRadio) > UnionWidth(radio) &&
+                Close(naturalRadio.First.Width + space / 2, naturalRadio.Middle.Width + space) &&
+                Close(naturalRadio.Last.Width, naturalRadio.First.Width),
+                $"Both natural rows allocate the same face width from the longest Korean label (rtl={rtl}, {naturalRadio}, {naturalToggle})");
+        }
+
+        (UiRect First, UiRect Middle, UiRect Last) Read(string middle, UiAccessibilityRole role)
+            => (Find(narrow, role).Bounds, Find(middle, role).Bounds, Find("i", role).Bounds);
+        static float CenterY(UiRect rect) => rect.Y + rect.Height / 2;
+        static bool Close(float left, float right) => MathF.Abs(left - right) < .05f;
+        static float UnionWidth((UiRect First, UiRect Middle, UiRect Last) group)
+            => MathF.Max(group.First.X + group.First.Width, group.Last.X + group.Last.Width)
+                - MathF.Min(group.First.X, group.Last.X);
+        static bool HasPrecisionInset(byte[] pixels, UiRect slot)
+        {
+            const int width = 600;
+            var x = (int)(slot.X + slot.Width / 2);
+            var top = (int)slot.Y;
+            bool Green(int y) => pixels.AsSpan((y * width + x) * 4, 3).SequenceEqual(new byte[] { 7, 112, 83 });
+            return !Green(top + 4) && Green(top + 8) && Green(top + 39) && !Green(top + 44);
         }
     }
 

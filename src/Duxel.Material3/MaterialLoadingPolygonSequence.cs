@@ -36,6 +36,9 @@ internal sealed class MaterialLoadingPolygonSequence
 
     internal int Count => _morphs.Length;
 
+    internal static float[] MatchOutlines(MaterialLoadingOutline first, MaterialLoadingOutline last)
+        => Match(new(first), new(last));
+
     internal void Paint(UiControlContext context, UiVector2 center, int index, float progress, float angle, float size, UiColor ink)
         => MaterialLoadingMorph.Paint(context, center, _morphs[index], progress, angle, size * _scale, ink, checkRadial: true);
 

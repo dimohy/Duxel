@@ -25,13 +25,24 @@ public readonly record struct UiBoxSize(float? Width=null,float? Height=null)
 
 internal static class UiSingleChildLayoutGeometry
 {
-    internal static UiVector2 Measure(UiControlContext context,UiWidget? child,UiBoxConstraints constraints)
-        =>child is null?constraints.Constrain(default):context.MeasureConstrained(child,constraints);
-    internal static UiContainerLayoutResult AtOrigin(UiVector2 size)
-        =>new(size,new(0,0,size.X,size.Y),new(0,0,size.X,size.Y));
+    internal static UiVector2 Measure(UiControlContext context, UiWidget? child, UiBoxConstraints constraints,
+        out UiTextBaselines baselines)
+    {
+        baselines = default;
+        if (child is null)
+            return constraints.Constrain(default);
+        return context.MeasuresTextBaselines
+            ? context.MeasureConstrained(child, constraints, out baselines)
+            : context.MeasureConstrained(child, constraints);
+    }
+    internal static UiContainerLayoutResult MeasureAtOrigin(UiControlContext context, UiWidget? child, UiBoxConstraints constraints)
+    {
+        var size = Measure(context, child, constraints, out var baselines);
+        return new(size, new(0, 0, size.X, size.Y), new(0, 0, size.X, size.Y)) { TextBaselines = baselines };
+    }
     internal static UiContainerLayoutResult Align(UiControlContext context,UiWidget? child,UiAlignment alignment,UiSizeFactors factors,UiBoxConstraints constraints)
     {
-        var desired=Measure(context,child,UiBoxConstraints.Loose(new(constraints.MaxWidth,constraints.MaxHeight)));
+        var desired=Measure(context,child,UiBoxConstraints.Loose(new(constraints.MaxWidth,constraints.MaxHeight)),out var baselines);
         static float Extent(float childSize,float minimum,float maximum,float? factor)
         {
             var desired=factor.HasValue?(double)childSize*factor.Value:float.IsFinite(maximum)?maximum:childSize;
@@ -40,7 +51,9 @@ internal static class UiSingleChildLayoutGeometry
             return (float)result;
         }
         var size=new UiVector2(Extent(desired.X,constraints.MinWidth,constraints.MaxWidth,factors.WidthFactor),Extent(desired.Y,constraints.MinHeight,constraints.MaxHeight,factors.HeightFactor));
-        return new(size,new((size.X-desired.X)*(alignment.X+1)*.5f,(size.Y-desired.Y)*(alignment.Y+1)*.5f,desired.X,desired.Y),new(0,0,size.X,size.Y));
+        var offsetY=(size.Y-desired.Y)*(alignment.Y+1)*.5f;
+        return new(size,new((size.X-desired.X)*(alignment.X+1)*.5f,offsetY,desired.X,desired.Y),new(0,0,size.X,size.Y))
+        { TextBaselines = baselines.Translate(offsetY) };
     }
 }
 
@@ -50,9 +63,10 @@ public readonly struct UiPaddingLayout:IUiSingleChildLayout<UiEdgeInsets>
     public static void Validate(UiEdgeInsets options)=>new UiContainerOptions(Padding:options).Validate();
     public static UiContainerLayoutResult Measure(UiControlContext context,UiWidget? child,UiEdgeInsets options,UiBoxConstraints constraints)
     {
-        var desired=UiSingleChildLayoutGeometry.Measure(context,child,constraints.Deflate(options));
+        var desired=UiSingleChildLayoutGeometry.Measure(context,child,constraints.Deflate(options),out var baselines);
         var size=constraints.Constrain(new(desired.X+options.Left+options.Right,desired.Y+options.Top+options.Bottom));
-        return new(size,new(options.Left,options.Top,desired.X,desired.Y),new(0,0,size.X,size.Y));
+        return new(size,new(options.Left,options.Top,desired.X,desired.Y),new(0,0,size.X,size.Y))
+        { TextBaselines = baselines.Translate(options.Top) };
     }
 }
 public readonly struct UiAlignLayout:IUiSingleChildLayout<UiAlignOptions>
@@ -74,7 +88,7 @@ public readonly struct UiConstrainedBoxLayout:IUiSingleChildLayout<UiBoxConstrai
     public static bool CanRetainMeasurement=>true;
     public static void Validate(UiBoxConstraints options)=>options.Validate();
     public static UiContainerLayoutResult Measure(UiControlContext context,UiWidget? child,UiBoxConstraints options,UiBoxConstraints constraints)
-        =>UiSingleChildLayoutGeometry.AtOrigin(UiSingleChildLayoutGeometry.Measure(context,child,constraints.Enforce(options)));
+        =>UiSingleChildLayoutGeometry.MeasureAtOrigin(context,child,constraints.Enforce(options));
 }
 public readonly struct UiSizedBoxLayout:IUiSingleChildLayout<UiBoxSize>
 {
@@ -86,7 +100,7 @@ public readonly struct UiSizedBoxLayout:IUiSingleChildLayout<UiBoxSize>
         if(options.Width is {} w){w=Math.Clamp(w,constraints.MinWidth,constraints.MaxWidth);childConstraints=childConstraints with{MinWidth=w,MaxWidth=w};}
         if(options.Height is {} h){h=Math.Clamp(h,constraints.MinHeight,constraints.MaxHeight);childConstraints=childConstraints with{MinHeight=h,MaxHeight=h};}
         childConstraints.Validate();
-        return UiSingleChildLayoutGeometry.AtOrigin(UiSingleChildLayoutGeometry.Measure(context,child,childConstraints));
+        return UiSingleChildLayoutGeometry.MeasureAtOrigin(context,child,childConstraints);
     }
 }
 

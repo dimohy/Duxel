@@ -39,11 +39,18 @@ if (args is ["paragraph-source-map", var sourceMapOutput])
     return;
 }
 
+if (args is ["atspi-owned-menu", var ownedMenuPid, var ownedMenuOutput, var ownedMenuSelection])
+{
+    NativeProbeFailure.Capture(ownedMenuOutput, () => AtSpiProbe.RunOwnedMenu(
+        uint.Parse(ownedMenuPid, System.Globalization.CultureInfo.InvariantCulture), ownedMenuOutput, ownedMenuSelection));
+    return;
+}
+
 if (args is ["atspi-gallery-time-picker" or "atspi-gallery-date-pickers" or "atspi-gallery-holidays" or "atspi-gallery-rating" or "atspi-gallery-navigation-bar" or "atspi-gallery-navigation-repaint"
     or "atspi-gallery-provider-direction" or "atspi-gallery-tree" or "atspi-gallery-virtual-list" or "atspi-gallery-virtual-horizontal" or "atspi-gallery-virtual-rtl" or "atspi-gallery-virtual-grid"
     or "atspi-gallery-range-calendar" or "atspi-gallery-tooltip" or "atspi-gallery-carousel" or "atspi-gallery-inline-fab" or "atspi-gallery-toggle-fab"
     or "atspi-gallery-extended-fab" or "atspi-gallery-visible-fab" or "atspi-gallery-button-group" or "atspi-gallery-connected-group"
-    or "atspi-gallery-custom-group-menu" or "atspi-gallery-floating-toolbar",
+    or "atspi-gallery-custom-group-menu" or "atspi-gallery-floating-toolbar" or "atspi-gallery-owned-menu",
     var galleryPid, var galleryClientOutput])
 {
     var probe = args[0] switch
@@ -63,6 +70,7 @@ if (args is ["atspi-gallery-time-picker" or "atspi-gallery-date-pickers" or "ats
         "atspi-gallery-connected-group" => AtSpiProbe.GalleryProbe.ConnectedGroup,
         "atspi-gallery-custom-group-menu" => AtSpiProbe.GalleryProbe.CustomGroupMenu,
         "atspi-gallery-floating-toolbar" => AtSpiProbe.GalleryProbe.FloatingToolbar,
+        "atspi-gallery-owned-menu" => AtSpiProbe.GalleryProbe.OwnedMenu,
         "atspi-gallery-carousel" => AtSpiProbe.GalleryProbe.Carousel,
         "atspi-gallery-provider-direction" => AtSpiProbe.GalleryProbe.ProviderDirection,
         "atspi-gallery-tree" => AtSpiProbe.GalleryProbe.Tree,

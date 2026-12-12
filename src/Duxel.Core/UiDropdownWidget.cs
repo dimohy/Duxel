@@ -4,13 +4,14 @@ public enum UiDropdownSize
 {
     Medium, Small, Large
 }
+[UiDslOptions]
 public readonly record struct UiDropdownOptions(float Width = 250, UiDropdownSize Size = UiDropdownSize.Medium,
     UiInputAppearance Appearance = UiInputAppearance.Outline, string? Placeholder = null,
     bool RightToLeft = false, float? MaximumPopupHeight = null, bool Invalid = false,
     string SelectedCountFormat = "{0} selected", string ExpandLabel = "Show options")
 {
     public UiDropdownOptions() : this(250, UiDropdownSize.Medium, UiInputAppearance.Outline, null, false, null, false, "{0} selected", "Show options") { }
-    public bool MatchAnchorWidth { get; init; }
+    [UiDslOptions] public bool MatchAnchorWidth { get; init; }
     internal bool UseNaturalPopupWidth { get; init; }
     internal UiBinding<float>? ScrollOffsetBinding { get; init; }
     internal UiMenuScrollOptions? Scroll { get; init; }
@@ -22,6 +23,7 @@ public readonly record struct UiDropdownOptions(float Width = 250, UiDropdownSiz
     internal bool IsSecondaryMenuAnchorEnabled => SecondaryMenuAnchorState?.Value ?? !SecondaryMenuAnchorDisabled;
     internal IUiInputPresentationData? InputPresentationData { get; init; }
     internal IUiMenuSurface? MenuSurface { get; init; }
+    internal Action? OnMenuDismissRequest { get; init; }
     internal UiDropdownOptions WithInheritedDirection(bool rightToLeft) => rightToLeft
         ? this with { RightToLeft = true } : this;
     internal void Validate()
@@ -75,7 +77,11 @@ public class UiDropdown<TBehavior, TPresentation> : UiControlWidget, IUiLabelTar
         get;
     }
     public bool IsOpen => _input.Menu.Open;
-    public UiBinding<bool>? Open { get; init; }
+    public UiBinding<bool>? Open
+    {
+        get => _input.Menu.OpenBinding;
+        init => _input.Menu.OpenBinding = value;
+    }
     public bool Multiple => _selection?.Multiple == true;
     public ReadOnlySpan<UiSelectOption> Items => _selection?.Options ?? [];
     public UiDropdownOptions Options
@@ -93,22 +99,19 @@ public class UiDropdown<TBehavior, TPresentation> : UiControlWidget, IUiLabelTar
         }
     }
     public UiDropdown(string label, UiBinding<string?> selection, UiSelectOption[] items,
-        UiDropdownOptions? options = null, UiWidgetIdentity identity = UiWidgetIdentity.Instance) : base(identity)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(label);
-        _options = options ?? new();
-        _options.Validate();
-        _selection = new(items, selection);
-        Label = label;
-        _readCountText = ReadCountText;
-    }
+        UiDropdownOptions? options = null, UiWidgetIdentity identity = UiWidgetIdentity.Instance)
+        : this(label, new UiOptionSelection(items, selection), options, identity) { }
     public UiDropdown(string label, UiBinding<string[]> selection, UiSelectOption[] items,
-        UiDropdownOptions? options = null, UiWidgetIdentity identity = UiWidgetIdentity.Instance) : base(identity)
+        UiDropdownOptions? options = null, UiWidgetIdentity identity = UiWidgetIdentity.Instance)
+        : this(label, new UiOptionSelection(items, selection), options, identity) { }
+    internal UiDropdown(string label, UiOptionSelection selection, UiDropdownOptions? options,
+        UiWidgetIdentity identity = UiWidgetIdentity.Instance) : base(identity)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(label);
         _options = options ?? new();
         _options.Validate();
-        _selection = new(items, selection);
+        _selection = selection;
+        UiMenuContentOwnership.Update(this, selection.MenuItems, null, out _);
         Label = label;
         _readCountText = ReadCountText;
     }
@@ -120,13 +123,6 @@ public class UiDropdown<TBehavior, TPresentation> : UiControlWidget, IUiLabelTar
         _input.Attach(ui);
         var selection = _selection!;
         selection.Synchronize();
-        if (Open is { } binding && _input.Menu.CanChangeOpen is null)
-            _input.Menu.CanChangeOpen = value =>
-            {
-                if (binding.Value != value)
-                    binding.Value = value;
-                return binding.Value == value;
-            };
         ui.RenderDropdown<TBehavior, TPresentation>(PrimaryInputId(Label), Label, selection, _input.Menu, _options, _readCountText,
             controlledOpen: Open?.Value);
     }
@@ -143,7 +139,7 @@ public class UiDropdown<TBehavior, TPresentation> : UiControlWidget, IUiLabelTar
     private protected override void ReleaseOwnedResources()
     {
         _input.Dispose();
-        _input.Menu.CanChangeOpen = null;
+        _input.Menu.OpenBinding = null;
         _selection = null;
         _countText = string.Empty;
         _countFormat = null;
@@ -154,6 +150,9 @@ public class UiDropdown<TBehavior, TPresentation> : UiControlWidget, IUiLabelTar
 public class UiDropdown<TPresentation> : UiDropdown<UiDefaultDropdownBehavior, TPresentation>
     where TPresentation : IUiDropdownPresentation
 {
+    internal UiDropdown(string label, UiOptionSelection selection, UiDropdownOptions options)
+        : base(label, selection, options) { }
+
     public UiDropdown(string label, UiBinding<string?> selection, UiSelectOption[] items,
         UiDropdownOptions? options = null, UiWidgetIdentity identity = UiWidgetIdentity.Instance)
         : base(label, selection, items, options, identity) { }

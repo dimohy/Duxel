@@ -1,6 +1,7 @@
 namespace Duxel.Core;
 
 /// <summary>A CSS cubic-bezier timing curve with monotonic time coordinates and optional value overshoot.</summary>
+[UiDslOptions]
 public readonly record struct UiCubicBezier(double X1, double Y1, double X2, double Y2)
 {
     public UiCubicBezier Validate()

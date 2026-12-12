@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Runtime.InteropServices;
 using Duxel.Core;
+using Duxel.Material3;
 using Duxel.Platform.Windows;
 
 internal static unsafe class ParagraphFontContextTests
@@ -10,6 +11,7 @@ internal static unsafe class ParagraphFontContextTests
 
     internal static void Run(Action<bool, string> check)
     {
+        CheckScopedFamilies(check);
         var directory = Environment.GetFolderPath(Environment.SpecialFolder.Fonts);
         var primary = Path.Combine(directory, "segoeui.ttf");
         var secondary = Path.Combine(directory, "malgun.ttf");
@@ -123,6 +125,60 @@ internal static unsafe class ParagraphFontContextTests
         var empty = WindowsPlatformTextBackend.Instance.CreateLineGeometry(new(primary, secondary, string.Empty, 14), false);
         check(empty.Length == 0 && empty.Advance == 0, "Empty contextual geometry preserves the original empty snapshot contract");
     }
+    internal static void CheckScopedFamilies(Action<bool, string> check)
+    {
+        var fonts = Environment.GetFolderPath(Environment.SpecialFolder.Fonts);
+        var mono = Path.Combine(fonts, "consola.ttf");
+        var monoBold = Path.Combine(fonts, "consolab.ttf");
+        var serif = Path.Combine(fonts, "times.ttf");
+        var family = new UiTypographyFonts(mono, mono, monoBold);
+        var alternate = new UiTypographyFonts(serif, serif, serif);
+        using var context = new UiContext(new(1, 1, UiTextureFormat.Rgba8Unorm, [255, 255, 255, 255]), new(1), new(2));
+        ControlFontFixture.Configure(context);
+        using var tree = new UiAccessibilityTree();
+        context.SetAccessibilityTree(tree);
+        using var styled = (UiInlineText)Material.TextWithLayout(
+        [
+            new("Plain "),
+            new("Bold ", new(Weight: UiTextWeight.Bold)),
+            new("Serif", new() { FontFamily = alternate })
+        ], new());
+        using var scope = Material.ProvideTextStyle(styled, new UiTextDefaults { FontFamily = family });
+        using var inline = (UiInlineText)Material.TextWithLayout("iiWW", new(), new UiTextDefaults { FontFamily = family });
+        using var defaultText = (UiInlineText)Material.TextWithLayout("Default", new());
+        using var fluent = Fluent.Text(Text.Body1, "iiWW", new UiTextDefaults { FontFamily = family });
+        using var plainFluent = Fluent.Text(Text.Body1, "iiWW");
+        var value = new UiState<string>("iiWW");
+        using var field = Material.OutlinedTextField("Family", value.Binding, new Material3TextFieldOptions
+        {
+            TextStyle = new() { FontFamily = family },
+        });
+        context.NewFrame(new(1f / 60, new(640, 300), new(1, 1)),
+            new(new(-100, -100), false, false, false, false, false, false, 0, 0, [], [], default, default),
+            new(0, 0, 640, 300), UiTextSettings.Default);
+        context.Render(new Screen(ui =>
+        {
+            ui.EnableRootViewportContentLayout(contentPadding: 0);
+            scope.Render(ui);
+            inline.Render(ui);
+            defaultText.Render(ui);
+            field.Render(ui);
+            check(MathF.Abs(fluent.Measure(ui, new(640, 300)).X - plainFluent.Measure(ui, new(640, 300)).X) > .5f,
+                "Fluent text measurement uses the same independently chosen font family");
+        }));
+        using var draw = context.GetDrawData();
+        var runs = styled.VisualLines.NativeParagraph!.Runs.Span;
+        check(runs.Length == 3 && runs[0].FontPath == mono && runs[1].FontPath == monoBold && runs[2].FontPath == serif,
+            "Material spans inherit the scoped family, keep weight, and can override the family");
+        check(inline.VisualLines.NativeParagraph!.Runs.Span[0].FontPath == mono &&
+            defaultText.VisualLines.NativeParagraph!.Runs.Span[0].FontPath != mono,
+            "An explicit paragraph family selects the native face without leaking to sibling text");
+        var editor = tree.CaptureSnapshot().Elements.Single(element => element.Node.Name == "Family"
+            && element.Node.Role == UiAccessibilityRole.Edit).Node.TextLayout!;
+        check(MathF.Abs(editor.GetCharacterExtents(0).Width - editor.GetCharacterExtents(2).Width) < .02f,
+            "A Material editor uses the explicit monospaced family for character geometry");
+    }
+
     [StructLayout(LayoutKind.Sequential)]
     private struct HitMetrics
     {

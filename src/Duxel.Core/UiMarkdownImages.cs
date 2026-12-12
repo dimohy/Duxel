@@ -128,11 +128,10 @@ public sealed partial class UiImmediateContext
     }
 
     private void PaintMarkdownImageSelection(UiVisualTextLines visual, UiTextSelection selection,
-        UiVector2 origin, UiRect clip, UiColor color, int compositionStart, int compositionLength)
+        UiVector2 origin, UiRect clip, UiColor color, UiCompositionTextMap composition)
     {
         var (start, end) = GetSelectionRange(selection);
         var tint = new UiColor((color.Rgba & 0x00FFFFFFu) | (Math.Min(color.Rgba >> 24, 96u) << 24));
-        var composition = new UiCompositionTextMap(compositionStart, compositionLength);
         for (var index = 0; index < visual.ImageCount; index++)
         {
             if (visual.ProjectedImage(index) is not { } image

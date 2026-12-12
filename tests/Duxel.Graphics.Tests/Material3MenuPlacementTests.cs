@@ -1,4 +1,5 @@
 using Duxel.Core;
+using Duxel.Fluent2;
 using Duxel.Material3;
 
 internal static class Material3MenuPlacementTests
@@ -9,8 +10,13 @@ internal static class Material3MenuPlacementTests
     {
         VerifyPointerMenu(check);
         VerifyExposedAnchors(check);
+        VerifyExposedDismissal(check);
+        VerifyScreenReaderPointerModality(check);
         VerifyExposedAnchorAvailability(check);
         VerifyExposedPopupWorkArea(check);
+        VerifyFluentSelectionWorkArea(check);
+        VerifyExposedIntrinsicWidth(check);
+        VerifyExposedMenuPixelLayout(check);
         VerifyMaterialMenuScrollState(check);
         VerifyAnimatedMenuScroll(check);
         VerifyTouchMenuScroll(check);
@@ -22,12 +28,13 @@ internal static class Material3MenuPlacementTests
         var window = new UiRect(0, 0, 500, 400);
         var anchor = new UiVector2(200, 165);
         var normalSize = new UiMenuOptions(120, 84, 8);
-        UiRect MeasurePopup(Material3MenuPopupOptions popup, UiVector2 origin, bool rtl = false, UiMenuOptions? metrics = null)
+        UiRect MeasurePopup(Material3MenuPopupOptions popup, UiVector2 origin, bool rtl = false, UiMenuOptions? metrics = null,
+            UiRect? workArea = null)
         {
             var open = new UiState<bool>(true);
             using var menu = Material.DropdownMenuPopup("Measured popup", Dux.SizedBox(Material.Text("Anchor"), 80, 42),
                 open.Binding, [Material.DropdownMenuItem("save", "Save")], popup, _ => { }, metrics ?? normalSize);
-            Frame(new MenuScreen(menu, origin, rtl), Idle);
+            Frame(new MenuScreen(menu, origin, rtl), Idle, workArea: workArea);
             return Find("Measured popup", UiAccessibilityRole.Menu).Node.Bounds;
         }
         UiRect Position(Material3MenuAnchorPosition position, bool rtl = false)
@@ -43,6 +50,63 @@ internal static class Material3MenuPlacementTests
         check(MeasurePopup(new(), new(410, 340)) == new UiRect(370, 240, 120, 100) &&
             MeasurePopup(new(), new(418, 340)) == new UiRect(372, 240, 120, 100),
             "Material popups flip above independently of horizontal alignment and respect the window-edge margin");
+        foreach (var anchored in new[] { false, true })
+        {
+            var open = new UiState<bool>(true);
+            var trigger = Dux.SizedBox(Material.Text("Anchor"), 80, 42);
+            var items = new[] { Material.DropdownMenuItem("save", "Save") };
+            using var menu = anchored
+                ? Material.DropdownMenuPopup("Inset menu", trigger, open.Binding, items, _ => { }, normalSize)
+                : Material.DropdownMenu("Inset menu", trigger, open.Binding, items, _ => { });
+            var screen = new MenuScreen(menu, new(200, 358));
+            var workArea = new UiRect(20, 0, 140, 400);
+            var insets = new UiWindowInsets(new(0, 25, 0, 20), new(0, 0, 0, 105));
+
+            Frame(screen, Idle, workArea: workArea);
+            var before = Find("Inset menu", UiAccessibilityRole.Menu).Node.Bounds;
+            Frame(screen, Idle, workArea: workArea, insets: insets);
+            var obstructed = Find("Inset menu", UiAccessibilityRole.Menu).Node.Bounds;
+            Frame(screen, Idle, workArea: workArea);
+            var restored = Find("Inset menu", UiAccessibilityRole.Menu).Node.Bounds;
+
+            check(open.Value && before.X == 200 && obstructed.X == before.X && before.Y - obstructed.Y == 105 &&
+                obstructed.Y + obstructed.Height == 400 - 105 - 48 && restored == before,
+                $"A Material menu follows live system and keyboard insets without opting into the work area (anchored={anchored})");
+        }
+        foreach (var kind in new[] { "standard", "popup", "exposed" })
+        {
+            var open = new UiState<bool>(true);
+            var selection = new UiState<string?>(null);
+            var options = new[] { Material.DropdownMenuItem("save", "Save") };
+            UiWidget Trigger() => Dux.SizedBox(Material.Text("Anchor"), 144, 42);
+            void Select(string value) => selection.Value = value;
+            using var menu = kind switch
+            {
+                "standard" => Material.DropdownMenu("Menu padding", Trigger(), open.Binding, options, Select),
+                "popup" => Material.DropdownMenuPopup("Menu padding", Trigger(), open.Binding, options, Select),
+                _ => Material.ExposedDropdownMenuBox("Menu padding", selection.Binding,
+                    Material.ExposedDropdownMenu([new("save", "Save")], matchAnchorWidth: false),
+                    open.Binding, width: 144, outlined: true)
+            };
+            var screen = new MenuScreen(menu, new(200, 120), rtl: true);
+            Frame(screen, Idle);
+            var surface = Find("Menu padding", kind == "exposed" ? UiAccessibilityRole.ListBox : UiAccessibilityRole.Menu).Node.Bounds;
+            var row = Find("Save", kind == "exposed" ? UiAccessibilityRole.Option : UiAccessibilityRole.MenuItem).Node.Bounds;
+            var pointer = new UiVector2(row.X + 2, row.Y + row.Height / 2);
+            Frame(screen, Idle with { MousePosition = pointer, LeftMousePressed = true, LeftMouseDown = true });
+            Frame(screen, Idle with { MousePosition = pointer, LeftMouseReleased = true });
+            check(surface.Width == 112 && row.X == surface.X && row.Width == surface.Width &&
+                row.Y == surface.Y + 8 && row.Height == 48 && surface.Height == 64 && selection.Value == "save" && !open.Value,
+                $"The default Material {kind} uses a 112-unit minimum, vertical padding, and an edge-to-edge selectable row in RTL");
+            if (kind == "exposed")
+            {
+                open.Value = true;
+                Frame(screen, Idle);
+                var selected = Find("Save", UiAccessibilityRole.Option).Node;
+                check(selected.Selected == true && selected.Bounds == row,
+                    "A plain exposed row keeps its dimensions and accessible selection after reopening");
+            }
+        }
         check(MeasurePopup(new(), anchor, metrics: new UiMenuOptions(500, 364, 8)) == new UiRect(0, 10, 500, 380),
             "An oversized Material popup is centered when neither edge margin fits");
         var offset = new Material3MenuPopupOptions(OffsetX: 10, OffsetY: 7);
@@ -53,6 +117,82 @@ internal static class Material3MenuPlacementTests
             new(box.Anchor.X + 30, box.Window.Y + 30));
         check(MeasurePopup(custom, anchor, rtl: true) == new UiRect(225, 30, 120, 100),
             "Material supports custom placement with the same logical offset contract");
+        var workWindow = new UiRect(100, 20, 220, 320);
+        var fixedPosition = new Material3MenuPopupOptions(OffsetX: 12, OffsetY: 10)
+        {
+            UseWindowWorkArea = true,
+            WindowPosition = new(160, 260)
+        };
+        check(MeasurePopup(fixedPosition, anchor, workArea: workWindow) == new UiRect(200, 240, 120, 100),
+            "An explicit Material popup fits fully inside the inset work area after applying offsets");
+        check(MeasurePopup(fixedPosition with { ClippingEnabled = false }, anchor, workArea: workWindow)
+                == new UiRect(272, 290, 120, 100)
+            && MeasurePopup(fixedPosition with { WindowPosition = new(34, 30) }, anchor, rtl: true, workArea: workWindow)
+                == new UiRect(122, 60, 120, 100),
+            "Unclipped placement keeps the explicit point, and RTL mirrors the offset within the same work area");
+        var pastDisplay = new Material3MenuPopupOptions().WithPlacement(_ => new(480, 380));
+        check(MeasurePopup(pastDisplay, anchor) == new UiRect(380, 300, 120, 100) &&
+            MeasurePopup(pastDisplay with { ClippingEnabled = false }, anchor) == new UiRect(480, 380, 20, 20),
+            "The default fits a custom position to the display, while overflow remains clipped at the application framebuffer");
+        foreach (var allowOverflow in new[] { false, true })
+        {
+            var open = new UiState<bool>(true);
+            var selected = "";
+            using var menu = Material.DropdownMenuPopup("Work area menu", Dux.SizedBox(Material.Text("Anchor"), 80, 42),
+                open.Binding, [Material.DropdownMenuItem("save", "Save outside work area")],
+                fixedPosition with { ClippingEnabled = !allowOverflow }, value => selected = value, normalSize);
+            var screen = new MenuScreen(menu, anchor);
+            Frame(screen, Idle, workArea: workWindow);
+            var visible = Find("Save outside work area", UiAccessibilityRole.MenuItem).Node.Bounds;
+            var pointer = new UiVector2(365, 310);
+            Frame(screen, Idle with { MousePosition = pointer, LeftMousePressed = true, LeftMouseDown = true }, workArea: workWindow);
+            Frame(screen, Idle with { MousePosition = pointer, LeftMouseReleased = true }, workArea: workWindow);
+            check(!open.Value && (allowOverflow ? visible.X + visible.Width > 365 && selected == "save" :
+                    visible.X + visible.Width <= 320 && selected == ""),
+                $"Work area clipping and pointer selection use the same visible menu bounds (allowOverflow={allowOverflow})");
+        }
+        try
+        {
+            _ = MeasurePopup(fixedPosition with { HorizontalCandidates = [0] }, anchor);
+            check(false, "Material popup rejects competing exact and candidate positions");
+        }
+        catch (ArgumentException)
+        {
+            check(true, "Material popup rejects competing exact and candidate positions");
+        }
+        var candidates = new Material3MenuPopupOptions(OffsetX: 8, OffsetY: 4)
+        {
+            HorizontalCandidates = [460, 60], VerticalCandidates = [5, 240, 85]
+        };
+        check(MeasurePopup(candidates, anchor) == new UiRect(68, 244, 120, 100) &&
+            MeasurePopup(candidates, anchor, rtl: true) == new UiRect(52, 244, 120, 100),
+            "Material popup fits each candidate axis in order and mirrors the horizontal offset only");
+        check(MeasurePopup(candidates with { UseWindowWorkArea = true, MaximumWidth = 96 }, anchor,
+                workArea: new(100, 20, 220, 320)) == new UiRect(168, 109, 96, 100),
+            "Custom candidates use the work area origin and the explicit width before laying out rows");
+        var dynamicPlacement = new Material3MenuPopupOptions().WithPlacementCandidates(box => new(
+            new float[] { box.Anchor.X - box.Window.X + 10 }, new float[] { box.Anchor.Y - box.Window.Y - 20 }));
+        check(MeasurePopup(dynamicPlacement, anchor) == new UiRect(210, 145, 120, 100) &&
+            MeasurePopup(dynamicPlacement, new(310, 240)) == new UiRect(320, 220, 120, 100),
+            "A candidate provider receives the latest anchor and measured popup dimensions");
+        var lastCandidate = new Material3MenuPopupOptions { HorizontalCandidates = [700, -20], VerticalCandidates = [340] };
+        check(MeasurePopup(lastCandidate, anchor) == new UiRect(8, 252, 120, 100) &&
+            MeasurePopup(lastCandidate with { VerticalCandidates = [] }, anchor).Y == 0,
+            "Material popup clamps the last candidate and uses the area origin for an empty axis");
+        check(MeasurePopup(new() { HorizontalCandidates = [250], VerticalCandidates = [340] }, anchor,
+                metrics: new UiMenuOptions(500, 364, 8)) == new UiRect(0, 10, 500, 380),
+            "An oversized popup is centered when the candidate axis has no room for its margins");
+
+        var exposedPopup = new Material3MenuPopupOptions { MatchExposedAnchorWidth = true };
+        var insetArea = new UiRect(0, 15, 500, 245);
+        check(MeasurePopup(exposedPopup, anchor, workArea: insetArea) == new UiRect(200, 65, 80, 100),
+            "A custom anchor uses exposed height and placement, and matches the whole anchor width");
+        check(MeasurePopup(exposedPopup with { MatchExposedAnchorWidth = false }, anchor, rtl: true,
+                workArea: insetArea) == new UiRect(160, 65, 120, 100),
+            "The intrinsic exposed popup still fits the available height and aligns to the RTL anchor end");
+        check(MeasurePopup(exposedPopup with { MaximumWidth = 64 }, anchor, workArea: insetArea).Width == 64
+            && MeasurePopup(exposedPopup, anchor, workArea: new(220, 15, 48, 245)).Width == 48,
+            "The exposed popup honors both the explicit width cap and the usable window width");
 
         var exposedOpen = new UiState<bool>(true);
         var value = new UiState<string?>(null);
@@ -71,7 +211,7 @@ internal static class Material3MenuPlacementTests
             var open = new UiState<bool>(true);
             var selected = new UiState<string>("");
             var popup = new Material3MenuPopupOptions(Material3MenuAnchorPosition.End, OffsetX: 10, OffsetY: 7,
-                DismissOnOutsidePress: outsideDismisses, DismissOnEscape: !outsideDismisses);
+                DismissOnOutsidePress: outsideDismisses, DismissOnEscape: !outsideDismisses) { DismissOnBack = outsideDismisses };
             using var menu = Material.DropdownMenuPopup("Positioned menu",
                 Material.Button("Anchor", () => open.Value = !open.Value), open.Binding, ["Save"], popup, selected.Binding);
             var screen = new MenuScreen(menu, new(120, 160));
@@ -85,9 +225,21 @@ internal static class Material3MenuPlacementTests
                 $"Material menu outside dismissal follows its own option (outsideDismisses={outsideDismisses})");
             open.Value = true;
             Frame(screen, Idle);
+            Frame(screen, Idle, inactive: true);
+            check(open.Value != outsideDismisses && selected.Value == string.Empty,
+                $"Material menu window deactivation follows its outside dismissal option (outsideDismisses={outsideDismisses})");
+            open.Value = true;
+            Frame(screen, Idle);
             Frame(screen, Idle with { KeyEvents = [new(UiKey.Escape, true, KeyModifiers.None)] });
             check(open.Value == outsideDismisses && selected.Value == string.Empty,
                 $"Material menu Escape dismissal follows its own option (outsideDismisses={outsideDismisses})");
+            open.Value = true;
+            Frame(screen, Idle);
+            Frame(screen, Idle with { KeyEvents = [new(UiKey.Backspace, true, KeyModifiers.None)] });
+            check(open.Value, "Backspace is not a Material popup Back command");
+            Frame(screen, Idle with { KeyEvents = [new(UiKey.BrowserBack, true, KeyModifiers.None)] });
+            check(open.Value != outsideDismisses && selected.Value == string.Empty,
+                $"Material menu Back dismissal follows its own option (backDismisses={outsideDismisses})");
             open.Value = true;
             Frame(screen, Idle);
             var option = Find("Save", UiAccessibilityRole.MenuItem);
@@ -97,9 +249,82 @@ internal static class Material3MenuPlacementTests
                 $"Selecting an item still closes the Material menu (outsideDismisses={outsideDismisses})");
         }
 
-        void Frame(UiScreen screen, UiInputState input, float height = 400)
+        foreach (var kind in new[] { "Material", "Material popup", "Fluent" })
         {
-            context.NewFrame(new UiFrameInfo(1f / 60, new(window.Width, height), new(1, 1)) { PrefersReducedMotion = true },
+            context.SetDesign(kind == "Fluent" ? Fluent2Theme.Light : Material3Theme.Light);
+            var open = new UiState<bool>(true);
+            var selected = "";
+            var requests = 0;
+            var accept = false;
+            void Dismiss()
+            {
+                requests++;
+                if (accept)
+                    open.Value = false;
+            }
+            var popup = new Material3MenuPopupOptions { UseWindowWorkArea = true, OnDismissRequest = Dismiss };
+            UiWidget Anchor() => Material.Button("Controlled anchor", () => open.Value = !open.Value);
+            void Select(string value) => selected = value;
+            var items = Enumerable.Range(1, 10).Select(i => Material.DropdownMenuItem($"row{i}", $"Command {i}")).ToArray();
+            using var menu = kind switch
+            {
+                "Material" => Material.DropdownMenu("Controlled", Anchor(), open.Binding, items, Select, popup),
+                "Material popup" => Material.DropdownMenuPopup("Controlled", Anchor(), open.Binding, items, popup, Select),
+                _ => Fluent.Menu("Controlled", Fluent.Button("Controlled anchor", () => open.Value = !open.Value), open.Binding, items, Select,
+                    onDismissRequest: Dismiss, useWindowWorkArea: true,
+                    options: UiFluentMenuPresentation.DefaultOptions with { DismissOnBack = true })
+            };
+            var screen = new MenuScreen(menu, new(150, 90));
+            var work = new UiRect(100, 20, 220, 320);
+            var insets = new UiWindowInsets(new(0, 20, 0, 0), new(0, 0, 0, 90));
+            Frame(screen, Idle, workArea: work, insets: insets);
+            var visible = Find("Controlled", UiAccessibilityRole.Menu).Node.Bounds;
+            check(visible.X >= 100 && visible.X + visible.Width <= 320 &&
+                visible.Y >= 20 && visible.Y + visible.Height <= 310,
+                $"The controlled {kind} menu constrains its viewport to the work area and insets ({visible})");
+            Frame(screen, Idle with { MousePosition = new(10, 10), LeftMouseDown = true, LeftMousePressed = true });
+            check(open.Value && requests == 1 && selected.Length == 0,
+                $"An outside request leaves the {kind} menu open if its caller keeps the open binding");
+            check(Find("Command 1", UiAccessibilityRole.MenuItem).Node.Focused,
+                $"Rejecting an outside request preserves option focus in the {kind} menu");
+            Frame(screen, Idle with { KeyEvents = [new(UiKey.LeftArrow, true, KeyModifiers.Alt)] });
+            check(open.Value && requests == 2, $"The controlled {kind} menu can reject a Back request");
+            accept = true;
+            Frame(screen, Idle with { KeyEvents = [new(UiKey.Escape, true, KeyModifiers.None)] });
+            check(!open.Value && requests == 3 && selected.Length == 0,
+                $"The {kind} menu caller can accept an Escape dismissal");
+            open.Value = true;
+            Frame(screen, Idle);
+            open.Value = false;
+            Frame(screen, Idle);
+            open.Value = true;
+            Frame(screen, Idle);
+            var item = Find("Command 1", UiAccessibilityRole.MenuItem);
+            var action = tree.RequestAction(item.Node.Id, item.RuntimeId, UiAccessibilityAction.Invoke, wait: false);
+            Frame(screen, Idle);
+            check(action == UiAccessibilityResult.Success && selected == "row1" && !open.Value && requests == 3,
+                $"External closure and command selection in the {kind} menu do not issue a dismissal request");
+            accept = false;
+            open.Value = true;
+            Frame(screen, Idle);
+            Frame(screen, Idle, inactive: true);
+            Frame(screen, Idle, inactive: true);
+            check(open.Value && requests == 4 && selected == "row1",
+                $"The {kind} caller can reject one dismissal request per window deactivation");
+            Frame(screen, Idle);
+            accept = true;
+            Frame(screen, Idle, inactive: true);
+            Frame(screen, Idle);
+            check(!open.Value && requests == 5 && selected == "row1" &&
+                !tree.CaptureSnapshot().Elements.Any(item => item.Node.Name == "Controlled" && item.Node.Role == UiAccessibilityRole.Menu),
+                $"An accepted window deactivation closes the {kind} menu without selecting or reopening it");
+        }
+
+        void Frame(UiScreen screen, UiInputState input, float height = 400, UiRect? workArea = null, UiWindowInsets insets = default,
+            bool inactive = false)
+        {
+            context.NewFrame(new UiFrameInfo(1f / 60, new(window.Width, height), new(1, 1))
+            { PrefersReducedMotion = true, PopupWorkArea = workArea, WindowInsets = insets, IsWindowInactive = inactive },
                 input, new(0, 0, window.Width, height), UiTextSettings.Default);
             context.Render(screen);
             using var drawing = context.GetDrawData();
@@ -205,11 +430,12 @@ internal static class Material3MenuPlacementTests
         using var editable = Material.ExposedDropdownMenuBox("Filter", text.Binding, selected.Binding, items, open.Binding);
         using var readOnly = Material.ExposedDropdownMenuBox("Destination", selected.Binding, items, open.Binding);
         var screen = new MenuScreen(editable, new(48, 48));
+        var screenReader = false;
         void Frame(UiInputState input, UiWindowInsets windowInsets = default)
         {
             var size = new UiVector2(520, 400);
             context.NewFrame(new UiFrameInfo(1f / 60, size, new(1, 1))
-            { PrefersReducedMotion = true, WindowInsets = windowInsets },
+            { PrefersReducedMotion = true, WindowInsets = windowInsets, ScreenReaderEnabled = screenReader },
                 input, new(0, 0, size.X, size.Y), UiTextSettings.Default);
             context.Render(screen);
             using var draw = context.GetDrawData();
@@ -220,6 +446,7 @@ internal static class Material3MenuPlacementTests
         void Press(UiVector2 point) => Frame(Idle with { MousePosition = point, LeftMousePressed = true, LeftMouseDown = true });
         void Release(UiVector2 point) => Frame(Idle with { MousePosition = point, LeftMouseReleased = true });
         void Key(UiKey key) => Frame(Idle with { KeyEvents = [new(key, true, KeyModifiers.None)] });
+        void EnterReleased() => Frame(Idle with { KeyEvents = [new(UiKey.Enter, false, KeyModifiers.None)] });
         Frame(Idle);
         var editor = Center(Find("Filter", UiAccessibilityRole.Edit).Node);
         var arrow = Center(Find("Show options", UiAccessibilityRole.Button).Node);
@@ -237,6 +464,27 @@ internal static class Material3MenuPlacementTests
         Press(editor);
         Release(editor);
         check(!open.Value && Find("Filter", UiAccessibilityRole.Edit).Node.Focused, "A second primary click closes the list and keeps editor focus");
+        EnterReleased();
+        check(!open.Value, "An unpaired Enter release does not open an editable exposed list");
+        Key(UiKey.Enter);
+        Frame(Idle with { KeyEvents = [new(UiKey.Enter, true, KeyModifiers.None) { IsRepeat = true }] });
+        check(!open.Value, "Pressing and holding Enter keeps the editable exposed list closed until release");
+        EnterReleased();
+        check(open.Value && selected.Value is null && Find("Filter", UiAccessibilityRole.Edit).Node.Focused,
+            "Enter on the primary editable anchor opens without selecting a value");
+        Key(UiKey.Enter);
+        check(open.Value, "Pressing Enter keeps the editable exposed list open until release");
+        EnterReleased();
+        check(!open.Value && selected.Value is null && Find("Filter", UiAccessibilityRole.Edit).Node.Focused,
+            "Enter from the editor closes the open list without selecting a value");
+        var composingEnter = new SingleLineImeTests.Handler { Preedit = "한" };
+        context.SetImeHandler(composingEnter);
+        Frame(Idle);
+        Key(UiKey.Enter);
+        composingEnter.Preedit = null;
+        EnterReleased();
+        check(!open.Value, "Releasing the Enter that finished composition leaves the exposed list closed");
+        context.SetImeHandler(null);
         Press(arrow);
         Release(arrow);
         Frame(Idle with { CharEvents = [new('A')] });
@@ -248,6 +496,29 @@ internal static class Material3MenuPlacementTests
             "Navigating the exposed menu with an arrow key moves focus to a visible option");
         Key(UiKey.Escape);
         check(!open.Value && Find("Filter", UiAccessibilityRole.Edit).Node.Focused, "Escape returns focus to the editable field");
+        Press(editor);
+        Release(editor);
+        Key(UiKey.Tab);
+        check(open.Value && !Find("Filter", UiAccessibilityRole.Edit).Node.Focused &&
+            tree.CaptureSnapshot().Elements.Any(item => item.Node.Role == UiAccessibilityRole.Option && item.Node.Focused),
+            "Tab from an editable anchor enters the open option list");
+        Key(UiKey.Tab);
+        check(!open.Value, "A subsequent Tab leaves the option list");
+        screenReader = true;
+        Press(editor);
+        Release(editor);
+        check(open.Value && Find("Filter", UiAccessibilityRole.Edit).Node.Focused,
+            "With a screen reader, the primary pointer anchor still keeps the editor focused");
+        Press(arrow);
+        Release(arrow);
+        Press(arrow);
+        Release(arrow);
+        check(open.Value && !Find("Filter", UiAccessibilityRole.Edit).Node.Focused &&
+            tree.CaptureSnapshot().Elements.Any(item => item.Node.Role == UiAccessibilityRole.Option && item.Node.Focused),
+            "With a screen reader, the secondary pointer anchor focuses an option");
+        if (open.Value)
+            Key(UiKey.Escape);
+        screenReader = false;
         var button = Find("Show options", UiAccessibilityRole.Button);
         var invoked = tree.RequestAction(button.Node.Id, button.RuntimeId, UiAccessibilityAction.Invoke, wait: false);
         Frame(Idle);
@@ -257,6 +528,10 @@ internal static class Material3MenuPlacementTests
         Key(UiKey.Enter);
         check(!open.Value && selected.Value == "alpha" && text.Value == "Alpha" && Find("Filter", UiAccessibilityRole.Edit).Node.Focused,
             "Choosing an option from the keyboard writes both bindings and returns focus to the editor");
+        var committedEditor = Find("Filter", UiAccessibilityRole.Edit).Node;
+        check(committedEditor.TextLayout is { } committedLayout && committedLayout.Content.Text == "Alpha"
+            && committedLayout.GetCharacterExtents(4).Width > 0,
+            "Keyboard selection publishes new text with geometry for the complete label in the commit frame");
         tree.RequestAction(button.Node.Id, button.RuntimeId, UiAccessibilityAction.Invoke, wait: false);
         Frame(Idle);
         var beta = Find("Beta", UiAccessibilityRole.Option);
@@ -291,6 +566,231 @@ internal static class Material3MenuPlacementTests
         Release(readonlyField);
         check(open.Value && Find("Beta", UiAccessibilityRole.Option).Node.Focused,
             "A read-only primary anchor moves keyboard focus into the exposed list");
+        var alpha = Find("Alpha", UiAccessibilityRole.Option);
+        var pickedReadOnly = tree.RequestAction(alpha.Node.Id, alpha.RuntimeId, UiAccessibilityAction.Select, wait: false);
+        Frame(Idle);
+        check(pickedReadOnly == UiAccessibilityResult.Success && selected.Value == "alpha" && !open.Value
+            && Find("Alpha", UiAccessibilityRole.Option).Node.Offscreen
+            && Find("Destination", UiAccessibilityRole.ComboBox).Node.Focused,
+            "Accessibility selection closes the bound read-only exposed list and returns focus to its field");
+    }
+
+    private static void VerifyExposedDismissal(Action<bool, string> check)
+    {
+        const string name = "Controlled field";
+        foreach (var editable in new[] { false, true })
+        {
+            using var context = new UiContext(new(1, 1, UiTextureFormat.Rgba8Unorm, [255, 255, 255, 255]), new(1), new(2));
+            using var tree = new UiAccessibilityTree();
+            ControlFontFixture.Configure(context);
+            context.SetDesign(Material3Theme.Light);
+            context.SetAccessibilityTree(tree);
+            var open = new UiState<bool>(false);
+            var text = new UiState<string>("");
+            var selected = new UiState<string?>(null);
+            var requests = 0;
+            var accept = false;
+            var menu = Material.ExposedDropdownMenu([new("alpha", "Alpha"), new("beta", "Beta")])
+                .WithDismissRequest(() =>
+                {
+                    requests++;
+                    if (accept)
+                        open.Value = false;
+                });
+            using var widget = editable
+                ? Material.ExposedDropdownMenuBox(name, text.Binding, selected.Binding, menu, open.Binding)
+                : Material.ExposedDropdownMenuBox(name, selected.Binding, menu, open.Binding);
+            var screen = new MenuScreen(widget, new(48, 48));
+            var enter = Idle with { KeyEvents = [new(UiKey.Enter, true, KeyModifiers.None)] };
+            var escape = Idle with { KeyEvents = [new(UiKey.Escape, true, KeyModifiers.None)] };
+            var outside = Idle with { MousePosition = new(10, 10), LeftMousePressed = true, LeftMouseDown = true };
+            var type = editable ? "editable" : "read-only";
+            Frame(Idle);
+            Invoke("Show options", UiAccessibilityRole.Button, UiAccessibilityAction.Invoke);
+            check(open.Value && OptionFocused(), $"The {type} controlled field focuses an option on opening");
+            Frame(outside);
+            check(open.Value && requests == 1 && OptionFocused(), $"An outside request can be rejected without dropping {type} option focus");
+            Frame(escape);
+            check(open.Value && requests == 2 && OptionFocused(), $"A rejected Escape preserves {type} option focus");
+            Invoke(name, UiAccessibilityRole.ComboBox, UiAccessibilityAction.Collapse);
+            check(open.Value && requests == 3 && OptionFocused(), $"A rejected accessibility Collapse preserves {type} option focus");
+            Frame(Idle with { KeyEvents = [new(UiKey.UpArrow, true, KeyModifiers.Alt)] });
+            check(open.Value && requests == 4 && OptionFocused(), $"A rejected Alt+Up preserves {type} option focus");
+            accept = true;
+            Frame(escape);
+            check(!open.Value && requests == 5 && FieldFocused() && selected.Value is null,
+                $"Accepting Escape dismisses the {type} menu and returns focus to the field");
+            Invoke("Show options", UiAccessibilityRole.Button, UiAccessibilityAction.Invoke);
+            Frame(enter);
+            check(!open.Value && selected.Value == "alpha" && requests == 5, $"Selecting an option skips the {type} dismissal callback");
+            open.Value = true;
+            Frame(Idle);
+            open.Value = false;
+            Frame(Idle);
+            check(requests == 5 && !OptionFocused(), $"Closing the {type} binding directly skips the dismissal callback");
+            if (editable)
+            {
+                accept = false;
+                Invoke(name, UiAccessibilityRole.ComboBox, UiAccessibilityAction.Focus);
+                Frame(enter);
+                Frame(Idle with { KeyEvents = [new(UiKey.Enter, false, KeyModifiers.None)] });
+                var ime = new SingleLineImeTests.Handler { Preedit = "한" };
+                context.SetImeHandler(ime);
+                Frame(Idle);
+                var owner = ime.Owner;
+                Frame(outside);
+                check(owner is not null && ime.Owner == owner, "A rejected outside request preserves the editor's IME session");
+                ime.Preedit = null;
+                ime.Pending = "한";
+                Frame(Idle);
+                check(open.Value && requests == 6 && FieldFocused() && ime.Pending is null && text.Value.Contains('한'),
+                    "Rejecting an outside request while editing lets the active IME commit its text");
+            }
+
+            void Frame(UiInputState input)
+            {
+                context.NewFrame(new UiFrameInfo(1f / 60, new(520, 400), new(1, 1)) { PrefersReducedMotion = true },
+                    input, new(0, 0, 520, 400), UiTextSettings.Default);
+                context.Render(screen);
+                using var draw = context.GetDrawData();
+            }
+            bool FieldFocused() => tree.CaptureSnapshot().Elements.Any(item => item.Node.Name == name &&
+                item.Node.Role == (editable ? UiAccessibilityRole.Edit : UiAccessibilityRole.ComboBox) && item.Node.Focused);
+            bool OptionFocused() => tree.CaptureSnapshot().Elements.Any(item => item.Node.Role == UiAccessibilityRole.Option && item.Node.Focused);
+            void Invoke(string label, UiAccessibilityRole role, UiAccessibilityAction action)
+            {
+                var element = tree.CaptureSnapshot().Elements.Single(item => item.Node.Name == label && item.Node.Role == role);
+                tree.RequestAction(element.Node.Id, element.RuntimeId, action, wait: false);
+                Frame(Idle);
+            }
+        }
+    }
+
+    private static void VerifyScreenReaderPointerModality(Action<bool, string> check)
+    {
+        foreach (var kind in new[] { "Read-only", "Editable", "Custom" })
+        {
+            using var context = new UiContext(new(1, 1, UiTextureFormat.Rgba8Unorm, [255, 255, 255, 255]), new(1), new(2));
+            using var tree = new UiAccessibilityTree();
+            ControlFontFixture.Configure(context);
+            context.SetDesign(Material3Theme.Light);
+            context.SetAccessibilityTree(tree);
+            var opened = new UiState<bool>(false);
+            var selected = new UiState<string?>(null);
+            var text = new UiState<string>(string.Empty);
+            var outsideClicks = 0;
+            var dismissals = 0;
+            var accept = false;
+            var menu = Material.ExposedDropdownMenu([new("one", "First option")]).WithDismissRequest(() =>
+            {
+                dismissals++;
+                if (accept)
+                    opened.Value = false;
+            });
+            using var outside = Material.Button("Background action", () => outsideClicks++);
+            using var field = kind switch
+            {
+                "Editable" => Material.ExposedDropdownMenuBox(kind, text.Binding, selected.Binding, menu, opened.Binding),
+                "Custom" => Material.ExposedDropdownMenuBox(kind, Material.Button("Custom anchor", () => opened.Value = !opened.Value),
+                    opened.Binding, selected.Binding, menu),
+                _ => Material.ExposedDropdownMenuBox(kind, selected.Binding, menu, opened.Binding)
+            };
+            var screen = new MenuScreen(field, new(48, 112), measure: ui =>
+            {
+                ui.SetCursorScreenPos(new(20, 18));
+                outside.Render(ui);
+                ui.SetCursorScreenPos(new(48, 112));
+            });
+            Frame(Idle, true);
+            opened.Value = true;
+            Frame(Idle, true);
+            Click("Background action", true);
+            check(opened.Value && dismissals == 1 && outsideClicks == 0,
+                $"A screen reader's {kind} menu consumes the outside press when the app keeps the popup open");
+            accept = true;
+            Click("Background action", true);
+            check(!opened.Value && dismissals == 2 && outsideClicks == 0,
+                $"A screen reader's {kind} menu consumes the click that dismisses it");
+            Click("Background action", true);
+            check(outsideClicks == 1, $"A subsequent click reaches the background after dismissing the {kind} menu");
+            opened.Value = true;
+            Frame(Idle, true);
+            Click("First option", true);
+            check(!opened.Value && selected.Value == "one" && dismissals == 2,
+                $"A screen reader's {kind} menu still accepts a click on an option");
+            opened.Value = true;
+            Frame(Idle, true);
+            Click("Background action", false);
+            check(!opened.Value && dismissals == 3 && outsideClicks == 2,
+                $"The {kind} menu stops consuming outside clicks when the screen reader is turned off");
+
+            void Click(string label, bool reader)
+            {
+                var node = tree.CaptureSnapshot().Elements.Single(item => item.Node.Name == label && !item.Node.Offscreen).Node;
+                var point = new UiVector2(node.Bounds.X + node.Bounds.Width / 2, node.Bounds.Y + node.Bounds.Height / 2);
+                Frame(Idle with { MousePosition = point, LeftMousePressed = true, LeftMouseDown = true }, reader);
+                Frame(Idle with { MousePosition = point, LeftMouseReleased = true }, reader);
+            }
+
+            void Frame(UiInputState input, bool reader)
+            {
+                context.NewFrame(new UiFrameInfo(1f / 60, new(520, 420), new(1, 1))
+                    { PrefersReducedMotion = true, ScreenReaderEnabled = reader }, input, new(0, 0, 520, 420), UiTextSettings.Default);
+                context.Render(screen);
+                using var draw = context.GetDrawData();
+            }
+        }
+    }
+
+    private static void VerifyFluentSelectionWorkArea(Action<bool, string> check)
+    {
+        foreach (var kind in new[] { "Dropdown", "Combobox", "Select" })
+        {
+            using var context = new UiContext(new(1, 1, UiTextureFormat.Rgba8Unorm, [255, 255, 255, 255]), new(1), new(2));
+            using var tree = new UiAccessibilityTree();
+            ControlFontFixture.Configure(context);
+            context.SetDesign(Fluent2Theme.Light);
+            context.SetAccessibilityTree(tree);
+            var selected = new UiState<string?>(null);
+            var text = new UiState<string>(string.Empty);
+            UiSelectOption[] choices = [new("one", "First option"), new("two", "Second option"), new("three", "Third option")];
+            var field = new UiDropdownOptions(Width: 180, ExpandLabel: "Expand choices");
+            using UiWidget widget = kind switch
+            {
+                "Dropdown" => Fluent.Dropdown(kind, selected.Binding, choices, field),
+                "Combobox" => Fluent.Combobox(kind, text.Binding, selected.Binding, choices, new(Field: field)),
+                _ => Fluent.Select(kind, selected.Binding, choices, new(Width: 180, ExpandLabel: "Expand choices"))
+            };
+            var screen = new MenuScreen(widget, new(72, 140));
+            var insets = new UiWindowInsets(default, new(0, 0, 0, 220));
+            var workArea = new UiRect(100, 24, 150, 300);
+            Frame(Idle, null, default);
+            var arrow = Find("Expand choices", UiAccessibilityRole.Button).Node;
+            var arrowPoint = new UiVector2(arrow.Bounds.X + arrow.Bounds.Width / 2, arrow.Bounds.Y + arrow.Bounds.Height / 2);
+            Frame(Idle with { MousePosition = arrowPoint, LeftMousePressed = true, LeftMouseDown = true }, null, default);
+            Frame(Idle with { MousePosition = arrowPoint, LeftMouseReleased = true }, null, default);
+            var original = Find(kind, UiAccessibilityRole.ListBox).Node.Bounds;
+            Frame(Idle, workArea, insets);
+            var clamped = Find(kind, UiAccessibilityRole.ListBox).Node.Bounds;
+            check(original.Y >= 164 && clamped.X >= workArea.X && clamped.X + clamped.Width <= workArea.X + workArea.Width &&
+                clamped.Y >= workArea.Y && clamped.Y + clamped.Height <= 140,
+                $"A Fluent {kind} moves above its field and fits the intersection of the work area and keyboard inset, {original} -> {clamped}");
+            if (kind == "Combobox")
+                check(Find(kind, UiAccessibilityRole.Edit).Node.Focused, "Resizing a Fluent combobox popup keeps the editor focused");
+            Frame(Idle, null, default);
+            check(Find(kind, UiAccessibilityRole.ListBox).Node.Bounds == original, $"A Fluent {kind} returns to its original position once space returns");
+
+            UiAccessibilityElement Find(string label, UiAccessibilityRole role) => tree.CaptureSnapshot().Elements.Single(item =>
+                item.Node.Name == label && item.Node.Role == role && !item.Node.Offscreen);
+
+            void Frame(UiInputState input, UiRect? work, UiWindowInsets insets)
+            {
+                context.NewFrame(new UiFrameInfo(1f / 60, new(480, 420), new(1, 1))
+                    { PrefersReducedMotion = true, PopupWorkArea = work, WindowInsets = insets }, input, new(0, 0, 480, 420), UiTextSettings.Default);
+                context.Render(screen);
+                using var draw = context.GetDrawData();
+            }
+        }
     }
 
     private static void VerifyExposedAnchorAvailability(Action<bool, string> check)
@@ -397,6 +897,87 @@ internal static class Material3MenuPlacementTests
         check(!open.Value, "The all-disabled list can still be dismissed");
     }
 
+    private static void VerifyExposedIntrinsicWidth(Action<bool, string> check)
+    {
+        const string label = "Export to a file 1";
+        foreach (var scale in new[] { 1f, 1.25f, 1.5f, 2f })
+        foreach (var tracking in new[] { 0f, .1f })
+        {
+            using var context = new UiContext(new(1, 1, UiTextureFormat.Rgba8Unorm, [255, 255, 255, 255]), new(1), new(2));
+            using var tree = new UiAccessibilityTree();
+            ControlFontFixture.Configure(context);
+            context.SetAccessibilityTree(tree);
+            context.SetDesign(Material3Theme.Light);
+            var selected = new UiState<string?>(null);
+            var open = new UiState<bool>(true);
+            using var scope = Material.MaterialTheme(Material.ExposedDropdownMenuBox("Intrinsic menu", selected.Binding,
+                Material.ExposedDropdownMenu([new("export", label)], matchAnchorWidth: false), open.Binding, width: 160),
+                new(Typography: [new(Material3TextStyle.LabelLarge, new() { LetterSpacing = tracking })]));
+            var width = 0f;
+            var screen = new MenuScreen(scope, new(100, 180), rtl: true, measure: ui =>
+            {
+                var control = new UiControlContext(ui);
+                using var font = control.BeginTypography<UiSemiboldTypeface>(14, 20, tracking);
+                width = control.MeasureTextBlock(label).Size.X;
+            });
+            var window = new UiRect(0, 0, 500, 400);
+            context.NewFrame(new UiFrameInfo(1f / 60, new(500, 400), new(scale, scale)) { PrefersReducedMotion = true },
+                Idle, window, UiTextSettings.Default);
+            context.Render(screen);
+            using var frame = context.GetDrawData();
+            var nodes = tree.CaptureSnapshot().Elements;
+            var popup = nodes.Single(item => item.Node.Role == UiAccessibilityRole.ListBox).Node.Bounds;
+            var field = nodes.Single(item => item.Node.Role == UiAccessibilityRole.ComboBox).Node.Bounds;
+            var glyphPixels = tracking == 0 ? width * scale : MathF.Ceiling(width * scale) + 1;
+            var expectedPixels = MathF.Max(112 * scale, MathF.Ceiling(glyphPixels + 24 * scale));
+            check(MathF.Abs(popup.Width * scale - expectedPixels) < .001f &&
+                MathF.Abs(popup.X + popup.Width - field.X - field.Width) < .001f,
+                $"Exposed RTL menu preserves its trailing edge and intrinsic label width (framebuffer scale {scale}, tracking {tracking})");
+        }
+    }
+
+    private static void VerifyExposedMenuPixelLayout(Action<bool, string> check)
+    {
+        // Captured Android placements for slots with the measured label width and fixed system insets.
+        var samples = new (int Dpi, int Rows, int LabelWidth, UiRect Anchor, float Top, float Bottom, UiRect Expected)[]
+        {
+            (163, 3, 16, new(82, 143, 147, 58), 56, 927, new(82, 201, 114, 163)),
+            (166, 3, 140, new(83, 145, 149, 59), 56, 927, new(83, 204, 164, 166)),
+            (177, 3, 143, new(89, 155, 159, 63), 56, 933, new(89, 218, 169, 177)),
+            (166, 24, 16, new(83, 296, 149, 59), 44, 727, new(83, 355, 149, 322))
+        };
+        using var context = new UiContext(new(1, 1, UiTextureFormat.Rgba8Unorm, [255, 255, 255, 255]), new(1), new(2));
+        using var tree = new UiAccessibilityTree();
+        ControlFontFixture.Configure(context);
+        context.SetAccessibilityTree(tree);
+        context.SetDesign(Material3Theme.Light);
+        foreach (var (dpi, rows, labelWidth, anchor, top, bottom, expected) in samples)
+        {
+            var scale = dpi / 160f;
+            var options = new UiSelectOption[rows];
+            for (var i = 0; i < options.Length; i++)
+                options[i] = new($"row-{i}", $"Option {i}") { Slots = new() { Label = Dux.SizedBox(width: labelWidth / scale, height: 20) } };
+            var open = new UiState<bool>(true);
+            var selected = new UiState<string?>(null);
+            using var menu = Material.ExposedDropdownMenuBox("Pixel layout", Dux.SizedBox(width: anchor.Width / scale, height: anchor.Height / scale),
+                open.Binding, selected.Binding, Material.ExposedDropdownMenu(options, matchAnchorWidth: rows > 3));
+            const float screenHeight = 960;
+            var size = new UiVector2(640 / scale, screenHeight / scale);
+            var insets = new UiEdgeInsets(0, top / scale, 0, (screenHeight - bottom) / scale);
+            context.NewFrame(new UiFrameInfo(1f / 60, size, new(scale, scale))
+                { PrefersReducedMotion = true, WindowInsets = new(insets, default) },
+                Idle, new(0, 0, size.X, size.Y), UiTextSettings.Default);
+            context.Render(new MenuScreen(menu, new(anchor.X / scale, anchor.Y / scale)));
+            using var frame = context.GetDrawData();
+            var bounds = tree.CaptureSnapshot().Elements.Single(item => item.Node.Role == UiAccessibilityRole.ListBox).Node.Bounds;
+            check(MathF.Abs(bounds.X * scale - expected.X) < .001f &&
+                MathF.Abs(bounds.Y * scale - expected.Y) < .001f &&
+                MathF.Abs(bounds.Width * scale - expected.Width) < .001f &&
+                MathF.Abs(bounds.Height * scale - expected.Height) < .001f,
+                $"Exposed menu matches Android's pixel layout at {dpi} dpi with {rows} rows and a {labelWidth}px label: {bounds}");
+        }
+    }
+
     private static void VerifyExposedPopupWorkArea(Action<bool, string> check)
     {
         using var context = new UiContext(new(1, 1, UiTextureFormat.Rgba8Unorm, [255, 255, 255, 255]), new(1), new(2));
@@ -430,8 +1011,8 @@ internal static class Material3MenuPlacementTests
         UiRect List() => Find(label, UiAccessibilityRole.ListBox).Bounds;
         Frame(Idle);
         var original = List();
-        check(original == new UiRect(110, 244, 200, 268) && Find("Row 24", UiAccessibilityRole.Option).Offscreen,
-            "A long exposed menu matches the field width and scrolls inside the available client height");
+        check(original == new UiRect(110, 236, 200, 276) && Find("Row 24", UiAccessibilityRole.Option).Offscreen,
+            $"A long exposed menu follows the 56-DIP field and scrolls inside the available client height ({original})");
         var wheel = Idle with { MousePosition = new(170, 330), MouseWheel = -1 };
         Frame(wheel);
         check(Find("Row 1", UiAccessibilityRole.Option).Offscreen && !Find("Row 5", UiAccessibilityRole.Option).Offscreen,
@@ -804,13 +1385,15 @@ internal static class Material3MenuPlacementTests
         }
     }
 
-    private sealed class MenuScreen(UiWidget menu, UiVector2 origin, bool rtl = false) : UiScreen
+    private sealed class MenuScreen(UiWidget menu, UiVector2 origin, bool rtl = false,
+        Action<UiImmediateContext>? measure = null) : UiScreen
     {
         public override void Render(UiImmediateContext ui)
         {
             ui.EnableRootViewportContentLayout(contentPadding: 0);
             ui.SetCursorScreenPos(origin);
             using var direction = ui.BeginFluentProvider(null, direction: rtl ? UiFlowDirection.RightToLeft : UiFlowDirection.Inherit);
+            measure?.Invoke(ui);
             menu.Render(ui);
         }
     }

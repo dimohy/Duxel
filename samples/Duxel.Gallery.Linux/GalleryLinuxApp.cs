@@ -14,13 +14,15 @@ public static class GalleryLinuxApp
     {
         if (!OperatingSystem.IsLinux())
             throw new PlatformNotSupportedException("Run the Linux Gallery on Linux/X11.");
-        var (fontPaths, verifyMode, verifyOutput, verifyPages) = GalleryLinuxArguments.Parse(args);
+        var arguments = GalleryLinuxArguments.Parse(args);
+        var (fontPaths, verifyMode, verifyOutput, verifyPages) = arguments;
 
         var fonts = new DuxelFontOptions
         {
             PrimaryFontPath = fontPaths[0],
             SecondaryFontPath = fontPaths[2],
-            Typography = new(fontPaths[0], fontPaths[1], fontPaths[1], fontPaths[2], fontPaths[3], fontPaths[3]) { Monospace = fontPaths[4] },
+            Typography = new(fontPaths[0], arguments.SemiboldFont ?? fontPaths[1], fontPaths[1], fontPaths[2], fontPaths[3], fontPaths[3]) { Monospace = fontPaths[4] },
+            TextScaleOverride = arguments.TextScale,
             FontSize = 16,
             FastStartup = false
         };
@@ -119,6 +121,8 @@ public static class GalleryLinuxApp
             {
                 Font = galleryFonts,
                 TextAutofillProvider = DemoTextAutofill.Instance,
+                TextProcessingActions = MaterialWidgetExamples.CreateTextProcessingActions(),
+                SmartTextSelectionProvider = MaterialWidgetExamples.CreateSmartTextClassifier(),
                 Frame = options.Frame with
                 {
                     EnableIdleFrameSkip = sliderVerification is null,

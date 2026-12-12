@@ -6,7 +6,7 @@ namespace Duxel.Material3;
 public static partial class Material
 {
     public static UiWidget DatePicker(string label, UiBinding<DateOnly?> selected, UiCalendarOptions? options = null)
-        => new UiCalendarWidget(selected, MaterialCalendarOptions(label, options));
+        => new MaterialCalendar(selected, MaterialCalendarOptions(label, options));
 
     /// <summary>Binds an ISO date (yyyy-MM-dd) or an empty string for no selection.</summary>
     public static UiWidget DatePicker(string label, UiBinding<string> selected)
@@ -21,7 +21,7 @@ public static partial class Material
     }
 
     public static UiWidget DateRangePicker(string label, UiBinding<UiCalendarDateRange?> selected, UiCalendarOptions? options = null)
-        => new UiRangeCalendarWidget(selected, MaterialCalendarOptions(label, options));
+        => new MaterialRangeCalendar(selected, MaterialCalendarOptions(label, options));
 
     /// <summary>Binds two ISO dates separated by a slash, or the empty string.</summary>
     public static UiWidget DateRangePicker(string label, UiBinding<string> selected)
@@ -39,14 +39,23 @@ public static partial class Material
         return DateRangePicker(label, dates);
     }
 
-    public static UiWidget DatePickerDialog(string title, UiBinding<bool> open, UiWidget picker,
-        string confirmLabel, Action onConfirm, string dismissLabel = "Cancel", float width = 368)
-        => AlertDialog(title, open, picker, confirmLabel, onConfirm, dismissLabel, width);
-
     private static DateOnly ParseIsoDate(ReadOnlySpan<char> text)
         => DateOnly.ParseExact(text, "yyyy-MM-dd", CultureInfo.InvariantCulture);
 
     private static string FormatIsoDate(DateOnly date) => date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+
+    private sealed class MaterialCalendar(UiBinding<DateOnly?> selected, UiCalendarOptions options) : UiCalendarWidget(selected, options)
+    {
+        internal override UiControlTypographyScope BeginCalendarText(UiControlContext context)
+            => context.BeginTypography<UiRegularTypeface, BodyLargeScale>();
+    }
+
+    private sealed class MaterialRangeCalendar(UiBinding<UiCalendarDateRange?> selected, UiCalendarOptions options)
+        : UiRangeCalendarWidget(selected, options)
+    {
+        internal override UiControlTypographyScope BeginCalendarText(UiControlContext context)
+            => context.BeginTypography<UiRegularTypeface, BodyLargeScale>();
+    }
 
     private static UiCalendarOptions MaterialCalendarOptions(string label, UiCalendarOptions? options)
     {

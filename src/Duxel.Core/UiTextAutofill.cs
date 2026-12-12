@@ -68,10 +68,10 @@ public sealed partial class UiState
             proposal.Resolve(accepted: false);
             CancelTextAutofillSuggestion();
         }
-        CancelAutofillWork(operation.Cancellation, operation.Completion);
+        CancelTextProviderWork(operation.Cancellation, operation.Completion);
     }
 
-    private static void CancelAutofillWork(CancellationTokenSource cancellation, Task completion)
+    private static void CancelTextProviderWork(CancellationTokenSource cancellation, Task completion)
     {
         _ = Task.WhenAll(cancellation.CancelAsync(), completion).ContinueWith(
             static (finished, state) =>
@@ -113,10 +113,10 @@ public sealed partial class UiImmediateContext
         var completion = Task.Run(async () =>
             await retrieve(request, cancellation.Token).ConfigureAwait(false), cancellation.Token);
         _state.TextAutofill = new(id, request, text, caret, _state.FrameCount, cancellation, completion, generatePassword);
-        WakeWhenAutofillCompletes(completion);
+        WakeWhenTextProviderCompletes(completion);
     }
 
-    private void WakeWhenAutofillCompletes(Task completion)
+    private void WakeWhenTextProviderCompletes(Task completion)
     {
         if (_requestFrame is { } wake)
             _ = completion.ContinueWith(static (_, state) => ((Action)state!).Invoke(), wake,
@@ -156,7 +156,7 @@ public sealed partial class UiImmediateContext
             return false;
         }
 
-        var replacement = proposal?.Text ?? SanitizeText(supplied, multiline);
+        var replacement = proposal?.Text ?? SanitizeText(supplied, multiline, preserveLineBreaks: buffer.PreserveLineBreaks);
         if (proposal is null && review is not null && replacement.Length > 0 && replacement.Length <= maxLength
             && review.Offer(replacement, _requestFrame) is { } offered)
         {

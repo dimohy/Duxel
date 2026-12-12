@@ -2,13 +2,14 @@ namespace Duxel.Core;
 
 // Foreground, menus, combos, context menus and tooltips share one ordered
 // presentation path. Surfaces remain screen anchored and do not inherit a widget camera.
-internal sealed class UiPresentationLayers
+internal sealed class UiPresentationLayers(bool retainPresentation = true)
 {
     private static long _nextId;
     private readonly string _key = "duxel.layer.static:\u001fpresentation:" + Interlocked.Increment(ref _nextId);
     private readonly List<UiDrawListBuilder> _builders = [];
     private readonly List<UiDrawList> _output = [];
     private readonly List<UiDrawList> _depthScratch = [];
+    private UiDrawListBuilder? _themeReveal;
     private UiRect _clip;
     private UiTextureId _white;
     private UiDrawListSharedData? _shared;
@@ -39,7 +40,8 @@ internal sealed class UiPresentationLayers
         {
             var index = _builders.Count;
             var builder = new UiDrawListBuilder(_clip);
-            builder.ConfigurePresentation(_key + ":" + index, index, _lifetime!);
+            if (retainPresentation)
+                builder.ConfigurePresentation(_key + ":" + index, index, _lifetime!);
             builder._SetDrawListSharedData(_shared!);
             builder.PushTexture(_white);
             _builders.Add(builder);
@@ -59,7 +61,7 @@ internal sealed class UiPresentationLayers
         }
     }
 
-    internal UiPooledList<UiDrawList> Build(UiDrawListBuilder baseBuilder)
+    internal UiPooledList<UiDrawList> Build(UiDrawListBuilder baseBuilder, UiThemeRevealFrame? reveal)
     {
         _output.Clear();
         HasResidentFrame = false;
@@ -68,6 +70,15 @@ internal sealed class UiPresentationLayers
         {
             builder.AppendBuiltTo(_output);
             HasResidentFrame |= builder.HasPresentationFrame;
+        }
+        if (reveal is { } transition)
+        {
+            var builder = _themeReveal ??= new(_clip);
+            builder._SetClipRect(_clip);
+            builder._ResetForNewFrame();
+            using (builder.CircleCutout(transition.Origin, transition.Radius))
+                builder.AddImage(transition.Texture, default, transition.Size, default, new(1, 1), new(255, 255, 255));
+            builder.AppendBuiltTo(_output);
         }
         OrderDepthMaterials();
         var result = UiPooledList<UiDrawList>.RentAndCopy(_output);
@@ -141,6 +152,8 @@ internal sealed class UiPresentationLayers
 
     internal void Release()
     {
+        _themeReveal?._ClearFreeMemory();
+        _themeReveal = null;
         foreach (var builder in _builders)
         {
             builder._ClearFreeMemory();

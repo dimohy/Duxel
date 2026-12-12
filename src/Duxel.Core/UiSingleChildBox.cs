@@ -16,10 +16,12 @@ public class UiSingleChildBox<TLayout,TOptions,TPresentation>:UiControlWidget
 {
     private TOptions _options;
     private UiWidget? _child;
-    private UiRetainedLayout<(UiContainerLayoutResult Layout, TOptions Options)>? _retained;
+    private UiRetainedLayout<(UiContainerLayoutResult Layout, TOptions Options, bool MeasuredBaselines)>? _retained;
     protected virtual bool CanRetainArrangement=>TLayout.CanRetainMeasurement;
     protected virtual TOptions LayoutOptions => _options;
     protected override bool CanRetainMeasurement => _retained is { IsValid: true } cache && cache.CachedResult.Options.Equals(LayoutOptions);
+    internal override bool AllowsContentOverflow => typeof(TPresentation) == typeof(UiPlainContainerPresentation)
+        && _child?.AllowsContentOverflow == true;
     internal override void InvalidateRetainedMeasurement()=>_retained?.Invalidate();
     public UiSingleChildBox(UiWidget? child, TOptions options, UiWidgetIdentity identity = UiWidgetIdentity.Instance)
         : this(child, options, identity, null, "auxiliary") { }
@@ -52,7 +54,9 @@ public class UiSingleChildBox<TLayout,TOptions,TPresentation>:UiControlWidget
         if (_retained is { } previous)
         {
             if (previous.IsValid && !previous.CachedResult.Options.Equals(options)) RequestRebuild();
-            if (previous.TryGet(context, render, out var result, allowed)) return result.Layout;
+            if ((!context.MeasuresTextBaselines || previous.CachedResult.MeasuredBaselines) &&
+                previous.TryGet(context, render, out var result, allowed))
+                return result.Layout;
         }
         _retained?.Clear();
         var retain = allowed && (_child is null || _child.RetainsMeasurement);
@@ -63,10 +67,16 @@ public class UiSingleChildBox<TLayout,TOptions,TPresentation>:UiControlWidget
         if (layout.Size.X < constraints.MinWidth || layout.Size.X > constraints.MaxWidth
             || layout.Size.Y < constraints.MinHeight || layout.Size.Y > constraints.MaxHeight)
             throw new InvalidOperationException($"Container layout size {layout.Size} is outside its parent constraints {constraints}.");
-        cache.Commit(context, attempt, (layout, options), layout.Size, retain);
+        cache.Commit(context, attempt, (layout, options, context.MeasuresTextBaselines), layout.Size, retain);
         return layout;
     }
-    protected override UiVector2 MeasureContent(UiControlContext context)=>GetLayout(context).Size;
-    protected override void RenderControl(UiImmediateContext ui)=>ui.RenderContainer<TPresentation>(_child,GetLayout(new(ui),render:true));
+    protected override UiVector2 MeasureContent(UiControlContext context)
+    {
+        var layout = GetLayout(context);
+        context.SetMeasuredTextBaselines(layout.TextBaselines);
+        return layout.Size;
+    }
+    protected override void RenderControl(UiImmediateContext ui)
+        => ui.RenderContainer<TPresentation>(_child, GetLayout(new(ui), render: true), preserveChildOverflow: AllowsContentOverflow);
     private protected override void ReleaseOwnedResources(){_child=null;_retained=null;base.ReleaseOwnedResources();}
 }

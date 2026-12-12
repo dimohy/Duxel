@@ -80,7 +80,7 @@ public sealed partial class UiImmediateContext
                 var id = accordion.HeaderIds[i];
                 if (enabled && clipped.Width > 0 && clipped.Height > 0)
                 {
-                    _currentTabStops.Add(new(id, _popupTierDepth));
+                    RegisterControlTabStop(id, clipped);
                     if (_state.FocusedId == id) { _focusedControlSeen = true; _focusedControlTier = _popupTierDepth; }
                 }
                 var interaction = accordion.Interactions[i] with { Focused = _state.FocusedId == id };

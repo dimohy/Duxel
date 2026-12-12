@@ -3,11 +3,23 @@ namespace Duxel.Core;
 /// <summary>Visual slots in a menu item. The row retains its accessible label and activation.</summary>
 [UiDslOptions]
 public sealed record UiMenuItemSlots(UiWidget? Label = null, UiWidget? Supporting = null,
-    UiWidget? Leading = null, UiWidget? SelectedLeading = null, UiWidget? Trailing = null);
+    UiWidget? Leading = null, UiWidget? SelectedLeading = null, UiWidget? Trailing = null)
+{
+    [UiDslOptions] public float? LeadingSpacing { get; init; }
+    [UiDslOptions] public float? TrailingSpacing { get; init; }
+
+    internal void ValidateSpacing(string parameterName)
+    {
+        if (!ValidSpacing(LeadingSpacing) || !ValidSpacing(TrailingSpacing))
+            throw new ArgumentOutOfRangeException(parameterName, "Menu slot spacing must be finite and nonnegative.");
+
+        static bool ValidSpacing(float? spacing) => spacing is null || float.IsFinite(spacing.Value) && spacing.Value >= 0;
+    }
+}
 
 public readonly record struct UiMenuOption(string Value, string Label, bool Enabled = true)
 {
-    /// <summary>A borrowed two-way state binding. Checkbox activation keeps the menu open.</summary>
+    /// <summary>A borrowed two-way state binding. Menu bar entries dismiss the menu when toggled.</summary>
     public UiBinding<bool>? Checked
     {
         get; private init;
@@ -113,6 +125,7 @@ public sealed class UiMenuVisualGroup
 /// <summary>Per-open-menu painting state for a group whose surface owns its item clip.</summary>
 internal abstract class UiMenuGroupPaint : IDisposable
 {
+    internal virtual bool ContainsPointer(UiRect bounds, UiVector2 pointer, bool rightToLeft) => true;
     internal abstract UiRoundedSurfaceStyle Paint(UiControlContext context, UiRect bounds, bool hovered, bool rightToLeft);
     public abstract void Dispose();
 }
@@ -193,20 +206,46 @@ public readonly record struct UiMenuOptions(float MinimumWidth = 160, float Item
     public bool ReducedMotion { get; init; }
     /// <summary>Leaves the menu open when Escape is pressed.</summary>
     public bool KeepOpenOnEscape { get; init; }
+    /// <summary>Requests dismissal on the desktop Back command while the menu has keyboard input.</summary>
+    public bool DismissOnBack { get; init; }
     /// <summary>Leaves the menu open when a pointer presses outside it.</summary>
     public bool KeepOpenOnOutsidePress { get; init; }
     internal bool PointerOnly { get; init; }
+    internal bool TouchModalWithScreenReader { get; init; }
+    internal bool EditableAnchor { get; init; }
+    internal bool DismissOnCheckboxSelection { get; init; }
     internal bool AllowMenusWithOnlyDisabledItems { get; init; }
     internal bool RememberScrollOffset { get; init; }
     internal bool TouchScroll { get; init; }
+    internal bool RespectWindowInsets { get; init; }
+    internal bool VerticalPaddingOnly { get; init; }
+    internal bool UseWindowWorkArea { get; init; }
+    internal bool AllowPopupOutsideWorkArea { get; init; }
+    internal bool MatchAnchorWidth { get; init; }
+    internal bool SnapLayoutToDevicePixels { get; init; }
+    internal Action? OnDismissRequest { get; init; }
     internal float? TextScaledMaximumWidth { get; init; }
     internal UiBinding<float>? ScrollOffsetBinding { get; init; }
     internal UiMenuScrollOptions? Scroll { get; init; }
-    internal Func<UiRect, UiRect, float>? MeasurePopupHeightLimit { get; init; }
+    internal Func<UiRect, UiRect, float, float>? MeasurePopupHeightLimit { get; init; }
     internal Func<UiRect, UiVector2, UiRect, bool, UiRect>? ArrangePopup { get; init; }
     internal Func<UiTheme, bool, IUiMenuPopupMotion>? CreatePopupMotion { get; init; }
     internal IUiMenuSurface? Surface { get; init; }
     public UiMenuOptions() : this(160, 32, 4, false) { }
+
+    internal static float RoundLayoutLength(float length, float scale)
+        => MathF.Round(length * scale, MidpointRounding.AwayFromZero) / scale;
+
+    internal UiMenuOptions WithWidthLimit(float? maximumWidth)
+    {
+        if (maximumWidth is not { } limit)
+            return this;
+        if (!float.IsFinite(limit) || limit <= 0)
+            throw new ArgumentOutOfRangeException(nameof(maximumWidth));
+        var cap = MathF.Min(limit, MaximumWidth ?? limit);
+        return this with { MaximumWidth = cap, MinimumWidth = MathF.Min(MinimumWidth, cap) };
+    }
+
     public UiMenuOptions Validate()
     {
         Positioning?.Validate();
@@ -236,6 +275,7 @@ public interface IUiMenuPresentation
     static virtual void PaintGroup(UiControlContext context, UiRect bounds, bool hovered) { }
     static virtual bool StyledGroupsSupplySurface => false;
     static virtual bool UseItemStyles => false;
+    internal static virtual IUiMenuItemStyle? DefaultItemStyle => null;
     /// <summary>Promises deterministic trigger measurement; popup items and bindings remain live.</summary>
     static virtual bool CanRetainTriggerMeasurement => false;
     static virtual UiMenuOptions DefaultOptions => new();
@@ -309,9 +349,10 @@ internal sealed class UiMenuInputState : IUiVerticalScrollNode
     internal string? PublishedRoot;
     internal bool Open;
     internal bool PointerOnly;
-    internal bool UsesPopupWorkArea;
+    internal UiMenuViewport PopupViewport;
+    internal bool TouchModalWithScreenReader;
     internal UiState.PopupPointerState PointerState;
-    internal Func<bool, bool>? CanChangeOpen;
+    internal UiBinding<bool>? OpenBinding;
     internal int DismissalVersion;
     internal bool FocusOnOpen;
     internal int Focused = -1;
@@ -321,8 +362,17 @@ internal sealed class UiMenuInputState : IUiVerticalScrollNode
     internal string? TriggerId;
     internal bool TriggerMenuActivationDisabled;
     internal string? FocusOwnerId;
+    internal bool EnterFromEditorOnTab;
+    internal string? EditorAnchorId;
+    internal UiVector2? EditorAnchorPress;
+    internal bool EditorAnchorClicked;
+    internal bool EditorWasComposing;
+    internal bool EditorHadImeCommit;
+    internal string? KeyboardDismissRequestedFor;
+    private bool _editorEnterArmed;
     internal string[] ReturnStops = [];
     internal List<string>? ContentFocusStops;
+    internal string? ContentPointerOwner;
     internal UiRect BlockingRect;
     internal float ScrollOffset;
     internal UiMenuScrollAnimation? ScrollAnimation;
@@ -353,6 +403,43 @@ internal sealed class UiMenuInputState : IUiVerticalScrollNode
     internal string? Root;
     internal UiMenuEntrance? Entrance;
     internal UiMenuPopupMotionState? PopupMotion;
+    internal UiPaintGroup? OwnedPopupPaint;
+    internal bool UsesOwnedPopup;
+    internal bool WasHostWindowActive;
+
+    internal bool ProcessEditorEnter(IReadOnlyList<UiKeyEvent> keys, bool available)
+    {
+        if (!available)
+        {
+            _editorEnterArmed = false;
+            return false;
+        }
+        var activate = false;
+        foreach (var key in keys)
+        {
+            if (key.Key != UiKey.Enter)
+                continue;
+            if (key.IsImeAction)
+                _editorEnterArmed = false;
+            else if (!key.IsDown)
+            {
+                activate |= _editorEnterArmed && key.Modifiers == KeyModifiers.None;
+                _editorEnterArmed = false;
+            }
+            else if (!key.IsRepeat)
+                _editorEnterArmed = key.Modifiers == KeyModifiers.None;
+        }
+        return activate;
+    }
+
+    internal bool RequestOpen(bool open)
+    {
+        if (OpenBinding is not { } binding)
+            return true;
+        if (binding.Value != open)
+            binding.Value = open;
+        return binding.Value == open;
+    }
     private UiBoxShadow? _surfaceShadow;
     private UiMenuGroupPaint?[]? _visualGroupPaint;
     private UiMenuItemPaint?[]? _itemPaint;
@@ -364,15 +451,19 @@ internal sealed class UiMenuInputState : IUiVerticalScrollNode
         return (_visualGroupPaint ??= new UiMenuGroupPaint?[ItemIds.Length])[index] ??= create(requestFrame);
     }
 
-    internal UiMenuItemPaint? ItemPaint(int index, IUiMenuItemStyle? style, Action? requestFrame)
+    internal UiMenuItemPaint? ItemPaint(int index, IUiMenuItemStyle? style, Action? requestFrame, bool create = true)
     {
         if (style is null)
             return null;
+        if (!create)
+            return _itemPaint?[index];
         return (_itemPaint ??= new UiMenuItemPaint?[ItemIds.Length])[index] ??= style.CreatePaint(requestFrame);
     }
 
     internal void ReleasePaint()
     {
+        OwnedPopupPaint?.Dispose();
+        OwnedPopupPaint = null;
         _surfaceShadow?.Dispose();
         _surfaceShadow = null;
         if (_visualGroupPaint is not null)
@@ -590,6 +681,7 @@ internal static class UiMenuItems
                 throw new ArgumentException("Menu subtext must contain visible text and may contain line breaks.", nameof(items));
             if (item.Content is not null && (item.Enabled || item.Slots is not null) || item.IsSeparator && item.Slots is not null)
                 throw new ArgumentException("Menu content rows and separators cannot also act as menu commands or have item slots.", nameof(items));
+            item.Slots?.ValidateSpacing(nameof(items));
             var group = item.RadioGroup;
             if (previous is not null && !ReferenceEquals(previous, group))
                 completedGroups.Add(previous);
@@ -617,6 +709,7 @@ internal static class UiMenuItems
             previousVisual = item.VisualGroup;
         }
         return items.ToArray();
+
     }
 }
 

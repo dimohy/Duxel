@@ -11,6 +11,7 @@ internal sealed partial class UiShadowRasterSource
     private readonly UiBoxShadowOptions _options;
     private readonly UiPolygon? _polygon;
     private readonly UiCornerRadii? _corners;
+    private readonly bool _cutCorners;
     private readonly UiRect _paint;
     private static readonly (double Point, double Weight)[] Quadrature = CreateQuadrature();
     internal int Width
@@ -23,14 +24,15 @@ internal sealed partial class UiShadowRasterSource
     }
 
     internal UiShadowRasterSource(UiVector2 body, float radius, float resolution, UiBoxShadowOptions options,
-        UiPolygon? polygon = null, UiCornerRadii? corners = null)
+        UiPolygon? polygon = null, UiCornerRadii? corners = null, bool cutCorners = false, UiRect? paintBounds = null)
     {
         if (!float.IsFinite(resolution) || resolution <= 0)
             throw new ArgumentOutOfRangeException(nameof(resolution));
         (_body, _radius, _resolution, _options) = (body, radius, resolution, options);
         _polygon = polygon;
         _corners = corners;
-        _paint = options.PaintBounds(new(0, 0, body.X, body.Y));
+        _cutCorners = cutCorners;
+        _paint = paintBounds ?? options.PaintBounds(new(0, 0, body.X, body.Y));
         Width = checked((int)MathF.Ceiling(_paint.Width * resolution));
         Height = checked((int)MathF.Ceiling(_paint.Height * resolution));
         if (Width <= 0 || Height <= 0 || (long)Width * Height > MaxPixels)
@@ -49,12 +51,13 @@ internal sealed partial class UiShadowRasterSource
         return (float)scale;
     }
     internal bool Matches(UiVector2 body, float radius, float resolution, UiBoxShadowOptions options,
-        UiPolygon? polygon, UiCornerRadii? corners) =>
+        UiPolygon? polygon, UiCornerRadii? corners, bool cutCorners) =>
         _body == body && _radius == radius && _resolution == resolution && _options == options &&
-        _corners == corners && (_polygon == polygon || _polygon is not null && polygon is not null && _polygon.SameOutline(polygon));
+        _corners == corners && _cutCorners == cutCorners &&
+        (_polygon == polygon || _polygon is not null && polygon is not null && _polygon.SameOutline(polygon));
 
     internal bool Matches(UiShadowRasterSource other) =>
-        Matches(other._body, other._radius, other._resolution, other._options, other._polygon, other._corners);
+        Matches(other._body, other._radius, other._resolution, other._options, other._polygon, other._corners, other._cutCorners);
 
     internal UiSvgRaster Rasterize()
     {
@@ -101,8 +104,17 @@ internal sealed partial class UiShadowRasterSource
             return 0;
         x -= layer.Offset.X;
         y -= layer.Offset.Y;
-        var sigma = layer.BlurRadius * .5;
-        var coverage = sigma == 0 ? Math.Clamp(.5 - Distance(x, y, radius) * _resolution, 0, 1)
+        var scale = layer.Scale;
+        if (scale != 1)
+        {
+            x = (x - _body.X * .5) / scale + _body.X * .5;
+            y = (y - _body.Y * .5) / scale + _body.Y * .5;
+        }
+        if (layer.PenumbraInset > 0)
+            return UiAndroidElevationShadow.PenumbraCoverage(Distance(x, y, radius) * scale, layer)
+                * (layer.Color.Rgba >> 24) / 255 * layer.Opacity;
+        var sigma = layer.BlurRadius * .5 / scale;
+        var coverage = sigma == 0 ? Math.Clamp(.5 - Distance(x, y, radius) * scale * _resolution, 0, 1)
             : Convolve(x, y, radius, sigma);
         return coverage * (layer.Color.Rgba >> 24) / 255 * layer.Opacity;
     }

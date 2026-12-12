@@ -7,11 +7,19 @@ public enum UiSearchBoxSize
 
 internal sealed record UiSearchBoxConfiguration(UiInputOptions EditingOptions, UiInputSlot? BeforeSlot, UiInputSlot? AfterSlot);
 
+[UiDslOptions]
 public readonly record struct UiSearchBoxOptions(float Width = 250, UiSearchBoxSize Size = UiSearchBoxSize.Medium,
     UiInputAppearance Appearance = UiInputAppearance.Outline, string? Placeholder = null,
     bool ReadOnly = false, bool Invalid = false, bool RightToLeft = false, string ClearLabel = "Clear search")
 {
     public UiSearchBoxOptions() : this(250, UiSearchBoxSize.Medium, UiInputAppearance.Outline, null, false, false, false, "Clear search") { }
+    /// <summary>Controls and observes the horizontal text viewport.</summary>
+    public UiTextScrollState? ScrollState { get; init; }
+    [UiDslOptions] public UiTextKeyboardOptions? KeyboardOptions { get; init; }
+    public UiTextGeometricTransform? TextGeometricTransform { get; init; }
+    [UiDslOptions] public UiTextShapingOptions Shaping { get; init; }
+    /// <summary>Keeps CR and LF in the value while displaying them on one line.</summary>
+    [UiDslOptions] public bool PreserveLineBreaks { get; init; }
     internal object? PresentationData { get; init; }
     internal UiSearchBoxConfiguration? Configuration { get; init; }
     internal UiInputSlot? BeforeSlot => Configuration?.BeforeSlot;
@@ -21,6 +29,9 @@ public readonly record struct UiSearchBoxOptions(float Width = 250, UiSearchBoxS
 
     internal void Validate()
     {
+        KeyboardOptions?.Validate();
+        TextGeometricTransform?.Validate();
+        Shaping.ParagraphStyle?.Validate();
         if (!float.IsFinite(Width) || Width <= 0 || (uint)Size > 2 || (uint)Appearance > 3)
             throw new ArgumentOutOfRangeException(nameof(UiSearchBoxOptions));
         ArgumentException.ThrowIfNullOrWhiteSpace(ClearLabel);
@@ -65,6 +76,12 @@ public class UiSearchBox<TBehavior, TPresentation> : UiControlWidget, IUiLabelTa
         get;
     }
     public UiBinding<string> Text => _text ?? throw new ObjectDisposedException(GetType().Name);
+    /// <summary>Shares this editor's hover, press and focus with external observers.</summary>
+    public UiInteractionSource? InteractionSource
+    {
+        get => _editor.InteractionSource;
+        set => _editor.SetInteractionSource(this, value);
+    }
     public UiSearchBoxOptions Options
     {
         get => _options;
@@ -77,6 +94,7 @@ public class UiSearchBox<TBehavior, TPresentation> : UiControlWidget, IUiLabelTa
             if (value == _options)
                 return;
             ThrowIfBuilding();
+            _editor.SetScrollState(this, value.ScrollState);
             _options = value;
             RequestRebuild();
         }
@@ -105,16 +123,17 @@ public class UiSearchBox<TBehavior, TPresentation> : UiControlWidget, IUiLabelTa
         _text = text;
         MaxLength = maxLength;
     }
-    internal static string ValidateText(string? text, int maxLength)
+    internal static string ValidateText(string? text, int maxLength, bool preserveLineBreaks)
     {
-        if (text is null || text.Length > maxLength || UiAccessibilityTree.ContainsControl(text, false))
-            throw new InvalidOperationException("Search text must satisfy its non-null, single-line, maximum-length contract.");
+        if (text is null || text.Length > maxLength || UiAccessibilityTree.ContainsControl(text, preserveLineBreaks))
+            throw new InvalidOperationException("The editor value must be non-null and satisfy its length and control-character rules.");
         return text;
     }
     protected override UiVector2 MeasureContent(UiControlContext context)
         => context.LayoutConstraints.Constrain(TPresentation.Measure(context, _options.WithInheritedDirection(context.RightToLeft)));
     protected override void RenderControl(UiImmediateContext ui)
     {
+        _editor.SetScrollState(this, _options.ScrollState, rendering: true);
         var signal = ui.RenderSearchBox<TPresentation>(PrimaryInputId(Label), Label, Text, MaxLength, _editor,
             _options.WithInheritedDirection(ui.RightToLeft), TBehavior.PointerActivation,
             observeCommands: Submitted is not null || EscapePressed is not null, SearchNavigation);

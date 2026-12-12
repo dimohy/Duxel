@@ -35,10 +35,16 @@ public class UiFlexibleWidget<TFit> : UiControlWidget, IUiFlexParentData where T
     UiFlexParentData IUiFlexParentData.FlexParentData => new(this, Flex, TFit.Tight);
     protected override bool CanRetainMeasurement => TFit.CanRetainMeasurement && Child.RetainsMeasurement;
     internal override bool AllowsVisualOverflow => base.AllowsVisualOverflow || Child.AllowsVisualOverflow;
+    internal override bool WillPaintAboveSiblings(UiImmediateContext ui) => Child.WillPaintAboveSiblings(ui);
+    internal override bool HasDirectContactLayoutBounds => Child.HasDirectContactLayoutBounds && Child.Margin == default && Child.Transform.IsIdentity;
     protected override UiVector2 MeasureContent(UiControlContext context)
     {
         context.RequireFlexParent(this);
-        return context.MeasureConstrained(Child, context.LayoutConstraints);
+        if (!context.MeasuresTextBaselines)
+            return context.MeasureConstrained(Child, context.LayoutConstraints);
+        var size = context.MeasureConstrained(Child, context.LayoutConstraints, out var baselines);
+        context.SetMeasuredTextBaselines(baselines);
+        return size;
     }
     protected override void RenderControl(UiImmediateContext ui)
     {
@@ -119,8 +125,9 @@ public readonly partial struct UiControlContext
     internal void RequireFlexParent(UiWidget widget) => _ui.RequireFlexParent(widget);
     internal UiFlexParentData? ResolveFlexParentData(UiWidget widget)
         => widget.ResolveLayoutRoot(_ui) is IUiFlexParentData data ? data.FlexParentData : null;
-    internal UiVector2 MeasureFlexChild(UiWidget child, UiFlexParentData data, UiBoxConstraints constraints)
-        => _ui.MeasureFlexChild(child, data, constraints);
+    internal UiVector2 MeasureFlexChild(UiWidget child, UiFlexParentData data, UiBoxConstraints constraints,
+        bool measureBaselines, out UiTextBaselines baselines)
+        => _ui.MeasureFlexChild(child, data, constraints, measureBaselines, out baselines);
 }
 
 public sealed partial class UiImmediateContext
@@ -130,23 +137,37 @@ public sealed partial class UiImmediateContext
     {
         if (!ReferenceEquals(widget, _layoutParentDataTarget)) throw new InvalidOperationException("Expanded, Flexible and Spacer require a Row or Column parent through composition-only widgets.");
     }
-    internal UiVector2 MeasureFlexChild(UiWidget child, UiFlexParentData data, UiBoxConstraints constraints)
-        => MeasureParentDataChild(child, data.Target, constraints);
+    internal UiVector2 MeasureFlexChild(UiWidget child, UiFlexParentData data, UiBoxConstraints constraints,
+        bool measureBaselines, out UiTextBaselines baselines)
+        => MeasureParentDataChild(child, data.Target, constraints, measureBaselines, out baselines);
+
     internal UiVector2 MeasureParentDataChild(UiWidget child, UiWidget? target, UiBoxConstraints constraints)
+        => MeasureParentDataChild(child, target, constraints, false, out _);
+
+    private UiVector2 MeasureParentDataChild(UiWidget child, UiWidget? target, UiBoxConstraints constraints,
+        bool measureBaselines, out UiTextBaselines baselines)
     {
+        baselines = default;
         var previous = _layoutParentDataTarget; _layoutParentDataTarget = target;
-        try { return child.MeasureConstrained(this, constraints); }
+        try
+        {
+            return measureBaselines
+                ? child.MeasureConstrained(this, constraints, out baselines)
+                : child.MeasureConstrained(this, constraints);
+        }
         finally { _layoutParentDataTarget = previous; }
     }
-    internal void RenderFlexChild(UiWidget child, UiFlexParentData data, UiRect bounds, UiRect root)
-        => RenderParentDataChild(child, data.Target, bounds, root);
+    internal void RenderFlexChild(UiWidget child, UiFlexParentData data, UiRect bounds, UiRect root, UiDrawListBuilder? paint,
+        UiRect? directContactCell, bool blockPointer)
+        => RenderParentDataChild(child, data.Target, bounds, root, blockPointer: blockPointer, paint: paint, directContactCell: directContactCell);
     internal void RenderParentDataChild(UiWidget child, UiWidget? target, UiRect bounds, UiRect root, bool blockPointer = false,
-        bool clipToAllocation = true)
+        bool clipToAllocation = true, UiDrawListBuilder? paint = null, UiRect? directContactCell = null)
     {
         var previous = _layoutParentDataTarget; _layoutParentDataTarget = target;
         var previousBlocked = _layoutPointerBlockedTier;
         if (blockPointer) _layoutPointerBlockedTier = _popupTierDepth;
-        try { RenderAllocatedChild(_builder, child, bounds, root, constrainLayout: true, clipToAllocation: clipToAllocation); }
+        try { RenderAllocatedChild(paint ?? _builder, child, bounds, root, constrainLayout: true,
+            clipToAllocation: clipToAllocation, directContactCell: directContactCell); }
         finally { _layoutParentDataTarget = previous; _layoutPointerBlockedTier = previousBlocked; }
     }
     internal UiVector2 ConstrainToLayout(UiVector2 desired)

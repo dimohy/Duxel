@@ -127,6 +127,13 @@ internal static class TooltipTargetTests
         delayed.Frame(0.01f, new(30, 70));
         delayed.Frame(0.26f, new(30, 70));
         delayed.Frame(0.01f, new(-100, -100));
+        delayed.Frame(0.08f, new(30, 70));
+        delayed.Frame(0.3f, new(30, 70));
+        Check(delayed.First.IsOpen && delayed.State.NextScheduledFrameTimeSeconds is null,
+            "quick reentry survives the canceled hide deadline");
+        delayed.Frame(0.01f, new(-100, -100));
+        Check(delayed.First.IsOpen && delayed.State.NextScheduledFrameTimeSeconds is not null,
+            "leaving again schedules a fresh hide deadline without another input event");
         delayed.Frame(0.26f, new(-100, -100));
         Check(!delayed.First.IsOpen && delayed.Paints == 0 && delayed.State.NextScheduledFrameTimeSeconds is null,
             "hide deadline closes once and leaves no scheduled work");

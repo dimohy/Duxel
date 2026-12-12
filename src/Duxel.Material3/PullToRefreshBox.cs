@@ -7,13 +7,23 @@ public enum Material3RefreshIndicatorStyle { Circular, Expressive }
 /// <summary>Overrides the refresh indicator's surface and travel. IndicatorColor applies to the built-in marks.</summary>
 [UiDslOptions]
 public sealed record Material3RefreshIndicatorOptions(float? Elevation = null, float? MaxDistance = null,
-    UiColor? ContainerColor = null, UiColor? IndicatorColor = null, Material3SurfacePolygon? Shape = null);
+    UiColor? ContainerColor = null, UiColor? IndicatorColor = null, Material3SurfacePolygon? Shape = null)
+{
+    /// <summary>Overrides the natural width of the built-in or caller-supplied indicator.</summary>
+    [UiDslOptions] public float? Width { get; init; }
+    /// <summary>Overrides the natural height of the built-in or caller-supplied indicator.</summary>
+    [UiDslOptions] public float? Height { get; init; }
+}
 
 public static partial class Material
 {
+    private const float DefaultRefreshThreshold = 80;
+    private const float DefaultRefreshTravel = 80;
+    private const float CircularRefreshSize = 40;
+
     /// <summary>Pans scrollable content and uses the unconsumed downward pull at the top to request a refresh.</summary>
     public static UiWidget PullToRefreshBox(UiWidget content, UiBinding<bool> isRefreshing, Action onRefresh, string label,
-        float height = 240, float width = 0, bool enabled = true, float threshold = 80, UiWidget? indicator = null,
+        float height = 240, float width = 0, bool enabled = true, float threshold = DefaultRefreshThreshold, UiWidget? indicator = null,
         bool reducedMotion = false, UiBinding<float>? distanceFraction = null, string? keyHint = null,
         Material3RefreshIndicatorStyle indicatorStyle = Material3RefreshIndicatorStyle.Circular)
         => PullToRefreshBox(content, isRefreshing, onRefresh, label, false, height, width, enabled, threshold,
@@ -21,7 +31,7 @@ public static partial class Material
 
     /// <summary>Optionally lets content with its own vertical viewport manage its layout and scrolling.</summary>
     public static UiWidget PullToRefreshBox(UiWidget content, UiBinding<bool> isRefreshing, Action onRefresh, string label,
-        bool contentHandlesScroll, float height = 240, float width = 0, bool enabled = true, float threshold = 80,
+        bool contentHandlesScroll, float height = 240, float width = 0, bool enabled = true, float threshold = DefaultRefreshThreshold,
         UiWidget? indicator = null, bool reducedMotion = false, UiBinding<float>? distanceFraction = null,
         string? keyHint = null, Material3RefreshIndicatorStyle indicatorStyle = Material3RefreshIndicatorStyle.Circular)
         => CreateRefreshViewport(content, isRefreshing, onRefresh, label, contentHandlesScroll, height, width,
@@ -30,14 +40,17 @@ public static partial class Material
     /// <summary>Configures the built-in indicator or provides a clipped surface for custom indicator content.</summary>
     public static UiWidget PullToRefreshBox(UiWidget content, UiBinding<bool> isRefreshing, Action onRefresh, string label,
         Material3RefreshIndicatorOptions indicatorOptions, bool contentHandlesScroll = false, float height = 240,
-        float width = 0, bool enabled = true, float threshold = 80, UiWidget? indicator = null,
+        float width = 0, bool enabled = true, float threshold = DefaultRefreshThreshold, UiWidget? indicator = null,
         bool reducedMotion = false, UiBinding<float>? distanceFraction = null, string? keyHint = null,
         Material3RefreshIndicatorStyle indicatorStyle = Material3RefreshIndicatorStyle.Circular)
     {
         ArgumentNullException.ThrowIfNull(indicatorOptions);
         if (indicatorOptions.Elevation is { } elevation && !ValidSurfaceDimension(elevation) ||
-            indicatorOptions.MaxDistance is { } travel && !ValidSurfaceDimension(travel))
-            throw new ArgumentOutOfRangeException(nameof(indicatorOptions), "Elevation and travel must be finite and nonnegative.");
+            indicatorOptions.MaxDistance is { } travel && !ValidSurfaceDimension(travel) ||
+            indicatorOptions.Width is { } indicatorWidth && (!ValidSurfaceDimension(indicatorWidth) || indicatorWidth == 0) ||
+            indicatorOptions.Height is { } indicatorHeight && (!ValidSurfaceDimension(indicatorHeight) || indicatorHeight == 0))
+            throw new ArgumentOutOfRangeException(nameof(indicatorOptions),
+                "Elevation and travel must be finite and nonnegative. Indicator dimensions must be finite and positive.");
         return CreateRefreshViewport(content, isRefreshing, onRefresh, label, contentHandlesScroll, height, width,
             enabled, threshold, indicator, reducedMotion, distanceFraction, keyHint, indicatorStyle, indicatorOptions);
     }
@@ -69,6 +82,7 @@ public static partial class Material
     {
         private const float PullMultiplier = .5f;
         private const float PositionSpringStiffness = 1500;
+        private const float MinimumArrowOpacity = .3f;
         private readonly string _indicatorId = label + "##refresh-progress";
         private readonly UiBoxShadowOptions _shadowStyle = MaterialSurfaceShadow(
             appearance?.Elevation ?? (style == Material3RefreshIndicatorStyle.Circular ? 3 : 0));
@@ -177,19 +191,29 @@ public static partial class Material
             if (_displayed <= 0 && !busy)
             {
                 _showingSpinner = false;
-                _indicatorFade = _arrowOpacity = default;
+                if (indicator is null)
+                {
+                    var now = ui.GetTime();
+                    var spring = Material3Theme.Spring(context.Theme, Material3SpringRole.DefaultEffects);
+                    _indicatorFade.Reset(0, now, spring);
+                    _arrowOpacity.Reset(MinimumArrowOpacity, now, spring);
+                }
                 return;
             }
-            var edge = MathF.Min(indicator is null && style == Material3RefreshIndicatorStyle.Expressive ? 48 : 40, bounds.Width);
-            if (edge <= 0)
+            var naturalSize = indicator is null && style == Material3RefreshIndicatorStyle.Expressive
+                ? LoadingContainerSize : CircularRefreshSize;
+            var indicatorWidth = MathF.Min(appearance?.Width ?? naturalSize, bounds.Width);
+            var indicatorHeight = appearance?.Height ?? MathF.Min(naturalSize, bounds.Width);
+            if (indicatorWidth <= 0 || indicatorHeight <= 0)
                 return;
-            var y = bounds.Y + MathF.Min(bounds.Height, _displayed * (appearance?.MaxDistance ?? threshold)) - edge;
-            var surface = new UiRect(bounds.X + (bounds.Width - edge) / 2, y, edge, edge);
+            var y = bounds.Y + _displayed * (appearance?.MaxDistance ?? DefaultRefreshTravel) - indicatorHeight;
+            var surface = new UiRect(bounds.X + (bounds.Width - indicatorWidth) / 2, y, indicatorWidth, indicatorHeight);
+            var radius = MathF.Min(indicatorWidth, indicatorHeight) / 2;
             var forced = context.Theme.ForcedColors;
             if ((indicator is null || appearance is not null) && _shadowStyle != default && !forced.HasValue)
-                context.BoxShadowFittingBudget(_shadow ??= new(_shadowStyle), surface, _shape is null ? edge / 2 : 0, _shape);
+                context.BoxShadowFittingBudget(_shadow ??= new(_shadowStyle), surface, _shape is null ? radius : 0, _shape);
             using var silhouette = _shape is not null ? context.PolygonClip(surface, _shape)
-                : indicator is not null && appearance is not null ? context.RoundedClip(surface, edge / 2) : default;
+                : indicator is not null && appearance is not null ? context.RoundedClip(surface, radius) : default;
             if (indicator is not null)
             {
                 if (appearance?.ContainerColor is { } fill)
@@ -201,7 +225,8 @@ public static partial class Material
             if (busy && !_showingSpinner)
                 _spinnerStart = ui.GetTime();
             _showingSpinner = busy;
-            var spinnerOpacity = _indicatorFade.Update(ui, busy ? 1 : 0, _motionReduced);
+            var effects = Material3Theme.Spring(context.Theme, Material3SpringRole.DefaultEffects);
+            var spinnerOpacity = Math.Clamp(_indicatorFade.Update(ui, busy ? 1 : 0, _motionReduced, effects), 0, 1);
             var elapsed = ui.GetTime() - _spinnerStart;
             if (style == Material3RefreshIndicatorStyle.Expressive)
             {
@@ -216,7 +241,9 @@ public static partial class Material
             }
             else
             {
-                var arrowOpacity = spinnerOpacity < 1 ? _arrowOpacity.Update(ui, _displayed >= 1 ? 1 : .3f, _motionReduced) : 0;
+                var arrowOpacity = spinnerOpacity < 1
+                    ? Math.Clamp(_arrowOpacity.Update(ui, _displayed >= 1 ? 1 : MinimumArrowOpacity, _motionReduced, effects), 0, 1)
+                    : 0;
                 PaintIndicator(context, surface, _displayed, arrowOpacity * (1 - spinnerOpacity), spinnerOpacity, elapsed,
                     _motionReduced, appearance?.ContainerColor, appearance?.IndicatorColor, _shape);
             }
@@ -267,7 +294,7 @@ public static partial class Material
         var colors = Material3Theme.Colors(context.Theme);
         var forced = context.Theme.ForcedColors;
         var center = new UiVector2(bounds.X + bounds.Width / 2, bounds.Y + bounds.Height / 2);
-        var radius = bounds.Width / 2;
+        var radius = MathF.Min(bounds.Width, bounds.Height) / 2;
         context.Frame(bounds, forced?.Canvas ?? fill ?? colors.SurfaceContainerHigh ?? colors.SurfaceContainer,
             forced?.CanvasText ?? default, shape is null ? radius : 0, forced.HasValue && shape is null ? 1 : 0);
         if (shape is not null && forced is { } contrast)

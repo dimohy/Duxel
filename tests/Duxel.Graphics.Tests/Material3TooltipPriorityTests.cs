@@ -58,6 +58,11 @@ internal static class Material3TooltipPriorityTests
         second.Show();
         _ = Frame(onFirst);
         check(first.IsVisible && !second.IsVisible, "Programmatic Show cannot replace a hover tooltip with higher priority");
+        check(tree.TryGet(Find("Second anchor")!.Value.Id, out var secondAnchor) &&
+            tree.RequestAction(secondAnchor.Node.Id, secondAnchor.RuntimeId, UiAccessibilityAction.LongPress, wait: false) == UiAccessibilityResult.Success,
+            "The second anchor accepts an accessible show request while another tooltip is open");
+        _ = Frame(onFirst);
+        check(first.IsVisible && !second.IsVisible, "An accessible show request keeps the Android programmatic priority beneath hover");
         first.Dismiss();
         _ = Frame();
         second.Show();
@@ -93,5 +98,72 @@ internal static class Material3TooltipPriorityTests
         _ = Frame();
         _ = Frame(onFirst);
         check(first.IsVisible && !second.IsVisible, "After dismissal a new pointer entry can acquire the tooltip group");
+        VerifyAccessibleOpen(check);
+    }
+
+    private static void VerifyAccessibleOpen(Action<bool, string> check)
+    {
+        const int width = 570;
+        const int height = 330;
+        using var fixture = new PresentationReuseTests.Fixture(1, true, PresentationTestPlatform.CreatePixelSized(width, height));
+        using var tree = new UiAccessibilityTree();
+        fixture.Context.SetAccessibilityTree(tree);
+        fixture.Context.SetDesign(Material3Theme.Light);
+        var passive = new Material3TooltipState();
+        var detailed = new Material3TooltipState();
+        var clicks = 0;
+        var holds = 0;
+        using var view = Dux.Column(new UiFlexOptions(Spacing: 20),
+            Material.Label(Material.Button("Passive label anchor", () => { }), "Passive label", isPersistent: true),
+            Material.PlainTooltip(Material.Button("Openable anchor", () => clicks++), Material.Text("Plain details"),
+                "Accessible plain tooltip", passive, new(Position: UiPopupPosition.After) { ShowActionLabel = "Show plain details" }),
+            Material.RichTooltip(Material.ListItem(() => clicks++, "Row with own hold",
+                    options: new() { LongClickLabel = "Open row actions" }, onLongClick: () => holds++),
+                Material.Text("Rich details"), "Accessible rich tooltip", detailed,
+                options: new(Position: UiPopupPosition.After, Persistent: true) { ShowActionLabel = "Show rich details" }),
+            Material.PlainTooltip(Material.Button("Manual anchor", () => { }), Material.Text("Manual details"),
+                "Manual tooltip", options: new(EnableUserInput: false)));
+        var idle = new UiInputState(new(-100, -100), false, false, false, false, false, false, 0, 0, [], [], default, default);
+        void Frame(float delta = 1f / 60) => _ = fixture.Capture(ui =>
+        {
+            ui.EnableRootViewportContentLayout(contentPadding: 16);
+            view.Render(ui);
+        }, idle, prefersReducedMotion: true, deltaTime: delta);
+        UiAccessibilityElement? Find(string name, UiAccessibilityRole? role = null) => tree.CaptureSnapshot().Elements
+            .Where(e => e.Node.Name == name && (!role.HasValue || e.Node.Role == role))
+            .Select(e => (UiAccessibilityElement?)e).FirstOrDefault();
+        bool Request(string name, UiAccessibilityAction action, UiAccessibilityRole role = UiAccessibilityRole.Button)
+        {
+            var element = Find(name, role) ?? throw new InvalidOperationException($"Missing accessibility node {name} ({role}).");
+            return tree.RequestAction(element.Node.Id, element.RuntimeId, action, wait: false) == UiAccessibilityResult.Success;
+        }
+
+        Frame();
+        var anchor = Find("Openable anchor")!.Value.Node;
+        check(anchor.LongPressLabel == "Show plain details" && anchor.SupportsInvoke &&
+            Find("Manual anchor")?.Node.LongPressLabel is null && Find("Passive label")?.Node.Focusable == false,
+            "The tooltip adds a localized show action without replacing Invoke or adding one to disabled-input and passive anchors");
+        var plainRequest = Request("Openable anchor", UiAccessibilityAction.LongPress);
+        Frame();
+        var plain = Find("Accessible plain tooltip");
+        var passiveLabel = Find("Passive label");
+        check(plainRequest && passive.IsVisible && plain?.Node.ParentId == anchor.Id && clicks == 0 && passiveLabel is not null,
+            $"Accessible long press opens the actual tooltip under its anchor without clicking it or replacing a passive label " +
+            $"(queued={plainRequest}, open={passive.IsVisible}, associated={plain?.Node.ParentId == anchor.Id}, clicks={clicks}, label={passiveLabel is not null})");
+        Frame(1.6f);
+        check(!passive.IsVisible && Find("Accessible plain tooltip") is null,
+            "A tooltip opened through the accessible action closes after its display interval");
+
+        var row = Find("Row with own hold", UiAccessibilityRole.Button)!.Value.Node;
+        check(row.LongPressLabel == "Open row actions" && Find("Show rich details") is { } show && show.Node.ParentId == row.Id,
+            "A target with an existing long-press exposes tooltip help as a separate child action");
+        var rowRequest = Request("Row with own hold", UiAccessibilityAction.LongPress);
+        Frame();
+        check(rowRequest && holds == 1 && !detailed.IsVisible, "The original anchor long press keeps its behavior");
+        var fallbackRequest = Request("Show rich details", UiAccessibilityAction.Invoke);
+        Frame();
+        Frame(1.6f);
+        check(fallbackRequest && detailed.IsVisible && holds == 1 && clicks == 0,
+            "The separate show action opens persistent rich help without invoking either anchor action");
     }
 }

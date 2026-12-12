@@ -14,11 +14,12 @@ public sealed partial class WindowsImeHandler
     private PendingCaretPlacement? _lastAppliedCaretPlacement;
     private Exception? _operationFailure;
 
-    private void UpdateCompositionOwner(string? input)
+    private void UpdateCompositionOwner(string? input, WindowsInputScope scope = WindowsInputScope.Default)
     {
         if (!string.IsNullOrEmpty(input))
             ThrowIfImeOperationFailed();
         uint? complete = null;
+        bool postScope;
         lock (_imeStateLock)
         {
             if (_disposed || !_isEnabled)
@@ -34,9 +35,12 @@ public sealed partial class WindowsImeHandler
             {
                 complete = _completionRequestedSession = _compositionSession;
             }
+            postScope = QueueInputScopeChange(input is null ? WindowsInputScope.Default : scope);
         }
         if (complete is { } session)
             PostImeCommand(WmDuxelImeCompleteComposition, session);
+        if (postScope)
+            PostImeCommand(WmDuxelImeInputScope);
     }
 
     private void QueueCaretPlacement(UiRect caret, UiRect input, float height, float width)
@@ -148,16 +152,16 @@ public sealed partial class WindowsImeHandler
             : "The native IME rejected the composition completion request."));
     }
 
-    private void PostImeCommand(uint message, uint session = 0, nint detail = 0)
+    private bool PostImeCommand(uint message, uint session = 0, nint detail = 0)
     {
-        if (!User32.PostMessage(_hwnd, message, session, detail))
-        {
-            var error = Marshal.GetLastPInvokeError();
-            lock (_imeStateLock)
-                if (_disposed)
-                    return;
-            RecordImeFailure(new Win32Exception(error, "Posting the Windows IME command failed."));
-        }
+        if (User32.PostMessage(_hwnd, message, session, detail))
+            return true;
+        var error = Marshal.GetLastPInvokeError();
+        lock (_imeStateLock)
+            if (_disposed)
+                return false;
+        RecordImeFailure(new Win32Exception(error, "Posting the Windows IME command failed."));
+        return false;
     }
 
     private void RecordImeFailure(Exception error)

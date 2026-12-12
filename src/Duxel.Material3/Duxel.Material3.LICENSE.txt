@@ -1,0 +1,13 @@
+Duxel Material 3
+
+Duxel source code is distributed under the MIT License:
+https://spdx.org/licenses/MIT.html
+
+AndroidX reference material is distributed under the Apache License 2.0.
+The full license is included at third-party/AndroidX-LICENSE.txt.
+
+The hyphenation dictionaries are separate data files. Original source data
+and applicable license texts and notices are included per locale under
+third-party/hyphenation/. SOURCES.md in that directory identifies the
+pinned upstream projects. buildTransitive/assets/manifest.json maps
+each compiled asset to its source files.

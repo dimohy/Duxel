@@ -15,12 +15,14 @@ public static partial class Material
     private struct ButtonElevationMotion
     {
         private static readonly UiInteraction[] Kinds = [UiInteraction.Hover, UiInteraction.Focus, UiInteraction.Press];
+        private static readonly UiInteraction[] DragKinds = [UiInteraction.Hover, UiInteraction.Focus, UiInteraction.Press, UiInteraction.Drag];
         private SurfaceElevationTransition _elevation;
         private MaterialInteractionOrder _order;
         private UiBoxShadow? _outlineShadow;
 
         internal void Paint(UiControlContext context, UiRect surface, UiRoundedSurfaceStyle shape,
-            Material3ButtonElevation? levels, UiButtonInteraction interaction, UiInteraction external, bool reducedMotion)
+            Material3ButtonElevation? levels, UiButtonInteraction interaction, UiInteraction external, bool reducedMotion,
+            float? draggedElevation = null)
         {
             if (levels is null)
                 return;
@@ -30,13 +32,17 @@ public static partial class Material
                 | (interaction.Hovered && !ui.IsTouchContact ? UiInteraction.Hover : UiInteraction.None)
                 | (interaction.Focused ? UiInteraction.Focus : UiInteraction.None);
             var previous = _order.Current;
+            var supported = UiInteraction.Hover | UiInteraction.Focus | UiInteraction.Press;
+            if (draggedElevation.HasValue)
+                supported |= UiInteraction.Drag;
             var current = _order.Update(context.IsEnabled && !forced && ui.IsHostWindowActive
-                ? (flags | external) & (UiInteraction.Hover | UiInteraction.Focus | UiInteraction.Press) : UiInteraction.None, Kinds);
+                ? (flags | external) & supported : UiInteraction.None, draggedElevation.HasValue ? DragKinds : Kinds);
             var target = forced ? 0 : !context.IsEnabled ? levels.Disabled : current switch
             {
                 UiInteraction.Press => levels.Pressed,
                 UiInteraction.Focus => levels.Focused,
                 UiInteraction.Hover => levels.Hovered,
+                UiInteraction.Drag => draggedElevation.GetValueOrDefault(),
                 _ => levels.Resting
             };
             var snap = reducedMotion || ui.HostPrefersReducedMotion || !context.IsEnabled || forced;

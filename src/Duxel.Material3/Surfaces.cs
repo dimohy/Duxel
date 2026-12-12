@@ -6,7 +6,11 @@ namespace Duxel.Material3;
 [UiDslOptions]
 public sealed record Material3SurfaceOptions(UiColor? ContainerColor = null, UiColor? ContentColor = null,
     float TonalElevation = 0, float CornerRadius = 0, float ShadowElevation = 0,
-    Material3SurfaceBorder? Border = null, Material3SurfacePolygon? Polygon = null, Material3SurfaceCorners? Corners = null);
+    Material3SurfaceBorder? Border = null, Material3SurfacePolygon? Polygon = null, Material3SurfaceCorners? Corners = null)
+{
+    /// <summary>Uses straight cuts for the supplied corner sizes.</summary>
+    [UiDslOptions] public bool CutCorners { get; init; }
+}
 
 /// <summary>A polygon that determines the fill, outline, clipping, shadow and pointer area of a surface.</summary>
 [UiDslOptions]
@@ -169,10 +173,10 @@ public static partial class Material
     }
 
     private static UiWidget CreateSurface(UiWidget content, Material3SurfaceOptions options, float padding,
-        SurfaceActivation? activation = null)
+        SurfaceActivation? activation = null, CollapsedSearchSurface? search = null, bool shareSearchOutline = false)
     {
         ValidateSurfaceOptions(options);
-        return new SurfaceWidget(content, padding, options, activation);
+        return new SurfaceWidget(content, padding, options, activation, search, shareSearchOutline);
     }
 
     private static void ValidateSurfaceOptions(Material3SurfaceOptions options)
@@ -180,7 +184,7 @@ public static partial class Material
         if (!ValidSurfaceDimension(options.TonalElevation) || !ValidSurfaceDimension(options.CornerRadius)
             || !ValidSurfaceDimension(options.ShadowElevation) || options.Border is { } border && !ValidSurfaceDimension(border.Width))
             throw new ArgumentOutOfRangeException(nameof(options), "Surface dimensions and elevations must be finite and nonnegative.");
-        if (options.Corners is not null && options.Polygon is not null ||
+        if (options.Polygon is not null && (options.Corners is not null || options.CutCorners) ||
             options.CornerRadius != 0 && (options.Polygon is not null || options.Corners is not null))
             throw new ArgumentException("Specify one surface outline.", nameof(options));
         options.Corners?.Validate();
@@ -215,8 +219,11 @@ public static partial class Material
         }
     }
 
-    private sealed class SurfaceWidget(UiWidget content, float padding, Material3SurfaceOptions options, SurfaceActivation? activation)
-        : UiContainerBox<UiBoxContainerLayout, UiPlainContainerPresentation>(content,
+    private readonly record struct CollapsedSearchSurface(Material3SearchBarState? State, bool UseDockedShape = false);
+
+    private sealed class SurfaceWidget(UiWidget content, float padding, Material3SurfaceOptions options, SurfaceActivation? activation,
+        CollapsedSearchSurface? search = null, bool shareSearchOutline = false)
+        : UiContainerBox<InteractiveBoxLayout, UiPlainContainerPresentation>(content,
             new(Padding: new UiEdgeInsets(padding), Constraints: activation is null ? null : new(48, float.PositiveInfinity, 48, float.PositiveInfinity))),
             IUiSurfaceInput
     {
@@ -229,6 +236,7 @@ public static partial class Material
         bool IUiSurfaceInput.Enabled => activation!.Enabled;
         UiSurfaceInputKind IUiSurfaceInput.Kind => activation!.Kind;
         bool IUiSurfaceInput.Value => activation?.State?.Value == true;
+        bool IUiSurfaceInput.InheritsExpansionAction => true;
 
         void IUiSurfaceInput.Activate() => activation!.Activate();
 
@@ -240,31 +248,51 @@ public static partial class Material
             if (activation.InteractionSource is { } source)
                 external = (_interactions ??= new(source, RequestFrame)).Update(ui, interaction, enabled);
             MaterialRipple.Paint(ref _ripple, context, surface, style, style.Foreground, interaction, external,
-                enabled, Material3Theme.IsExpressive(context.Theme));
+                enabled, Material3Theme.UsesExpressiveMotion(context.Theme), patternedTouch: true);
         }
 
         protected override void RenderControl(UiImmediateContext ui)
         {
             var context = new UiControlContext(ui);
             var layout = GetLayout(context, render: true);
-            if (activation is not null)
-                layout = UiBoxContainerLayout.CenterInMinimumTarget(layout, new(padding), new(48, 48));
+            search?.State?.TrackAnchor(context, layout.Surface);
             var tonalState = AddSurfaceElevation(ui, options.TonalElevation);
             using var scope = ui.BeginSurfaceTonalScope(tonalState);
             var theme = context.Theme;
             ref readonly var colors = ref Material3Theme.Colors(theme);
-            var container = options.ContainerColor ?? colors.Surface;
-            var fill = theme.ForcedColors?.Canvas ?? ElevatedSurfaceColor(in colors, container, tonalState);
-            var ink = theme.ForcedColors?.CanvasText ?? options.ContentColor ?? SurfaceContentColor(in colors, container, theme.Text);
-            var shadowOptions = theme.ForcedColors.HasValue ? default : MaterialSurfaceShadow(options.ShadowElevation);
+            var container = options.ContainerColor ?? (search.HasValue ? SearchContainerColor(in colors) : colors.Surface);
+            var forced = theme.ForcedColors;
+            var fill = forced?.Canvas ?? ElevatedSurfaceColor(in colors, container, tonalState);
+            var ink = forced?.CanvasText ?? options.ContentColor ?? SurfaceContentColor(in colors, container,
+                context.TextDefaults.Color ?? theme.Text);
+            var shadowOptions = forced.HasValue ? default : search.HasValue ? MaterialSurfaceShadow(options.ShadowElevation)
+                : UiAndroidElevationShadow.Create(options.ShadowElevation);
             var shadow = shadowOptions == default ? null : _shadow ??= new(shadowOptions);
-            var corners = options.Corners?.Resolve(new(layout.Surface.Width, layout.Surface.Height), context.RightToLeft);
-            var radius = corners is { Uniform: true } uniform ? uniform.TopLeft : options.CornerRadius;
-            var style = new UiRoundedSurfaceStyle(fill, ink, radius, shadowOptions, default,
-                RoundBottomCorners: true, BorderColor: options.Border?.Color ?? colors.Outline, BorderWidth: options.Border?.Width ?? 0,
-                Polygon: options.Polygon?.Outline, Corners: corners is { Uniform: false } ? corners : null);
+            var size = new UiVector2(layout.Surface.Width, layout.Surface.Height);
+            var corners = options.Corners?.Resolve(size, context.RightToLeft);
+            var defaultPill = search.HasValue && !options.CutCorners && options.CornerRadius == 0
+                && corners is null && options.Polygon is null;
+            var radius = corners is { Uniform: true } uniform ? uniform.TopLeft
+                : defaultPill ? MathF.Min(size.X, size.Y) * .5f : options.CornerRadius;
+            if (options.CutCorners)
+                corners ??= new UiCornerRadii(radius, radius, radius, radius).Fit(size);
+            var highContrastOutline = search.HasValue && forced.HasValue;
+            var style = new UiRoundedSurfaceStyle(fill, ink, options.CutCorners ? 0 : radius, shadowOptions, default,
+                RoundBottomCorners: true, BorderColor: highContrastOutline ? forced!.Value.CanvasText : options.Border?.Color ?? colors.Outline,
+                BorderWidth: highContrastOutline ? MathF.Max(1, options.Border?.Width ?? 0) : options.Border?.Width ?? 0,
+                Polygon: options.Polygon?.ForDirection(context.RightToLeft && (search.HasValue || shareSearchOutline)),
+                Corners: options.CutCorners || corners is { Uniform: false } ? corners : null,
+                CutCorners: options.CutCorners);
+            if (search is { UseDockedShape: true })
+                style = ApplyDockedSearchShape(style, context, layout.Surface);
+            using var text = ui.BeginTextDefaults(new(Color: ink));
             ui.PushStyleColor(UiStyleColor.Text, ink);
-            try { ui.RenderContainer<UiPlainContainerPresentation>(Child, layout, style, shadow, activation is null ? null : this); }
+            using var keyboard = ui.SuppressSoftwareKeyboardRequests(search?.State is not null);
+            try
+            {
+                ui.RenderContainer<UiPlainContainerPresentation>(Child, layout, style, shadow, activation is null ? null : this,
+                    shareSurfaceOutline: search.HasValue || shareSearchOutline);
+            }
             finally { ui.PopStyleColor(); }
         }
 

@@ -49,8 +49,8 @@ public sealed partial class UiImmediateContext
                 X = bounds.X + layouts[hit].X,
                 Y = bounds.Y + layouts[hit].Y
             };
-            var pressed = ButtonBehavior(id, pointerBounds, out var hovered, out var held, UiButtonActivation.Release);
-            control = ProcessControlKeyboard<RangeControlKeys>(bounds, new(pressed, hovered, held));
+            control = ProcessControlKeyboard<RangeControlKeys>(bounds,
+                ProcessControlPointer(id, pointerBounds, UiButtonActivation.Release));
         }
         finally { EndDisabled(); }
         if (!IsControlEnabled || first < 0 || _popupTierDepth < _blockingKeyboardTier)
@@ -270,19 +270,22 @@ public sealed partial class UiImmediateContext
     }
 
     internal void CommitTabList(string id, UiRect bounds, ReadOnlySpan<UiTabOption> items, ReadOnlySpan<UiRect> layouts,
-        UiTabListInputState state, UiTabListInteraction interaction)
+        UiTabListInputState state, UiTabListInteraction interaction, UiAccessibilityScrollInfo? scroll = null)
     {
         state.DeferPublication = false;
-        PublishTabList(ResolveId(id), id, bounds, items, layouts, state, interaction.Control, interaction.FocusedIndex);
+        PublishTabList(ResolveId(id), id, bounds, items, layouts, state, interaction.Control, interaction.FocusedIndex, scroll);
     }
 
     private void PublishTabList(string root, string id, UiRect bounds, ReadOnlySpan<UiTabOption> items,
-        ReadOnlySpan<UiRect> layouts, UiTabListInputState state, UiButtonInteraction interaction, int focused)
+        ReadOnlySpan<UiRect> layouts, UiTabListInputState state, UiButtonInteraction interaction, int focused,
+        UiAccessibilityScrollInfo? scroll = null)
     {
         if (state.DeferPublication || _accessibility is not { } tree)
             return;
         ExposeAccessibility(root, _accessibilityParent, UiAccessibilityRole.TabList, _accessibilityWidget?.AccessibleName ?? id,
-            bounds, focusable: false, valuePattern: false, selectionRequired: state.RequireSelection);
+            bounds, focusable: false, valuePattern: false, selectionRequired: state.RequireSelection, scroll: scroll);
+        if (scroll is { } range)
+            tree.CaptureScrollViewport(root, state.HeaderClip ?? bounds, CurrentClipRect, range);
         for (var i = 0; i < items.Length; i++)
         {
             if (!state.IsVisible(i))

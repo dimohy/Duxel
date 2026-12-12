@@ -3,6 +3,11 @@ using Duxel.Core;
 namespace Duxel.Material3;
 
 public enum Material3SnackbarDuration { Short, Long, Indefinite }
+public enum Material3SnackbarResult { Dismissed, ActionPerformed }
+
+/// <summary>Message, action and dismissal settings for an individual snackbar.</summary>
+public sealed record Material3SnackbarVisuals(string Message, string? ActionLabel = null, bool WithDismissAction = false,
+    Material3SnackbarDuration? Duration = null, string? DismissLabel = null, bool ActionOnNewLine = false);
 
 /// <summary>Surface and inherited slot colors for a Material snackbar.</summary>
 [UiDslOptions]
@@ -11,6 +16,12 @@ public sealed record Material3SnackbarOptions(UiColor? ContainerColor = null, Ui
     Material3SurfaceCorners? Corners = null, Material3SurfacePolygon? Polygon = null,
     string AccessibilityDismissLabel = "Dismiss notification")
 {
+    /// <summary>Overrides the built-in action color when the snackbar is rendered from host data.</summary>
+    [UiDslOptions] public UiColor? ActionColor { get; init; }
+
+    /// <summary>Uses the AndroidX opt-in snackbar layout with centered inline slots and uniform text padding.</summary>
+    [UiDslOptions] public bool UseUpdatedLayout { get; init; }
+
     internal void Validate()
     {
         if (CornerRadius is { } radius && (!float.IsFinite(radius) || radius < 0))
@@ -33,74 +44,16 @@ public sealed class Material3SnackbarData
     internal Material3SnackbarData(Material3SnackbarHostState state, Material3SnackbarHostState.Notice notice)
         => (_state, _notice) = (state, notice);
 
-    public string Message => _notice.Message;
-    public string? ActionLabel => _notice.ActionLabel;
-    public string? DismissLabel => _notice.DismissLabel;
-    public bool ActionOnNewLine => _notice.ActionOnNewLine;
+    public Material3SnackbarVisuals Visuals => _notice.Visuals;
+    public string Message => Visuals.Message;
+    public string? ActionLabel => Visuals.ActionLabel;
+    public string? DismissLabel => Visuals.DismissLabel;
+    public bool WithDismissAction => Visuals.WithDismissAction;
+    public bool ActionOnNewLine => Visuals.ActionOnNewLine;
+    public double DurationSeconds => _notice.Seconds;
 
-    public void PerformAction()
-    {
-        if (!ReferenceEquals(_state.Current.Value, _notice) || _notice.OnAction is null)
-            return;
-        _notice.OnAction();
-        Dismiss();
-    }
-
-    public void Dismiss()
-    {
-        if (ReferenceEquals(_state.Current.Value, _notice))
-            _state.Dismiss();
-    }
-}
-
-public sealed class Material3SnackbarHostState
-{
-    private readonly Queue<Notice> _queue = new();
-    private long _sequence;
-    internal UiState<Notice?> Current { get; } = new(null);
-
-    public void ShowSnackbar(string message, string? actionLabel = null, Action? onAction = null, string? dismissLabel = null,
-        bool actionOnNewLine = false, Material3SnackbarDuration? duration = null)
-    {
-        var effectiveDuration = duration ?? (actionLabel is null ? Material3SnackbarDuration.Short : Material3SnackbarDuration.Indefinite);
-        var seconds = effectiveDuration switch
-        {
-            Material3SnackbarDuration.Short => 4,
-            Material3SnackbarDuration.Long => 10,
-            Material3SnackbarDuration.Indefinite => double.PositiveInfinity,
-            _ => throw new ArgumentOutOfRangeException(nameof(duration))
-        };
-        Show(message, actionOnNewLine, seconds, actionLabel, onAction, dismissLabel);
-    }
-
-    public void Show(string message, double seconds = 4, string? actionLabel = null, Action? onAction = null)
-        => Show(message, actionOnNewLine: false, seconds, actionLabel, onAction);
-
-    public void Show(string message, bool actionOnNewLine, double seconds = 4, string? actionLabel = null,
-        Action? onAction = null, string? dismissLabel = null)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(message);
-        if (double.IsNaN(seconds) || seconds <= 0)
-            throw new ArgumentOutOfRangeException(nameof(seconds));
-        if ((actionLabel is null) != (onAction is null) || actionLabel is not null && string.IsNullOrWhiteSpace(actionLabel))
-            throw new ArgumentException("An action label and callback must be supplied together.", nameof(actionLabel));
-        if (dismissLabel is not null)
-            ArgumentException.ThrowIfNullOrWhiteSpace(dismissLabel);
-        var notice = new Notice(++_sequence, message, seconds, actionLabel, onAction, actionOnNewLine, dismissLabel);
-        if (Current.Value is null)
-            Current.Value = notice;
-        else
-            _queue.Enqueue(notice);
-    }
-
-    public void Dismiss()
-    {
-        if (Current.Value is not null)
-            Current.Value = _queue.TryDequeue(out var next) ? next : null;
-    }
-
-    internal sealed record Notice(long Sequence, string Message, double Seconds, string? ActionLabel, Action? OnAction,
-        bool ActionOnNewLine, string? DismissLabel);
+    public void PerformAction() => _state.PerformAction(_notice);
+    public void Dismiss() => _state.Dismiss(_notice);
 }
 
 public static partial class Material
@@ -131,7 +84,7 @@ public static partial class Material
         var dismiss = dismissLabel is null ? null : new UiButton<UiReleaseButtonBehavior, SnackbarAction>(dismissLabel, onDismiss)
         { Content = new(Symbol(Material3Symbol.Close), IconOnly: true) };
         return new SnackbarWidget(text, action, dismiss is null ? null : PlainTooltip(dismiss, dismissLabel!),
-            actionOnNewLine, options, standardMessage: true, standardAction: true);
+            actionOnNewLine, options);
     }
 
     public static UiWidget Snackbar(UiWidget content, UiWidget? action = null, UiWidget? dismissAction = null,
@@ -140,14 +93,19 @@ public static partial class Material
         ArgumentNullException.ThrowIfNull(content);
         options ??= SnackbarDefaults;
         options.Validate();
-        return new SnackbarWidget(content, action, dismissAction, actionOnNewLine, options, standardMessage: false, standardAction: false);
+        return new SnackbarWidget(content, action, dismissAction, actionOnNewLine, options);
     }
 
     public static UiWidget Snackbar(Material3SnackbarData data, Material3SnackbarOptions? options = null)
     {
         ArgumentNullException.ThrowIfNull(data);
-        return Snackbar(options ?? SnackbarDefaults, data.Message, data.ActionOnNewLine, data.ActionLabel,
-            data.ActionLabel is null ? null : data.PerformAction, data.DismissLabel, data.DismissLabel is null ? null : data.Dismiss);
+        options ??= SnackbarDefaults;
+        if (options.ActionColor is { } actionColor)
+            options = options with { ActionContentColor = actionColor };
+        var dismissLabel = data.DismissLabel ?? (data.WithDismissAction ? options.AccessibilityDismissLabel : null);
+        return Dux.Padding(Snackbar(options, data.Message, data.ActionOnNewLine, data.ActionLabel,
+            data.ActionLabel is null ? null : data.PerformAction, dismissLabel, dismissLabel is null ? null : data.Dismiss),
+            new UiEdgeInsets(12));
     }
 
     public static UiWidget SnackbarHost(Material3SnackbarHostState state)
@@ -269,10 +227,19 @@ public static partial class Material
     {
         public static bool CanRetainMeasurement => true;
         public static UiControlTypographyScope BeginText(UiControlContext context, bool hasText)
-            => context.BeginTypography<UiSemiboldTypeface, LabelLargeScale>(hasText);
+            => context.BeginTypography<UiMediumTypeface, LabelLargeScale>(hasText);
 
         public static UiVector2 Measure(UiControlContext context, UiVector2 textSize, UiVector2 requestedSize)
-            => new(context.ButtonHasText ? MathF.Max(48, textSize.X + 24) : 48, MathF.Max(48, textSize.Y));
+        {
+            var size = new UiVector2(context.ButtonHasText ? MathF.Max(48, textSize.X + 24) : 48, MathF.Max(48, textSize.Y));
+            if (context.MeasuresTextBaselines && context.ButtonHasText)
+            {
+                var height = context.LayoutConstraints.Constrain(size).Y;
+                var baseline = (height - textSize.Y) / 2 + context.TypographyBaseline;
+                context.SetMeasuredTextBaselines(new(baseline, baseline));
+            }
+            return size;
+        }
 
         public static void Paint(UiControlContext context, string text, UiVector2 textSize, UiRect bounds,
             UiButtonInteraction interaction)

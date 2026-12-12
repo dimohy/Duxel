@@ -75,6 +75,39 @@ public interface IVulkanSurfaceSource
     nuint CreateSurface(nuint instanceHandle);
 }
 
+/// <summary>Native popup geometry in physical pixels relative to the owner window's client origin.</summary>
+public readonly record struct PlatformPopupBounds(int X, int Y, int Width, int Height)
+{
+    internal void Validate()
+    {
+        if (Width <= 0 || Height <= 0)
+            throw new ArgumentOutOfRangeException(nameof(PlatformPopupBounds), "Popup dimensions must be positive.");
+    }
+}
+
+/// <summary>Creates a hidden popup on the platform event thread. The popup does not take the owner's activation.</summary>
+public interface IPlatformOwnedPopupHost
+{
+    IPlatformOwnedPopup CreateOwnedPopup();
+}
+
+internal interface IPlatformOwnedPopupDispatcher
+{
+    void DispatchOwnedPopupAction(Action action);
+}
+
+/// <summary>
+/// An owned native surface whose mouse events are reported through the owner's input
+/// in owner-client coordinates. Dispose Vulkan presentation resources before closing the popup.
+/// </summary>
+public interface IPlatformOwnedPopup : IVulkanSurfaceSource, IDisposable
+{
+    PlatformSize FramebufferSize { get; }
+    /// <summary>Applies geometry on the owner's event thread, including after the owner moves.</summary>
+    void Place(PlatformPopupBounds bounds);
+    void SetVisible(bool visible);
+}
+
 public interface IPlatformBackend : IDisposable
 {
     PlatformSize WindowSize
@@ -115,11 +148,17 @@ public interface IPlatformBackend : IDisposable
     IUiImeHandler? ImeHandler => null;
     /// <summary>Optional unobstructed client rectangle in window pixels. Wake the render loop when it changes.</summary>
     UiRect? PopupWorkArea => null;
+    /// <summary>The display rectangle relative to the client origin, in window pixels.</summary>
+    UiRect? DisplayBoundsInClient => null;
     /// <summary>Current client-edge obstructions in window pixels. Wake the event loop when they change.</summary>
     UiWindowInsets WindowInsets => default;
+    /// <summary>Whether the native host window is configured for exclusion from operating-system capture.</summary>
+    bool IsWindowCaptureExcluded => false;
     IWindowTitleBarPlatform? WindowTitleBar => null;
     long InteractiveResizeSequence => 0;
     UiHostVisibility HostVisibility => default;
+    /// <summary>Connected input device types. Backends wake the UI when the reported types change.</summary>
+    UiInputDevices InputDevices => UiInputDevices.None;
 
     void PollEvents();
     /// <summary>Waits for native events or an explicit wake, then dispatches pending events. Zero means an indefinite wait.</summary>
@@ -134,6 +173,14 @@ public interface IPlatformBackend : IDisposable
     void CancelInteractiveResizeWait()
     {
     }
+}
+
+[Flags]
+public enum UiInputDevices
+{
+    None = 0,
+    Mouse = 1,
+    Keyboard = 2
 }
 
 /// <summary>A host contract for retaining an already-presented native surface until its token changes.</summary>

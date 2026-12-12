@@ -91,16 +91,18 @@ internal static class GameCameraTests
         for (var i = 0; i < 6; i++) Frame();
         if (paused.AsSpan().SequenceEqual(PreviewPixels()))
             throw new InvalidOperationException("Moonlake did not resume.");
+        bool SourceMatches(string file) => gallery.MoonlakePage.Samples.Single().Source
+            .Equals(GallerySample.LocalizeSource(GalleryPageSource.ReadRaw(file)), StringComparison.Ordinal);
         foreach (var file in new[] { "UiParallaxCamera", "UiDrawListBuilder.Sprites", "MoonlakePage", "MoonlakeScene" })
         {
             Invoke(file + ".cs");
-            if (!gallery.MoonlakePage.Samples.Single().Source.Equals(GalleryPageSource.ReadRaw(file), StringComparison.Ordinal))
+            if (!SourceMatches(file))
                 throw new InvalidOperationException("Gallery source did not switch to " + file);
         }
         foreach (var race in new[] { "2D regatta", "3D regatta" })
         {
             Invoke(GalleryText.Get(race));
-            if (gallery.MoonlakePage.Samples.Single().Source != GalleryPageSource.ReadRaw(nameof(MoonlakeRegatta)))
+            if (!SourceMatches(nameof(MoonlakeRegatta)))
                 throw new InvalidOperationException("Race source was not selected.");
             fixture.WriteCapturePng(Path.Combine(output, race[..2] + ".png"), Frame());
         }
@@ -110,6 +112,89 @@ internal static class GameCameraTests
         gallery.SelectedPage = "Moonlake";
         Frame();
         Console.WriteLine($"PASS Gallery preview {preview}, playback, four source files and page reentry.");
+    }
+
+    internal static void CheckScrolledGalleryDamage(string output)
+    {
+        Directory.CreateDirectory(output);
+        using var fixture = new PresentationReuseTests.Fixture(3, true, PresentationTestPlatform.CreatePixelSized(1440, 900), msaaSamples: 4);
+        using var tree = new UiAccessibilityTree();
+        using var gallery = new ObserverScreen(ObserverServices.CreateWindows()) { SelectedPage = "Moonlake" };
+        gallery.FreezeDiagnosticsForMeasurement();
+        fixture.Context.SetDesign(UiCompiledDesign.Windows11);
+        fixture.Context.SetAccessibilityTree(tree);
+        void Draw(UiImmediateContext ui)
+        {
+            fixture.Renderer.SetClearColor(ui.GetStyle().WindowBg);
+            gallery.Render(ui);
+            ui.SetRepaintHighlights(true);
+        }
+        var input = new UiInputState(default, false, false, false, false, false, false, 0, 0, [], [], default, default);
+        for (var i = 0; i < 8; i++) fixture.Capture(Draw, input);
+        UiRect Preview() => tree.CaptureSnapshot().Elements
+            .Single(element => element.Node.Name == GalleryText.Get("Moonlake preview")).Node.Bounds;
+        UiAccessibilityNode Page() => tree.CaptureSnapshot().Elements
+            .Single(element => element.Node.Name == GalleryText.Get("Gallery page") && element.Node.Scroll.HasValue).Node;
+        var pane = Page();
+        var activeRepairs = new List<(string Input, float Before, float After, UiRect Area)>();
+        void Scroll(string kind, UiInputState step, string? screenshot = null)
+        {
+            var before = Page().Scroll!.Value.Offset.Y;
+            var pixels = fixture.Capture(Draw, step);
+            var after = Page().Scroll!.Value.Offset.Y;
+            if (before != after)
+                activeRepairs.Add((kind, before, after, fixture.Renderer.LastFrameMetrics.RepaintBounds));
+            if (screenshot is not null)
+                fixture.WriteCapturePng(Path.Combine(output, screenshot), pixels);
+        }
+        var initial = Preview();
+        input = input with { MousePosition = new(initial.X + initial.Width / 2, initial.Y + initial.Height / 2) };
+        for (var attempt = 0; attempt < 8; attempt++)
+        {
+            Scroll("wheel", input with { MouseWheel = -1 });
+            Scroll("wheel", input);
+            if (Preview().Height <= 130) break;
+        }
+        var visible = Preview();
+        if (visible.Height <= 0 || visible.Height >= initial.Height || visible.Height > 130)
+            throw new InvalidOperationException($"Moonlake preview was not partially clipped: {initial} -> {visible}.");
+        var repairs = new List<UiRect>();
+        byte[] pixels = [];
+        for (var i = 0; i < 12; i++)
+        {
+            pixels = fixture.Capture(Draw, input);
+            if (i >= 4) repairs.Add(fixture.Renderer.LastFrameMetrics.RepaintBounds);
+        }
+        fixture.WriteCapturePng(Path.Combine(output, "gallery-scrolled.png"), pixels);
+        File.WriteAllLines(Path.Combine(output, "gallery-scrolled-repaint.txt"),
+            new[] { $"initial={initial} visible={visible}" }.Concat(repairs.Select((repair, i) => $"{i}: {repair}")));
+
+        var scroll = Page().Scroll!.Value;
+        var track = scroll.Viewport.Y + 4;
+        var handle = MathF.Max(16, track * track / scroll.Content.Y);
+        var thumb = new UiVector2(pane.Bounds.X + pane.Bounds.Width - 5,
+            pane.Bounds.Y + (float)(scroll.Offset.Y / scroll.VerticalMaximum) * (track - handle) + handle / 2);
+        var held = input with { MousePosition = thumb, LeftMouseDown = true };
+        fixture.Capture(Draw, held with { LeftMousePressed = true });
+        foreach (var distance in new[] { -4, -10, -16, 0, 16, 50, 0 })
+            Scroll("thumb", held with { MousePosition = thumb with { Y = thumb.Y + distance } },
+                distance == -10 ? "gallery-thumb-active.png" : null);
+        Scroll("thumb", input with { MousePosition = thumb, LeftMouseReleased = true });
+        File.WriteAllLines(Path.Combine(output, "gallery-active-scroll-repaint.txt"),
+            new[] { $"page={pane.Bounds}" }.Concat(activeRepairs.Select(repair =>
+                FormattableString.Invariant($"{repair.Input}: offset {repair.Before} -> {repair.After}, {repair.Area}"))));
+
+        if (!activeRepairs.Any(repair => repair.Input == "wheel") ||
+            activeRepairs.Count(repair => repair.Input == "thumb") < 4 ||
+            activeRepairs.Any(repair => repair.Area.Width <= 0 || repair.Area.Height <= 0 ||
+                repair.Area.X < pane.Bounds.X - 2 || repair.Area.Y < pane.Bounds.Y - 2 ||
+                repair.Area.X + repair.Area.Width > pane.Bounds.X + pane.Bounds.Width + 2 ||
+                repair.Area.Y + repair.Area.Height > pane.Bounds.Y + pane.Bounds.Height + 2))
+            throw new InvalidOperationException("The right page did not keep wheel and scrollbar repairs local.");
+        if (repairs.Any(area => area.Width * area.Height >= .15f * 1440 * 900) ||
+            !repairs.Skip(4).All(area => area == visible))
+            throw new InvalidOperationException($"Moonlake did not keep steady repair local: {string.Join(", ", repairs)}.");
+        Console.WriteLine($"PASS Moonlake right page bounds contain all {activeRepairs.Count} wheel and thumb repairs. Idle preview: {visible}.");
     }
 
     internal static void Regatta(string output, RegattaView view)

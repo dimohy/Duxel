@@ -2,45 +2,42 @@ using Duxel.Core;
 
 namespace Duxel.Material3;
 
-internal sealed class MaterialModalSheetMotion(bool expressive, Material3ExpressiveMotion? custom = null) : IUiOverlayMotion
+internal sealed class MaterialModalSheetMotion(Material3MotionScheme scheme, Material3ExpressiveMotion? custom = null) : IUiOverlayMotion
 {
-    internal static readonly MaterialModalSheetMotion Standard = new(false);
-    internal static readonly MaterialModalSheetMotion Expressive = new(true);
-    private static readonly MaterialSpringCurve FastEffects = new(1, MaterialSheetMotion.FastEffectsStiffness);
-    private static readonly MaterialSpringCurve DefaultEffects = new(1, 1600);
-    private const double FastEffectsEnd = .24;
-    private const double DefaultEffectsEnd = .36;
-    private readonly MaterialSpringCurve _spatial = expressive
-        ? new(MaterialSheetMotion.ExpressiveDamping, MaterialSheetMotion.ExpressiveStiffness)
-        : new(MaterialSheetMotion.StandardDamping, MaterialSheetMotion.StandardStiffness);
-    private readonly double _spatialEnd = expressive ? .85 : .6;
+    internal static readonly MaterialModalSheetMotion Standard = new(Material3MotionScheme.Standard);
+    private readonly MaterialTimedSpring _spatial = new(scheme.DefaultSpatial!.Value);
+    private readonly MaterialTimedSpring _hide = new(scheme.FastEffects!.Value);
+    private readonly MaterialTimedSpring _scrim = new(scheme.DefaultEffects!.Value);
 
-    public double EntryDuration => custom is { } motion
-        ? Math.Max(Duration(motion.Spatial), Duration(motion.Effects)) : _spatialEnd;
-    public double ExitDuration => custom is { } motion ? Duration(motion.Effects) : DefaultEffectsEnd;
+    public UiOverlayMotionTiming EntryTiming(UiOverlayMotionSample initial, UiVector2 closedOffset) => custom is { } motion
+        ? new(Duration(motion.Spatial), Duration(motion.Effects))
+        : new(_spatial.Duration(initial.Translation.Y, 0, initial.TranslationVelocity.Y), _scrim.Duration(initial.BackdropOpacity, 1));
 
-    public UiOverlayMotionSample Enter(double elapsed, UiOverlayMotionSample initial)
+    public UiOverlayMotionTiming ExitTiming(UiOverlayMotionSample initial, UiVector2 closedOffset) => custom is { } motion
+        ? new(Duration(initial.SettlingGesture ? motion.Spatial : motion.Effects), Duration(motion.Effects))
+        : new((initial.SettlingGesture ? _spatial : _hide).Duration(initial.Translation.Y, closedOffset.Y, initial.TranslationVelocity.Y),
+            _scrim.Duration(initial.BackdropOpacity, 0));
+
+    public UiOverlayMotionSample Enter(double elapsed, UiOverlayMotionSample initial, UiVector2 closedOffset, UiOverlayMotionTiming timing)
     {
-        var travel = custom is { } motion ? TweenProgress(motion.Spatial, elapsed, allowOvershoot: true)
-            : Progress(_spatial, _spatialEnd, elapsed, allowOvershoot: true);
-        var scrim = custom is { } effects ? TweenProgress(effects.Effects, elapsed)
-            : Progress(DefaultEffects, DefaultEffectsEnd, elapsed);
-        return new(1, 1, initial.BackdropOpacity + (1 - initial.BackdropOpacity) * scrim,
-            new(0, initial.Translation.Y * (1 - travel)));
+        var position = custom is { } motion ? initial.Translation.Y * (1 - TweenProgress(motion.Spatial, elapsed, allowOvershoot: true))
+            : _spatial.Position(elapsed, initial.Translation.Y, 0, initial.TranslationVelocity.Y, timing.Primary);
+        var scrim = custom is { } effects ? initial.BackdropOpacity + (1 - initial.BackdropOpacity) * TweenProgress(effects.Effects, elapsed)
+            : Math.Clamp(_scrim.Position(elapsed, initial.BackdropOpacity, 1, 0, timing.Secondary), 0, 1);
+        return new(1, 1, scrim, new(0, position));
     }
 
-    public UiOverlayMotionSample Exit(double elapsed, UiOverlayMotionSample initial, UiVector2 closedOffset)
+    public UiOverlayMotionSample Exit(double elapsed, UiOverlayMotionSample initial, UiVector2 closedOffset, UiOverlayMotionTiming timing)
     {
-        var travel = custom is { } motion ? TweenProgress(motion.Effects, elapsed)
-            : Progress(FastEffects, FastEffectsEnd, elapsed);
-        var scrim = custom.HasValue ? travel : Progress(DefaultEffects, DefaultEffectsEnd, elapsed);
-        return new(1, 1, initial.BackdropOpacity * (1 - scrim),
-            new(0, initial.Translation.Y + (closedOffset.Y - initial.Translation.Y) * travel));
+        var from = initial.Translation.Y;
+        var to = closedOffset.Y;
+        var position = custom is { } motion
+            ? from + (to - from) * TweenProgress(initial.SettlingGesture ? motion.Spatial : motion.Effects, elapsed, allowOvershoot: initial.SettlingGesture)
+            : (initial.SettlingGesture ? _spatial : _hide).Position(elapsed, from, to, initial.TranslationVelocity.Y, timing.Primary);
+        var scrim = custom is { } effects ? initial.BackdropOpacity * (1 - TweenProgress(effects.Effects, elapsed))
+            : Math.Clamp(_scrim.Position(elapsed, initial.BackdropOpacity, 0, 0, timing.Secondary), 0, 1);
+        return new(1, 1, scrim, new(0, position));
     }
-
-    private static float Progress(MaterialSpringCurve curve, double duration, double elapsed, bool allowOvershoot = false)
-        => elapsed >= duration ? 1 : Math.Clamp(1 + (float)curve.Sample(-1, 0, elapsed).Position, 0,
-            allowOvershoot ? float.PositiveInfinity : 1);
 
     private static double Duration(UiTransitionOptions options) => options.ReducedMotion ? 0 : options.DurationSeconds;
 

@@ -36,7 +36,7 @@ public readonly record struct UiTooltipOptions
 
 public readonly record struct UiTooltipInteraction(bool TargetHovered, bool TargetFocused, bool SurfaceHovered)
 {
-    internal bool ProgrammaticFocusWithoutKeyboard { get; init; }
+    internal bool FocusWithoutKeyboard { get; init; }
 }
 
 public enum UiTooltipVisibilityReason
@@ -58,7 +58,7 @@ public readonly struct UiHoverFocusTooltipBehavior : IUiTooltipBehavior
 {
     public static bool Requested(UiTooltipInteraction interaction) =>
         interaction.TargetHovered || interaction.SurfaceHovered
-        || interaction.TargetFocused && !interaction.ProgrammaticFocusWithoutKeyboard;
+        || interaction.TargetFocused && !interaction.FocusWithoutKeyboard;
 }
 
 /// <summary>Statically selected popup geometry and painting, independent of target measurement.</summary>

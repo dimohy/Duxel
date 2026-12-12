@@ -16,6 +16,13 @@ internal struct UiVerticalScrollFling
 
     internal readonly bool IsActive => _trajectory.Duration > 0;
 
+    internal float TransferAtStart(UiVerticalScrollRoute route)
+    {
+        var available = _velocity;
+        this = default;
+        return route.AfterFling(0, available);
+    }
+
     internal bool Advance(UiImmediateContext ui, UiVerticalScrollRoute route, bool reducedMotion, out float edgeVelocity)
     {
         var now = ui.GetTime();

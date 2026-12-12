@@ -1,5 +1,8 @@
 using System.Buffers.Binary;
 using System.Numerics;
+using System.Reflection;
+
+[assembly: AssemblyMetadata("Duxel.Dsl.Input.Dux.ShaderBrush", "Duxel.Core.UiShaderBrush")]
 
 namespace Duxel.Core;
 
@@ -52,11 +55,8 @@ public readonly record struct UiShaderBrushParameters(Vector4 First, Vector4 Sec
 /// <summary>An owned brush surface. Reuses its GPU result while size, scale, transform and parameters match.</summary>
 public sealed class UiShaderBrush : IDisposable
 {
-    private readonly List<UiRasterTextureCache<UiShaderBrush, UiShaderBrushTextureProvider>.Lease> _leases = [];
     private readonly Func<UiVector2, UiShaderBrushParameters>? _parameters;
     private bool _disposed;
-    internal long Revision { get; private set; }
-    internal UiShaderBrushDispatch Dispatch { get; private set; }
     internal UiShaderBrushProgram Program { get; }
     private Matrix3x2 _transform;
     private Matrix3x2 _inverse;
@@ -88,57 +88,30 @@ public sealed class UiShaderBrush : IDisposable
     private static bool Finite(Vector4 value) => float.IsFinite(value.X) && float.IsFinite(value.Y)
         && float.IsFinite(value.Z) && float.IsFinite(value.W);
 
-    internal UiTextureId Acquire(UiRasterTextureCache<UiShaderBrush, UiShaderBrushTextureProvider> cache,
+    internal UiTextureId Acquire(UiRasterTextureCache<UiShaderBrushDispatch, UiShaderBrushTextureProvider> cache,
         UiVector2 size, UiRasterTextureViewport viewport)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         var parameters = _parameters?.Invoke(size) ?? default;
         if (!Finite(parameters.First) || !Finite(parameters.Second) || !Finite(parameters.Third))
             throw new InvalidOperationException("Shader brush parameters must be finite.");
-        var dispatch = new UiShaderBrushDispatch(Program, size, _inverse, parameters);
-        if (Dispatch != dispatch)
-        {
-            Dispatch = dispatch;
-            Revision++;
-        }
-        for (var index = _leases.Count - 1; index >= 0; index--)
-        {
-            var lease = _leases[index];
-            if (lease.Owner is null)
-            {
-                _leases.RemoveAt(index);
-                continue;
-            }
-            if (!ReferenceEquals(lease.Owner, cache)) continue;
-            if (lease.Matches(this, viewport.Width, viewport.Height, viewport.Camera)) return lease.Use();
-            var next = cache.Replace(lease, this, viewport.Width, viewport.Height, viewport.Camera, default);
-            _leases[index] = next;
-            return next.Use();
-        }
-        var created = cache.Acquire(this, viewport.Width, viewport.Height, viewport.Camera);
-        _leases.Add(created);
-        return created.Use();
+        return cache.Use(new(Program, size, _inverse, parameters), viewport.Width, viewport.Height, viewport.Camera);
     }
 
-    public void Dispose()
-    {
-        if (_disposed) return;
-        _disposed = true;
-        foreach (var lease in _leases) lease.Dispose();
-        _leases.Clear();
-    }
+    public void Dispose() => _disposed = true;
 }
 
-internal readonly record struct UiShaderBrushDispatch(UiShaderBrushProgram Program, UiVector2 LogicalSize,
+internal sealed record UiShaderBrushDispatch(UiShaderBrushProgram Program, UiVector2 LogicalSize,
     Matrix3x2 Inverse, UiShaderBrushParameters Parameters);
 
-internal readonly struct UiShaderBrushTextureProvider : IUiRasterTextureProvider<UiShaderBrush>
+internal readonly struct UiShaderBrushTextureProvider : IUiRasterTextureProvider<UiShaderBrushDispatch>
 {
-    public static long Revision(UiShaderBrush source) => source.Revision;
-    public static UiTextureUpdate Prepare(UiShaderBrush source, int width, int height, UiTextureId texture, UiGpuVectorCamera? camera)
+    public static bool SourceEquals(UiShaderBrushDispatch left, UiShaderBrushDispatch right) => left == right;
+    public static long Revision(UiShaderBrushDispatch source) => 0;
+    public static UiTextureUpdate Prepare(UiShaderBrushDispatch source, int width, int height, UiTextureId texture, UiGpuVectorCamera? camera)
         => new(UiTextureUpdateKind.RenderShaderBrush, texture, UiTextureFormat.Rgba8Unorm, width, height, ReadOnlyMemory<byte>.Empty)
         {
-            ShaderBrush = source.Dispatch,
+            ShaderBrush = source,
             VectorCamera = camera,
             IsColorImage = true
         };
@@ -151,7 +124,33 @@ public readonly partial struct UiControlContext
 
 public sealed partial class UiImmediateContext
 {
-    private UiRasterTextureCache<UiShaderBrush, UiShaderBrushTextureProvider>? _shaderBrushCache;
+    private UiRasterTextureCache<UiShaderBrushDispatch, UiShaderBrushTextureProvider>? _shaderBrushCache;
+
+    private UiTextBrushPaint? ResolveTextBrush(UiTextBrush? brush, UiVector2 origin, UiVector2 size, UiRect clip)
+    {
+        if (brush?.Shader is not { } shader)
+            return brush?.ResolveGradient(origin, size);
+        if (brush.Opacity == 0 || size.X <= 0 || size.Y <= 0 || clip.Width <= 0 || clip.Height <= 0)
+            return new UiTextBrushPaint(default(UiColor));
+
+        var bounds = new UiRect(origin.X, origin.Y, size.X, size.Y);
+        var scale = ContentScale * WidgetRasterScale;
+        // Ink can extend past the text layout. Keep the nearest edge texel visible
+        // when only that overhang intersects the clip.
+        var onePixelX = MathF.Min(size.X, 1 / scale);
+        var onePixelY = MathF.Min(size.Y, 1 / scale);
+        var left = Math.Clamp(clip.X - origin.X, 0, size.X - onePixelX);
+        var top = Math.Clamp(clip.Y - origin.Y, 0, size.Y - onePixelY);
+        var right = MathF.Min(size.X, MathF.Max(left + onePixelX, clip.X + clip.Width - origin.X));
+        var bottom = MathF.Min(size.Y, MathF.Max(top + onePixelY, clip.Y + clip.Height - origin.Y));
+        var visible = new UiRect(origin.X + left, origin.Y + top, right - left, bottom - top);
+        var viewport = UiRasterTextureViewport.Create(bounds, visible, scale);
+        var texture = shader.Acquire(_shaderBrushCache ??= new(this), size, viewport);
+        var uvSlope = new UiVector2((viewport.UvMaximum.X - viewport.UvMinimum.X) / size.X,
+            (viewport.UvMaximum.Y - viewport.UvMinimum.Y) / size.Y);
+        return new(UiRectGeometryVariant.TextShader, origin, uvSlope, null, default, brush.Opacity,
+            ShaderTexture: texture, ShaderUvOrigin: viewport.UvMinimum);
+    }
 
     internal void PaintShaderBrush(UiRect bounds, UiShaderBrush brush)
     {

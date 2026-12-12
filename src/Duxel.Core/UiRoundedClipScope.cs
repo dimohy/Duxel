@@ -26,7 +26,7 @@ public sealed partial class UiDrawListBuilder
     private const float CompoundPolygonMask = -10;
     private const float TransformedCompoundPolygonMask = -11;
     private readonly record struct PaintShape(UiRect Bounds, float Radius, UiPolygon? Polygon = null,
-        float Stroke = 0, UiCornerRadii? Corners = null, float ScaleY = 1, bool CutCorners = false)
+        float Stroke = 0, UiCornerRadii? Corners = null, float ScaleY = 1, bool CutCorners = false, float StrokeInset = 0)
     {
         internal int ShapeRecords => Polygon is { } polygon ? polygon.Vertices.Length : Corners.HasValue ? 1 : 0;
         internal UiRect PaintBounds => Bounds with { Height = Bounds.Height * ScaleY };
@@ -57,20 +57,21 @@ public sealed partial class UiDrawListBuilder
     public UiRoundedClipScope RoundedClip(UiRect bounds, UiCornerRadii corners)
         => RoundedClip(bounds, corners, 0);
 
-    internal UiRoundedClipScope RoundedClip(UiRect bounds, UiCornerRadii corners, float stroke, bool cutCorners = false)
+    internal UiRoundedClipScope RoundedClip(UiRect bounds, UiCornerRadii corners, float stroke, bool cutCorners = false,
+        float strokeInset = 0, float scaleY = 1)
     {
         ValidateClipBounds(bounds);
         corners = corners.Fit(new(bounds.Width, bounds.Height));
         return !cutCorners && stroke == 0 && corners.Uniform
-            ? BeginPaintShape(new(bounds, corners.TopLeft))
-            : BeginPaintShape(new(bounds, 0, Stroke: stroke, Corners: corners, CutCorners: cutCorners));
+            ? BeginPaintShape(new(bounds, corners.TopLeft, ScaleY: scaleY))
+            : BeginPaintShape(new(bounds, 0, Stroke: stroke, Corners: corners, ScaleY: scaleY, CutCorners: cutCorners, StrokeInset: strokeInset));
     }
 
-    internal UiRoundedClipScope PolygonClip(UiRect bounds, UiPolygon polygon, float stroke)
+    internal UiRoundedClipScope PolygonClip(UiRect bounds, UiPolygon polygon, float stroke, float strokeInset = 0)
     {
         ValidateClipBounds(bounds);
         ArgumentNullException.ThrowIfNull(polygon);
-        return BeginPaintShape(new(bounds, 0, polygon, stroke));
+        return BeginPaintShape(new(bounds, 0, polygon, stroke, StrokeInset: strokeInset));
     }
 
     private static void ValidateClipBounds(UiRect bounds)
@@ -130,14 +131,15 @@ public sealed partial class UiDrawListBuilder
         return new(shape.Bounds, new(parent), polygon.Vertices.Length, kind, new(BitConverter.SingleToUInt32Bits(shape.Stroke)));
     }
 
-    private static UiRectFilledPrimitive PolygonVertex(UiPolygon polygon, int index)
+    private static UiRectFilledPrimitive PolygonVertex(UiPolygon polygon, int index, float strokeInset)
     {
         var point = polygon.Vertices[index];
-        return new(new(point.X, point.Y, polygon.ContourEnd(index), 0), default);
+        // The first vertex's fourth coordinate carries the inset without a separate mask.
+        return new(new(point.X, point.Y, polygon.ContourEnd(index), index == 0 ? strokeInset : 0), default);
     }
 
-    private static UiRectFilledPrimitive CornerRadiiPayload(UiCornerRadii corners)
-        => new(new(corners.TopLeft, corners.TopRight, corners.BottomRight, corners.BottomLeft), default);
+    private static UiRectFilledPrimitive CornerRadiiPayload(UiCornerRadii corners, float strokeInset)
+        => new(new(corners.TopLeft, corners.TopRight, corners.BottomRight, corners.BottomLeft), default, CornerRadius: strokeInset);
 
     private static UiRectFilledPrimitive CornerRadiiHeader(PaintShape shape, uint parent, float kind)
         => new(shape.Bounds, new(parent), shape.CutCorners ? 1 : 0, kind, new(BitConverter.SingleToUInt32Bits(shape.Stroke)));
@@ -153,9 +155,14 @@ public sealed partial class UiDrawListBuilder
         if (item.Rect != shape.Bounds)
             return false;
         if (shape.Corners is { } corners)
-            return item.BorderThickness == CornerRadiiMask && item.CornerRadius == (shape.CutCorners ? 1 : 0) &&
-                item.BorderColor.Rgba == BitConverter.SingleToUInt32Bits(shape.Stroke) &&
-                records[index + 1] == CornerRadiiPayload(corners);
+        {
+            var scaled = shape.ScaleY != 1;
+            return item.BorderThickness == (scaled ? TransformedCornerRadiiMask : CornerRadiiMask)
+                && item.CornerRadius == (shape.CutCorners ? 1 : 0)
+                && item.BorderColor.Rgba == BitConverter.SingleToUInt32Bits(shape.Stroke)
+                && (!scaled || records[index + 1] == MaskTransform(shape.ToShapeSpace))
+                && records[index + (scaled ? 2 : 1)] == CornerRadiiPayload(corners, shape.StrokeInset);
+        }
         if (shape.Polygon is not { } polygon)
             return item.CornerRadius == shape.Radius && (shape.ScaleY == 1 ? item.BorderThickness == -1
                 : item.BorderThickness == -4 && records[index + 1] == MaskTransform(shape.ToShapeSpace));
@@ -165,7 +172,7 @@ public sealed partial class UiDrawListBuilder
             return false;
         for (var vertex = 0; vertex < vertices.Length; vertex++)
         {
-            if (records[index + 1 + vertex] != PolygonVertex(polygon, vertex))
+            if (records[index + 1 + vertex] != PolygonVertex(polygon, vertex, shape.StrokeInset))
                 return false;
         }
         return true;
@@ -220,12 +227,15 @@ public sealed partial class UiDrawListBuilder
             {
                 records.Add(PolygonHeader(shape, parent, transformed: false));
                 for (var index = 0; index < polygon.Vertices.Length; index++)
-                    records.Add(PolygonVertex(polygon, index));
+                    records.Add(PolygonVertex(polygon, index, shape.StrokeInset));
             }
             else if (shape.Corners is { } corners)
             {
-                records.Add(CornerRadiiHeader(shape, parent, CornerRadiiMask));
-                records.Add(CornerRadiiPayload(corners));
+                var scaled = shape.ScaleY != 1;
+                records.Add(CornerRadiiHeader(shape, parent, scaled ? TransformedCornerRadiiMask : CornerRadiiMask));
+                if (scaled)
+                    records.Add(MaskTransform(shape.ToShapeSpace));
+                records.Add(CornerRadiiPayload(corners, shape.StrokeInset));
             }
             else if (shape.ScaleY != 1)
             {
@@ -319,11 +329,12 @@ public readonly partial struct UiControlContext
     internal UiRoundedClipScope CutCornerClip(UiRect bounds, UiCornerRadii corners)
         => _ui.BeginRoundedClip(bounds, corners, cutCorners: true);
 
-    internal void PaintCornerOutline(UiRect bounds, UiCornerRadii corners, UiColor color, float thickness, bool cutCorners = false)
+    internal void PaintCornerOutline(UiRect bounds, UiCornerRadii corners, UiColor color, float thickness, bool cutCorners = false,
+        float strokeInset = 0)
     {
-        using var clip = _ui.BeginRoundedClip(bounds, corners, thickness, cutCorners);
+        using var clip = _ui.BeginRoundedClip(bounds, corners, thickness, cutCorners, strokeInset);
         // Choose the direction that leaves the largest empty center out of the stroke draw.
-        var edge = thickness + MathF.Max(1, 1 / _ui.ContentScale);
+        var edge = thickness + strokeInset + MathF.Max(1, 1 / _ui.ContentScale);
         var top = MathF.Min(bounds.Height, MathF.Max(corners.TopLeft, corners.TopRight) + edge);
         var bottom = MathF.Min(bounds.Height - top, MathF.Max(corners.BottomLeft, corners.BottomRight) + edge);
         var left = MathF.Min(bounds.Width, MathF.Max(corners.TopLeft, corners.BottomLeft) + edge);
@@ -360,8 +371,8 @@ public readonly partial struct UiControlContext
     /// <summary>Clips paint to a polygon using its even-odd fill rule.</summary>
     public UiRoundedClipScope PolygonClip(UiRect bounds, UiPolygon polygon) => _ui.BeginPolygonClip(bounds, polygon);
 
-    internal UiRoundedClipScope PolygonStrokeClip(UiRect bounds, UiPolygon polygon, float width)
-        => _ui.BeginPolygonClip(bounds, polygon, width);
+    internal UiRoundedClipScope PolygonStrokeClip(UiRect bounds, UiPolygon polygon, float width, float strokeInset = 0)
+        => _ui.BeginPolygonClip(bounds, polygon, width, strokeInset);
 }
 
 public sealed partial class UiImmediateContext
@@ -378,15 +389,16 @@ public sealed partial class UiImmediateContext
         return _builder.RoundedClip(bounds, radius, scaleY);
     }
 
-    internal UiRoundedClipScope BeginPolygonClip(UiRect bounds, UiPolygon polygon, float stroke = 0)
+    internal UiRoundedClipScope BeginPolygonClip(UiRect bounds, UiPolygon polygon, float stroke = 0, float strokeInset = 0)
     {
         EnsureNotMeasuring();
-        return _builder.PolygonClip(bounds, polygon, stroke);
+        return _builder.PolygonClip(bounds, polygon, stroke, strokeInset);
     }
 
-    internal UiRoundedClipScope BeginRoundedClip(UiRect bounds, UiCornerRadii corners, float stroke = 0, bool cutCorners = false)
+    internal UiRoundedClipScope BeginRoundedClip(UiRect bounds, UiCornerRadii corners, float stroke = 0, bool cutCorners = false,
+        float strokeInset = 0, float scaleY = 1)
     {
         EnsureNotMeasuring();
-        return _builder.RoundedClip(bounds, corners, stroke, cutCorners);
+        return _builder.RoundedClip(bounds, corners, stroke, cutCorners, strokeInset, scaleY);
     }
 }

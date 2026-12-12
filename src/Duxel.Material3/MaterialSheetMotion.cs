@@ -5,9 +5,11 @@ namespace Duxel.Material3;
 /// <summary>Owns the position animation between a sheet's available heights.</summary>
 internal struct MaterialSheetMotion
 {
-    internal const double StandardDamping = .9, StandardStiffness = 700;
-    internal const double ExpressiveDamping = .8, ExpressiveStiffness = 380;
-    internal const double FastEffectsStiffness = 3800;
+    private static readonly UiSpringCurve BackReturnSpring = new(1, 1500);
+
+    internal static UiDrawerBackMotion PredictiveBack(bool withMouse = false)
+        => new(0, 48, 24, withMouse, ReturnSpring: BackReturnSpring);
+
     private MaterialEffectsSpring _spring;
     private UiFloatTransition _custom;
     private float _lastHeight;
@@ -20,6 +22,7 @@ internal struct MaterialSheetMotion
 
     internal bool Settled { get; private set; }
     internal Material3SheetValue SettledAnchor { get; private set; }
+    internal bool IsInitialized => _hasSample;
 
     internal float SamplePosition(double time, float target, bool snap)
         => snap || !_hasSample ? target : _releaseHeight ??
@@ -34,7 +37,7 @@ internal struct MaterialSheetMotion
     internal float Update(UiImmediateContext ui, float target, Material3SheetValue anchor, bool snap)
     {
         var theme = new UiControlContext(ui).Theme;
-        var custom = Material3Theme.CustomSheetMotion(theme);
+        var custom = Material3Theme.CustomMotion(theme);
         var hasCustom = custom.HasValue;
         var release = _releaseHeight;
         // Programmatic partial expansion and hiding use FastEffects. Gesture settling uses DefaultSpatial.
@@ -47,16 +50,14 @@ internal struct MaterialSheetMotion
             _anchor = anchor;
         }
 
-        var expressive = Material3Theme.IsExpressive(theme);
-        var damping = _effects ? 1 : expressive ? ExpressiveDamping : StandardDamping;
-        var stiffness = _effects ? FastEffectsStiffness : expressive ? ExpressiveStiffness : StandardStiffness;
+        var spring = Material3Theme.Spring(theme, _effects ? Material3SpringRole.FastEffects : Material3SpringRole.DefaultSpatial);
         if (release.HasValue || _hasSample && hasCustom != _usedCustom)
         {
             var from = release ?? _lastHeight;
             if (hasCustom)
                 _custom.Reset(from);
             else
-                _spring.Reset(from, ui.GetTime(), damping, stiffness, release.HasValue ? _releaseVelocity : 0);
+                _spring.Reset(from, ui.GetTime(), spring, release.HasValue ? _releaseVelocity : 0);
         }
 
         _releaseHeight = null;
@@ -71,7 +72,7 @@ internal struct MaterialSheetMotion
         }
         else
         {
-            _lastHeight = _spring.Update(ui, target, snap, damping, stiffness);
+            _lastHeight = _spring.Update(ui, target, snap, spring);
             Settled = _spring.Settled;
         }
         if (Settled)

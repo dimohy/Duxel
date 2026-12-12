@@ -1,6 +1,6 @@
 #!/usr/bin/env dotnet
-#:package Duxel.FluentDsl@0.4.349
-#:package Duxel.Fluent2@0.4.349
+#:package Duxel.Dsl@0.4.772
+#:package Duxel.Fluent2@0.4.772
 
 using Duxel.App;
 using Duxel.Generated.Views;
@@ -11,4 +11,4 @@ using var note = QuickNoteView.Create(
         : $"Preview: {state.Note.Value.Trim()}",
     requestFrame: DuxelApp.RequestFrame);
 
-FluentDslHost.Run(DuxelApp.Options(note.View, title: "Duxel Quick Note", width: 440, height: 260), args);
+DslHost.Run(DuxelApp.Options(note.View, title: "Duxel Quick Note", width: 440, height: 260), args);

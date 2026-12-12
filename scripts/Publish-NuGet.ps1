@@ -5,7 +5,7 @@ param(
     [string]$PackageDirectory = "nupkgs",
     [switch]$Pack,
     [switch]$NoSkipDuplicate,
-    [ValidateSet("All", "Runtime", "Hosts", "FluentDsl")][string]$PackageSet = "All",
+    [ValidateSet("All", "Runtime", "Hosts", "Dsl")][string]$PackageSet = "All",
     [switch]$PackOnly
 )
 
@@ -52,16 +52,16 @@ function Get-PackageVersion {
 }
 
 if ([string]::IsNullOrWhiteSpace($Version)) {
-    if ($PackageSet -eq "FluentDsl") {
-        throw "Specify -Version for the independently versioned Duxel.FluentDsl package."
+    if ($PackageSet -eq "Dsl") {
+        throw "Specify -Version for the independently versioned Duxel.Dsl package."
     }
     $Version = Get-PackageVersion
 }
 if ($Version -notmatch '^\d+\.\d+\.\d+(?:[-+][\w.-]+)?$') {
     throw "Invalid NuGet package version: $Version"
 }
-if ($RuntimeVersion -and ($PackageSet -ne "FluentDsl" -or $RuntimeVersion -notmatch '^\d+\.\d+\.\d+(?:[-+][\w.-]+)?$')) {
-    throw "Use a valid -RuntimeVersion when packing Duxel.FluentDsl."
+if ($RuntimeVersion -and ($PackageSet -ne "Dsl" -or $RuntimeVersion -notmatch '^\d+\.\d+\.\d+(?:[-+][\w.-]+)?$')) {
+    throw "Use a valid -RuntimeVersion when packing Duxel.Dsl."
 }
 if (-not $PackOnly) {
     Import-DotEnv (Join-Path $repoRoot ".env")
@@ -81,20 +81,20 @@ if ($PackageSet -in @("All", "Runtime")) {
     $projects['Duxel.Gallery'] = 'samples/Duxel.Gallery/Duxel.Gallery.csproj'
     $projects['Duxel.Gallery.Linux'] = 'samples/Duxel.Gallery.Linux/Duxel.Gallery.Linux.csproj'
 }
-if ($PackageSet -eq "FluentDsl") {
+if ($PackageSet -eq "Dsl") {
     $projects.Clear()
 }
-if ($PackageSet -in @("All", "FluentDsl")) {
-    $projects['Duxel.FluentDsl'] = 'src/Duxel.FluentDsl.Generator/Duxel.FluentDsl.Generator.csproj'
+if ($PackageSet -in @("All", "Dsl")) {
+    $projects['Duxel.Dsl'] = 'src/Duxel.Dsl.Generator/Duxel.Dsl.Generator.csproj'
 }
 $output = [IO.Path]::GetFullPath($PackageDirectory, $repoRoot)
 
 if ($Pack -or $PackOnly) {
     foreach ($project in $projects.GetEnumerator()) {
-        $versionProperty = if ($project.Key -eq 'Duxel.FluentDsl') { "DuxelFluentDslVersion" } else { "DuxelVersion" }
+        $versionProperty = if ($project.Key -eq 'Duxel.Dsl') { "DuxelDslVersion" } else { "DuxelVersion" }
         $packArgs = @('pack', (Join-Path $repoRoot $project.Value), '-c', 'Release', '-o', $output,
             '--disable-build-servers', '-warnaserror', "-p:$versionProperty=$Version")
-        if ($PackageSet -eq "All" -and $project.Key -eq 'Duxel.FluentDsl') { $packArgs += "-p:DuxelVersion=$Version" }
+        if ($PackageSet -eq "All" -and $project.Key -eq 'Duxel.Dsl') { $packArgs += "-p:DuxelVersion=$Version" }
         if ($RuntimeVersion) { $packArgs += "-p:DuxelVersion=$RuntimeVersion" }
         & dotnet @packArgs
         if ($LASTEXITCODE -ne 0) { throw "Could not pack $($project.Key)." }

@@ -4,7 +4,7 @@ using Duxel.Core;
 namespace Duxel.Platform.Windows;
 
 [GeneratedComClass]
-internal sealed partial class UiaTextProvider(WindowsAccessibility host, string id, long runtimeId) : IUiaText
+internal sealed partial class UiaTextProvider(WindowsAccessibility host, string id, long runtimeId) : IUiaText2
 {
     internal WindowsAccessibility Host { get; } = host;
     internal string Id { get; } = id;
@@ -102,6 +102,26 @@ internal sealed partial class UiaTextProvider(WindowsAccessibility host, string 
         if (!Read(out var entry))
             return UiaNative.Unavailable;
         mode = entry.Node.TextInfo!.CanSetSelection ? 1 : 0;
+        return 0;
+    }
+
+    public int RangeFromAnnotation(nint annotation, out nint range)
+    {
+        range = 0;
+        // Edit and SearchBox expose validation metadata on the control, without text annotation elements.
+        return Read(out _) ? UiaNative.InvalidArgument : UiaNative.Unavailable;
+    }
+
+    public int GetCaretRange(out int isActive, out nint range)
+    {
+        isActive = 0;
+        range = 0;
+        if (!Read(out var entry))
+            return UiaNative.Unavailable;
+        var text = entry.Node.TextInfo!;
+        var caret = text.CaretCharacterOffset;
+        range = UiaNative.Pointer<IUiaTextRange>(new UiaTextRangeProvider(this, text.Content, caret, caret));
+        isActive = Host.IsFocused(entry) ? 1 : 0;
         return 0;
     }
 }

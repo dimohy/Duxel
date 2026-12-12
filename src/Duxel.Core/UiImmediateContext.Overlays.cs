@@ -35,6 +35,38 @@ public sealed partial class UiImmediateContext
         }
         return false;
     }
+
+    internal bool TryDismissOverlaySoftwareKeyboard(UiOverlayInputState owner)
+    {
+        return TryDismissEditorSoftwareKeyboard(GetOverlayKeyboardBackEditor(owner), ref owner.KeyboardBackRequestedFor);
+    }
+
+    private string? GetOverlayKeyboardBackEditor(UiOverlayInputState owner) =>
+        WindowInsets.Ime != default && _state.FocusedId is { } focus && focus != owner.KeyboardBackRequestedFor &&
+        _state.HasTextInputStorage(focus) && OverlayContains(owner, focus) ? focus : null;
+
+    internal bool TryDismissEditorSoftwareKeyboard(string? focusedEditor, ref string? requestedFor)
+    {
+        if (WindowInsets.Ime == default || focusedEditor is null || focusedEditor == requestedFor ||
+            _imeHandler?.TryDismissSoftwareKeyboard(focusedEditor) != true)
+            return false;
+        requestedFor = focusedEditor;
+        return true;
+    }
+
+    internal void EndOverlayTextInput(UiOverlayInputState owner)
+    {
+        var input = owner.TextInputSession;
+        owner.TextInputSession = null;
+        owner.KeyboardBackRequestedFor = null;
+        if (input is null)
+            return;
+        if (_state.FocusedId is { } focus && !OverlayContains(owner, focus))
+            _imeHandler?.ReleaseInput(input);
+        else
+            _imeHandler?.EndInputSession(input);
+    }
+
     private bool OverlayPointerInside(UiOverlayInputState owner, UiRect? trigger = null)
     {
         var screenPoint = WidgetScreenPoint(_mousePosition);
@@ -81,7 +113,10 @@ public sealed partial class UiImmediateContext
         {
             paint.Builder.OmitSurfaceDrawRange(paint.Start, paint.Count);
             if (input.Surface is { } tooltipSurface)
+            {
+                RemoveOwnedPopup(tooltipSurface);
                 RetireOverlayAccessibility(tooltipSurface);
+            }
         }
         if (_overlays is { } owners)
         {
@@ -102,6 +137,7 @@ public sealed partial class UiImmediateContext
             }
         }
         var hadFocus = OverlayContains(input, _state.FocusedId);
+        EndOverlayTextInput(input);
         if (FindMenuInOverlay(_activeMenu, input) is { } menu)
             CancelMenuPopup(menu);
         if (input.RegisteredFrame == GetFrameCount())
@@ -123,23 +159,30 @@ public sealed partial class UiImmediateContext
         else if (wasOpen)
             input.PrepareClosing();
         input.Open = false;
+        input.PointerState = default;
         input.ResetMotion();
         input.ResetInteraction(releaseResources);
         input.HadFocusWithin = false;
         input.HadFocusInRegion = false;
         _overlays?.Remove(input);
-        if (restoreFocus && input.Trigger is { } trigger)
+        var deferredFocus = FindOverlayExit(input) is { RetainModalInput: true } exit ? exit : null;
+        if (restoreFocus && input.Trigger is { } trigger && deferredFocus is null)
         {
             FocusGroupControl(trigger, keyboard : true, preserveFocusIndicator : true);
             _focusedControlSeen = input.TriggerSeenFrame == GetFrameCount();
             _focusedControlTier = input.TriggerTier;
         }
-        else if (hadFocus)
+        else
         {
-            _state.FocusedId = _ownedControlFocus = null;
-            _state.ActiveId = null;
-            _imeHandler?.SetCompositionOwner(null);
-            CancelControlSpace();
+            if (restoreFocus && input.Trigger is { } opener && deferredFocus is not null)
+                deferredFocus.FocusAfterExit = (opener, input.TriggerTier);
+            if (hadFocus)
+            {
+                _state.FocusedId = _ownedControlFocus = null;
+                _state.ActiveId = null;
+                _imeHandler?.SetCompositionOwner(null);
+                CancelControlSpace();
+            }
         }
         input.Members.Clear();
         input.Parent = null;

@@ -1,6 +1,9 @@
 using System.Buffers;
 using System.Globalization;
+using System.Reflection;
 using System.Text;
+
+[assembly: AssemblyMetadata("Duxel.Dsl.Input.Dux.TextDisplayTransformation", "Duxel.Core.UiTextDisplayTransformation")]
 
 namespace Duxel.Core;
 
@@ -47,19 +50,38 @@ public readonly record struct UiTextDisplayEdit(int Start, int Length, string Te
 /// <summary>Returns ordered, nonoverlapping display edits based on the original value.</summary>
 public delegate IReadOnlyList<UiTextDisplayEdit> UiTextDisplayTransformation(string source);
 
+internal enum UiTextLineBreakPresentation { Default, SingleLine, Multiline }
+
 internal sealed class UiTextDisplayProjection
 {
     private readonly int[] _before;
     private readonly int[] _after;
     private readonly Replacement[] _replacements;
-    private (int Caret, string Text, UiTextDisplayProjection Projection)? _composition;
+    private int[]? _displayElements;
+    private UiDisplayStyledTextSource? _plainStyling;
+    private readonly UiTextLineBreakPresentation _lineBreaks;
     internal string Text { get; }
+    internal string PublishedText { get; }
+    internal bool KeepsCarriageReturns => _lineBreaks == UiTextLineBreakPresentation.Multiline;
+    internal bool HasIdentityMapping { get; }
+    internal UiDisplayStyledTextSource? Styling { get; }
 
-    internal UiTextDisplayProjection(string source, IReadOnlyList<UiTextDisplayEdit> edits)
+    internal UiDisplayStyledTextSource PlainStyling(string source, UiTextParagraphStyle? paragraph = null)
     {
+        if (_plainStyling is null || _plainStyling.Paragraph != paragraph)
+            _plainStyling = UiDisplayStyledTextSource.Plain(source, Text, _after, paragraph);
+        return _plainStyling;
+    }
+
+    internal UiTextDisplayProjection(string source, IReadOnlyList<UiTextDisplayEdit> edits, UiTextDisplayStyling? styling = null,
+        UiTextDisplayParagraphStyling? paragraphStyling = null,
+        UiTextLineBreakPresentation lineBreaks = UiTextLineBreakPresentation.Default)
+    {
+        _lineBreaks = lineBreaks;
+        HasIdentityMapping = edits.Count == 0;
         _before = new int[source.Length + 1];
         _after = new int[source.Length + 1];
-        var sourceStarts = Ascii.IsValid(source) ? null : StringInfo.ParseCombiningCharacters(source);
+        var sourceStarts = Ascii.IsValid(source) ? null : SourceElementStarts(source, KeepsCarriageReturns);
         var output = new StringBuilder(source.Length);
         List<Replacement> replacements = [];
         var sourceOffset = 0;
@@ -91,8 +113,13 @@ internal sealed class UiTextDisplayProjection
         }
         while (sourceOffset < source.Length)
             AppendSourceCharacter();
-        Text = output.ToString();
+        var edited = output.ToString();
+        Text = PresentLineBreaks(edited);
+        PublishedText = KeepsCarriageReturns ? edited : Text;
         _replacements = replacements.ToArray();
+        if (styling is not null || paragraphStyling is not null)
+            Styling = UiDisplayStyledTextSource.Create(source, Text, _after,
+                styling is not null ? styling(PublishedText) : [], paragraphStyling is not null ? paragraphStyling(PublishedText) : []);
 
         bool IsBoundary(int index) => sourceStarts is null || index == source.Length || Array.BinarySearch(sourceStarts, index) >= 0;
         void AppendSourceCharacter()
@@ -103,50 +130,118 @@ internal sealed class UiTextDisplayProjection
         }
     }
 
-    private UiTextDisplayProjection(string text, int[] before, int[] after, Replacement[] replacements)
+    // Use one display code unit per source code unit, including both halves of CRLF.
+    private static char SingleLineCharacter(char character) => character switch
+    {
+        '\r' => '\uFEFF',
+        '\n' => ' ',
+        _ => character
+    };
+
+    internal static string FlattenLineBreaks(string text)
+        => text.AsSpan().IndexOfAny('\r', '\n') < 0 ? text
+            : string.Create(text.Length, text, static (output, source) =>
+            {
+                for (var i = 0; i < output.Length; i++)
+                    output[i] = SingleLineCharacter(source[i]);
+            });
+
+    private string PresentLineBreaks(string text) => _lineBreaks switch
+    {
+        UiTextLineBreakPresentation.SingleLine => FlattenLineBreaks(text),
+        UiTextLineBreakPresentation.Multiline => text.Replace('\r', ' '),
+        _ => text
+    };
+
+    internal static int[] SourceElementStarts(string text, bool separateCrLf)
+    {
+        var starts = StringInfo.ParseCombiningCharacters(text);
+        if (!separateCrLf || !text.Contains("\r\n", StringComparison.Ordinal))
+            return starts;
+        var separated = new List<int>(starts.Length);
+        foreach (var start in starts)
+        {
+            separated.Add(start);
+            if (text[start] == '\r' && start + 1 < text.Length && text[start + 1] == '\n')
+                separated.Add(start + 1);
+        }
+        return separated.ToArray();
+    }
+
+    private UiTextDisplayProjection(string text, string published, UiTextLineBreakPresentation lineBreaks,
+        int[] before, int[] after, Replacement[] replacements, UiDisplayStyledTextSource? styling)
     {
         Text = text;
+        PublishedText = published;
+        _lineBreaks = lineBreaks;
         _before = before;
         _after = after;
         _replacements = replacements;
+        Styling = styling;
     }
 
-    internal UiTextDisplayProjection WithComposition(int caret, string text)
-    {
-        if (_composition is { } previous && previous.Caret == caret && previous.Text == text)
-            return previous.Projection;
-        var displayStart = _after[caret];
-        var before = new int[_before.Length + text.Length];
-        var after = new int[before.Length];
-        _before.AsSpan(0, caret + 1).CopyTo(before);
-        _after.AsSpan(0, caret + 1).CopyTo(after);
-        for (var offset = 1; offset <= text.Length; offset++)
-            before[caret + offset] = after[caret + offset] = displayStart + offset;
-        for (var index = caret + 1; index < _before.Length; index++)
-        {
-            before[index + text.Length] = _before[index] + text.Length;
-            after[index + text.Length] = _after[index] + text.Length;
-        }
-        var replacements = new Replacement[_replacements.Length];
-        for (var index = 0; index < replacements.Length; index++)
-        {
-            var span = _replacements[index];
-            replacements[index] = span with
-            {
-                SourceStart = span.SourceStart >= caret ? span.SourceStart + text.Length : span.SourceStart,
-                SourceEnd = span.SourceEnd > caret ? span.SourceEnd + text.Length : span.SourceEnd,
-                DisplayStart = span.DisplayStart >= displayStart ? span.DisplayStart + text.Length : span.DisplayStart,
-                DisplayEnd = span.DisplayEnd > displayStart ? span.DisplayEnd + text.Length : span.DisplayEnd,
-            };
-        }
-        var projection = new UiTextDisplayProjection(Text.Insert(displayStart, text), before, after, replacements);
-        _composition = (caret, text, projection);
-        return projection;
-    }
-
-    internal void ClearComposition() => _composition = null;
+    internal static UiTextDisplayProjection FromCollapsedOffsets(string text, int[] sourceOffsets) =>
+        new(text, text, UiTextLineBreakPresentation.Default, sourceOffsets, sourceOffsets, [], null);
 
     internal int Display(int source, bool end = false) => (end ? _before : _after)[source];
+
+    internal bool IsCaretBoundary(int source, int display) =>
+        display == _before[source] || display == _after[source];
+
+    internal int SnapCaret(int source, int display, PlatformTextLineGeometry? geometry = null, int lineStart = 0)
+    {
+        var before = _before[source];
+        var after = _after[source];
+        if (before == after || display <= before)
+            return before;
+        if (display >= after)
+            return after;
+        if (geometry is null)
+            return display - before < after - display ? before : after;
+        var beforeX = geometry.CaretX(Math.Clamp(before - lineStart, 0, geometry.Length));
+        var afterX = geometry.CaretX(Math.Clamp(after - lineStart, 0, geometry.Length));
+        var x = geometry.CaretX(display - lineStart);
+        return MathF.Abs(x - beforeX) < MathF.Abs(x - afterX) ? before : after;
+    }
+
+    internal UiTextSelection DeletionAt(int source, int display, bool forward)
+    {
+        var adjacent = AdjacentDisplayElement(display, forward);
+        if (adjacent == display)
+            return new(source, source);
+
+        var first = Math.Min(display, adjacent);
+        var last = Math.Max(display, adjacent);
+        // Keyboard deletion follows the visible characters. Include collapsed source spans
+        // at both edges, as well as all the source behind a visible replacement.
+        var start = Source(first, rangeEnd: false);
+        var earliest = LowerBound(_before, first);
+        if (earliest < _before.Length && _before[earliest] == first)
+            start = Math.Min(start, earliest);
+        var end = Math.Max(Source(last, rangeEnd: true), Source(last));
+        return new(start, Math.Max(start, end));
+    }
+
+    internal int MoveDisplayCaret(int display, bool forward)
+    {
+        while (AdjacentDisplayElement(display, forward) is var next && next != display)
+        {
+            display = next;
+            if (IsCaretBoundary(Source(display), display))
+                break;
+        }
+        return display;
+    }
+
+    private int AdjacentDisplayElement(int display, bool forward)
+    {
+        if (display == 0 && !forward || display == Text.Length && forward)
+            return display;
+        var elements = _displayElements ??= StringInfo.ParseCombiningCharacters(Text);
+        var found = Array.BinarySearch(elements, display);
+        var next = forward ? found >= 0 ? found + 1 : ~found : (found >= 0 ? found : ~found) - 1;
+        return next == elements.Length ? Text.Length : elements[next];
+    }
 
     internal int Source(int display, bool? rangeEnd = null)
     {
@@ -245,43 +340,112 @@ internal sealed class UiTextDisplayFormatter
 {
     private readonly UiTextDisplayGrouping? _displayGrouping;
     private readonly UiTextDisplayTransformation? _displayTransformation;
+    private readonly UiTextDisplayStyling? _displayStyling;
+    private readonly UiTextDisplayParagraphStyling? _paragraphStyling;
+    private readonly UiTextLineBreakPresentation _lineBreaks;
     private string? _projectedSource;
     private UiTextDisplayProjection? _displayProjection;
+    private (string Source, UiTextDisplayProjection? Projection)? _composition;
 
-    internal UiTextDisplayFormatter(UiTextDisplayGrouping? grouping, UiTextDisplayTransformation? transformation)
+    private UiTextDisplayFormatter(UiTextDisplayGrouping? grouping, UiTextDisplayTransformation? transformation,
+        UiTextDisplayStyling? styling, UiTextDisplayParagraphStyling? paragraphStyling, UiTextLineBreakPresentation lineBreaks)
     {
         _displayGrouping = grouping;
         _displayTransformation = transformation;
+        _displayStyling = styling;
+        _paragraphStyling = paragraphStyling;
+        _lineBreaks = lineBreaks;
     }
 
+    internal static UiTextDisplayFormatter? Configure(UiTextDisplayFormatter? previous, in UiMultilineInputOptions options)
+        => Configure(previous, options.DisplayGrouping, options.DisplayTransformation, options.DisplayStyling,
+            options.DisplayParagraphStyling, options.PreserveLineBreaks
+                ? UiTextLineBreakPresentation.Multiline : UiTextLineBreakPresentation.Default);
+
     internal static UiTextDisplayFormatter? Configure(UiTextDisplayFormatter? previous, UiTextDisplayGrouping? grouping,
-        UiTextDisplayTransformation? transformation)
-        => grouping is null && transformation is null ? null
-            : previous is not null && previous._displayGrouping == grouping && previous._displayTransformation == transformation
-                ? previous : new(grouping, transformation);
+        UiTextDisplayTransformation? transformation, UiTextDisplayStyling? styling, UiTextDisplayParagraphStyling? paragraphStyling,
+        UiTextLineBreakPresentation lineBreaks = UiTextLineBreakPresentation.Default)
+        => grouping is null && transformation is null && styling is null && paragraphStyling is null &&
+            lineBreaks == UiTextLineBreakPresentation.Default ? null
+            : previous is not null && previous._displayGrouping == grouping && previous._displayTransformation == transformation &&
+                previous._displayStyling == styling && previous._paragraphStyling == paragraphStyling && previous._lineBreaks == lineBreaks
+                ? previous : new(grouping, transformation, styling, paragraphStyling, lineBreaks);
 
     internal UiTextDisplayProjection? Project(string source)
     {
         if (_projectedSource == source)
             return _displayProjection;
-        var edits = _displayGrouping is { } grouping ? grouping.CreateEdits(source) : _displayTransformation!(source);
-        ArgumentNullException.ThrowIfNull(edits);
-        _displayProjection = edits.Count > 0 ? new(source, edits) : null;
+        _displayProjection = CreateProjection(source);
         _projectedSource = source;
         return _displayProjection;
+    }
+
+    // Composing text participates in output formatting while the committed projection stays available for editing.
+    internal UiTextDisplayProjection? ProjectComposition(string text)
+    {
+        if (_composition is { } current && current.Source == text)
+            return current.Projection;
+        var projection = CreateProjection(text);
+        _composition = (text, projection);
+        return projection;
+    }
+
+    internal void ClearComposition() => _composition = null;
+
+    private UiTextDisplayProjection? CreateProjection(string source)
+    {
+        var edits = _displayGrouping is { } grouping ? grouping.CreateEdits(source)
+            : _displayTransformation is { } transform ? transform(source) : [];
+        ArgumentNullException.ThrowIfNull(edits);
+        var hasLineBreaks = _lineBreaks switch
+        {
+            UiTextLineBreakPresentation.Multiline => source.Contains('\r'),
+            UiTextLineBreakPresentation.SingleLine => source.AsSpan().IndexOfAny('\r', '\n') >= 0,
+            _ => false
+        };
+        return edits.Count > 0 || _displayStyling is not null || _paragraphStyling is not null || hasLineBreaks
+            ? new(source, edits, _displayStyling, _paragraphStyling, _lineBreaks) : null;
     }
 }
 
 public sealed partial class UiTextEditBuffer
 {
     internal UiTextDisplayFormatter? DisplayFormatter { get; set; }
+    internal bool PreserveLineBreaks { get; private set; }
+    internal bool SeparatesCrLf { get; private set; }
 
     internal bool ConfigureDisplayTransformation(in UiInputOptions options)
     {
         var previous = DisplayFormatter;
-        DisplayFormatter = UiTextDisplayFormatter.Configure(previous, options.DisplayGrouping, options.DisplayTransformation);
-        return !ReferenceEquals(previous, DisplayFormatter);
+        var previousPreserveLineBreaks = PreserveLineBreaks;
+        PreserveLineBreaks = options.PreserveLineBreaks;
+        SetCrLfBoundaries(false);
+        DisplayFormatter = UiTextDisplayFormatter.Configure(previous, options.DisplayGrouping, options.DisplayTransformation,
+            options.DisplayStyling, options.DisplayParagraphStyling, PreserveLineBreaks && !options.ObscuredText
+                ? UiTextLineBreakPresentation.SingleLine : UiTextLineBreakPresentation.Default);
+        return previousPreserveLineBreaks != PreserveLineBreaks || !ReferenceEquals(previous, DisplayFormatter);
+    }
+
+    internal void ConfigureDisplayTransformation(in UiMultilineInputOptions options, UiTextDisplayFormatter? ownerFormatter)
+    {
+        PreserveLineBreaks = options.PreserveLineBreaks;
+        SetCrLfBoundaries(PreserveLineBreaks);
+        DisplayFormatter = ownerFormatter ?? UiTextDisplayFormatter.Configure(DisplayFormatter, options);
+    }
+
+    private void SetCrLfBoundaries(bool separate)
+    {
+        if (SeparatesCrLf == separate)
+            return;
+        SeparatesCrLf = separate;
+        InvalidateTextElements();
     }
 
     internal UiTextDisplayProjection? GetDisplayProjection(string source) => DisplayFormatter?.Project(source);
+
+    internal UiDisplayStyledTextSource? SingleLineStyling(string source) =>
+        GetDisplayProjection(source)?.Styling?.AsSingleLineSource();
+
+    internal void PrepareSingleLine(UiImmediateContext ui, string source) =>
+        SingleLine.Prepare(ui, VisualText(source, ui), SingleLineStyling(source));
 }

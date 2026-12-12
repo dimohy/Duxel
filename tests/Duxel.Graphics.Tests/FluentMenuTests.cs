@@ -153,6 +153,28 @@ internal static class FluentMenuTests
         Frame(idle with { MousePosition = command, LeftMouseReleased = true });
         check(!custom.IsOpen && invocations.SequenceEqual(["run"]), "Custom Menu does not invoke again on row release");
 
+        var controlledOpen = new UiState<bool>(false);
+        var controlledSelection = new UiState<string>(string.Empty);
+        using var controlled = Fluent.Menu("Controlled menu", Fluent.Button("Open controlled menu", () =>
+            controlledOpen.Value = !controlledOpen.Value), controlledOpen.Binding, ["First action", "Last action"],
+            controlledSelection.Binding, onDismissRequest: () => controlledOpen.Value = false, useWindowWorkArea: true);
+        current = controlled;
+        Frame();
+        var controlledPoint = Center(Find("Open controlled menu", UiAccessibilityRole.Button));
+        Frame(idle with { MousePosition = controlledPoint, LeftMousePressed = true, LeftMouseDown = true });
+        Frame(idle with { MousePosition = controlledPoint, LeftMouseReleased = true });
+        check(controlledOpen.Value && Find("First action", UiAccessibilityRole.MenuItem).Node.Focused && !context.State.NavCursorVisible,
+            "A pointer-opened controlled Fluent menu uses logical focus without the keyboard outline");
+        Frame(idle with { KeyEvents = [new(UiKey.End, true, default)] });
+        check(Find("Last action", UiAccessibilityRole.MenuItem).Node.Focused && context.State.NavCursorVisible,
+            "A controlled Fluent menu shows the keyboard outline when the user navigates it");
+        Frame(idle with { KeyEvents = [new(UiKey.Escape, true, default)] });
+        check(!controlledOpen.Value, "Escape closes the controlled Fluent menu");
+        Frame(idle with { KeyEvents = [new(UiKey.Enter, true, default)] });
+        check(controlledOpen.Value && Find("First action", UiAccessibilityRole.MenuItem).Node.Focused && context.State.NavCursorVisible,
+            "Keyboard activation of the controlled Fluent menu requests a visible keyboard outline");
+        Frame(idle with { KeyEvents = [new(UiKey.Escape, true, default)] });
+
         invocations.Clear();
         using var nested = Fluent.Menu("Actions", [UiMenuOption.Submenu("export", "Export",
             [new("pdf", "PDF"), UiMenuOption.Submenu("advanced", "Advanced", [new("archive", "Archive")])]),
@@ -354,7 +376,7 @@ internal static class FluentMenuTests
         var status = new UiState<bool>(true);
         using var bar = Fluent.MenuBar("Application",
             new("File", [new("new", "New"), UiMenuOption.Separator("file-divider"), new("save", "Save"),
-                UiMenuOption.Submenu("export", "Export", [new("pdf", "PDF")])], invocations.Add, UiKey.F),
+                UiMenuOption.Submenu("export", "Export", [new("pdf", "PDF"), new("png", "PNG")])], invocations.Add, UiKey.F),
             new("Edit", [new("clear", "Clear")], invocations.Add, UiKey.E),
             new("View", [UiMenuOption.Checkbox("status", "Status bar", status.Binding)], invocations.Add, UiKey.V));
         current = bar;
@@ -389,8 +411,39 @@ internal static class FluentMenuTests
         Frame(idle with { MousePosition = Center(Find("View", UiAccessibilityRole.MenuItem)) });
         check(!IsOpen("File") && IsOpen("View"), "Pointer movement switches an open menu to a sibling without a click");
         Press(UiKey.Enter);
-        check(!status.Value && IsOpen("View") && invocations.SequenceEqual(["status"]),
-            "MenuBar checkbox toggles once and keeps the popup open");
+        check(!status.Value && !IsOpen("View") && invocations.SequenceEqual(["status"]),
+            "MenuBar checkbox toggles once and dismisses the popup on keyboard selection");
+        void Click(string name)
+        {
+            var hit = idle with { MousePosition = Center(Find(name, UiAccessibilityRole.MenuItem)) };
+            Frame(hit with { LeftMousePressed = true, LeftMouseDown = true });
+            Frame(hit with { LeftMouseReleased = true });
+        }
+        Click("View");
+        check(Find("Status bar", UiAccessibilityRole.MenuItem).Node.Checked == false, "Reopened MenuBar exposes the cleared checkmark");
+        Click("Status bar");
+        check(status.Value && !IsOpen("View") && invocations.SequenceEqual(["status", "status"]),
+            "MenuBar checkbox restores its binding before dismissing the popup on click");
+        Click("File");
+        Click("Export");
+        check(Find("PDF", UiAccessibilityRole.MenuItem).Node.Focused && !context.State.NavCursorVisible,
+            "Clicking the MenuBar submenu does not show a keyboard focus outline");
+        var pngPoint = Center(Find("PNG", UiAccessibilityRole.MenuItem));
+        var pointerOverPng = idle with { MousePosition = pngPoint };
+        Frame(pointerOverPng);
+        check(Find("PNG", UiAccessibilityRole.MenuItem).Node.Focused && !context.State.NavCursorVisible,
+            "Moving the pointer highlights the second submenu command without a focus outline");
+        Frame(pointerOverPng with { KeyEvents = [new(UiKey.UpArrow, true, KeyModifiers.None)] });
+        Frame(pointerOverPng);
+        check(Find("PDF", UiAccessibilityRole.MenuItem).Node.Focused && context.State.NavCursorVisible,
+            "A stationary mouse does not override a submenu selection made with the keyboard");
+        Frame(pointerOverPng with { MousePosition = pngPoint with { X = pngPoint.X + 1 } });
+        check(Find("PNG", UiAccessibilityRole.MenuItem).Node.Focused && !context.State.NavCursorVisible,
+            "Moving the mouse again restores pointer highlighting and hides the submenu outline");
+        Click("PNG");
+        check(!IsOpen("File") && invocations.SequenceEqual(["status", "status", "png"]),
+            "Clicking the second submenu command invokes it once and closes the chain");
+        Click("View");
         Press(UiKey.Escape);
         Frame();
         check(!IsOpen("View") && Find("View", UiAccessibilityRole.MenuItem).Node.Focused,

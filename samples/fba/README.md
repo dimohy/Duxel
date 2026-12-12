@@ -10,5 +10,5 @@ Start with the [one-line launch commands](../../docs/fba-run-samples.md) or [한
 | [duxel_large_list.cs](duxel_large_list.cs) | Browse or jump to items in a virtualized inventory. |
 | [duxel_render_motion.cs](duxel_render_motion.cs) | Change the load on an animated Vulkan canvas. |
 | [gallery_controls.cs](gallery_controls.cs), [gallery_layout.cs](gallery_layout.cs) | Focused widget, state, and layout examples. |
-| [fluent_dsl/app.cs](fluent_dsl/app.cs) | Six compiled YAML views, including a draft editor, progress, checklist, and tool grid. [Build the preview and see the screens](../../docs/fluent-dsl.md). |
+| [fluent_dsl/app.cs](fluent_dsl/app.cs) | Six compiled YAML views, including a draft editor, progress, checklist, and tool grid. [Build the preview and see the screens](../../docs/dsl.md). |
 | [duxel_hello.cs](duxel_hello.cs) | Minimal Fluent 2 app used in the [NativeAOT guide](../../docs/native-aot.md). |

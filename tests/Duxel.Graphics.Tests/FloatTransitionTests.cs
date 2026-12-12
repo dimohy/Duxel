@@ -39,6 +39,7 @@ internal static class FloatTransitionTests
         wide.Update(float.MaxValue, 0, linear);
         check(wide.Update(float.MaxValue, .5, linear).Value == 0,
             "Finite transition endpoints interpolate without overflowing the float difference");
+        CheckRepeat(check);
         using var context = new UiContext(new(1, 1, UiTextureFormat.Rgba8Unorm, [255, 255, 255, 255]), new(1), new(2));
         var target = 0f;
         var owned = new UiFloatTransition(0);
@@ -63,6 +64,59 @@ internal static class FloatTransitionTests
         Frame(.1f);
         check(sampled == 1 && context.State.NextScheduledFrameTimeSeconds is null && !context.State.HasActiveAnimations,
             "Common transition API returns to event wait at the exact endpoint");
+    }
+
+    internal static void CheckRepeat(Action<bool, string> check)
+    {
+        var restart = new UiTransitionOptions(.5, UiAnimationEasing.Linear)
+        {
+            DelaySeconds = .125,
+            Repeat = new(2, StartOffsetSeconds: -.25f)
+        };
+        var transition = new UiFloatTransition(0);
+        var first = transition.Update(1, 0, restart);
+        check(first is { Value: 0, Running: true, NextFrameTimeSeconds: .375 },
+            "A delayed repeat schedules the first change directly after its one-time and per-play delays");
+        check(transition.Update(1, .625, restart).Value == .5f && transition.Update(1, .875, restart).Value == 0 &&
+            transition.Update(1, .9375, restart).Value == 0 && transition.Update(1, 1.25, restart).Value == .5f,
+            "Restart returns to the source at a cycle boundary and repeats only the per-play delay");
+        check(transition.Update(1, 1.5, restart) is { Value: 1, Running: false, NextFrameTimeSeconds: null },
+            "Restart lands on its target after the specified number of plays");
+
+        var reverse = restart with { Repeat = new(2, UiAnimationRepeatMode.Reverse, .25f) };
+        transition.Reset(0);
+        check(transition.Update(1, 0, reverse).Value == .25f && transition.Update(1, .375, reverse).Value == 1 &&
+            transition.Update(1, .625, reverse).Value == .5f && transition.Update(1, .9375, reverse).Value == 0,
+            "Fast-forward starts at the offset and reverse plays the entire delayed cycle backward");
+        check(transition.Update(1, 1, reverse) is { Value: 1, Running: false, NextFrameTimeSeconds: null },
+            "An even reverse count settles on the target at the timeline endpoint");
+
+        var delayedSnap = new UiTransitionOptions(0) { DelaySeconds = .25 };
+        transition.Reset(0);
+        check(transition.Update(1, 0, delayedSnap) is { Value: 0, Running: true, NextFrameTimeSeconds: .25 } &&
+            transition.Update(1, .25, delayedSnap) is { Value: 1, Running: false },
+            "A zero-duration animation with a delay jumps when the delay expires");
+        transition.Reset(0);
+        check(transition.Update(1, 0, reverse with { Repeat = new(2, StartOffsetSeconds: 2) }) is { Value: 1, Running: false },
+            "A fast-forward offset beyond the last play resolves immediately");
+        transition.Reset(0);
+        check(transition.Update(1, 0, restart with { ReducedMotion = true }) is { Value: 1, Running: false } &&
+            Rejects(restart with { Repeat = new(0) }) && Rejects(restart with { Repeat = new(2, StartOffsetSeconds: float.NaN) }) &&
+            Rejects(restart with { DelaySeconds = -1 }) && Rejects(restart with { DurationSeconds = double.MaxValue }),
+            "Reduced motion skips all waits and invalid or overflowing schedules fail at configuration");
+
+        static bool Rejects(UiTransitionOptions options)
+        {
+            try
+            {
+                options.Validate();
+                return false;
+            }
+            catch (ArgumentOutOfRangeException)
+            {
+                return true;
+            }
+        }
     }
     private sealed class Screen(Action<UiImmediateContext> render) : UiScreen
     {

@@ -2,7 +2,41 @@ using System.Numerics;
 
 namespace Duxel.Core;
 
-internal readonly record struct UiTouchTextMagnifierStyle(UiColor Surface, UiColor Outline);
+internal readonly record struct UiTouchTextMagnifierStyle(UiColor Surface, UiColor Outline, UiBoxShadowOptions Shadow, bool ReducedMotion);
+
+internal struct UiTouchTextMagnifierMotion
+{
+    private static readonly UiSpringCurve Curve = new(1, 1500);
+    private double _position, _velocity, _time;
+    private float _target;
+    private bool _visible;
+
+    internal float Move(UiImmediateContext ui, float target, bool snap)
+    {
+        var now = ui.GetTime();
+        if (!_visible || snap || now < _time)
+        {
+            _visible = true;
+            _position = target;
+            _velocity = 0;
+        }
+        else if (_position != _target || _velocity != 0)
+        {
+            var sample = Curve.Sample(_position - _target, _velocity, now - _time);
+            _position = _target + sample.Position;
+            _velocity = sample.Velocity;
+        }
+        _target = target;
+        _time = now;
+        if (Math.Abs(_position - target) < .1 && Math.Abs(_velocity) < 1)
+        {
+            _velocity = 0;
+            return (float)(_position = target);
+        }
+        ui.RequestFrameAt(now + 1d / 60);
+        return (float)_position;
+    }
+}
 
 public sealed partial class UiImmediateContext
 {
@@ -10,42 +44,50 @@ public sealed partial class UiImmediateContext
         UiRect SampleClip, UiRect Lens, Matrix3x2 Magnification, UiRect Viewport, UiTouchTextMagnifierStyle Style);
 
     private bool ShowsTouchTextMagnifier(string id, int textLength, string? composition, UiTouchTextMagnifierStyle? style)
-        => IsPresentationPass && style.HasValue && textLength != 0 && string.IsNullOrEmpty(composition)
+    {
+        var show = style.HasValue && textLength != 0 && string.IsNullOrEmpty(composition)
             && _leftMouseDown && IsHostWindowActive && IsTouchTextDrag(id);
+        if (IsPresentationPass && !show && _state.TouchTextSelection.Owner == id)
+            _state.TouchTextSelection.Magnifier = default;
+        return IsPresentationPass && show;
+    }
 
     private TouchTextMagnifierGeometry? ArrangeTouchTextMagnifier(string id, UiRect line, UiRect visible,
         UiTouchTextMagnifierStyle style)
     {
-        const float zoom = 1.65f;
+        // Defaults of the platform text magnifier on the Android 16 reference image.
+        const float zoom = 1.25f;
+        const float verticalOffset = 42;
         var viewport = new UiRect(0, 0, _displaySize.X, _displaySize.Y);
-        var width = MathF.Min(112, viewport.Width - 8);
-        var height = MathF.Min(48, viewport.Height - 8);
+        var width = MathF.Min(100, viewport.Width);
+        var height = MathF.Min(48, viewport.Height);
+        ref var motion = ref _state.TouchTextSelection.Magnifier;
         if (width <= 8 || height <= 8 || visible.Width <= 0 || visible.Height <= 0 || line.Height <= 0
             || line.Y + line.Height <= visible.Y || line.Y >= visible.Y + visible.Height)
+        {
+            motion = default;
             return null;
+        }
 
         var drag = TextDragPoint(id);
         var lineX = Math.Clamp(drag.X, line.X, line.X + line.Width);
         if (MathF.Abs(drag.X - lineX) > width / 2)
+        {
+            motion = default;
             return null;
+        }
+        var targetY = Math.Clamp(line.Y + line.Height / 2, visible.Y, visible.Y + visible.Height);
         var center = new UiVector2(Math.Clamp(lineX, visible.X, visible.X + visible.Width),
-            Math.Clamp(line.Y + line.Height / 2, visible.Y, visible.Y + visible.Height));
+            Math.Clamp(motion.Move(this, targetY, style.ReducedMotion || HostPrefersReducedMotion),
+                visible.Y, visible.Y + visible.Height));
         var sample = new UiRect(center.X - width / zoom / 2, center.Y - height / zoom / 2, width / zoom, height / zoom);
         var clip = IntersectRect(sample, visible);
         if (clip.Width <= 0 || clip.Height <= 0)
             return null;
 
         var screenCenter = WidgetScreenPoint(center);
-        var finger = WidgetScreenPoint(_mousePosition);
-        var anchor = new UiRect(screenCenter.X, MathF.Min(screenCenter.Y, finger.Y), 1, MathF.Abs(screenCenter.Y - finger.Y));
-        var lens = UiPopupPlacement.Arrange(anchor, new(width, height), viewport,
-            new()
-            {
-                Position = UiPopupPosition.Above,
-                Gap = 16,
-                TetherMode = UiPopupTetherMode.DisabledAllAxes,
-                OverflowBoundaryPadding = new(4)
-            }).Bounds;
+        var lens = new UiRect(Math.Clamp(screenCenter.X - width / 2, 0, viewport.Width - width),
+            Math.Clamp(screenCenter.Y - verticalOffset - height / 2, 0, viewport.Height - height), width, height);
         var matrix = Matrix3x2.CreateTranslation(-center.X, -center.Y) * Matrix3x2.CreateScale(zoom)
             * Matrix3x2.CreateTranslation(lens.X + lens.Width / 2, lens.Y + lens.Height / 2);
         return new(clip, lens, matrix, viewport, style);
@@ -77,8 +119,11 @@ public sealed partial class UiImmediateContext
             {
                 var bounds = geometry.Lens;
                 var radius = bounds.Height / 2;
-                var inner = AddDesignedFrame(bounds, geometry.Style.Surface, geometry.Style.Outline, radius, 1);
-                using var mask = _builder.RoundedClip(inner, radius - 1);
+                var style = geometry.Style;
+                PaintSoftBoxShadow(style.Shadow, bounds, radius, corners: null);
+                var stroke = (style.Outline.Rgba >> 24) != 0 ? 1 : 0;
+                var inner = AddDesignedFrame(bounds, style.Surface, style.Outline, radius, stroke);
+                using var mask = _builder.RoundedClip(inner, radius - stroke);
                 _builder.AppendTransformedWidget(capture, geometry.Magnification, _displaySize, inner);
                 consumed = true;
             }
@@ -126,7 +171,7 @@ public sealed partial class UiImmediateContext
             if (selectedForeground is { } selectedColor)
                 PaintSelectedInputRun(text, origin, paint.Text, selectedColor, clip, paint.Typography, fragments, scale);
             else
-                PaintInputRun(text, origin, paint.Text, clip, paint.Typography);
+                PaintEditableRun(text, origin, paint.Text, clip, paint.Typography);
             if (!selection.HasSelection)
             {
                 var x = origin.X + (layout?.X(caret) ?? MeasureTextWidth(text, caret));

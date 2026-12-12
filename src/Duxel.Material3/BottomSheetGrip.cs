@@ -4,11 +4,19 @@ namespace Duxel.Material3;
 
 public static partial class Material
 {
-    private static void ValidateSheetGrip(bool showDragHandle, UiWidget? dragHandle)
+    internal const string DefaultSheetDragHandleTooltip = "Drag handle";
+
+    private static void ValidateSheetGrip(bool showDragHandle, UiWidget? dragHandle, string? tooltip)
     {
         if (!showDragHandle && dragHandle is not null)
             throw new ArgumentException("A custom handle requires ShowDragHandle.", nameof(dragHandle));
+        if (tooltip is not null && (string.IsNullOrWhiteSpace(tooltip) || UiAccessibilityTree.ContainsControl(tooltip, false)))
+            throw new ArgumentException("The handle tooltip must be a nonempty single line.", nameof(tooltip));
     }
+
+    private static UiWidget WithSheetGripTooltip(SheetGrip grip, string? tooltip) => tooltip is null ? grip :
+        CreatePlainTooltip(grip, Text(tooltip), tooltip, new(),
+            new() { AnchorPosition = Material3TooltipAnchorPosition.Above }, tooltip, dismissOnTouchRelease: true);
 
     private sealed class SheetGrip : UiButton<UiReleaseButtonBehavior, SheetGripPresentation>
     {
@@ -32,6 +40,7 @@ public static partial class Material
         }
 
         internal bool CanChangeAnchor { private get; set; } = true;
+        internal bool HasDragRange { private get; set; }
         protected override bool CanRetainMeasurement => _visual?.RetainsMeasurement ?? true;
         protected override void OnActivated() => _activated = true;
 
@@ -50,8 +59,9 @@ public static partial class Material
 
         protected override void RenderControl(UiImmediateContext ui)
         {
+            var canDrag = _swipeEnabled && (HasDragRange || CanChangeAnchor);
             _activated = false;
-            ui.BeginDisabled(!CanChangeAnchor);
+            ui.BeginDisabled(!CanChangeAnchor && !canDrag);
             try { base.RenderControl(ui); }
             finally { ui.EndDisabled(); }
 
@@ -66,7 +76,7 @@ public static partial class Material
 
             var y = ui.GetMousePos().Y;
             var time = ui.GetTime();
-            if (CanChangeAnchor && _swipeEnabled && ui.IsItemActive() && ui.IsMouseDown((int)UiMouseButton.Left))
+            if (canDrag && ui.IsItemActive() && ui.IsMouseDown((int)UiMouseButton.Left))
             {
                 if (!_pressed)
                 {
@@ -78,7 +88,10 @@ public static partial class Material
 
                 var movement = _lastPosition - y;
                 var delta = _dragged ? movement : _origin - y;
-                if (_dragged || MathF.Abs(delta) >= 5)
+                var beyondSlop = ui.IsTouchContact
+                    ? MathF.Abs(delta) > UiImmediateContext.DirectContactSlop
+                    : MathF.Abs(delta) >= 5;
+                if (_dragged || beyondSlop)
                 {
                     _dragged = true;
                     _sheet.MoveSheet(delta);
@@ -95,7 +108,7 @@ public static partial class Material
 
             if (_dragged)
                 _sheet.EndDrag(ui.IsMouseReleased((int)UiMouseButton.Left), time - _lastMoveTime <= .1 ? _velocity : 0);
-            else if (_activated)
+            else if (_activated && CanChangeAnchor)
                 _activate();
             _pressed = _dragged = false;
         }

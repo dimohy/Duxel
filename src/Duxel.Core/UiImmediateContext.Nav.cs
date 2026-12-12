@@ -184,7 +184,7 @@ public sealed partial class UiImmediateContext
                 if (enabled && IsControlEnabled && _popupTierDepth >= _blockingKeyboardTier
                     && (focused || visible.Width > 0 && visible.Height > 0))
                 {
-                    _currentTabStops.Add(new(id, _popupTierDepth));
+                    RegisterControlTabStop(id, visible);
                     if (focused)
                     {
                         _focusedControlSeen = true;

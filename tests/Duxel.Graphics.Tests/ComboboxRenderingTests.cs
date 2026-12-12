@@ -17,6 +17,7 @@ internal static class ComboboxRenderingTests
             new UiBinding<string?>(() => selected, value => selected = value),
             [new("a", "Alpha"), new("b", "Beta") { Icon = icon.MenuIcon }, new("n", "New York"), new("k", "부산")],
             new(Field: new(Width: 220, Placeholder: "Search"), Freeform: true));
+        UiWidget current = combo;
         void Draw(UiImmediateContext ui)
         {
             ui.EnableRootViewportContentLayout(contentPadding: 0);
@@ -24,7 +25,7 @@ internal static class ComboboxRenderingTests
             paint.Frame(paint.ClipRect, new(30, 70, 90), default, 0, 0);
             ui.SetCursorScreenPos(new(8, 16));
             paint.RestartInputCaretBlink();
-            combo.Render(ui);
+            current.Render(ui);
         }
         UiAccessibilityElement Find(string name, UiAccessibilityRole role)
         {
@@ -163,5 +164,31 @@ internal static class ComboboxRenderingTests
         capture("controlled-external-close", Draw);
         check(!combo.IsOpen && transitions.SequenceEqual(new[] { true, false }),
             "GPU Combobox external close publishes exactly the accepted open and close transitions");
+
+        var cityText = new UiState<string>(string.Empty);
+        var citySelection = new UiState<string?>(null);
+        using var cities = Fluent.Combobox("도시 검색", cityText.Binding, citySelection.Binding,
+            [new("seoul", "서울") { Slots = new(Supporting: Fluent.Caption1("한국")) },
+                new("busan", "부산") { Slots = new(Supporting: Fluent.Caption1("한국")) }, new("london", "런던")],
+            new(Field: new(Width: 220, Placeholder: "도시 이름을 입력하세요"), Freeform: true));
+        current = cities;
+        capture("cities-closed", Draw);
+        ClickArrow("cities-open");
+        context.State.AdvanceTime(.2f);
+        capture("cities-captions", Draw);
+        var seoul = Find("서울", UiAccessibilityRole.Option).Node.Bounds;
+        var busan = Find("부산", UiAccessibilityRole.Option).Node.Bounds;
+        var london = Find("런던", UiAccessibilityRole.Option).Node.Bounds;
+        check(seoul.Height >= london.Height + 12 && busan.Height == seoul.Height && london.Height == 32 &&
+            seoul.Y + seoul.Height <= busan.Y && busan.Y + busan.Height <= london.Y,
+            $"GPU Combobox gives both city captions a taller row without overlapping the next option ({seoul.Height}, {busan.Height}, {london.Height})");
+        var captionPoint = new UiVector2(busan.X + busan.Width / 2, busan.Y + busan.Height * .75f);
+        setInput(idle with { MousePosition = captionPoint, LeftMouseDown = true, LeftMousePressed = true });
+        capture("city-caption-press", Draw);
+        setInput(idle with { MousePosition = captionPoint, LeftMouseReleased = true });
+        capture("city-caption-release", Draw);
+        setInput(idle);
+        check(citySelection.Value == "busan" && cityText.Value == "부산" && !cities.IsOpen,
+            "GPU Combobox selects Busan when clicked in its supporting text row");
     }
 }

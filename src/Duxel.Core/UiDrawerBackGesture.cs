@@ -3,7 +3,7 @@ using System.Numerics;
 namespace Duxel.Core;
 
 internal readonly record struct UiDrawerBackMotion(float Grow, float Shrink, float Height, bool WithMouse,
-    bool ArrangeLayout = false, bool AnimateLayout = true);
+    bool ArrangeLayout = false, bool AnimateLayout = true, UiSpringCurve? ReturnSpring = null);
 internal readonly record struct UiDrawerBackPreview(float Progress, bool FromLeft, float VerticalDelta);
 
 internal struct UiDrawerBackGesture
@@ -15,31 +15,43 @@ internal struct UiDrawerBackGesture
     private float _progress;
     private float _verticalDelta;
     private UiFloatTransition _return;
+    private double _releasedAt;
     internal float Progress => _progress;
+    internal bool FromLeft => _fromLeft;
+    internal string? KeyboardEditor { get; private set; }
 
     internal static bool IsBackKey(UiKeyEvent key) => key.IsDown && !key.IsRepeat &&
         (key.Key == UiKey.BrowserBack && key.Modifiers == KeyModifiers.None ||
          key.Key == UiKey.LeftArrow && key.Modifiers == KeyModifiers.Alt);
 
+    internal static bool IsEdgePress(UiImmediateContext ui, UiRect viewport, bool withMouse, out bool fromLeft)
+    {
+        fromLeft = false;
+        var position = ui.ScreenDragPointer;
+        if (!ui.DragPointer.LeftMousePressed || !(ui.IsTouchContact || withMouse) ||
+            position.X < viewport.X || position.X >= viewport.X + viewport.Width ||
+            position.Y < viewport.Y || position.Y >= viewport.Y + viewport.Height)
+            return false;
+
+        var edge = MathF.Min(24, viewport.Width / 2);
+        fromLeft = position.X < viewport.X + edge;
+        return fromLeft || position.X >= viewport.X + viewport.Width - edge;
+    }
+
     internal (bool ConsumesPointer, bool Commit) Read(UiImmediateContext ui, UiRect viewport,
-        bool canStart, bool withMouse, bool waitForHorizontalMotion = false)
+        bool canStart, bool withMouse, bool waitForHorizontalMotion = false, string? keyboardEditor = null)
     {
         var pointer = ui.DragPointer;
         var position = ui.ScreenDragPointer;
-        if (_origin is null && canStart && pointer.LeftMousePressed && (ui.IsTouchContact || withMouse)
-            && position.X >= viewport.X && position.X < viewport.X + viewport.Width
-            && position.Y >= viewport.Y && position.Y < viewport.Y + viewport.Height)
+        if (_origin is null && canStart && IsEdgePress(ui, viewport, withMouse, out var fromLeft))
         {
-            var edge = MathF.Min(24, viewport.Width / 2);
-            _fromLeft = position.X < viewport.X + edge;
-            if (_fromLeft || position.X >= viewport.X + viewport.Width - edge)
-            {
-                _origin = position;
-                _progress = 0;
-                _verticalDelta = 0;
-                _claimed = !waitForHorizontalMotion;
-                _return.Reset(0);
-            }
+            _fromLeft = fromLeft;
+            KeyboardEditor = keyboardEditor;
+            _origin = position;
+            _progress = 0;
+            _verticalDelta = 0;
+            _claimed = !waitForHorizontalMotion;
+            _return.Reset(0);
         }
 
         if (_origin is not { } origin)
@@ -64,12 +76,27 @@ internal struct UiDrawerBackGesture
 
         _origin = null;
         _return.Reset(_progress);
+        _releasedAt = ui.GetTime();
         return (_claimed, _claimed && canStart && pointer.LeftMouseReleased && !ui.DirectContactCancelled && _progress >= .5f);
     }
 
     internal (Matrix3x2 Surface, Matrix3x2 Body) Sample(UiImmediateContext ui, UiDrawerBackMotion motion,
         UiRect viewport, UiRect bounds, bool bottom, bool drawerOnLeft, bool animate)
     {
+        if (animate && _origin is null && _progress > 0 && motion.ReturnSpring is { } spring)
+        {
+            // Material's spring starts from the displayed progress, after applying the gesture's easing.
+            var now = ui.GetTime();
+            var start = ProgressEasing.Evaluate(_progress);
+            var (position, _) = spring.Sample(start, 0, Math.Max(0, now - _releasedAt));
+            if (Math.Abs(position) <= .01)
+            {
+                _progress = 0;
+                return (Matrix3x2.Identity, Matrix3x2.Identity);
+            }
+            ui.RequestFrameAt(now + UiTransitionOptions.DefaultFrameIntervalSeconds);
+            return TransformEased(motion, viewport, bounds, bottom, drawerOnLeft, _fromLeft, (float)position);
+        }
         SampleReturn(ui, animate);
         return Transform(motion, viewport, bounds, bottom, drawerOnLeft, _fromLeft, animate ? _progress : 0);
     }
@@ -88,11 +115,14 @@ internal struct UiDrawerBackGesture
 
     internal static (Matrix3x2 Surface, Matrix3x2 Body) Transform(UiDrawerBackMotion motion, UiRect viewport,
         UiRect bounds, bool bottom, bool drawerOnLeft, bool fromLeft, float rawProgress)
+        => TransformEased(motion, viewport, bounds, bottom, drawerOnLeft, fromLeft, (float)ProgressEasing.Evaluate(rawProgress));
+
+    private static (Matrix3x2 Surface, Matrix3x2 Body) TransformEased(UiDrawerBackMotion motion, UiRect viewport,
+        UiRect bounds, bool bottom, bool drawerOnLeft, bool fromLeft, float progress)
     {
-        if (rawProgress <= 0 || bounds.Width <= 0 || bounds.Height <= 0)
+        if (progress <= 0 || bounds.Width <= 0 || bounds.Height <= 0)
             return (Matrix3x2.Identity, Matrix3x2.Identity);
 
-        var progress = (float)ProgressEasing.Evaluate(rawProgress);
         var grows = !bottom && fromLeft == drawerOnLeft;
         var distance = MathF.Min(grows ? motion.Grow : motion.Shrink, bounds.Width);
         var scaleX = MathF.Max(.01f, 1 + progress * distance / bounds.Width * (grows ? 1 : -1));

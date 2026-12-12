@@ -4,19 +4,27 @@ namespace Duxel.Material3;
 
 public static partial class Material
 {
-    public static UiWidget Switch(string label, UiBinding<bool> value, bool reducedMotion = false)
-        => new UiToggle<bool, UiBooleanToggleValue, UiSpaceButtonBehavior, SwitchPresentation>(label, value)
-        {
-            ReducedMotion = reducedMotion,
-        };
+    private static readonly Material3SelectionInteraction DefaultSelectionInteraction = new();
+    private static readonly Material3CheckboxOptions DefaultCheckboxOptions = new();
+    private static readonly Material3RadioButtonOptions DefaultRadioOptions = new();
+    private static readonly Material3SwitchOptions DefaultSwitchOptions = new();
+    private static readonly Material3SwitchOptions ReducedSwitchOptions = new(Interaction: new(ReducedMotion: true));
 
-    public static UiWidget Checkbox(string label, UiBinding<bool> value)
-        => new UiToggle<bool, UiBooleanToggleValue, UiSpaceButtonBehavior, CheckPresentation>(label, value);
+    public static UiWidget Checkbox(string label, UiBinding<bool> value) => Checkbox(label, value, DefaultCheckboxOptions);
+
+    public static UiWidget Checkbox(string label, UiBinding<bool> value, Material3CheckboxOptions options)
+        => new CheckboxWidget<bool, UiBooleanToggleValue>(label, value, ValidateCheckboxOptions(options));
 
     public static UiWidget TriStateCheckbox(string label, UiBinding<bool?> value)
-        => new UiToggle<bool?, UiNullableToggleValue, UiSpaceButtonBehavior, CheckPresentation>(label, value);
+        => TriStateCheckbox(label, value, DefaultCheckboxOptions);
+
+    public static UiWidget TriStateCheckbox(string label, UiBinding<bool?> value, Material3CheckboxOptions options)
+        => new CheckboxWidget<bool?, UiNullableToggleValue>(label, value, ValidateCheckboxOptions(options));
 
     public static UiWidget TriStateCheckbox(string label, UiBinding<int> value)
+        => TriStateCheckbox(label, value, DefaultCheckboxOptions);
+
+    public static UiWidget TriStateCheckbox(string label, UiBinding<int> value, Material3CheckboxOptions options)
     {
         ArgumentNullException.ThrowIfNull(value);
         return TriStateCheckbox(label, new UiBinding<bool?>(() => value.Value switch
@@ -25,11 +33,19 @@ public static partial class Material
             1 => true,
             2 => null,
             _ => throw new ArgumentOutOfRangeException(nameof(value), "Expected 0 (off), 1 (on), or 2 (mixed)."),
-        }, checkedValue => value.Value = checkedValue.HasValue ? checkedValue.Value ? 1 : 0 : 2));
+        }, checkedValue => value.Value = checkedValue.HasValue ? checkedValue.Value ? 1 : 0 : 2), options);
     }
 
-    public static UiWidget RadioButton(string label, UiBinding<bool> selected)
-        => new UiToggle<bool, RadioValue, UiSpaceButtonBehavior, RadioPresentation>(label, selected);
+    public static UiWidget RadioButton(string label, UiBinding<bool> selected) => RadioButton(label, selected, DefaultRadioOptions);
+
+    public static UiWidget RadioButton(string label, UiBinding<bool> selected, Material3RadioButtonOptions options)
+        => new RadioWidget(label, selected, options);
+
+    public static UiWidget Switch(string label, UiBinding<bool> value, bool reducedMotion = false)
+        => Switch(label, value, reducedMotion ? ReducedSwitchOptions : DefaultSwitchOptions);
+
+    public static UiWidget Switch(string label, UiBinding<bool> value, Material3SwitchOptions options)
+        => new SwitchWidget(label, value, options);
 
     private readonly struct RadioValue : IUiToggleValue<bool>
     {
@@ -37,149 +53,123 @@ public static partial class Material
         public static bool Activate(bool value) => true;
     }
 
-    private readonly struct CheckPresentation : IUiTogglePresentation
+    private sealed class SelectionFeedback
     {
-        public static bool CanRetainMeasurement => true;
-        public static UiToggleLayout Measure(UiControlContext context, UiVector2 textSize, bool hasLabel)
-            => MeasureIndicator(textSize, hasLabel, 18, 18);
+        private readonly UiControlInteraction? _interactions;
+        private MaterialRipple? _layer;
+        private MaterialRipple? _focus;
 
-        public static UiToggleLayout Arrange(UiControlContext context, UiToggleLayout layout, UiVector2 allocatedSize)
-            => layout.CenterContent(allocatedSize);
-
-        public static void Paint(UiControlContext context, string text, UiVector2 textSize, UiRect bounds,
-            UiToggleLayout layout, UiButtonInteraction interaction, bool? value)
+        internal SelectionFeedback(Material3SelectionInteraction? options, Action invalidate)
         {
-            var theme = context.Theme;
-            ref readonly var colors = ref Material3Theme.Colors(theme);
-            var selected = value != false;
-            var (ink, label) = SelectionInk(context, colors, selected);
-            var indicator = Indicator(context, bounds, layout);
-            StateLayer(context, indicator, interaction, ink);
-            context.Frame(indicator, selected ? ink : default, ink, 2, selected ? 0 : 2);
-            if (selected)
-            {
-                var mark = theme.ForcedColors?.HighlightText ?? colors.OnPrimary;
-                var x = indicator.X;
-                var y = indicator.Y;
-                if (value == true)
-                {
-                    context.Line(new(x + 4, y + 9), new(x + 7.5f, y + 12.5f), mark, 2);
-                    context.Line(new(x + 7.5f, y + 12.5f), new(x + 14, y + 6), mark, 2);
-                }
-                else
-                    context.Line(new(x + 4, y + 9), new(x + 14, y + 9), mark, 2);
-            }
-            PaintSelectionLabel(context, text, textSize, bounds, layout, label, interaction);
+            Options = options ?? DefaultSelectionInteraction;
+            if (Options.Source is { } source)
+                _interactions = new(source, invalidate);
+        }
+
+        internal Material3SelectionInteraction Options { get; }
+
+        internal UiInteraction Update(UiControlContext context, UiButtonInteraction input)
+            => _interactions?.Update(context.Immediate, input, context.IsEnabled) ?? UiInteraction.None;
+
+        internal void Dispose() => _interactions?.Dispose();
+
+        internal void Paint(UiControlContext context, UiRect face, float corner, UiVector2 center, UiColor ink,
+            UiButtonInteraction input, UiInteraction external)
+        {
+            var ring = MaterialRipple.FocusUsesRing(context, defaultRing: false);
+            var layer = new UiRect(center.X - 20, center.Y - 20, 40, 40);
+            var circle = new UiRoundedSurfaceStyle(default, ink, 20, default, default, RoundBottomCorners: true);
+            MaterialRipple.Paint(ref _layer, context, layer, circle, ink, input, external, context.IsEnabled, ring,
+                reducedMotion: context.ReducedToggleMotion, pointerPosition: center, pressRadius: 20, deferFocusRing: ring);
+            if (ring)
+                MaterialRipple.PaintInsetFocus(ref _focus, context, face, circle with { Radius = corner },
+                    input.FocusVisible || (external & UiInteraction.Focus) != 0);
         }
     }
 
-    private readonly struct RadioPresentation : IUiTogglePresentation
+    private class SelectionToggle<TValue, TValuePolicy, TPresentation> : UiToggle<TValue, TValuePolicy, UiSpaceButtonBehavior, TPresentation>
+        where TValuePolicy : IUiToggleValue<TValue>
+        where TPresentation : IUiTogglePresentation
     {
-        public static bool CanRetainMeasurement => true;
-        public static UiAccessibilityRole AccessibilityRole => UiAccessibilityRole.RadioButton;
-        public static UiToggleLayout Measure(UiControlContext context, UiVector2 textSize, bool hasLabel)
-            => MeasureIndicator(textSize, hasLabel, 20, 20);
-
-        public static UiToggleLayout Arrange(UiControlContext context, UiToggleLayout layout, UiVector2 allocatedSize)
-            => layout.CenterContent(allocatedSize);
-
-        public static void Paint(UiControlContext context, string text, UiVector2 textSize, UiRect bounds,
-            UiToggleLayout layout, UiButtonInteraction interaction, bool? value)
+        internal SelectionToggle(string label, UiBinding<TValue> value, Material3SelectionInteraction? options,
+            UiWidget? decoration = null)
+            : base(label, value)
         {
-            ref readonly var colors = ref Material3Theme.Colors(context.Theme);
-            var (ink, label) = SelectionInk(context, colors, value == true);
-            var indicator = Indicator(context, bounds, layout);
-            StateLayer(context, indicator, interaction, ink);
-            context.Frame(indicator, default, ink, 10, 2);
-            var progress = context.AnimateSelection(value == true);
-            if (progress > 0)
-                context.Circle(new(indicator.X + 10, indicator.Y + 10), 5 * progress, ink);
-            PaintSelectionLabel(context, text, textSize, bounds, layout, label, interaction);
+            if (decoration is not null)
+                OwnChild("decoration", decoration);
+            Feedback = new(options, RequestFrame);
+            ReducedMotion = Feedback.Options.ReducedMotion;
+        }
+
+        internal SelectionFeedback Feedback { get; }
+        protected override bool IsReadOnly => Feedback.Options.ReadOnly;
+        internal override bool HasDirectContactLayoutBounds => !IsReadOnly;
+
+        protected override void RenderControl(UiImmediateContext ui)
+        {
+            ui.BeginDisabled(!Feedback.Options.Enabled);
+            try { base.RenderControl(ui); }
+            finally { ui.EndDisabled(); }
+        }
+
+        protected override void OnDispose()
+        {
+            Feedback.Dispose();
+            base.OnDispose();
         }
     }
 
-    private readonly struct SwitchPresentation : IUiTogglePresentation
+    private static UiToggleLayout MeasureIndicator(UiControlContext context, UiVector2 text, bool hasLabel,
+        float width, float height, bool readOnly, float slotInset = 2)
     {
-        public static bool CanRetainMeasurement => true;
-        public static UiAccessibilityRole AccessibilityRole => UiAccessibilityRole.Switch;
-        public static UiToggleLayout Measure(UiControlContext context, UiVector2 textSize, bool hasLabel)
-            => MeasureIndicator(textSize, hasLabel, 52, 32);
-
-        public static UiToggleLayout Arrange(UiControlContext context, UiToggleLayout layout, UiVector2 allocatedSize)
-            => layout.CenterContent(allocatedSize);
-
-        public static void Paint(UiControlContext context, string text, UiVector2 textSize, UiRect bounds,
-            UiToggleLayout layout, UiButtonInteraction interaction, bool? value)
-        {
-            var theme = context.Theme;
-            ref readonly var colors = ref Material3Theme.Colors(theme);
-            var selected = value == true;
-            var (ink, label) = SelectionInk(context, colors, selected);
-            var track = Indicator(context, bounds, layout);
-            var progress = context.AnimateSelection(selected);
-            var trackFill = theme.ForcedColors?.ButtonFace ?? colors.SurfaceContainerHighest ?? colors.SurfaceContainer;
-            var handle = colors.Outline;
-            if (theme.ForcedColors is { } forced)
-            {
-                trackFill = selected ? forced.Highlight : forced.ButtonFace;
-                handle = !context.IsEnabled ? forced.GrayText : selected ? forced.HighlightText : forced.ButtonText;
-            }
-            else if (!context.IsEnabled)
-            {
-                trackFill = Material3Theme.WithOpacity(colors.OnSurface, .12f);
-                handle = Material3Theme.WithOpacity(colors.OnSurface, .38f);
-            }
-            else
-            {
-                trackFill = Material3Theme.Blend(trackFill, colors.Primary, progress);
-                handle = Material3Theme.Blend(handle, colors.OnPrimary, progress);
-            }
-            var diameter = interaction.Held ? 28 : 16 + 8 * progress;
-            var offset = (context.RightToLeft ? 1 - progress : progress) * 20;
-            var center = new UiVector2(track.X + 16 + offset, track.Y + track.Height / 2);
-            StateLayer(context, new UiRect(center.X - 10, center.Y - 10, 20, 20), interaction, ink);
-            context.Frame(track, trackFill, ink, 16, selected ? 0 : 2);
-            context.Circle(center, diameter / 2, handle);
-            PaintSelectionLabel(context, text, textSize, bounds, layout, label, interaction);
-        }
+        if (!context.Immediate.MinimumInteractiveLayoutSize.HasValue)
+            return new(new(width + 16 + (hasLabel ? text.X + 8 : 0), MathF.Max(readOnly ? height + 4 : DefaultInteractiveLayoutSize, text.Y + 8)),
+                new(8, 0, width, height), new(width + 16, 0));
+        var minimum = readOnly ? 0 : InteractiveLayoutSize(context);
+        var naturalWidth = width + 2 * slotInset + (hasLabel ? text.X + 8 : 0);
+        var layoutWidth = MathF.Max(minimum, naturalWidth);
+        var inset = slotInset + (layoutWidth - naturalWidth) * .5f;
+        return new(new(layoutWidth, MathF.Max(minimum, MathF.Max(height + 2 * slotInset, text.Y + 8))),
+            new(inset, 0, width, height), new(inset + width + slotInset, 0));
     }
-
-    private static UiToggleLayout MeasureIndicator(UiVector2 text, bool hasLabel, float width, float height)
-        => new(new(width + 16 + (hasLabel ? text.X + 8 : 0), MathF.Max(48, text.Y + 8)),
-            new(8, 0, width, height), new(width + 16, 0));
 
     private static UiRect Indicator(UiControlContext context, UiRect bounds, UiToggleLayout layout)
         => layout.Indicator with
         {
-            X = bounds.X + (context.RightToLeft ? bounds.Width - layout.Indicator.Width - 8 : 8),
+            X = bounds.X + (context.RightToLeft ? bounds.Width - layout.Indicator.Width - layout.Indicator.X : layout.Indicator.X),
             Y = bounds.Y + (bounds.Height - layout.Indicator.Height) / 2,
         };
 
-    private static (UiColor Indicator, UiColor Label) SelectionInk(UiControlContext context, in Material3ColorScheme colors,
-        bool selected)
-    {
-        if (context.Theme.ForcedColors is { } forced)
-            return !context.IsEnabled ? (forced.GrayText, forced.GrayText)
-                : (selected ? forced.Highlight : forced.CanvasText, forced.CanvasText);
-        return !context.IsEnabled ? (Material3Theme.WithOpacity(colors.OnSurface, .38f), Material3Theme.WithOpacity(colors.OnSurface, .38f))
-            : (selected ? colors.Primary : colors.OnSurfaceVariant ?? colors.OnSurface, colors.OnSurface);
-    }
+    private static UiVector2 SelectionCenter(UiRect bounds)
+        => new(bounds.X + bounds.Width / 2, bounds.Y + bounds.Height / 2);
 
-    private static void StateLayer(UiControlContext context, UiRect indicator, UiButtonInteraction interaction, UiColor ink)
+    private static bool SnapSelection(UiControlContext context)
+        => context.ReducedToggleMotion || context.Immediate.HostPrefersReducedMotion ||
+            context.Theme.ForcedColors.HasValue || !context.IsPresentationPass;
+
+    private static UiColor AnimateSelectionColor(ref MaterialColorTransition? motion, UiControlContext context, UiColor target, bool snap,
+        Material3SpringRole role = Material3SpringRole.DefaultEffects)
     {
-        if (!context.IsEnabled || !(interaction.Held || interaction.Hovered || interaction.FocusVisible))
-            return;
-        context.Circle(new(indicator.X + indicator.Width / 2, indicator.Y + indicator.Height / 2), 20,
-            Material3Theme.WithOpacity(ink, interaction.Held || interaction.FocusVisible ? .1f : .08f));
+        if (!context.IsPresentationPass)
+            return target;
+        var now = context.Immediate.GetTime();
+        var transition = motion ?? new MaterialColorTransition(target, now);
+        var sample = transition.Advance(now, target, Material3Theme.Spring(context.Theme, role), snap);
+        if (!transition.Settled)
+            context.Immediate.RequestFrameAt(now + UiTransitionOptions.DefaultFrameIntervalSeconds);
+        motion = transition;
+        return sample;
     }
 
     private static void PaintSelectionLabel(UiControlContext context, string text, UiVector2 textSize, UiRect bounds,
-        UiToggleLayout layout, UiColor label, UiButtonInteraction interaction)
+        UiToggleLayout layout, in Material3ColorScheme colors)
     {
+        if (text.Length == 0)
+            return;
+        var ink = context.Theme.ForcedColors is { } forced ? context.IsEnabled ? forced.CanvasText : forced.GrayText
+            : context.IsEnabled ? colors.OnSurface : Material3Theme.WithOpacity(colors.OnSurface, .38f);
         using var clip = context.Clip(bounds);
         var left = context.RightToLeft ? bounds.Width - layout.LabelOffset.X - textSize.X : layout.LabelOffset.X;
-        context.Text(text, new(bounds.X + left, bounds.Y + (bounds.Height - textSize.Y) / 2), label);
-        if (interaction.FocusVisible)
-            context.FocusOutline(bounds, 8);
+        context.Text(text, new(bounds.X + left, bounds.Y + (bounds.Height - textSize.Y) / 2), ink);
     }
 }

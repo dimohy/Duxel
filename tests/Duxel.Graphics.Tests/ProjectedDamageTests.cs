@@ -85,7 +85,57 @@ internal static class ProjectedDamageTests
             check(equal, $"Projected partial damage matches 24 full Vulkan frames at {samples}× MSAA");
             check(moveRepairs >= 8, $"Projected fixed-camera moves repair less than 40% of the frame at {samples}× MSAA");
             check(cameraRepair == 1, $"Zoom changes invalidate the projected image history at {samples}× MSAA");
+            CheckMovingIdentityViewport(samples, check);
         }
         File.WriteAllLines(Path.Combine(output, "projected-damage.tsv"), frames);
+    }
+
+    private static void CheckMovingIdentityViewport(int samples, Action<bool, string> check)
+    {
+        using var control = new PresentationReuseTests.Fixture(3, false, msaaSamples: samples);
+        using var candidate = new PresentationReuseTests.Fixture(3, true, msaaSamples: samples);
+        var equal = true;
+        var localRepairs = 0;
+        for (var frame = 0; frame < 24; frame++)
+        {
+            var previous = control.Capture(Draw);
+            var current = candidate.Capture(Draw);
+            equal &= previous.AsSpan().SequenceEqual(current);
+            var area = candidate.Renderer.LastFrameMetrics.RepaintBounds;
+            if (frame >= 5 && area is { Width: > 0, Height: > 0, X: >= 34 } && area.X + area.Width <= 191)
+                localRepairs++;
+
+            void Draw(UiImmediateContext ui)
+            {
+                var draw = ui.GetWindowDrawList();
+                draw.AddRectFilled(new(0, 0, 320, 240), new(32, 35, 40), ui.WhiteTextureId);
+                if (frame is not (10 or 11))
+                {
+                    var y = 43 + (frame % 7) * 5;
+                    var moving = new UiLayer3D(Matrix4x4.Identity)
+                    {
+                        Viewport = new(36.25f, y + .25f, 150, 113 - (frame % 7) * 6),
+                        PlaneModel = new(new(12, y), .12f)
+                    };
+                    Plane("moving-rear", moving, new(10, -18, 175, 180), new(100, 142, 185));
+                    Plane("moving-front", moving with { PlaneModel = new(new(32, y), .04f) },
+                        new(40, 12, 50, 30), new(229, 112, 70));
+                }
+                Plane("stationary", new UiLayer3D(Matrix4x4.Identity)
+                {
+                    Viewport = new(224, 50, 84, 126),
+                    PlaneModel = new(new(224, 54), .22f)
+                }, new(0, 0, 83, 113), new(118, 185, 126));
+
+                void Plane(string id, UiLayer3D scene, UiRect bounds, UiColor color)
+                {
+                    if (ui.BeginLayer(id, new(false, 1, default) { Scene3D = scene, ContentVersion = 1 }))
+                        ui.GetWindowDrawList().AddRectFilled(bounds, color, ui.WhiteTextureId);
+                    ui.EndLayer();
+                }
+            }
+        }
+        check(equal, $"Moving and hiding an identity viewport matches all 24 full Vulkan frames at {samples}× MSAA");
+        check(localRepairs >= 15, $"Identity viewport repairs preserve the separate stationary layer at {samples}× MSAA ({localRepairs}/19 frames)");
     }
 }

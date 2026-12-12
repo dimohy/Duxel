@@ -48,6 +48,21 @@ internal sealed class TabExamples : UiWidget, IGallerySourcePage
             examples.Add(sample);
         }
         examples.Add(Fluent.Caption1(GalleryText.Get("Icon-only tabs still have accessible names and share the selected value. The Settings tab is disabled.")));
+        var scrollSelection = new UiState<string?>(GalleryText.Get("Documents"));
+        var scrollTarget = new UiState<float?>(null);
+        var scrollMaximum = new UiState<float>(0);
+        var scrolling = GallerySample.Create(() => Dux.Column(new UiFlexOptions(Spacing: 8),
+            Dux.SizedBox(Fluent.TabList(GalleryText.Get("Tab styles and icons"),
+                [GalleryText.Get("Home"), GalleryText.Get("Documents"), GalleryText.Get("Settings")], scrollSelection.Binding,
+                new FluentTabListScrollOptions(EdgePadding: 20, MinimumTabWidth: 104, CenterSelectedTab: true)
+                { AnimateSelection = true, AnimatedTarget = scrollTarget.Binding, MaximumOffset = scrollMaximum.Binding }), width: 244),
+            Fluent.Button(GalleryText.Get("Scroll to end"), () => scrollTarget.Value = scrollMaximum.Value)));
+        var scrollFactory = scrolling.Source;
+        scrolling.BindSource(() => scrollSelection.Value, value =>
+            $"var scrollSelection = new UiState<string?>({GallerySample.String(value)});\n" +
+            "var scrollTarget = new UiState<float?>(null);\nvar scrollMaximum = new UiState<float>(0);\n\n" + scrollFactory);
+        samples.Add(scrolling);
+        examples.Add(scrolling);
         Samples = samples;
         _root = new UiColumn(examples.ToArray(), new(Spacing : 12, MainAxisSize : UiMainAxisSize.Min));
         OwnChild("root", _root);

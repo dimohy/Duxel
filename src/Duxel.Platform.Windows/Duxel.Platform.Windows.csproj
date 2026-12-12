@@ -5,6 +5,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <DefineConstants>$(DefineConstants);DUXEL_FREETYPE_WINDOWS</DefineConstants>
     <IsPackable>false</IsPackable>
     <PackageId>Duxel.Platform.Windows</PackageId>
     <Version>$(DuxelVersion)</Version>
@@ -23,6 +24,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <PackageReference Include="FreeTypeSharp" Version="$(DuxelFreeTypeVersion)" />
     <ProjectReference Include="..\Duxel.Core\Duxel.Core.csproj" />
     <Compile Include="../Shared/DirectWriteTextShaper.cs" Link="Interop/DirectWriteTextShaper.cs" />
     <Compile Include="../Shared/DirectWriteHangulInput.cs" Link="Interop/DirectWriteHangulInput.cs" />
@@ -31,6 +33,7 @@
     <Compile Include="../Shared/DirectWriteLongTextShaper.FontScope.cs" Link="Interop/DirectWriteLongTextShaper.FontScope.cs" />
     <Compile Include="../Shared/DirectWriteLongTextShaper.Paragraph.cs" Link="Interop/DirectWriteLongTextShaper.Paragraph.cs" />
     <Compile Include="../Shared/DirectWriteLongTextShaper.InlineObjects.cs" Link="Interop/DirectWriteLongTextShaper.InlineObjects.cs" />
+    <Compile Include="../Shared/FreeTypeParagraphHintFonts.cs" Link="Interop/FreeTypeParagraphHintFonts.cs" />
   </ItemGroup>
 
   <ItemGroup Condition="'$(DuxelValidationHooks)' == 'true'">

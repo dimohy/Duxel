@@ -9,7 +9,11 @@ public static partial class Material3Theme
 
     public static UiCompiledDesign Create(Material3ColorScheme colors, bool dark = false)
     {
-        var theme = (dark ? UiTheme.ImGuiDark : UiTheme.ImGuiLight) with { DesignPalette = new Palette(colors) };
+        var theme = (dark ? UiTheme.ImGuiDark : UiTheme.ImGuiLight) with
+        {
+            DesignPalette = new Palette(colors),
+            DefaultTextMotion = UiTextMotion.Static
+        };
         theme.FluentColorScheme = dark ? UiFluentColorScheme.Dark : UiFluentColorScheme.Light;
         theme.WindowBg = colors.Surface;
         theme.PopupBg = colors.SurfaceContainer;
@@ -48,7 +52,7 @@ public static partial class Material3Theme
         theme.SliderGrabActive = colors.Primary;
         theme.PlotHistogram = colors.Primary;
         theme.Separator = colors.Outline;
-        theme.TextSelectedBg = colors.PrimaryContainer;
+        theme.InputSelectionBg = theme.TextSelectedBg = SelectionBackground(colors.Primary);
 
         return new UiCompiledDesign(theme, UiStyle.Default, new UiDesignTokens(
             WindowCornerRadius: 16, ControlCornerRadius: 20, ControlBorderWidth: 1,
@@ -62,7 +66,8 @@ public static partial class Material3Theme
     public static UiThemeProvider Scope(UiWidget child, UiCompiledDesign design)
         => new(child, new UiFluentProviderTheme(design.Theme, design.Tokens) { ControlSkins = design.ControlSkins });
 
-    internal static ref readonly Material3ColorScheme Colors(in UiTheme theme)
+    /// <summary>Gets the Material colors in the given theme, with light and dark defaults outside a Material scope.</summary>
+    public static ref readonly Material3ColorScheme Colors(in UiTheme theme)
     {
         if (theme.DesignPalette is Palette palette)
             return ref palette.Colors;
@@ -70,11 +75,31 @@ public static partial class Material3Theme
             ? ref ReferenceColors.Dark : ref ReferenceColors.Light);
     }
 
-    private sealed class Palette(Material3ColorScheme colors, Material3ExpressiveMotion? motion = null, bool customMotion = false)
+    private sealed class Palette(Material3ColorScheme colors, bool expressive = false,
+        Material3MotionPreset motionPreset = Material3MotionPreset.Standard, Material3ExpressiveMotion? motion = null,
+        Material3ThemeShapes? shapes = null, ThemeTypography? typography = null, Material3MotionScheme? springScheme = null,
+        Material3PointerSizing pointerSizing = Material3PointerSizing.Standard,
+        Material3TypographyPreset typographyPreset = Material3TypographyPreset.Standard)
     {
         internal readonly Material3ColorScheme Colors = colors;
+        internal readonly bool Expressive = expressive;
+        internal readonly Material3MotionPreset MotionPreset = motionPreset;
         internal readonly Material3ExpressiveMotion? Motion = motion;
-        internal readonly bool CustomMotion = customMotion;
+        internal readonly Material3ThemeShapes? Shapes = shapes;
+        internal readonly ThemeTypography? Typography = typography;
+        internal readonly Material3TypographyPreset TypographyPreset = typographyPreset;
+        internal readonly Material3PointerSizing PointerSizing = pointerSizing;
+        internal readonly Material3MotionScheme SpringScheme = springScheme ?? (motionPreset == Material3MotionPreset.Expressive
+            ? Material3MotionScheme.Expressive : Material3MotionScheme.Standard);
+        private MaterialModalSheetMotion? _modalSheetMotion;
+        private MaterialNavigationDrawerMotion? _drawerMotion;
+        private MaterialTooltipMotion? _tooltipMotion;
+        private Material3ThemeShapes? _resolvedShapes;
+
+        internal MaterialModalSheetMotion ModalSheetMotion => _modalSheetMotion ??= new(SpringScheme, Motion);
+        internal MaterialNavigationDrawerMotion DrawerMotion => _drawerMotion ??= new(SpringScheme, Motion);
+        internal MaterialTooltipMotion TooltipMotion => _tooltipMotion ??= new(SpringScheme);
+        internal Material3ThemeShapes ShapeScheme => _resolvedShapes ??= Shapes?.WithDefaults(ShapeDefaults) ?? ShapeDefaults;
     }
 
     private static class ReferenceColors
@@ -85,6 +110,8 @@ public static partial class Material3Theme
 
     internal static UiColor WithOpacity(UiColor color, float opacity)
         => new((color.Rgba & 0x00FFFFFF) | ((uint)MathF.Round(opacity * (color.Rgba >> 24)) << 24));
+
+    internal static UiColor SelectionBackground(UiColor primary) => new((primary.Rgba & 0x00FFFFFF) | 0x66000000);
 
     private static UiColor Rgb(uint hex) => new((byte)(hex >> 16), (byte)(hex >> 8), (byte)hex);
 

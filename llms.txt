@@ -1,18 +1,18 @@
 # Duxel
 
-> Duxel is a C#/.NET desktop UI library for Windows (Win32) and Linux (X11). It uses Fluent 2 widgets, Dux layouts, and Vulkan. The Fluent 2 YAML preview compiles .duxel views written in YAML and their typed bindings into C#.
+> Duxel is a C#/.NET desktop UI library for Windows (Win32) and Linux (X11) with Vulkan rendering, shared Dux layouts, and optional Fluent 2 and Material 3 widget sets. Duxel.Dsl compiles YAML .duxel views and their typed bindings into C# for either widget set.
 
 Base URL: https://raw.githubusercontent.com/dimohy/Duxel/main/
 
-Quick Note uses the public Duxel.FluentDsl preview on NuGet. Follow the README to download the C# entry file and the .duxel view from the same GitHub commit and run them with the .NET 11 SDK.
+Reference Duxel.Dsl and the widget packages your app uses. Import Fluent for Duxel.Fluent2 or Material for Duxel.Material3. A view can import both when the app references both packages. Use Duxel.Generated.Views.DslHost.Run to launch the generated view.
 
 ## Start here
 
 - [README](https://raw.githubusercontent.com/dimohy/Duxel/main/README.md): Quick Note in two files, Windows and Linux commands to run it from GitHub, and Hot Reload screenshots.
-- [Duxel.FluentDsl on NuGet](https://www.nuget.org/packages/Duxel.FluentDsl): Public Fluent 2 DSL package and available versions.
-- [Fluent 2 YAML guide](https://raw.githubusercontent.com/dimohy/Duxel/main/docs/fluent-dsl.md): NuGet setup, YAML syntax, file-based apps, and Hot Reload.
+- [Duxel DSL guide](https://raw.githubusercontent.com/dimohy/Duxel/main/docs/dsl.md): NuGet setup, YAML syntax, file-based apps, and Hot Reload.
 - [Quick Note YAML view](https://raw.githubusercontent.com/dimohy/Duxel/main/samples/fba/fluent_dsl_quickstart/QuickNote.duxel): A text input, typed binding, preview button, and status.
-- [Quick Note C# entry](https://raw.githubusercontent.com/dimohy/Duxel/main/samples/fba/fluent_dsl_quickstart/app.cs): Package references, generated view, and preview callback.
+- [Quick Note C# entry](https://raw.githubusercontent.com/dimohy/Duxel/main/samples/fba/fluent_dsl_quickstart/app.cs): Runnable example using Duxel.Dsl and Duxel.Fluent2 0.4.772.
+- [Material 3 filters YAML view](https://raw.githubusercontent.com/dimohy/Duxel/main/samples/Duxel.Material3.Sample/MaterialFilters.duxel): A Material 3 view compiled by Duxel.Dsl.
 - [C# file-based app guide](https://raw.githubusercontent.com/dimohy/Duxel/main/docs/getting-started-fba.md): Host packages and a C#-only getting-started example.
 - [Desktop framework comparison](https://raw.githubusercontent.com/dimohy/Duxel/main/docs/desktop-comparison.md): Duxel, WPF, and Avalonia trade-offs, measured Windows startup and deployment sizes, and a separate Vulkan rendering benchmark.
 
@@ -26,5 +26,5 @@ Quick Note uses the public Duxel.FluentDsl preview on NuGet. Follow the README t
 ## 한국어
 
 - [README](https://raw.githubusercontent.com/dimohy/Duxel/main/README.ko.md): GitHub에서 Quick Note를 실행하는 명령과 Hot Reload 화면.
-- [Fluent 2 YAML 안내](https://raw.githubusercontent.com/dimohy/Duxel/main/docs/fluent-dsl.ko.md): 설치, 문법, 실행 방법.
+- [Duxel DSL 안내](https://raw.githubusercontent.com/dimohy/Duxel/main/docs/dsl.ko.md): 설치, 문법, 실행 방법.
 - [AI 에이전트 안내와 API 소스 위치](https://raw.githubusercontent.com/dimohy/Duxel/main/docs/duxel-agent-reference.ko.md): 웹에서 문서를 읽는 방법과 저장소 지침.

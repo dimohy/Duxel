@@ -18,6 +18,7 @@ public sealed partial class WindowsImeHandler : IUiImeHandler, IDisposable
     private readonly WndProcDelegate _wndProc;
     private nint _previousWndProc;
     private string? _compositionText;
+    private int? _compositionCaret;
     private readonly object _imeStateLock = new();
     private readonly Dictionary<string, string> _committedByInput = new(StringComparer.Ordinal);
     private string? _recentCommittedText;
@@ -81,6 +82,7 @@ public sealed partial class WindowsImeHandler : IUiImeHandler, IDisposable
             _pendingCaretPlacement = null;
             _completionRequestedSession = null;
         }
+        ClearInputScope();
         _tsfUiElementSuppressor?.Dispose();
         _tsfUiElementSuppressor = null;
         if (_previousWndProc != 0)
@@ -168,20 +170,22 @@ public sealed partial class WindowsImeHandler : IUiImeHandler, IDisposable
         }
     }
 
-    public string? GetCompositionText()
+    public string? GetCompositionText() => GetComposition().Text;
+
+    public UiImeComposition GetComposition()
     {
         ThrowIfImeOperationFailed();
         if (!_isEnabled)
         {
-            return null;
+            return default;
         }
 
         lock (_imeStateLock)
         {
             if (_isComposing && (_compositionOwnerId is null
                 || !string.Equals(_compositionOwnerId, _activeInputId, StringComparison.Ordinal)))
-                return null;
-            return _compositionText;
+                return default;
+            return new(_compositionText, _compositionCaret);
         }
     }
 
@@ -260,6 +264,21 @@ public sealed partial class WindowsImeHandler : IUiImeHandler, IDisposable
             DispatchCompositionFailure((uint)wParam, lParam != 0);
             return 0;
         }
+        if (msg == WmDuxelImeHideInputPane)
+        {
+            HideInputPane((uint)wParam, keepEditor: lParam != 0);
+            return 0;
+        }
+        if (msg == WmDuxelImeShowInputPane)
+        {
+            ShowInputPane((uint)wParam);
+            return 0;
+        }
+        if (msg == WmDuxelImeInputScope)
+        {
+            DispatchInputScope();
+            return 0;
+        }
 
         if (msg == WmImeSetContext)
         {
@@ -305,6 +324,7 @@ public sealed partial class WindowsImeHandler : IUiImeHandler, IDisposable
                         _compositionHadResult = false;
                         _lastCompositionResultText = null;
                         _compositionText = string.Empty;
+                        _compositionCaret = null;
                         _compositionOwnerId = _activeInputId;
                     }
                     RequestFrame();
@@ -321,6 +341,7 @@ public sealed partial class WindowsImeHandler : IUiImeHandler, IDisposable
                         _compositionHadResult = false;
                         _lastCompositionResultText = null;
                         _compositionText = null;
+                        _compositionCaret = null;
                         _compositionOwnerId = null;
                         _completionRequestedSession = null;
                     }
@@ -348,10 +369,11 @@ public sealed partial class WindowsImeHandler : IUiImeHandler, IDisposable
         var hasComposition = (flags & GcsCompStr) != 0;
         var result = hasResult ? ReadCompositionString(GcsResultStr) : null;
         var composition = hasComposition ? ReadCompositionString(GcsCompStr) : null;
-        ApplyComposition(flags, result, composition);
+        var caret = (flags & GcsCursorPos) != 0 ? ReadCompositionCaret() : null;
+        ApplyComposition(flags, result, composition, caret);
     }
 
-    private void ApplyComposition(nuint flags, string? result, string? composition)
+    private void ApplyComposition(nuint flags, string? result, string? composition, int? caret)
     {
         var hasResult = (flags & GcsResultStr) != 0;
         var hasComposition = (flags & GcsCompStr) != 0;
@@ -369,15 +391,45 @@ public sealed partial class WindowsImeHandler : IUiImeHandler, IDisposable
                 _lastCompositionResultText = result;
             }
             if (hasComposition)
+            {
                 _compositionText = composition ?? string.Empty;
+                _compositionCaret = caret;
+            }
             else if (hasResult || (flags & GcsNotificationMask) == 0)
+            {
                 _compositionText = string.Empty;
+                _compositionCaret = null;
+            }
+            else if ((flags & GcsCursorPos) != 0 && !string.IsNullOrEmpty(_compositionText))
+                _compositionCaret = caret;
         }
     }
 
     partial void ReadValidationCompositionString(uint index, ref bool handled, ref string? text);
+    partial void ReadValidationCompositionCaret(ref bool handled, ref int? caret);
     partial void ApplyValidationCaretPlacement(UiRect caret, UiRect input, float height, float width, ref bool handled, ref bool applied);
     partial void NotifyValidationComposition(uint action, ref bool handled, ref bool accepted);
+
+    private int? ReadCompositionCaret()
+    {
+        var validationHandled = false;
+        int? validationCaret = null;
+        ReadValidationCompositionCaret(ref validationHandled, ref validationCaret);
+        if (validationHandled)
+            return validationCaret;
+        var himc = Imm32.ImmGetContext(_hwnd);
+        if (himc == 0)
+            return null;
+        try
+        {
+            var offset = Imm32.ImmGetCompositionString(himc, GcsCursorPos, 0, 0);
+            return offset >= 0 ? offset : null;
+        }
+        finally
+        {
+            Imm32.ImmReleaseContext(_hwnd, himc);
+        }
+    }
 
     private string? ReadCompositionString(uint index)
     {
@@ -476,6 +528,7 @@ public sealed partial class WindowsImeHandler : IUiImeHandler, IDisposable
 
             var targetId = inputId;
 
+            _compositionCaret = null;
             if (text == " " && !string.IsNullOrEmpty(_compositionText))
             {
                 var fallbackResultText = _compositionText;
@@ -594,6 +647,7 @@ public sealed partial class WindowsImeHandler : IUiImeHandler, IDisposable
     private const uint CfsForcePosition = 0x0020;
     private const uint CfsExclude = 0x0080;
     private const uint GcsCompStr = 0x0008;
+    private const uint GcsCursorPos = 0x0080;
     private const uint GcsResultStr = 0x0800;
     // All GCS_* notification flags in imm.h; CS_INSERTCHAR/CS_NOMOVECARET are separate.
     private const uint GcsNotificationMask = 0x1FBF;

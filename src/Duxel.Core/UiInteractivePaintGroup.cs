@@ -37,7 +37,8 @@ public sealed partial class UiImmediateContext
     private readonly record struct InteractivePaintCapture(UiPaintGroup.Binding Binding, UiDrawListBuilder Parent,
         UiPaintGroup.Binding? ParentCapture, UiPaintGroupTextMode ParentTextMode, UiRect Bounds, UiPaintGroupTextMode TextMode);
 
-    internal void PaintInteractiveContent<T>(UiPaintGroup group, UiRect bounds, float opacity, T state, Action<T> paint)
+    internal void PaintInteractiveContent<T>(UiPaintGroup group, UiRect bounds, float opacity, T state, Action<T> paint,
+        UiColor? alphaTint = null)
     {
         var visible = IntersectRect(ResolveItemClipRect(), bounds);
         if (!IsPresentationPass || opacity <= 0 || visible.Width <= 0 || visible.Height <= 0)
@@ -49,14 +50,18 @@ public sealed partial class UiImmediateContext
             paint(state);
             completed = true;
         }
-        finally { EndInteractivePaintGroup(capture, completed, opacity); }
+        finally { EndInteractivePaintGroup(capture, completed, opacity, alphaTint: alphaTint); }
     }
 
     // Live controls run once at their displayed coordinates; only their paint is captured.
-    private InteractivePaintCapture BeginInteractivePaintGroup(UiPaintGroup group, UiRect bounds, UiPaintGroupTextMode textMode = UiPaintGroupTextMode.Projected)
+    private InteractivePaintCapture BeginInteractivePaintGroup(UiPaintGroup group, UiRect bounds,
+        UiPaintGroupTextMode textMode = UiPaintGroupTextMode.Projected, bool cropToPaint = false)
     {
         if ((uint)textMode > 1) throw new ArgumentOutOfRangeException(nameof(textMode));
-        UiPaintGroupContent.ValidateViewport(bounds, new(ContentScale, ContentScale));
+        if (cropToPaint)
+            UiDrawListBuilder.ValidateBackdropBounds(bounds, 1);
+        else
+            UiPaintGroupContent.ValidateViewport(bounds, new(ContentScale, ContentScale));
         var binding = group.For(this);
         if (binding.Capturing || binding.LastFrame == TextureFrame)
             throw new InvalidOperationException("An interactive paint group has one capture per owner per frame.");
@@ -74,7 +79,9 @@ public sealed partial class UiImmediateContext
         return capture;
     }
 
-    private void EndInteractivePaintGroup(InteractivePaintCapture capture, bool completed, float opacity, UiRect? destination = null)
+    private void EndInteractivePaintGroup(InteractivePaintCapture capture, bool completed, float opacity, UiRect? destination = null,
+        UiOwnedMenuPopup? ownedPopup = null, UiColor? alphaTint = null, UiPresentationLayers? ownedSurfaceLayers = null,
+        UiRect? preferredOwnedBounds = null)
     {
         var binding = capture.Binding;
         _builder = capture.Parent;
@@ -84,20 +91,33 @@ public sealed partial class UiImmediateContext
         if (!completed)
         {
             binding.Builder!.DiscardDeferred();
+            ownedSurfaceLayers?.DiscardUnpublishedDrawing();
             binding.PendingTextKeys.Clear();
             if (binding.DisposeAfterCapture)
                 binding.Dispose();
             return;
         }
-        var lists = binding.Builder!.Build();
+        var lists = ownedSurfaceLayers is null ? binding.Builder!.Build() : ownedSurfaceLayers.Build(binding.Builder!, null);
         try
         {
+            var bounds = capture.Bounds;
+            if (ownedSurfaceLayers is not null && ownedPopup is { } owned)
+            {
+                if (ResolveOwnedSurfaceRaster(lists, bounds, owned.Bounds, preferredOwnedBounds) is not { } raster)
+                    return;
+                ownedPopup = owned with { Bounds = raster.Pixels };
+                bounds = raster.Logical;
+            }
             var scale = new UiVector2(ContentScale, ContentScale);
             var previous = binding.Content;
             if (previous is null || CapturedTexturesChanged(binding, previous)
-                || previous.TextMode != capture.TextMode || previous.Bounds != capture.Bounds || previous.FramebufferScale != scale || !SamePaint(previous.DrawLists, lists))
+                || previous.TextMode != capture.TextMode || previous.Bounds != bounds || previous.FramebufferScale != scale
+                || ownedPopup is { Bounds: var pixels } && (previous.PixelWidth != pixels.Width || previous.PixelHeight != pixels.Height)
+                || !SamePaint(previous.DrawLists, lists))
             {
-                var next = new UiPaintGroupContent(capture.Bounds, scale, lists, capture.TextMode);
+                var next = ownedPopup is { Bounds: var nativeBounds }
+                    ? new UiPaintGroupContent(bounds, scale, lists, capture.TextMode, new(nativeBounds.Width, nativeBounds.Height))
+                    : new UiPaintGroupContent(bounds, scale, lists, capture.TextMode);
                 QueueTextureUpdate(new(UiTextureUpdateKind.RenderPaintGroup, binding.Black, UiTextureFormat.Rgba8Unorm,
                     next.PixelWidth, next.PixelHeight, ReadOnlyMemory<byte>.Empty)
                 {
@@ -111,7 +131,10 @@ public sealed partial class UiImmediateContext
             }
             binding.CapturedTextureRevision = TextureContentRevision;
             ReplaceRetainedTextDependencies(ref binding.TextKeys, ref binding.PendingTextKeys, retain: true);
-            CompositeInteractivePaintGroup(binding, destination ?? capture.Bounds, opacity);
+            if (ownedPopup is { } popup)
+                (_ownedMenuPopups ??= []).Add(popup with { Output = binding.Black, Tier = _popupTierDepth });
+            else
+                CompositeInteractivePaintGroup(binding, destination ?? capture.Bounds, opacity, alphaTint);
         }
         finally
         {
@@ -122,7 +145,7 @@ public sealed partial class UiImmediateContext
         }
     }
 
-    private void CompositeInteractivePaintGroup(UiPaintGroup.Binding binding, UiRect destination, float opacity)
+    private void CompositeInteractivePaintGroup(UiPaintGroup.Binding binding, UiRect destination, float opacity, UiColor? alphaTint = null)
     {
         if (binding.Content is null)
             throw new InvalidOperationException("A paint snapshot must be captured before replay.");
@@ -131,7 +154,16 @@ public sealed partial class UiImmediateContext
             TrackLayerTextDependency(key);
             _capturingPaintGroup?.PendingTextKeys.Add(key);
         }
-        _builder.AddBackdropComposite(binding.Black, binding.White, destination, opacity);
+        if (alphaTint is { } tint)
+        {
+            // Projected captures store scalar coverage in the black reference's alpha channel.
+            if (opacity != 1)
+                tint = new((tint.Rgba & 0x00FFFFFFu) | ((uint)MathF.Round((tint.Rgba >> 24) * opacity) << 24));
+            _builder.AddImageRounded(binding.Black, destination, UiImageUvTransform.Identity, tint,
+                radius: 0, CurrentClipRect, contentSize: null, tintFromTextureAlpha: true);
+        }
+        else
+            _builder.AddBackdropComposite(binding.Black, binding.White, destination, opacity);
     }
 
     private static bool SamePaint(IReadOnlyList<UiDrawList> previous, IReadOnlyList<UiDrawList> current)

@@ -45,8 +45,8 @@ public sealed partial class UiImmediateContext
                         Activated = true
                     };
             }
-            if (menuEnabled || state.Open)
-                ProcessOptionSelectionRequests(selection, state, available);
+            if ((menuEnabled || state.Open) && ProcessOptionSelectionRequests(selection, state, available))
+                controlledOpen = state.OpenBinding?.Value ?? controlledOpen;
             var visibleRoot = IntersectRect(CurrentClipRect, bounds);
             if (visibleRoot.Width <= 0 || visibleRoot.Height <= 0)
                 CancelMenuPopup(state);
@@ -98,17 +98,19 @@ public sealed partial class UiImmediateContext
             ScrollOffsetBinding = options.ScrollOffsetBinding,
             Scroll = options.Scroll,
             RightToLeft = options.RightToLeft,
-            Surface = options.MenuSurface ?? metrics.Surface
+            Surface = options.MenuSurface ?? metrics.Surface,
+            OnDismissRequest = options.OnMenuDismissRequest ?? metrics.OnDismissRequest
         };
     }
     private bool ProcessOptionSelectionRequests(UiOptionSelection selection, UiMenuInputState state, bool available)
     {
         var handled = false;
-        for (var i = 0; i < state.ItemIds.Length; i++)
+        for (var i = 0; i < selection.Options.Length; i++)
         {
-            var request = _accessibility?.Take(state.ItemIds[i], UiAccessibilityAction.Select)
-                ?? _accessibility?.Take(state.ItemIds[i], UiAccessibilityAction.AddToSelection)
-                ?? _accessibility?.Take(state.ItemIds[i], UiAccessibilityAction.Deselect);
+            var id = state.ItemIds[selection.MenuRow(i)];
+            var request = _accessibility?.Take(id, UiAccessibilityAction.Select)
+                ?? _accessibility?.Take(id, UiAccessibilityAction.AddToSelection)
+                ?? _accessibility?.Take(id, UiAccessibilityAction.Deselect);
             if (request is null)
                 continue;
             request.Result = !available || !selection.Options[i].Enabled ? UiAccessibilityResult.Disabled
@@ -139,8 +141,8 @@ public sealed partial class UiImmediateContext
         {
             CanSelectMultiple = selection.Multiple
         });
-        for (var i = 0; i < state.ItemIds.Length; i++)
-            tree.Add(new(state.ItemIds[i], state.Root!, UiAccessibilityRole.Option, selection.Options[i].Text, default,
+        for (var i = 0; i < selection.Options.Length; i++)
+            tree.Add(new(state.ItemIds[selection.MenuRow(i)], state.Root!, UiAccessibilityRole.Option, selection.Options[i].Text, default,
                 available && selection.Options[i].Enabled, true, false, Hint: selection.Options[i].Description,
                 Focusable: false, ValuePattern: false)
             {

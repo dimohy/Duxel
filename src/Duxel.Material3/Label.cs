@@ -100,14 +100,13 @@ public static partial class Material
             var radius = cornerRadius;
             paintCaret = (context, layout) => PaintLabelCaret(context, layout, configured, radius);
         }
-        UiAnnouncementPriority? announcementPriority = null;
-        if (options?.DisableAnnouncement != true && !string.IsNullOrWhiteSpace(accessibilityText))
+        UiAnnouncementPriority? announcementPriority = options?.DisableAnnouncement == true ? null : UiAnnouncementPriority.Assertive;
+        if (announcementPriority is { } priority && !string.IsNullOrWhiteSpace(accessibilityText))
         {
-            announcementPriority = UiAnnouncementPriority.Assertive;
-            new UiAccessibilityAnnouncement(accessibilityText, nameof(Label), announcementPriority.Value).Validate();
+            new UiAccessibilityAnnouncement(accessibilityText, nameof(Label), priority).Validate();
         }
         return new UiAnchoredLabel(anchor, label, source, persistent, accessibilityText, positioning, placement, paintCaret,
-            announcementPriority);
+            announcementPriority, useDesktopPlacement: true, inferAccessibleText: true);
     }
 
     private static void PaintLabelCaret(UiControlContext context, UiPopupLayout layout, Material3LabelOptions options,

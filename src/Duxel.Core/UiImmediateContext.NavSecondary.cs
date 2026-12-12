@@ -96,7 +96,7 @@ public sealed partial class UiImmediateContext
         var interaction = entry.Interaction with { Focused = focused, FocusVisible = focused && _state.NavCursorVisible };
         if (available && (focused || clip.Width > 0 && clip.Height > 0))
         {
-            _currentTabStops.Add(new(entry.Id, _popupTierDepth));
+            RegisterControlTabStop(entry.Id, clip);
             if (focused)
             {
                 _focusedControlSeen = true;

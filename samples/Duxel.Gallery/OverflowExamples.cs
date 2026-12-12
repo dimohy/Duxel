@@ -80,6 +80,18 @@ internal sealed class OverflowExamples : UiWidget, IGallerySourcePage
             [new("first", GalleryText.Get("Fluent first action")), new("disabled", GalleryText.Get("Fluent unavailable action"), false), new("last", GalleryText.Get("Fluent last action"))],
             value => lastAction.Value = string.Format(GalleryText.Get("Fluent selection: {0}"), value), fluentOptions));
         RecordMenu(fluent, nameof(fluentOptions), () => fluent.Preview.Options, () => 0, _ => string.Empty);
+        var controlledOpen = new UiState<bool>(false);
+        var controlledSelection = new UiState<string>(string.Empty);
+        var controlled = GallerySample.Create(() => Fluent.Menu(GalleryText.Get("Open controlled Fluent menu"),
+            Fluent.Button(GalleryText.Get("Open controlled Fluent menu"), () => controlledOpen.Value = !controlledOpen.Value),
+            controlledOpen.Binding, [GalleryText.Get("First action"), GalleryText.Get("Last action")],
+            controlledSelection.Binding, onDismissRequest: () => controlledOpen.Value = false, useWindowWorkArea: true,
+            dismissOnBack: true, maximumWidth: 144));
+        var controlledFactory = controlled.Source;
+        controlled.BindSource(() => controlledOpen.Value, opened =>
+            $"var controlledOpen = new UiState<bool>({GallerySample.Boolean(opened)});\n"
+            + "var controlledSelection = new UiState<string>(string.Empty);\n\n" + controlledFactory);
+        _samples.Add(controlled);
         var longOptions = new UiMenuOptions(138, 32, 5, ItemSpacing : 2, MaximumWidth : 300) { MaximumHeight = 210 };
         var longMenu = GallerySample.Create(() => Fluent.Menu(GalleryText.Get("Long menu with typeahead"),
             [new("apple", "Apple"), new("apricot", "Apricot"), new("banana", "Banana"),
@@ -143,7 +155,8 @@ internal sealed class OverflowExamples : UiWidget, IGallerySourcePage
             Fluent.Body1(() => overflow.Result is { } result
                 ? GalleryText.Format("Visible: {0} / Hidden: {1} / Fits: {2}", result.VisibleCount, result.HiddenCount, GalleryText.Get(result.Fits ? "On" : "Off")) : GalleryText.Get("Layout not measured yet")),
             Fluent.Caption1(GalleryText.Get("The badge shows how many items are hidden. The preceding example shows how choosing a hidden tab also changes its panel.")),
-            Fluent.Divider(GalleryText.Get("Shared menu behavior")), Fluent.Body1(() => lastAction.Value), common, fluent, longMenu, checkedMenu,
+            Fluent.Divider(GalleryText.Get("Shared menu behavior")), Fluent.Body1(() => lastAction.Value), common, fluent, controlled,
+            Fluent.Body1(() => controlledSelection.Value), longMenu, checkedMenu,
             Fluent.Body1(() => GalleryText.Format("Details: {0} / Grid: {1}", GalleryText.Get(showDetails.Value ? "On" : "Off"), GalleryText.Get(showGrid.Value ? "On" : "Off"))),
             radioMenu, Fluent.Body1(() => GalleryText.Format("Sort: {0} / View: {1}",
                 GalleryText.Get(sortState.Value == "name" ? "Name order" : "Date order"),

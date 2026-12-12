@@ -5,7 +5,9 @@ namespace Duxel.Core;
 /// <summary>Scalar source offsets: End excludes the line separator; NextStart includes it.</summary>
 public readonly record struct UiAccessibilityTextLine(int Start, int End, int NextStart);
 
-internal readonly record struct UiAccessibilityTextComposition(int StartUtf16, string Text, float Width);
+internal readonly record struct UiAccessibilityTextComposition(int StartUtf16, string Text, float Width,
+    int? DisplayStartUtf16 = null, string? SingleLineText = null, UiCompositionTextMap? Map = null,
+    bool MapsSource = false, UiTextDisplayProjection? SingleLineProjection = null);
 internal readonly record struct UiAccessibilityTextVisualKey(float Width, bool Wrap, UiStyledTextProjection? Projection);
 
 public sealed partial class UiAccessibilityTree

@@ -313,7 +313,17 @@ public class UiButton<TBehavior, TPresentation> : UiControlWidget, IUiLabelTarge
         }
     }
     protected virtual void OnActivated() => Activated?.Invoke();
-    public UiButtonContent Content { get; init; }
+    // Keep icon delegates and version data off the common text-only button.
+    private sealed class IconContent(UiButtonContent value)
+    {
+        internal readonly UiButtonContent Value = value;
+    }
+    private readonly IconContent? _content;
+    public UiButtonContent Content
+    {
+        get => _content?.Value ?? default;
+        init => _content = value == default ? null : new(value);
+    }
     protected override bool CanRetainMeasurement => TPresentation.CanRetainMeasurement;
     protected override UiVector2 MeasureContent(UiControlContext context) => context.MeasureButton<TPresentation>(Label, Size, Content, this);
     protected override void RenderControl(UiImmediateContext ui)

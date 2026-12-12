@@ -346,6 +346,7 @@ public enum CompareOp : int
 public enum ComponentSwizzle : int
 {
     Identity = 0,
+    One = 2,
     Red = 3,
 }
 

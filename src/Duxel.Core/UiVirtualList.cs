@@ -27,6 +27,7 @@ public readonly record struct UiVirtualListOptions(float ItemExtent = 32, float?
     public UiFlowDirection FlowDirection { get; init; }
     /// <summary>Allows a mouse drag to pan a vertical list. Touch panning is enabled automatically.</summary>
     public bool AllowMouseContentDrag { get; init; }
+    internal UiAccessibilityItemScrollLabels? AccessibilityItemScroll { get; init; }
     public UiVirtualListOptions() : this(32, null, null, 1, 4096) { }
     public UiVirtualListOptions Validate()
     {
@@ -34,7 +35,8 @@ public readonly record struct UiVirtualListOptions(float ItemExtent = 32, float?
             || FlowDirection is < UiFlowDirection.Inherit or > UiFlowDirection.RightToLeft
             || !float.IsFinite(ItemExtent) || ItemExtent <= 0 || Overscan < 0 || MaxRealizedItems <= 0
             || Width is { } w && (!float.IsFinite(w) || w < 0)
-            || Height is { } h && (!float.IsFinite(h) || h < 0))
+            || Height is { } h && (!float.IsFinite(h) || h < 0)
+            || AccessibilityItemScroll is not null && (Axis != UiScrollAxis.Vertical || ExtentIndex is not null))
             throw new ArgumentOutOfRangeException(nameof(UiVirtualListOptions));
         return this;
     }
@@ -244,7 +246,8 @@ public class UiVirtualList<TSource> : UiWidget, IUiVerticalScrollNode where TSou
             offset = ui.RenderVirtualViewport("VirtualList", size, _geometry,
                 _offset, _offsetChanged, horizontal, rightToLeft, _owner, _renderViewport, _automation,
                 restoreAnchor, out var anchorDeferred, verticalNode: horizontal ? null : this,
-                allowMouseContentDrag: _options.AllowMouseContentDrag);
+                allowMouseContentDrag: _options.AllowMouseContentDrag,
+                itemScroll: _options.AccessibilityItemScroll, itemExtent: _options.ItemExtent);
             _preserveAnchor |= anchorDeferred;
             if (!anchorDeferred && _options.ExtentIndex is null)
                 _anchor = null;

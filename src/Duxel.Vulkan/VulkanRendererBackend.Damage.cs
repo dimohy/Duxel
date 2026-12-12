@@ -17,7 +17,7 @@ public sealed unsafe partial class VulkanRendererBackend
         public long RetainedCommandRevision;
         public string? Key;
         public ulong Revision;
-        public ulong TextureRevision, WhiteBackdropRevision;
+        public ulong TextureRevision, SecondaryTextureRevision;
         public uint IndexOrigin;
         public byte[] Geometry = [], Indices = [];
         public int GeometryLength, IndexLength, Readers;
@@ -30,9 +30,10 @@ public sealed unsafe partial class VulkanRendererBackend
         public bool Initialized;
         public ulong Epoch;
         public readonly List<DamageCommand> Commands = [];
+        public readonly List<DamageCamera> Cameras = [];
     }
     private readonly bool _damageEnabled = Environment.GetEnvironmentVariable("DUXEL_VK_DAMAGE") != "0";
-    private readonly bool _projectedDamageEnabled = Environment.GetEnvironmentVariable("DUXEL_VK_PROJECTED_DAMAGE") == "1";
+    private readonly string? _projectedDamageSetting = Environment.GetEnvironmentVariable("DUXEL_VK_PROJECTED_DAMAGE");
     private readonly record struct DamageCamera(Matrix4x4 Transform, UiRect? Viewport, int DepthScope);
     private readonly List<DamageCamera> _damageCameras = [];
     private readonly List<DamageCamera> _nextDamageCameras = [];
@@ -41,7 +42,8 @@ public sealed unsafe partial class VulkanRendererBackend
     private readonly bool _sparseDamageEnabled = Environment.GetEnvironmentVariable("DUXEL_VK_SPARSE_DAMAGE") != "0";
     private DamageImage[] _damageImages = [];
     // The last repaired image owns this history, including for the shared MSAA attachment.
-    private List<DamageCommand> _damageLatest = [];
+    private DamageImage _damageLatestImage = new();
+    private List<DamageCommand> _damageLatest => _damageLatestImage.Commands;
     private readonly List<DamageCommand> _damageCurrent = [];
     private readonly Stack<DamageCommand> _damageFree = [];
     private ulong _damageEpoch;
@@ -105,7 +107,7 @@ public sealed unsafe partial class VulkanRendererBackend
         _damageImages = new DamageImage[count];
         for (var i = 0; i < count; i++)
             _damageImages[i] = new();
-        _damageLatest = [];
+        _damageLatestImage = new();
         _damageCurrent.Clear();
         _damageFree.Clear();
         _damageMsaaInitialized = false;
@@ -144,14 +146,15 @@ public sealed unsafe partial class VulkanRendererBackend
         }
 
         // Rebuild depth from all intersecting commands within each repair area.
-        // Camera and depth-scope changes invalidate the entire image history.
         _nextDamageCameras.Clear();
         var hasOtherDepthScene = false;
         foreach (var list in data.DrawLists)
         {
             if (list.Scene3D is { } scene && !IsScreenAlignedScene(scene))
             {
-                if (_projectedDamageEnabled && IsDamagePlane(scene))
+                // Identity projection is used by viewport-clipped parallax layers.
+                if (_projectedDamageSetting != "0" && (scene.Transform.IsIdentity || _projectedDamageSetting == "1")
+                    && IsDamagePlane(scene))
                 {
                     if (hasOtherDepthScene)
                     {
@@ -184,9 +187,13 @@ public sealed unsafe partial class VulkanRendererBackend
         }
         if (!CollectionsMarshal.AsSpan(_damageCameras).SequenceEqual(CollectionsMarshal.AsSpan(_nextDamageCameras)))
         {
+            // Identity planes can move or clip as their host scrolls. Each acquired image
+            // records their old viewports. Keep the full fallback for other camera changes.
+            if (_damageCameras.Exists(static camera => !camera.Transform.IsIdentity) ||
+                _nextDamageCameras.Exists(static camera => !camera.Transform.IsIdentity))
+                _damageEpoch++;
             _damageCameras.Clear();
             _damageCameras.AddRange(_nextDamageCameras);
-            _damageEpoch++;
         }
 
         _damageCurrent.Clear();
@@ -225,7 +232,7 @@ public sealed unsafe partial class VulkanRendererBackend
         var singleTexture = true;
         foreach (ref readonly var command in list.Commands.AsSpan())
         {
-            if (command.Callback is not null || command.UserData is not null || command.WhiteBackdropTextureId.HasValue
+            if (command.Callback is not null || command.UserData is not null || command.SecondaryTextureId.HasValue
                 || command.ElementCount != 0 && texture is { } current && current != command.TextureId)
             {
                 singleTexture = false;
@@ -267,7 +274,7 @@ public sealed unsafe partial class VulkanRendererBackend
         snapshot.Revision = revision;
         snapshot.Bounds = ProjectDamageBounds(retained.Bounds, default, in view, in context);
         snapshot.TextureRevision = textureRevision;
-        snapshot.WhiteBackdropRevision = 0;
+        snapshot.SecondaryTextureRevision = 0;
         snapshot.GeometryLength = snapshot.IndexLength = snapshot.PaintMaskCount = 0;
         snapshot.IndexOrigin = 0;
         _damageCurrent.Add(snapshot);
@@ -278,7 +285,7 @@ public sealed unsafe partial class VulkanRendererBackend
     {
         var slot = _damageCurrent.Count;
         var textureRevision = _paintTextureRevisions.GetValueOrDefault(command.TextureId);
-        var whiteRevision = command.WhiteBackdropTextureId is { } white ? _paintTextureRevisions.GetValueOrDefault(white) : 0;
+        var secondaryRevision = command.SecondaryTextureId is { } secondary ? _paintTextureRevisions.GetValueOrDefault(secondary) : 0;
         var previous = slot < _damageLatest.Count ? _damageLatest[slot] : null;
         ReadOnlySpan<byte> geometry = [], indices = [];
         uint indexOrigin = 0;
@@ -287,7 +294,7 @@ public sealed unsafe partial class VulkanRendererBackend
 
         if (previous is not null && previous.WidgetTransform == widget && previous.ProjectedPlane == plane && previous.Key == key
             && previous.Revision == revision && previous.TextureRevision == textureRevision
-            && previous.WhiteBackdropRevision == whiteRevision && EquivalentDamageCommand(previous.Command, command, key is null)
+            && previous.SecondaryTextureRevision == secondaryRevision && EquivalentDamageCommand(previous.Command, command, key is null)
             && PaintMasksEqual(previous, list, command) && geometry.SequenceEqual(previous.Geometry.AsSpan(0, previous.GeometryLength))
             && EquivalentDamageIndices(previous.Indices.AsSpan(0, previous.IndexLength), previous.IndexOrigin, indices, indexOrigin))
         {
@@ -316,7 +323,7 @@ public sealed unsafe partial class VulkanRendererBackend
         snapshot.Revision = revision;
         snapshot.Bounds = pixels;
         snapshot.TextureRevision = textureRevision;
-        snapshot.WhiteBackdropRevision = whiteRevision;
+        snapshot.SecondaryTextureRevision = secondaryRevision;
         snapshot.IndexOrigin = indexOrigin;
         CapturePaintMasks(snapshot, list, command);
         if (snapshot.Geometry.Length < geometry.Length)
@@ -366,7 +373,10 @@ public sealed unsafe partial class VulkanRendererBackend
         _presentedDamageValid = false;
         _damageCurrent.Clear();
         foreach (var old in _damageImages)
+        {
             ReleaseDamageCommands(old.Commands);
+            old.Cameras.Clear();
+        }
         _damageFree.Clear();
     }
 
@@ -396,11 +406,11 @@ public sealed unsafe partial class VulkanRendererBackend
         else
         {
             _damagePlanReason = "compared";
-            CompareDamageCommands(image.Commands, _damageCurrent, ref dirty);
+            CompareDamageHistory(image, ref dirty);
             // The shared multisample attachment and this resolved image may hold
             // different historical frames. Repair the union before partial resolve.
-            if (_msaaSampleCount != SampleCountFlags.Count1Bit && !ReferenceEquals(image.Commands, _damageLatest))
-                CompareDamageCommands(_damageLatest, _damageCurrent, ref dirty);
+            if (_msaaSampleCount != SampleCountFlags.Count1Bit && !ReferenceEquals(image, _damageLatestImage))
+                CompareDamageHistory(_damageLatestImage, ref dirty);
         }
         OverrideValidationDamage(ref dirty, in full);
         var left = (int)Math.Clamp(Math.Floor(dirty.X), 0, full.Width);
@@ -416,11 +426,43 @@ public sealed unsafe partial class VulkanRendererBackend
             command.Readers++;
         ReleaseDamageCommands(image.Commands);
         image.Commands.AddRange(_damageCurrent);
+        image.Cameras.Clear();
+        image.Cameras.AddRange(_damageCameras);
         image.Epoch = _damageEpoch;
-        _damageLatest = image.Commands;
+        _damageLatestImage = image;
         // A shrinking scene must not keep the largest historical spare pool.
         TrimDamageSnapshotPool();
     }
+
+    private void CompareDamageHistory(DamageImage image, ref UiRect dirty)
+    {
+        CompareDamageCommands(image.Commands, _damageCurrent, ref dirty);
+        var previous = CollectionsMarshal.AsSpan(image.Cameras);
+        var current = CollectionsMarshal.AsSpan(_damageCameras);
+        if (previous.SequenceEqual(current))
+            return;
+
+        // A scope change can also change depth clears, so include the entire old and
+        // new viewport even where the changing plane itself has no painted geometry.
+        var first = 0;
+        while (first < previous.Length && first < current.Length && previous[first] == current[first])
+            first++;
+        while (previous.Length > first && current.Length > first && previous[^1] == current[^1])
+        {
+            previous = previous[..^1];
+            current = current[..^1];
+        }
+        foreach (ref readonly var camera in previous[first..])
+            IncludeDamageBounds(ref dirty, DamageViewport(camera.Viewport));
+        foreach (ref readonly var camera in current[first..])
+            IncludeDamageBounds(ref dirty, DamageViewport(camera.Viewport));
+    }
+
+    private UiRect DamageViewport(UiRect? viewport) => viewport is { } bounds
+        ? new((bounds.X - _damagePixelOffset.X) * _damagePixelScale.X,
+            (bounds.Y - _damagePixelOffset.Y) * _damagePixelScale.Y,
+            bounds.Width * _damagePixelScale.X, bounds.Height * _damagePixelScale.Y)
+        : _logicalDamageFullBounds;
 
     private void CompareDamageCommands(List<DamageCommand> previous, List<DamageCommand> current, ref UiRect dirty)
     {
@@ -512,7 +554,7 @@ public sealed unsafe partial class VulkanRendererBackend
         return before.Key == after.Key && before.Revision == after.Revision
             && before.RetainedCommandRevision == after.RetainedCommandRevision
             && before.WidgetTransform == after.WidgetTransform && before.ProjectedPlane == after.ProjectedPlane
-            && before.TextureRevision == after.TextureRevision && before.WhiteBackdropRevision == after.WhiteBackdropRevision
+            && before.TextureRevision == after.TextureRevision && before.SecondaryTextureRevision == after.SecondaryTextureRevision
             && EquivalentDamageCommand(before.Command, after.Command, before.Key is null)
             && before.Geometry.AsSpan(0, before.GeometryLength).SequenceEqual(after.Geometry.AsSpan(0, after.GeometryLength))
             && EquivalentDamageIndices(before.Indices.AsSpan(0, before.IndexLength), before.IndexOrigin, after.Indices.AsSpan(0, after.IndexLength), after.IndexOrigin)

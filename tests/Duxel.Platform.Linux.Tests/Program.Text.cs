@@ -36,6 +36,7 @@ internal static unsafe partial class Program
 
         using var text = new LinuxPlatformTextBackend();
         TextLetterSpacingChecks.Run(text, latinPath, cjkPath, Check);
+        CheckLineSeparatorGeometry(text, latinPath, Check);
         var glyphCoverage = (IPlatformTextGlyphCoverageBackend)text;
         var missingSecureGlyph = new PlatformTextMeasureRequest(latinPath, cjkPath, "A\U0010FFFF\u0301한", 24);
         var maskedSecureGlyph = glyphCoverage.MaskMissingGlyphs(missingSecureGlyph, '\uE000');
@@ -155,6 +156,29 @@ internal static unsafe partial class Program
             RuntimeInformation.FrameworkDescription, RuntimeInformation.OSDescription,
             RuntimeInformation.ProcessArchitecture.ToString(), "text", [latinPath, cjkPath], checks.Count, checks, sampleResults),
             LinuxValidationJson.Default.LinuxTextResult));
+    }
+
+    private static void CheckLineSeparatorGeometry(LinuxPlatformTextBackend backend, string font, Action<bool, string> check)
+    {
+        const string value = "\u2028Ab\u2028\u2028אב\u2028";
+        foreach (var direction in Enum.GetValues<PlatformTextParagraphDirection>())
+        {
+            var layout = backend.CreateParagraph(new(value, [new(0, value.Length, font, null, 16)], direction: direction),
+                vectorMetrics: false);
+            var lines = layout.Lines.Span;
+            var boundaries = layout.Lines.ToArray().Select(line => (line.Start, line.Length, line.NewlineLength)).ToArray();
+            check(boundaries.SequenceEqual([(0, 0, 1), (1, 2, 1), (4, 0, 1), (5, 2, 1), (8, 0, 0)]),
+                $"Pango reserves line separators outside the text extents, including empty rows ({direction})");
+            var validEnds = true;
+            foreach (var line in lines)
+            {
+                var selection = line.Geometry.SelectionFragments(0, line.Length);
+                validEnds &= line.Geometry.Length == line.Length &&
+                    float.IsFinite(line.Geometry.CaretX(line.Length)) &&
+                    (line.Length == 0 ? selection.Length == 0 : selection.Sum(part => part.Width) > 0);
+            }
+            check(validEnds, $"Pango caret and selection geometry stop before each authored separator ({direction})");
+        }
     }
 
     private static int FontGlyphIndex(string path, int codepoint)

@@ -42,7 +42,10 @@ public sealed partial class UiImmediateContext
         if (previous is null || _textFocusOwners is null || !_textFocusOwners.TryGetValue(previous, out var weak))
             return;
         if (weak.TryGetTarget(out var owner))
+        {
+            owner.Interaction?.ClearFocus();
             owner.FocusLost?.Invoke(this, previous, current);
+        }
         else
             _textFocusOwners.Remove(previous);
     }

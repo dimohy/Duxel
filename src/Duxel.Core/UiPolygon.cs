@@ -50,6 +50,21 @@ public sealed class UiPolygon
         return _vertices[end != 0 ? end - 1 : index == 0 ? _vertices.Length - 1 : index - 1];
     }
 
+    internal Span<float> ScanlineCrossings(float y, Span<float> storage)
+    {
+        var count = 0;
+        for (var index = 0; index < _vertices.Length; index++)
+        {
+            var first = PreviousVertex(index);
+            var last = _vertices[index];
+            if ((first.Y > y) != (last.Y > y))
+                storage[count++] = first.X + (last.X - first.X) * ((y - first.Y) / (last.Y - first.Y));
+        }
+        var crossings = storage[..count];
+        crossings.Sort();
+        return crossings;
+    }
+
     /// <summary>Creates one even-odd outline from multiple independently closed contours.</summary>
     public static UiPolygon FromContours(IEnumerable<IEnumerable<UiVector2>> contours)
         => CreateContours(contours, MaximumVertices);
@@ -198,5 +213,43 @@ public sealed class UiPolygon
                 inside = !inside;
         }
         return Math.Sqrt(minSquared) * (inside ? -1 : 1);
+    }
+
+    // The backdrop has no rectangular strip outside a full-size sheet. Search the
+    // remaining even-odd gaps on horizontal lines between the visible contour rows.
+    internal UiVector2? FindUnfilledPoint(UiRect visible)
+    {
+        var left = Math.Max(0, visible.X);
+        var right = Math.Min(1, visible.X + visible.Width);
+        var top = Math.Max(0, visible.Y);
+        var bottom = Math.Min(1, visible.Y + visible.Height);
+        if (left >= right || top >= bottom)
+            return null;
+        var capacity = _vertices.Length + 2;
+        Span<float> rows = capacity <= MaximumVertices + 2 ? stackalloc float[capacity] : new float[capacity];
+        Span<float> crossings = capacity <= MaximumVertices + 2 ? stackalloc float[capacity] : new float[capacity];
+        rows[0] = top;
+        var rowCount = 1;
+        foreach (var vertex in _vertices)
+            if (vertex.Y > top && vertex.Y < bottom)
+                rows[rowCount++] = vertex.Y;
+        rows[rowCount++] = bottom;
+        rows[..rowCount].Sort();
+        for (var row = 1; row < rowCount; row++)
+        {
+            if (rows[row] <= rows[row - 1])
+                continue;
+            var y = (rows[row] + rows[row - 1]) / 2;
+            var edges = ScanlineCrossings(y, crossings);
+            var count = edges.Length;
+            for (var i = 0; i <= count; i += 2)
+            {
+                var from = i == 0 ? left : MathF.Max(left, edges[i - 1]);
+                var to = i == count ? right : MathF.Min(right, edges[i]);
+                if (from < to)
+                    return new((from + to) / 2, y);
+            }
+        }
+        return null;
     }
 }

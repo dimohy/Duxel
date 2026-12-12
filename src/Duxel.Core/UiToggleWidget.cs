@@ -52,6 +52,8 @@ public interface IUiTogglePresentation
     static abstract UiToggleLayout Measure(UiControlContext context,UiVector2 textSize,bool hasLabel);
     static virtual UiToggleLayout Arrange(UiControlContext context,UiToggleLayout layout,UiVector2 allocatedSize)
         =>throw new NotSupportedException("This Toggle presentation must implement Arrange to accept a different parent allocation.");
+    /// <summary>Returns the input and accessibility bounds within the allocated toggle area.</summary>
+    static virtual UiRect InputBounds(UiControlContext context, UiRect allocation, bool? value) => allocation;
     static abstract void Paint(UiControlContext context,string text,UiVector2 textSize,UiRect bounds,
         UiToggleLayout layout,UiButtonInteraction interaction,bool? value);
 }
@@ -107,6 +109,7 @@ public class UiToggle<TValue,TValuePolicy,TBehavior,TPresentation>:UiControlWidg
     }
 
     protected virtual void OnChanged(TValue value)=>Value.Value=value;
+    protected virtual bool IsReadOnly => false;
     public UiButtonContent Content { get; init; }
     private protected virtual UiSwitchIcons? SwitchIcons => null;
     protected override bool CanRetainMeasurement => TPresentation.CanRetainMeasurement;
@@ -121,7 +124,7 @@ public class UiToggle<TValue,TValuePolicy,TBehavior,TPresentation>:UiControlWidg
         {
             if (ui.Toggle<TValue,TValuePolicy,TBehavior,TPresentation>(PrimaryInputId(Label), Label, ref value,
                 constrainLayout: true, focusOnly: focusOnly, reducedMotion: ReducedMotion, switchIcons: SwitchIcons, content: Content,
-                paintOwner: this))
+                paintOwner: this, readOnly: IsReadOnly))
                 OnChanged(value);
         }
         finally

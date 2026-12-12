@@ -21,6 +21,7 @@ public sealed partial class UiImmediateContext
         input.Surface = surfaceId;
         input.SeenFrame = GetFrameCount();
         input.Parent = _drawingOverlay;
+        input.PaintCapturePolicy = ActiveOwnedSurfacePolicy;
         input.MenuParent = _drawingMenu;
         input.MotionEnabled = options.MotionEnabled;
         if (!options.MotionEnabled)
@@ -62,10 +63,21 @@ public sealed partial class UiImmediateContext
             return;
         var opened = !wasOpen;
         using var screen = BeginWidgetScreenSpace();
-        if (!opened && !options.SuppressEscapeDismissal && OverlayOwnsEscape(input, includeTrigger: false)
+        bool Dismiss()
+        {
+            if (widget.DismissRequested is { } callback)
+            {
+                callback();
+                if (widget.Open?.Value == true)
+                    return false;
+            }
+            return RequestOverlayChange(input, false, true);
+        }
+        if (!opened && (!options.SuppressEscapeDismissal || widget.DismissOnBack) && OverlayOwnsEscape(input, includeTrigger: false)
             && string.IsNullOrEmpty(_imeHandler?.GetCompositionText())
-            && _keyEvents.Any(key => key.IsDown && key.Key == UiKey.Escape && key.Modifiers == 0)
-            && RequestOverlayChange(input, false, true))
+            && _keyEvents.Any(key => !options.SuppressEscapeDismissal && key.IsDown && key.Key == UiKey.Escape && key.Modifiers == 0
+                || widget.DismissOnBack && UiDrawerBackGesture.IsBackKey(key))
+            && Dismiss())
             return;
         var viewport = GetOverlayViewport();
         var width = MathF.Min(options.Width, viewport.Width);
@@ -73,10 +85,22 @@ public sealed partial class UiImmediateContext
         var padding = metrics.Padding + metrics.BorderWidth;
         var innerWidth = MathF.Max(0, width - 2 * padding);
         var innerMaximumHeight = MathF.Max(0, maximumHeight - 2 * padding);
-        widget.Body.Configure(viewport.Width <= 480, viewport.Height <= 359, options.HasCloseButton, options.CloseLabel, innerMaximumHeight);
         var context = new UiControlContext(this);
         using var text = TPresentation.BeginBodyText(context);
-        var natural = context.MeasureParentDataChild(widget.Body, null, new(innerWidth, innerWidth, 0, float.PositiveInfinity));
+        UiVector2 natural;
+        if (widget.Body is { } body)
+        {
+            body.Configure(viewport.Width <= 480, viewport.Height <= 359, options.HasCloseButton, options.CloseLabel, innerMaximumHeight);
+            natural = context.MeasureParentDataChild(body, null, new(innerWidth, innerWidth, 0, float.PositiveInfinity));
+        }
+        else
+        {
+            widget.ConfigureBodyHeight?.Invoke(innerMaximumHeight);
+            var minimumBodyWidth = MathF.Min(widget.MinimumBodyWidth, innerWidth);
+            natural = context.MeasureParentDataChild(widget.Content, null, new(minimumBodyWidth, innerWidth, 0, float.PositiveInfinity));
+            innerWidth = natural.X;
+            width = innerWidth + 2 * padding;
+        }
         var bodyHeight = MathF.Min(innerMaximumHeight, natural.Y);
         var height = MathF.Min(maximumHeight, bodyHeight + 2 * padding);
         var bounds = new UiRect(viewport.X + (viewport.Width - width) / 2, viewport.Y + (viewport.Height - height) / 2, width, height);
@@ -99,7 +123,8 @@ public sealed partial class UiImmediateContext
         var exclusive = options.Type != UiDialogType.NonModal;
         var focusOnActivation = opened || exclusive && !input.WasExclusive && !OverlayContains(input, _state.FocusedId);
         input.AdditionalBlockingBounds = exclusive ? viewport : null;
-        if (!opened && options.Type == UiDialogType.Modal && options.LightDismiss)
+        if (!opened && options.LightDismiss && (options.Type == UiDialogType.Modal
+            || options.Type == UiDialogType.Alert && widget.AllowAlertLightDismiss))
         {
             var inside = OverlayPointerInside(input);
             if (_leftMousePressed)
@@ -107,7 +132,7 @@ public sealed partial class UiImmediateContext
             var dismiss = _leftMouseReleased && input.BackdropPressed && !inside;
             if (!_leftMouseDown || _leftMouseReleased)
                 input.BackdropPressed = false;
-            if (dismiss && RequestOverlayChange(input, false, true))
+            if (dismiss && Dismiss())
                 return;
         }
         _state.ReleasePreviousPopupKeyboard(surfaceId);
@@ -141,14 +166,25 @@ public sealed partial class UiImmediateContext
                 color = new((color.Rgba & 0x00ffffff) | ((uint)MathF.Round((color.Rgba >> 24) * motion.BackdropOpacity) << 24));
                 AddRectFilled(viewport, color, _whiteTexture);
             }
-            var shadow = input.Shadow ??= new(TPresentation.Shadow(context));
-            shadow.Options = TPresentation.Shadow(context);
+            var style = widget.ResolveSurfaceStyle?.Invoke(context, bounds);
+            var shadowOptions = style?.Shadow ?? TPresentation.Shadow(context);
+            var shadow = input.Shadow ??= new(shadowOptions);
+            shadow.Options = shadowOptions;
             if (options.MotionEnabled)
                 motionCapture = BeginInteractivePaintGroup(input.SurfacePaint ??= new(), shadow.Options.PaintBounds(bounds));
             if (motionActive)
                 motionCoordinates = BeginWidgetAffineSpace(matrix, motion.Scale, viewport, rasterScale: 1);
-            context.BoxShadow(shadow, bounds, metrics.CornerRadius);
-            context.Frame(bounds, TPresentation.Background(context), default, metrics.CornerRadius, 0);
+            if (style is { } surface)
+            {
+                surface.PaintShadow(context, bounds, shadow);
+                surface.Paint(context, bounds);
+                surface.PaintBorder(context, bounds);
+            }
+            else
+            {
+                context.BoxShadow(shadow, bounds, metrics.CornerRadius);
+                context.Frame(bounds, TPresentation.Background(context), default, metrics.CornerRadius, 0);
+            }
             _accessibilityWidget = null;
             _accessibilityParent = surfaceId;
             _drawingOverlay = input;
@@ -157,9 +193,10 @@ public sealed partial class UiImmediateContext
             _accessibility?.SetModal(surfaceId, exclusive);
             _accessibility?.SetDialogDescription(surfaceId, options.Description);
             var previousFocus = _state.FocusedId;
-            PushStyleColor(UiStyleColor.Text, TPresentation.Foreground(context));
+            PushStyleColor(UiStyleColor.Text, style?.Foreground ?? TPresentation.Foreground(context));
             try
             {
+                using var shapeClip = style?.ClipContents(context, bounds) ?? default;
                 RenderParentDataChild(widget.Viewport, null, bodyBounds, bodyBounds);
             }
             finally { PopStyleColor(); }
@@ -193,7 +230,7 @@ public sealed partial class UiImmediateContext
         var layout = body.Layout(context);
         var origin = AllocateLayoutBox(layout.Size);
         var clip = new UiRect(origin.X, origin.Y, layout.Size.X, layout.Size.Y);
-        var gap = TPresentation.Metrics.Gap;
+        var gap = body.Metrics.Gap;
         if (body.HeaderNavigation is { } navigation)
         {
             var bounds = new UiRect(origin.X, origin.Y, layout.Size.X, layout.NavigationHeight);

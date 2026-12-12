@@ -1,5 +1,20 @@
 namespace Duxel.Core;
 
+public enum UiAnimationRepeatMode
+{
+    Restart,
+    Reverse
+}
+
+/// <summary>Repeats a timed animation for a finite number of iterations.</summary>
+/// <param name="Iterations">The total number of plays, including the first one.</param>
+/// <param name="Mode">Whether to restart or alternate direction.</param>
+/// <param name="StartOffsetSeconds">A positive value starts partway through playback. A negative value delays the first play.</param>
+[UiDslOptions]
+public readonly record struct UiAnimationRepeat(int Iterations, UiAnimationRepeatMode Mode = UiAnimationRepeatMode.Restart,
+    float StartOffsetSeconds = 0);
+
+[UiDslOptions]
 public readonly record struct UiTransitionOptions(double DurationSeconds = .16,
     UiAnimationEasing Easing = UiAnimationEasing.OutCubic, bool ReducedMotion = false,
     double FrameIntervalSeconds = UiTransitionOptions.DefaultFrameIntervalSeconds)
@@ -11,15 +26,43 @@ public readonly record struct UiTransitionOptions(double DurationSeconds = .16,
     {
         get; init;
     }
+    /// <summary>Defines intermediate progress and segment easing for the transition.</summary>
+    public UiAnimationKeyframes? Keyframes { get; init; }
+    /// <summary>Waits before each forward play. Reverse playback also reverses this interval.</summary>
+    public double DelaySeconds { get; init; }
+    public UiAnimationRepeat? Repeat { get; init; }
     internal bool KeepFirstVisibleStep { get; init; }
+    internal Func<double, double>? CustomProgress { get; init; }
+    internal double TotalDurationSeconds =>
+        Math.Max(0, (DelaySeconds + DurationSeconds) * (Repeat?.Iterations ?? 1) - (Repeat?.StartOffsetSeconds ?? 0));
+
     public UiTransitionOptions() : this(.16, UiAnimationEasing.OutCubic, false, DefaultFrameIntervalSeconds) { }
     public UiTransitionOptions Validate()
     {
         if (!double.IsFinite(DurationSeconds) || DurationSeconds < 0
             || !double.IsFinite(FrameIntervalSeconds) || FrameIntervalSeconds <= 0 || !Enum.IsDefined(Easing))
             throw new ArgumentOutOfRangeException(nameof(UiTransitionOptions));
+        if (!double.IsFinite(DelaySeconds) || DelaySeconds < 0 || !double.IsFinite(TotalDurationSeconds))
+            throw new ArgumentOutOfRangeException(nameof(DelaySeconds), "The timed animation must fit the finite UI clock.");
+        if (Repeat is { } repeat && (repeat.Iterations < 1 || !Enum.IsDefined(repeat.Mode) || !float.IsFinite(repeat.StartOffsetSeconds)))
+            throw new ArgumentOutOfRangeException(nameof(Repeat));
+        if (Keyframes is not null && (Curve.HasValue || CustomProgress is not null))
+            throw new ArgumentException("Use keyframes or a custom timing curve for a transition.", nameof(Keyframes));
         Curve?.Validate();
         return this;
+    }
+
+    internal double PlayTime(double elapsed)
+    {
+        if (Repeat is not { } repeat)
+            return elapsed;
+        var elapsedWithOffset = elapsed + repeat.StartOffsetSeconds;
+        var cycle = DelaySeconds + DurationSeconds;
+        if (elapsedWithOffset <= 0 || cycle == 0)
+            return elapsedWithOffset;
+        var iteration = (long)Math.Min(Math.Floor(elapsedWithOffset / cycle), repeat.Iterations - 1);
+        var withinCycle = Math.Clamp(elapsedWithOffset - iteration * cycle, 0, cycle);
+        return repeat.Mode == UiAnimationRepeatMode.Reverse && (iteration & 1) != 0 ? cycle - withinCycle : withinCycle;
     }
 }
 public readonly record struct UiTransitionFrame(float Value, bool Running, double? NextFrameTimeSeconds);
@@ -30,6 +73,7 @@ public struct UiFloatTransition
     private float _from, _target;
     private double _started, _lastTime;
     private UiTransitionOptions _options;
+    private double[]? _keyframeTangents;
     private bool _initialized, _configured;
 
     public UiFloatTransition(float initialValue)
@@ -49,7 +93,8 @@ public struct UiFloatTransition
         if (!float.IsFinite(target) || !double.IsFinite(timeSeconds) || timeSeconds < 0 || _configured && timeSeconds < _lastTime)
             throw new ArgumentOutOfRangeException(nameof(timeSeconds), "A transition requires finite values and a monotonic UI clock.");
         var settings = (options ?? new UiTransitionOptions()).Validate();
-        if (!double.IsFinite(timeSeconds + settings.DurationSeconds))
+        var duration = settings.TotalDurationSeconds;
+        if (!double.IsFinite(timeSeconds + duration))
             throw new ArgumentOutOfRangeException(nameof(options), "The transition end must fit the finite UI clock.");
         if (!_initialized)
         {
@@ -65,23 +110,39 @@ public struct UiFloatTransition
             _target = target;
             _started = timeSeconds;
             _options = settings;
+            _keyframeTangents = current != target && !settings.ReducedMotion && duration > 0
+                ? settings.Keyframes?.PrepareTangents(current, target) : null;
             _configured = true;
         }
         _lastTime = timeSeconds;
-        if (settings.ReducedMotion || settings.DurationSeconds == 0)
+        if (settings.ReducedMotion || duration == 0)
             _from = _target;
         var value = Sample(timeSeconds);
-        var end = _started + settings.DurationSeconds;
+        var end = _started + duration;
         var running = _from != _target && timeSeconds < end;
-        return new(value, running, running ? Math.Min(end, timeSeconds + settings.FrameIntervalSeconds) : null);
+        var firstPlay = _started + (settings.DelaySeconds - (settings.Repeat?.StartOffsetSeconds ?? 0));
+        var next = Math.Min(end, Math.Max(firstPlay, timeSeconds + settings.FrameIntervalSeconds));
+        return new(value, running, running ? next : null);
     }
     internal float Sample(double time)
     {
-        if (!_configured || _options.ReducedMotion || _options.DurationSeconds == 0)
+        var elapsed = time - _started;
+        if (!_configured || _from == _target || _options.ReducedMotion || time >= _started + _options.TotalDurationSeconds)
             return _target;
-        var progress = (float)Math.Clamp((time - _started) / _options.DurationSeconds, 0, 1);
-        var eased = _options.Curve is { } curve ? curve.Evaluate(progress) : UiAnimationCurve.Evaluate(progress, _options.Easing);
-        var value = (float)(_from + ((double)_target - _from) * eased);
+        var playTime = _options.PlayTime(elapsed) - _options.DelaySeconds;
+        var progress = _options.DurationSeconds == 0 ? (playTime >= 0 ? 1f : 0f)
+            : (float)Math.Clamp(playTime / _options.DurationSeconds, 0, 1);
+        float value;
+        if (_options.Keyframes is { } keyframes)
+        {
+            value = keyframes.SampleValue(progress, _options.Easing, _from, _target, _keyframeTangents);
+        }
+        else
+        {
+            var eased = _options.CustomProgress is { } sample && progress is > 0 and < 1 ? sample(progress)
+                : _options.Curve is { } curve ? curve.Evaluate(progress) : UiAnimationCurve.Evaluate(progress, _options.Easing);
+            value = (float)(_from + ((double)_target - _from) * eased);
+        }
         if (!float.IsFinite(value))
             throw new InvalidOperationException("Transition interpolation must remain representable as a finite value.");
         return value;

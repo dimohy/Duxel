@@ -31,7 +31,7 @@ public sealed partial class UiState
         if (TextAutofillSuggestion is not { } suggestion)
             return;
         TextAutofillSuggestion = null;
-        CancelAutofillWork(suggestion.Cancellation, suggestion.Availability);
+        CancelTextProviderWork(suggestion.Cancellation, suggestion.Availability);
     }
 }
 
@@ -71,7 +71,7 @@ public sealed partial class UiImmediateContext
             var availability = generatePassword ? Task.FromResult(true) : Task.Run(async () =>
                 await provider!.HasSavedTextAsync(request, prefix, cancellation.Token).ConfigureAwait(false), cancellation.Token);
             _state.TextAutofillSuggestion = suggestion = new(id, request, prefix, cancellation, availability, generatePassword);
-            if (!generatePassword) WakeWhenAutofillCompletes(availability);
+            if (!generatePassword) WakeWhenTextProviderCompletes(availability);
         }
         suggestion.LastFrame = _state.FrameCount;
         if (!suggestion.Dismissed && suggestion.Availability.IsFaulted)

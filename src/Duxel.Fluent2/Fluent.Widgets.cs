@@ -1,5 +1,16 @@
 namespace Duxel.Core;
 
+public static partial class Fluent
+{
+    /// <summary>Creates a single-line editor with the supplied editing options.</summary>
+    public static UiFluentInput Input(string label, UiBinding<string> value, int maxLength, float width, UiInputOptions options)
+        => new(label, value, maxLength, width) { Options = options };
+
+    /// <summary>Creates a multiline editor with the supplied editing options.</summary>
+    public static UiFluentTextarea Textarea(string label, UiBinding<string> value, int maxLength, float width, float height,
+        UiMultilineInputOptions options) => new(label, value, maxLength, width, height) { Options = options };
+}
+
 [UiWidgetStyle(typeof(UiToggle<,,,>), typeof(bool), typeof(UiBooleanToggleValue), typeof(UiSpaceButtonBehavior), typeof(UiFluentCheckboxPresentation))]
 [UiComponent("Checkbox", UiComponentExposure.Fluent)]
 public partial class UiFluentCheckbox;

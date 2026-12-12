@@ -22,21 +22,48 @@ public sealed partial class UiImmediateContext
         return false;
     }
 
-    internal void TryFocusLayoutStop(int index)
+    internal void TryFocusLayoutStop(int index, bool showFocusIndicator = false)
     {
         if ((uint)index >= (uint)_currentTabStops.Count || _currentTabStops[index].PopupTier != _popupTierDepth ||
             _popupTierDepth < _blockingKeyboardTier)
             return;
-        FocusGroupControl(_currentTabStops[index].Id, keyboard: true, preserveFocusIndicator: true);
+        FocusGroupControl(_currentTabStops[index].Id, keyboard: true, preserveFocusIndicator: !showFocusIndicator);
         _focusedControlSeen = true;
         _focusedControlTier = _popupTierDepth;
+    }
+
+    internal void ConfigureDirectLayoutFocus(int index, int forward, int reverse)
+    {
+        if ((uint)index >= (uint)_currentTabStops.Count)
+            return;
+        var stop = _currentTabStops[index];
+        _currentTabStops[index] = stop with { SkipTab = true };
+        string? Destination(int target) => (uint)target < (uint)_currentTabStops.Count
+            && _currentTabStops[target].PopupTier == stop.PopupTier ? _currentTabStops[target].Id : null;
+        (_currentTabRoutes ??= new(StringComparer.Ordinal))[stop.Id] = (Destination(forward), Destination(reverse));
+    }
+
+    internal void CollapseLayoutTabRegion(int first, int preferred = -1)
+    {
+        if ((uint)first >= (uint)_currentTabStops.Count)
+            return;
+        if (preferred < first || preferred >= _currentTabStops.Count)
+            preferred = first;
+        var tier = _currentTabStops[first].PopupTier;
+        for (var index = first; index < _currentTabStops.Count; index++)
+        {
+            var stop = _currentTabStops[index];
+            if (stop.PopupTier == tier)
+                _currentTabStops[index] = stop with { TabRegion = first + 1, SkipTab = index != preferred };
+        }
     }
 
     internal bool TryTakeFocusedLayoutEscape(int firstTabStop)
     {
         if (!IsControlEnabled || _popupTierDepth < _blockingKeyboardTier || _focusGroupEscapeConsumed || _tooltipEscapeConsumed ||
-            _state.Modifiers != KeyModifiers.None || !string.IsNullOrEmpty(_imeHandler?.GetCompositionText()) ||
-            !IsKeyPressed(UiKey.Escape, repeat: false))
+            !string.IsNullOrEmpty(_imeHandler?.GetCompositionText()))
+            return false;
+        if (_state.Modifiers != KeyModifiers.None || !IsKeyPressed(UiKey.Escape, repeat: false))
             return false;
         if (!HasLayoutFocusFrom(firstTabStop))
             return false;
@@ -118,9 +145,15 @@ public sealed partial class UiImmediateContext
 
     private int NextControlTabStop(int focused, bool reverse)
     {
+        var region = focused >= 0 ? _previousTabStops[focused].TabRegion : 0;
+        bool InSameRegion(ControlTabStop stop) => region != 0 && stop.TabRegion == region;
         if (_previousFocusGroups.Count == 0)
-            return focused < 0 ? reverse ? _previousTabStops.Count - 1 : 0
+        {
+            var next = focused < 0 ? reverse ? _previousTabStops.Count - 1 : 0
                 : (focused + (reverse ? -1 : 1) + _previousTabStops.Count) % _previousTabStops.Count;
+            if (!_previousTabStops[next].SkipTab && !InSameRegion(_previousTabStops[next]))
+                return next;
+        }
         var first = 0;
         var end = _previousTabStops.Count;
         var restrictedTier = -1;
@@ -141,10 +174,25 @@ public sealed partial class UiImmediateContext
             candidate = first + (candidate - first + (reverse ? -1 : 1) + end - first) % (end - first);
             if (restrictedTier >= 0 && _previousTabStops[candidate].PopupTier != restrictedTier)
                 continue;
-            if (GroupAllowsTabStop(candidate, focused))
+            if (!_previousTabStops[candidate].SkipTab && !InSameRegion(_previousTabStops[candidate])
+                && GroupAllowsTabStop(candidate, focused))
                 return candidate;
         }
         return focused;
+    }
+
+    private int RoutedTabStop(int focused, bool reverse)
+    {
+        if (focused < 0 || _previousTabRoutes is null)
+            return -1;
+        var stop = _previousTabStops[focused];
+        if (!_previousTabRoutes.TryGetValue(stop.Id, out var route) || (reverse ? route.Reverse : route.Forward) is not { } target)
+            return -1;
+        for (var index = 0; index < _previousTabStops.Count; index++)
+            if (_previousTabStops[index].Id == target && _previousTabStops[index].PopupTier == stop.PopupTier
+                && GroupAllowsTabStop(index, focused))
+                return index;
+        return -1;
     }
 
     private void FocusGroupControl(string id, bool keyboard, bool preserveFocusIndicator = false,
@@ -161,7 +209,7 @@ public sealed partial class UiImmediateContext
                 _state.NavCursorVisible = true;
         }
         _ownedControlFocus = id;
-        _state.SetControlFocus(id, programmaticWithoutKeyboard : preserveFocusIndicator && !_state.NavCursorVisible);
+        _state.SetControlFocus(id, withoutKeyboard : preserveFocusIndicator && !_state.NavCursorVisible);
         CancelControlSpace();
         _requestFrame?.Invoke();
     }
@@ -222,10 +270,10 @@ public sealed partial class UiImmediateContext
         }
     }
 
-    private void ClaimFocusGroupPointer(UiRect bounds)
+    private void ClaimFocusGroupPointer(UiRect bounds, UiRect? pointerClip = null)
     {
         if (_focusGroupPointerDepth > 0 && !_layoutPointerBlocked && _popupTierDepth >= _blockingKeyboardTier
-            && IsHovering(IntersectRect(CurrentClipRect, bounds)))
+            && IsHovering(IntersectRect(pointerClip ?? CurrentClipRect, bounds)))
             _focusGroupPointerClaims++;
     }
 

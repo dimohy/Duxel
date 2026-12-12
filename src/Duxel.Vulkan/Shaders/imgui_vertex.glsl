@@ -199,7 +199,7 @@ void main()
     else
     {
         // Primitive mode: gl_InstanceIndex already includes firstInstance.
-        uint base = instanceIndex * (drawMode >= 2u ? 16u : 8u);
+        uint base = instanceIndex * (drawMode == 9u ? 24u : drawMode >= 2u ? 16u : 8u);
         vec4 rect = vec4(
             uintBitsToFloat(primitives.data[base]),
             uintBitsToFloat(primitives.data[base + 1u]),
@@ -248,9 +248,11 @@ void main()
             : (encodedRadius < 0.0
             ? 1u
             : ((encodedRadius > 0.0 || borderThickness > 0.0) ? 2u : 0u));
-        if (drawMode == 2u || drawMode == 4u || drawMode == 5u || drawMode == 6u)
+        if (drawMode == 2u || drawMode == 4u || drawMode == 5u || drawMode == 6u || drawMode == 11u)
         {
-            uint gradientMode = drawMode == 6u ? primitives.data[base + 15u] : drawMode;
+            bool textMask = drawMode == 11u;
+            bool explicitStops = drawMode == 6u || textMask;
+            uint gradientMode = explicitStops ? primitives.data[base + 15u] : drawMode;
             vec2 origin = uintBitsToFloat(uvec2(primitives.data[base + 8u], primitives.data[base + 9u]));
             vec2 relative = pos - origin;
             if (gradientMode == 2u)
@@ -266,16 +268,24 @@ void main()
                 fragPrimitiveKind = gradientMode == 4u ? 7u : 8u;
             }
             fragGradientSettings = uintBitsToFloat(uvec2(primitives.data[base + 12u], primitives.data[base + 13u]));
-            if (drawMode == 6u)
+            if (explicitStops)
             {
-                // Skip the rectangle and gradient header. The draw address is relative to this command.
+                // Skip the rectangle, gradient header and any glyph mask records.
                 uvec2 address = uvec2(primitives);
-                uint low = address.x + 64u;
+                uint low = address.x + (textMask ? 128u : 64u);
                 fragGradientStops = uvec3(low, address.y + (low < address.x ? 1u : 0u), primitives.data[base + 14u]);
                 fragGradientMiddleColor.a = 1.0;
             }
             else
                 fragGradientMiddleColor = unpackUnorm4x8(primitives.data[base + 14u]);
+        }
+        else if (drawMode == 12u)
+        {
+            vec2 origin = uintBitsToFloat(uvec2(primitives.data[base + 8u], primitives.data[base + 9u]));
+            vec2 uvScale = uintBitsToFloat(uvec2(primitives.data[base + 10u], primitives.data[base + 11u]));
+            vec2 uvOrigin = uintBitsToFloat(uvec2(primitives.data[base + 12u], primitives.data[base + 13u]));
+            fragGradientCoordinates.xy = uvOrigin + (pos - origin) * uvScale;
+            fragPrimitiveKind = 12u;
         }
         else if (drawMode == 3u)
         {
@@ -307,13 +317,18 @@ void main()
             fragGradientMiddleColor.a = 1.0;
             fragPrimitiveKind = 9u;
         }
-        else if (drawMode == 8u)
+        else if (drawMode == 8u || drawMode == 9u)
         {
             vec4 offsets = uintBitsToFloat(uvec4(primitives.data[base + 8u], primitives.data[base + 9u],
                 primitives.data[base + 10u], primitives.data[base + 11u]));
             float secondBlur = uintBitsToFloat(primitives.data[base + 12u]);
-            vec2 firstSupport = vec2(borderThickness * 2.0 + 1.0);
-            vec2 secondSupport = vec2(secondBlur * 2.0 + 1.0);
+            vec2 expansion = drawMode == 9u
+                ? uintBitsToFloat(uvec2(primitives.data[base + 16u], primitives.data[base + 17u]))
+                : vec2(0.0);
+            float ambientInset = drawMode == 9u ? uintBitsToFloat(primitives.data[base + 18u]) : 0.0;
+            float blurExtent = ambientInset > 0.0 ? 1.0 : 2.0;
+            vec2 firstSupport = vec2(borderThickness * blurExtent + 1.0) + halfSize * expansion.x;
+            vec2 secondSupport = vec2(secondBlur * blurExtent + 1.0) + halfSize * expansion.y;
             if (fragColor.a == 0.0)
             {
                 offsets.xy = vec2(0.0);
@@ -334,14 +349,38 @@ void main()
             fragGradientSettings = offsets.zw;
             // Optional corner radii share the second record; bit 31 marks a custom contour.
             fragGradientStops = uvec3(primitives.data[base + 13u], primitives.data[base + 14u], primitives.data[base + 15u]);
-            fragGradientMiddleColor.a = 1.0;
+            fragGradientMiddleColor = vec4(1.0 + expansion, ambientInset, 1.0);
             fragPrimitiveKind = 10u;
+        }
+        else if (drawMode == 10u)
+        {
+            vec4 parameters = uintBitsToFloat(uvec4(primitives.data[base + 8u], primitives.data[base + 9u],
+                primitives.data[base + 10u], primitives.data[base + 11u]));
+            fragGradientCoordinates.xy = localPosition + halfSize;
+            fragGradientSettings = parameters.xy;
+            fragGradientMiddleColor = vec4(parameters.zw, 0.0, 1.0);
+            fragPrimitiveKind = 11u;
+        }
+
+        if (drawMode == 11u || drawMode == 12u)
+        {
+            vec4 mask = uintBitsToFloat(uvec4(primitives.data[base + 16u], primitives.data[base + 17u],
+                primitives.data[base + 18u], primitives.data[base + 19u]));
+            vec2 offset = pos - mask.xy;
+            offset.x -= offset.y * uintBitsToFloat(primitives.data[base + 20u]);
+            vec2 coverage = offset / mask.zw;
+            vec4 uv = uintBitsToFloat(uvec4(primitives.data[base + 24u], primitives.data[base + 25u],
+                primitives.data[base + 26u], primitives.data[base + 27u]));
+            fragUV = mix(uv.xy, uv.zw, coverage);
+            fragPrimitiveData.xy = coverage;
+            fragPrimitiveParams.y = -1.0;
+            fragGradientMiddleColor.a = borderThickness;
         }
     }
 
     if (opacity < 0.999999)
     {
-        if (fragPrimitiveKind != 10u)
+        if (fragPrimitiveKind != 10u && fragPrimitiveKind != 11u)
         {
             fragColor.a *= opacity;
             fragBorderColor.a *= opacity;

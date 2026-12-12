@@ -75,6 +75,63 @@ internal static class Material3TooltipShapeTests
         CheckJoinedCaretOutline(check);
         CheckCaretPaintAndShadow(check);
         CheckContentAndShadow(check);
+        CheckThemeShape(check);
+    }
+
+    private static void CheckThemeShape(Action<bool, string> check)
+    {
+        const int width = 460;
+        const int height = 240;
+        var fill = new UiColor(23, 110, 145);
+        var background = new UiColor(240, 237, 240);
+        var idle = new UiInputState(new(-100, -100), false, false, false, false, false, false, 0, 0, [], [], default, default);
+        var cut = new Material3ThemeShape(Corners: new(TopStart: new(24), TopEnd: new(4)), CutCorners: true);
+        using var fixture = new PresentationReuseTests.Fixture(1, true, PresentationTestPlatform.CreatePixelSized(width, height));
+        using var tree = new UiAccessibilityTree();
+        fixture.Context.SetDesign(Material3Theme.Light);
+        fixture.Context.SetAccessibilityTree(tree);
+        foreach (var rich in new[] { false, true })
+        foreach (var rtl in new[] { false, true })
+        foreach (var explicitCorners in new[] { false, true })
+        {
+            var state = new Material3TooltipState(new Material3TooltipGroup());
+            var anchor = Material.Button("Anchor", static () => { });
+            var content = Dux.SizedBox(Material.Text("도움말이 있는 항목"), width: 86, height: 48);
+            var corners = explicitCorners ? new Material3SurfaceCorners() : null;
+            var tip = rich ? Material.RichTooltip(anchor, content, "Theme tooltip", state,
+                options: new(Position: UiPopupPosition.Below, Persistent: true, WithCaret: true, ContainerColor: fill, ShadowElevation: 0)
+                { Corners = corners })
+                : Material.PlainTooltip(anchor, content, "Theme tooltip", state,
+                new(Position: UiPopupPosition.Below, Persistent: true, WithCaret: true, ContainerColor: fill) { Corners = corners });
+            var shapes = rich ? new Material3ThemeShapes(Medium: cut) : new Material3ThemeShapes(ExtraSmall: cut);
+            using var root = Material.MaterialTheme(Material.MaterialTheme(tip), new(Shapes: shapes));
+            var tier = int.MinValue;
+            byte[] Frame(UiVector2? pointer = null) => fixture.Capture(ui =>
+            {
+                ui.EnableRootViewportContentLayout(contentPadding: 48);
+                ui.GetWindowDrawList().AddRectFilled(new(0, 0, width, height), background, ui.WhiteTextureId);
+                using var direction = ui.BeginFluentProvider(null, direction: rtl ? UiFlowDirection.RightToLeft : UiFlowDirection.LeftToRight);
+                root.Render(ui);
+                tier = ui.GetHoveredPopupTier();
+            }, pointer is { } at ? idle with { MousePosition = at } : idle, prefersReducedMotion: true);
+            state.Show();
+            var pixels = Frame();
+            var surface = tree.CaptureSnapshot().Elements.Single(e => e.Node.Name == "Theme tooltip").Node.Bounds;
+            var leading = new UiVector2(rtl ? surface.X + surface.Width - 8 : surface.X + 7, surface.Y + 9);
+            var trailing = new UiVector2(rtl ? surface.X + 7 : surface.X + surface.Width - 8, surface.Y + 9);
+            UiColor Pixel(UiVector2 at) => new(BinaryPrimitives.ReadUInt32LittleEndian(
+                pixels.AsSpan(((int)at.Y * width + (int)at.X) * 4, 4)));
+            check(Pixel(leading) == (explicitCorners ? fill : background) && Pixel(trailing) == fill,
+                $"Tooltip theme cut corner mirrors and respects explicit outline (rich={rich}, RTL={rtl}, explicit={explicitCorners})");
+            _ = Frame(leading);
+            var leadingTier = tier;
+            _ = Frame(trailing);
+            check((leadingTier > 0) == explicitCorners && tier > 0,
+                $"Tooltip theme cut corner matches its popup hit area (rich={rich}, RTL={rtl}, explicit={explicitCorners})");
+            var button = tree.CaptureSnapshot().Elements.Single(e => e.Node.Name == "Anchor").Node.Bounds;
+            var caret = new UiVector2(Math.Clamp(button.X + button.Width * .5f, surface.X + 32, surface.X + surface.Width - 12), surface.Y - 2);
+            check(Pixel(caret) == fill, $"Tooltip caret stays joined to its theme outline (rich={rich}, RTL={rtl}, explicit={explicitCorners})");
+        }
     }
 
     private static void CheckJoinedCaretOutline(Action<bool, string> check)

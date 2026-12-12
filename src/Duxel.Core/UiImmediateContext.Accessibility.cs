@@ -18,7 +18,7 @@ public sealed partial class UiImmediateContext
     private string _accessibilityParent = string.Empty;
     private string? _accessibilityFieldTarget, _accessibilityFocus;
     private string? _accessibilityFocusOwner, _accessibilityFocusTarget;
-    private readonly record struct TooltipAccessibilityScope(UiAccessibilityTooltip Info, string? Target);
+    private readonly record struct TooltipAccessibilityScope(UiAccessibilityTooltip? Info, string? Target);
     private List<TooltipAccessibilityScope>? _tooltipAccessibilityScopes;
     internal void SetAccessibilityTree(UiAccessibilityTree? tree)
     {
@@ -59,7 +59,7 @@ public sealed partial class UiImmediateContext
         => _accessibility is not null
             && BeginTooltipAccessibility(new(sourceId ?? ResolveId("\u001ftooltip-description"), text, owner.Options.Relationship));
 
-    private bool BeginTooltipAccessibility(UiAccessibilityTooltip tooltip)
+    private bool BeginTooltipAccessibility(UiAccessibilityTooltip? tooltip)
     {
         if (_accessibility is null)
         {
@@ -121,15 +121,15 @@ public sealed partial class UiImmediateContext
     private UiAccessibilityNode? PrepareTooltipSurface(TooltipAccessibilityScope? scope, string text, UiPopupLayout layout,
         UiTooltipOptions options, ref UiVector2 offset)
     {
-        if (_accessibility is not { } tree || scope is not { Target: { } target } semantic
-            || semantic.Info.Relationship == UiTooltipRelationship.Inaccessible || !tree.TryGetStaged(target, out _))
+        if (_accessibility is not { } tree || scope is not { Target: { } target, Info: { } info }
+            || info.Relationship == UiTooltipRelationship.Inaccessible || !tree.TryGetStaged(target, out _))
         {
             return null;
         }
         var clip = IntersectRect(_clipRect, layout.Bounds);
-        var scroll = ApplyAccessibilityScrollRequest(tree, semantic.Info.SourceId, new(layout.Bounds.Width, layout.Bounds.Height), clip,
+        var scroll = ApplyAccessibilityScrollRequest(tree, info.SourceId, new(layout.Bounds.Width, layout.Bounds.Height), clip,
             layout.ContentSize, options.ScrollStep ?? 48, enabled: true, rightToLeft: options.Positioning.RightToLeft, ref offset);
-        return new UiAccessibilityNode(semantic.Info.SourceId, target, UiAccessibilityRole.Tooltip, text, clip, true,
+        return new UiAccessibilityNode(info.SourceId, target, UiAccessibilityRole.Tooltip, text, clip, true,
             clip.Width <= 0 || clip.Height <= 0, false, Focusable: false, ValuePattern: false)
         {
             Scroll = scroll
@@ -161,17 +161,21 @@ public sealed partial class UiImmediateContext
         {
             return null;
         }
-        var current = scopes[^1];
-        return current.Target == id && current.Info.Relationship != UiTooltipRelationship.Inaccessible
-            ? current.Info : null;
+        for (var i = scopes.Count - 1; i >= 0; i--)
+        {
+            var current = scopes[i];
+            if (current.Info is { } info)
+                return current.Target == id && info.Relationship != UiTooltipRelationship.Inaccessible ? info : null;
+        }
+        return null;
     }
     internal string BeginAccessibilityGroup(string id, string label, UiRect bounds, bool focusable, bool busy, string? hint,
-        UiAccessibilitySurfaceActions? actions = null)
+        UiAccessibilitySurfaceActions? actions = null, UiAccessibilityRole role = UiAccessibilityRole.Group)
     {
         var parent = _accessibilityParent;
         if (_accessibility is not null)
         {
-            ExposeAccessibility(id, parent, UiAccessibilityRole.Group, label, bounds, focusable: focusable,
+            ExposeAccessibility(id, parent, role, label, bounds, focusable: focusable,
                 valuePattern: false, literalLabel: true, busy: busy, hint: hint);
             if (actions is { } surfaceActions)
                 _accessibility.SetSurfaceActions(id, surfaceActions);
@@ -192,7 +196,9 @@ public sealed partial class UiImmediateContext
         bool virtualItemContainer = false, UiAccessibilityRangeInfo? range = null, UiAccessibilityToggleState? toggleState = null,
         bool selectionRequired = false, bool literalLabel = false, UiVector2? clickablePoint = null, UiAccessibilityTextInfo? textInfo = null,
         UiAccessibilityTextLayout? textLayout = null, UiAccessibilityImageInfo? imageInfo = null, bool busy = false,
-        string? hint = null, bool disabledFocusable = false, bool isPassword = false, bool? selected = null, string? longPressLabel = null)
+        string? hint = null, bool disabledFocusable = false, bool isPassword = false, bool? selected = null, string? longPressLabel = null,
+        string? validationMessage = null, bool inheritsExpansionAction = false, bool acceptsLineBreaks = false,
+        string? itemStatus = null)
     {
         if (_accessibility is not { } tree)
             return;
@@ -208,10 +214,11 @@ public sealed partial class UiImmediateContext
         tree.Add(new(id, parent, role, name, clip, IsControlEnabled && _popupTierDepth >= _blockingKeyboardTier,
             clip.Width <= 0 || clip.Height <= 0, focusable && _state.FocusedId == id, value, readOnly, maxLength,
             field?.Hint is { Length: > 0 } fieldHint && hint is not null ? hint + " " + fieldHint : hint ?? field?.Hint,
-            field?.ValidationMessage, (field?.Required ?? false) || (standalone?.Options.Required ?? false), invalid || (field?.Invalid ?? false),
+            validationMessage ?? field?.ValidationMessage, (field?.Required ?? false) || (standalone?.Options.Required ?? false), invalid || (field?.Invalid ?? false),
             focusable, valuePattern)
         {
             Multiline = multiline,
+            AcceptsLineBreaks = acceptsLineBreaks,
             IsPassword = isPassword,
             Busy = busy,
             Tooltip = tooltip,
@@ -221,9 +228,11 @@ public sealed partial class UiImmediateContext
             TextInfo = textInfo,
             TextLayout = textLayout,
             ImageInfo = imageInfo,
+            ItemStatus = itemStatus,
             ToggleState = toggleState,
             Selected = selected,
             LongPressLabel = longPressLabel,
+            InheritsExpansionAction = inheritsExpansionAction,
             SelectionRequired = selectionRequired,
             ClickablePoint = clickablePoint,
             DisabledFocusable = disabledFocusable && _popupTierDepth >= _blockingKeyboardTier
@@ -234,12 +243,13 @@ public sealed partial class UiImmediateContext
         UiRect bounds, bool multiline = false, UiTextEditBuffer? editor = null)
     {
         var transform = editor?.HasInputTransformation == true;
-        var request = TakeAccessibilityTextValue(id, maxLength, readOnly, bounds, multiline, transform);
+        var preserveLineBreaks = editor?.PreserveLineBreaks == true;
+        var request = TakeAccessibilityTextValue(id, maxLength, readOnly, bounds, multiline || preserveLineBreaks, transform);
         if (request is null)
             return false;
         if (transform)
         {
-            var replacement = SanitizeText(request.Value!, multiline);
+            var replacement = SanitizeText(request.Value!, multiline, preserveLineBreaks: preserveLineBreaks);
             if (editor!.TransformInput(value, _state.GetSelection(id), 0, value.Length, replacement) is not { } edit)
             {
                 request.Result = UiAccessibilityResult.InvalidArgument;
@@ -265,7 +275,7 @@ public sealed partial class UiImmediateContext
         return changed;
     }
     private UiAccessibilityTree.Request? TakeAccessibilityTextValue(string id, int maxLength, bool readOnly,
-        UiRect bounds, bool multiline = false, bool transform = false)
+        UiRect bounds, bool acceptsLineBreaks = false, bool transform = false)
     {
         var request = _accessibility?.Take(id, UiAccessibilityAction.SetValue);
         if (request is null)
@@ -286,7 +296,7 @@ public sealed partial class UiImmediateContext
             request.Result = UiAccessibilityResult.ReadOnly;
             return null;
         }
-        if (request.Value is not { } next || !transform && next.Length > maxLength || UiAccessibilityTree.ContainsControl(next, multiline))
+        if (request.Value is not { } next || !transform && next.Length > maxLength || UiAccessibilityTree.ContainsControl(next, acceptsLineBreaks))
         {
             request.Result = UiAccessibilityResult.InvalidArgument;
             return null;

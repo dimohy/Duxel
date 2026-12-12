@@ -10,12 +10,13 @@ public static partial class Material
     {
         if (limits.MinLines < 1 || limits.MaxLines < limits.MinLines)
             throw new ArgumentOutOfRangeException(nameof(limits), "Search line limits require 1 <= MinLines <= MaxLines.");
-        var defaultTrailing = !options.ReadOnly && options.TrailingContent is null
-            ? IconButton(clearLabel, Material3Symbol.Close, () => value.Value = string.Empty) : null;
-        var editor = SearchEditorOptions(placeholder, width, clearLabel, options, defaultTrailing);
+        var editor = SearchEditorOptions(placeholder, width, clearLabel, options, onSearch);
         editor.Validate();
-        var multiline = new MaterialMultilineSearchInput(label, value, width, options.Enabled, onSearch)
+        var visuals = (SearchInputVisuals)editor.PresentationData!;
+        var editing = editor.Configuration!.EditingOptions;
+        var multiline = new MaterialMultilineSearchInput(label, value, width, options.Enabled, visuals)
         {
+            InteractionSource = options.InteractionSource,
             SearchNavigation = navigation,
             Options = new UiMultilineInputOptions
             {
@@ -24,9 +25,18 @@ public static partial class Material
                 InputTransformation = options.InputTransformation,
                 DisplayGrouping = options.DisplayGrouping,
                 DisplayTransformation = options.DisplayTransformation,
-                PublishDisplayText = options.DisplayGrouping is not null || options.DisplayTransformation is not null,
-                SubmitOnControlEnter = onSearch is not null,
+                DisplayStyling = options.DisplayStyling,
+                DisplayParagraphStyling = options.DisplayParagraphStyling,
+                TextGeometricTransform = editing.TextGeometricTransform,
+                Shaping = editing.Shaping,
+                ScrollState = options.ScrollState,
+                KeyboardOptions = editor.KeyboardOptions,
+                PreserveLineBreaks = true,
+                PublishDisplayText = options.DisplayGrouping is not null || options.DisplayTransformation is not null ||
+                    options.DisplayStyling is not null || options.DisplayParagraphStyling is not null,
+                SubmitOnControlEnter = editor.KeyboardOptions is not null,
                 ImeOwnsSearchKeys = true,
+                SearchClearLabel = !options.ReadOnly && editor.AfterSlot is null ? clearLabel : null,
                 PresentationData = new MultilineSearchOptions(editor, limits)
             }
         };
@@ -38,17 +48,15 @@ public static partial class Material
         : IUiInputPresentationData;
 
     private sealed class MaterialMultilineSearchInput(string label, UiBinding<string> value, float width,
-        bool enabled, Action? onSearch)
+        bool enabled, SearchInputVisuals visuals)
         : UiMultilineInput<UiFluentMultilineInputBehavior, MultilineSearchPresentation>(label, value, width: width)
     {
         protected override IUiView Build(UiBuildContext context)
         {
             var view = base.Build(context);
-            var settings = ((MultilineSearchOptions)Options.PresentationData!).Editor.PresentationData;
-            if (settings is Material3SearchInputOptions search)
-                foreach (var (key, child) in SearchDecorations(search))
-                    if (child is not null)
-                        context.Child(key, () => child);
+            foreach (var (key, child) in SearchDecorations(visuals.Options))
+                if (child is not null)
+                    context.Child(key, () => child);
             return view;
         }
 
@@ -63,8 +71,6 @@ public static partial class Material
             try { base.RenderControl(ui); }
             finally { ui.EndDisabled(); }
         }
-
-        protected override void OnSubmitted(string value) => onSearch?.Invoke();
     }
 
     private readonly struct MultilineSearchPresentation : IUiMultilineInputPresentation
@@ -89,9 +95,9 @@ public static partial class Material
             var maximum = limits.MaxLines is { } max ? max * natural.LineHeight : float.MaxValue;
             var height = MathF.Max(56, minimum + 2 * VerticalPadding);
             var layout = Arrange(context, natural, new(width, height));
-            if (minimum == maximum || value.Length == 0 || layout.ContentBounds.Width <= 0 || owner is null)
+            if (minimum == maximum || layout.ContentBounds.Width <= 0 || owner is null)
                 return layout;
-            var measured = owner.MeasureWrappedHeight(context, value, layout.ContentBounds.Width, maximum, natural.LineHeight);
+            var measured = owner.MeasureWrappedHeight(context, natural, value, layout.ContentBounds.Width, maximum);
             height = MathF.Max(56, Math.Clamp(measured, minimum, maximum) + 2 * VerticalPadding);
             return height == layout.Size.Y ? layout : Arrange(context, natural, new(width, height));
         }
@@ -101,7 +107,8 @@ public static partial class Material
             var search = Options(natural.Options);
             var options = search.Editor.WithInheritedDirection(context.RightToLeft);
             var root = new UiRect(0, 0, size.X, size.Y);
-            var frame = MaterialSearchPresentation<SearchToolbarEditorFrame>.Arrange(context, root, options, clearSlot: false);
+            var frame = MaterialSearchPresentation<SearchToolbarEditorFrame>.Arrange(context, root, options,
+                clearSlot: natural.Options.SearchClearLabel is not null);
             // Keep the hint and affixes on the first row of the vertically scrolling editor.
             var height = MathF.Max(0, root.Height - 2 * VerticalPadding);
             if (search.Limits.MaxLines is { } max)
@@ -115,8 +122,10 @@ public static partial class Material
         public static void Paint(UiControlContext context, in UiMultilineInputLayout layout, in UiMultilineEditResult edit)
         {
             var options = Options(layout.Options).Editor.WithInheritedDirection(context.RightToLeft);
+            var focused = edit.Active || edit.FocusWithin || (edit.ExternalInteractions & UiInteraction.Focus) != 0;
             var paint = MaterialSearchPresentation<SearchToolbarEditorFrame>.PaintSearchChrome(context, layout.Frame!.Value, options,
-                edit.Active || edit.FocusWithin, edit.Text.Length == 0 && string.IsNullOrEmpty(edit.CompositionText));
+                focused, edit.Text.Length == 0 && string.IsNullOrEmpty(edit.CompositionText), layout.SearchClear,
+                showClear: layout.Options.SearchClearLabel is not null);
             context.PaintEditableMultiline(layout, edit, paint);
         }
 

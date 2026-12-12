@@ -281,5 +281,77 @@ internal static class Material3RichTooltipTests
         _ = Frame(plainTextTooltip, screenReaderEnabled: true);
         check(Find("Plain screen reader tooltip") is { Role: UiAccessibilityRole.Tooltip, Modal: false, Focused: false },
             "A tooltip without an action stays passive while a screen reader is enabled");
+
+        var titleInk = new UiColor(39, 128, 204);
+        var bodyInk = new UiColor(197, 64, 173);
+        var actionInk = new UiColor(36, 157, 109);
+        foreach (var (hasTitle, hasAction) in new[] { (false, false), (true, false), (false, true), (true, true) })
+        {
+            const string popupName = "Rich layout anatomy";
+            var layoutState = new Material3TooltipState();
+            var titleSlot = hasTitle ? new SlotProbe(76, 20, new(12, 12)) : null;
+            var bodySlot = new SlotProbe(100, 38, new(10, 29));
+            var actionSlot = hasAction ? new SlotProbe(48, 20) : null;
+            using var tip = Material.RichTooltip(Material.Button("Layout anchor", () => { }), bodySlot, popupName, layoutState,
+                titleSlot, actionSlot, new(Position: UiPopupPosition.Below, ContentColor: bodyInk, TitleContentColor: titleInk,
+                    ActionContentColor: actionInk));
+            layoutState.Show();
+            var image = Frame(tip);
+            var bounds = Find(popupName)?.Bounds ?? default;
+            var simple = !hasTitle && !hasAction;
+            var bodySection = hasTitle ? 36 : 0;
+            var completeBody = bodySection + (simple ? 46 : 68);
+            check(bounds.Width == 132 && bounds.Height == completeBody + (hasAction ? 36 : 0)
+                && bodySlot.Bounds.X == bounds.X + 16 && bodySlot.Bounds.Y == bounds.Y + bodySection + (simple ? 4 : 14)
+                && (titleSlot is null || titleSlot.Bounds.Y + 12 == bounds.Y + 28)
+                && (actionSlot is null || actionSlot.Bounds.Y == bounds.Y + completeBody),
+                $"Rich tooltip follows the Android first-baseline offsets and action footprint (title={hasTitle}, action={hasAction}, bounds={bounds})");
+            bool SlotStyle(SlotProbe slot, int fontSize, int lineHeight, UiTextWeight weight, UiColor ink)
+            {
+                var center = Center(slot.Bounds);
+                return slot.Defaults is { } defaults && defaults.FontSize == fontSize && defaults.LineHeight == lineHeight
+                    && defaults.Weight == weight && defaults.Color == ink && Pixel(image, (int)center.X, (int)center.Y) == ink;
+            }
+            check(SlotStyle(bodySlot, 14, 20, UiTextWeight.Regular, bodyInk)
+                && (titleSlot is null || SlotStyle(titleSlot, 14, 20, UiTextWeight.Medium, titleInk))
+                && (actionSlot is null || SlotStyle(actionSlot, 14, 20, UiTextWeight.Medium, actionInk)),
+                $"Rich tooltip passes each slot its Material type style and resolved foreground (title={hasTitle}, action={hasAction})");
+        }
+
+        var plainLayout = new Material3TooltipState();
+        var plainSlot = new SlotProbe(12, 8);
+        using var compact = Material.PlainTooltip(Material.Button("Compact anchor", () => { }), plainSlot, "Compact tooltip",
+            plainLayout, new(Position: UiPopupPosition.Below, ContentColor: bodyInk));
+        plainLayout.Show();
+        var compactImage = Frame(compact);
+        var compactBounds = Find("Compact tooltip")?.Bounds ?? default;
+        var plainCenter = Center(plainSlot.Bounds);
+        check(compactBounds is { Width: 40, Height: 24 } && plainSlot.Bounds.X == compactBounds.X + 8
+            && plainSlot.Bounds.Y == compactBounds.Y + 4 && plainSlot.Defaults is { FontSize: 12, LineHeight: 16, Color: { } plainColor }
+            && plainColor == bodyInk && Pixel(compactImage, (int)plainCenter.X, (int)plainCenter.Y) == bodyInk,
+            "Plain tooltip keeps its Android minimum bounds, padding, BodySmall style and resolved foreground");
+    }
+
+    private sealed class SlotProbe(float width, float height, UiTextBaselines baselines = default) : UiControlWidget
+    {
+        internal UiRect Bounds { get; private set; }
+        internal UiTextDefaults Defaults { get; private set; }
+
+        protected override UiVector2 MeasureContent(UiControlContext context)
+        {
+            context.SetMeasuredTextBaselines(baselines);
+            return context.LayoutConstraints.Constrain(new(width, height));
+        }
+
+        protected override void RenderControl(UiImmediateContext ui)
+        {
+            var context = new UiControlContext(ui);
+            Defaults = context.TextDefaults;
+            var size = MeasureContent(context);
+            var origin = ui.AllocateLayoutBox(size);
+            Bounds = new(origin.X, origin.Y, size.X, size.Y);
+            context.Frame(Bounds, ui.GetStyle().Text, default, 0, 0);
+            ui.FinishLayoutBox(origin, size);
+        }
     }
 }

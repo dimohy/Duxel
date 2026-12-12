@@ -28,6 +28,7 @@
   <Target Name="IncludeLinuxPlatformOutputInPackage" DependsOnTargets="ResolveReferences">
     <ItemGroup>
       <BuildOutputInPackage Include="@(ReferenceCopyLocalPaths)"
+                            FinalOutputPath="%(ReferenceCopyLocalPaths.FullPath)"
                             Condition="'%(ReferenceCopyLocalPaths.ReferenceSourceTarget)' == 'ProjectReference' and '%(ReferenceCopyLocalPaths.Filename)' == 'Duxel.Platform.Linux' and '%(ReferenceCopyLocalPaths.Extension)' == '.dll'" />
     </ItemGroup>
   </Target>

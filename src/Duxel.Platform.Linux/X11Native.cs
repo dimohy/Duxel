@@ -123,12 +123,19 @@ internal static unsafe partial class X11Native
     [LibraryImport(Library)] internal static partial int XCloseIM(nint method);
     // XCreateIC's variadic arguments contain only pointer-sized integer values.
     [LibraryImport(Library)] internal static partial nint XCreateIC(nint method, byte* name1, nuint value1, byte* name2, nuint value2, byte* name3, nuint value3, nint end);
+    [LibraryImport(Library, EntryPoint = "XCreateIC")] internal static partial nint XCreatePreeditIC(nint method,
+        byte* name1, nuint value1, byte* name2, nuint value2, byte* name3, nuint value3, byte* name4, nint value4, nint end);
+    [LibraryImport(Library)] internal static partial byte* XGetIMValues(nint method, byte* name, out nint value, nint end);
+    [LibraryImport(Library)] internal static partial nint XVaCreateNestedList(int unused, byte* name1, nint value1,
+        byte* name2, nint value2, byte* name3, nint value3, byte* name4, nint value4, nint end);
     [LibraryImport(Library)] internal static partial void XDestroyIC(nint context);
     [LibraryImport(Library)] internal static partial void XSetICFocus(nint context);
     [LibraryImport(Library)] internal static partial void XUnsetICFocus(nint context);
+    [LibraryImport(Library)] internal static partial nint XmbResetIC(nint context);
     [LibraryImport(Library)] internal static partial int XFilterEvent(ref Event value, nuint window);
     [LibraryImport(Library)] internal static partial int Xutf8LookupString(nint context, ref InputEvent value, byte* buffer, int length, out nuint symbol, out int status);
     [LibraryImport("libc.so.6", StringMarshalling = StringMarshalling.Utf8)] internal static partial nint setlocale(int category, string locale);
+    [LibraryImport("libc.so.6")] internal static partial nuint mbstowcs(uint* destination, byte* source, nuint count);
     [LibraryImport("libc.so.6", SetLastError = true)] internal static partial int eventfd(uint value, int flags);
     [LibraryImport("libc.so.6", SetLastError = true)] internal static partial nint read(int descriptor, void* buffer, nuint count);
     [LibraryImport("libc.so.6", SetLastError = true)] internal static partial nint write(int descriptor, void* buffer, nuint count);

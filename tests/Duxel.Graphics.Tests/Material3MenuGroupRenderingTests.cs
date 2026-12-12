@@ -111,6 +111,87 @@ internal static class Material3MenuGroupRenderingTests
                 Pixel(mirrored, (int)(mirror.X + mirror.Width) - 6, (int)mirror.Y + 4) == canvas,
                 $"Reopening resets the hover history and mirrors logical corners in RTL (dark={dark})");
         }
+        RunPolygon(fixture, tree, check);
+        RunThemeOutline(fixture, tree, check);
+    }
+
+    private static void RunThemeOutline(PresentationReuseTests.Fixture fixture, UiAccessibilityTree tree, Action<bool, string> check)
+    {
+        var design = Material3Theme.Light;
+        fixture.Context.SetDesign(design);
+        var fill = new UiColor(85, 122, 153);
+        var theme = new Material3ThemeOptions(Shapes: new(Small: new(13, CutCorners: true), Large: new(32)));
+        foreach (var position in Enum.GetValues<Material3MenuGroupPosition>())
+        {
+            var opened = new UiState<bool>(true);
+            var options = new Material3MenuGroupOptions(Position: position, ContainerColor: fill,
+                ShadowElevation: 0, ReducedMotion: true);
+            const string label = "Theme menu group";
+            using var menu = Material.MaterialTheme(Material.DropdownMenuPopup("Theme menu", Material.Text("Anchor"), opened.Binding,
+                Material.DropdownMenuGroup(label, options, Material.DropdownMenuItem("row", "Theme command")), _ => {}), theme);
+            UiDrawData Paint(UiInputState input) => fixture.Build(ui =>
+            {
+                ui.EnableRootViewportContentLayout(contentPadding: 12);
+                menu.Render(ui);
+            }, input, prefersReducedMotion: true);
+            using var rest = Paint(Idle);
+            var group = tree.CaptureSnapshot().Elements.Single(x => x.Node.Name == label && x.Node.Role == UiAccessibilityRole.Group).Node.Bounds;
+            var topLeft = new UiVector2(group.X, group.Y);
+            using (Paint(Idle with { MousePosition = new(group.X + group.Width / 2, group.Y + 4) })) { }
+            using var inactive = Paint(Idle);
+            bool HasMask(UiDrawData frame, UiRect radii, bool cut)
+                => Material3MenuItemRenderingTests.MenuShapeMatches(frame, topLeft, radii, cut);
+            var initial = position switch
+            {
+                Material3MenuGroupPosition.Leading => HasMask(rest, new(16, 16, 8, 8), cut: false),
+                Material3MenuGroupPosition.Trailing => HasMask(rest, new(8, 8, 16, 16), cut: false),
+                Material3MenuGroupPosition.Middle => HasMask(rest, new(13, 13, 13, 13), cut: true),
+                _ => rest.DrawLists.Any(list => list.RectFilledPrimitives?.Any(primitive =>
+                    primitive.Rect == group && primitive.Color == fill && primitive.CornerRadius >= 24) == true)
+            };
+            check(initial && HasMask(inactive, new(13, 13, 13, 13), cut: true),
+                $"The menu group resolves themed and fixed positions and uses the Small cut corner after hover ({position})");
+        }
+    }
+
+    private static void RunPolygon(PresentationReuseTests.Fixture fixture, UiAccessibilityTree tree, Action<bool, string> check)
+    {
+        var design = Material3Theme.Light;
+        fixture.Context.SetDesign(design);
+        var opened = new UiState<bool>(true);
+        var selection = new UiState<string>("");
+        var fill = new UiColor(80, 111, 120);
+        var options = new Material3MenuGroupOptions(ContainerColor: fill, ShadowElevation: 0,
+            ContentPadding: new(0), ReducedMotion: true)
+        {
+            Polygon = new(sides: 4),
+            InactivePolygon = Material3SurfacePolygon.FromVertices([new(0, 0), new(1, 0), new(1, 1), new(0, 1)])
+        };
+        using var menu = Material.DropdownMenuPopup("Group popup", Material.Text("Anchor"), opened.Binding, selection.Binding,
+            [new("Polygon commands", [new("accept", "Accept")], options)],
+            popup: new(DismissOnOutsidePress: false));
+        byte[] Frame(UiInputState input) => fixture.Capture(ui =>
+        {
+            ui.EnableRootViewportContentLayout(contentPadding: 12);
+            ui.GetWindowDrawList().AddRectFilled(new(0, 0, Width, Height), design.Theme.WindowBg, ui.WhiteTextureId);
+            menu.Render(ui);
+        }, input, prefersReducedMotion: true);
+        var initial = Frame(Idle);
+        var bounds = tree.CaptureSnapshot().Elements.Single(x => x.Node.Name == "Polygon commands").Node.Bounds;
+        var corner = new UiVector2(bounds.X + 6, bounds.Y + 5);
+        var center = new UiVector2(bounds.X + bounds.Width / 2, bounds.Y + bounds.Height / 2);
+        Frame(Idle with { MousePosition = corner, LeftMouseDown = true, LeftMousePressed = true });
+        Frame(Idle with { MousePosition = corner, LeftMouseReleased = true });
+        check(opened.Value && selection.Value.Length == 0 && Pixel(initial, (int)corner.X, (int)corner.Y) != fill.Rgba,
+            "The controlled polygon group clips paint and does not activate a command in its cut corner");
+        Frame(Idle with { MousePosition = center });
+        var inactive = Frame(Idle);
+        check(Pixel(inactive, (int)corner.X, (int)corner.Y) == fill.Rgba,
+            "A hovered polygon group applies its inactive outline on exit");
+        Frame(Idle with { MousePosition = center, LeftMouseDown = true, LeftMousePressed = true });
+        Frame(Idle with { MousePosition = center, LeftMouseReleased = true });
+        check(selection.Value == "accept" && !opened.Value,
+            "A controlled grouped command writes the selected value and closes the popup");
     }
 
     private static int Area(byte[] frame, int x, int y, uint fill)

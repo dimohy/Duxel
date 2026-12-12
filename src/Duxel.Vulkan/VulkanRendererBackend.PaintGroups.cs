@@ -168,9 +168,15 @@ public sealed unsafe partial class VulkanRendererBackend
             {
                 if (_paintGroupOutputs.TryGetValue(command.TextureId, out var source))
                     Visit(source);
-                if (command.WhiteBackdropTextureId is { } white && _paintGroupOutputs.TryGetValue(white, out source))
+                if (command.SecondaryTextureId is { } secondary && _paintGroupOutputs.TryGetValue(secondary, out source))
                     Visit(source);
             }
+        foreach (var popup in _ownedPopupPresentations)
+            if (_paintGroupOutputs.TryGetValue(popup.Output, out var output))
+                Visit(output);
+        foreach (var popup in drawData.OwnedMenuPopups)
+            if (popup.BitmapPresentation && _paintGroupOutputs.TryGetValue(popup.Output, out var output))
+                Visit(output);
         long logicalTargetBytes = 0;
         foreach (var entry in _paintGroups.Values)
         {
@@ -281,7 +287,7 @@ public sealed unsafe partial class VulkanRendererBackend
             if (_textures.ContainsKey(id))
                 continue;
             var allocationBytes = CreateImage(content.PixelWidth, content.PixelHeight, _swapchainFormat, ImageTiling.Optimal,
-                ImageUsageFlags.SampledBit | ImageUsageFlags.ColorAttachmentBit,
+                ImageUsageFlags.SampledBit | ImageUsageFlags.ColorAttachmentBit | ImageUsageFlags.TransferSrcBit,
                 MemoryPropertyFlags.DeviceLocalBit, out var image, out var memory);
             var view = CreateImageView(image, _swapchainFormat);
             var slot = AllocateBindlessTextureSlot(view, false);

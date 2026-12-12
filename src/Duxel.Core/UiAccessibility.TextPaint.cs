@@ -63,7 +63,7 @@ public sealed partial record UiAccessibilityTextAppearance
 }
 
 internal readonly record struct UiAccessibilityStyledPaintKey(UiLayoutMeasurementKey Measurement,
-    UiStyledTextProjection Projection, string Language, UiColor Foreground, bool Dark,
+    UiStyledTextProjection Projection, string Language, UiColor Foreground, UiColor? TextColor, bool Dark,
     UiForcedColorPalette? ForcedColors, bool Enabled);
 
 public sealed partial class UiAccessibilityTree

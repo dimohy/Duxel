@@ -36,6 +36,7 @@ public readonly record struct WindowsPlatformBackendOptions(
     Action? FrameInvalidated
 )
 {
+    public bool ExcludeFromCapture { get; init; }
     public DuxelTitleBarMode TitleBarMode { get; init; } = DuxelTitleBarMode.Default;
     public bool FollowSystemForcedColors { get; init; } = true;
     public bool EnableOrderedInput
@@ -52,6 +53,7 @@ public sealed partial class WindowsPlatformBackend : IPlatformBackend, IWin32Pla
     , IWindowIconProvider
     , IPlatformThemeProvider
     , IPlatformEventWakeBackend
+    , IPlatformOwnedPopupHost
 {
     private const uint VkStructureTypeWin32SurfaceCreateInfoKhr = 1000009000;
     private const int VkSuccess = 0;
@@ -159,6 +161,7 @@ public sealed partial class WindowsPlatformBackend : IPlatformBackend, IWin32Pla
     private const uint WmDisplayChange = 0x007E;
     private const uint WmDwmCompositionChanged = 0x031E;
     private const uint WmNcMouseLeave = 0x02A2;
+    private const uint WmMouseLeave = 0x02A3;
     private const uint WmApp = 0x8000;
     private const uint WmTrayCallback = WmApp + 1;
     private const uint WmShowFirstFrame = WmApp + 2;
@@ -304,6 +307,12 @@ public sealed partial class WindowsPlatformBackend : IPlatformBackend, IWin32Pla
 
     private WindowsPlatformBackend(WindowsPlatformBackendOptions options, bool clientSizeInPhysicalPixels)
     {
+        if (options.ExcludeFromCapture && !OperatingSystem.IsWindowsVersionAtLeast(10, 0, 19041))
+        {
+            _eventWake.Dispose();
+            _resizeFramePresented.Dispose();
+            throw new PlatformNotSupportedException("Window capture exclusion requires Windows 10 version 2004 or later.");
+        }
         _ownsFirstShowTransition = options.WindowCreated is null;
         ArgumentNullException.ThrowIfNull(options.KeyRepeatSettingsProvider);
         UiFontAtlasBuilder.ConfigurePlatformGlyphRasterizerFactory(static () => WindowsDirectWriteGlyphRasterizer.Instance);
@@ -317,6 +326,7 @@ public sealed partial class WindowsPlatformBackend : IPlatformBackend, IWin32Pla
         _prefersReducedMotion = WindowsSystemTheme.GetPrefersReducedMotion();
         _screenReaderEnabled = WindowsSystemTheme.GetScreenReaderEnabled();
         _minimumNotificationDuration = WindowsSystemTheme.GetMinimumNotificationDurationSeconds();
+        RefreshInputDevices();
 
         if (options.Width <= 0)
         {
@@ -445,6 +455,18 @@ public sealed partial class WindowsPlatformBackend : IPlatformBackend, IWin32Pla
             CleanupRegistrationOnly();
             throw new InvalidOperationException($"CreateWindowExW failed: {error}");
         }
+
+        if (options.ExcludeFromCapture && !SetWindowDisplayAffinity(_windowHandle, ExcludeCaptureAffinity))
+        {
+            var error = Marshal.GetLastPInvokeError();
+            _disposed = true;
+            _ = DestroyWindow(_windowHandle);
+            CleanupRegistrationOnly();
+            _eventWake.Dispose();
+            _resizeFramePresented.Dispose();
+            throw new System.ComponentModel.Win32Exception(error, "The host window could not be excluded from capture.");
+        }
+        IsWindowCaptureExcluded = options.ExcludeFromCapture;
 
         UpdateCachedClientSize(_windowHandle);
         UpdateHostVisibility(_windowHandle);
@@ -728,6 +750,7 @@ public sealed partial class WindowsPlatformBackend : IPlatformBackend, IWin32Pla
         }
         finally
         {
+            DisposeOwnedPopups();
             if (_windowHandle != nint.Zero)
             {
                 // Re-enable the modal owner before destroying its child to preserve activation order.
@@ -1233,6 +1256,12 @@ public sealed partial class WindowsPlatformBackend : IPlatformBackend, IWin32Pla
         {
             _frameInvalidated?.Invoke();
         }
+        if (_inputDevicesDirty)
+        {
+            _inputDevicesDirty = false;
+            if (RefreshInputDevices())
+                _frameInvalidated?.Invoke();
+        }
     }
 
     private void CenterWindowOnPrimaryMonitor(int windowWidth, int windowHeight)
@@ -1295,6 +1324,11 @@ public sealed partial class WindowsPlatformBackend : IPlatformBackend, IWin32Pla
 
     private nint WindowProc(nint hwnd, uint message, nuint wParam, nint lParam)
     {
+        if (message == WmDispatchOwnedPopup)
+        {
+            Interlocked.Exchange(ref _ownedPopupAction, null)?.Run();
+            return 0;
+        }
         if (message is 0x0007 or 0x0008)
             RequestAccessibilityFocusSync();
         if (message == WmAccessibilityFocus)
@@ -1501,6 +1535,7 @@ public sealed partial class WindowsPlatformBackend : IPlatformBackend, IWin32Pla
                 Interlocked.Increment(ref _presentationInvalidationSequence);
                 UpdateHostVisibility(hwnd);
                 UpdateWindowInsets(hwnd);
+                RepositionOwnedPopups(hwnd);
                 _frameInvalidated?.Invoke();
                 break;
             case WmSizing:
@@ -1609,6 +1644,11 @@ public sealed partial class WindowsPlatformBackend : IPlatformBackend, IWin32Pla
                 break;
             case WmNcMouseLeave:
                 break;
+            case WmMouseLeave:
+                return 0;
+            case WmDeviceChange when (uint)wParam == DeviceNodesChanged:
+                _inputDevicesDirty = true;
+                return 1;
             case WmSettingChange:
             case WmSysColorChange:
             case WmThemeChanged:
@@ -1655,6 +1695,7 @@ public sealed partial class WindowsPlatformBackend : IPlatformBackend, IWin32Pla
     }
 
     private static bool IsBrowserBackCommand(nint lParam) => ((lParam >> 16) & 0x0FFF) == 1;
+    private static bool IsKeyboardAppCommand(nint lParam) => ((lParam >> 16) & 0xF000) == 0;
 
     private static bool TryHitTestResizeBorder(nint hwnd, nint lParam, out nint hitTest)
     {
@@ -2076,6 +2117,7 @@ public sealed partial class WindowsPlatformBackend : IPlatformBackend, IWin32Pla
         private WindowsCharacterDecoder _characterDecoder;
         private nint _hwnd;
         private UiVector2 _mousePosition;
+        private bool _trackingClientMouseLeave;
         private bool _windowInactive = true;
         private bool _leftDown;
         private bool _isTouchContact;
@@ -2089,6 +2131,8 @@ public sealed partial class WindowsPlatformBackend : IPlatformBackend, IWin32Pla
         private bool _middleReleasedEvent;
         private float _wheel;
         private float _wheelHorizontal;
+        private long? _keyboardBackCommandAt;
+        private bool _backKeyPairedWithCommand;
 
         public void SetWindowHandle(nint hwnd) => _hwnd = hwnd;
 
@@ -2158,7 +2202,13 @@ public sealed partial class WindowsPlatformBackend : IPlatformBackend, IWin32Pla
                 _orderedInputs.Add(CurrentInput());
         }
 
-        public void HandleMessage(uint message, nuint wParam, nint lParam)
+        internal void HandlePopupPointerLeave()
+        {
+            if (!_leftDown && !_rightDown && !_middleDown && !_touchPointer.HasValue)
+                HandleMessage(WmMouseMove, 0, 0, new(-1, -1));
+        }
+
+        public void HandleMessage(uint message, nuint wParam, nint lParam, UiVector2? ownerPoint = null)
         {
             if (_touchPointer.HasValue && message is WmMouseMove or WmLButtonDown or WmLButtonDblClk or WmLButtonUp)
                 return;
@@ -2167,6 +2217,7 @@ public sealed partial class WindowsPlatformBackend : IPlatformBackend, IWin32Pla
             var charCount = _charEvents.Count;
             var wheel = _wheel;
             var horizontal = _wheelHorizontal;
+            var messagePosition = ownerPoint ?? new(GetXFromLParam(lParam), GetYFromLParam(lParam));
             switch (message)
             {
                 case WmNcMouseMove:
@@ -2179,40 +2230,59 @@ public sealed partial class WindowsPlatformBackend : IPlatformBackend, IWin32Pla
 
                         break;
                     }
+                case WmSetCursor when wParam == (nuint)_hwnd && (lParam & 0xffff) == HtClient:
+                    if (!_trackingClientMouseLeave)
+                    {
+                        var tracking = new TrackMouseEventData
+                        {
+                            cbSize = (uint)Marshal.SizeOf<TrackMouseEventData>(),
+                            dwFlags = TmeLeave,
+                            hwndTrack = _hwnd,
+                        };
+                        _trackingClientMouseLeave = TrackMouseEventNative(ref tracking);
+                    }
+                    break;
                 case WmMouseMove:
-                    _mousePosition = new UiVector2(GetXFromLParam(lParam), GetYFromLParam(lParam));
+                    _mousePosition = messagePosition;
+                    break;
+                case WmMouseLeave:
+                    _trackingClientMouseLeave = false;
+                    // A captured drag continues to receive real coordinates outside the client area.
+                    if (!_leftDown && !_rightDown && !_middleDown && !_touchPointer.HasValue)
+                        _mousePosition = new(-1, -1);
                     break;
                 case WmLButtonDown:
                 case WmLButtonDblClk:
-                    _mousePosition = new(GetXFromLParam(lParam), GetYFromLParam(lParam));
+                    _mousePosition = messagePosition;
                     _nativeTouchReleased = false;
                     _isTouchContact = IsPromotedTouch(GetMessageExtraInfo());
                     SetMouseButton(UiMouseButton.Left, true);
                     break;
                 case WmLButtonUp:
-                    _mousePosition = new(GetXFromLParam(lParam), GetYFromLParam(lParam));
+                    _mousePosition = messagePosition;
                     SetMouseButton(UiMouseButton.Left, false);
                     _nativeTouchReleased |= _isTouchContact;
                     _isTouchContact = false;
                     break;
                 case WmRButtonDown:
-                    _mousePosition = new(GetXFromLParam(lParam), GetYFromLParam(lParam));
+                    _mousePosition = messagePosition;
                     SetMouseButton(UiMouseButton.Right, true);
                     break;
                 case WmRButtonUp:
-                    _mousePosition = new(GetXFromLParam(lParam), GetYFromLParam(lParam));
+                    _mousePosition = messagePosition;
                     SetMouseButton(UiMouseButton.Right, false);
                     break;
                 case WmMButtonDown:
-                    _mousePosition = new(GetXFromLParam(lParam), GetYFromLParam(lParam));
+                    _mousePosition = messagePosition;
                     SetMouseButton(UiMouseButton.Middle, true);
                     break;
                 case WmMButtonUp:
-                    _mousePosition = new(GetXFromLParam(lParam), GetYFromLParam(lParam));
+                    _mousePosition = messagePosition;
                     SetMouseButton(UiMouseButton.Middle, false);
                     break;
                 case WmMouseWheel:
                     {
+                        _mousePosition = ownerPoint ?? _mousePosition;
                         var delta = GetWheelDeltaFromWParam(wParam) / 120f;
                         if (IsKeyDown(VkShift))
                         {
@@ -2225,12 +2295,24 @@ public sealed partial class WindowsPlatformBackend : IPlatformBackend, IWin32Pla
                         break;
                     }
                 case WmMouseHWheel:
+                    _mousePosition = ownerPoint ?? _mousePosition;
                     _wheelHorizontal += GetWheelDeltaFromWParam(wParam) / 120f;
                     break;
                 case WmKeyDown:
                 case WmSysKeyDown:
                     {
                         var key = MapVirtualKey((int)wParam);
+                        var precedingBackCommand = _keyboardBackCommandAt;
+                        _keyboardBackCommandAt = null;
+                        if (key == UiKey.BrowserBack)
+                        {
+                            // Windows can send the keyboard app command just before posting VK_BROWSER_BACK.
+                            // Use receipt time because GetMessageTime still describes the previous queued message.
+                            if (precedingBackCommand is { } received && Environment.TickCount64 - received <= 32)
+                                _backKeyPairedWithCommand = true;
+                            if (_backKeyPairedWithCommand)
+                                break;
+                        }
                         if (key != UiKey.None)
                         {
                             _heldKeys.Add(key);
@@ -2246,6 +2328,12 @@ public sealed partial class WindowsPlatformBackend : IPlatformBackend, IWin32Pla
                 case WmSysKeyUp:
                     {
                         var key = MapVirtualKey((int)wParam);
+                        _keyboardBackCommandAt = null;
+                        if (key == UiKey.BrowserBack && _backKeyPairedWithCommand)
+                        {
+                            _backKeyPairedWithCommand = false;
+                            break;
+                        }
                         if (key != UiKey.None)
                         {
                             _heldKeys.Remove(key);
@@ -2253,7 +2341,11 @@ public sealed partial class WindowsPlatformBackend : IPlatformBackend, IWin32Pla
                         }
                         break;
                     }
-                case WmAppCommand when IsBrowserBackCommand(lParam) && !_heldKeys.Contains(UiKey.BrowserBack):
+                case WmAppCommand when IsBrowserBackCommand(lParam):
+                    var keyboardCommand = IsKeyboardAppCommand(lParam);
+                    if (keyboardCommand && (_backKeyPairedWithCommand || _heldKeys.Contains(UiKey.BrowserBack)))
+                        break;
+                    _keyboardBackCommandAt = keyboardCommand ? Environment.TickCount64 : null;
                     var backModifiers = GetModifiers();
                     _keyEvents.Add(new(UiKey.BrowserBack, true, backModifiers));
                     _keyEvents.Add(new(UiKey.BrowserBack, false, backModifiers));
@@ -2269,6 +2361,8 @@ public sealed partial class WindowsPlatformBackend : IPlatformBackend, IWin32Pla
                 case 0x0008: // WM_KILLFOCUS
                     if (_touchPointer is { } touch)
                         CancelTouchPointer(touch);
+                    _keyboardBackCommandAt = null;
+                    _backKeyPairedWithCommand = false;
                     ReleaseHeldKeys();
                     _characterDecoder = default;
                     break;

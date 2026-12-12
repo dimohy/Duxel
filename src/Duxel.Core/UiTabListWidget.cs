@@ -309,7 +309,9 @@ public partial class UiTabList<TBehavior, TPresentation> : UiControlWidget
         var options = EffectiveOptions(context);
         var key = context.LayoutMeasurementKey;
         var revision = cache?.Revision ?? 0;
-        var main = 0f;
+        var edgePadding = options.Scroll?.EdgePadding ?? 0;
+        var minimumTabWidth = options.Scroll?.MinimumTabWidth ?? 0;
+        var main = edgePadding;
         var cross = 0f;
         for (var i = 0; i < _items.Length; i++)
         {
@@ -317,12 +319,14 @@ public partial class UiTabList<TBehavior, TPresentation> : UiControlWidget
             var size = reuse ? cache!.Sizes[i] : MeasureTabItem(context, item, item.Value == selected, options);
             if (!reuse && cache is not null)
                 cache.Sizes[i] = size;
+            size = size with { X = MathF.Max(minimumTabWidth, size.X) };
             if (i != 0)
                 main += options.Gap;
             _layouts[i] = options.Vertical ? new(0, main, size.X, size.Y) : new(main, 0, size.X, size.Y);
             main += options.Vertical ? size.Y : size.X;
             cross = MathF.Max(cross, options.Vertical ? size.X : size.Y);
         }
+        main += edgePadding;
         if (!float.IsFinite(main) || !float.IsFinite(cross))
             throw new InvalidOperationException("Tab geometry exceeds finite layout capacity.");
         if (!reuse && cache is not null && ReferenceEquals(cache, _measurements) && cache.Revision == revision
@@ -348,6 +352,8 @@ public partial class UiTabList<TBehavior, TPresentation> : UiControlWidget
     private protected virtual UiVector2? ArrangeTabItems(UiControlContext context, Span<UiRect> items,
         UiTabListOptions options) => null;
 
+    private protected virtual bool FillVerticalItemWidth => true;
+
     private protected virtual UiVector2 MeasureTabItem(UiControlContext context, UiTabOption item, bool selected, UiTabListOptions options)
         => item.Icon.IsEmpty && item.Badge is null ? TPresentation.MeasureTab(context, item.Label, selected, options)
             : TPresentation.MeasureTab(context, item, selected, options);
@@ -365,6 +371,8 @@ public partial class UiTabList<TBehavior, TPresentation> : UiControlWidget
             RenderScrollingTabs(ui, scrollOptions);
             return;
         }
+        if (_hasTabScrollLayout)
+            ReleaseTabScrollMotion();
         _input.SuppressPointerActivation = false;
         ui.CancelMenuPopup(_scrollPreviousMenu, PrimaryInputId(Label));
         ui.CancelMenuPopup(_scrollNextMenu, PrimaryInputId(Label));
@@ -372,12 +380,15 @@ public partial class UiTabList<TBehavior, TPresentation> : UiControlWidget
         var size = context.ConstrainToLayout(MeasureTabControl(context, selected));
         if (options.Overflow is not null)
             size = context.LayoutConstraints.Constrain(size);
-        if (options.Vertical && options.Overflow is null)
+        if (FillVerticalItemWidth && options.Vertical && options.Overflow is null)
             for (var i = 0; i < _layouts.Length; i++)
                 _layouts[i] = _layouts[i] with
                 {
                     Width = size.X
                 };
+        else if (!options.Vertical && options.Overflow is null)
+            for (var i = 0; i < _layouts.Length; i++)
+                _layouts[i] = _layouts[i] with { Height = MathF.Min(_layouts[i].Height, size.Y) };
         ArrangeOverflow(context, size, selected);
         _input.DeferPublication = options.Overflow is not null;
         var origin = ui.AllocateLayoutBox(size);
@@ -438,6 +449,7 @@ public partial class UiTabList<TBehavior, TPresentation> : UiControlWidget
             X = origin.X + _headerBounds.X,
             Y = origin.Y + _headerBounds.Y
         };
+        PaintTabListBackground(context, bounds);
         using (context.Clip(header))
         {
             for (var i = 0; i < _items.Length; i++)
@@ -462,8 +474,10 @@ public partial class UiTabList<TBehavior, TPresentation> : UiControlWidget
                 }
                 finally { ui.EndDisabled(); }
             }
-            PaintSelectionIndicator(ui, context, origin, interaction, 0);
         }
+        PaintTabListDivider(context, bounds);
+        using (context.Clip(header))
+            PaintSelectionIndicator(ui, context, bounds, interaction, bounds.Width, 0);
         if (OverflowResult is { IsOverflowing: true })
         {
             var trigger = _overflowBounds with
@@ -498,8 +512,8 @@ public partial class UiTabList<TBehavior, TPresentation> : UiControlWidget
             TPresentation.PaintTab(context, item, rect, selected, visual, options);
     }
 
-    private void PaintSelectionIndicator(UiImmediateContext ui, UiControlContext context, UiVector2 origin,
-        UiTabListInteraction interaction, float scrollOffset)
+    private void PaintSelectionIndicator(UiImmediateContext ui, UiControlContext context, UiRect row,
+        UiTabListInteraction interaction, float contentWidth, float scrollOffset)
     {
         var options = EffectiveOptions(context);
         var selected = _input.Value;
@@ -516,32 +530,53 @@ public partial class UiTabList<TBehavior, TPresentation> : UiControlWidget
             : interaction.HeldIndex == index && (interaction.HoveredIndex == index || interaction.FocusedIndex == index && interaction.Control.Focused)
                 ? UiButtonVisualState.Pressed
                 : interaction.HoveredIndex == index ? UiButtonVisualState.Hover : UiButtonVisualState.Rest;
-        if (TPresentation.SelectionIndicator(context, local, options, state) is not { } indicator)
+        var geometry = new UiTabIndicatorGeometry(_layouts, index, new(row.Width, row.Height), contentWidth, scrollOffset);
+        if (ResolveSelectionIndicator(context, _items[index], local, options, state, geometry) is not { } indicator)
         {
             _indicatorSelection = null;
             return;
         }
         var direction = (options.Vertical, options.RightToLeft);
-        if (_indicatorSelection is null || _indicatorDirection != direction || options.ReducedMotion)
-            _indicatorRunning = false;
-        else if (_indicatorSelection != selected)
+        var snap = _indicatorSelection is null || _indicatorDirection != direction || options.ReducedMotion;
+        if (SampleSelectionIndicator(ui, indicator.Bounds, snap) is { } sampled)
+            _indicatorLast = sampled;
+        else
         {
-            _indicatorStart = _indicatorLast;
-            _indicatorProgress.Reset(0);
-            _indicatorRunning = true;
+            if (snap)
+                _indicatorRunning = false;
+            else if (_indicatorSelection != selected)
+            {
+                _indicatorStart = _indicatorLast;
+                _indicatorProgress.Reset(0);
+                _indicatorRunning = true;
+            }
+            var progress = _indicatorRunning ? ui.AnimateFloat(ref _indicatorProgress, 1, UiDisclosureMotion.Timing()) : 1;
+            _indicatorRunning = progress < 1;
+            var target = indicator.Bounds;
+            float Blend(float from, float to) => from + (to - from) * progress;
+            _indicatorLast = progress == 1 ? target : new(Blend(_indicatorStart.X, target.X), Blend(_indicatorStart.Y, target.Y),
+                Blend(_indicatorStart.Width, target.Width), Blend(_indicatorStart.Height, target.Height));
         }
         _indicatorSelection = selected;
         _indicatorDirection = direction;
-        var progress = _indicatorRunning ? ui.AnimateFloat(ref _indicatorProgress, 1, UiDisclosureMotion.Timing()) : 1;
-        _indicatorRunning = progress < 1;
-        var target = indicator.Bounds;
-        float Blend(float from, float to) => from + (to - from) * progress;
-        _indicatorLast = progress == 1 ? target : new(Blend(_indicatorStart.X, target.X), Blend(_indicatorStart.Y, target.Y),
-            Blend(_indicatorStart.Width, target.Width), Blend(_indicatorStart.Height, target.Height));
-        var bounds = _indicatorLast with { X = origin.X + _indicatorLast.X - scrollOffset, Y = origin.Y + _indicatorLast.Y };
-        var thickness = options.Vertical ? bounds.Width : bounds.Height;
-        context.Frame(bounds, indicator.Color, default, thickness / 2, 0);
+        var bounds = _indicatorLast with { X = row.X + _indicatorLast.X - scrollOffset, Y = row.Y + _indicatorLast.Y };
+        PaintSelectionIndicatorShape(context, bounds, indicator.Color, options);
     }
+
+    private protected virtual UiRect? SampleSelectionIndicator(UiImmediateContext ui, UiRect target, bool snap) => null;
+
+    private protected virtual (UiRect Bounds, UiColor Color)? ResolveSelectionIndicator(UiControlContext context,
+        UiTabOption item, UiRect bounds, UiTabListOptions options, UiButtonVisualState state, UiTabIndicatorGeometry geometry)
+        => TPresentation.SelectionIndicator(context, bounds, options, state);
+
+    private protected virtual void PaintSelectionIndicatorShape(UiControlContext context, UiRect bounds,
+        UiColor color, UiTabListOptions options)
+        => context.Frame(bounds, color, default, (options.Vertical ? bounds.Width : bounds.Height) / 2, 0);
+
+    private protected virtual void PaintTabListBackground(UiControlContext context, UiRect bounds) { }
+
+    private protected virtual void PaintTabListDivider(UiControlContext context, UiRect bounds) { }
+
     private void CompleteTabFrame()
     {
         var renderedItems = _items;
@@ -563,6 +598,31 @@ public partial class UiTabList<TBehavior, TPresentation> : UiControlWidget
         _value = null;
         _input.Release();
         base.ReleaseOwnedResources();
+    }
+}
+
+internal readonly ref struct UiTabIndicatorGeometry
+{
+    private readonly ReadOnlySpan<UiRect> _layouts;
+    private readonly float _scrollOffset;
+
+    internal UiTabIndicatorGeometry(ReadOnlySpan<UiRect> layouts, int selectedIndex,
+        UiVector2 viewport, float contentWidth, float scrollOffset)
+    {
+        _layouts = layouts;
+        _scrollOffset = scrollOffset;
+        SelectedIndex = selectedIndex;
+        Viewport = viewport;
+        ContentWidth = contentWidth;
+    }
+
+    internal int SelectedIndex { get; }
+    internal UiVector2 Viewport { get; }
+    internal float ContentWidth { get; }
+    internal UiRect GetTabBounds(int index)
+    {
+        var bounds = _layouts[index];
+        return bounds with { X = bounds.X + _scrollOffset };
     }
 }
 

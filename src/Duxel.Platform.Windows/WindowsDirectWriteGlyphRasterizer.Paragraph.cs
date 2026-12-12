@@ -39,12 +39,13 @@ internal sealed partial class WindowsDirectWriteGlyphRasterizer
     }
 
     internal static DirectWriteLongTextShaper.LineGeometry CreateContextualLineGeometry(string primary, string? secondary,
-        string text, float size)
+        string text, float size, float letterSpacing)
     {
         if (text.Length == 0)
             return new([0], [], 0);
         lock (Sync)
             return DirectWriteLongTextShaper.Geometry(text,
-                (prepared, inspect) => ShapeContextualParagraph(primary, secondary, prepared, size, inspect).Advance);
+                (prepared, inspect) => ShapeContextualParagraph(primary, secondary, prepared, size, inspect,
+                    letterSpacing: letterSpacing).Advance);
     }
 }

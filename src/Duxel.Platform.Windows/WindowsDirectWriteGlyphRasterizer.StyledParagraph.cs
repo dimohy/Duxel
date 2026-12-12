@@ -3,6 +3,7 @@ using System.Runtime.InteropServices;
 using System.Text;
 using Duxel.Core;
 using Duxel.Interop.Windows;
+using Duxel.Interop.Text;
 
 namespace Duxel.Platform.Windows;
 
@@ -16,6 +17,8 @@ internal sealed unsafe partial class WindowsDirectWriteGlyphRasterizer
     {
         private readonly ParagraphBatch? _previous = _paragraphBatch;
         internal readonly Dictionary<nint, DirectWriteLongTextShaper.ExplicitFontScope> Fonts = [];
+        private FreeTypeParagraphHintFonts? _hints;
+        internal FreeTypeParagraphHintFonts Hints => _hints ??= new();
 
         internal ParagraphBatch() => _paragraphBatch = this;
 
@@ -25,8 +28,11 @@ internal sealed unsafe partial class WindowsDirectWriteGlyphRasterizer
                 throw new InvalidOperationException("DirectWrite paragraph batches must be disposed on the owning thread in order.");
             _paragraphBatch = _previous;
             lock (Sync)
+            {
                 foreach (var font in Fonts.Values)
                     font.Dispose();
+                _hints?.Dispose();
+            }
         }
     }
     [StructLayout(LayoutKind.Sequential)]
@@ -35,6 +41,12 @@ internal sealed unsafe partial class WindowsDirectWriteGlyphRasterizer
         internal uint Length, TrailingWhitespaceLength, NewlineLength;
         internal float Height, Baseline;
         internal int IsTrimmed;
+    }
+    [StructLayout(LayoutKind.Sequential)]
+    private struct ParagraphClusterMetrics
+    {
+        internal float Width;
+        internal ushort Length, Flags;
     }
     [StructLayout(LayoutKind.Sequential)]
     private struct ParagraphHitMetrics
@@ -52,7 +64,8 @@ internal sealed unsafe partial class WindowsDirectWriteGlyphRasterizer
     }
     private static void* ParagraphMethod(nint instance, int slot) => (*(void***)instance)[slot];
 
-    internal static PlatformTextParagraphLayout CreateStyledParagraph(PlatformTextParagraphRequest request, bool vectorMetrics)
+    internal static PlatformTextParagraphLayout CreateStyledParagraph(PlatformTextParagraphRequest request, bool vectorMetrics,
+        bool inspectEmergencyBreaks = false)
     {
         ArgumentNullException.ThrowIfNull(request);
         lock (Sync)
@@ -60,13 +73,24 @@ internal sealed unsafe partial class WindowsDirectWriteGlyphRasterizer
             var text = new StringBuilder();
             var original = new List<int>(request.Text.Length + 1);
             var spans = new List<DirectWriteLongTextShaper.FontSpan>();
+            List<DirectWriteLongTextShaper.TrackingSpan>? tracking = null;
+            List<DirectWriteLongTextShaper.FeatureSpan>? features = null;
+            string? previousFeatures = null;
+            var hasFeatures = false;
             var resources = new List<string>();
             var styles = request.Styles.ToArray();
+            var hasFeatureSettings = styles.Any(static style => style.FontFeatureSettings is not null);
             var objectPositions = request.Objects.IsEmpty ? null : request.Objects.ToArray().Select(item => item.Start).ToHashSet();
+            var rtl = request.Direction == PlatformTextParagraphDirection.RightToLeft;
+            var bidi = DirectWriteBidiIsolates.Prepare(request.Text, rtl);
+            var shapingText = bidi?.Text ?? request.Text;
             for (var styleIndex = 0; styleIndex < styles.Length; styleIndex++)
             {
                 var style = styles[styleIndex];
-                var styleText = request.Text.Substring(style.Start, style.Length);
+                var shapingStart = bidi?.Offsets[style.Start] ?? style.Start;
+                var styleEnd = style.Start + style.Length;
+                var shapingEnd = bidi?.Offsets[styleEnd] ?? styleEnd;
+                var styleText = shapingText.Substring(shapingStart, shapingEnd - shapingStart);
                 List<int>? expandedSource = null;
                 if (styleText.Contains('\t'))
                 {
@@ -78,7 +102,7 @@ internal sealed unsafe partial class WindowsDirectWriteGlyphRasterizer
                         var count = c == '\t' ? 4 : 1;
                         expanded.Append(c == '\t' ? ' ' : c, count);
                         for (var repeat = 0; repeat < count; repeat++)
-                            expandedSource.Add(style.Start + index);
+                            expandedSource.Add(shapingStart + index);
                     }
                     styleText = expanded.ToString();
                 }
@@ -86,11 +110,35 @@ internal sealed unsafe partial class WindowsDirectWriteGlyphRasterizer
                 for (var index = 0; index < prepared.Text.Length; index++)
                 {
                     var expandedPosition = prepared.OriginalPositions is { } positions ? (int)positions[index] : index;
-                    original.Add(expandedSource is null ? style.Start + expandedPosition : expandedSource[expandedPosition]);
+                    var position = expandedSource is null ? shapingStart + expandedPosition : expandedSource[expandedPosition];
+                    original.Add(bidi?.SourcePositions[position] ?? position);
                 }
                 var start = text.Length;
                 text.Append(prepared.Text);
-                var size = vectorMetrics ? style.FontSize : Math.Clamp(MathF.Round(style.FontSize), 1, 512);
+                if (prepared.Text.Length != 0 && hasFeatureSettings)
+                {
+                    var settings = style.FontFeatureSettings;
+                    if (settings == previousFeatures && features is { Count: > 0 } && features[^1] is var last
+                        && last.Start + last.Length == start)
+                        features[^1] = last with { Length = last.Length + prepared.Text.Length };
+                    else
+                    {
+                        var resolved = UiOpenTypeFontFeatures.Parse(settings);
+                        hasFeatures |= resolved.Length > 0;
+                        (features ??= []).Add(new(start, prepared.Text.Length,
+                            Array.ConvertAll(resolved, static item => new DirectWriteLongTextShaper.FontFeature(item.Tag, item.Value))));
+                    }
+                }
+                previousFeatures = style.FontFeatureSettings;
+                if (style.LetterSpacing != 0 && prepared.Text.Length != 0)
+                {
+                    tracking ??= [];
+                    if (tracking.Count > 0 && tracking[^1] is var prior && prior.Start + prior.Length == start && prior.Spacing == style.LetterSpacing)
+                        tracking[^1] = prior with { Length = prior.Length + prepared.Text.Length };
+                    else
+                        tracking.Add(new(start, prepared.Text.Length, style.LetterSpacing));
+                }
+                var size = ParagraphFontSize(style.FontSize, vectorMetrics, request.UseHintedAdvances);
                 char[]? fontSelection = null;
                 if (objectPositions is not null)
                     for (var index = 0; index < prepared.Text.Length; index++)
@@ -115,7 +163,7 @@ internal sealed unsafe partial class WindowsDirectWriteGlyphRasterizer
                 var style = styles[0];
                 if (!TryGetFontFace(style.FontPath, out var face))
                     throw new InvalidOperationException("Cannot load the empty paragraph's explicit font.");
-                spans.Add(new(0, 0, face, vectorMetrics ? style.FontSize : Math.Clamp(MathF.Round(style.FontSize), 1, 512)));
+                spans.Add(new(0, 0, face, ParagraphFontSize(style.FontSize, vectorMetrics, request.UseHintedAdvances)));
                 resources.Add(style.FontPath);
             }
             original.Add(request.Text.Length);
@@ -134,19 +182,40 @@ internal sealed unsafe partial class WindowsDirectWriteGlyphRasterizer
                 }
                 return sourceMap[low] == source ? low : Math.Max(0, low - 1);
             }
+            int PreparedCaretPosition(int source)
+            {
+                var position = PreparedPosition(source);
+                if (bidi is not null && source < request.Text.Length && request.Text[source] == '\u2069')
+                {
+                    // The last replacement is the mark in the outer run. Earlier replacements close the inner run.
+                    while (position + 1 < sourceMap.Length && sourceMap[position + 1] == source)
+                        position++;
+                }
+                return position;
+            }
+            List<DirectWriteLongTextShaper.LanguageSpan>? languages = null;
+            foreach (var range in DirectWriteParagraphLocales.PreserveEuropeanNumbers(request))
+            {
+                var start = PreparedPosition(range.Start);
+                var length = PreparedPosition(range.End) - start;
+                if (length > 0)
+                    (languages ??= []).Add(new(start, length, range.LanguageTag));
+            }
             var caretPositions = new PlatformTextParagraphCaret[request.Text.Length + 1];
             var caretHits = new ParagraphHitMetrics[caretPositions.Length];
             var lines = new List<PlatformTextParagraphLine>();
+            var horizontalBounds = request.UseHintedAdvances ? new List<PlatformParagraphAdvanceProjection.LineBounds>() : null;
+            var breakPositions = Array.Empty<int>();
             ParagraphMetrics metrics = default;
             var paragraph = DirectWriteLongTextShaper.ShapeParagraph(_factory, text.ToString(), spans.ToArray(),
-                request.Direction == PlatformTextParagraphDirection.RightToLeft, layout =>
+                rtl, layout =>
                 {
                     for (var index = 0; index < caretPositions.Length; index++)
                     {
                         float x = 0, y = 0;
                         ParagraphHitMetrics hit = default;
                         Marshal.ThrowExceptionForHR(((delegate* unmanaged[Stdcall]<nint, uint, int, float*, float*, ParagraphHitMetrics*, int>)ParagraphMethod(layout, 65))
-                            (layout, (uint)PreparedPosition(index), 0, &x, &y, &hit));
+                            (layout, (uint)PreparedCaretPosition(index), 0, &x, &y, &hit));
                         caretPositions[index] = new(x, y);
                         caretHits[index] = hit;
                     }
@@ -159,6 +228,8 @@ internal sealed unsafe partial class WindowsDirectWriteGlyphRasterizer
                     fixed (ParagraphLineMetrics* data = nativeLines)
                         Marshal.ThrowExceptionForHR(((delegate* unmanaged[Stdcall]<nint, ParagraphLineMetrics*, uint, uint*, int>)ParagraphMethod(layout, 59))
                             (layout, data, count, &count));
+                    if (request.AnalyzeLineBreaks || inspectEmergencyBreaks && nativeLines.Length > 1)
+                        breakPositions = CaptureLineBreaks(layout, sourceMap);
                     ParagraphHitMetrics[] Regions(int start, int length)
                     {
                         if (length == 0)
@@ -200,7 +271,7 @@ internal sealed unsafe partial class WindowsDirectWriteGlyphRasterizer
                         {
                             var start = from + boundaries[index];
                             var finish = index + 1 < boundaries.Length ? from + boundaries[index + 1] : stop;
-                            var nativeStart = PreparedPosition(start);
+                            var nativeStart = PreparedCaretPosition(start);
                             var nativeLength = PreparedPosition(finish) - nativeStart;
                             var hit = caretHits[start];
                             // A complete native cluster has the exact same rectangle in
@@ -213,14 +284,18 @@ internal sealed unsafe partial class WindowsDirectWriteGlyphRasterizer
                                     characters.Add(new(start - from, finish - start, region.Left, region.Width, region.BidiLevel));
                         }
                         var extents = Regions(preparedStart, preparedStop - preparedStart);
-                        var advance = extents.Length == 0 ? 0 : extents.Max(region => region.Left + region.Width) - extents.Min(region => region.Left);
+                        var left = extents.Length == 0 ? 0 : extents.Min(region => region.Left);
+                        var advance = extents.Length == 0 ? 0 : extents.Max(region => region.Left + region.Width) - left;
                         var visibleStop = checked(preparedEnd - (int)line.TrailingWhitespaceLength);
                         var visibleWidth = advance;
+                        var visibleLeft = left;
                         if (visibleStop != preparedStop)
                         {
                             var visible = Regions(preparedStart, visibleStop - preparedStart);
-                            visibleWidth = visible.Length == 0 ? 0 : visible.Max(region => region.Left + region.Width) - visible.Min(region => region.Left);
+                            visibleLeft = visible.Length == 0 ? left : visible.Min(region => region.Left);
+                            visibleWidth = visible.Length == 0 ? 0 : visible.Max(region => region.Left + region.Width) - visibleLeft;
                         }
+                        horizontalBounds?.Add(new(left, visibleLeft));
                         lines.Add(new(from, stop - from, end - stop, top, line.Height, line.Baseline, new(advance, carets, characters.ToArray()))
                         {
                             WidthWithoutTrailingWhitespace = visibleWidth
@@ -233,7 +308,9 @@ internal sealed unsafe partial class WindowsDirectWriteGlyphRasterizer
                     metrics = measured;
                 }, float.IsFinite(request.Width) ? request.Width : null,
                 request.Objects.ToArray().Select(item => new DirectWriteLongTextShaper.InlineSpan(
-                    PreparedPosition(item.Start), item.Width, item.Height, item.Baseline)).ToArray(), _paragraphBatch?.Fonts);
+                    PreparedPosition(item.Start), item.Width, item.Height, item.Baseline)).ToArray(), _paragraphBatch?.Fonts,
+                tracking: tracking?.ToArray(), justify: request.Justify, featureSpans: hasFeatures ? features!.ToArray() : null,
+                languages: languages?.ToArray());
             var runs = new List<PlatformTextParagraphRun>();
             foreach (var run in paragraph.Runs)
             {
@@ -250,7 +327,64 @@ internal sealed unsafe partial class WindowsDirectWriteGlyphRasterizer
             }
             var objects = paragraph.Objects.Select(item => new PlatformTextParagraphObjectPlacement(sourceMap[item.Start],
                 new(item.X, item.Y, item.Width, item.Height), item.RightToLeft)).ToArray();
-            return new(runs.ToArray(), lines.ToArray(), caretPositions, metrics.WidthIncludingTrailingWhitespace, metrics.Height, objects);
+            var width = metrics.WidthIncludingTrailingWhitespace;
+            if (horizontalBounds is not null && runs.Count != 0)
+            {
+                using var localHints = _paragraphBatch is null ? new FreeTypeParagraphHintFonts() : null;
+                var hints = localHints ?? _paragraphBatch!.Hints;
+                var designSizes = new Dictionary<string, ushort>(StringComparer.OrdinalIgnoreCase);
+                width = PlatformParagraphAdvanceProjection.Apply(CollectionsMarshal.AsSpan(runs), lines, horizontalBounds,
+                    caretPositions, objects, rtlInReadingOrder: true, run =>
+                    {
+                        if (!designSizes.TryGetValue(run.FontPath, out var unitsPerEm))
+                        {
+                            if (!TryGetFontFace(run.FontPath, out var face))
+                                throw new InvalidOperationException("Cannot load the explicit paragraph font for hinted metrics.");
+                            GetMethod<GetFontMetricsDelegate>(face, 8)(face, out var fontMetrics);
+                            unitsPerEm = fontMetrics.DesignUnitsPerEm;
+                            designSizes.Add(run.FontPath, unitsPerEm);
+                        }
+                        var path = FontVariants.TryGetValue(run.FontPath, out var variant) ? variant.Source : run.FontPath;
+                        var faceHints = hints.GetFace(path);
+                        var size = run.FontSize;
+                        return glyph => faceHints.AdvanceDelta(glyph, (uint)size, size / unitsPerEm);
+                    });
+            }
+            return new(runs.ToArray(), lines.ToArray(), caretPositions, width, metrics.Height, objects)
+            {
+                BreakPositions = breakPositions
+            };
         }
+    }
+
+    private static float ParagraphFontSize(float size, bool vector, bool hinted)
+        => hinted ? Math.Clamp(MathF.Floor(size), 1, 512)
+            : vector ? size : Math.Clamp(MathF.Round(size), 1, 512);
+
+    private static int[] CaptureLineBreaks(nint layout, IReadOnlyList<int> sourceMap)
+    {
+        var read = (delegate* unmanaged[Stdcall]<nint, ParagraphClusterMetrics*, uint, uint*, int>)ParagraphMethod(layout, 62);
+        uint count = 0;
+        var status = read(layout, null, 0, &count);
+        if (status != unchecked((int)0x8007007A))
+            Marshal.ThrowExceptionForHR(status);
+        var clusters = new ParagraphClusterMetrics[count];
+        fixed (ParagraphClusterMetrics* data = clusters)
+            Marshal.ThrowExceptionForHR(read(layout, data, count, &count));
+        var positions = new List<int>();
+        var prepared = 0;
+        var previous = 0;
+        foreach (var cluster in clusters)
+        {
+            prepared += cluster.Length;
+            var end = sourceMap[prepared];
+            const int canWrapLineAfter = 1;
+            if ((cluster.Flags & canWrapLineAfter) != 0 && end > previous)
+            {
+                positions.Add(end);
+                previous = end;
+            }
+        }
+        return positions.ToArray();
     }
 }

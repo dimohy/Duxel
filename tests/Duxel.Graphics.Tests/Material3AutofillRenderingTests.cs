@@ -363,7 +363,7 @@ internal static class Material3AutofillRenderingTests
         CheckShaderCache(fixture, check);
     }
 
-    private static readonly Lazy<UiShaderBrushProgram> ReferenceProgram = new(() =>
+    internal static readonly Lazy<UiShaderBrushProgram> ReferenceProgram = new(() =>
     {
         using var stream = typeof(Material3AutofillRenderingTests).Assembly
             .GetManifestResourceStream("Duxel.Graphics.Tests.Shaders.shader_brush_reference.comp.spv")

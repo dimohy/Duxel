@@ -80,7 +80,7 @@ public sealed unsafe partial class VulkanRendererBackend
         UiRect Bounds,
         bool HasBounds,
         bool HasCallback,
-        uint CircleCutoutIndexPlusOne, UiTextureId? WhiteBackdropTextureId, bool TintFromTextureAlpha);
+        uint CircleCutoutIndexPlusOne, UiTextureId? SecondaryTextureId, bool Backdrop, bool TintFromTextureAlpha);
 
     private CommandScheduleResult TryGetScheduledCommandOrder(
         UiDrawList drawList,
@@ -300,10 +300,10 @@ public sealed unsafe partial class VulkanRendererBackend
             var key = CreateCommandScheduleCacheKey(in drawList.Commands.ItemRef(i));
             hash = HashScheduleValue(hash, key.ElementCount);
             hash = HashScheduleValue(hash, key.CircleCutoutIndexPlusOne);
-            hash = HashScheduleValue(hash, (key.WhiteBackdropTextureId.HasValue ? 1u : 0u)
-                | (key.TintFromTextureAlpha ? 2u : 0u));
-            if (key.WhiteBackdropTextureId is { } white)
-                hash = HashScheduleValue(hash, white.Value);
+            hash = HashScheduleValue(hash, (key.Backdrop ? 1u : 0u)
+                | (key.TintFromTextureAlpha ? 2u : 0u) | (key.SecondaryTextureId.HasValue && !key.Backdrop ? 4u : 0u));
+            if (key.SecondaryTextureId is { } secondary)
+                hash = HashScheduleValue(hash, secondary.Value);
             hash = HashScheduleValue(hash, key.TextureId.Value);
             hash = HashScheduleValue(hash, (uint)key.Kind);
             hash = HashScheduleValue(hash, key.HasBounds ? 1u : 0u);
@@ -364,7 +364,7 @@ public sealed unsafe partial class VulkanRendererBackend
             cmd.Bounds,
             cmd.HasBounds,
             cmd.Callback is not null,
-            cmd.CircleCutoutIndexPlusOne, cmd.WhiteBackdropTextureId, cmd.TintFromTextureAlpha);
+            cmd.CircleCutoutIndexPlusOne, cmd.SecondaryTextureId, cmd.IsBackdropComposite, cmd.TintFromTextureAlpha);
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -625,6 +625,7 @@ public sealed unsafe partial class VulkanRendererBackend
             && a.VertexOffset == b.VertexOffset
             && a.CircleCutoutIndexPlusOne == b.CircleCutoutIndexPlusOne
             && a.WhiteBackdropTextureId == b.WhiteBackdropTextureId
+            && a.TextBrushTextureId == b.TextBrushTextureId
             && a.TintFromTextureAlpha == b.TintFromTextureAlpha
             && a.IndexOffset + a.ElementCount == b.IndexOffset
             && MathF.Abs(a.Opacity - b.Opacity) <= 0.000001f

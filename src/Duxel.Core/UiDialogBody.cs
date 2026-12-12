@@ -73,6 +73,8 @@ internal sealed class UiSurfaceBody<TPresentation> : UiControlWidget where TPres
     internal UiColor? ScrollSeparator;
     internal float MaximumHeight = float.PositiveInfinity;
     internal float NavigationOutset;
+    internal UiDialogMetrics Metrics = TPresentation.Metrics;
+    private bool _showTitle = true;
 
     internal UiSurfaceBody(string title, UiWidget content, UiWidget[] actions, Action close, UiWidget? headerActions = null,
         UiButtonActivation closeActivation = UiButtonActivation.Release, UiWidget? headerNavigation = null)
@@ -92,14 +94,19 @@ internal sealed class UiSurfaceBody<TPresentation> : UiControlWidget where TPres
         OwnChild("actions", Actions);
         OwnChild("close", Close);
     }
-    internal void Configure(bool narrow, bool shortScreen, bool close, string closeLabel, float maximumHeight, bool fillHeight = false, bool rightToLeft = false, bool actionsStart = false, bool scrollBody = true, bool autoStackActions = false, float navigationOutset = 0)
+    internal void Configure(bool narrow, bool shortScreen, bool close, string closeLabel, float maximumHeight, bool fillHeight = false,
+        bool rightToLeft = false, bool actionsStart = false, bool scrollBody = true, bool autoStackActions = false,
+        float navigationOutset = 0, UiDialogMetrics? metrics = null, bool showTitle = true)
     {
-        var gap = TPresentation.Metrics.Gap;
+        var style = metrics ?? TPresentation.Metrics;
+        var gap = style.Gap;
         var height = shortScreen ? float.PositiveInfinity : maximumHeight;
         if (Actions.Narrow == narrow && Actions.Gap == gap && HasClose == close && Close.Label == closeLabel && MaximumHeight == height
             && FillHeight == fillHeight && RightToLeft == rightToLeft && ActionsStart == actionsStart && Content.Stretch == !scrollBody
-            && Actions.AutoStack == autoStackActions && NavigationOutset == navigationOutset)
+            && Actions.AutoStack == autoStackActions && NavigationOutset == navigationOutset && Metrics == style && _showTitle == showTitle)
             return;
+        Metrics = style;
+        _showTitle = showTitle;
         Actions.Narrow = narrow;
         Actions.AutoStack = autoStackActions;
         Actions.Gap = gap;
@@ -117,7 +124,7 @@ internal sealed class UiSurfaceBody<TPresentation> : UiControlWidget where TPres
     }
     internal UiSurfaceBodyLayout Layout(UiControlContext context)
     {
-        var metrics = TPresentation.Metrics;
+        var metrics = Metrics;
         var surfaceWidth = context.LayoutConstraints.MaxWidth;
         if (!float.IsFinite(surfaceWidth))
             throw new InvalidOperationException("Dialog body requires a finite width.");
@@ -125,7 +132,7 @@ internal sealed class UiSurfaceBody<TPresentation> : UiControlWidget where TPres
             ? context.MeasureParentDataChild(navigation, null, new(surfaceWidth, surfaceWidth, 0, float.PositiveInfinity)).Y : 0;
         var width = MathF.Max(0, surfaceWidth - 2 * NavigationOutset);
         var titleWidth = MathF.Max(0, width - (HasClose ? 24 + metrics.Gap : 0));
-        var title = context.MeasureParentDataChild(Title, null, new(titleWidth, titleWidth, 0, float.PositiveInfinity));
+        var title = _showTitle ? context.MeasureParentDataChild(Title, null, new(titleWidth, titleWidth, 0, float.PositiveInfinity)) : default;
         if (HasClose)
             context.MeasureParentDataChild(Close, null, UiBoxConstraints.Tight(new(24, 24)));
         var header = navigationHeight + MathF.Max(title.Y, HasClose ? 24 : 0);

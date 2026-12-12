@@ -31,14 +31,16 @@ public readonly record struct UiCornerRadii(float TopLeft, float TopRight, float
         return x >= left && x <= bounds.Width - right;
     }
 
-    internal (float Left, float Right) RowInsets(float y, float height)
-        => (MathF.Max(CornerInset(TopLeft, y), CornerInset(BottomLeft, height - y)),
-            MathF.Max(CornerInset(TopRight, y), CornerInset(BottomRight, height - y)));
+    internal (float Left, float Right) RowInsets(float y, float height, bool cutCorners = false)
+        => (MathF.Max(CornerInset(TopLeft, y, cutCorners), CornerInset(BottomLeft, height - y, cutCorners)),
+            MathF.Max(CornerInset(TopRight, y, cutCorners), CornerInset(BottomRight, height - y, cutCorners)));
 
-    private static float CornerInset(float radius, float awayFromEdge)
+    private static float CornerInset(float radius, float awayFromEdge, bool cutCorner)
     {
         if (awayFromEdge >= radius)
             return 0;
+        if (cutCorner)
+            return radius - awayFromEdge;
         var distance = (double)radius - awayFromEdge;
         return (float)(radius - Math.Sqrt(Math.Max(0, radius * (double)radius - distance * distance)));
     }

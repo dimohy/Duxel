@@ -10,6 +10,8 @@ public abstract class UiPagingViewport : UiMultiChildWidget
     private UiFloatTransition _motion;
     private int _boundItem = -1;
     private float _position, _target, _maximum, _anchor, _stride, _lastX, _velocity;
+    private float _layoutStride;
+    private float? _rawPage;
     private UiVector2 _origin;
     private double _lastMove;
     private string? _yieldingChild;
@@ -45,7 +47,8 @@ public abstract class UiPagingViewport : UiMultiChildWidget
     }
 
     protected abstract float PageStride(float viewportWidth);
-    protected virtual float MaximumPage(float viewportWidth, float stride) => Math.Max(0, Children.Length - 1);
+    protected virtual int PageCount => Children.Length;
+    protected virtual float MaximumPage(float viewportWidth, float stride) => Math.Max(0, PageCount - 1);
     protected abstract void RenderPages(UiImmediateContext ui, UiRect viewport, float page, bool rightToLeft);
     protected virtual float DragPage(float anchor, float distance, float stride, float maximum)
         => Math.Clamp(anchor + distance / stride, 0, maximum);
@@ -55,6 +58,29 @@ public abstract class UiPagingViewport : UiMultiChildWidget
     protected virtual float AnimatePage(UiImmediateContext ui, float target, bool reduceMotion)
         => ui.AnimateFloat(ref _motion, target, new(.24, UiAnimationEasing.OutCubic, reduceMotion));
     protected virtual bool StopPageMotionOnPress() => false;
+    protected virtual float InitialPageOffsetFraction => 0;
+    protected virtual float PreparePositionAnimation(float page, float target) => page;
+    protected float DisplayedPage => _position;
+    protected virtual bool TryReadPositionRequest(out int item, out bool animate)
+    {
+        item = 0;
+        animate = false;
+        return false;
+    }
+    protected virtual void ObservePage(float page, bool scrolling) { }
+
+    /// <summary>Schedules a logical pixel delta from the displayed position without snapping.</summary>
+    protected float QueueRawScroll(float delta, bool replacePending)
+    {
+        if (_layoutStride <= 0 || _maximum <= 0 || delta == 0)
+            return 0;
+        var from = replacePending ? _position : _rawPage ?? _position;
+        var to = Math.Clamp(DragPage(from, delta, _layoutStride, _maximum), 0, _maximum);
+        var consumed = DragScrollOffset(to, _layoutStride) - DragScrollOffset(from, _layoutStride);
+        if (consumed != 0)
+            _rawPage = to;
+        return consumed;
+    }
 
     protected virtual float ReleasePage(UiImmediateContext ui, float page, float anchor, float velocity,
         float stride, float maximum, bool reduceMotion)
@@ -72,10 +98,11 @@ public abstract class UiPagingViewport : UiMultiChildWidget
 
     /// <summary>Places content at its focal size and clips its paint and hit area to the visible slot.</summary>
     protected void RenderPage(UiImmediateContext ui, int index, UiRect content, UiRect mask, float radius)
-    {
-        RenderPage(ui, index, content, mask, new UiRoundedSurfaceStyle(default, default, radius,
+        => RenderPage(ui, Children[index], content, mask, radius);
+
+    protected void RenderPage(UiImmediateContext ui, UiWidget child, UiRect content, UiRect mask, float radius)
+        => ui.RenderMaskedLayoutChild(child, content, mask, new UiRoundedSurfaceStyle(default, default, radius,
             default, default, RoundBottomCorners: true));
-    }
 
     internal void RenderPage(UiImmediateContext ui, int index, UiRect content, UiRect mask, UiRoundedSurfaceStyle style)
         => ui.RenderMaskedLayoutChild(Children[index], content, mask, style);
@@ -86,19 +113,44 @@ public abstract class UiPagingViewport : UiMultiChildWidget
         var size = MeasureContent(context);
         var origin = ui.AllocateLayoutBox(size);
         var bounds = new UiRect(origin.X, origin.Y, size.X, size.Y);
-        var count = Children.Length;
+        var count = PageCount;
         if (bounds is { Width: > 0, Height: > 0 })
         {
             var id = PrimaryInputId(_label);
             var dragId = ui.ResolveViewportId(id);
-            var stride = MathF.Max(1, PageStride(bounds.Width));
+            var stride = _layoutStride = MathF.Max(1, PageStride(bounds.Width));
             var maximum = MaximumPage(bounds.Width, stride);
-            var selected = Math.Clamp(_selection.Value, 0, Math.Max(0, count - 1));
-            if (selected != _boundItem || maximum != _maximum)
+            var itemRequested = TryReadPositionRequest(out var item, out var animate);
+            var rawPage = _rawPage;
+            _rawPage = null;
+            if (!itemRequested && rawPage is { } raw)
             {
-                _target = MathF.Min(selected, maximum);
-                if (_boundItem < 0)
+                item = (int)MathF.Round(raw, MidpointRounding.AwayFromZero);
+                animate = false;
+            }
+            var requested = itemRequested || rawPage.HasValue;
+            var selected = Math.Clamp(requested ? item : _selection.Value, 0, Math.Max(0, count - 1));
+            if (requested || selected != _boundItem || maximum != _maximum)
+            {
+                _target = !itemRequested && rawPage is { } pendingPage ? Math.Clamp(pendingPage, 0, maximum)
+                    : MathF.Min(selected, maximum);
+                if (requested)
+                {
+                    StopPageMotionOnPress();
+                    _selection.Value = selected;
+                    if (!animate || _boundItem < 0)
+                        _position = _target;
+                    else
+                        _position = PreparePositionAnimation(MathF.Min(_position, maximum), _target);
+                    ResetPageMotion(ui, MathF.Min(_position, maximum), _target, 0);
+                }
+                else if (_boundItem < 0)
+                {
+                    var offset = InitialPageOffsetFraction;
+                    if (offset != 0)
+                        _target = Math.Clamp(DragPage(selected, offset * stride, stride, maximum), 0, maximum);
                     ResetPageMotion(ui, _target, _target, 0);
+                }
                 _boundItem = selected;
                 _maximum = maximum;
                 ui.ReleaseViewportDrag(dragId);
@@ -118,17 +170,17 @@ public abstract class UiPagingViewport : UiMultiChildWidget
             if (_pressed)
                 TrackPointer(ui, dragId, rtl, maximum);
             _target = ui.ReadPagingViewportScroll(id, bounds, _target, stride, maximum, rtl, enabled && !_pressed, _snap);
-            _position = _dragging ? MathF.Min(_position, maximum) : Math.Clamp(
-                AnimatePage(ui, _target, _reducedMotion || ui.HostPrefersReducedMotion), 0, maximum);
+            var reduceMotion = _reducedMotion || ui.HostPrefersReducedMotion || (requested && !animate);
+            _position = _dragging ? MathF.Min(_position, maximum) : Math.Clamp(AnimatePage(ui, _target, reduceMotion), 0, maximum);
 
-            var parent = ui.BeginPagingViewportAccessibility(id, _label, bounds, _position, stride, maximum, rtl, enabled);
+            var parent = ui.BeginPagingViewportAccessibility(id, _label, bounds, _position, stride, maximum, rtl, enabled, ViewportFocusable);
             var clickRevision = ui.ViewportClickRevision;
             try { RenderPages(ui, bounds, _position, rtl); }
             finally { ui.EndPagingViewportAccessibility(parent); }
 
             // Keep a descendant's pending click until the swipe crosses the axis threshold.
             var press = enabled && ui.DragPointer.LeftMousePressed && ui.IsControlHovering(bounds);
-            var input = ui.FocusPagingViewport(dragId, bounds, enabled, press);
+            var input = ui.FocusPagingViewport(dragId, bounds, enabled && ViewportFocusable, press);
             if (input.FocusVisible)
                 context.FocusOutline(bounds, 8);
             var drawnTarget = _target;
@@ -165,9 +217,14 @@ public abstract class UiPagingViewport : UiMultiChildWidget
                 if (_target != drawnTarget)
                     ui.RequestFrameAt(ui.GetTime());
             }
+            ObservePage(_position, _dragging || _position != _target);
         }
+        else
+            _layoutStride = 0;
         ui.FinishLayoutBox(origin, size);
     }
+
+    protected virtual bool ViewportFocusable => true;
 
     private void TrackPointer(UiImmediateContext ui, string id, bool rtl, float maximum)
     {
@@ -290,13 +347,13 @@ public sealed partial class UiImmediateContext
     }
 
     internal string BeginPagingViewportAccessibility(string id, string label, UiRect bounds, float page, float stride,
-        float maximum, bool rtl, bool enabled)
+        float maximum, bool rtl, bool enabled, bool focusable)
     {
         var parent = _accessibilityParent;
         if (_accessibility is null)
             return parent;
         var resolved = ResolveId(id);
-        ExposeAccessibility(resolved, parent, UiAccessibilityRole.Group, label, bounds, focusable: enabled, valuePattern: false,
+        ExposeAccessibility(resolved, parent, UiAccessibilityRole.Group, label, bounds, focusable: enabled && focusable, valuePattern: false,
             literalLabel: true, scroll: enabled ? PagingScrollInfo(bounds, page, stride, maximum, rtl) : null);
         _accessibilityParent = resolved;
         return parent;

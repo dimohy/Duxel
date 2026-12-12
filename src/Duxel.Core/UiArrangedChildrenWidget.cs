@@ -64,17 +64,25 @@ public abstract class UiArrangedChildrenWidget : UiMultiChildWidget
     }
     protected virtual void RenderArrangedChildren(UiImmediateContext ui, ReadOnlySpan<UiRect> layout, UiRect root)
     {
-        for (var i = 0; i < Children.Length; i++)
+        UiImmediateContext.DeferredLayoutPaint? raised = null;
+        try
         {
-            if (!ShouldRenderChild(i))
-                continue;
-            var bounds = layout[i] with
+            for (var i = 0; i < Children.Length; i++)
             {
-                X = root.X + layout[i].X,
-                Y = root.Y + layout[i].Y
-            };
-            ui.RenderParentDataChild(Children[i], null, bounds, root);
+                if (!ShouldRenderChild(i))
+                    continue;
+                var bounds = layout[i] with
+                {
+                    X = root.X + layout[i].X,
+                    Y = root.Y + layout[i].Y
+                };
+                var child = Children[i];
+                var paint = ui.SiblingPaint(child.WillPaintAboveSiblings(ui), ref raised);
+                ui.RenderParentDataChild(child, null, bounds, root, paint: paint);
+            }
+            UiImmediateContext.AppendSiblingPaint(ref raised);
         }
+        finally { raised?.Dispose(); }
     }
     private protected override void ReleaseOwnedResources()
     {

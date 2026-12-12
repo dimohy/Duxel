@@ -23,19 +23,31 @@ public sealed record Material3SearchInputOptions(Material3TextFieldColors? Color
     [UiDslOptions] public Material3TextFieldLineLimits? LineLimits { get; init; }
     /// <summary>Sets the Material type scale for the query and plain-text decorations.</summary>
     [UiDslOptions] public Material3TextStyle TextStyle { get; init; } = Material3TextStyle.BodyLarge;
+    /// <summary>Overrides the query typography and paragraph layout.</summary>
+    [UiDslOptions] public Material3TextFieldTextStyle? EditorTextStyle { get; init; }
     /// <summary>Sets the container's logical corner radii and focus outline.</summary>
     [UiDslOptions] public Material3SurfaceCorners? Corners { get; init; }
     /// <summary>Uses a normalized polygon for the container and focus outline.</summary>
     [UiDslOptions] public Material3SurfacePolygon? Polygon { get; init; }
+    /// <summary>Publishes the editor's hover, press and focus interactions to a caller-owned source.</summary>
+    [UiDslOptions] public UiInteractionSource? InteractionSource { get; init; }
+    /// <summary>Supplies a caller-owned scroll state for the editor's horizontal or vertical text viewport.</summary>
+    [UiDslOptions] public UiTextScrollState? ScrollState { get; init; }
+    /// <summary>Configures editor actions. The search field uses the Search IME action and submits through onSearch.</summary>
+    [UiDslOptions] public UiTextKeyboardOptions? KeyboardOptions { get; init; }
+    /// <summary>Accessible status for the expanded search. Null uses “Suggestions available”.</summary>
+    [UiDslOptions] public string? SuggestionsAvailableLabel { get; init; }
     public UiTextInputTransformation? InputTransformation { get; init; }
-    public UiTextDisplayTransformation? DisplayTransformation { get; init; }
+    [UiDslOptions] public UiTextDisplayTransformation? DisplayTransformation { get; init; }
+    [UiDslOptions] public UiTextDisplayStyling? DisplayStyling { get; init; }
+    [UiDslOptions] public UiTextDisplayParagraphStyling? DisplayParagraphStyling { get; init; }
 }
 
 public static partial class Material
 {
     public static UiWidget SearchBar(string label, UiBinding<string> value, Action? onSearch = null,
         string? placeholder = null, float width = 360, string clearLabel = "Clear search")
-        => SearchEditor(label, value, onSearch, placeholder, width, clearLabel);
+        => SearchBar(SearchEditor<SearchToolbarEditorFrame>(label, value, onSearch, placeholder, width, clearLabel));
 
     /// <summary>Creates a search field for use inside a search bar, expanded search or search app bar.</summary>
     public static UiWidget SearchInputField(string label, UiBinding<string> value, Action? onSearch = null,
@@ -49,7 +61,13 @@ public static partial class Material
     {
         ArgumentNullException.ThrowIfNull(state);
         return CreateSearchInputField(label, value, onSearch, placeholder, width, clearLabel, options,
-            state.CreateInputNavigation(value));
+            state.CreateInputNavigation(value, options?.SuggestionsAvailableLabel));
+    }
+
+    private static void ValidateAffix(string? text, string name)
+    {
+        if (text.AsSpan().IndexOfAny('\r', '\n') >= 0)
+            throw new ArgumentException("Field affixes must fit on one line.", name);
     }
 
     private static UiWidget CreateSearchInputField(string label, UiBinding<string> value, Action? onSearch, string? placeholder,
@@ -62,6 +80,7 @@ public static partial class Material
         if (options.Corners is not null && options.Polygon is not null)
             throw new ArgumentException("Specify either search field corners or a polygon.", nameof(options));
         options.Corners?.Validate();
+        options.EditorTextStyle?.ToDefaults().Validate();
         var decorations = SearchDecorations(options);
         var children = new HashSet<UiWidget>(ReferenceEqualityComparer.Instance);
         foreach (var child in new[] { options.LeadingContent, options.TrailingContent, options.PlaceholderContent,
@@ -71,7 +90,7 @@ public static partial class Material
         var editor = options.LineLimits is { } limits
             ? CreateMultilineSearchInput(label, value, onSearch, placeholder, width, clearLabel, options, limits, navigation)
             : SearchEditor<SearchToolbarEditorFrame>(label, value, onSearch, placeholder, width, clearLabel, options, navigation);
-        OwnSearchDecorations(editor, decorations);
+        OwnInputDecorations(editor, decorations);
         return editor;
     }
 
@@ -79,38 +98,35 @@ public static partial class Material
         => [("material.search.placeholder", options.PlaceholderContent), ("material.search.prefix", options.PrefixContent),
             ("material.search.suffix", options.SuffixContent)];
 
-    private static void OwnSearchDecorations(UiWidget editor, (string Key, UiWidget? Widget)[] decorations)
-    {
-        foreach (var (key, child) in decorations)
-            if (child is not null)
-                editor.ValidateOwnedChild(key, child);
-        foreach (var (key, child) in decorations)
-            if (child is not null)
-                editor.OwnChild(key, child);
-    }
-
     public static UiWidget AppBarWithSearch(string title, UiBinding<string> value, Action? onSearch = null,
         string? placeholder = null, string clearLabel = "Clear search")
     {
         var editor = SearchEditor<SearchToolbarEditorFrame>(title, value, onSearch, placeholder, 360, clearLabel);
-        var input = new SearchToolbarInput(editor);
-        return CreateSearchTopBar(BarSlots(input, null, null), input);
+        return AppBarWithSearch(editor);
     }
 
     public static UiWidget DockedSearchBar(string label, UiBinding<string> value, UiBinding<bool> expanded, UiWidget results,
-        Action? onSearch = null, string? placeholder = null, float width = 360, float resultsHeight = 240,
+        Action? onSearch = null, string? placeholder = null, float width = DefaultDockedSearchWidth, float resultsHeight = float.PositiveInfinity,
         string clearLabel = "Clear search")
-        => CreateDockedSearch(label, value, expanded, results, onSearch, placeholder, width, resultsHeight, 0, clearLabel);
+    {
+        ArgumentNullException.ThrowIfNull(expanded);
+        var editor = SearchEditor<SearchToolbarEditorFrame>(label, value,
+            () => { expanded.Value = true; onSearch?.Invoke(); }, placeholder, width, clearLabel);
+        editor.FocusChanged = focused => { if (focused) expanded.Value = true; };
+        return CreateInlineDockedSearch(label, editor, expanded, results, SearchResultsHeightLimit(resultsHeight), reducedMotion: false, width: width);
+    }
 
     public static UiWidget ExpandedDockedSearchBar(string label, UiBinding<string> value, UiBinding<bool> expanded, UiWidget results,
-        Action? onSearch = null, string? placeholder = null, float width = 360, float resultsHeight = 240,
+        Action? onSearch = null, string? placeholder = null, float width = 360, float resultsHeight = float.PositiveInfinity,
         string clearLabel = "Clear search")
-        => CreateDockedSearch(label, value, expanded, results, onSearch, placeholder, width, resultsHeight, 2, clearLabel);
+        => CreateBoundDockedSearch(label, value, expanded, results, onSearch, placeholder, width, resultsHeight, 0, clearLabel,
+            MaterialSearchPresentation.Docked);
 
     public static UiWidget ExpandedDockedSearchBarWithGap(string label, UiBinding<string> value, UiBinding<bool> expanded, UiWidget results,
-        Action? onSearch = null, string? placeholder = null, float width = 360, float resultsHeight = 240,
-        float gap = 8, string clearLabel = "Clear search")
-        => CreateDockedSearch(label, value, expanded, results, onSearch, placeholder, width, resultsHeight, gap, clearLabel);
+        Action? onSearch = null, string? placeholder = null, float width = 360, float resultsHeight = float.PositiveInfinity,
+        float gap = 2, string clearLabel = "Clear search")
+        => CreateBoundDockedSearch(label, value, expanded, results, onSearch, placeholder, width, resultsHeight, gap, clearLabel,
+            MaterialSearchPresentation.DockedWithGap);
 
     public static UiWidget ExpandedFullScreenSearchBar(string label, UiBinding<string> value, UiBinding<bool> expanded,
         UiWidget results, Action? onSearch = null, string? placeholder = null, string clearLabel = "Clear search",
@@ -130,18 +146,22 @@ public static partial class Material
         string? placeholder, float width, string clearLabel, Material3SearchInputOptions? options = null,
         UiTextInputNavigation? navigation = null)
         where TFrame : ISearchEditorFrame
-        => new MaterialSearchEditor<TFrame>(label, value, SearchEditorOptions(placeholder, width, clearLabel, options), options?.Enabled != false)
+        => new MaterialSearchEditor<TFrame>(label, value, SearchEditorOptions(placeholder, width, clearLabel, options, onSearch),
+            options?.Enabled != false)
         {
-            Submitted = onSearch is null ? null : _ => onSearch(),
+            InteractionSource = options?.InteractionSource,
             SearchNavigation = navigation
         };
 
     private static UiSearchBoxOptions SearchEditorOptions(string? placeholder, float width, string clearLabel,
-        Material3SearchInputOptions? options, UiWidget? defaultTrailing = null)
+        Material3SearchInputOptions? options, Action? onSearch)
         => new(Width: width, Placeholder: placeholder,
             ReadOnly: options?.ReadOnly == true, ClearLabel: clearLabel)
             {
-                PresentationData = options,
+                PreserveLineBreaks = true,
+                ScrollState = options?.ScrollState,
+                KeyboardOptions = SearchKeyboardOptions(options?.KeyboardOptions, onSearch),
+                PresentationData = options is null ? null : new SearchInputVisuals(options),
                 Configuration = options is null ? null : new(
                     new UiInputOptions
                     {
@@ -149,11 +169,30 @@ public static partial class Material
                         InputTransformation = options.InputTransformation,
                         DisplayGrouping = options.DisplayGrouping,
                         DisplayTransformation = options.DisplayTransformation,
-                        PublishDisplayText = options.DisplayGrouping is not null || options.DisplayTransformation is not null
+                        DisplayStyling = options.DisplayStyling,
+                        DisplayParagraphStyling = options.DisplayParagraphStyling,
+                        TextGeometricTransform = options.EditorTextStyle?.TextGeometricTransform,
+                        Shaping = options.EditorTextStyle?.CreateShaping() ?? default,
+                        PublishDisplayText = options.DisplayGrouping is not null || options.DisplayTransformation is not null ||
+                            options.DisplayStyling is not null || options.DisplayParagraphStyling is not null
                     },
                     options.LeadingContent is { } leading ? new("material.search.leading", leading, new(48, 48)) : null,
-                    (options.TrailingContent ?? defaultTrailing) is { } trailing ? new("material.search.trailing", trailing, new(48, 48)) : null)
+                    options.TrailingContent is { } trailing ? new("material.search.trailing", trailing, new(48, 48)) : null)
             };
+
+    private static readonly UiTextKeyboardOptions DefaultMaterialSearchKeyboardOptions = new(UiTextImeAction.Search)
+        { ShowKeyboardOnFocus = true };
+
+    private static UiTextKeyboardOptions SearchKeyboardOptions(UiTextKeyboardOptions? options, Action? onSearch)
+    {
+        if (options is null && onSearch is null)
+            return DefaultMaterialSearchKeyboardOptions;
+        return MaterialKeyboardOptions(options) with
+        {
+            ImeAction = UiTextImeAction.Search,
+            DefaultAction = onSearch
+        };
+    }
 
     private sealed class MaterialSearchEditor<TFrame>(string label, UiBinding<string> value, UiSearchBoxOptions options, bool enabled)
         : UiSearchBox<MaterialSearchPresentation<TFrame>>(label, value, options: options) where TFrame : ISearchEditorFrame
@@ -171,83 +210,32 @@ public static partial class Material
         }
     }
 
-    private static UiWidget CreateDockedSearch(string label, UiBinding<string> value, UiBinding<bool> expanded, UiWidget results,
-        Action? onSearch, string? placeholder, float width, float resultsHeight, float gap, string clearLabel)
+    private sealed class SearchInputVisuals(Material3SearchInputOptions options)
     {
-        ArgumentNullException.ThrowIfNull(expanded);
-        ArgumentNullException.ThrowIfNull(results);
-        if (!float.IsFinite(resultsHeight) || resultsHeight <= 0)
-            throw new ArgumentOutOfRangeException(nameof(resultsHeight));
-        if (!float.IsFinite(gap) || gap < 0)
-            throw new ArgumentOutOfRangeException(nameof(gap));
-        var input = SearchEditor(label, value, () => { expanded.Value = true; onSearch?.Invoke(); }, placeholder, width, clearLabel);
-        input.FocusChanged = focused => { if (focused) expanded.Value = true; };
-        input.EscapePressed = () => expanded.Value = false;
-        var viewport = Dux.ScrollView(results, new UiScrollOptions(Height: resultsHeight));
-        var surface = new UiContainerBox<UiBoxContainerLayout, SearchResultsSurface>(viewport,
-            new(Width: width, Padding: new UiEdgeInsets(8)));
-        return new SearchResultsLayout(input, surface, expanded, gap);
+        private MaterialColorTransition? _container;
+
+        internal Material3SearchInputOptions Options { get; } = options;
+
+        internal UiColor Container(UiControlContext context, UiColor target)
+        {
+            var ui = context.Immediate;
+            var spring = _container ?? new(target, context.TimeSeconds);
+            var fill = spring.Advance(context.TimeSeconds, target, Material3Theme.Spring(context.Theme, Material3SpringRole.FastEffects),
+                snap: ui.HostPrefersReducedMotion || context.Theme.ForcedColors.HasValue);
+            _container = spring;
+            if (!spring.Settled)
+                ui.RequestFrameAt(context.TimeSeconds + 1d / 60);
+            return fill;
+        }
     }
 
     private static UiWidget CreateFullscreenSearch(string label, UiBinding<string> value, UiBinding<bool> expanded, UiWidget results,
         Action? onSearch, string? placeholder, string clearLabel, string closeLabel, bool contained)
     {
-        ArgumentNullException.ThrowIfNull(expanded);
-        ArgumentNullException.ThrowIfNull(results);
-        var input = SearchEditor(label, value, onSearch, placeholder, contained ? 480 : 640, clearLabel);
-        input.EscapePressed = () => expanded.Value = false;
-        return CreateFullscreenSearch(label, input, expanded, results, closeLabel, contained, reducedMotion: false);
-    }
-
-    private static UiWidget CreateFullscreenSearch(string label, UiWidget input, UiBinding<bool> expanded,
-        UiWidget results, string closeLabel, bool contained, bool reducedMotion)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(label);
-        ArgumentNullException.ThrowIfNull(input);
-        ArgumentNullException.ThrowIfNull(expanded);
-        ArgumentNullException.ThrowIfNull(results);
-        var content = Dux.Column(new UiFlexOptions(Spacing: 12, CrossAxisAlignment: UiCrossAxisAlignment.Stretch), input, results);
-        UiWidget body = contained ? new UiContainerBox<UiBoxContainerLayout, SearchResultsSurface>(content,
-            new(Width: 640, Padding: new UiEdgeInsets(16), Alignment: UiAlignment.Center)) : content;
-        return new UiOverlayDrawer<BottomSheetPresentation>(label, body,
-            options: new(Position: UiDrawerPosition.Bottom, Size: UiDrawerSize.Full, CloseLabel: closeLabel,
-                MotionEnabled: !reducedMotion)) { Open = expanded };
-    }
-
-    private sealed class SearchResultsLayout(UiWidget input, UiWidget results, UiBinding<bool> open, float gap)
-        : UiArrangedChildrenWidget([input, results])
-    {
-        private bool _showResults;
-        protected override bool CanRetainPreparedArrangement => false;
-        protected override bool ShouldRenderChild(int index) => index == 0 || _showResults;
-
-        protected override UiVector2 ArrangeChildren(UiControlContext context, Span<UiRect> bounds)
-        {
-            var limits = context.LayoutConstraints;
-            var top = context.MeasureConstrained(Children[0], new(0, limits.MaxWidth, 0, limits.MaxHeight));
-            bounds[0] = new(0, 0, top.X, top.Y);
-            _showResults = open.Value;
-            if (!_showResults)
-            {
-                bounds[1] = default;
-                return context.ConstrainToLayout(top);
-            }
-            var y = top.Y + gap;
-            var bottom = context.MeasureConstrained(Children[1], new(0, top.X, 0, MathF.Max(0, limits.MaxHeight - y)));
-            bounds[1] = new(0, y, bottom.X, bottom.Y);
-            return context.ConstrainToLayout(new(MathF.Max(top.X, bottom.X), y + bottom.Y));
-        }
-    }
-
-    private readonly struct SearchResultsSurface : IUiContainerPresentation
-    {
-        public static void Paint(UiControlContext context, UiRect bounds)
-        {
-            var theme = context.Theme;
-            ref readonly var colors = ref Material3Theme.Colors(theme);
-            context.Frame(bounds, theme.ForcedColors?.Canvas ?? colors.SurfaceContainerHigh ?? colors.SurfaceContainer,
-                theme.ForcedColors?.CanvasText ?? default, 24, theme.ForcedColors.HasValue ? 1 : 0);
-        }
+        var state = new Material3SearchBarState(expanded);
+        var input = SearchInputField(state, label, value, onSearch, placeholder, clearLabel: clearLabel);
+        return CreateSearchTransition(label, input, state, results, closeLabel, reducedMotion: false,
+            contained ? MaterialSearchPresentation.Contained : MaterialSearchPresentation.FullScreen, null, 0, BoundSearchWindow);
     }
 
     private interface ISearchEditorFrame
@@ -275,16 +263,16 @@ public static partial class Material
         public static float MaximumWidth => float.PositiveInfinity;
         public static UiControlTypographyScope BeginText(UiControlContext context, UiSearchBoxOptions options)
         {
-            var style = (options.PresentationData as Material3SearchInputOptions)?.TextStyle ?? Material3TextStyle.BodyLarge;
-            if (style == Material3TextStyle.BodyLarge)
+            var input = (options.PresentationData as SearchInputVisuals)?.Options;
+            var style = input?.TextStyle ?? Material3TextStyle.BodyLarge;
+            return BeginMaterialEditorTypography(context, input?.EditorTextStyle, style);
+        }
+
+        private static UiControlTypographyScope BeginSearchScale(UiControlContext context, Material3TextStyle style)
+        {
+            if (style == Material3TextStyle.BodyLarge && Material3Theme.TextRole(context.Theme, style) is null)
                 return context.BeginTypography<UiRegularTypeface, BodyLargeScale>();
-            var metrics = Material3Typography.GetMetrics(style);
-            return metrics.Weight switch
-            {
-                Material3FontWeight.Bold => context.BeginTypography<UiBoldTypeface>(metrics.Size, metrics.LineHeight, metrics.LetterSpacing),
-                Material3FontWeight.Medium => context.BeginTypography<UiSemiboldTypeface>(metrics.Size, metrics.LineHeight, metrics.LetterSpacing),
-                _ => context.BeginTypography<UiRegularTypeface>(metrics.Size, metrics.LineHeight, metrics.LetterSpacing)
-            };
+            return BeginMaterialTypography(context, style);
         }
 
         public static UiVector2 Measure(UiControlContext context, UiSearchBoxOptions options)
@@ -304,7 +292,7 @@ public static partial class Material
             var end = pad + (hasTrailing ? trailingSize.X : 0);
             var lane = new UiRect(bounds.X + (options.RightToLeft ? end : start), bounds.Y,
                 MathF.Max(0, bounds.Width - start - end), bounds.Height);
-            var customization = options.PresentationData as Material3SearchInputOptions;
+            var customization = (options.PresentationData as SearchInputVisuals)?.Options;
             var prefixWidget = customization?.PrefixContent;
             var suffixWidget = customization?.SuffixContent;
             var prefix = AffixWidth(prefixWidget, customization?.Prefix);
@@ -353,10 +341,13 @@ public static partial class Material
             {
                 if (widget is not null)
                 {
-                    var size = MeasureSearchDecoration(context.Immediate, widget);
+                    var size = MeasureInputDecoration(context.Immediate, widget);
                     return size.X > 0 && size.Y <= context.TypographyLineHeight ? size.X + 4 : 0;
                 }
-                var width = string.IsNullOrEmpty(text) ? 0 : context.MeasureTextBlock(text).Size.X;
+                if (string.IsNullOrEmpty(text))
+                    return 0;
+                using var decoration = customization?.EditorTextStyle is not null ? BeginSearchScale(context, customization.TextStyle) : default;
+                var width = context.MeasureTextBlock(text).Size.X;
                 return width > 0 ? width + 4 : 0;
             }
             UiVector2 SlotSize(UiInputSlot? slot) => slot is { } content
@@ -370,45 +361,60 @@ public static partial class Material
         public static void Paint(UiControlContext context, UiInputLayout layout, UiInputEditResult edit,
             UiSearchBoxOptions options, UiButtonInteraction clear, bool showClear)
         {
-            var paint = PaintSearchChrome(context, layout, options, edit.Active || edit.FocusWithin,
+            var focused = edit.Active || edit.FocusWithin || (edit.ExternalInteractions & UiInteraction.Focus) != 0;
+            var paint = PaintSearchChrome(context, layout, options, focused,
                 edit.Text.Length == 0 && string.IsNullOrEmpty(edit.CompositionText), clear, showClear);
             using var clip = context.Clip(layout.EditingBounds);
             context.PaintEditableText(layout, edit, paint);
         }
 
         internal static UiInputTextPaint PaintSearchChrome(UiControlContext context, UiInputLayout layout, UiSearchBoxOptions options,
-            bool hasFocus, bool empty, UiButtonInteraction clear = default, bool showClear = false)
+            bool focused, bool empty, UiButtonInteraction clear = default, bool showClear = false)
         {
             var theme = context.Theme;
             ref readonly var colors = ref Material3Theme.Colors(theme);
             var forced = theme.ForcedColors;
             var enabled = context.IsEnabled;
-            var focus = enabled && hasFocus;
-            var customization = options.PresentationData as Material3SearchInputOptions;
+            var visuals = options.PresentationData as SearchInputVisuals;
+            var focus = enabled && focused;
+            var customization = visuals?.Options;
             var palette = customization?.Colors;
-            var state = SearchColorState(context, palette, hasFocus);
+            var state = SearchColorState(context, palette, focus);
             var onSurface = colors.OnSurface;
             var variant = colors.OnSurfaceVariant ?? colors.OnSurface;
-            var foreground = Resolve(state?.Text, onSurface);
+            var foreground = Resolve(customization?.EditorTextStyle?.Color ?? state?.Text, onSurface);
             var leading = Resolve(state?.LeadingIcon, onSurface);
             var trailing = Resolve(state?.TrailingIcon, enabled ? variant : onSurface);
             var cursor = forced?.Highlight ?? palette?.Cursor ?? colors.Primary;
-            var selection = forced?.Highlight ?? palette?.SelectionBackground ?? WithFieldAlpha(colors.Primary, 102);
+            var selection = forced?.Highlight ?? palette?.SelectionBackground ?? Material3Theme.SelectionBackground(colors.Primary);
             var outline = focus ? forced?.Highlight ?? colors.Primary : forced?.CanvasText ?? default;
-            var fill = forced?.Canvas ?? state?.Container ?? TFrame.Fill(theme);
+            var target = forced?.Canvas ?? state?.Container ?? TFrame.Fill(theme);
+            var fill = visuals is not null && palette is not null ? visuals.Container(context, target) : target;
             var outlineWidth = focus ? 2 : forced.HasValue ? 1 : 0;
-            var corners = customization?.Corners?.Resolve(new(layout.Field.Width, layout.Field.Height), options.RightToLeft);
-            var polygon = customization?.Polygon?.ForDirection(options.RightToLeft);
-            if (corners.HasValue || polygon is not null)
+            if (context.Immediate.SharedSurfaceOutline(layout.Field) is { } host)
             {
-                var shape = new UiRoundedSurfaceStyle(fill, foreground, 0, default, default,
-                    RoundBottomCorners: true, Corners: corners, Polygon: polygon);
-                shape.Paint(context, layout.Field);
+                // The host already fills and clips this allocation. An editor color override
+                // uses that same clip, and its focus indicator follows the host's outline.
+                if ((fill.Rgba >> 24) != 0)
+                    context.Frame(layout.Field, fill, default, 0, 0);
                 if (outlineWidth > 0)
-                    shape.PaintOutline(context, layout.Field, outline, outlineWidth);
+                    host.PaintOutline(context, layout.Field, outline, outlineWidth);
             }
             else
-                context.Frame(layout.Field, fill, outline, layout.Field.Height / 2, outlineWidth);
+            {
+                var corners = customization?.Corners?.Resolve(new(layout.Field.Width, layout.Field.Height), options.RightToLeft);
+                var polygon = customization?.Polygon?.ForDirection(options.RightToLeft);
+                if (corners.HasValue || polygon is not null)
+                {
+                    var shape = new UiRoundedSurfaceStyle(fill, foreground, 0, default, default,
+                        RoundBottomCorners: true, Corners: corners, Polygon: polygon);
+                    shape.Paint(context, layout.Field);
+                    if (outlineWidth > 0)
+                        shape.PaintOutline(context, layout.Field, outline, outlineWidth);
+                }
+                else
+                    context.Frame(layout.Field, fill, outline, layout.Field.Height / 2, outlineWidth);
+            }
             if (options.BeforeSlot is null && layout.Before is { Width: > 0 } icon)
             {
                 context.Frame(new(icon.X + icon.Width * .12f, icon.Y + icon.Height * .12f, icon.Width * .56f, icon.Height * .56f),
@@ -447,35 +453,23 @@ public static partial class Material
                     return;
                 using var affixClip = context.Clip(bounds);
                 if (widget is not null)
-                {
-                    var ui = context.Immediate;
-                    if (!ui.IsPresentationPass)
-                        return;
-                    using var defaults = ui.BeginTextDefaults(new(Color: ink));
-                    var size = MeasureSearchDecoration(ui, widget);
-                    if (size.X > bounds.Width + .001f || size.Y > bounds.Height + .001f)
-                        return;
-                    var x = rightAlign ? bounds.X + bounds.Width - size.X : bounds.X;
-                    ui.PushStyleColor(UiStyleColor.Text, ink);
-                    try { ui.RenderLayoutDecoration(widget, new(x, bounds.Y + (bounds.Height - size.Y) / 2, size.X, size.Y), clipOverflow: true); }
-                    finally { ui.PopStyleColor(); }
-                }
+                    PaintInputDecoration(context, widget, bounds, ink, rightAlign);
                 else if (!string.IsNullOrEmpty(text))
+                {
+                    using var decoration = customization?.EditorTextStyle is not null ? BeginSearchScale(context, customization.TextStyle) : default;
                     context.TypographyTextBlock(context.MeasureTextBlock(text), bounds, ink,
                         rightAlign ? UiItemHorizontalAlign.Right : UiItemHorizontalAlign.Left);
+                }
             }
         }
-
-        private static UiVector2 MeasureSearchDecoration(UiImmediateContext ui, UiWidget widget)
-            => ui.MeasureClippedLayoutDecoration(widget, new UiBoxConstraints());
 
         public static UiColor? SlotColor(UiControlContext context, UiSearchBoxOptions options, UiInputEditResult edit, bool before)
             => SearchSlotColor(context, options, edit.Active || edit.FocusWithin, before);
 
         internal static UiColor SearchSlotColor(UiControlContext context, UiSearchBoxOptions options, bool focused, bool before)
         {
-            var palette = (options.PresentationData as Material3SearchInputOptions)?.Colors;
-            var state = SearchColorState(context, palette, focused);
+            var visuals = options.PresentationData as SearchInputVisuals;
+            var state = SearchColorState(context, visuals?.Options.Colors, focused);
             ref readonly var colors = ref Material3Theme.Colors(context.Theme);
             var standard = before || !context.IsEnabled ? colors.OnSurface : colors.OnSurfaceVariant ?? colors.OnSurface;
             return ResolveSearchInputColor(context, before ? state?.LeadingIcon : state?.TrailingIcon, standard);

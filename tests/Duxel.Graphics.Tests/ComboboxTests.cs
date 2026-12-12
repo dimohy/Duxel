@@ -174,9 +174,9 @@ internal static class ComboboxTests
             "Combobox IME composition Enter cannot prematurely select a popup option");
         ime.Composition = null;
         ime.Commit = "부산";
-        Frame();
+        Key(UiKey.Enter);
         check(text == "부산" && selected is null && single.IsOpen,
-            "Combobox consumes a committed Korean composition once and filters the real popup");
+            "Combobox consumes a Korean composition once when Enter arrives with the IME commit and leaves the real popup open");
         Frame();
         check(text == "부산" && ime.CommitReads == 1, "Combobox retained IME ownership does not duplicate committed text");
         Key(UiKey.Enter);

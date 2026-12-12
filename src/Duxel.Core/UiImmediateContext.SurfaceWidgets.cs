@@ -17,6 +17,7 @@ internal interface IUiSurfaceInput
     };
     Action? LongPressAction => null;
     string? LongPressLabel => null;
+    bool InheritsExpansionAction => false;
     UiSurfaceLongPress TrackLongPress(UiImmediateContext ui, UiButtonInteraction interaction) => UiSurfaceLongPress.None;
     void Activate();
     void PaintInteraction(UiImmediateContext ui, UiControlContext context, UiRect surface, UiRoundedSurfaceStyle style,
@@ -25,7 +26,10 @@ internal interface IUiSurfaceInput
 
 public sealed partial class UiImmediateContext
 {
-    private UiButtonInteraction RenderInteractiveSurfaceChild(IUiSurfaceInput input, UiWidget child,
+    internal UiButtonInteraction ProcessInteractiveSurface(IUiSurfaceInput input, UiControlContext context, UiRect bounds) =>
+        RenderInteractiveSurfaceChild(input, null, context, bounds, bounds);
+
+    private UiButtonInteraction RenderInteractiveSurfaceChild(IUiSurfaceInput input, UiWidget? child,
         UiControlContext context, UiRect surface, UiRect bounds)
     {
         const string key = UiControlWidget.PrimaryControlId;
@@ -34,13 +38,16 @@ public sealed partial class UiImmediateContext
         ClaimTooltipAccessibilityTarget(id);
         var parent = _accessibilityParent;
         var claims = _focusGroupPointerClaims;
-        _accessibilityParent = id;
-        _focusGroupPointerDepth++;
-        try { RenderAllocatedChild(_builder, child, bounds, surface, constrainLayout: true); }
-        finally
+        if (child is not null)
         {
-            _focusGroupPointerDepth--;
-            _accessibilityParent = parent;
+            _accessibilityParent = id;
+            _focusGroupPointerDepth++;
+            try { RenderAllocatedChild(_builder, child, bounds, surface, constrainLayout: true); }
+            finally
+            {
+                _focusGroupPointerDepth--;
+                _accessibilityParent = parent;
+            }
         }
 
         var childOwnsPointer = claims != _focusGroupPointerClaims && _state.ActiveId != id;
@@ -75,6 +82,8 @@ public sealed partial class UiImmediateContext
                 _ => UiAccessibilityAction.Invoke
             };
             var request = _accessibility?.Take(id, command);
+            if (request is null && kind == UiSurfaceInputKind.Select)
+                request = _accessibility?.Take(id, UiAccessibilityAction.AddToSelection);
             if (request is not null)
                 request.Result = RadioAccessibilityAvailability(true, IntersectRect(CurrentClipRect, surface));
 
@@ -99,7 +108,8 @@ public sealed partial class UiImmediateContext
             ExposeAccessibility(id, parent, input.AccessibilityRole, input.Label, surface, valuePattern: false, literalLabel: true,
                 toggleState: kind == UiSurfaceInputKind.Toggle
                     ? input.Value ? UiAccessibilityToggleState.On : UiAccessibilityToggleState.Off : null,
-                selected: kind == UiSurfaceInputKind.Select ? input.Value : null, longPressLabel: longPressLabel);
+                selected: kind == UiSurfaceInputKind.Select ? input.Value : null, longPressLabel: longPressLabel,
+                inheritsExpansionAction: input.InheritsExpansionAction);
             if (longPressed)
                 _accessibility?.MarkInvoked(id, longPress: true);
             return interaction;

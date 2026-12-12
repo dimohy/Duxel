@@ -42,6 +42,8 @@ public partial class UiTabList<TBehavior, TPresentation> where TBehavior : IUiTa
     private UiVector2 MeasureTabControl(UiControlContext context, string? selected)
     {
         var size = MeasureTabs(context, selected);
+        if (Options.Scroll is { } scroll)
+            return TabScrollViewportSize(context, size, scroll);
         if (Options.Overflow is null) return size;
         var indicator = TPresentation.MeasureOverflow(context, EffectiveOptions(context));
         return Options.Vertical ? size with { X = MathF.Max(size.X, indicator.X) } : size with { Y = MathF.Max(size.Y, indicator.Y) };

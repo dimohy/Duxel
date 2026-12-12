@@ -630,7 +630,7 @@ internal static class PresentationReuseTests
         internal UiDrawData Build(Action<UiImmediateContext> draw, UiInputState? input, bool pollEvents = true,
             IReadOnlyList<UiInputState>? orderedInputs = null, double idleWaitSeconds = 0, bool prefersReducedMotion = false,
             float? deltaTime = null, double minimumNotificationDuration = 0, bool screenReaderEnabled = false,
-            UiTextSettings? textSettings = null)
+            UiTextSettings? textSettings = null, UiInputDevices inputDevices = UiInputDevices.None)
         {
             if (pollEvents)
                 _platform.PollEvents();
@@ -638,7 +638,7 @@ internal static class PresentationReuseTests
             var clip = new UiRect(0, 0, size.Width, size.Height);
             var frameInfo = FrameInfo with { IdleWaitSeconds = idleWaitSeconds, PrefersReducedMotion = prefersReducedMotion,
                 DeltaTime = deltaTime ?? FrameInfo.DeltaTime, MinimumNotificationDurationSeconds = minimumNotificationDuration,
-                ScreenReaderEnabled = screenReaderEnabled };
+                ScreenReaderEnabled = screenReaderEnabled, InputDevices = inputDevices };
             if (orderedInputs is { Count: > 0 })
                 Context.NewInputBatch(frameInfo, orderedInputs, clip, textSettings ?? UiTextSettings.Default);
             else

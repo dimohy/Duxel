@@ -9,6 +9,26 @@ public static partial class Material
         Material3StandaloneBottomSheetOptions? options = null, Action? onDismiss = null,
         string closeLabel = "Close sheet", string expandLabel = "Expand sheet", string collapseLabel = "Collapse sheet",
         UiWidget? dragHandle = null)
+        => CreateBottomSheet(content, state, options, onDismiss, closeLabel, expandLabel, collapseLabel, dragHandle, null);
+
+    /// <summary>Places a non-modal sheet whose motion and positions are observable through its state.</summary>
+    public static UiWidget BottomSheet(UiWidget content, Material3SheetState state,
+        Material3StandaloneBottomSheetOptions? options = null, Action? onDismiss = null,
+        string closeLabel = "Close sheet", string expandLabel = "Expand sheet", string collapseLabel = "Collapse sheet",
+        UiWidget? dragHandle = null)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        return CreateBottomSheet(content, state.Binding, (options ?? new()) with
+        {
+            AllowHidden = state.Allows(Material3SheetValue.Hidden),
+            SkipPartiallyExpanded = !state.Allows(Material3SheetValue.PartiallyExpanded),
+            GestureThresholds = state.GestureThresholds ?? options?.GestureThresholds
+        }, onDismiss, closeLabel, expandLabel, collapseLabel, dragHandle, state);
+    }
+
+    private static UiWidget CreateBottomSheet(UiWidget content, UiBinding<Material3SheetValue> state,
+        Material3StandaloneBottomSheetOptions? options, Action? onDismiss, string closeLabel, string expandLabel,
+        string collapseLabel, UiWidget? dragHandle, Material3SheetState? observed)
     {
         ArgumentNullException.ThrowIfNull(content);
         ArgumentNullException.ThrowIfNull(state);
@@ -20,13 +40,17 @@ public static partial class Material
         if (options.MaxWidth is { } width && (!float.IsFinite(width) || width <= 0))
             throw new ArgumentOutOfRangeException(nameof(options), "A sheet width limit must be finite and positive.");
         ValidateSheetSurface(options.Surface);
-        ValidateSheetGrip(options.ShowDragHandle, dragHandle);
-        var layout = new Material3BottomSheetOptions(Height: 0, PeekHeight: 0, MaxWidth: options.MaxWidth ?? 640,
-            AllowHidden: true, SkipPartiallyExpanded: options.SkipPartiallyExpanded, SwipeEnabled: options.SwipeEnabled,
+        ValidateSheetGrip(options.ShowDragHandle, dragHandle, options.DragHandleTooltip);
+        options.GestureThresholds?.Validate();
+        var layout = new Material3BottomSheetOptions(PeekHeight: 0, MaxWidth: options.MaxWidth ?? 640,
+            AllowHidden: options.AllowHidden, SkipPartiallyExpanded: options.SkipPartiallyExpanded, SwipeEnabled: options.SwipeEnabled,
             ShowDragHandle: options.ShowDragHandle, ReducedMotion: options.ReducedMotion,
-            AccessibilityLabel: options.AccessibilityLabel, Surface: options.Surface, ContentInsets: options.ContentInsets);
+            AccessibilityLabel: options.AccessibilityLabel, Surface: options.Surface ?? new(TonalElevation: 1),
+            ContentInsets: options.ContentInsets)
+        { GestureThresholds = options.GestureThresholds, DragHandleTooltip = options.DragHandleTooltip };
+        observed?.EnsureAvailable();
         return new SheetPaneWidget(null, content, null, null, state, layout, expandLabel, collapseLabel, closeLabel,
-            dragHandle, options, onDismiss);
+            dragHandle, options, onDismiss, observed);
     }
 
     /// <summary>YAML binding values are hidden (0), partially expanded (1), and expanded (2).</summary>

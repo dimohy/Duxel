@@ -144,14 +144,16 @@ public sealed partial class UiImmediateContext
         }
         if (RightToLeft && !options.Positioning.RightToLeft)
             options = options with { Positioning = options.Positioning with { RightToLeft = true } };
-        var pointerPressed = hovered && (_leftMousePressed || _rightMousePressed || _middleMousePressed);
-        owner.PointerDismissed = pointerInside && (owner.PointerDismissed || pointerPressed);
+        var pointerPressed = _leftMousePressed || _rightMousePressed || _middleMousePressed;
+        var targetPressed = hovered && pointerPressed;
+        owner.PointerDismissed = pointerInside && (owner.PointerDismissed || targetPressed);
         if (visible is { } externalVisible)
         {
             ObserveControlledTooltip<TBehavior>(owner, externalVisible, visibilityCallback, text, options, semantics,
-                bounds, available, hovered, focused, pointerPressed);
+                bounds, available, hovered, focused, targetPressed);
             return;
         }
+        var surfaceHovered = available && ReferenceEquals(_tooltipSurfaceUnderPointer, owner);
         if (ReferenceEquals(_tooltipOwner, owner))
         {
             _tooltipAutoCallback = visibilityCallback;
@@ -163,10 +165,9 @@ public sealed partial class UiImmediateContext
             _tooltipTargetBounds = bounds;
             _tooltipFocusLost = _tooltipOwnerFocused && !focused;
             _tooltipOwnerFocused = focused;
-            if (pointerPressed)
+            if (targetPressed || pointerPressed && !surfaceHovered)
                 CloseAutomaticTooltip(UiTooltipVisibilityReason.Interaction);
         }
-        var surfaceHovered = available && ReferenceEquals(_tooltipSurfaceUnderPointer, owner);
         var requested = available && !owner.PointerDismissed && IsTooltipRequested<TBehavior>(hovered, focused, surfaceHovered);
         if (ReferenceEquals(_tooltipSuppressed, owner))
         {
@@ -197,7 +198,7 @@ public sealed partial class UiImmediateContext
         where TBehavior : IUiTooltipBehavior =>
         TBehavior.Requested(new(hovered, focused, surfaceHovered)
         {
-            ProgrammaticFocusWithoutKeyboard = _state.ProgrammaticFocusWithoutKeyboard
+            FocusWithoutKeyboard = _state.FocusWithoutKeyboard
         });
 
     internal void EndTooltipTargets()

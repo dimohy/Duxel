@@ -3,7 +3,7 @@ namespace Duxel.Core;
 // Opening a portal must remember its invoking control independently of keyboard
 // focus. Accessibility activation can invoke a button while another control is
 // focused, and ordinary invocation must not steal that focus as a side effect.
-internal readonly record struct UiControlActivationOrigin(object ContextToken, string Id, int Tier, int Frame);
+internal readonly record struct UiControlActivationOrigin(object ContextToken, string Id, int Tier, int Frame, bool ByPointer);
 
 public sealed partial class UiImmediateContext
 {
@@ -13,9 +13,16 @@ public sealed partial class UiImmediateContext
     {
         get; private set;
     }
+    internal UiControlActivationOrigin? LastControlActivation { get; private set; }
 
     internal ControlActivationScope BeginControlActivation(string id)
-        => new(this, new(_controlActivationToken, ResolveId(id), _popupTierDepth, GetFrameCount()));
+    {
+        var resolvedId = ResolveId(id);
+        var byPointer = _pointerActivatedFocus == resolvedId && (_leftMousePressed || _leftMouseReleased);
+        var origin = new UiControlActivationOrigin(_controlActivationToken, resolvedId, _popupTierDepth, GetFrameCount(), byPointer);
+        LastControlActivation = origin;
+        return new(this, origin);
+    }
 
     internal readonly ref struct ControlActivationScope
     {

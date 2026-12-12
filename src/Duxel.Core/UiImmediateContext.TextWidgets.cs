@@ -5,7 +5,7 @@ public readonly partial struct UiControlContext
     public UiVector2 MeasureText<TPresentation>(string text) where TPresentation : IUiTextPresentation =>
         _ui.MeasureTextPresentation<TPresentation>(text);
 
-    internal UiVector2 MeasureContextText(string text) => _ui.MeasureControlText(text, includeBaselineOffset: true);
+    internal UiVector2 MeasureContextText(string text) => _ui.MeasureContextWidgetText(text);
 }
 
 public sealed partial class UiImmediateContext
@@ -79,7 +79,46 @@ public sealed partial class UiImmediateContext
     internal UiVector2 MeasureControlText(string text, bool includeBaselineOffset = false)
         => MeasureTextInternal(text, _textSettings, _lineHeight, includeBaselineOffset);
 
-    internal UiTextLayout PlaceControlText(UiVector2 textSize)
+    internal UiVector2 MeasureContextWidgetText(string text)
+    {
+        var size = MeasureControlText(text, includeBaselineOffset: true);
+        if (!MeasuresTextBaselines || text.Length == 0)
+            return size;
+
+        var settings = GetEffectiveTextSettings(_textSettings, _lineHeight);
+        var singleLine = text.AsSpan().IndexOfAny('\r', '\n') < 0;
+        if (ShouldUseDirectTextForText(text, settings))
+        {
+            var fontSize = ResolveDirectTextFontSize(settings);
+            if (IsVectorTextLayer())
+            {
+                var mesh = GetVectorTextMesh(text, (int)MathF.Round(fontSize * 4), fontSize,
+                    outlineOnly: CanUseProjectedGlyphs(_builder)).Mesh;
+                PublishDirectTextBaselines(mesh.LineBaselines, mesh.Baseline, singleLine);
+                return size;
+            }
+            if (TryGetOrCreateDirectText(text, fontSize, out var entry))
+            {
+                var rasterOrigin = entry.FontAscent - entry.Baseline;
+                PublishDirectTextBaselines(entry.LineBaselines.Translate(rasterOrigin), entry.FontAscent, singleLine);
+                return size;
+            }
+        }
+
+        var first = settings.UseBaseline ? _fontAtlas.Ascent * settings.Scale : 0;
+        var lineHeight = _lineHeight * settings.LineHeightScale * settings.Scale;
+        SetMeasuredTextBaselines(new(first, first + text.AsSpan().Count('\n') * lineHeight));
+        return size;
+    }
+
+    private void PublishDirectTextBaselines(UiTextBaselines lines, float defaultFirst, bool singleLine)
+    {
+        var first = lines.First ?? defaultFirst;
+        var last = lines.Last ?? (singleLine ? first : null);
+        SetMeasuredTextBaselines(new(first / _contentScale, last / _contentScale));
+    }
+
+    internal UiTextLayout PlaceControlText(UiVector2 textSize, bool clipToAllocation = true)
     {
         var size = textSize;
         if (_allocatedTextPlacements >= 0)
@@ -98,7 +137,7 @@ public sealed partial class UiImmediateContext
             cursor = new(cursor.X + padding + MathF.Max(0, available - textSize.X) * align, cursor.Y);
         }
         var clip = ResolveItemClipRect();
-        if (_allocatedTextPlacements >= 0)
+        if (_allocatedTextPlacements >= 0 && clipToAllocation)
             clip = IntersectRect(clip, new(cursor.X, cursor.Y, size.X, size.Y));
         var visible = IntersectRect(clip, new(cursor.X, cursor.Y, textSize.X, textSize.Y));
         return new(cursor, size, clip, visible.Width > 0 && visible.Height > 0);

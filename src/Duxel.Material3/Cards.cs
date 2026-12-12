@@ -16,6 +16,8 @@ public sealed record Material3CardOptions(Material3CardColors? Colors = null, Ma
     Material3SurfaceBorder? Border = null, bool ReducedMotion = false)
 {
     [UiDslOptions] public UiBinding<bool>? EnabledState { get; init; }
+    [UiDslOptions] public UiEdgeInsets? Padding { get; init; }
+    [UiDslOptions] public bool CutCorners { get; init; }
 }
 
 public static partial class Material
@@ -41,6 +43,25 @@ public static partial class Material
         bool enabled = true, UiInteractionSource? interactionSource = null)
         => CreateCard(title, content, CardStyle.Outlined, options, CardActivation(title, onClick, enabled, interactionSource));
 
+    /// <summary>A filled card whose content supplies its own layout and padding.</summary>
+    public static UiWidget Card(UiWidget content, Material3CardOptions? options = null)
+        => CreateCard(content, CardStyle.Filled, options);
+    public static UiWidget ElevatedCard(UiWidget content, Material3CardOptions? options = null)
+        => CreateCard(content, CardStyle.Elevated, options);
+    public static UiWidget OutlinedCard(UiWidget content, Material3CardOptions? options = null)
+        => CreateCard(content, CardStyle.Outlined, options);
+
+    /// <summary>A filled card with caller-provided content and an accessible action label.</summary>
+    public static UiWidget Card(UiWidget content, string label, Action onClick, Material3CardOptions? options = null,
+        bool enabled = true, UiInteractionSource? interactionSource = null)
+        => CreateCard(content, CardStyle.Filled, options, CardActivation(label, onClick, enabled, interactionSource));
+    public static UiWidget ElevatedCard(UiWidget content, string label, Action onClick, Material3CardOptions? options = null,
+        bool enabled = true, UiInteractionSource? interactionSource = null)
+        => CreateCard(content, CardStyle.Elevated, options, CardActivation(label, onClick, enabled, interactionSource));
+    public static UiWidget OutlinedCard(UiWidget content, string label, Action onClick, Material3CardOptions? options = null,
+        bool enabled = true, UiInteractionSource? interactionSource = null)
+        => CreateCard(content, CardStyle.Outlined, options, CardActivation(label, onClick, enabled, interactionSource));
+
     private enum CardStyle { Filled, Elevated, Outlined }
     private static readonly Material3CardOptions DefaultCardOptions = new();
     private static readonly Material3CardElevation FilledAndOutlinedCardElevation = new(Hovered: 1, Dragged: 6);
@@ -57,6 +78,12 @@ public static partial class Material
         Material3CardOptions? options = null, SurfaceActivation? activation = null)
     {
         ArgumentNullException.ThrowIfNull(title);
+        return CreateCard(content, style, options, activation, title);
+    }
+
+    private static UiWidget CreateCard(UiWidget content, CardStyle style, Material3CardOptions? options,
+        SurfaceActivation? activation = null, string? title = null)
+    {
         ArgumentNullException.ThrowIfNull(content);
         options ??= DefaultCardOptions;
         var levels = options.Elevation ?? (style == CardStyle.Elevated ? RaisedCardElevation : FilledAndOutlinedCardElevation);
@@ -67,14 +94,15 @@ public static partial class Material
             !ValidSurfaceDimension(levels.Dragged) || !ValidSurfaceDimension(levels.Disabled))
             throw new ArgumentOutOfRangeException(nameof(options));
         options.Corners?.Validate();
-        var body = Dux.Column(new UiFlexOptions(Spacing: 8), Text(title, 20), content);
-        return new MaterialCard(body, style, options, levels, activation);
+        var layout = new UiContainerOptions(Padding: options.Padding ?? (title is null ? default : new UiEdgeInsets(16)),
+            Constraints: activation is null ? null : new(48, float.PositiveInfinity, 48, float.PositiveInfinity)).Validate();
+        var body = title is null ? content : Dux.Column(new UiFlexOptions(Spacing: 8), Text(title, 20), content);
+        return new MaterialCard(body, style, options, levels, activation, layout);
     }
 
     private sealed class MaterialCard(UiWidget body, CardStyle style, Material3CardOptions options,
-        Material3CardElevation levels, SurfaceActivation? activation)
-        : UiContainerBox<UiBoxContainerLayout, UiPlainContainerPresentation>(body,
-            new(Padding: new UiEdgeInsets(16), Constraints: activation is null ? null : new(48, float.PositiveInfinity, 48, float.PositiveInfinity))),
+        Material3CardElevation levels, SurfaceActivation? activation, UiContainerOptions layoutOptions)
+        : UiContainerBox<InteractiveBoxLayout, UiPlainContainerPresentation>(body, layoutOptions),
             IUiSurfaceInput
     {
         private static readonly UiInteraction[] ElevationKinds = [UiInteraction.Hover, UiInteraction.Focus, UiInteraction.Press, UiInteraction.Drag];
@@ -121,15 +149,13 @@ public static partial class Material
                 ui.RequestFrameAt(ui.GetTime());
             _sampledElevation = elevation;
             MaterialRipple.Paint(ref _ripple, context, surface, appearance, appearance.Foreground, input, external,
-                enabled, Material3Theme.IsExpressive(context.Theme), options.ReducedMotion);
+                enabled, useFocusRing: false, reducedMotion: options.ReducedMotion);
         }
 
         protected override void RenderControl(UiImmediateContext ui)
         {
             var context = new UiControlContext(ui);
             var layout = GetLayout(context, render: true);
-            if (activation is not null)
-                layout = UiBoxContainerLayout.CenterInMinimumTarget(layout, new(16), new(48, 48));
             var enabled = Enabled && context.IsEnabled;
             ref readonly var palette = ref Material3Theme.Colors(context.Theme);
             var forced = context.Theme.ForcedColors;
@@ -140,33 +166,46 @@ public static partial class Material
                 _ => palette.Surface
             };
             var normalInk = options.Colors?.Content ?? (options.Colors?.Container is { } customContainer
-                ? SurfaceContentColor(in palette, customContainer, context.Theme.Text) : palette.OnSurface);
+                ? SurfaceContentColor(in palette, customContainer, context.TextDefaults.Color ?? context.Theme.Text) : palette.OnSurface);
             var disabledContainer = style == CardStyle.Filled
                 ? Material3Theme.Blend(normalContainer, palette.SurfaceVariant ?? palette.Surface, .38f)
                 : palette.Surface;
-            var fill = forced?.Canvas ?? (enabled ? options.Colors?.Container ?? normalContainer
-                : options.Colors?.DisabledContainer ?? disabledContainer);
+            var container = enabled ? options.Colors?.Container ?? normalContainer : options.Colors?.DisabledContainer ?? disabledContainer;
+            var fill = forced?.Canvas ?? ElevatedSurfaceColor(in palette, container, ui.SurfaceTonalState);
             var ink = forced is { } contrast ? enabled ? contrast.CanvasText : contrast.GrayText
                 : enabled ? normalInk : options.Colors?.DisabledContent ?? Material3Theme.WithOpacity(normalInk, .38f);
             var borderColor = options.Border?.Color ?? (enabled ? palette.OutlineVariant ?? palette.Outline
                 : Material3Theme.Blend(palette.SurfaceContainerLow ?? palette.SurfaceContainer, palette.Outline, .12f));
             var shadowOptions = forced.HasValue ? default : MaterialSurfaceShadow(enabled ? _sampledElevation ?? levels.Resting : levels.Disabled);
-            var polygon = options.Polygon?.Outline;
+            var outline = ResolveOutline(context.Theme, layout.Surface, context.RightToLeft);
             UiBoxShadow? shadow = null;
-            if (polygon is not null && shadowOptions != default && context.IsPresentationPass)
+            if (outline.Polygon is not null && shadowOptions != default && context.IsPresentationPass)
             {
                 shadow = _polygonShadow ??= new(shadowOptions);
                 shadow.Options = shadowOptions;
             }
-            var corners = options.Corners?.Resolve(new(layout.Surface.Width, layout.Surface.Height), context.RightToLeft);
-            var appearance = new UiRoundedSurfaceStyle(fill, ink, corners is { Uniform: true } uniform ? uniform.TopLeft : options.CornerRadius,
-                shadowOptions, default, RoundBottomCorners: true, BorderColor: borderColor,
-                BorderWidth: options.Border?.Width ?? (forced.HasValue || style == CardStyle.Outlined ? 1 : 0),
-                Polygon: polygon, Corners: corners is { Uniform: false } ? corners : null);
+            var appearance = outline with { Background = fill, Foreground = ink, Shadow = shadowOptions,
+                BorderColor = borderColor, BorderWidth = options.Border?.Width ?? (forced.HasValue || style == CardStyle.Outlined ? 1 : 0) };
             using var text = ui.BeginTextDefaults(new(Color: ink));
             ui.PushStyleColor(UiStyleColor.Text, ink);
             try { ui.RenderContainer<UiPlainContainerPresentation>(Child, layout, appearance, shadow, activation is null ? null : this, analyticShadow: true); }
             finally { ui.PopStyleColor(); }
+        }
+
+        internal UiRoundedSurfaceStyle ResolveOutline(in UiTheme theme, UiRect bounds, bool rightToLeft)
+        {
+            var polygon = options.Polygon?.ForDirection(rightToLeft);
+            var size = new UiVector2(bounds.Width, bounds.Height);
+            var radius = options.CornerRadius;
+            var themeShape = polygon is null && options.Corners is null && !options.CutCorners &&
+                radius == DefaultCardOptions.CornerRadius ? Material3Theme.Shapes(theme)?.Medium : null;
+            var corners = options.Corners?.Resolve(size, rightToLeft) ?? themeShape?.Resolve(size, rightToLeft);
+            var cutCorners = options.CutCorners || themeShape?.CutCorners == true;
+            if (cutCorners && polygon is null)
+                corners ??= new UiCornerRadii(radius, radius, radius, radius).Fit(size);
+            return new(default, default, corners is { Uniform: true } uniform ? uniform.TopLeft : radius,
+                default, default, RoundBottomCorners: true, Polygon: polygon,
+                Corners: corners is { Uniform: false } || cutCorners ? corners : null, CutCorners: cutCorners);
         }
 
         protected override void OnDispose()

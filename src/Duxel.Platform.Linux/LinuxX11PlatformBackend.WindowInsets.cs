@@ -4,13 +4,15 @@ namespace Duxel.Platform.Linux;
 
 public sealed unsafe partial class LinuxX11PlatformBackend
 {
-    private sealed record SystemBarInsets(UiEdgeInsets Edges);
-    private SystemBarInsets? _systemBarInsets;
+    private sealed record WindowInsetState(UiEdgeInsets Edges, UiRect? PopupWorkArea, UiRect? DisplayBounds);
+    private WindowInsetState? _windowInsets;
     private nuint _workAreaRoot, _workAreaAtom, _currentDesktopAtom;
     private UiRect _workAreaDisplay;
     private UiRect? _workArea;
 
-    public UiWindowInsets WindowInsets => new(Volatile.Read(ref _systemBarInsets)?.Edges ?? default, default);
+    public UiWindowInsets WindowInsets => new(Volatile.Read(ref _windowInsets)?.Edges ?? default, default);
+    public UiRect? PopupWorkArea => Volatile.Read(ref _windowInsets)?.PopupWorkArea;
+    public UiRect? DisplayBoundsInClient => Volatile.Read(ref _windowInsets)?.DisplayBounds;
 
     private void InitializeWorkArea(int screen, nuint root)
     {
@@ -73,14 +75,21 @@ public sealed unsafe partial class LinuxX11PlatformBackend
     private bool UpdateSystemBarInsets()
     {
         UiEdgeInsets edges = default;
-        if (_workArea is { } work && work != _workAreaDisplay && _window != 0)
+        UiRect? popupWorkArea = null;
+        UiRect? displayBounds = null;
+        if (_window != 0)
         {
             var client = Volatile.Read(ref _windowGeometry);
-            edges = UiWindowInsets.FromWorkArea(new(client.X, client.Y, client.Width, client.Height), _workAreaDisplay, work);
+            var work = _workArea ?? _workAreaDisplay;
+            popupWorkArea = work with { X = work.X - client.X, Y = work.Y - client.Y };
+            displayBounds = _workAreaDisplay with { X = _workAreaDisplay.X - client.X, Y = _workAreaDisplay.Y - client.Y };
+            if (work != _workAreaDisplay)
+                edges = UiWindowInsets.FromWorkArea(new(client.X, client.Y, client.Width, client.Height), _workAreaDisplay, work);
         }
-        if (edges == WindowInsets.SystemBars)
+        var previous = Volatile.Read(ref _windowInsets);
+        if (edges == (previous?.Edges ?? default) && popupWorkArea == previous?.PopupWorkArea && displayBounds == previous?.DisplayBounds)
             return false;
-        Volatile.Write(ref _systemBarInsets, edges == default ? null : new(edges));
+        Volatile.Write(ref _windowInsets, new(edges, popupWorkArea, displayBounds));
         return true;
     }
 }

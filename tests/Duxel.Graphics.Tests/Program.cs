@@ -7,6 +7,12 @@ using Duxel.Vulkan;
 
 Console.OutputEncoding = new System.Text.UTF8Encoding(false);
 
+if (args is ["owned-popup-capture-only"])
+{
+    WindowsOwnedPopupCaptureTests.Run();
+    return;
+}
+
 if (args is ["credential-store-only"])
 {
     if (!OperatingSystem.IsWindows()) throw new PlatformNotSupportedException("This probe requires Windows Credential Manager.");
@@ -39,6 +45,12 @@ if (args is [var maximizeOutput, "moonlake-maximize"])
 if (args is [var moonlakeGalleryOutput, "moonlake-gallery"])
 {
     GameCameraTests.CheckGallery(moonlakeGalleryOutput);
+    return;
+}
+
+if (args is [var moonlakeDamageOutput, "moonlake-gallery-damage"])
+{
+    GameCameraTests.CheckScrolledGalleryDamage(moonlakeDamageOutput);
     return;
 }
 
@@ -388,17 +400,124 @@ if (args is [var cacheOutput, "segmented-cache-gpu"])
     return;
 }
 
-if (args is [var materialSelectionOutput, "material-selection-rendering-only"])
+if (args is [var materialSelectionOutput, "material-selection-rendering-only", .. var materialSelectionScope] &&
+    materialSelectionScope is [] or ["navigation"] or ["appbar"] or ["search"] or ["text-fields"] or ["secure-input"] or ["theme"] or ["theme-widgets"] or ["icons"] or ["icon-buttons"] or ["ripple-theme"] or ["surface-android-ripple"] or ["selection-controls"]
+        or ["segmented-buttons"] or ["chips"] or ["fab"] or ["fab-menu"] or ["buttons"] or ["button-groups"] or ["cards"] or ["badges"] or ["progress"] or ["wavy-progress"] or ["menu"] or ["navigation-drawers"] or ["scaffold"] or ["bottom-sheets"] or ["tooltips"] or ["snackbars"] or ["drag-handle"] or ["floating-toolbar"] or ["list-items"] or ["swipe"] or ["elevation"])
 {
     Directory.CreateDirectory(materialSelectionOutput);
     var passed = new List<string>();
     var failed = false;
-    Material3SelectionRenderingTests.Run(materialSelectionOutput, (condition, name) =>
+    void CheckMaterialSelection(bool condition, string name)
     {
         Console.WriteLine((condition ? "PASS " : "FAIL ") + name);
         if (condition) passed.Add(name);
         else failed = true;
-    });
+    }
+    if (materialSelectionScope.Length == 0)
+        Material3SelectionRenderingTests.Run(materialSelectionOutput, CheckMaterialSelection);
+    else if (materialSelectionScope[0] == "appbar")
+        Material3AppBarRenderingTests.Run(materialSelectionOutput, CheckMaterialSelection);
+    else if (materialSelectionScope[0] == "badges")
+        Material3BadgeRenderingTests.Run(materialSelectionOutput, CheckMaterialSelection);
+    else if (materialSelectionScope[0] == "icons")
+        Material3IconRenderingTests.Run(materialSelectionOutput, CheckMaterialSelection);
+    else if (materialSelectionScope[0] == "drag-handle")
+        Material3DragHandleTests.Run(materialSelectionOutput, CheckMaterialSelection);
+    else if (materialSelectionScope[0] == "list-items")
+        Material3ListItemTests.Run(materialSelectionOutput, CheckMaterialSelection);
+    else if (materialSelectionScope[0] == "floating-toolbar")
+    {
+        Material3FloatingToolbarTests.Run(materialSelectionOutput, CheckMaterialSelection);
+        Material3FloatingToolbarScrollTests.Run(CheckMaterialSelection);
+    }
+    else if (materialSelectionScope[0] == "search")
+        Material3SearchBarTests.Run(materialSelectionOutput, CheckMaterialSelection);
+    else if (materialSelectionScope[0] == "theme")
+        Material3ScopeTests.Run(CheckMaterialSelection);
+    else if (materialSelectionScope[0] == "theme-widgets")
+        Material3WidgetTypographyTests.Run(CheckMaterialSelection);
+    else if (materialSelectionScope[0] == "text-fields")
+    {
+        Material3TextFieldRenderingTests.Run(CheckMaterialSelection);
+        Material3TouchTextSelectionTests.Run(CheckMaterialSelection);
+        Material3DesktopTextMenuTests.Run(CheckMaterialSelection);
+    }
+    else if (materialSelectionScope[0] == "secure-input")
+        Material3SecureInputTests.Run(CheckMaterialSelection);
+    else if (materialSelectionScope[0] == "navigation-drawers")
+    {
+        Material3ModalDrawerGestureTests.Run(CheckMaterialSelection);
+        Material3DismissibleDrawerGestureTests.Run(CheckMaterialSelection);
+    }
+    else if (materialSelectionScope[0] == "bottom-sheets")
+    {
+        Material3SheetTests.Run(CheckMaterialSelection);
+        Material3ModalSheetTests.Run(CheckMaterialSelection);
+        Material3SheetMotionTests.Run(CheckMaterialSelection);
+        Material3StandaloneSheetTests.Run(CheckMaterialSelection);
+        Material3SheetCustomizationTests.Run(CheckMaterialSelection);
+        Material3SheetSurfaceRenderingTests.Run(materialSelectionOutput, CheckMaterialSelection);
+    }
+    else if (materialSelectionScope[0] == "scaffold")
+        Material3ScaffoldTests.Run(CheckMaterialSelection);
+    else if (materialSelectionScope[0] == "icon-buttons")
+        Material3IconButtonVariantsTests.Run(materialSelectionOutput, CheckMaterialSelection);
+    else if (materialSelectionScope[0] == "ripple-theme")
+        Material3RippleRenderingTests.CheckRippleThemes(CheckMaterialSelection);
+    else if (materialSelectionScope[0] == "surface-android-ripple")
+        Material3RippleRenderingTests.RunAndroidSurface(materialSelectionOutput, CheckMaterialSelection);
+    else if (materialSelectionScope[0] == "selection-controls")
+        Material3StandaloneSelectionTests.Run(CheckMaterialSelection);
+    else if (materialSelectionScope[0] == "chips")
+        Material3ChipRenderingTests.Run(CheckMaterialSelection);
+    else if (materialSelectionScope[0] == "fab")
+        Material3RippleRenderingTests.Run(materialSelectionOutput, CheckMaterialSelection);
+    else if (materialSelectionScope[0] == "fab-menu")
+        Material3FabMenuTests.Run(CheckMaterialSelection);
+    else if (materialSelectionScope[0] == "buttons")
+    {
+        Material3ButtonSizesTests.Run(materialSelectionOutput, CheckMaterialSelection);
+        Material3ButtonOutlineTests.Run(materialSelectionOutput, CheckMaterialSelection);
+        Material3ToggleButtonSizesTests.Run(CheckMaterialSelection);
+    }
+    else if (materialSelectionScope[0] == "button-groups")
+    {
+        Material3ButtonGroupTests.Run(materialSelectionOutput, CheckMaterialSelection);
+        Material3ButtonGroupOverflowTests.Run(materialSelectionOutput, CheckMaterialSelection);
+        Material3SplitFabFeedbackTests.Run(materialSelectionOutput, CheckMaterialSelection);
+        Material3SplitFabFeedbackTests.CheckSplitShadowsAndPadding(materialSelectionOutput, CheckMaterialSelection);
+    }
+    else if (materialSelectionScope[0] == "cards")
+        Material3CardRenderingTests.Run(materialSelectionOutput, CheckMaterialSelection);
+    else if (materialSelectionScope[0] == "swipe")
+        Material3SwipeRenderingTests.Run(materialSelectionOutput, CheckMaterialSelection);
+    else if (materialSelectionScope[0] == "elevation")
+        Material3ElevationShadowTests.Run(materialSelectionOutput, CheckMaterialSelection);
+    else if (materialSelectionScope[0] == "progress")
+        Material3ProgressTests.Run(materialSelectionOutput, CheckMaterialSelection);
+    else if (materialSelectionScope[0] == "wavy-progress")
+        Material3WavyProgressTests.Run(materialSelectionOutput, CheckMaterialSelection);
+    else if (materialSelectionScope[0] == "menu")
+        Material3SelectionRenderingTests.RunMenu(materialSelectionOutput, CheckMaterialSelection);
+    else if (materialSelectionScope[0] == "tooltips")
+        Material3SelectionRenderingTests.RunTooltips(CheckMaterialSelection);
+    else if (materialSelectionScope[0] == "snackbars")
+    {
+        Material3SnackbarRenderingTests.Run(CheckMaterialSelection);
+        Material3SnackbarHostTests.Run(CheckMaterialSelection);
+    }
+    else if (materialSelectionScope[0] == "segmented-buttons")
+    {
+        Material3GroupedRippleRenderingTests.Run(materialSelectionOutput, CheckMaterialSelection);
+        Material3SegmentIconTests.Run(materialSelectionOutput, CheckMaterialSelection);
+        Material3SegmentPolygonTests.Run(materialSelectionOutput, CheckMaterialSelection);
+        Material3SegmentContentTests.Run(materialSelectionOutput, CheckMaterialSelection);
+    }
+    else
+    {
+        Material3NavigationRippleRenderingTests.Run(materialSelectionOutput, CheckMaterialSelection);
+        Material3NavigationDestinationTests.Run(materialSelectionOutput, CheckMaterialSelection);
+    }
     File.WriteAllText(Path.Combine(materialSelectionOutput, "result.json"), JsonSerializer.Serialize(new GraphicsResult(
         RuntimeInformation.FrameworkDescription, args[1], passed.Count, passed.ToArray(), 0, 0, 0, 0), GraphicsJson.Default.GraphicsResult));
     if (failed) Environment.ExitCode = 1;
@@ -615,13 +734,18 @@ if (args is [var typographyOutput, "system-typography-only"])
 {
     Directory.CreateDirectory(typographyOutput);
     var typographyChecks = new List<string>();
-    SystemTypographyTests.Run((condition, name) =>
+    void CheckTypography(bool condition, string name)
     {
         if (!condition)
             throw new InvalidOperationException(name);
         typographyChecks.Add(name);
         Console.WriteLine("PASS " + name);
-    });
+    }
+    SystemTypographyTests.Run(CheckTypography);
+    Material3TextDecorationTests.Run(typographyOutput, CheckTypography);
+    Material3TextSpanTests.Run(typographyOutput, CheckTypography);
+    Material3TextLinkTests.Run(typographyOutput, CheckTypography);
+    Material3ParagraphLayoutTests.Run(typographyOutput, CheckTypography);
     File.WriteAllText(Path.Combine(typographyOutput, "result.json"), JsonSerializer.Serialize(new GraphicsResult(
         RuntimeInformation.FrameworkDescription, "system-typography-only", typographyChecks.Count, typographyChecks.ToArray(), 0, 0, 0, 0), GraphicsJson.Default.GraphicsResult));
     return;
@@ -744,6 +868,29 @@ if (args.Length == 2 && args[1] == "small-font-bench")
 if (args.Length == 2 && args[1] == "gallery-icon-assets")
 {
     GalleryIconAssets.Export(Path.GetFullPath(args[0]));
+    return;
+}
+
+if (args is [_, "gallery-workflows-only" or "gallery-workspaces-visual" or "gallery-carousel-outline"])
+{
+    Directory.CreateDirectory(args[0]);
+    var passed = new List<string>();
+    void CheckGalleryWorkflow(bool condition, string name)
+    {
+        if (!condition)
+            throw new InvalidOperationException(name);
+        passed.Add(name);
+        Console.WriteLine("PASS " + name);
+    }
+    if (args[1] == "gallery-workspaces-visual")
+        GalleryWorkflowTests.CaptureWorkspaces(args[0], CheckGalleryWorkflow);
+    else if (args[1] == "gallery-carousel-outline")
+        GalleryWorkflowTests.RunCarouselOutline(args[0], CheckGalleryWorkflow);
+    else
+        GalleryWorkflowTests.Run(CheckGalleryWorkflow);
+    File.WriteAllText(Path.Combine(args[0], "result.json"), JsonSerializer.Serialize(new GraphicsResult(
+        RuntimeInformation.FrameworkDescription, args[1], passed.Count, passed.ToArray(), 0, 0, 0, 0),
+        GraphicsJson.Default.GraphicsResult));
     return;
 }
 
@@ -1095,7 +1242,7 @@ if (args.Length == 2 && args[1] is "toggle-accessibility-only" or "radio-accessi
     return;
 }
 
-if (args.Length == 2 && args[1] == "slider-range-only")
+if (args.Length == 2 && args[1] is "slider-range-only" or "material-gestures-only")
 {
     var destination = Path.GetFullPath(args[0]);
     Directory.CreateDirectory(destination);
@@ -1107,9 +1254,30 @@ if (args.Length == 2 && args[1] == "slider-range-only")
         rangeChecks.Add(name);
         Console.WriteLine("PASS " + name);
     }
+    if (args[1] == "material-gestures-only")
+    {
+        Material3GestureTests.Run(CheckRange);
+        WriteResult();
+        return;
+    }
     SliderRangeTests.Run(CheckRange);
     LegacySliderRangeTests.Run(CheckRange);
     Material3InteractionTests.Run(CheckRange);
+    Material3SliderInputTests.Run(CheckRange);
+    Material3SliderStateTests.Run(CheckRange);
+    var trackFailures = new List<string>();
+    Material3SliderTrackTests.Run((condition, name) =>
+    {
+        if (condition)
+            CheckRange(true, name);
+        else
+        {
+            trackFailures.Add(name);
+            Console.WriteLine("FAIL " + name);
+        }
+    });
+    if (trackFailures.Count > 0)
+        throw new InvalidOperationException($"{trackFailures.Count} Material slider track checks failed.");
     Material3SecureInputTests.Run(CheckRange);
     Material3SheetTests.Run(CheckRange);
     Material3ModalSheetTests.Run(CheckRange);
@@ -1119,13 +1287,16 @@ if (args.Length == 2 && args[1] == "slider-range-only")
     Material3SurfaceInputTests.Run(CheckRange);
     Material3CarouselTests.Run(CheckRange);
     Material3ScopeTests.Run(CheckRange);
+    Material3WidgetTypographyTests.Run(CheckRange);
     Material3GestureTests.Run(CheckRange);
     Material3TouchTextSelectionTests.Run(CheckRange);
     Material3AutofillTests.Run(CheckRange);
     Material3DesktopTextMenuTests.Run(CheckRange);
-    File.WriteAllText(Path.Combine(destination, "result.json"), JsonSerializer.Serialize(new GraphicsResult(
-        RuntimeInformation.FrameworkDescription, "slider-range-only", rangeChecks.Count, rangeChecks.ToArray(), 0, 0, 0, 0), GraphicsJson.Default.GraphicsResult));
+    WriteResult();
     return;
+
+    void WriteResult() => File.WriteAllText(Path.Combine(destination, "result.json"), JsonSerializer.Serialize(new GraphicsResult(
+        RuntimeInformation.FrameworkDescription, args[1], rangeChecks.Count, rangeChecks.ToArray(), 0, 0, 0, 0), GraphicsJson.Default.GraphicsResult));
 }
 
 if (args is [var localizationAuditOutput, "gallery-localization-audit"])
@@ -1134,7 +1305,7 @@ if (args is [var localizationAuditOutput, "gallery-localization-audit"])
     return;
 }
 
-if (args.Length == 2 && args[1] is "drawer-only" or "nav-only" or "legacy-gallery-only" or "observer-only" or "gallery-localization-only" or "tablist-only" or "overflow-only" or "menu-only" or "tab-overflow-only")
+if (args.Length == 2 && args[1] is "drawer-only" or "nav-only" or "legacy-gallery-only" or "observer-only" or "gallery-localization-only" or "tablist-only" or "overflow-only" or "menu-only" or "tab-overflow-only" or "fluent-menu-bar-rendering-only" or "theme-transition-only" or "tooltip-only" or "material-time-picker-only" or "material-date-picker-only")
 {
     var destination = Path.GetFullPath(args[0]);
     Directory.CreateDirectory(destination);
@@ -1145,7 +1316,22 @@ if (args.Length == 2 && args[1] is "drawer-only" or "nav-only" or "legacy-galler
         Console.WriteLine((condition ? "PASS " : "FAIL ") + name);
         (condition ? passed : failed).Add(name);
     }
-    if (args[1] == "tab-overflow-only")
+    if (args[1] == "fluent-menu-bar-rendering-only")
+        FluentMenuBarRenderingTests.Run(destination, CheckLegacy);
+    else if (args[1] == "theme-transition-only")
+        ThemeTransitionRenderingTests.Run(destination, CheckLegacy);
+    else if (args[1] == "material-time-picker-only")
+        Material3TimePickerTests.Run(CheckLegacy);
+    else if (args[1] == "material-date-picker-only")
+        Material3DatePickerTests.Run(CheckLegacy);
+    else if (args[1] == "tooltip-only")
+    {
+        FluentTooltipFactoryTests.Run(CheckLegacy);
+        TooltipTargetTests.Run(CheckLegacy);
+        TooltipAccessibilityTests.Run(CheckLegacy);
+        TooltipEventTests.Run(CheckLegacy);
+    }
+    else if (args[1] == "tab-overflow-only")
     {
         TabOverflowTests.Run(CheckLegacy);
         TabScrollTests.Run(CheckLegacy);
