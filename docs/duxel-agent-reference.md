@@ -16,6 +16,8 @@
 | Add a second YAML screen | [Multi-screen entry](../samples/fba/fluent_dsl/app.cs), [views](../samples/fba/fluent_dsl/Views) and [actions](../samples/fba/fluent_dsl/Actions) | Follow the entry file's `DuxelViewFiles` and `#:include` paths. |
 | Build a Material 3 screen | [Filters YAML](../samples/Duxel.Material3.Sample/MaterialFilters.duxel), [Program.cs](../samples/Duxel.Material3.Sample/Program.cs) and [project](../samples/Duxel.Material3.Sample/Duxel.Material3.Sample.csproj) | Check theme, event handlers and custom widgets before extracting a fragment. |
 | Write C# without YAML | [Current package example](getting-started-fba.md) and [host files](../samples/fba/Host) | Include the correct host and [widget package](widget-sets.md). A copied Gallery fragment may rely on local helpers. |
+| Follow the system theme | [Host preference](../src/Duxel.Core/UiImmediateContext.cs) · [Circular transition tests](../tests/Duxel.Graphics.Tests/ThemeTransitionRenderingTests.cs) | In 0.4.773, track `ui.SystemColorScheme` separately from the chosen mode. Start the reveal at the button center when the colors change. |
+| Resize adjacent panes | [Density and splitters](widget-sets.md#fluent-2-density-and-resizable-panes) · [Gallery containers](../samples/Duxel.Gallery/LayoutPage.cs) | Check the 0.4.773 source for `Fluent2Density` and `Dux.SplitView`. For a custom canvas use the rectangles returned by `ui.Splitter`. |
 
 ## Material 3
 

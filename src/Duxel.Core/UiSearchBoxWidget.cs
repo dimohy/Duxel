@@ -16,6 +16,8 @@ public readonly record struct UiSearchBoxOptions(float Width = 250, UiSearchBoxS
     /// <summary>Controls and observes the horizontal text viewport.</summary>
     public UiTextScrollState? ScrollState { get; init; }
     [UiDslOptions] public UiTextKeyboardOptions? KeyboardOptions { get; init; }
+    /// <summary>Changes displayed glyphs without altering the search query or submitted value.</summary>
+    public UiTextDisplayTransformation? DisplayTransformation { get; init; }
     public UiTextGeometricTransform? TextGeometricTransform { get; init; }
     [UiDslOptions] public UiTextShapingOptions Shaping { get; init; }
     /// <summary>Keeps CR and LF in the value while displaying them on one line.</summary>

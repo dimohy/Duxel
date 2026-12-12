@@ -104,6 +104,18 @@ internal sealed class LayoutPage : UiWidget, IGallerySourcePage
             scrollAxes.Label = GalleryText.Format("Scroll direction: {0}", GalleryText.Get(axis == UiScrollAxis.Both ? "Horizontal and vertical" : "Vertical"));
         };
 
+        var share = new UiState<float>(.35f);
+        var split = GallerySample.Create(() => Dux.SizedBox(
+            Dux.SplitView(GalleryText.Get("Preview width"), share.Binding,
+                Dux.Center(Fluent.Body1(GalleryText.Get("Preview"))),
+                Dux.Center(Fluent.Body1(GalleryText.Get("Details"))),
+                new(UiSplitDirection.Columns, MinimumFirst: 112, MinimumSecond: 112,
+                    Thickness: Duxel.Fluent2.Fluent2Density.Standard.Gutter, ResetRatio: .35f)),
+            width: 720, height: 104));
+        var splitFactory = split.Source;
+        split.BindSource(() => share.Value, value =>
+            "var share = new UiState<float>(" + value.ToString("R", CultureInfo.InvariantCulture) + "f);\n\n" + splitFactory);
+
         return Dux.Column(new(Spacing : 16, MainAxisSize : UiMainAxisSize.Min),
             Fluent.Body1(GalleryText.Get("Try the controls, then check the C# below each example for the same settings.")),
             Fluent.Subtitle2("Row · Expanded · Flexible · Spacer"), Record(row),
@@ -115,6 +127,9 @@ internal sealed class LayoutPage : UiWidget, IGallerySourcePage
             Fluent.Subtitle2("Center"), Record(center),
             Fluent.Subtitle2("Padding · ConstrainedBox"), Record(padding),
             Fluent.Subtitle2("Container · Margin"), Record(container),
-            Fluent.Subtitle2("ScrollView"), scrollAxes, Record(scroll));
+            Fluent.Subtitle2("ScrollView"), scrollAxes, Record(scroll),
+            Fluent.Subtitle2("SplitView"),
+            Fluent.Body1(GalleryText.Get("Drag the divider or focus it and press an arrow key. Double-click to reset.")),
+            Record(split));
     });
 }

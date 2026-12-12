@@ -75,6 +75,8 @@ public sealed partial class UiImmediateContext
     public float ContentScale => _contentScale;
     /// <summary>The text scale applied separately from the window content scale.</summary>
     public float TextScale => _textSettings.Scale;
+    /// <summary>The host's current light or dark preference, even while an app overrides its theme.</summary>
+    public UiSystemColorScheme? SystemColorScheme { get; internal set; }
     public UiInputDevices InputDevices { get; internal set; }
     internal UiVector2 DisplayFramebufferScale => _displayFramebufferScale;
     private readonly Dictionary<DirectTextCacheKey, DirectTextCacheEntry> _directTextCache = new();
@@ -4123,4 +4125,3 @@ public sealed partial class UiImmediateContext
     );
     private readonly record struct UiPopupState(string Id, UiRect Rect, int Tier);
 }
-

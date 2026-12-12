@@ -350,8 +350,18 @@ internal static class GallerySampleTests
         var sources = tree.CaptureSnapshot().Elements.Where(element => element.Node.Name == "C# 예제 소스").Select(element => element.Node).ToArray();
         var previewNames = new[] { "배치 카운터 : 0", "Column 두 번째", "Wrap 6", "셀 6", "오버레이 이동",
             "Align 위치", "Center 가운데", "Padding + ConstrainedBox", "Container 여백" };
-        check(layout.Samples.Count == 10 && sources.Length == 10, "each of ten practical container previews owns its source block");
+        check(layout.Samples.Count == 11 && sources.Length == 11, "each of eleven practical container previews owns its source block");
         ExportSources(output, "Containers", sources);
+        var grip = Find("미리보기 너비").Bounds;
+        var grab = new UiVector2(grip.X + grip.Width / 2, grip.Y + grip.Height / 2);
+        Frame(idle with { MousePosition = grab, LeftMouseDown = true, LeftMousePressed = true });
+        Frame(idle with { MousePosition = grab with { X = grab.X + 48 }, LeftMouseDown = true });
+        Frame(idle with { MousePosition = grab with { X = grab.X + 76 }, LeftMouseReleased = true });
+        Frame();
+        check(Find("미리보기 너비").Bounds.X == grip.X + 76
+            && layout.Samples[10].Source.Contains("Dux.SplitView", StringComparison.Ordinal)
+            && layout.Samples[10].Source != sources[10].Value,
+            "SplitView tracks the final pointer and updates the copyable example");
         for (var index = 0; index < previewNames.Length; index++)
         {
             var preview = Find(previewNames[index]);

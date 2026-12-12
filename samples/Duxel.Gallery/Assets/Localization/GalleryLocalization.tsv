@@ -1641,6 +1641,8 @@ Legacy popup API	기존 팝업 API	従来のポップアップ API	旧版弹出�
 BeginPopup also opens in screen coordinates.	BeginPopup도 화면 좌표로 열립니다.	BeginPopup も画面座標で開きます。	BeginPopup 也按屏幕坐标打开。
 Run from the legacy popup	기존 팝업에서 실행	従来のポップアップから実行	从旧版弹出窗口执行
 Close the legacy popup	기존 팝업 닫기	従来のポップアップを閉じる	关闭旧版弹出窗口
+Preview width	미리보기 너비	プレビューの幅	预览宽度
+Drag the divider or focus it and press an arrow key. Double-click to reset.	분할선을 끌거나 분할선에 포커스를 두고 방향키를 누르세요. 두 번 클릭하면 원래 위치로 돌아갑니다.	境界線をドラッグするか、フォーカスを合わせて矢印キーを押します。ダブルクリックで元に戻ります。	拖动分隔线或将焦点移到分隔线上并按方向键。双击可重置。
 Layout counter: {0}	배치 카운터 : {0}	レイアウトカウンター：{0}	布局计数器：{0}
 Column first item	Column 첫 번째	Column の最初の項目	Column 第一项
 Column second item	Column 두 번째	Column の 2 番目の項目	Column 第二项

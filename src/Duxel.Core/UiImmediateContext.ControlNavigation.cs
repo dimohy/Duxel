@@ -138,6 +138,7 @@ public sealed partial class UiImmediateContext
 
     internal void EndControlNavigation()
     {
+        _requestedFocusTarget = null;
         EndMenuFrame();
         PaintClosingMenus();
         if (_textContextMenu is { Menu.Open: false } textMenu

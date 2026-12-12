@@ -41,6 +41,7 @@ internal static class ContainerWidgetTests
     {internal static readonly EmptyView Instance=new();public void Render(UiImmediateContext ui){}}
     internal static void Run(Action<bool,string> check)
     {
+        SplitViewTests.Run(check);
         FlexContainerTests.Run(check);
         StackContainerTests.Run(check);
         FlowContainerTests.Run(check);

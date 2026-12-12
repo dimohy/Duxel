@@ -24,6 +24,45 @@
 
 앱의 `Design`에 `Material3Theme.Light` 또는 `Material3Theme.Dark`를 지정합니다. 색 구성표를 바꾸려면 `Material3Theme.Create`, 일부 위젯에만 테마를 적용하려면 `Material3Theme.Scope`를 쓰세요. [Material 3 구성요소와 동작](material3-coverage.ko.md)
 
+## Fluent 2 밀도와 분할선
+
+0.4.773 소스에 [Fluent2Density](../src/Duxel.Fluent2/Fluent2Density.cs), [Dux.SplitView](../src/Duxel.Core/UiSplitView.cs), [ui.Splitter](../src/Duxel.Core/UiImmediateContext.Splitter.cs)를 추가했습니다. 아래 예제는 이 변경이 들어 있는 빌드에서 실행하세요. 위의 0.4.772 패키지에는 이 API가 없습니다.
+
+창 하나에 같은 밀도 설정을 적용하세요. 전환할 때 다시 만드는 컨트롤과 별개로 현재 위치, 선택, 검색어와 분할 비율을 유지하세요. 검색창, 드롭다운, 트리에는 각각 `SearchBoxSize`, `DropdownSize`, `TreeSize`를 사용합니다. 독립된 명령을 나란히 배치할 때는 `Fluent.Toolbar`에 `density.Toolbar`를 넘기세요. `Spacing`이 선택된 버튼 사이에 여백을 두며 탭 키로 이동할 때 불필요한 요소가 끼지 않습니다. 붙여서 한 묶음으로 표시하려면 기본값이 0인 `UiToolbarOptions`를 사용하세요.
+
+| Duxel 밀도 | 창 안쪽 여백 | 버튼 | 버튼 간격 | 입력창 | 도구 모음 | 행 높이 | 패널 간격 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 일반 | 16 | 36 | 6 | 32 | 56 | 34 | 12 |
+| Compact | 8 | 28 | 4 | 24 | 40 | 26 | 8 |
+
+표의 수치는 Duxel이 정한 논리 단위입니다. 터치로 조작할 때는 누를 곳을 넉넉하게 잡고 시스템의 글자 크기 설정을 유지하세요. [Windows 밀도 지침](https://learn.microsoft.com/windows/apps/develop/ui/controls/compact-sizing), [Fluent 레이아웃](https://fluent2.microsoft.design/layout), [도구 모음 구성](https://fluent2.microsoft.design/components/web/react/core/toolbar/usage)을 참고하세요.
+
+~~~csharp
+using Duxel.Core;
+using Duxel.Fluent2;
+
+var density = Fluent2Density.Compact;
+var design = density.Apply(Fluent2Theme.Light);
+var share = new UiState<float>(.35f);
+var panes = Dux.SizedBox(
+    Dux.SplitView("Preview width", share.Binding,
+        Dux.Center(Fluent.Body1("Preview")),
+        Dux.Center(Fluent.Body1("Details")),
+        new(UiSplitDirection.Columns, MinimumFirst: 112, MinimumSecond: 112,
+            Thickness: density.Gutter, ResetRatio: .35f)),
+    width: 720, height: 104);
+~~~
+
+앱의 `Design`에 `design`을 지정하고 너비와 높이가 정해진 곳에 `panes`를 배치합니다. 손잡이 크기를 뺀 나머지 공간에서 첫 번째 영역이 차지하는 비율을 바인딩으로 주고받습니다. `Columns`는 좌우, `Rows`는 위아래를 나눕니다. 분할선 어디든 잡고 끌 수 있습니다. 포커스를 둔 뒤 방향키, Home, End를 눌러도 이동합니다. `ResetRatio`를 지정하면 두 번 클릭해 원래 비율로 돌아갑니다. [갤러리의 컨테이너 예제](../samples/Duxel.Gallery/LayoutPage.cs)에서 직접 확인할 수 있습니다.
+
+화면을 직접 그리면 첫 컨트롤을 놓기 전에 `density.BeginRoot(ui)`를 호출합니다. 도구 모음이 창 너비를 다 쓰려면 `edgeToEdge: true`로 시작하고 내부에만 여백을 한 번 줍니다. 전체 영역을 한 번 측정해 `ui.Splitter(label, area, ref shareValue, options)`에 넘기세요. 반환값의 `First`, `Grip`, `Second`는 이번 프레임에서 쓸 좌표입니다. 커서를 옮기면 다음 줄의 시작점도 달라지므로 패널마다 해당 영역의 시작점에 제목과 본문을 맞추세요. 아이콘 명령에는 접근성 이름, 툴팁, 포커스 표시와 키보드 조작을 제공합니다. 나란히 켠 버튼, 긴 이름, 최소 창 크기, 화면 배율, 마우스 버튼을 놓은 위치까지 확인하세요.
+
+단축키로 입력란을 열 때는 그 프레임에서 대상 위젯을 그리기 전에 `ui.RequestFocus(target)`을 호출합니다. 화면 밖에 있거나 비활성화된 입력란에는 포커스가 가지 않습니다. 검색어 원문은 유지하고 화면 표시만 바꾸려면 `UiSearchBoxOptions.DisplayTransformation`에 `UiTextDisplayEdit` 목록을 반환하는 함수를 지정하세요.
+
+테마 선택과 화면 밀도는 따로 관리합니다. 0.4.773에서는 [ui.SystemColorScheme](../src/Duxel.Core/UiImmediateContext.cs)이 앱에서 선택한 테마와 관계없이 호스트의 현재 설정을 알려 줍니다. 호스트가 값을 제공하지 않으면 `null`입니다. 사용자가 시스템 모드를 골랐을 때 이 값을 사용하고, 명시적으로 고른 다크나 라이트는 유지하세요. 색상이 바뀔 때만 `ui.RequestTheme(design.Theme, new UiThemeTransition(center))`를 호출합니다. `center`에는 테마 버튼을 실제로 그린 영역의 중심 좌표를 전달합니다.
+
+NuGet 패키지로 이 버전을 설치하면 `[UiFluentIcon]`에 필요한 두 아이콘 글꼴의 매핑을 자동으로 읽습니다. 특정 글꼴에 직접 지정한 `AdditionalFiles` 매핑이 있으면 그 파일을 사용합니다.
+
 ## Material 3 필터 실행하기
 
 ```sh

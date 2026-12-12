@@ -5,6 +5,7 @@
 - Develop on `main` in the repository root. Run both Gallery source launchers from this checkout.
 - For app usage and examples, start with [the guides](docs/README.md) or [한국어](docs/README.ko.md). The [API and source map](docs/duxel-agent-reference.md) pairs runnable examples with implementation files. [llms.txt](llms.txt) lists raw files for web clients.
 - Identify package references, project references and the host before editing. Compare released APIs against their tag and local changes against this checkout. A Gallery example may depend on helper code. Check both the [view and its C# entry](docs/dsl.md) for YAML changes.
+- For a Fluent 2 desktop workspace, see [density and resizable panes](docs/widget-sets.md#fluent-2-density-and-resizable-panes). Check the API version, apply the outer inset once, and test adjacent selected controls, dragging, keyboard focus, text scale and minimum width.
 
 ## Build and verify
 

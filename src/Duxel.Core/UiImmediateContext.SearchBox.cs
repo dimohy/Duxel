@@ -121,6 +121,7 @@ public sealed partial class UiImmediateContext
                 ImeOwnsSearchKeys = layout.Options.ImeOwnsSearchKeys,
                 ScrollState = options.ScrollState,
                 KeyboardOptions = options.KeyboardOptions,
+                DisplayTransformation = options.DisplayTransformation ?? input.DisplayTransformation,
                 PreserveLineBreaks = options.PreserveLineBreaks,
                 PublishDisplayText = options.PreserveLineBreaks || input.PublishDisplayText
             } };

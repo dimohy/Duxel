@@ -24,6 +24,45 @@
 
 Set `Design` to `Material3Theme.Light` or `Material3Theme.Dark`. Use `Material3Theme.Create` to change the color scheme or `Material3Theme.Scope` for a subtree. [Material 3 components and interactions](material3-coverage.md)
 
+## Fluent 2 density and resizable panes
+
+The 0.4.773 source tree adds [Fluent2Density](../src/Duxel.Fluent2/Fluent2Density.cs), [Dux.SplitView](../src/Duxel.Core/UiSplitView.cs) and [ui.Splitter](../src/Duxel.Core/UiImmediateContext.Splitter.cs). These APIs require a build containing those changes. The 0.4.772 packages linked above predate them.
+
+Use one preset for the whole workspace. Keep the folder, selection, filter and split ratios outside the controls you rebuild. Use the preset's `SearchBoxSize`, `DropdownSize` and `TreeSize` when choosing controls. Pass `density.Toolbar` to `Fluent.Toolbar` for a group of independent commands. Its `Spacing` leaves room between selected buttons without adding tab stops. An ordinary `UiToolbarOptions` still defaults to zero spacing for joined groups.
+
+| Duxel preset | Window padding | Button | Command gap | Input | Toolbar | Row | Pane gap |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Standard | 16 | 36 | 6 | 32 | 56 | 34 | 12 |
+| Compact | 8 | 28 | 4 | 24 | 40 | 26 | 8 |
+
+These are logical units in Duxel. Choose comfortable targets for touch and keep the system text scale. See [Windows compact sizing](https://learn.microsoft.com/windows/apps/develop/ui/controls/compact-sizing), [Fluent layout](https://fluent2.microsoft.design/layout) and [toolbar grouping](https://fluent2.microsoft.design/components/web/react/core/toolbar/usage).
+
+~~~csharp
+using Duxel.Core;
+using Duxel.Fluent2;
+
+var density = Fluent2Density.Compact;
+var design = density.Apply(Fluent2Theme.Light);
+var share = new UiState<float>(.35f);
+var panes = Dux.SizedBox(
+    Dux.SplitView("Preview width", share.Binding,
+        Dux.Center(Fluent.Body1("Preview")),
+        Dux.Center(Fluent.Body1("Details")),
+        new(UiSplitDirection.Columns, MinimumFirst: 112, MinimumSecond: 112,
+            Thickness: density.Gutter, ResetRatio: .35f)),
+    width: 720, height: 104);
+~~~
+
+Set the app's `Design` to `design` and place `panes` inside a bounded layout. The binding holds the first pane's share of the space left after the grip. `Columns` sizes left and right. `Rows` sizes top and bottom. Drag the grip anywhere along its length, or focus it and use arrow keys, Home or End. A double-click restores the optional reset ratio. Try it in the [Gallery container examples](../samples/Duxel.Gallery/LayoutPage.cs).
+
+For a custom canvas, call `density.BeginRoot(ui)` before the first control. For full-width bars, use `edgeToEdge: true` and inset their contents once. Take one screen rectangle and pass it to `ui.Splitter(label, area, ref shareValue, options)`. Use the returned `First`, `Grip` and `Second` rectangles for this frame. Place each heading and body from its own pane origin. Changing the cursor also changes where the next line starts. Give icon commands an accessible name, tooltip, visible focus and keyboard route. Test adjacent selected states, long text, minimum widths, scale changes and the final pointer position on release.
+
+For a shortcut that opens a text box, call `ui.RequestFocus(target)` before rendering that widget in the same frame. Disabled and clipped inputs cannot take the request. Use `UiSearchBoxOptions.DisplayTransformation` to return a list of `UiTextDisplayEdit` changes while keeping the original query.
+
+Manage density and theme separately. In 0.4.773, [ui.SystemColorScheme](../src/Duxel.Core/UiImmediateContext.cs) reports the host preference even when the app selects a different theme. It returns `null` if the host provides no preference. Use this value in System mode and preserve explicit Dark or Light choices. On a visible change, call `ui.RequestTheme(design.Theme, new UiThemeTransition(center))` with the center of the theme button's actual bounds.
+
+The NuGet build of this version supplies the glyph maps for both `[UiFluentIcon]` faces. An explicit `AdditionalFiles` map for either face takes precedence for that face.
+
 ## Run Material 3 filters
 
 ```sh

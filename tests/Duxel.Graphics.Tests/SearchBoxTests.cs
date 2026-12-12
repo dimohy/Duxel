@@ -93,6 +93,21 @@ internal static class SearchBoxTests
         Frame();
         check(text == "새", "Search accepts a new IME result after clearing the previous composition");
 
+        var renderedQuery = "";
+        search.Options = search.Options with
+        {
+            DisplayTransformation = source =>
+            {
+                renderedQuery = source;
+                return source.Length > 0 ? [new(0, source.Length, "***")] : [];
+            }
+        };
+        Frame();
+        check(renderedQuery == "새" && text == renderedQuery && Find("Search").Node.Value == text,
+            "Search transforms displayed glyphs while preserving the query and accessible value");
+        search.Options = search.Options with { DisplayTransformation = null };
+        Frame();
+
         var submittedQuery = new UiState<string>("");
         var searchActions = new List<string>();
         search.Options = search.Options with

@@ -1,4 +1,5 @@
 using Duxel.Core;
+using Duxel.Fluent2;
 
 internal static class ToolbarTests
 {
@@ -151,6 +152,39 @@ internal static class ToolbarTests
                         $"Toolbar configured layout {size}/{vertical}/{rtl}");
                 }
             }
+        }
+        foreach (var density in new[] { Fluent2Density.Compact, Fluent2Density.Standard })
+        {
+            var style = density.Apply(Fluent2Theme.Dark);
+            var inset = density.IsCompact ? 8 : 16;
+            check(style.Style.WindowPadding == new UiVector2(inset, inset)
+                && style.Style.TreeIndent == density.TreeIndent
+                && style.Theme.Text == Fluent2Theme.Dark.Theme.Text
+                && style.ControlSkins == UiControlSkins.Fluent2, "Density preserves Fluent colors and skins");
+            foreach (var vertical in new[] { false, true })
+            foreach (var rtl in new[] { false, true })
+            {
+                toolbar.Options = density.Toolbar with { Vertical = vertical, RightToLeft = rtl };
+                Frame();
+                var left = Find("Alpha").Node.Bounds;
+                var right = Find("Disabled").Node.Bounds;
+                var gap = vertical ? right.Y - left.Y - left.Height : rtl
+                    ? left.X - right.X - right.Width : right.X - left.X - left.Width;
+                check(gap == (density.IsCompact ? 4 : 6), $"Fluent toolbar gap {density.IsCompact}/{vertical}/{rtl}");
+                var spaced = Find("Tools").Node.Bounds;
+                toolbar.Options = toolbar.Options with { Spacing = 0 };
+                Frame();
+                var joined = Find("Tools").Node.Bounds;
+                check((vertical ? spaced.Height - joined.Height : spaced.Width - joined.Width) == 3 * gap,
+                    "Only gaps between adjacent commands contribute to toolbar extent");
+            }
+        }
+        foreach (float invalid in new[] { -1, float.PositiveInfinity, float.NaN })
+        {
+            bool rejected = false;
+            try { toolbar.Options = new() { Spacing = invalid }; }
+            catch (ArgumentOutOfRangeException error) when (error.ParamName == nameof(UiToolbarOptions.Spacing)) { rejected = true; }
+            check(rejected, "Reject invalid toolbar spacing before layout");
         }
         parentDisabled = true;
         Frame();

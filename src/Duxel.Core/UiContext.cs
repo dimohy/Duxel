@@ -345,6 +345,7 @@ public sealed partial class UiContext(
         StartThemeFrame(frameInfo);
         if (_frameInfo.PrefersReducedMotion != frameInfo.PrefersReducedMotion ||
             windowInsetsChanged ||
+            _frameInfo.SystemColorScheme != frameInfo.SystemColorScheme ||
             _frameInfo.PopupWorkArea != frameInfo.PopupWorkArea ||
             _frameInfo.HostDisplayBounds != frameInfo.HostDisplayBounds ||
             _frameInfo.ScreenReaderEnabled != frameInfo.ScreenReaderEnabled ||
@@ -1063,6 +1064,7 @@ public sealed partial class UiContext(
         ui.SetRenderPhase(phase);
         ui.UseProjectedGlyphText = UseProjectedGlyphText;
         ui.HostIdleWaitSeconds = _frameInfo.IdleWaitSeconds;
+        ui.SystemColorScheme = _frameInfo.SystemColorScheme;
         ui.HostPrefersReducedMotion = _frameInfo.PrefersReducedMotion;
         ui.InputDevices = _frameInfo.InputDevices;
         ui.HostScreenReaderEnabled = _frameInfo.ScreenReaderEnabled;
@@ -1327,4 +1329,3 @@ public sealed partial class UiContext(
                 || tag.StartsWith(StaticGlobalGeometryTagPrefix, StringComparison.Ordinal));
     }
 }
-

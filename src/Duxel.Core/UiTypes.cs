@@ -3270,6 +3270,8 @@ public readonly record struct UiFrameInfo(
     public bool IsWindowCaptureExcluded { get; init; }
     /// <summary>Seconds the host parked the render loop between frames while awaiting work.</summary>
     public double IdleWaitSeconds { get; init; }
+    /// <summary>Current OS preference, independent of the active app theme. Null if the host has no preference.</summary>
+    public UiSystemColorScheme? SystemColorScheme { get; init; }
     /// <summary>The host requested immediate visual transitions for controls that support reduced motion.</summary>
     public bool PrefersReducedMotion { get; init; }
     /// <summary>The host reports that a screen reader is enabled.</summary>

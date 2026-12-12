@@ -6,11 +6,16 @@ public enum UiToolbarSize
 }
 public readonly record struct UiToolbarOptions(UiToolbarSize Size = UiToolbarSize.Medium, bool Vertical = false, bool RightToLeft = false)
 {
+    /// <summary>Logical space between adjacent commands. Zero preserves a joined group.</summary>
+    public float Spacing { get; init; }
+
     internal UiToolbarOptions WithInheritedDirection(bool rightToLeft) =>
         rightToLeft && !RightToLeft ? this with { RightToLeft = true } : this;
 
     internal void Validate()
     {
+        if (!float.IsFinite(Spacing) || Spacing < 0)
+            throw new ArgumentOutOfRangeException(nameof(Spacing));
         if ((uint)Size > 2)
             throw new ArgumentOutOfRangeException(nameof(Size));
     }
@@ -139,7 +144,7 @@ public class UiToolbar<TBehavior, TPresentation> : UiArrangedChildrenWidget
         var constraints = context.LayoutConstraints.Validate();
         var width = MathF.Max(0, constraints.MaxWidth - padding.Left - padding.Right);
         var height = MathF.Max(0, constraints.MaxHeight - padding.Top - padding.Bottom);
-        var main = 0f;
+        var main = UiLayoutDistribution.Finite((double)Math.Max(0, Children.Length - 1) * options.Spacing);
         var cross = 0f;
         for (var i = 0; i < Children.Length; i++)
         {
@@ -164,7 +169,7 @@ public class UiToolbar<TBehavior, TPresentation> : UiArrangedChildrenWidget
                 X = padding.Left + x,
                 Y = padding.Top + (_options.Vertical ? position : MathF.Max(0, (contentHeight - child.Height) / 2))
             };
-            position += _options.Vertical ? child.Height : child.Width;
+            position += (_options.Vertical ? child.Height : child.Width) + options.Spacing;
         }
         return size;
     }

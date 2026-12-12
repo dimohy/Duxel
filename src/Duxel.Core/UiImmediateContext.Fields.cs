@@ -15,6 +15,20 @@ public sealed partial class UiImmediateContext
 {
     private UiFieldContext? _currentField;
     private bool _fieldFocusRequested;
+    private UiWidget? _requestedFocusTarget;
+
+    /// <summary>
+    /// Requests keyboard focus for a label target before it renders in this frame.
+    /// A hidden, clipped or disabled target cannot transfer this request to another widget.
+    /// </summary>
+    public void RequestFocus(UiWidget target)
+    {
+        ArgumentNullException.ThrowIfNull(target);
+        EnsureNotMeasuring();
+        target.ValidateLabelTarget();
+        _requestedFocusTarget = target;
+    }
+
     private string? _fieldFocusedControlId;
     public UiFieldContext? CurrentField => _currentField;
 
@@ -142,10 +156,12 @@ public sealed partial class UiImmediateContext
     private void ClaimFieldFocus(string id, UiRect bounds, bool allowDisabledFocus = false)
     {
         var standalone = HasLabelFocusRequest();
-        if (!_fieldFocusRequested && !standalone)
+        bool requested = _requestedFocusTarget != null && ReferenceEquals(_identityWidget, _requestedFocusTarget);
+        if (!_fieldFocusRequested && !standalone && !requested)
             return;
+        if (requested) _requestedFocusTarget = null;
         if (standalone) { _labelFocusTarget = null; _labelFocusOwner = null; }
-        if ((!IsControlEnabled && !allowDisabledFocus) || _popupTierDepth < _blockingKeyboardTier)
+        if ((!IsControlEnabled && (!allowDisabledFocus || requested)) || _popupTierDepth < _blockingKeyboardTier)
             return;
         var clipped = IntersectRect(CurrentClipRect, bounds);
         if (clipped.Width <= 0 || clipped.Height <= 0)
