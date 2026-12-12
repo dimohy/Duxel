@@ -15,7 +15,6 @@
     <Version>$(DuxelVersion)</Version>
     <Authors>dimohy</Authors>
     <Description>Vulkan renderer backend for Duxel.</Description>
-    <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <RepositoryUrl>https://github.com/dimohy/Duxel</RepositoryUrl>
     <RepositoryType>git</RepositoryType>
     <PackageProjectUrl>https://github.com/dimohy/Duxel</PackageProjectUrl>
@@ -116,4 +115,3 @@
   </ItemGroup>
 
 </Project>
-

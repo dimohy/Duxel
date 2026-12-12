@@ -1,5 +1,10 @@
 # Duxel version history
 
+## 0.4.774
+
+- Duxel code is now distributed under the [Apache License, Version 2.0](../LICENSE). The [NOTICE](../NOTICE) identifies dimohy as the copyright holder. Earlier releases and third-party components retain their respective licenses.
+- All eight NuGet packages include `LICENSE` and `NOTICE`. Apps using `Duxel.App` receive `Duxel.LICENSE.txt` and `Duxel.NOTICE.txt` in build and publish output.
+
 ## 0.4.773
 
 - [Standard and Compact Fluent 2 density](widget-sets.md#fluent-2-density-and-resizable-panes) coordinate toolbar, input, list and window spacing. Toolbars also support a gap between icon buttons.

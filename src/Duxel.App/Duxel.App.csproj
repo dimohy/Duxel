@@ -7,10 +7,10 @@
     <Nullable>enable</Nullable>
     <IsPackable>true</IsPackable>
     <PackageId>Duxel.App</PackageId>
+    <_DuxelNoticesRoot>$(MSBuildProjectDirectory)/../..</_DuxelNoticesRoot>
     <Version>$(DuxelVersion)</Version>
     <Authors>dimohy</Authors>
     <Description>Shared Duxel UI runtime, Vulkan renderer, and declarative UI source generator.</Description>
-    <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <RepositoryUrl>https://github.com/dimohy/Duxel</RepositoryUrl>
     <RepositoryType>git</RepositoryType>
     <PackageProjectUrl>https://github.com/dimohy/Duxel</PackageProjectUrl>
@@ -19,6 +19,7 @@
 
   <ItemGroup>
     <None Include="..\..\docs\nuget-package-readme.md" Pack="true" PackagePath="README.md" />
+    <None Include="buildTransitive/Duxel.App.targets" Pack="true" PackagePath="buildTransitive/" />
     <None Include="../Duxel.Core/Duxel.Core.ThirdPartyNotices.txt" Pack="true" PackagePath="Duxel.Core.ThirdPartyNotices.txt" />
   </ItemGroup>
 
@@ -69,5 +70,5 @@
     <TargetsForTfmSpecificContentInPackage>$(TargetsForTfmSpecificContentInPackage);IncludeDslGeneratorAnalyzerInPackage</TargetsForTfmSpecificContentInPackage>
   </PropertyGroup>
 
+  <Import Project="buildTransitive/Duxel.App.targets" />
 </Project>
-

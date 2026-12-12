@@ -2,3 +2,7 @@
 /tests/Duxel.Svg.Managed.Tests/Fixtures/Browser/**/*.svg -text
 /scripts/with-linux-test-cache.sh text eol=lf
 /src/Duxel.Material3/ThirdParty/Hyphenation/** -text
+
+# Preserve the license and attribution bytes in packages on every platform.
+/LICENSE text eol=lf
+/NOTICE text eol=lf

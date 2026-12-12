@@ -5,8 +5,8 @@
 ## 먼저 앱의 버전을 확인하세요
 
 1. 앱의 `#:package`, `PackageReference` 또는 프로젝트 참조를 읽으세요. 유동 버전이라면 패키지를 복원한 뒤 `project.assets.json`에서 실제 버전을 확인하세요. 대상 .NET 버전, 운영체제별 호스트, 위젯 세트와 화면 작성 방식도 확인합니다.
-2. **NuGet 0.4.773**를 쓰는 앱은 [해당 릴리스 소스](https://github.com/dimohy/Duxel/tree/v0.4.773)에서 메서드의 인수와 반환형을 확인하세요. 다른 버전은 그 버전의 태그를 사용하세요. 저장소에서 직접 빌드한다면 현재 소스와 [빌드 설정](../Directory.Build.props)을 확인합니다. 웹 문서 목록이 가리키는 `main`에는 아직 NuGet에 없는 변경이 포함될 수 있습니다.
-3. 웹에서 원문만 읽으려면 `https://raw.githubusercontent.com/dimohy/Duxel/v0.4.773/` 뒤에 저장소 루트 기준 파일 경로를 붙이세요. 예를 들어 [버튼 소스](https://raw.githubusercontent.com/dimohy/Duxel/v0.4.773/src/Duxel.Material3/Buttons.cs)에서 실제로 쓸 수 있는 인수 조합을 볼 수 있습니다. 이전 태그에 해당 파일이 없으면 그 태그 안에서 메서드 이름을 검색하세요.
+2. **NuGet 0.4.774**를 쓰는 앱은 [해당 릴리스 소스](https://github.com/dimohy/Duxel/tree/v0.4.774)에서 메서드의 인수와 반환형을 확인하세요. 다른 버전은 그 버전의 태그를 사용하세요. 저장소에서 직접 빌드한다면 현재 소스와 [빌드 설정](../Directory.Build.props)을 확인합니다. 웹 문서 목록이 가리키는 `main`에는 아직 NuGet에 없는 변경이 포함될 수 있습니다.
+3. 웹에서 원문만 읽으려면 `https://raw.githubusercontent.com/dimohy/Duxel/v0.4.774/` 뒤에 저장소 루트 기준 파일 경로를 붙이세요. 예를 들어 [버튼 소스](https://raw.githubusercontent.com/dimohy/Duxel/v0.4.774/src/Duxel.Material3/Buttons.cs)에서 실제로 쓸 수 있는 인수 조합을 볼 수 있습니다. 이전 태그에 해당 파일이 없으면 그 태그 안에서 메서드 이름을 검색하세요.
 
 ## 작업에 맞는 예제 찾기
 
@@ -16,14 +16,14 @@
 | YAML 화면 추가 | [시작 파일](../samples/fba/fluent_dsl/app.cs), [화면](../samples/fba/fluent_dsl/Views)과 [동작](../samples/fba/fluent_dsl/Actions) | 시작 파일을 기준으로 `DuxelViewFiles`와 `#:include`의 경로를 확인하세요. |
 | Material 3 화면 만들기 | [필터 YAML](../samples/Duxel.Material3.Sample/MaterialFilters.duxel), [Program.cs](../samples/Duxel.Material3.Sample/Program.cs)와 [프로젝트 파일](../samples/Duxel.Material3.Sample/Duxel.Material3.Sample.csproj) | 일부 코드만 가져올 때는 테마, 이벤트 처리기와 앱에 등록한 위젯을 먼저 확인하세요. |
 | C#만 사용하기 | [현재 패키지로 만든 예제](getting-started-fba.ko.md)와 [호스트 파일](../samples/fba/Host) | 호스트와 [위젯 패키지](widget-sets.ko.md)를 선택하세요. 갤러리에서 복사한 코드가 예제 전용 함수를 쓰는지도 확인하세요. |
-| 시스템 테마 따르기 | [호스트 설정](../src/Duxel.Core/UiImmediateContext.cs) · [원형 전환 검사](../tests/Duxel.Graphics.Tests/ThemeTransitionRenderingTests.cs) | 0.4.773의 `ui.SystemColorScheme`과 사용자가 고른 모드를 구분하세요. 색상이 달라지면 버튼 중심에서 전환합니다. |
-| 밀도와 분할선 적용 | [일반과 Compact](widget-sets.ko.md#fluent-2-밀도와-분할선) · [갤러리 컨테이너](../samples/Duxel.Gallery/LayoutPage.cs) | 0.4.773의 `Fluent2Density`와 `Dux.SplitView`를 확인하세요. 직접 그리는 영역은 `ui.Splitter`가 반환한 좌표를 사용합니다. |
+| 시스템 테마 따르기 | [호스트 설정](../src/Duxel.Core/UiImmediateContext.cs) · [원형 전환 검사](../tests/Duxel.Graphics.Tests/ThemeTransitionRenderingTests.cs) | 0.4.774의 `ui.SystemColorScheme`과 사용자가 고른 모드를 구분하세요. 색상이 달라지면 버튼 중심에서 전환합니다. |
+| 밀도와 분할선 적용 | [일반과 Compact](widget-sets.ko.md#fluent-2-밀도와-분할선) · [갤러리 컨테이너](../samples/Duxel.Gallery/LayoutPage.cs) | 0.4.774의 `Fluent2Density`와 `Dux.SplitView`를 확인하세요. 직접 그리는 영역은 `ui.Splitter`가 반환한 좌표를 사용합니다. |
 
 ## Material 3
 
 [구성요소 목록](material3-coverage.tsv)에서 AndroidX 이름을 찾고 같은 행의 **DuxelApi** 이름을 [갤러리 코드](../samples/Duxel.Gallery/MaterialWidgetExamples.cs)에서 검색하세요. 예를 들어 `MultiChoiceSegmentedButtonRowScope.SegmentedButton`은 Duxel에서 `MultiChoiceSegmentedButton`입니다. 각 위젯의 동작은 [Material 3 안내](material3-coverage.ko.md)에서 확인하세요.
 
-0.4.773는 152개 항목을 모두 C# 공개 메서드로 제공합니다. YAML에서 직접 선언할 수 있는 항목은 145개입니다. 아래 7개는 부모 위젯에서 설정하세요.
+0.4.774는 152개 항목을 모두 C# 공개 메서드로 제공합니다. YAML에서 직접 선언할 수 있는 항목은 145개입니다. 아래 7개는 부모 위젯에서 설정하세요.
 
 | `Material.` 뒤에 쓰는 C# 메서드 | YAML에서 설정할 위치 |
 | --- | --- |
@@ -67,8 +67,8 @@ view:
 **`app.cs`**
 
 ~~~csharp
-#:package Duxel.Dsl@0.4.773
-#:package Duxel.Material3@0.4.773
+#:package Duxel.Dsl@0.4.774
+#:package Duxel.Material3@0.4.774
 
 using Duxel.App;
 using Duxel.Generated.Views;
@@ -106,3 +106,7 @@ dotnet run --file app.cs -- "$(fc-match -f '%{file}' sans-serif)"
 ## AI에 변경과 검증을 함께 요청하기
 
 > 내 앱의 패키지 버전을 확인하고 같은 태그의 소스를 읽어 줘. 위 메뉴에서 기존 선택 상태를 공유하는 세 번째 정렬 항목을 추가해 줘. Pin은 독립적으로 동작해야 해. 바꾼 YAML과 근거가 되는 코드를 보여 줘. 대상 앱을 실행하고 빌드 성공, 창 표시, 실제 항목 선택을 구분해서 알려 줘. 실행하지 못한 검사도 적어 줘.
+
+## 배포 전 확인
+
+0.4.774부터 Duxel 자체 코드는 [Apache License 2.0](../LICENSE)을 따릅니다. 앱의 배포 폴더에서 `Duxel.LICENSE.txt`와 `Duxel.NOTICE.txt`를 확인하고 [저작권 고지](../NOTICE)와 대조하세요. 타사 고지와 이전 패키지의 라이선스는 구분해서 보존하세요.

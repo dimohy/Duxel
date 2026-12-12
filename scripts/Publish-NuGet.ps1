@@ -101,11 +101,46 @@ if ($Pack -or $PackOnly) {
     }
 }
 
+function Assert-PackageLicense([string]$Path) {
+    $archive = [IO.Compression.ZipFile]::OpenRead($Path)
+    try {
+        $manifest = @($archive.Entries | Where-Object { $_.FullName -like '*.nuspec' })
+        if ($manifest.Count -ne 1) { throw "Expected one NuGet manifest in $Path" }
+        $reader = [IO.StreamReader]::new($manifest[0].Open())
+        try { $metadata = ([xml]$reader.ReadToEnd()).package.metadata }
+        finally { $reader.Dispose() }
+        if ($metadata.license.type -cne 'expression' -or $metadata.license.InnerText -cne 'Apache-2.0' -or
+            $metadata.copyright -cne $copyright) {
+            throw "Check the Apache-2.0 license and copyright in $Path"
+        }
+
+        foreach ($name in 'LICENSE', 'NOTICE') {
+            $entry = $archive.GetEntry($name)
+            if (-not $entry) { throw "Missing $name in $Path" }
+            $stream = $entry.Open()
+            try { $hash = (Get-FileHash -InputStream $stream -Algorithm SHA256).Hash }
+            finally { $stream.Dispose() }
+            if ($hash -ne $noticeHashes[$name]) { throw "$name differs from the repository copy in $Path" }
+        }
+    }
+    finally { $archive.Dispose() }
+}
+
+# Check the complete set before uploading the first package.
+$copyright = ([xml](Get-Content -LiteralPath (Join-Path $repoRoot 'Directory.Build.props') -Raw)).SelectSingleNode('/Project/PropertyGroup/Copyright').InnerText
+if (-not $copyright -or -not ((Get-Content -LiteralPath (Join-Path $repoRoot 'NOTICE')) -ccontains $copyright)) {
+    throw 'NOTICE must include the project copyright.'
+}
+$noticeHashes = @{}
+foreach ($name in 'LICENSE', 'NOTICE') {
+    $noticeHashes[$name] = (Get-FileHash -LiteralPath (Join-Path $repoRoot $name) -Algorithm SHA256).Hash
+}
 $packages = @($projects.Keys | ForEach-Object { Join-Path $output "$($_).$Version.nupkg" })
 foreach ($package in $packages) {
     if (-not (Test-Path -LiteralPath $package)) {
         throw "Package not found: $package"
     }
+    Assert-PackageLicense $package
 }
 
 if ($PackOnly) {

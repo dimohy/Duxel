@@ -12,15 +12,15 @@
 
 **YAML** — [Duxel.Dsl](dsl.md#use-duxeldsl) brings in both desktop hosts and selects one for the build. Add the widget packages at the same version. Each Gallery package includes both designs for demonstration.
 
-## Packages in 0.4.773
+## Packages in 0.4.774
 
 | Purpose | Package IDs |
 | --- | --- |
-| Shared runtime | [`Duxel.App`](https://www.nuget.org/packages/Duxel.App/0.4.773) |
-| Platform hosts | [`Duxel.Windows.App`](https://www.nuget.org/packages/Duxel.Windows.App/0.4.773), [`Duxel.Linux.App`](https://www.nuget.org/packages/Duxel.Linux.App/0.4.773) |
-| Optional widget sets | [`Duxel.Fluent2`](https://www.nuget.org/packages/Duxel.Fluent2/0.4.773), [`Duxel.Material3`](https://www.nuget.org/packages/Duxel.Material3/0.4.773) |
-| Gallery apps | [`Duxel.Gallery`](https://www.nuget.org/packages/Duxel.Gallery/0.4.773), [`Duxel.Gallery.Linux`](https://www.nuget.org/packages/Duxel.Gallery.Linux/0.4.773) |
-| YAML compiler | [`Duxel.Dsl`](https://www.nuget.org/packages/Duxel.Dsl/0.4.773) |
+| Shared runtime | [`Duxel.App`](https://www.nuget.org/packages/Duxel.App/0.4.774) |
+| Platform hosts | [`Duxel.Windows.App`](https://www.nuget.org/packages/Duxel.Windows.App/0.4.774), [`Duxel.Linux.App`](https://www.nuget.org/packages/Duxel.Linux.App/0.4.774) |
+| Optional widget sets | [`Duxel.Fluent2`](https://www.nuget.org/packages/Duxel.Fluent2/0.4.774), [`Duxel.Material3`](https://www.nuget.org/packages/Duxel.Material3/0.4.774) |
+| Gallery apps | [`Duxel.Gallery`](https://www.nuget.org/packages/Duxel.Gallery/0.4.774), [`Duxel.Gallery.Linux`](https://www.nuget.org/packages/Duxel.Gallery.Linux/0.4.774) |
+| YAML compiler | [`Duxel.Dsl`](https://www.nuget.org/packages/Duxel.Dsl/0.4.774) |
 
 Set `Design` to `Material3Theme.Light` or `Material3Theme.Dark`. Use `Material3Theme.Create` to change the color scheme or `Material3Theme.Scope` for a subtree. [Material 3 components and interactions](material3-coverage.md)
 
@@ -59,7 +59,7 @@ For a custom canvas, call `density.BeginRoot(ui)` before the first control. For 
 
 For a shortcut that opens a text box, call `ui.RequestFocus(target)` before rendering that widget in the same frame. Disabled and clipped inputs cannot take the request. Use `UiSearchBoxOptions.DisplayTransformation` to return a list of `UiTextDisplayEdit` changes while keeping the original query.
 
-Manage density and theme separately. In 0.4.773, [ui.SystemColorScheme](../src/Duxel.Core/UiImmediateContext.cs) reports the host preference even when the app selects a different theme. It returns `null` if the host provides no preference. Use this value in System mode and preserve explicit Dark or Light choices. On a visible change, call `ui.RequestTheme(design.Theme, new UiThemeTransition(center))` with the center of the theme button's actual bounds.
+Manage density and theme separately. In 0.4.774, [ui.SystemColorScheme](../src/Duxel.Core/UiImmediateContext.cs) reports the host preference even when the app selects a different theme. It returns `null` if the host provides no preference. Use this value in System mode and preserve explicit Dark or Light choices. On a visible change, call `ui.RequestTheme(design.Theme, new UiThemeTransition(center))` with the center of the theme button's actual bounds.
 
 The NuGet build of this version supplies the glyph maps for both `[UiFluentIcon]` faces. An explicit `AdditionalFiles` map for either face takes precedence for that face.
 

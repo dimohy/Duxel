@@ -2,10 +2,14 @@
   <PropertyGroup>
     <DuxelTargetFrameworks>net8.0;net9.0;net10.0;net11.0</DuxelTargetFrameworks>
     <DuxelWindowsTargetFrameworks>net8.0-windows;net9.0-windows;net10.0-windows;net11.0-windows</DuxelWindowsTargetFrameworks>
-    <DuxelVersion>0.4.773</DuxelVersion>
+    <DuxelVersion>0.4.774</DuxelVersion>
     <DuxelHashingVersion>10.0.13</DuxelHashingVersion>
     <DuxelLibTessVersion>1.1.15</DuxelLibTessVersion>
     <DuxelHarfBuzzVersion>14.2.0</DuxelHarfBuzzVersion>
     <DuxelFreeTypeVersion>3.1.0</DuxelFreeTypeVersion>
+  </PropertyGroup>
+  <PropertyGroup Condition="$(MSBuildProjectName.StartsWith('Duxel.'))">
+    <PackageLicenseExpression>Apache-2.0</PackageLicenseExpression>
+    <Copyright>Copyright 2026 dimohy</Copyright>
   </PropertyGroup>
 </Project>

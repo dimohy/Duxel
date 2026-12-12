@@ -11,7 +11,6 @@
     <Version>$(DuxelVersion)</Version>
     <Authors>dimohy</Authors>
     <Description>Windows platform services for Duxel (clipboard/IME).</Description>
-    <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <RepositoryUrl>https://github.com/dimohy/Duxel</RepositoryUrl>
     <RepositoryType>git</RepositoryType>
     <PackageProjectUrl>https://github.com/dimohy/Duxel</PackageProjectUrl>
@@ -43,4 +42,3 @@
   </ItemGroup>
 
 </Project>
-

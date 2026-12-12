@@ -9,7 +9,6 @@
     <Version>$(DuxelVersion)</Version>
     <Authors>dimohy</Authors>
     <Description>Core types and immediate-mode UI runtime for Duxel.</Description>
-    <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <RepositoryUrl>https://github.com/dimohy/Duxel</RepositoryUrl>
     <RepositoryType>git</RepositoryType>
     <PackageProjectUrl>https://github.com/dimohy/Duxel</PackageProjectUrl>
@@ -56,4 +55,3 @@
   </PropertyGroup>
 
 </Project>
-

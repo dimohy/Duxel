@@ -1,5 +1,10 @@
 # Duxel 버전 이력
 
+## 0.4.774
+
+- Duxel 자체 코드를 [Apache License 2.0](../LICENSE)으로 배포합니다. [NOTICE](../NOTICE)에 저작권자 dimohy를 명시했습니다. 기존 배포본과 타사 구성 요소에는 각각 원래 라이선스가 적용됩니다.
+- NuGet 패키지 8개에 `LICENSE`와 `NOTICE`를 포함했습니다. `Duxel.App`을 참조하는 앱을 빌드하거나 게시하면 두 파일이 `Duxel.LICENSE.txt`와 `Duxel.NOTICE.txt`로 복사됩니다.
+
 ## 0.4.773
 
 - [Fluent 2 일반과 Compact](widget-sets.ko.md#fluent-2-밀도와-분할선)에서 도구 모음, 입력란, 목록과 창 여백을 함께 조정할 수 있습니다. 아이콘 버튼 사이의 간격도 설정할 수 있습니다.

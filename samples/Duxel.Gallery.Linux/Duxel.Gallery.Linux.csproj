@@ -13,7 +13,6 @@
     <PackageId>Duxel.Gallery.Linux</PackageId>
     <Version>$(DuxelVersion)</Version>
     <Authors>dimohy</Authors>
-    <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <RepositoryUrl>https://github.com/dimohy/Duxel</RepositoryUrl>
     <RepositoryType>git</RepositoryType>
     <PackageProjectUrl>https://github.com/dimohy/Duxel</PackageProjectUrl>

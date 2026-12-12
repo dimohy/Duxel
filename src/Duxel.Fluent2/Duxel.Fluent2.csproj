@@ -9,7 +9,6 @@
     <Authors>dimohy</Authors>
     <Description>Optional Fluent 2 controls, themes and icon fonts for Duxel on Windows and Linux. Use the Fluent factory in C# or import Fluent in .duxel views.</Description>
     <PackageReadmeFile>README.md</PackageReadmeFile>
-    <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <RepositoryUrl>https://github.com/dimohy/Duxel</RepositoryUrl>
     <RepositoryType>git</RepositoryType>
     <DuxelEmitFluentCatalog>true</DuxelEmitFluentCatalog>
