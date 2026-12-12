@@ -19,11 +19,11 @@ Run `dotnet --version`, `echo "$DISPLAY"`, and `vulkaninfo --summary` to check t
 
 Run the [Linux command in the README](../README.md#run-the-gallery) in a directory where you can save the C# launcher.
 
-The file restores [Duxel.Gallery.Linux 0.4.772](https://www.nuget.org/packages/Duxel.Gallery.Linux/0.4.772) and launches the Gallery. It uses Fontconfig to select installed fonts. Ubuntu 24.04 x64 on WSLg was checked with Mesa software Vulkan and Mesa Dozen. GPU and native Linux results can vary with the driver and window system.
+The file restores [Duxel.Gallery.Linux 0.4.773](https://www.nuget.org/packages/Duxel.Gallery.Linux/0.4.773) and launches the Gallery. It uses Fontconfig to select installed fonts. Ubuntu 24.04 x64 on WSLg was checked with Mesa software Vulkan and Mesa Dozen. GPU and native Linux results can vary with the driver and window system.
 
 ## Build a Linux app
 
-Use [Duxel.Linux.App](https://www.nuget.org/packages/Duxel.Linux.App/0.4.772) as the Linux host. The [C# example](getting-started-fba.md) shows how to select the host while keeping the same UI code. Linux uses system window chrome, and Windows-specific options such as extended title bars and tray integration require the Windows host.
+Use [Duxel.Linux.App](https://www.nuget.org/packages/Duxel.Linux.App/0.4.773) as the Linux host. The [C# example](getting-started-fba.md) shows how to select the host while keeping the same UI code. Linux uses system window chrome, and Windows-specific options such as extended title bars and tray integration require the Windows host.
 
 From source build 0.4.616, the X11 host shows text being composed inside Material 3 and Fluent 2 editors when the input method offers XIM preedit callbacks. Confirming the text updates the bound value. Moving focus to another editor clears the previous editor's composition. Input methods that draw their own composition still deliver confirmed text through XIM. Use fonts that cover the language you enter. [Xlib input method callbacks](https://xorg.freedesktop.org/archive/current/doc/libX11/libX11/libX11.html#Preedit_Callbacks)
 

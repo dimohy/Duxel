@@ -2,7 +2,7 @@
 
 [Launch Gallery on Windows or Linux](../README.md#run-the-gallery). The Gallery runs actual Duxel widgets and shows C# examples for Fluent 2 and Material 3.
 
-Gallery 0.4.772 displays 56 Fluent 2 widgets and 159 Material 3 widgets. [Gallery navigation](../samples/Duxel.Gallery/GalleryNavigation.cs) counts registered widget examples. The [Material 3 inventory](material3-coverage.md) counts 152 public AndroidX 1.5.0 component names.
+Gallery 0.4.773 displays 56 Fluent 2 widgets and 159 Material 3 widgets. [Gallery navigation](../samples/Duxel.Gallery/GalleryNavigation.cs) counts registered widget examples. The [Material 3 inventory](material3-coverage.md) counts 152 public AndroidX 1.5.0 component names.
 
 1. Choose a component from the navigation. Try variants and states directly in the example.
 2. Select code in CodeView and copy it. You can also open the context menu to select all.
@@ -14,7 +14,7 @@ Gallery 0.4.772 displays 56 Fluent 2 widgets and 159 Material 3 widgets. [Galler
 | Layout | Align, SizedBox, UniformGrid, scroll views and virtual lists. |
 | Graphics and documents | Image file formats and fit, SVG, Markdown, and rendering diagnostics. |
 
-In the Gallery built from source, open **UI composition and input → Layout examples → SplitView**. Drag the divider to resize both panes, focus it and use the left or right arrow key, or double-click to restore the initial split. See [the density and split view example](widget-sets.md) for the code and version requirements.
+In Gallery 0.4.773 or later, open **UI composition and input → Layout examples → SplitView**. Drag the divider to resize both panes, focus it and use the left or right arrow key, or double-click to restore the initial split. See [the density and split view example](widget-sets.md) for the code and version requirements.
 
 Use Settings to choose English, Korean, Japanese, or Simplified Chinese.
 

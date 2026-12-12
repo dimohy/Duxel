@@ -12,21 +12,21 @@
 
 **YAML**을 쓸 때는 [Duxel.Dsl](dsl.ko.md#duxeldsl-사용)이 두 호스트를 모두 가져오고 빌드할 때 하나를 선택합니다. 사용할 위젯 패키지도 같은 버전으로 추가하세요. 갤러리는 두 디자인을 모두 시연하므로 두 세트가 함께 설치됩니다.
 
-## 0.4.772 패키지
+## 0.4.773 패키지
 
 | 용도 | 패키지 ID |
 | --- | --- |
-| 공통 런타임 | [`Duxel.App`](https://www.nuget.org/packages/Duxel.App/0.4.772) |
-| 플랫폼 호스트 | [`Duxel.Windows.App`](https://www.nuget.org/packages/Duxel.Windows.App/0.4.772), [`Duxel.Linux.App`](https://www.nuget.org/packages/Duxel.Linux.App/0.4.772) |
-| 선택형 위젯 세트 | [`Duxel.Fluent2`](https://www.nuget.org/packages/Duxel.Fluent2/0.4.772), [`Duxel.Material3`](https://www.nuget.org/packages/Duxel.Material3/0.4.772) |
-| 갤러리 | [`Duxel.Gallery`](https://www.nuget.org/packages/Duxel.Gallery/0.4.772), [`Duxel.Gallery.Linux`](https://www.nuget.org/packages/Duxel.Gallery.Linux/0.4.772) |
-| YAML 컴파일러 | [`Duxel.Dsl`](https://www.nuget.org/packages/Duxel.Dsl/0.4.772) |
+| 공통 런타임 | [`Duxel.App`](https://www.nuget.org/packages/Duxel.App/0.4.773) |
+| 플랫폼 호스트 | [`Duxel.Windows.App`](https://www.nuget.org/packages/Duxel.Windows.App/0.4.773), [`Duxel.Linux.App`](https://www.nuget.org/packages/Duxel.Linux.App/0.4.773) |
+| 선택형 위젯 세트 | [`Duxel.Fluent2`](https://www.nuget.org/packages/Duxel.Fluent2/0.4.773), [`Duxel.Material3`](https://www.nuget.org/packages/Duxel.Material3/0.4.773) |
+| 갤러리 | [`Duxel.Gallery`](https://www.nuget.org/packages/Duxel.Gallery/0.4.773), [`Duxel.Gallery.Linux`](https://www.nuget.org/packages/Duxel.Gallery.Linux/0.4.773) |
+| YAML 컴파일러 | [`Duxel.Dsl`](https://www.nuget.org/packages/Duxel.Dsl/0.4.773) |
 
 앱의 `Design`에 `Material3Theme.Light` 또는 `Material3Theme.Dark`를 지정합니다. 색 구성표를 바꾸려면 `Material3Theme.Create`, 일부 위젯에만 테마를 적용하려면 `Material3Theme.Scope`를 쓰세요. [Material 3 구성요소와 동작](material3-coverage.ko.md)
 
 ## Fluent 2 밀도와 분할선
 
-0.4.773 소스에 [Fluent2Density](../src/Duxel.Fluent2/Fluent2Density.cs), [Dux.SplitView](../src/Duxel.Core/UiSplitView.cs), [ui.Splitter](../src/Duxel.Core/UiImmediateContext.Splitter.cs)를 추가했습니다. 아래 예제는 이 변경이 들어 있는 빌드에서 실행하세요. 위의 0.4.772 패키지에는 이 API가 없습니다.
+Duxel 0.4.773에 [Fluent2Density](../src/Duxel.Fluent2/Fluent2Density.cs), [Dux.SplitView](../src/Duxel.Core/UiSplitView.cs), [ui.Splitter](../src/Duxel.Core/UiImmediateContext.Splitter.cs)를 추가했습니다.
 
 창 하나에 같은 밀도 설정을 적용하세요. 전환할 때 다시 만드는 컨트롤과 별개로 현재 위치, 선택, 검색어와 분할 비율을 유지하세요. 검색창, 드롭다운, 트리에는 각각 `SearchBoxSize`, `DropdownSize`, `TreeSize`를 사용합니다. 독립된 명령을 나란히 배치할 때는 `Fluent.Toolbar`에 `density.Toolbar`를 넘기세요. `Spacing`이 선택된 버튼 사이에 여백을 두며 탭 키로 이동할 때 불필요한 요소가 끼지 않습니다. 붙여서 한 묶음으로 표시하려면 기본값이 0인 `UiToolbarOptions`를 사용하세요.
 

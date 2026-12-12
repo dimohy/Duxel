@@ -2,7 +2,7 @@
 
 [Windows 또는 Linux에서 Gallery를 실행](../README.ko.md#갤러리-실행하기)합니다. Gallery에서 Fluent 2와 Material 3 위젯을 조작하고 C# 코드를 볼 수 있습니다.
 
-0.4.772의 갤러리에는 Fluent 2 위젯 56개와 Material 3 위젯 159개가 표시됩니다. [갤러리 메뉴 코드](../samples/Duxel.Gallery/GalleryNavigation.cs)는 위젯으로 등록된 예제를 집계합니다. [Material 3 구현 현황](material3-coverage.ko.md)의 152개는 AndroidX 1.5.0의 공개 구성요소 이름을 센 결과입니다.
+0.4.773의 갤러리에는 Fluent 2 위젯 56개와 Material 3 위젯 159개가 표시됩니다. [갤러리 메뉴 코드](../samples/Duxel.Gallery/GalleryNavigation.cs)는 위젯으로 등록된 예제를 집계합니다. [Material 3 구현 현황](material3-coverage.ko.md)의 152개는 AndroidX 1.5.0의 공개 구성요소 이름을 센 결과입니다.
 
 1. 탐색 메뉴에서 컴포넌트를 고릅니다. 화면에서 상태나 옵션을 바꿔 봅니다.
 2. CodeView에서 필요한 코드를 선택해 복사합니다. 오른쪽 버튼 메뉴에서 전체를 선택할 수도 있습니다.
@@ -14,7 +14,7 @@
 | 레이아웃 | Align, SizedBox, UniformGrid, 스크롤과 가상 목록 |
 | 그래픽과 문서 | 이미지 파일 형식과 맞춤, SVG, Markdown, 렌더링 진단 |
 
-현재 소스에서 갤러리를 실행한 뒤 **화면 구성과 입력 → 레이아웃 예제 → SplitView**로 이동하세요. 가운데 선을 끌어 두 영역의 너비를 바꿔 보세요. 분할선에 포커스가 있으면 좌우 방향키로 조금씩 옮길 수 있고, 두 번 클릭하면 처음 비율로 돌아갑니다. [밀도와 분할 화면 예제](widget-sets.ko.md)에서 코드와 적용 버전을 확인하세요.
+0.4.773 이상 갤러리에서 **화면 구성과 입력 → 레이아웃 예제 → SplitView**로 이동하세요. 가운데 선을 끌어 두 영역의 너비를 바꿔 보세요. 분할선에 포커스가 있으면 좌우 방향키로 조금씩 옮길 수 있고, 두 번 클릭하면 처음 비율로 돌아갑니다. [밀도와 분할 화면 예제](widget-sets.ko.md)에서 코드와 적용 버전을 확인하세요.
 
 설정에서 영어, 한국어, 일본어, 중국어 간체를 고를 수 있습니다.
 

@@ -6,4 +6,4 @@ Write Dux layouts and Fluent 2 or Material 3 controls as YAML in `.duxel` files.
 
 Add `Duxel.Dsl` and the chosen widget packages at the same release version. Import `Duxel.Generated.Views` and call `DslHost.Run(options, args)` with the generated view. To upgrade an existing app, replace its `Duxel.FluentDsl` package reference with `Duxel.Dsl`. The app can keep its `.duxel` views, widget imports, and existing `FluentDslHost.Run` call.
 
-Quick Note uses Duxel.Dsl and Duxel.Fluent2 0.4.772. The YAML guide covers both package names, Linux fonts, and Hot Reload. [English](https://github.com/dimohy/Duxel/blob/main/docs/dsl.md) · [한국어](https://github.com/dimohy/Duxel/blob/main/docs/dsl.ko.md)
+Quick Note uses Duxel.Dsl and Duxel.Fluent2 0.4.773. The YAML guide covers both package names, Linux fonts, and Hot Reload. [English](https://github.com/dimohy/Duxel/blob/main/docs/dsl.md) · [한국어](https://github.com/dimohy/Duxel/blob/main/docs/dsl.ko.md)
