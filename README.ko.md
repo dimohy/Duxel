@@ -34,7 +34,15 @@ curl -fsSLO https://github.com/dimohy/Duxel/releases/download/v0.4.773/duxel_gal
 | --- | --- |
 | ![Windows Gallery의 SizedBox 예제와 C# 코드](docs/images/duxel-0.4.0-gallery.png) | ![Ubuntu 24.04 WSLg에서 실행한 Linux Gallery 개요](docs/images/duxel-0.4.772-gallery-linux.png) |
 
-두 명령 모두 0.4.773를 실행합니다. 왼쪽은 Windows의 SizedBox 예제이고 오른쪽은 Linux의 갤러리 첫 화면입니다. 각 화면을 캡처한 버전은 표에 표시했습니다. [갤러리 사용법과 소스 실행](docs/gallery-navigation.ko.md)
+두 명령 모두 갤러리 0.4.773을 실행합니다. 왼쪽은 Windows의 SizedBox 예제이고 오른쪽은 Linux의 갤러리 첫 화면입니다. 각 화면을 캡처한 버전은 표에 표시했습니다. [갤러리 사용법과 소스 실행](docs/gallery-navigation.ko.md)
+
+## Duxel로 만든 앱 · DiskCanopy
+
+[DiskCanopy](https://github.com/dimohy/DiskCanopy)는 Windows에서 폴더별 디스크 사용량을 보여 주는 앱입니다. 드라이브를 스캔하는 동안 폴더 트리와 트리맵, 하위 항목 표가 함께 바뀝니다. 경계선을 끌어 트리맵을 넓히고 3D 화면을 돌리거나 마우스 휠로 확대해 보세요.
+
+Duxel의 Fluent 2 일반 모드와 Compact 모드, 영역의 크기를 조절하는 분할선, 시스템 테마 연동 기능을 사용했습니다. [화면 구현 방식 살펴보기](https://github.com/dimohy/DiskCanopy/blob/main/docs/fluent2-compact.ko.md) · [Windows x64용 다운로드](https://github.com/dimohy/DiskCanopy/releases/tag/v0.4)
+
+[![Windows에서 실행한 DiskCanopy v0.4의 Fluent 2 Compact 화면. 예제 폴더 트리와 3D 트리맵, 용량 비교 표가 보입니다.](docs/images/diskcanopy-0.4-windows.png)](https://github.com/dimohy/DiskCanopy)
 
 ## 위젯 세트 선택하기
 
