@@ -1,11 +1,21 @@
 # Duxel repository guide
 
-- Develop on `main` in the repository root. Use that checkout for the Windows and Linux Gallery source launchers.
+## Find the right source
 
-- Start with [README.md](README.md) or [README.ko.md](README.ko.md) for platform support and runnable examples. [docs/README.md](docs/README.md) links the public guides.
-- For YAML, start with the [Duxel DSL guide](docs/dsl.md) and its Fluent 2 and Material 3 examples. The public [llms.txt](llms.txt) lists the raw documentation for agents using the web.
-- Consult the [API and source map](docs/duxel-agent-reference.md), then verify the current signature in source. Use [Gallery examples](samples/Duxel.Gallery) and [file-based apps](samples/fba) as working references.
-- Build with the .NET SDK selected in `global.json`. Use `dotnet build Duxel.slnx -c Release` after project changes. Update `DuxelVersion` in `Directory.Build.props` for a user-facing Gallery change and run the Gallery normally. The Gallery display, GitHub release tag, and NuGet package versions use this version. Reserve the default full `scripts/Test-WidgetContracts.ps1` run for final acceptance after the implementation is in place.
-- Retain paired English and Korean user guides. Use versioned, verified NuGet packages in public FBA launchers.
-- Keep credentials, session handoffs, generated output, private working notes, and unpublished announcements in ignored paths. Publish product behavior and reproducible examples.
+- Develop on `main` in the repository root. Run both Gallery source launchers from this checkout.
+- For app usage and examples, start with [the guides](docs/README.md) or [한국어](docs/README.ko.md). The [API and source map](docs/duxel-agent-reference.md) pairs runnable examples with implementation files. [llms.txt](llms.txt) lists raw files for web clients.
+- Identify package references, project references and the host before editing. Compare released APIs against their tag and local changes against this checkout. A Gallery example may depend on helper code. Check both the [view and its C# entry](docs/dsl.md) for YAML changes.
+
+## Build and verify
+
+- Use the SDK selected by [global.json](global.json). After project changes run `dotnet build Duxel.slnx -c Release`.
+- For DSL changes run `dotnet run --project tests/Duxel.Generators.Tests -c Release -p:DuxelBenchmarkFramework=net11.0` and the relevant [package checks](docs/dsl.md#validate-a-candidate-package).
+- For a user-facing Gallery change, increment `DuxelVersion` in [Directory.Build.props](Directory.Build.props) and launch the Gallery normally. Its display, GitHub release tag and published package versions use this value. Use [page verification](docs/gallery-navigation.md) for presentation, then exercise the changed interactions. Reserve the default full `scripts/Test-WidgetContracts.ps1` run for final acceptance after implementation.
 - For Linux experiments, run foreground test commands with `bash scripts/with-linux-test-cache.sh <command> [args...]`. Put temporary builds and execution files in `$DUXEL_TEST_CACHE`; keep required results outside it. The Linux Gallery source launcher uses the same cleanup on exit.
+
+## Maintain the public docs
+
+- Keep English and Korean user guides paired. Put detailed instructions in the relevant guide and link to it from both indexes. Keep the README quickstart synchronized with the actual sample files. Check links, heading anchors and filename case on both platforms.
+- Keep versioned, verified NuGet references in public Gallery launchers. Check the release tag, package versions, launcher assets and both README commands together. Keep historical measurements tied to their original builds.
+- For a new or moved guide, check [docs/README.md](docs/README.md), [docs/README.ko.md](docs/README.ko.md) and [llms.txt](llms.txt). Each raw link must point to a file. Keep older public guide URLs usable where possible.
+- Keep credentials, session handoffs, generated output, private working notes, and unpublished announcements in ignored paths. Publish product behavior and reproducible examples.

@@ -2,14 +2,19 @@
 
 [English](README.md) · [프로젝트 README](../README.ko.md)
 
-| 문서 | 할 수 있는 일 |
+저장소를 복제하지 않고 위젯을 써 보려면 [갤러리 실행 명령](../README.ko.md#갤러리-실행하기)부터 살펴보세요. AI와 함께 작업할 때는 [문서 원문 목록](../llms.txt)과 [API별 소스 위치](duxel-agent-reference.ko.md)를 이용하세요.
+
+| 작업 | 안내 내용 |
 | --- | --- |
-| [Gallery 사용법](gallery-navigation.ko.md) | 데스크톱 Gallery에서 컨트롤을 찾아 쓰고 C# 코드를 복사합니다. |
-| [파일 기반 앱 시작하기](getting-started-fba.ko.md) | .NET을 준비하고 Windows와 Linux에서 쓸 C# UI를 만듭니다. |
-| [Fluent 2 앱 예제](fba-run-samples.ko.md) | 계산기, 메모장, 가상 목록, 움직이는 도형을 파일 기반 앱으로 실행합니다. |
-| [Duxel DSL](dsl.ko.md) | Fluent 2와 Material 3에서 YAML 화면을 작성하고 C# 상태와 동작을 연결합니다. |
-| [Linux와 WSLg](linux-platform.ko.md) | 시스템 의존성을 설치하고 Linux Gallery FBA를 실행합니다. |
-| [NativeAOT 게시](native-aot.ko.md) | 작은 Fluent 2 앱을 게시하고 x64 실행 파일 크기를 비교합니다. |
-| [Duxel·WPF·Avalonia 비교](desktop-comparison.ko.md) | 프레임워크 선택 기준과 Windows 시작 시간·자체 포함 배포 크기 실측값을 확인합니다. |
-| [API와 소스 위치](duxel-agent-reference.ko.md) | API의 현재 구현과 실제로 실행하는 예제를 찾아봅니다. |
-| [버전 이력](version-history.ko.md) | 0.4.0에 포함된 기능과 패키지를 확인합니다. |
+| [YAML로 화면 만들기](dsl.ko.md) | Quick Note부터 바인딩, C# 동작, 화면 재사용과 Hot Reload까지 |
+| [C# 앱 만들기](getting-started-fba.ko.md) | 같은 화면을 Windows와 Linux에서 실행하는 방법 |
+| [패키지 선택하기](widget-sets.ko.md) | 호스트 의존성, Fluent 2와 Material 3 선택, 혼합 사용과 확장 |
+| [갤러리 둘러보기](gallery-navigation.ko.md) | 예제 찾기, 코드 복사, 소스 실행과 화면 확인 |
+| [Material 3 동작 확인하기](material3-coverage.ko.md) | 공식 구성요소 152개의 스타일, 입력과 접근성 |
+| [데스크톱 예제 실행하기](fba-run-samples.ko.md) | 계산기, 메모장, 가상 목록과 애니메이션 캔버스 |
+| [Linux와 WSLg 준비하기](linux-platform.ko.md) | X11, Vulkan, 글꼴과 입력기 |
+| [NativeAOT로 배포하기](native-aot.ko.md) | 게시 명령과 x64 실행 파일 크기 측정 결과 |
+| [장면 그리기](rendering.ko.md) | Vulkan 요구 사항, 카메라, 스프라이트와 Moonlake 예제 |
+| [데스크톱 프레임워크 비교하기](desktop-comparison.ko.md) | 같은 조건에서 측정한 시작 시간, 배포 크기와 렌더링 속도 |
+| [렌더링 실험 살펴보기](polygon-performance.ko.md) | 이전 실험의 작업량과 GPU 시뮬레이션 측정값 |
+| [앱 업그레이드하기](version-history.ko.md) | 버전별 변경 사항과 Duxel.Dsl로 이전하는 방법 |

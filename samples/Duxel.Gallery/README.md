@@ -1,13 +1,11 @@
 # Duxel Gallery for Windows
 
-[한국어](README.ko.md) · [Gallery guide](../../docs/gallery-navigation.md)
+[한국어](README.ko.md)
 
-Browse Fluent 2 controls, layouts, and graphics. Each interactive example includes C# you can copy. In **Fluent controls → Actions and navigation → MenuBar**, try top-level menus, keyboard access keys, and a submenu.
-
-From the repository root, run:
+Browse Fluent 2 and Material 3 examples. To use the released package, [launch the Gallery](../../README.md#run-the-gallery). To change a page, run the following from the repository root.
 
 ~~~powershell
 dotnet run --project samples/Duxel.Gallery -f net11.0-windows
 ~~~
 
-Install the SDK pinned by the repository and a Vulkan driver. You can select `net8.0-windows`, `net9.0-windows`, or `net10.0-windows` with the corresponding runtime installed. To start with a published package, see the [Windows quick start](../../README.md#try-duxel-gallery-040).
+[Source launchers, runtime selection and page checks](../../docs/gallery-navigation.md)

@@ -1,19 +1,47 @@
-# Build a C# desktop app with one file
+# A C# desktop app with NuGet packages
 
-Duxel shares widgets and application state between Windows and Linux. Use Fluent 2 for the controls, `Dux.Column` or `Dux.Row` for layout, and `UiState<T>` for controls that read and change the same state.
+[한국어](getting-started-fba.ko.md)
 
-1. Install the [.NET 11 SDK](https://dotnet.microsoft.com/en-us/download/dotnet/11.0) and start a graphical session with Vulkan. On Linux follow [the Linux setup guide](linux-platform.md).
-2. [Run Duxel Gallery](../README.md#try-duxel-gallery-040). Find a control, exercise it, and copy the C# shown below it.
-3. Open [`duxel_calculator.cs`](../samples/fba/duxel_calculator.cs). The file selects the appropriate host package at build time. Its widget tree and arithmetic are shared.
-4. From the checkout root, run `dotnet run --file samples/fba/duxel_calculator.cs`. The Host folder beside the sample provides platform startup. Change a widget or layout. When working with a coding assistant, point it to the exact Gallery page and the [API and source map](duxel-agent-reference.md).
+Install the .NET 11 SDK and a Vulkan driver. For Linux, check the [desktop and font requirements](linux-platform.md). The [source example](../samples/fba/duxel_hello.cs) builds against local projects. This version uses the public packages and the same platform startup files.
 
-## Package choice
+## Prepare the files
 
-| Package | When to use it |
-| --- | --- |
-| [Duxel.Windows.App](https://www.nuget.org/packages/Duxel.Windows.App/0.4.0) | Build a Windows desktop app. |
-| [Duxel.Linux.App](https://www.nuget.org/packages/Duxel.Linux.App/0.4.0) | Build a Linux X11 desktop app. Configure installed font files for the host. |
-| [Duxel.App](https://www.nuget.org/packages/Duxel.App/0.4.0) | Shared runtime, included through either host. |
-| [Duxel.Gallery](https://www.nuget.org/packages/Duxel.Gallery/0.4.0) / [Duxel.Gallery.Linux](https://www.nuget.org/packages/Duxel.Gallery.Linux/0.4.0) | Launch the corresponding platform's examples. |
+1. Create a new directory containing `app.cs` and a subdirectory named `Host`.
+2. Copy [Windows.cs](../samples/fba/Host/Windows.cs) and [Linux.cs](../samples/fba/Host/Linux.cs) into `Host`. The SDK includes only the file for the current OS. `DesktopSampleHost` is defined in those files.
+3. Save the following as `app.cs`. The platform host brings in `Duxel.App`. The separate [Fluent 2 package](widget-sets.md) supplies the text widget.
 
-[One-line example commands](fba-run-samples.md) · [한국어](getting-started-fba.ko.md)
+~~~csharp
+#!/usr/bin/env dotnet
+#:property TargetFramework=net11.0
+#:property DuxelHost=$([System.String]::Copy('$(OS)').Replace('Windows_NT','Windows').Replace('Unix','Linux'))
+#:include Host/$(DuxelHost).cs
+#:package Duxel.$(DuxelHost).App@0.4.772
+#:package Duxel.Fluent2@0.4.772
+
+using Duxel.App;
+using Duxel.Core;
+using Duxel.Samples;
+
+var content = Dux.Padding(Fluent.Text(Text.Title2, "Hello, Duxel"), new UiEdgeInsets(24));
+var options = DuxelApp.Options(Dux.App(content), title: "Duxel Hello", width: 360, height: 180)
+    with { Debug = new() { LogStartupTimings = true } };
+DesktopSampleHost.Run(options, args);
+~~~
+
+## Run from the new directory
+
+**Windows · PowerShell**
+
+~~~powershell
+dotnet run --file app.cs
+~~~
+
+**Linux · Bash**
+
+~~~bash
+dotnet run --file app.cs -- "$(fc-match -f '%{file}' sans-serif)"
+~~~
+
+The **Duxel Hello** window shows **Hello, Duxel**. Change that string and run again. If the compiler cannot find `DesktopSampleHost`, check the directory name and the case of each filename. If Linux rejects the first argument, check that `fc-match` returned an existing file.
+
+Next, [copy a control from the Gallery](gallery-navigation.md) or [add a YAML view](dsl.md).

@@ -1,5 +1,9 @@
 # Shared engine optimization and bouncing-polygon validation
 
+[한국어](polygon-performance.ko.md) · [Benchmark with hardware and settings](desktop-comparison.md#vulkan-rendering-benchmark)
+
+This is a historical engineering record. Paths, defaults and results refer to the builds tested in November 2026.
+
 > Last synced: 2026-11-04
 > Status: shared engine implementation, equal-condition repeated measurements, correctness/regression and local delivery verified.
 

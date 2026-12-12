@@ -1,30 +1,55 @@
 # Duxel
 
-> Duxel is a C#/.NET desktop UI library for Windows (Win32) and Linux (X11) with Vulkan rendering, shared Dux layouts, and optional Fluent 2 and Material 3 widget sets. Duxel.Dsl compiles YAML .duxel views and their typed bindings into C# for either widget set.
+> Duxel is a C# desktop UI library for Windows (Win32) and Linux (X11 or Xwayland). It renders with Vulkan. Build a shared UI in C# or compile YAML .duxel views with Duxel.Dsl. Fluent 2 and Material 3 are separate packages.
 
 Base URL: https://raw.githubusercontent.com/dimohy/Duxel/main/
 
-Reference Duxel.Dsl and the widget packages your app uses. Import Fluent for Duxel.Fluent2 or Material for Duxel.Material3. A view can import both when the app references both packages. Use Duxel.Generated.Views.DslHost.Run to launch the generated view.
+These links track main. Match the consuming app's resolved package version before copying APIs. For release 0.4.772 replace /main/ with /v0.4.772/ in source URLs. The libraries support .NET 8–11. The file-based examples below use the .NET 11 SDK and a graphical session with Vulkan.
 
 ## Start here
 
-- [README](https://raw.githubusercontent.com/dimohy/Duxel/main/README.md): Quick Note in two files, Windows and Linux commands to run it from GitHub, and Hot Reload screenshots.
-- [Duxel DSL guide](https://raw.githubusercontent.com/dimohy/Duxel/main/docs/dsl.md): NuGet setup, YAML syntax, file-based apps, and Hot Reload.
-- [Quick Note YAML view](https://raw.githubusercontent.com/dimohy/Duxel/main/samples/fba/fluent_dsl_quickstart/QuickNote.duxel): A text input, typed binding, preview button, and status.
-- [Quick Note C# entry](https://raw.githubusercontent.com/dimohy/Duxel/main/samples/fba/fluent_dsl_quickstart/app.cs): Runnable example using Duxel.Dsl and Duxel.Fluent2 0.4.772.
-- [Material 3 filters YAML view](https://raw.githubusercontent.com/dimohy/Duxel/main/samples/Duxel.Material3.Sample/MaterialFilters.duxel): A Material 3 view compiled by Duxel.Dsl.
-- [C# file-based app guide](https://raw.githubusercontent.com/dimohy/Duxel/main/docs/getting-started-fba.md): Host packages and a C#-only getting-started example.
-- [Desktop framework comparison](https://raw.githubusercontent.com/dimohy/Duxel/main/docs/desktop-comparison.md): Duxel, WPF, and Avalonia trade-offs, measured Windows startup and deployment sizes, and a separate Vulkan rendering benchmark.
+- [AI guide and source map](https://raw.githubusercontent.com/dimohy/Duxel/main/docs/duxel-agent-reference.md): Version matching, API lookup, YAML menu example and troubleshooting.
+- [Package selection](https://raw.githubusercontent.com/dimohy/Duxel/main/docs/widget-sets.md): Choose a platform host, widget packages and theme.
+- [Gallery and Quick Note](https://raw.githubusercontent.com/dimohy/Duxel/main/README.md): Published Gallery launchers, two-file app, Hot Reload and expected results.
+- [C# without YAML](https://raw.githubusercontent.com/dimohy/Duxel/main/docs/getting-started-fba.md): Current NuGet example. Copy the two Host files below.
+- [Windows startup file](https://raw.githubusercontent.com/dimohy/Duxel/main/samples/fba/Host/Windows.cs): Save as Host/Windows.cs.
+- [Linux startup file](https://raw.githubusercontent.com/dimohy/Duxel/main/samples/fba/Host/Linux.cs): Save as Host/Linux.cs.
+- [Linux prerequisites](https://raw.githubusercontent.com/dimohy/Duxel/main/docs/linux-platform.md): Desktop session, Vulkan and installed fonts.
 
-## API and repository
+## YAML and generated C#
 
-- [AI agent guide and API source map](https://raw.githubusercontent.com/dimohy/Duxel/main/docs/duxel-agent-reference.md): How to open the official documents and verify API signatures.
-- [AGENTS.md](https://raw.githubusercontent.com/dimohy/Duxel/main/AGENTS.md): Build and test instructions for coding agents in a clone.
-- [Documentation index](https://raw.githubusercontent.com/dimohy/Duxel/main/docs/README.md): Platform, layout, publishing, and sample guides.
-- [Version history](https://raw.githubusercontent.com/dimohy/Duxel/main/docs/version-history.md): Released versions and changes.
+- [DSL guide](https://raw.githubusercontent.com/dimohy/Duxel/main/docs/dsl.md): Schema, imports, state, binding, actions, multiple views and migration.
+- [Quick Note entry](https://raw.githubusercontent.com/dimohy/Duxel/main/samples/fba/fluent_dsl_quickstart/app.cs): Use with the adjacent QuickNote.duxel.
+- [Quick Note view](https://raw.githubusercontent.com/dimohy/Duxel/main/samples/fba/fluent_dsl_quickstart/QuickNote.duxel): Typed input, action and preview state.
+- [Multiple views](https://raw.githubusercontent.com/dimohy/Duxel/main/samples/fba/fluent_dsl/app.cs): Read the include directives before copying this entry.
+- [Material 3 project](https://raw.githubusercontent.com/dimohy/Duxel/main/samples/Duxel.Material3.Sample/Duxel.Material3.Sample.csproj): Project references and supporting files for the filters sample.
+- [Material 3 entry](https://raw.githubusercontent.com/dimohy/Duxel/main/samples/Duxel.Material3.Sample/Program.cs): Theme, host and callbacks.
+- [Material 3 filters](https://raw.githubusercontent.com/dimohy/Duxel/main/samples/Duxel.Material3.Sample/MaterialFilters.duxel): View to read alongside the project and entry above.
+- [View discovery](https://raw.githubusercontent.com/dimohy/Duxel/main/src/Duxel.Dsl.Generator/Duxel.Dsl.targets): MSBuild inputs and host selection.
+- [Widget registration](https://raw.githubusercontent.com/dimohy/Duxel/main/src/Duxel.Dsl.Generator/DslWidgetSets.cs): Resolve a YAML widget name against referenced packages.
+
+## Verify a control
+
+- [Material 3 inventory](https://raw.githubusercontent.com/dimohy/Duxel/main/docs/material3-coverage.tsv): Skip the version comment, then read the tab-separated ReferenceComponent, DuxelApi and Parity columns.
+- [Material 3 behavior](https://raw.githubusercontent.com/dimohy/Duxel/main/docs/material3-coverage.md): Styles, input, focus, accessibility and integration notes.
+- [Material 3 examples](https://raw.githubusercontent.com/dimohy/Duxel/main/samples/Duxel.Gallery/MaterialWidgetExamples.cs): Search for one DuxelApi name in this large source file.
+- [Fluent 2 examples](https://raw.githubusercontent.com/dimohy/Duxel/main/samples/Duxel.Gallery/GalleryComponentExamples.cs): Examples used by the Gallery.
+- [Gallery guide](https://raw.githubusercontent.com/dimohy/Duxel/main/docs/gallery-navigation.md): Navigation, source launchers and page verification.
+- [Gallery page names](https://raw.githubusercontent.com/dimohy/Duxel/main/samples/Duxel.Gallery/GalleryNavigation.cs): Identify a page before requesting a presentation check.
+
+## Repository work
+
+- [AGENTS.md](https://raw.githubusercontent.com/dimohy/Duxel/main/AGENTS.md): Instructions for editing a checkout.
+- [SDK](https://raw.githubusercontent.com/dimohy/Duxel/main/global.json): SDK selection for repository builds.
+- [Source version](https://raw.githubusercontent.com/dimohy/Duxel/main/Directory.Build.props): Library version and target frameworks.
+- [Release history](https://raw.githubusercontent.com/dimohy/Duxel/main/docs/version-history.md): Package changes by version.
+- [Public guides](https://raw.githubusercontent.com/dimohy/Duxel/main/docs/README.md): Examples, publishing, graphics and historical measurements.
 
 ## 한국어
 
-- [README](https://raw.githubusercontent.com/dimohy/Duxel/main/README.ko.md): GitHub에서 Quick Note를 실행하는 명령과 Hot Reload 화면.
-- [Duxel DSL 안내](https://raw.githubusercontent.com/dimohy/Duxel/main/docs/dsl.ko.md): 설치, 문법, 실행 방법.
-- [AI 에이전트 안내와 API 소스 위치](https://raw.githubusercontent.com/dimohy/Duxel/main/docs/duxel-agent-reference.ko.md): 웹에서 문서를 읽는 방법과 저장소 지침.
+- [시작하기](https://raw.githubusercontent.com/dimohy/Duxel/main/README.ko.md): Windows와 Linux에서 갤러리 및 Quick Note 실행.
+- [AI 안내와 API별 소스](https://raw.githubusercontent.com/dimohy/Duxel/main/docs/duxel-agent-reference.ko.md): 버전 확인, 작업별 예제와 문제 해결.
+- [문서 목록](https://raw.githubusercontent.com/dimohy/Duxel/main/docs/README.ko.md): 작업별 안내서.
+- [위젯 세트](https://raw.githubusercontent.com/dimohy/Duxel/main/docs/widget-sets.ko.md): 패키지와 테마 선택.
+- [YAML 안내](https://raw.githubusercontent.com/dimohy/Duxel/main/docs/dsl.ko.md): 상태, 바인딩과 C# 동작.
+- [Material 3 구현 현황](https://raw.githubusercontent.com/dimohy/Duxel/main/docs/material3-coverage.ko.md): 구성요소별 동작과 사용법.

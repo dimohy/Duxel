@@ -1,6 +1,8 @@
 # Use Duxel Gallery
 
-[Launch Gallery on Windows or Linux](../README.md#try-duxel-gallery-040). The Gallery runs actual Duxel widgets and shows their C# source.
+[Launch Gallery on Windows or Linux](../README.md#run-the-gallery). The Gallery runs actual Duxel widgets and shows C# examples for Fluent 2 and Material 3.
+
+Gallery 0.4.772 displays 56 Fluent 2 widgets and 159 Material 3 widgets. [Gallery navigation](../samples/Duxel.Gallery/GalleryNavigation.cs) counts registered widget examples. The [Material 3 inventory](material3-coverage.md) counts 152 public AndroidX 1.5.0 component names.
 
 1. Choose a component from the navigation. Try variants and states directly in the example.
 2. Select code in CodeView and copy it. You can also open the context menu to select all.
@@ -25,6 +27,16 @@ Open **Rendering APIs → Rendering experiments**. Each scene shows the APIs it 
 - **Motion and easing** gives three animation curves the same draggable target. Slow motion makes the difference in their timing easier to see.
 - **Sprite throughput** compares two draw-list APIs on up to 16,384 stars and shows their CPU times.
 - **GPU particle simulation** lets you fill the arena, shrink it with a draggable gate, and step through the simulation.
+
+## Source launchers and page checks
+
+On a Windows development machine, run `./run-gallery.ps1` for Windows or `./run-gallery-linux.ps1` for Ubuntu on WSLg. Both scripts use the checkout containing the launcher, normally the repository root on `main`. They report its commit and include local edits when checking build inputs. When the build inputs and output match, the launcher reuses the existing Windows build or Linux publish output. A changed input or missing output triggers a build and displays compiler output. Each window uses a temporary runtime copy that is removed when it closes. Use `-Verbose` to see paths and runtime diagnostics. `-SourceRoot` selects a particular checkout.
+
+To verify a particular sequence of pages, use `./run-gallery.ps1 -VerifyPages @('Moonlake', 'Sprite throughput')`. On WSLg, use `./run-gallery-linux.ps1 -Managed -SampleArguments @('--verify-pages', 'artifacts/gallery-page-check', 'Moonlake', 'Sprite throughput')`. Use a fresh output directory for each run. The resulting `result.json` records the Vulkan presentations, content scale and text scale, and identifies the pending page if verification stops early.
+
+When the default Linux Gallery runs on WSLg, it uses the installed Windows fonts and accessibility text size if the Windows files and interop are available. WSLg controls the window scale for each monitor.
+
+For throughput measurements, set `DUXEL_GALLERY_CONTINUOUS=1` to start with event-driven mode off. You can also switch it off in the Gallery toolbar. Set `DUXEL_VK_PRESENT_REUSE=0` when measuring a new Vulkan presentation on every frame, including frames with identical content.
 
 ## Select a .NET runtime
 

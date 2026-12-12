@@ -1,13 +1,11 @@
 # Duxel Gallery for Linux
 
-[한국어](README.ko.md) · [Linux setup and WSLg](../../docs/linux-platform.md)
+[한국어](README.ko.md)
 
-Use the same Fluent 2 examples and C# samples on an X11 or Xwayland desktop. See the [Gallery guide](../../docs/gallery-navigation.md) for the desktop menu bar and other examples.
-
-From the repository root, run:
+Browse Fluent 2 and Material 3 examples. To use the released package, [launch the Gallery](../../README.md#run-the-gallery). To change a page, run the following from the repository root.
 
 ~~~bash
 dotnet run --project samples/Duxel.Gallery.Linux -f net11.0
 ~~~
 
-Use the repository SDK and install Fontconfig, a desktop font, and a working Vulkan driver. You can select `net8.0`, `net9.0`, or `net10.0` with the corresponding runtime installed. The [Linux setup guide](../../docs/linux-platform.md) also shows how to run the published package.
+[Source launchers, runtime selection and page checks](../../docs/gallery-navigation.md) · [Linux prerequisites](../../docs/linux-platform.md)

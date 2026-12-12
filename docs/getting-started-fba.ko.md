@@ -1,19 +1,47 @@
-# C# 파일 하나로 데스크톱 앱 만들기
+# NuGet 패키지로 C# 데스크톱 앱 만들기
 
-Duxel은 Windows와 Linux에서 위젯과 앱 상태를 공유합니다. Fluent 2로 컨트롤을 만들고 `Dux.Column`이나 `Dux.Row`로 배치합니다. 여러 컨트롤이 읽고 바꾸는 값은 `UiState<T>`로 연결합니다.
+[English](getting-started-fba.md)
 
-1. [.NET 11 SDK](https://dotnet.microsoft.com/en-us/download/dotnet/11.0)를 설치하고 Vulkan을 쓸 수 있는 그래픽 세션을 준비합니다. Linux에서는 [Linux 설치 안내](linux-platform.ko.md)를 따릅니다.
-2. [Duxel Gallery를 실행](../README.ko.md#duxel-gallery-040-실행하기)하고 필요한 컨트롤을 눌러 봅니다. 예제 아래의 C# 코드를 복사할 수 있습니다.
-3. [`duxel_calculator.cs`](../samples/fba/duxel_calculator.cs)를 엽니다. 파일을 빌드할 때 운영체제에 맞는 호스트 패키지를 고릅니다. 위젯 트리와 계산 로직은 공유합니다.
-4. 저장소 루트에서 `dotnet run --file samples/fba/duxel_calculator.cs`로 실행합니다. 예제의 Host 폴더에는 두 플랫폼의 시작 코드가 있습니다. 위젯이나 레이아웃을 바꿔 보세요. AI와 작업한다면 Gallery의 해당 페이지와 [API와 소스 위치](duxel-agent-reference.ko.md)를 알려주면 실제 사용 코드부터 찾을 수 있습니다.
+먼저 .NET 11 SDK와 Vulkan 드라이버를 설치하세요. Linux에서는 [데스크톱과 글꼴 설정](linux-platform.ko.md)도 확인하세요. [저장소의 원본 예제](../samples/fba/duxel_hello.cs)는 로컬 프로젝트를 참조합니다. 아래 예제는 공개 패키지를 사용하고 운영체제별 시작 코드는 원본과 공유합니다.
 
-## NuGet 패키지 선택
+## 파일 준비하기
 
-| 패키지 | 쓰는 곳 |
-| --- | --- |
-| [Duxel.Windows.App](https://www.nuget.org/packages/Duxel.Windows.App/0.4.0) | Windows 데스크톱 앱을 만듭니다. |
-| [Duxel.Linux.App](https://www.nuget.org/packages/Duxel.Linux.App/0.4.0) | Linux X11 데스크톱 앱을 만듭니다. 호스트에 설치된 글꼴 파일을 설정합니다. |
-| [Duxel.App](https://www.nuget.org/packages/Duxel.App/0.4.0) | 공용 런타임입니다. 두 호스트 패키지에서 자동으로 참조합니다. |
-| [Duxel.Gallery](https://www.nuget.org/packages/Duxel.Gallery/0.4.0) / [Duxel.Gallery.Linux](https://www.nuget.org/packages/Duxel.Gallery.Linux/0.4.0) | 운영체제에 맞는 Gallery를 실행해 예제를 확인합니다. |
+1. 새 폴더에 `app.cs` 파일과 `Host` 하위 폴더를 만드세요.
+2. [Windows.cs](../samples/fba/Host/Windows.cs)와 [Linux.cs](../samples/fba/Host/Linux.cs)를 `Host`에 복사하세요. SDK는 현재 운영체제에 맞는 파일만 포함합니다. `DesktopSampleHost`는 이 두 파일에 정의돼 있습니다.
+3. 아래 코드를 `app.cs`에 저장하세요. 운영체제별 호스트를 설치하면 `Duxel.App`도 함께 설치됩니다. 텍스트 위젯은 [Fluent 2 패키지](widget-sets.ko.md)가 제공합니다.
 
-[예제별 한 줄 실행 명령](fba-run-samples.ko.md) · [English](getting-started-fba.md)
+~~~csharp
+#!/usr/bin/env dotnet
+#:property TargetFramework=net11.0
+#:property DuxelHost=$([System.String]::Copy('$(OS)').Replace('Windows_NT','Windows').Replace('Unix','Linux'))
+#:include Host/$(DuxelHost).cs
+#:package Duxel.$(DuxelHost).App@0.4.772
+#:package Duxel.Fluent2@0.4.772
+
+using Duxel.App;
+using Duxel.Core;
+using Duxel.Samples;
+
+var content = Dux.Padding(Fluent.Text(Text.Title2, "Hello, Duxel"), new UiEdgeInsets(24));
+var options = DuxelApp.Options(Dux.App(content), title: "Duxel Hello", width: 360, height: 180)
+    with { Debug = new() { LogStartupTimings = true } };
+DesktopSampleHost.Run(options, args);
+~~~
+
+## 새 폴더에서 실행하기
+
+**Windows · PowerShell**
+
+~~~powershell
+dotnet run --file app.cs
+~~~
+
+**Linux · Bash**
+
+~~~bash
+dotnet run --file app.cs -- "$(fc-match -f '%{file}' sans-serif)"
+~~~
+
+**Duxel Hello** 창에 **Hello, Duxel**이 표시됩니다. 문구를 바꾸고 다시 실행해 보세요. 컴파일러가 `DesktopSampleHost`를 찾지 못하면 폴더 이름과 파일명의 대소문자를 확인하세요. Linux에서 첫 번째 인수를 받지 못하면 `fc-match`가 실제 글꼴 파일의 경로를 반환하는지 확인하세요.
+
+다음으로 [갤러리에서 컨트롤을 복사](gallery-navigation.ko.md)하거나 [YAML 화면을 추가](dsl.ko.md)해 보세요.
