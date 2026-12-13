@@ -7,10 +7,16 @@
     <Nullable>enable</Nullable>
     <IsAotCompatible>true</IsAotCompatible>
   </PropertyGroup>
+  <!-- Transitive references (Fluent2 -> App -> Core) must use the same Core build as the tests. -->
+  <ItemDefinitionGroup>
+    <ProjectReference>
+      <AdditionalProperties>DuxelValidationHooks=true</AdditionalProperties>
+    </ProjectReference>
+  </ItemDefinitionGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/Duxel.Fluent2/Duxel.Fluent2.csproj" />
-    <ProjectReference Include="../../src/Duxel.Core/Duxel.Core.csproj" AdditionalProperties="DuxelValidationHooks=true" />
-    <ProjectReference Include="../../src/Duxel.Platform.Windows/Duxel.Platform.Windows.csproj" AdditionalProperties="DuxelValidationHooks=true" />
+    <ProjectReference Include="../../src/Duxel.Core/Duxel.Core.csproj" />
+    <ProjectReference Include="../../src/Duxel.Platform.Windows/Duxel.Platform.Windows.csproj" />
     <Compile Include="../Duxel.Rendering.Tests/ControlFontFixture.cs" Link="ControlFontFixture.cs" />
     <Compile Include="../Duxel.Rendering.Tests/ControlKeyboardTests.cs" Link="ControlKeyboardTests.cs" />
     <Compile Include="../Duxel.Rendering.Tests/ProgressWidgetTests.cs" Link="ProgressWidgetTests.cs" />

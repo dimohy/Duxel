@@ -165,6 +165,27 @@ internal static class GalleryWorkflowTests
             check(editor.Preview.Screen?.Name == lesson.File && editor.Preview.Error is null,
                 $"Live YAML renders {lesson.File}: {editor.Preview.Error}");
         }
+        editor.Select("GalleryMenu");
+        Settle();
+        Click("Open menu", UiAccessibilityRole.Switch);
+        check(editor.Preview.Value<bool>("Open") && Find("Duxel", UiAccessibilityRole.MenuItem).Focused && !context.State.NavCursorVisible,
+            "Clicking the separate YAML switch opens the menu with logical focus and no keyboard outline");
+        Key(UiKey.DownArrow);
+        check(Find("Fluent", UiAccessibilityRole.MenuItem).Focused && context.State.NavCursorVisible,
+            "Arrow navigation in the YAML menu shows the keyboard outline");
+        var material = Find("Material", UiAccessibilityRole.MenuItem).Bounds;
+        Frame(idle with { MousePosition = new(material.X + material.Width / 2, material.Y + material.Height / 2) });
+        check(Find("Material", UiAccessibilityRole.MenuItem).Focused && !context.State.NavCursorVisible,
+            "Hovering a YAML menu item hides the keyboard outline");
+        Key(UiKey.Escape);
+        check(!editor.Preview.Value<bool>("Open") && editor.Preview.Value<string>("Selection") == "Duxel",
+            "Escape dismisses the YAML menu without changing its bound selection");
+        Key(UiKey.Space);
+        check(editor.Preview.Value<bool>("Open") && Find("Duxel", UiAccessibilityRole.MenuItem).Focused && context.State.NavCursorVisible,
+            "Space on the restored switch reopens the YAML menu with a keyboard outline");
+        Click("Fluent", UiAccessibilityRole.MenuItem);
+        check(!editor.Preview.Value<bool>("Open") && editor.Preview.Value<string>("Selection") == "Fluent",
+            "Clicking a YAML menu item updates the selection and closes the menu");
         editor.Select("GalleryNote");
         Settle();
         var initial = editor.Source;
@@ -828,7 +849,8 @@ internal static class GalleryWorkflowTests
             var fonts = GalleryText.ConfigureFonts(new());
             fixture.Context.SetTypographyFonts(fonts.Typography);
             fixture.Context.SetDirectTextSecondaryFontPath(fonts.DirectTextSecondaryFontPath);
-            fixture.Context.SetDesign(width >= 1000 ? UiCompiledDesign.Windows11Dark : UiCompiledDesign.Windows11);
+            var design = width >= 1000 ? UiCompiledDesign.Windows11Dark : UiCompiledDesign.Windows11;
+            fixture.Context.SetDesign(design);
             using var tree = new UiAccessibilityTree();
             fixture.Context.SetAccessibilityTree(tree);
             using var gallery = new ObserverScreen(ObserverServices.CreateWindows());
@@ -951,6 +973,35 @@ internal static class GalleryWorkflowTests
                         choices.All(n => n.Bounds.X >= 0 && n.Bounds.Y >= 0 && n.Bounds.X + n.Bounds.Width <= width && n.Bounds.Y + n.Bounds.Height <= height),
                         $"YAML suggestions remain on screen at {width} DIP");
                     editor.Reset();
+
+                    editor.Select("GalleryMenu");
+                    fixture.Capture(Draw);
+                    fixture.Capture(Draw);
+                    UiRect Bounds(string caption, UiAccessibilityRole role) => tree.CaptureSnapshot().Elements.Single(e =>
+                        !e.Node.Offscreen && e.Node.Role == role && e.Node.Name == caption).Node.Bounds;
+                    UiVector2 Center(UiRect row) => new(row.X + row.Width / 2, row.Y + row.Height / 2);
+                    uint Edge(byte[] frame, UiRect row) => BitConverter.ToUInt32(frame,
+                        ((int)(row.Y + row.Height / 2) * width + (int)(row.X + row.Width - 3)) * 4);
+                    var toggle = Center(Bounds(GalleryText.Get("Open menu"), UiAccessibilityRole.Switch));
+                    var input = idle with { MousePosition = toggle };
+                    fixture.Capture(Draw, input with { LeftMouseDown = true, LeftMousePressed = true });
+                    var released = fixture.Capture(Draw, input with { LeftMouseReleased = true });
+                    var mouse = fixture.Capture(Draw, input, deltaTime: .3f);
+                    fixture.WriteCapturePng(Path.Combine(directory, $"yaml-menu-mouse-{label}.png"), mouse);
+                    var first = Bounds("Duxel", UiAccessibilityRole.MenuItem);
+                    var second = Bounds("Fluent", UiAccessibilityRole.MenuItem);
+                    var keyboard = fixture.Capture(Draw, input with { KeyEvents = [new(UiKey.DownArrow, true, default)] });
+                    fixture.WriteCapturePng(Path.Combine(directory, $"yaml-menu-keyboard-{label}.png"), keyboard);
+                    var hover = fixture.Capture(Draw, input with { MousePosition = Center(first), KeyEvents = [new(UiKey.DownArrow, false, default)] });
+                    fixture.WriteCapturePng(Path.Combine(directory, $"yaml-menu-hover-{label}.png"), hover);
+                    var outline = design.Theme.Text.Rgba;
+                    check(Edge(released, first) != outline && Edge(mouse, first) != outline,
+                        $"The YAML menu opens without a keyboard outline on click at {width} DIP");
+                    check(Edge(keyboard, second) == outline && Edge(hover, second) != outline &&
+                        Edge(hover, first) != outline && Edge(mouse, first) != Edge(hover, first),
+                        $"Keyboard navigation paints the outline and mouse movement restores hover at {width} DIP");
+                    fixture.Capture(Draw, input with { KeyEvents = [new(UiKey.Escape, true, default)] });
+                    fixture.Capture(Draw, input with { KeyEvents = [new(UiKey.Escape, false, default)] });
                 }
                 if (page == "CodeEditor")
                 {

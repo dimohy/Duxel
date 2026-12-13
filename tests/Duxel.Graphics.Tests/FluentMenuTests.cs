@@ -175,6 +175,38 @@ internal static class FluentMenuTests
             "Keyboard activation of the controlled Fluent menu requests a visible keyboard outline");
         Frame(idle with { KeyEvents = [new(UiKey.Escape, true, default)] });
 
+        var sharedOpen = new UiState<bool>(false);
+        var other = new UiState<bool>(false);
+        using var siblings = Dux.Column(new(Spacing: 8, MainAxisSize: UiMainAxisSize.Min),
+            Fluent.Switch("Unrelated", other.Binding),
+            Dux.Menu("Before switch", Fluent.Text("Options"), sharedOpen.Binding,
+                [new UiMenuOption("first", "Before first")], static _ => { }),
+            Fluent.Switch("Later switch", sharedOpen.Binding));
+        current = siblings;
+        Frame();
+        var later = Center(Find("Later switch", UiAccessibilityRole.Switch));
+        Frame(idle with { MousePosition = later, LeftMousePressed = true, LeftMouseReleased = true });
+        Frame(idle with { MousePosition = later });
+        check(sharedOpen.Value && Find("Before first", UiAccessibilityRole.MenuItem).Node.Focused && !context.State.NavCursorVisible,
+            "A menu rendered before its switch honors the pointer activation on the next frame");
+        Frame(idle with { KeyEvents = [new(UiKey.Escape, true, default)] });
+        Frame();
+        var toggle = Find("Later switch", UiAccessibilityRole.Switch);
+        check(tree.RequestAction(toggle.Node.Id, toggle.RuntimeId, UiAccessibilityAction.Toggle, wait: false)
+            == UiAccessibilityResult.Success, "The sibling switch accepts accessibility activation");
+        Frame();
+        Frame();
+        check(sharedOpen.Value && Find("Before first", UiAccessibilityRole.MenuItem).Node.Focused && context.State.NavCursorVisible,
+            "Accessibility activation of an external switch keeps the menu focus visible");
+        Frame(idle with { KeyEvents = [new(UiKey.Escape, true, default)] });
+        Frame();
+        var unrelated = Center(Find("Unrelated", UiAccessibilityRole.Switch));
+        sharedOpen.Value = true;
+        Frame(idle with { MousePosition = unrelated, LeftMousePressed = true, LeftMouseReleased = true });
+        check(other.Value && Find("Before first", UiAccessibilityRole.MenuItem).Node.Focused && context.State.NavCursorVisible,
+            "An unrelated pointer activation cannot hide the focus of a programmatically opened menu");
+        Frame(idle with { KeyEvents = [new(UiKey.Escape, true, default)] });
+
         invocations.Clear();
         using var nested = Fluent.Menu("Actions", [UiMenuOption.Submenu("export", "Export",
             [new("pdf", "PDF"), UiMenuOption.Submenu("advanced", "Advanced", [new("archive", "Archive")])]),

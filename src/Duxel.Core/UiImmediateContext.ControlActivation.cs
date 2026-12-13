@@ -14,13 +14,15 @@ public sealed partial class UiImmediateContext
         get; private set;
     }
     internal UiControlActivationOrigin? LastControlActivation { get; private set; }
+    internal UiBinding<bool>? PointerToggledOn { get; private set; }
 
-    internal ControlActivationScope BeginControlActivation(string id)
+    internal ControlActivationScope BeginControlActivation(string id, UiBinding<bool>? toggledOn = null)
     {
         var resolvedId = ResolveId(id);
         var byPointer = _pointerActivatedFocus == resolvedId && (_leftMousePressed || _leftMouseReleased);
         var origin = new UiControlActivationOrigin(_controlActivationToken, resolvedId, _popupTierDepth, GetFrameCount(), byPointer);
         LastControlActivation = origin;
+        PointerToggledOn = byPointer ? toggledOn : null;
         return new(this, origin);
     }
 

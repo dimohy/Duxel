@@ -112,9 +112,10 @@ public sealed class UiAnchoredMenuPopup<TPresentation> : UiArrangedChildrenWidge
         finally { ui.RestoreAnchoredMenuInput(tier, keys, editorCapture); }
         _owner.Attach(ui);
         var expanded = _expanded.Value;
-        // An anchor may open the popup by writing the caller's binding during a button callback.
-        var openedByPointer = expanded && !previouslyExpanded &&
-            ui.LastControlActivation is { ByPointer: true } activation && activation != previousActivation;
+        // A sibling toggle can change the binding before the anchor is rendered.
+        var pointerInAnchor = !previouslyExpanded && ui.LastControlActivation is { ByPointer: true } activation
+            && activation != previousActivation;
+        var openedByPointer = expanded && (pointerInAnchor || ReferenceEquals(ui.PointerToggledOn, _expanded));
         var invoked = ui.RenderAnchoredMenuPopup<TPresentation>(PrimaryInputId(_label), _label, _items, _options,
             _owner.Menu, root, expanded, firstStop, _selection, openedByPointer);
         if (invoked is not null)
