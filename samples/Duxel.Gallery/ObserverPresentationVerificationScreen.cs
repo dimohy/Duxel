@@ -130,6 +130,9 @@ internal sealed class ObserverPresentationVerificationScreen : UiScreen
             && (Capture is null || Volatile.Read(ref _savedPages) > _index))
         {
             var scenario = _scenarios[_index];
+            // Capturing an unchanged swapchain image can submit a copy with no UI draws.
+            if (!metrics.ProfilingEnabled)
+                throw new InvalidOperationException($"The Gallery did not collect draw counts for {scenario.Name}.");
             if (!MarkdownReady(scenario))
                 throw new InvalidOperationException("The presented Markdown example did not reach its requested source and viewer mode.");
             if (scenario.NavAction && !NavActionReady())
@@ -197,6 +200,7 @@ internal sealed class ObserverPresentationVerificationScreen : UiScreen
                 scenario.DrawerAction is null ? null : _observer.DrawerPage.Saves)
             {
                 Yaml = _yamlProbe?.Evidence,
+                Repainted = metrics.RepaintBounds is { Width: > 0, Height: > 0 },
                 Screenshot = Capture is null ? null : CaptureFile(_index + 1),
                 LocalizedTitle = Capture is null ? null : GalleryText.PageTitle(scenario.Page),
                 ContentScale = ui.ContentScale,
@@ -541,6 +545,7 @@ internal sealed record ObserverPresentationPresentedPage(string Title, ulong Fra
     long? SvgArcRasterizationsBefore = null, int? SvgArcPreviews = null, int? NavSecondaryActions = null, bool? DrawerOpen = null, int? DrawerSaves = null)
 {
     public ObserverYamlChecks? Yaml { get; init; }
+    public bool Repainted { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? Screenshot { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]

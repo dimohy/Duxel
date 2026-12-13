@@ -34,6 +34,7 @@ public static class GalleryApp
             DuxelWindowsApp.Run(options with
             {
                 Font = GalleryText.ConfigureFonts(options.Font),
+                Renderer = options.Renderer with { CollectFrameMetrics = true },
                 TextAutofillProvider = DemoTextAutofill.Instance,
                 TextProcessingActions = MaterialWidgetExamples.CreateTextProcessingActions(),
                 SmartTextSelectionProvider = MaterialWidgetExamples.CreateSmartTextClassifier(),
