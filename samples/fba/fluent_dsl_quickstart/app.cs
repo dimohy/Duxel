@@ -1,6 +1,6 @@
 #!/usr/bin/env dotnet
-#:package Duxel.Dsl@0.4.784
-#:package Duxel.Fluent2@0.4.784
+#:package Duxel.Dsl@0.4.785
+#:package Duxel.Fluent2@0.4.785
 
 using Duxel.App;
 using Duxel.Generated.Views;

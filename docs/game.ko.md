@@ -39,7 +39,7 @@ dotnet add package Duxel.Scenes --version 0.4.783
 .NET 11 SDK와 Vulkan 드라이버가 필요합니다. 쓰기 권한이 있는 폴더에서 실행하세요.
 
 ```sh
-dotnet tool install Duxel.GameStudio --version 0.4.783 --tool-path ./.tools
+dotnet tool install Duxel.GameStudio --version 0.4.785 --tool-path ./.tools
 ./.tools/duxel-studio --scene Windpost
 ```
 

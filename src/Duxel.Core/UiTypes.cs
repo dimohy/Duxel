@@ -1919,6 +1919,9 @@ public enum UiItemVerticalAlign
     Top,
     Center,
     Bottom,
+    /// <summary>Center the visible glyphs in DrawTextAligned, including ascenders and descenders.
+    /// Rectangles without glyph metrics use the same alignment as Center.</summary>
+    InkCenter,
 }
 
 public enum UiItemHorizontalAlign

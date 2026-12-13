@@ -271,15 +271,30 @@ public sealed partial class UiImmediateContext
 
         try
         {
-            var textSize = MeasureTextInternal(text, _textSettings, _lineHeight);
-            var position = AlignRect(containerRect, textSize, horizontalAlign, verticalAlign);
-
             var itemClip = ResolveItemClipRect();
             var clipRect = clipToContainer ? IntersectRect(itemClip, containerRect) : itemClip;
-            var clipped = IntersectRect(clipRect, new UiRect(position.X, position.Y, textSize.X, textSize.Y));
-            if (clipped.Width <= 0f || clipped.Height <= 0f)
-            {
+            if (clipRect.Width <= 0 || clipRect.Height <= 0)
                 return;
+
+            UiVector2 position;
+            if (verticalAlign == UiItemVerticalAlign.InkCenter)
+            {
+                // Align the ink, then undo the baseline offset that painting
+                // adds to the origin. Do not change the control's clip or hit box.
+                var ink = MeasureAlignedInk(text);
+                var x = AlignRect(containerRect, new(ink.Advance, ink.Height), horizontalAlign).X;
+                var y = containerRect.Y + containerRect.Height * .5f;
+                if (y + ink.Height * .5f <= clipRect.Y || y - ink.Height * .5f >= clipRect.Y + clipRect.Height)
+                    return;
+                position = new(x, ink.CenteredOrigin(y));
+            }
+            else
+            {
+                var textSize = MeasureTextInternal(text, _textSettings, _lineHeight);
+                position = AlignRect(containerRect, textSize, horizontalAlign, verticalAlign);
+                var clipped = IntersectRect(clipRect, new UiRect(position.X, position.Y, textSize.X, textSize.Y));
+                if (clipped.Width <= 0f || clipped.Height <= 0f)
+                    return;
             }
 
             AddTextInternal(

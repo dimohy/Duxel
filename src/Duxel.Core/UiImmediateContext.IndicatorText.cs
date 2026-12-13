@@ -21,9 +21,9 @@ public sealed partial class UiImmediateContext
         var clip = ResolveItemClipRect();
         if (clip.Width <= 0 || clip.Height <= 0)
             return;
-        var (inkHeight, originOffset, _) = IndicatorTextInk(text);
+        var ink = IndicatorTextInk(text);
         var position = new UiVector2(bounds.X + (bounds.Width - textSize.X) / 2,
-            bounds.Y + (bounds.Height - inkHeight) / 2 - originOffset);
+            ink.CenteredOrigin(bounds.Y + bounds.Height / 2));
         if (!TryRenderDirectText(_builder, text, position, color, clip, _textSettings, out _))
             throw new InvalidOperationException("Indicator text rendering failed.");
     }
@@ -32,20 +32,60 @@ public sealed partial class UiImmediateContext
     {
         if (!IsPresentationPass || block.LineCount == 0 || block.GetLine(0).Text.Length == 0)
             return naturalY;
-        var (height, originOffset, baselineOrigin) = IndicatorTextInk(block.GetLine(0).Text);
+        var ink = IndicatorTextInk(block.GetLine(0).Text);
         var leading = (_controlTypographyHeight - (_controlTypographyMetrics.Ascent + _controlTypographyMetrics.Descent) / _contentScale) / 2;
-        return centerY - height / 2 - originOffset - (_controlTypographyMetrics.Ascent - baselineOrigin) / _contentScale - leading;
+        return ink.CenteredOrigin(centerY) - (_controlTypographyMetrics.Ascent - ink.BaselineOrigin) / _contentScale - leading;
     }
 
-    private (float Height, float OriginOffset, float BaselineOrigin) IndicatorTextInk(string text)
+    // Advance and vertical ink bounds use logical units. Only the typography
+    // block needs the native baseline origin, in the font's physical pixels.
+    private readonly record struct TextInk(float Advance, float Top, float Height, float BaselineOrigin)
+    {
+        public float CenteredOrigin(float centerY) => centerY - Height * .5f - Top;
+    }
+
+    private TextInk IndicatorTextInk(string text) =>
+        DirectTextInk(text, _pushedFontSize) ?? throw new InvalidOperationException("Indicator glyph metrics are unavailable.");
+
+    private TextInk MeasureAlignedInk(string text)
+    {
+        var settings = GetEffectiveTextSettings(_textSettings, _lineHeight);
+        if (ShouldUseDirectTextForText(text, settings) && DirectTextInk(text, ResolveDirectTextFontSize(settings)) is { } ink)
+            return ink;
+
+        // Mirror the atlas renderer's baseline, line spacing and pixel snapping.
+        // Empty glyphs contribute to the advance but not to the vertical bounds.
+        var size = MeasureAtlasText(text, settings, _lineHeight);
+        float Snap(float value) => settings.PixelSnap ? MathF.Round(value) : value;
+        float baseline = settings.UseBaseline ? Snap(_fontAtlas.Ascent * settings.Scale) : 0;
+        float line = Snap(_lineHeight * settings.LineHeightScale * settings.Scale);
+        float top = float.PositiveInfinity, bottom = float.NegativeInfinity;
+        foreach (var rune in text.EnumerateRunes())
+        {
+            if (rune.Value == '\n')
+            {
+                baseline += line;
+                continue;
+            }
+            if (!_fontAtlas.TryGetGlyph(rune.Value, out var glyph) || glyph.Width <= 0 || glyph.Height <= 0)
+                continue;
+            float y = baseline + Snap(glyph.OffsetY * settings.Scale);
+            top = MathF.Min(top, y);
+            bottom = MathF.Max(bottom, Snap(y + glyph.Height * settings.Scale));
+        }
+        return float.IsFinite(top) ? new(size.X, top, bottom - top, 0) : new(size.X, 0, size.Y, 0);
+    }
+
+    private TextInk? DirectTextInk(string text, float fontSize)
     {
         if (IsVectorTextLayer())
         {
-            var ink = GetVectorTextInk(text, _pushedFontSize);
-            return (ink.Height / _contentScale, ink.Top / _contentScale, ink.Baseline);
+            var ink = GetVectorTextInk(text, fontSize);
+            return new(ink.Advance / _contentScale, ink.Top / _contentScale, ink.Height / _contentScale, ink.Baseline);
         }
-        if (!TryGetOrCreateDirectText(text, _pushedFontSize, out var entry))
-            throw new InvalidOperationException("Indicator glyph metrics are unavailable.");
-        return (entry.Height / _contentScale, (entry.FontAscent - entry.Baseline) / _contentScale, entry.FontAscent);
+        if (!TryGetOrCreateDirectText(text, fontSize, out var entry))
+            return null;
+        return new(entry.Advance / _contentScale, (entry.FontAscent - entry.Baseline) / _contentScale,
+            entry.Height / _contentScale, entry.FontAscent);
     }
 }

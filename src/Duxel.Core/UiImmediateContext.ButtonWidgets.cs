@@ -41,6 +41,36 @@ public sealed partial class UiImmediateContext
         if (text.Length != 0) AddTextInternal(_builder, text, position, color, CurrentClipRect, _textSettings, _lineHeight);
     }
 
+    /// <summary>
+    /// Handles a custom-painted button in screen coordinates without advancing the layout cursor.
+    /// Use a stable ID and an accessible label, including for icon-only buttons. The pointer must
+    /// press and release inside the button. Turn off keyboard navigation when the host owns the keys.
+    /// </summary>
+    public UiButtonInteraction ButtonAt(string id, UiRect bounds, string label, bool keyboardNavigation = true)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(id);
+        ArgumentException.ThrowIfNullOrWhiteSpace(label);
+        return keyboardNavigation
+            ? ButtonAt<UiReleaseButtonBehavior>(id, bounds, label)
+            : ButtonAt<PointerOnlyButtonBehavior>(id, bounds, label);
+    }
+
+    private UiButtonInteraction ButtonAt<TBehavior>(string id, UiRect bounds, string label)
+        where TBehavior : IUiButtonBehavior
+    {
+        _lastItemPos = new(bounds.X, bounds.Y);
+        _lastItemSize = new(bounds.Width, bounds.Height);
+        var state = ProcessPlacedButton<TBehavior>(new UiControlContext(this), id, bounds, out var resolvedId);
+        PublishPlacedButton<TBehavior>(resolvedId, label, bounds);
+        return state;
+    }
+
+    private readonly struct PointerOnlyButtonBehavior : IUiButtonBehavior
+    {
+        public static UiButtonInteraction Process(UiControlContext context, string id, UiRect bounds) =>
+            context.Immediate.ProcessControlPointer(id, bounds, UiButtonActivation.Release);
+    }
+
     public bool Button<TBehavior, TPresentation>(string label, UiVector2 size = default)
         where TBehavior : IUiButtonBehavior
         where TPresentation : IUiButtonPresentation

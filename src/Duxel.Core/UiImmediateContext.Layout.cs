@@ -627,7 +627,8 @@ public sealed partial class UiImmediateContext
 
         var y = verticalAlign switch
         {
-            UiItemVerticalAlign.Center => containerRect.Y + MathF.Max(0f, (containerRect.Height - contentSize.Y) * 0.5f),
+            UiItemVerticalAlign.Center or UiItemVerticalAlign.InkCenter =>
+                containerRect.Y + MathF.Max(0f, (containerRect.Height - contentSize.Y) * 0.5f),
             UiItemVerticalAlign.Bottom => containerRect.Y + MathF.Max(0f, containerRect.Height - contentSize.Y),
             _ => containerRect.Y,
         };

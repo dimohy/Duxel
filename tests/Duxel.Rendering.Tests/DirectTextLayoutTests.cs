@@ -102,6 +102,61 @@ internal static class DirectTextLayoutTests
         VerifyLayerAndBackendLifetime(check);
         VerifyActiveMeasureOnlyWorkingSet(check);
         VerifyLiveLabels(check);
+        VerifyInkAlignment(check);
+    }
+
+    private static void VerifyInkAlignment(Action<bool, string> check)
+    {
+        static (float Top, float Bottom) RenderLabel(UiContext context, string label, float scale,
+            UiItemVerticalAlign alignment, bool live, float? size)
+        {
+            context.SetContentScale(scale);
+            context.NewFrame(new(1f / 60, new(320, 240), new(scale, scale)),
+                new(default, false, false, false, false, false, false, 0, 0, [], [], default, default),
+                new(0, 0, 320, 240), UiTextSettings.Default);
+            context.Render(new Screen(ui =>
+            {
+                var font = ui.GetFontSize();
+                var rect = new UiRect(15, 50, 120, 27);
+                if (live)
+                    ui.DrawTextAlignedWithShortCache(rect, label, new(240, 240, 240), UiItemHorizontalAlign.Center, alignment, size);
+                else
+                    ui.DrawTextAligned(rect, label, new(240, 240, 240), UiItemHorizontalAlign.Center, alignment, size);
+                if (ui.GetFontSize() != font) throw new InvalidOperationException("Alignment leaked a font size.");
+            }));
+            using var data = context.GetDrawData();
+            float top = float.PositiveInfinity, bottom = float.NegativeInfinity;
+            foreach (var list in data.DrawLists.AsSpan())
+            foreach (var vertex in list.Vertices.AsSpan())
+            {
+                top = MathF.Min(top, vertex.Position.Y);
+                bottom = MathF.Max(bottom, vertex.Position.Y);
+            }
+            return (top, bottom);
+        }
+
+        foreach (float scale in new[] { 1, 1.25f, 1.5f, 2 })
+        foreach (bool live in new[] { false, true })
+        {
+            var backend = new ObservedBackend { Ascent = 15, Baseline = 8 };
+            using var context = AdvanceContext(backend);
+            var (top, bottom) = RenderLabel(context, "Profiler", scale, UiItemVerticalAlign.InkCenter, live, 13);
+            check(MathF.Abs((top + bottom - 127) * scale) <= 1.001f && MathF.Abs((bottom - top) * scale - 12) < .001f,
+                $"27-unit button centers actual direct ink at {scale}x (live={live}, bounds={top}..{bottom})");
+            RenderLabel(context, "Profiler", scale, UiItemVerticalAlign.InkCenter, live, 13);
+            check(backend.Layouts == 1 && backend.Rasters == 1, $"Aligned text reuses one layout and raster at {scale}x (live={live})");
+            if (scale == 1 && !live)
+                check(RenderLabel(context, "Profiler", scale, UiItemVerticalAlign.Top, live, 13).Top == 57,
+                    "Top alignment still applies the baseline offset");
+        }
+        var glyphs = new Dictionary<int, UiGlyphInfo> { ['A'] = new(9, 0, -8, 8, 9, new(0, 0, 1, 1)) };
+        using var atlas = new UiContext(new(1, 1, UiTextureFormat.Rgba8Unorm, [255, 255, 255, 255],
+            glyphs, new Dictionary<uint, float>(), 14, -2, 0, -1), new(1), new(2));
+        var bounds = RenderLabel(atlas, "A", 1, UiItemVerticalAlign.InkCenter, false, null);
+        check(bounds is (59, 68), $"Atlas alignment includes glyph offsets, not empty ascent ({bounds})");
+        var lines = RenderLabel(atlas, "A\nA", 1, UiItemVerticalAlign.InkCenter, false, null);
+        check(MathF.Abs(lines.Top + lines.Bottom - 127) <= 1 && lines.Bottom - lines.Top > 16,
+            $"Atlas aligns the combined ink of all lines ({lines})");
     }
 
     private static void VerifyLiveLabels(Action<bool, string> check)
@@ -110,7 +165,8 @@ internal static class DirectTextLayoutTests
         using var context = AdvanceContext(backend);
         static void Paint(UiImmediateContext ui)
         {
-            ui.DrawTextAlignedWithShortCache(new(5, 5, 150, 20), "GPU 0.41 ms", new(240, 240, 240));
+            ui.DrawTextAlignedWithShortCache(new(5, 5, 150, 20), "GPU 0.41 ms", new(240, 240, 240),
+                verticalAlign: UiItemVerticalAlign.InkCenter);
             ui.DrawTextAligned(new(5, 30, 150, 20), "Profiler", new(240, 240, 240));
         }
         AdvanceFrame(context, Paint);
@@ -321,10 +377,11 @@ internal static class DirectTextLayoutTests
         }
         internal int Layouts, Rasters; internal bool Mismatch; internal Pixels? Last;
         internal float LayoutAdvance = 20, RasterAdvance = 20;
+        internal int Ascent = 10, Baseline = 10;
         public bool TryLayout(in PlatformTextMeasureRequest request, out PlatformTextLayoutResult result)
         {
             Layouts++;
-            result = new(20, 12, 10, 10, LayoutAdvance);
+            result = new(20, 12, Baseline, Ascent, LayoutAdvance);
             return true;
         }
         public bool TryMeasure(in PlatformTextMeasureRequest request, out PlatformTextMeasureResult result)
@@ -337,7 +394,7 @@ internal static class DirectTextLayoutTests
             Rasters++;
             Last = new();
             Last.Memory.Span.Fill(255);
-            result = new(Mismatch ? 21 : 20, 12, Last.Memory, 10, 10, RasterAdvance)
+            result = new(Mismatch ? 21 : 20, 12, Last.Memory, Baseline, Ascent, RasterAdvance)
             {
                 PixelOwner = Last
             };

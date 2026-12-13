@@ -1,5 +1,10 @@
 # Duxel 버전 이력
 
+## 0.4.785
+
+- 직접 그리는 버튼에서 [`ButtonAt`과 `InkCenter`](widget-sets.ko.md#지정한-위치에-버튼-그리기)를 쓰면 지정한 영역에서 입력을 처리하고 실제 글자 모양을 기준으로 세로 가운데를 맞출 수 있습니다. 기존 `Center`는 이전처럼 줄 높이를 기준으로 정렬합니다.
+- [게임 스튜디오](game.ko.md)의 도구 모음과 탭에 두 기능을 적용했습니다. [Windows x64 갤러리](https://github.com/dimohy/Duxel/releases/download/v0.4.785/Duxel.Gallery-0.4.785-win-x64-nativeaot.zip)와 Linux 갤러리는 계속 Duxel.Game과 Duxel.Scenes 0.4.783을 사용합니다.
+
 ## 0.4.784
 
 - [Windows x64 갤러리](https://github.com/dimohy/Duxel/releases/download/v0.4.784/Duxel.Gallery-0.4.784-win-x64-nativeaot.zip)와 Linux 갤러리에서 진단 로그를 켜지 않아도 [프레임 통계](gallery-navigation.ko.md)가 표시됩니다. 윈드포스트 3D에서 그림자와 후처리만 집계하던 문제를 고쳐 일반 UI를 그린 횟수도 포함합니다.

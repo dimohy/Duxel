@@ -39,7 +39,7 @@ To capture an app frame, assign a [DuxelFrameCapture](../src/Duxel.App/DuxelFram
 Run these commands with the .NET 11 SDK and a Vulkan driver in a writable directory.
 
 ```sh
-dotnet tool install Duxel.GameStudio --version 0.4.783 --tool-path ./.tools
+dotnet tool install Duxel.GameStudio --version 0.4.785 --tool-path ./.tools
 ./.tools/duxel-studio --scene Windpost
 ```
 
