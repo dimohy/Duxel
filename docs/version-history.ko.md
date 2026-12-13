@@ -1,5 +1,10 @@
 # Duxel 버전 이력
 
+## 0.4.784
+
+- [Windows x64 갤러리](https://github.com/dimohy/Duxel/releases/download/v0.4.784/Duxel.Gallery-0.4.784-win-x64-nativeaot.zip)와 Linux 갤러리에서 진단 로그를 켜지 않아도 [프레임 통계](gallery-navigation.ko.md)가 표시됩니다. 윈드포스트 3D에서 그림자와 후처리만 집계하던 문제를 고쳐 일반 UI를 그린 횟수도 포함합니다.
+- 두 갤러리 모두 Duxel.Game과 Duxel.Scenes 0.4.783을 그대로 사용합니다.
+
 ## 0.4.783
 
 - [Windows x64 갤러리](https://github.com/dimohy/Duxel/releases/download/v0.4.783/Duxel.Gallery-0.4.783-win-x64-nativeaot.zip)와 Linux 갤러리에서 [윈드포스트 3D](game.ko.md)의 실시간 그림자, 점광원과 후처리를 따로 켜 보세요. 스프라이트 속도 비교 화면에서 GPU 인스턴싱을 선택할 수도 있습니다.

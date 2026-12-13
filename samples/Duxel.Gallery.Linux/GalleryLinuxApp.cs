@@ -123,6 +123,7 @@ public static class GalleryLinuxApp
             DuxelLinuxApp.Run(options with
             {
                 Font = galleryFonts,
+                Renderer = options.Renderer with { CollectFrameMetrics = true },
                 TextAutofillProvider = DemoTextAutofill.Instance,
                 TextProcessingActions = MaterialWidgetExamples.CreateTextProcessingActions(),
                 SmartTextSelectionProvider = MaterialWidgetExamples.CreateSmartTextClassifier(),

@@ -1,5 +1,10 @@
 # Duxel version history
 
+## 0.4.784
+
+- [Gallery for Windows x64](https://github.com/dimohy/Duxel/releases/download/v0.4.784/Duxel.Gallery-0.4.784-win-x64-nativeaot.zip) and Gallery for Linux now collect [frame counters](gallery-navigation.md) without diagnostic logging. The draw count includes ordinary UI draws as well as the extra passes in Windpost 3D.
+- Both galleries continue to use Duxel.Game and Duxel.Scenes 0.4.783.
+
 ## 0.4.783
 
 - In [Gallery for Windows x64](https://github.com/dimohy/Duxel/releases/download/v0.4.783/Duxel.Gallery-0.4.783-win-x64-nativeaot.zip) and Gallery for Linux, toggle real-time shadows, point lighting and post-processing in [Windpost 3D](game.md). Try GPU instancing in Sprite throughput.
