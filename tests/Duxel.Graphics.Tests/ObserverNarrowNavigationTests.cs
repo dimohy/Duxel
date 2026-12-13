@@ -112,6 +112,10 @@ internal static class ObserverNarrowNavigationTests
         var curvesAdded = new DateTimeOffset(2026, 12, 12, 21, 8, 0, TimeSpan.FromHours(9));
         check(curves is not null && curves.Value.Node.Hint == (GalleryNavigation.IsNewMenu(curvesAdded, now) ? GalleryText.Get("NEW") : null),
             "the Bézier experiment has its own registration date");
+        var wind = Find(GalleryText.Get(WindpostPage.PageTitle), UiAccessibilityRole.Link);
+        var windAdded = new DateTimeOffset(2026, 12, 13, 9, 12, 0, TimeSpan.FromHours(9));
+        check(wind is not null && wind.Value.Node.Hint == (GalleryNavigation.IsNewMenu(windAdded, now) ? GalleryText.Get("NEW") : null),
+            "the Windpost experiment has its own registration date");
         check(Find(GalleryText.Get("Rendering"), UiAccessibilityRole.Link) is { Node.Hint: null },
             "moving an existing destination does not reset its registration");
         foreach (var group in componentTabs.GroupBy(static element => element.Node.ParentId))

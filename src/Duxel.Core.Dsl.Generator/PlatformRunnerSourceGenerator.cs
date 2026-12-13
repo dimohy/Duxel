@@ -9,21 +9,27 @@ public sealed class PlatformRunnerSourceGenerator : IIncrementalGenerator
 {
     public void Initialize(IncrementalGeneratorInitializationContext context)
     {
-        var shouldGenerate = context.CompilationProvider.Select(static (compilation, _) =>
+        var platforms = context.CompilationProvider.Select(static (compilation, _) =>
         {
-            var appType = compilation.GetTypeByMetadataName("Duxel.App.DuxelApp");
-            var windowsAppType = compilation.GetTypeByMetadataName("Duxel.Windows.App.DuxelWindowsApp");
-            return appType is not null && windowsAppType is not null;
+            // Platform assemblies register themselves. Consumers may reference both.
+            bool HasHost(string name) => compilation.GetTypeByMetadataName(name) is { } type &&
+                !SymbolEqualityComparer.Default.Equals(type.ContainingAssembly, compilation.Assembly);
+            if (compilation.GetTypeByMetadataName("Duxel.App.DuxelApp") is null) return (Windows: false, Linux: false);
+            return (Windows: HasHost("Duxel.Windows.App.DuxelWindowsApp"), Linux: HasHost("Duxel.Linux.App.DuxelLinuxApp"));
         });
 
-        context.RegisterSourceOutput(shouldGenerate, static (sourceProductionContext, enabled) =>
+        context.RegisterSourceOutput(platforms, static (sourceProductionContext, hosts) =>
         {
-            if (!enabled)
-            {
-                return;
-            }
+            if (!hosts.Windows && !hosts.Linux) return;
+            var calls = new StringBuilder();
+            if (hosts.Windows)
+                calls.AppendLine("        if (global::System.OperatingSystem.IsWindows())")
+                    .AppendLine("            DuxelApp.RegisterRunner(global::Duxel.Windows.App.DuxelWindowsApp.Run);");
+            if (hosts.Linux)
+                calls.AppendLine("        if (global::System.OperatingSystem.IsLinux())")
+                    .AppendLine("            DuxelApp.RegisterRunner(global::Duxel.Linux.App.DuxelLinuxApp.Run);");
 
-            const string source = """
+            var source = $$"""
 using System.Runtime.CompilerServices;
 
 namespace Duxel.App;
@@ -33,7 +39,7 @@ internal static class GeneratedPlatformRunnerRegistration
     [ModuleInitializer]
     internal static void Register()
     {
-        DuxelApp.RegisterRunner(global::Duxel.Windows.App.DuxelWindowsApp.Run);
+{{calls.ToString().TrimEnd()}}
     }
 }
 """;

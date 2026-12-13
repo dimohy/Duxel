@@ -67,6 +67,7 @@ internal static class GalleryApiGuide
             "Layers and caching" => ["UiImmediateContext.BeginLayer", "UiImmediateContext.TryReplayLayer", "UiImmediateContext.EndLayer"],
             "Camera and picking" => ["UiCamera2D", "UiCamera2D.WithZoomAt", "UiCamera2D.PanByScreenDelta", "UiCamera2D.ScreenToWorld"],
             "GPU particle simulation" => ["UiDrawListBuilder.AddGpuParticles"],
+            WindpostPage.PageTitle => ["UiDrawListBuilder.AddMesh", "UiImmediateContext.BeginLayer", "UiImmediateContext.EndLayer"],
             "Motion and easing" => ["UiImmediateContext.AnimateFloat", "UiAnimationCurve.Evaluate"],
             BezierPage.PageTitle => ["UiDrawListBuilder.AddBezierCubic", "UiDrawListBuilder.AddPolyline", "UiImmediateContext.CaptureLeftPointer"],
             "렌더링" => ["UiImmediateContext.PushClipRect", "UiImmediateContext.PopClipRect", "UiDrawListBuilder.AddImage"],

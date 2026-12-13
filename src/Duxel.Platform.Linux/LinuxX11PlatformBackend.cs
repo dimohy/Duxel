@@ -8,6 +8,7 @@ namespace Duxel.Platform.Linux;
 
 public sealed record LinuxX11PlatformOptions(int Width = 1280, int Height = 720, string Title = "Duxel", bool Visible = true)
 {
+    public Func<bool>? CanClose { get; init; }
     public bool CenterOnScreen
     {
         get; init;
@@ -282,7 +283,8 @@ public sealed unsafe partial class LinuxX11PlatformBackend : IPlatformBackend, I
                     break;
                 case 33 when value.Client.Window == _window && value.Client.MessageType == _protocols && value.Client.Format == 32
                     && (nuint)value.Client.Data0 == _deleteWindow:
-                    _shouldClose = true;
+                    if (_options.CanClose?.Invoke() == false) _options.FrameInvalidated?.Invoke();
+                    else _shouldClose = true;
                     break;
             }
             _input.EndEvent(inputStart, ContentScale, touchCancelled: inputStart.Touch && value.Type == 10);

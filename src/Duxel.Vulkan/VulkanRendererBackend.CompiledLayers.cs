@@ -306,7 +306,7 @@ public sealed unsafe partial class VulkanRendererBackend
         var hasMaterial = false;
         foreach (ref readonly var command in list.Commands.AsSpan())
         {
-            if (command.Callback is not null || command.UserData is UiGpuParticleFrame)
+            if (command.Callback is not null || command.UserData is (UiGpuParticleFrame or UiMeshBatch))
                 return false;
             if (command.ElementCount == 0)
                 continue;
@@ -823,6 +823,8 @@ public sealed unsafe partial class VulkanRendererBackend
         foreach (var group in _compiledLayerGroups.Values)
             DestroyCompiledLayerGroup(group, deferred: false);
         _compiledLayerGroups.Clear();
+        // Mesh buffers share the same persistently mapped pages.
+        DestroyMeshResources();
         DestroyCompiledMemoryPages();
         _compiledFrameGroups.Clear();
         _compiledSourceAnchors.Clear();

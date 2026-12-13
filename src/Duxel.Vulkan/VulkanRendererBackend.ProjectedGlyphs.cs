@@ -43,24 +43,6 @@ public sealed unsafe partial class VulkanRendererBackend
     internal (bool Enabled, long Draws, long Runs) ProjectedGlyphPlaneBatchDiagnostics
         => (_projectedGlyphPlaneBatchingEnabled, _projectedGlyphAcrossPlanes, _projectedGlyphAcrossPlaneRuns);
 
-    private void CreateProjectedGlyphPipeline(ReadOnlySpan<byte> vertexCode, ReadOnlySpan<byte> fragmentCode, Pipeline* pipeline)
-    {
-        ShaderModule vertex = default, fragment = default;
-        try
-        {
-            vertex = CreateShaderModule(vertexCode);
-            fragment = CreateShaderModule(fragmentCode);
-            CreateGraphicsPipeline(glyphStages: new(vertex, fragment), glyphPipeline: pipeline);
-        }
-        finally
-        {
-            if (fragment.Handle != 0)
-                _vk.DestroyShaderModule(_device, fragment, null);
-            if (vertex.Handle != 0)
-                _vk.DestroyShaderModule(_device, vertex, null);
-        }
-    }
-
     private ProjectedGlyphPage AllocateProjectedGlyphPage(nuint bytes)
     {
         Buffer buffer = default;
@@ -161,7 +143,7 @@ public sealed unsafe partial class VulkanRendererBackend
     {
         if (_projectedGlyphPipeline.Handle == 0)
             fixed (Pipeline* pipeline = &_projectedGlyphPipeline)
-                CreateProjectedGlyphPipeline(
+                CreateCustomDepthPipeline(
                     LoadEmbeddedShader("Duxel.Vulkan.Shaders.projected_glyph.vert.spv"),
                     LoadEmbeddedShader(ResolveBlendFragmentResource("Duxel.Vulkan.Shaders.projected_glyph.frag.spv")), pipeline);
     }
@@ -196,7 +178,7 @@ public sealed unsafe partial class VulkanRendererBackend
                 if (command.Opacity != 1f || ++count > ProjectedGlyphPlaneRunLimit)
                     return false;
             }
-            else if (count != 0 || command.Callback is not null || command.UserData is UiGpuParticleFrame
+            else if (count != 0 || command.Callback is not null || command.UserData is (UiGpuParticleFrame or UiMeshBatch)
                 || command.IsBackdropComposite)
                 return false;
         }

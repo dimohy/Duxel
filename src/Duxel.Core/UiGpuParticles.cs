@@ -193,6 +193,11 @@ public sealed partial class UiDrawListBuilder
         frame.Validate();
         if (!IsPresentationPass)
             return;
+        AddGpuMarker(frame.Bounds, _currentTexture, frame);
+    }
+
+    private void AddGpuMarker(UiRect bounds, UiTextureId texture, object frame)
+    {
         // A marker triangle keeps this ordinary draw-list command alive. The backend
         // binds the GPU-generated stream; these three vertices are never displayed.
         EnsureCapacityFor(3, 3);
@@ -204,7 +209,7 @@ public sealed partial class UiDrawListBuilder
             _indices.Add(vertex);
         }
         // ElementCount describes the marker's CPU range. GPU range comes from the typed frame.
-        _commands.Add(new(_currentClipRect, _currentTexture, index, 3, 0, UserData: frame,
-            Bounds: frame.Bounds, HasBounds: true));
+        _commands.Add(new(_currentClipRect, texture, index, 3, 0, UserData: frame,
+            Bounds: bounds, HasBounds: true));
     }
 }

@@ -17,7 +17,8 @@ public static class DuxelWindowsApp
     [ModuleInitializer]
     internal static void RegisterPlatformRunner()
     {
-        DuxelApp.RegisterRunner(Run);
+        if (OperatingSystem.IsWindows())
+            DuxelApp.RegisterRunner(Run);
     }
 
     public static void Run(DuxelAppOptions options)
@@ -355,6 +356,7 @@ public static class DuxelWindowsApp
         )
         {
             TitleBarMode = window.TitleBarMode,
+            CanClose = window.CanClose,
             FollowSystemForcedColors = options.RespectSystemForcedColors,
             EnableOrderedInput = true,
             ExcludeFromCapture = window.ExcludeFromCapture,

@@ -37,6 +37,7 @@ public readonly record struct WindowsPlatformBackendOptions(
 )
 {
     public bool ExcludeFromCapture { get; init; }
+    public Func<bool>? CanClose { get; init; }
     public DuxelTitleBarMode TitleBarMode { get; init; } = DuxelTitleBarMode.Default;
     public bool FollowSystemForcedColors { get; init; } = true;
     public bool EnableOrderedInput
@@ -239,6 +240,7 @@ public sealed partial class WindowsPlatformBackend : IPlatformBackend, IWin32Pla
     private readonly bool _ownsFirstShowTransition;
     private readonly Dictionary<UiMouseCursor, nint> _cursorHandles;
     private readonly Action? _frameInvalidated;
+    private readonly Func<bool>? _canClose;
     private int _minTrackWidth;
     private int _minTrackHeight;
     private readonly int _logicalMinWidth;
@@ -322,6 +324,7 @@ public sealed partial class WindowsPlatformBackend : IPlatformBackend, IWin32Pla
         _inputBackend = new WindowsInputBackend(options.KeyRepeatSettingsProvider.GetSettings(), options.EnableOrderedInput, GetInputCoordinateScale);
         _cursorHandles = CreateCursorMap();
         _frameInvalidated = options.FrameInvalidated;
+        _canClose = options.CanClose;
         _colorScheme = WindowsSystemTheme.GetAppColorScheme();
         _forcedColors = WindowsSystemTheme.GetForcedColors();
         _prefersReducedMotion = WindowsSystemTheme.GetPrefersReducedMotion();
@@ -1670,6 +1673,11 @@ public sealed partial class WindowsPlatformBackend : IPlatformBackend, IWin32Pla
             case WmClose:
                 if (_trayIcon?.TryHandleClose(HideWindowToTray) == true)
                 {
+                    return 0;
+                }
+                if (_canClose?.Invoke() == false)
+                {
+                    _frameInvalidated?.Invoke();
                     return 0;
                 }
 

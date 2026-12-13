@@ -11,6 +11,12 @@ public readonly record struct UiRendererFrameMetrics(
     int DrawCalls, int ResidentHits, int ResidentCreates, int ResidentUpdates,
     ulong DepthAllocatedBytes, double GpuRenderMicroseconds)
 {
+    public int MeshDrawCalls { get; init; }
+    public int MeshInstances { get; init; }
+    public long MeshTriangles { get; init; }
+    public ulong MeshGeometryUploadBytes { get; init; }
+    public ulong MeshInstanceUploadBytes { get; init; }
+
     /// <summary>Framebuffer pixels repaired for scene content, excluding diagnostic cleanup.</summary>
     public UiRect RepaintBounds
     {

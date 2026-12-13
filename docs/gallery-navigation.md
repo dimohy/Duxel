@@ -2,7 +2,7 @@
 
 [Launch Gallery on Windows or Linux](../README.md#run-the-gallery). The Gallery runs actual Duxel widgets and shows C# examples for Fluent 2 and Material 3.
 
-To run from source, use `./run-gallery.ps1` from this checkout. Gallery 0.4.780 displays 60 Fluent 2 widgets and 159 Material 3 widgets. [Gallery navigation](../samples/Duxel.Gallery/GalleryNavigation.cs) counts registered widget examples. The [Material 3 inventory](material3-coverage.md) counts 152 public AndroidX 1.5.0 component names.
+To run from source, use `./run-gallery.ps1` from this checkout. Gallery 0.4.782 displays 60 Fluent 2 widgets and 159 Material 3 widgets. [Gallery navigation](../samples/Duxel.Gallery/GalleryNavigation.cs) counts registered widget examples. The [Material 3 inventory](material3-coverage.md) counts 152 public AndroidX 1.5.0 component names.
 
 Try [color selection](widget-sets.md#choosing-a-color-in-fluent-2) under **Fluent controls → Input and selection**. In **Carousel**, move the pointer away from the slides and move keyboard focus outside the carousel to allow autoplay. Switching to another window pauses the timer.
 
@@ -43,7 +43,7 @@ These examples keep their data inside the Gallery. They do not send replies or c
 
 ## Try the rendering experiments
 
-Open **Rendering APIs → Rendering experiments**. Choose **Set baseline**, change one setting, then **Copy readings**. Compare both readings with the viewport size and settings. **Copy scene code** gives you the [standalone scene](../samples/Duxel.Scenes). Open the page's C# tab to see how to call it.
+Open **Rendering APIs → Rendering experiments**. Choose **Set baseline**, change one setting, then **Copy readings**. Compare both readings with the viewport size and settings. **Copy scene code** gives you the [standalone scene](https://github.com/dimohy/Duxel.Game/tree/main/src/Duxel.Scenes). Open the page's C# tab to see how to call it.
 
 - **Layers and caching** lets you drag three overlapping panels with 72 objects each. Click a panel to bring it forward. Reverse the order to change which panel is in front, or switch geometry retention off to see the build count rise. The `LayerCompositionScene.cs` tab contains the independent scene used by the page.
 - **Camera and picking** has a draggable minimap, pointer-centered zoom, beacon selection, and a culling switch.
@@ -51,12 +51,13 @@ Open **Rendering APIs → Rendering experiments**. Choose **Set baseline**, chan
 - **Sprite throughput** compares CPU time for building draw lists of up to 16,384 stars. Check the mean, median and 95th percentile over 30 pairs.
 - **GPU particle simulation** lets you fill the arena, shrink it with a draggable gate, and step through the simulation.
 - **Bézier curves** lets you drag one handle to change both curves. Compare the [segment count and sampled error](rendering.md#read-the-rendering-experiments) for fixed and adaptive subdivision.
+- In [**Windpost 3D**](game.md), drag the sky to orbit the central windmill. Compare the scene with shadows, extra islands and surface normals on or off.
 
 ## Source launchers and page checks
 
 On a Windows development machine, run `./run-gallery.ps1` for Windows or `./run-gallery-linux.ps1` for Ubuntu on WSLg. Both scripts use the checkout containing the launcher, normally the repository root on `main`. They report its commit and include local edits when checking build inputs. When the build inputs and output match, the launcher reuses the existing Windows build or Linux publish output. A changed input or missing output triggers a build and displays compiler output. Each window uses a temporary runtime copy that is removed when it closes. Use `-Verbose` to see paths and runtime diagnostics. `-SourceRoot` selects a particular checkout.
 
-To verify a particular sequence of pages, use `./run-gallery.ps1 -VerifyPages @('Moonlake', 'Sprite throughput')`. On WSLg, use `./run-gallery-linux.ps1 -Managed -SampleArguments @('--verify-pages', 'artifacts/gallery-page-check', 'Moonlake', 'Sprite throughput')`. Use a fresh output directory for each run. The resulting `result.json` records the Vulkan presentations, content scale and text scale, and identifies the pending page if verification stops early.
+To verify a particular sequence of pages, use `./run-gallery.ps1 -VerifyPages @('Moonlake', 'Windpost 3D', 'Sprite throughput')`. On WSLg, use `./run-gallery-linux.ps1 -Managed -SampleArguments @('--verify-pages', 'artifacts/gallery-page-check', 'Moonlake', 'Windpost 3D', 'Sprite throughput')`. Use a fresh output directory for each run. The resulting `result.json` records the Vulkan presentations, content scale and text scale, and identifies the pending page if verification stops early.
 
 When the default Linux Gallery runs on WSLg, it uses the installed Windows fonts and accessibility text size if the Windows files and interop are available. WSLg controls the window scale for each monitor.
 

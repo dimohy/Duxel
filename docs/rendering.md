@@ -16,10 +16,11 @@ CodeView packs syntax-highlighted text and line numbers into a shared texture, s
 
 ## Game rendering and camera layers
 
-[Moonlake](../samples/Duxel.Moonlake) is a runnable Windows sample that composes a night landscape from eight layers. One animated camera drives the parallax. The sky, ridges, shore, water and foreground reuse geometry until the viewport changes. Water reflections and fireflies change every frame. Run it from the repository:
+[Moonlake](https://github.com/dimohy/Duxel.Game/tree/main/samples/Duxel.Moonlake) is a Windows and Linux sample that composes a night landscape from eight layers. One animated camera drives the parallax. The sky, ridges, shore, water and foreground reuse geometry until the viewport changes. Water reflections and fireflies change every frame. Run the following command from the root of the [Duxel.Game repository](https://github.com/dimohy/Duxel.Game).
 
 ```powershell
 dotnet run --project samples/Duxel.Moonlake -c Release
+dotnet run --project samples/Duxel.Moonlake -c Release -- --split
 ```
 
 ![The Moonlake panorama rendered in Duxel](images/moonlake-dusk.png)
@@ -30,7 +31,7 @@ Run the eight-gate race from above with `dotnet run --project samples/Duxel.Moon
 | --- | --- |
 | ![Dotted course and curved wake](images/moonlake-chart.png) | ![The sail and projected gate markers](images/moonlake-chase.png) |
 
-Both cameras share [MoonlakeRegatta](../samples/Duxel.Scenes/MoonlakeRegatta.cs). Its `Play(ui, bounds, elapsedSeconds, view)` method handles input, simulation and drawing. The [hull, sails and wake](../samples/Duxel.Scenes/MoonlakeBoat.cs) use the same position as the [gates](../samples/Duxel.Scenes/MoonlakeCourse.cs). The chase camera projects the gates through `UiLayer3D` and reuses their geometry. The water batches moving reflections with `AddSprites`. Keep one game instance when switching views. Call `Remove(ui)` before discarding its retained layers in a long-lived context.
+The [RegattaRace](https://github.com/dimohy/Duxel.Game/blob/main/src/Duxel.Scenes/RegattaRace.cs) class advances one simulation at 120 ticks per second. Pass the input from `GameInputMap.Read` to `race.Play(ui, bounds, elapsedSeconds, view, input)`. Use `PlaySplit` or the sample's `--split` option to show both views of that race. Press R after finishing to replay it. [MoonlakeRegatta](https://github.com/dimohy/Duxel.Game/blob/main/src/Duxel.Scenes/MoonlakeRegatta.cs) draws the boat and gates. Call `race.Boat.Remove(ui)` to free the retained layers when removing the race from a long-running host.
 
 In the Gallery, try **Watch a perfect run**, then **Start new race**. Switch between views without resetting the boat. **Replay last race** plays the last completed run at a fixed simulation rate of 120 steps per second. The demonstration and replay leave your personal best unchanged.
 
@@ -42,7 +43,7 @@ For a pannable scene, use [`UiCamera2D`](../src/Duxel.Core/UiCamera2D.cs) from `
 
 In Gallery, open **Combined examples → Moonlake** to play or pause the scene, read the API notes and switch between the exact C# files used by the build. **Project board · Fluent 2** follows a release checklist from a sortable task table and editor to progress and recent activity. **Document library · Material 3** lets you organize a weekend trip, search and sort documents, edit notes, and prepare the whole travel pack for offline use with undo. The document library uses sample data.
 
-To embed the scene elsewhere, reference the [Duxel.Scenes project](../samples/Duxel.Scenes/Duxel.Scenes.csproj) and keep one `MoonlakeScene` per view. The host supplies the drawing area and time:
+Add [Duxel.Scenes](https://www.nuget.org/packages/Duxel.Scenes/0.4.782) to your app. Keep one `MoonlakeScene` per view and pass the drawing area and time. See [games and the editor](game.md) for the 3D mesh API.
 
 ```csharp
 private readonly Duxel.Scenes.MoonlakeScene _lake = new();
@@ -51,7 +52,7 @@ private readonly Duxel.Scenes.MoonlakeScene _lake = new();
 _lake.Draw(ui, new UiRect(20, 40, 640, 360), (float)ui.GetTime());
 ```
 
-For your own artwork, [UiParallaxCamera](../src/Duxel.Core/UiParallaxCamera.cs) is part of Core. Create it with the drawing area and a displacement in logical pixels. Pass `camera.Layer(scrollFactor, depth)` as the layer's `Scene3D`. A factor of zero anchors the background and one follows the full displacement. Set `Clip` when the host scrolls. The [scene source](../samples/Duxel.Scenes/MoonlakeScene.cs) demonstrates transparent layers drawn back to front.
+For your own artwork, [UiParallaxCamera](../src/Duxel.Core/UiParallaxCamera.cs) is part of Core. Create it with the drawing area and a displacement in logical pixels. Pass `camera.Layer(scrollFactor, depth)` as the layer's `Scene3D`. A factor of zero anchors the background and one follows the full displacement. Set `Clip` when the host scrolls. The [scene source](https://github.com/dimohy/Duxel.Game/blob/main/src/Duxel.Scenes/MoonlakeScene.cs) demonstrates transparent layers drawn back to front.
 
 For 2D sprites that share a texture, pass a span of `UiSprite` to `UiDrawListBuilder.AddSprites`. It preserves the input order, tint, UVs and current clip while writing a batch of quads. With 3D layers, Vulkan omits fully off-camera dynamic geometry from the streamed buffers. Partially visible geometry still draws, and static geometry stays resident when the camera moves away.
 
@@ -72,4 +73,4 @@ Open [Rendering experiments](gallery-navigation.md#try-the-rendering-experiments
 
 ![Fixed and adaptive subdivisions of the same cubic curve](images/gallery-bezier.png)
 
-[BezierComparison](../samples/Duxel.Scenes/BezierComparison.cs) evaluates the cubic at 257 evenly spaced parameter values. For each sample it measures the distance to the nearest segment of the polyline. The largest of these distances estimates the error. The adaptive algorithm uses a subdivision tolerance of 2 or 0.35 logical pixels. The displayed sample maximum can miss peaks between sample points.
+[BezierComparison](https://github.com/dimohy/Duxel.Game/blob/main/src/Duxel.Scenes/BezierComparison.cs) evaluates the cubic at 257 evenly spaced parameter values. For each sample it measures the distance to the nearest segment of the polyline. The largest of these distances estimates the error. The adaptive algorithm uses a subdivision tolerance of 2 or 0.35 logical pixels. The displayed sample maximum can miss peaks between sample points.

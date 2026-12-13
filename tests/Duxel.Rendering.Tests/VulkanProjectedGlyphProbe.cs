@@ -46,7 +46,7 @@ public sealed unsafe partial class VulkanRendererBackend
             probe.Memory = resource.Memory;
             probe.Address = resource.Address;
             fixed (Pipeline* pipeline = &probe.Pipeline)
-                CreateProjectedGlyphPipeline(vertexCode, fragmentCode, pipeline);
+                CreateCustomDepthPipeline(vertexCode, fragmentCode, pipeline);
             return probe;
         }
         catch

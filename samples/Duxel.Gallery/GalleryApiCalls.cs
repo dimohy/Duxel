@@ -177,6 +177,13 @@ internal static class GalleryApiCalls
             draw.AddPolyline([start, handle.Value, bend, end], false, new(121, 148, 180));
             draw.AddBezierCubic(start, handle.Value, bend, end, new(255, 190, 74), 2, 32);
         }),
+        "UiDrawListBuilder.AddMesh" => Draw((UiImmediateContext ui, UiMeshBatch batch, UiRect area) =>
+        {
+            var scene = new UiLayer3D(System.Numerics.Matrix4x4.Identity) { Viewport = area, DepthScopeId = 1 };
+            if (ui.BeginLayer("model", new UiLayerOptions(false, 1, default) { Scene3D = scene }))
+                ui.GetWindowDrawList().AddMesh(batch);
+            ui.EndLayer();
+        }),
         "UiDrawListBuilder.AddGpuParticles" => Draw((UiImmediateContext ui, UiGpuParticleSystem particles, UiRect bounds, float seconds) =>
         {
             var frame = new UiGpuParticleFrame(particles, bounds, seconds, Radius: 4, Speed: 70);

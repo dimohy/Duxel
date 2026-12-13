@@ -205,16 +205,34 @@ public sealed unsafe partial class VulkanRendererBackend
         }
     }
 
-    private readonly record struct ProjectedGlyphStages(ShaderModule Vertex, ShaderModule Fragment);
+    private void CreateCustomDepthPipeline(ReadOnlySpan<byte> vertexCode, ReadOnlySpan<byte> fragmentCode, Pipeline* pipeline, bool mesh = false)
+    {
+        ShaderModule vertex = default, fragment = default;
+        try
+        {
+            vertex = CreateShaderModule(vertexCode);
+            fragment = CreateShaderModule(fragmentCode);
+            CreateGraphicsPipeline(customStages: new(vertex, fragment, mesh), customPipeline: pipeline);
+        }
+        finally
+        {
+            if (fragment.Handle != 0)
+                _vk.DestroyShaderModule(_device, fragment, null);
+            if (vertex.Handle != 0)
+                _vk.DestroyShaderModule(_device, vertex, null);
+        }
+    }
 
-    private unsafe void CreateGraphicsPipeline(bool createDepthVariants = false, bool compiledLayers = false, bool sharedBasis = false, bool sharedCamera = false, bool circleCutout = false, bool backdropComposite = false, bool projectedCapture = false, ProjectedGlyphStages? glyphStages = null, Pipeline* glyphPipeline = null, Format? targetFormat = null, bool flatWithDepth = false)
+    private readonly record struct CustomDepthStages(ShaderModule Vertex, ShaderModule Fragment, bool Mesh);
+
+    private unsafe void CreateGraphicsPipeline(bool createDepthVariants = false, bool compiledLayers = false, bool sharedBasis = false, bool sharedCamera = false, bool circleCutout = false, bool backdropComposite = false, bool projectedCapture = false, CustomDepthStages? customStages = null, Pipeline* customPipeline = null, Format? targetFormat = null, bool flatWithDepth = false)
     {
         if (_inlineGraphicsShaders)
         {
             _inlineVertexShader ??= LoadDefaultVertexShader();
             _inlineFragmentShader ??= LoadDefaultFragmentShader();
         }
-        else if (!flatWithDepth && !createDepthVariants && !circleCutout && !backdropComposite && !projectedCapture && glyphStages is null)
+        else if (!flatWithDepth && !createDepthVariants && !circleCutout && !backdropComposite && !projectedCapture && customStages is null)
         {
             _vertexShaderModule = CreateShaderModule(LoadDefaultVertexShader());
             _fragmentShaderModule = CreateShaderModule(LoadDefaultFragmentShader());
@@ -233,8 +251,8 @@ public sealed unsafe partial class VulkanRendererBackend
             _backdropFragmentShaderModule = CreateShaderModule(LoadFragmentShader(ResolveBlendFragmentResource("Duxel.Vulkan.Shaders.imgui_backdrop.frag.spv")));
             _backdropCutoutFragmentShaderModule = CreateShaderModule(LoadFragmentShader(ResolveBlendFragmentResource("Duxel.Vulkan.Shaders.imgui_backdrop_cutout.frag.spv")));
         }
-        var inlineVertex = !circleCutout && glyphStages is null ? _inlineVertexShader : null;
-        var inlineFragment = !circleCutout && !backdropComposite && glyphStages is null ? _inlineFragmentShader : null;
+        var inlineVertex = !circleCutout && customStages is null ? _inlineVertexShader : null;
+        var inlineFragment = !circleCutout && !backdropComposite && customStages is null ? _inlineFragmentShader : null;
         var entryPoint = VulkanMarshaling.StringToPtr("main");
 
         try
@@ -430,11 +448,11 @@ public sealed unsafe partial class VulkanRendererBackend
                 PDynamicState = &dynamicState,
                 Layout = _pipelineLayout,
                 RenderPass = _legacyRenderPasses?.GetPipelinePass(swapchainFormat, _msaaSampleCount,
-                    createDepthVariants || glyphStages.HasValue || flatWithDepth) ?? default,
+                    createDepthVariants || customStages.HasValue || flatWithDepth) ?? default,
                 Subpass = 0,
             };
 
-            if (glyphStages is { } glyph)
+            if (customStages is { } custom)
             {
                 var sampleCount = (uint)_msaaSampleCount;
                 var glyphSampleEntry = new SpecializationMapEntry { ConstantID = 0, Size = sizeof(uint) };
@@ -443,14 +461,19 @@ public sealed unsafe partial class VulkanRendererBackend
                     MapEntryCount = 1, PMapEntries = &glyphSampleEntry,
                     DataSize = sizeof(uint), PData = &sampleCount,
                 };
-                stages[0].Module = glyph.Vertex;
+                stages[0].Module = custom.Vertex;
                 stages[0].PSpecializationInfo = null;
-                stages[1].Module = glyph.Fragment;
-                stages[1].PSpecializationInfo = &glyphSpecialization;
+                stages[1].Module = custom.Fragment;
+                stages[1].PSpecializationInfo = custom.Mesh ? null : &glyphSpecialization;
+                if (custom.Mesh)
+                {
+                    colorBlendAttachment.DstColorBlendFactor = BlendFactor.OneMinusSrcAlpha;
+                    colorBlendAttachment.DstAlphaBlendFactor = BlendFactor.OneMinusSrcAlpha;
+                }
                 depthStencil.DepthTestEnable = true;
                 depthStencil.DepthWriteEnable = true;
                 depthStencil.DepthCompareOp = CompareOp.LessOrEqual;
-                Check(_vk.CreateGraphicsPipelines(_device, _pipelineCache, 1, &pipelineInfo, null, glyphPipeline));
+                Check(_vk.CreateGraphicsPipelines(_device, _pipelineCache, 1, &pipelineInfo, null, customPipeline));
                 return;
             }
 

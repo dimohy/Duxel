@@ -87,7 +87,7 @@ public sealed class UiPaintGroupContent : IDisposable
                 throw new ArgumentOutOfRangeException(nameof(lists), "Paint snapshot geometry exceeds64MiB.");
             foreach (var command in list.Commands)
             {
-                if (command.Callback is not null || command.UserData is UiGpuParticleFrame)
+                if (command.Callback is not null || command.UserData is (UiGpuParticleFrame or UiMeshBatch))
                     throw new NotSupportedException("External draw callbacks and mutable GPU particle frames cannot execute twice inside a paint group.");
                 if (command.ElementCount == 0)
                     continue;

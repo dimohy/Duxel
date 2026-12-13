@@ -629,7 +629,7 @@ public sealed unsafe partial class VulkanRendererBackend
             && a.TintFromTextureAlpha == b.TintFromTextureAlpha
             && a.IndexOffset + a.ElementCount == b.IndexOffset
             && MathF.Abs(a.Opacity - b.Opacity) <= 0.000001f
-            && a.UserData is not UiGpuParticleFrame && b.UserData is not UiGpuParticleFrame
+            && a.UserData is not (UiGpuParticleFrame or UiMeshBatch) && b.UserData is not (UiGpuParticleFrame or UiMeshBatch)
             && Equals(a.UserData, b.UserData);
     }
 

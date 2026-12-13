@@ -52,7 +52,7 @@ public sealed class GalleryReferenceGenerator : IIncrementalGenerator
         Add("Duxel.Core.UiInlineTextRun", "Code", "Markdown");
         Add("Duxel.Material3.Material");
         Add("Duxel.Material3.Material3Theme", "Scope");
-        Add("Duxel.Core.UiDrawListBuilder", "AddSprites", "AddImage", "AddGpuParticles", "AddRectFilled", "AddLine", "AddBezierCubic", "AddPolyline");
+        Add("Duxel.Core.UiDrawListBuilder", "AddSprites", "AddImage", "AddGpuParticles", "AddMesh", "AddRectFilled", "AddLine", "AddBezierCubic", "AddPolyline");
         Add("Duxel.Core.UiAnimationCurve", "Evaluate");
         Add("Duxel.Core.UiImmediateContext", "BeginLayer", "EndLayer", "TryReplayLayer", "AnimateFloat", "PushClipRect", "PopClipRect", "CaptureLeftPointer");
         Add("Duxel.Core.UiCamera2D", "WithZoomAt", "PanByScreenDelta", "ScreenToWorld");

@@ -1,4 +1,5 @@
 using Duxel.Core;
+using Duxel.Game;
 using Duxel.Scenes;
 
 namespace Duxel.Gallery;
@@ -11,6 +12,7 @@ internal sealed class MoonlakePage : IObserverPage, IObserverNaturalPage, IGalle
     private bool _playing = true;
     private double _time;
     private readonly RegattaRace _race = new();
+    private readonly GameInputMap _controls = new();
     private readonly UiState<string> _score = new(string.Empty);
     private Action? _onFinish;
     private UiSizedBox? _viewport;
@@ -75,17 +77,19 @@ internal sealed class MoonlakePage : IObserverPage, IObserverNaturalPage, IGalle
             Dux.Wrap(new(Spacing: 8, RunSpacing: 6, CrossAlignment: UiWrapCrossAlignment.Center),
                 Fluent.Button(GalleryText.Get("Start new race"), () => Start(RaceMode.Player)),
                 ghost, Fluent.Body1(() => _score.Value)),
-            Paragraph("Move the pointer between the buoys. Switch cameras during a race, then replay your last crossing of all eight gates."),
+            Paragraph("Use the pointer or A and D to steer. Switch views during the race and replay all eight gates."),
             Fluent.Subtitle2(GalleryText.Get("APIs used")),
             Paragraph("UiParallaxCamera.Layer moves the distant hills and nearby trees at different speeds."),
             Paragraph("BeginLayer and ContentVersion reuse the landscape geometry. AddSprites draws the moving reflections in order."),
             Paragraph("AddCircleFilled draws fireflies. RequestFrameAt schedules the next animation frame."),
-            Paragraph("MoonlakeRegatta.Play reads the pointer, scores each crossing and draws the course. UiLayer3D projects the gates in chase view."),
-            Paragraph("RegattaRace samples steering 120 times per second. The replay uses the same inputs, even if the frame rate changes."),
+            Paragraph("RegattaRace.Play reads the pointer, scores each crossing and draws the course. UiLayer3D projects the gates in chase view."),
+            Paragraph("Duxel.Game maps controls with GameInputMap. FixedStepClock and InputTape record and replay steering at 120 ticks per second."),
             Fluent.Subtitle2(GalleryText.Get("C# source")),
             Dux.Wrap(new(Spacing: 8, RunSpacing: 6),
                 SourceButton(nameof(MoonlakeScene)), SourceButton("MoonlakeLandscape"), SourceButton(nameof(MoonlakeRegatta)),
-                SourceButton("MoonlakeBoat"), SourceButton("MoonlakeCourse"), SourceButton(nameof(UiParallaxCamera)),
+                SourceButton("MoonlakeBoat"), SourceButton("MoonlakeCourse"), SourceButton(nameof(RegattaRace)),
+                SourceButton(nameof(GameInput)), SourceButton(nameof(FixedStepClock)), SourceButton(nameof(InputTape<float>)),
+                SourceButton(nameof(UiParallaxCamera)),
                 SourceButton("UiDrawListBuilder.Sprites"), SourceButton(nameof(MoonlakePage)))));
         sample.BindSource(() => _sourceFile, GalleryPageSource.ReadRaw);
         return sample;
@@ -123,6 +127,7 @@ internal sealed class MoonlakePage : IObserverPage, IObserverNaturalPage, IGalle
         var origin = ui.GetCursorScreenPos();
         var available = ui.GetContentRegionAvail();
         var bounds = new UiRect(origin.X, origin.Y, available.X, _height);
+        var input = _controls.Read(ui, bounds);
         if (ui.IsPresentationPass)
         {
             var now = ui.GetTime();
@@ -131,7 +136,7 @@ internal sealed class MoonlakePage : IObserverPage, IObserverNaturalPage, IGalle
             _lastDraw = now;
             var crossed = _race.Boat.GatesPassed;
             var visible = _view is { } mode
-                ? _race.Boat.Play(ui, bounds, (float)delta, mode, _race.Step)
+                ? _race.Play(ui, bounds, delta, mode, input)
                 : _scene.Draw(ui, bounds, (float)_time);
             if (_race.Boat.GatesPassed != crossed)
             {
@@ -154,55 +159,4 @@ internal sealed class MoonlakePage : IObserverPage, IObserverNaturalPage, IGalle
 
     public void Render(UiImmediateContext ui) => Sample.Render(ui);
     public void Dispose() => _sample?.Dispose();
-}
-
-internal enum RaceMode { Player, Training, Replay }
-
-internal sealed class RegattaRace
-{
-    private const float StepSeconds = 1f / 120;
-    private readonly List<float> _steering = new();
-    private float[] _recording = [];
-    private int _cursor;
-    private double _carry;
-    internal MoonlakeRegatta Boat { get; } = new();
-    internal RaceMode Mode { get; private set; }
-    internal int? Best { get; private set; }
-    internal bool HasRecording => _recording.Length > 0;
-    internal Action<float, float> Step { get; }
-
-    internal RegattaRace() => Step = Advance;
-
-    internal void Start(RaceMode mode)
-    {
-        if (mode == RaceMode.Replay && !HasRecording)
-            throw new InvalidOperationException("Finish a race before replaying it.");
-        Boat.Restart();
-        _steering.Clear();
-        _cursor = 0;
-        _carry = 0;
-        Mode = mode;
-    }
-
-    private void Advance(float elapsedSeconds, float target)
-    {
-        _carry += elapsedSeconds;
-        while (!Boat.Finished && _carry >= StepSeconds)
-        {
-            var input = Mode switch
-            {
-                RaceMode.Training => Boat.NextGateCenter,
-                RaceMode.Replay => _recording[_cursor++],
-                _ => target
-            };
-            if (Mode == RaceMode.Player) _steering.Add(input);
-            Boat.Advance(StepSeconds, input);
-            _carry -= StepSeconds;
-            if (Boat.Finished && Mode == RaceMode.Player)
-            {
-                Best = Math.Max(Best ?? 0, Boat.Score);
-                _recording = _steering.ToArray();
-            }
-        }
-    }
 }

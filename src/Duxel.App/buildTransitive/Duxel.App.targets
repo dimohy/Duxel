@@ -4,5 +4,9 @@
              Link="Duxel.%(Filename).txt" TargetPath="Duxel.%(Filename).txt"
              CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest"
              Visible="false" Pack="false" />
+    <Content Include="$(MSBuildThisFileDirectory)../Duxel.Core.ThirdPartyNotices.txt"
+             Link="Duxel.Core.ThirdPartyNotices.txt" TargetPath="Duxel.Core.ThirdPartyNotices.txt"
+             CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest"
+             Visible="false" Pack="false" />
   </ItemGroup>
 </Project>

@@ -2194,7 +2194,7 @@ Lake panorama	호수 풍경	湖の風景	湖景
 2D regatta	2D 보트 경주	2D ボートレース	2D 赛艇
 3D regatta	3D 보트 경주	3D ボートレース	3D 赛艇
 Steer with the pointer and sail between the eight pairs of buoys. Select a race to restart.	포인터를 좌우로 움직여 부표 사이를 통과하세요. 여덟 곳을 지나면 경주가 끝납니다. 경주 버튼을 다시 누르면 처음부터 시작합니다.	ポインターを左右に動かし、8 組のブイの間を通ります。レースを選び直すと再スタートします。	左右移动指针，驶过八对浮标。再次选择比赛即可重新开始。
-MoonlakeRegatta.Play reads the pointer, scores each crossing and draws the course. UiLayer3D projects the gates in chase view.	MoonlakeRegatta.Play가 포인터 위치를 읽어 부표 통과 여부를 판정하고 코스를 그립니다. 3D 모드에서는 UiLayer3D로 부표에 원근감을 줍니다.	MoonlakeRegatta.Play はポインター入力と通過判定を処理してコースを描き、追跡視点では UiLayer3D でゲートを投影します。	MoonlakeRegatta.Play 读取指针位置、判定得分并绘制赛道。追踪视角通过 UiLayer3D 投影浮标。
+RegattaRace.Play reads the pointer, scores each crossing and draws the course. UiLayer3D projects the gates in chase view.	RegattaRace.Play가 포인터 위치를 읽어 부표 통과 여부를 판정하고 코스를 그립니다. 3D 모드에서는 UiLayer3D로 부표에 원근감을 줍니다.	RegattaRace.Play はポインター入力と通過判定を処理してコースを描き、追跡視点では UiLayer3D でゲートを投影します。	RegattaRace.Play 读取指针位置、判定得分并绘制赛道。追踪视角通过 UiLayer3D 投影浮标。
 Rendering APIs	렌더링 API	描画 API	渲染 API
 Rendering experiments	렌더링 실험	描画の実験	渲染实验
 Compare drawing speed, layers, cameras and motion	그리기·레이어·카메라·모션 비교	描画・レイヤー・カメラ・動きの比較	比较绘制、图层、相机和动画
@@ -2609,8 +2609,8 @@ Replay	다시 보기	リプレイ	回放
 {0} · Gates {1}/8 · Score {2} · Best {3}	{0} · 부표 {1}/8 · 점수 {2} · 최고 {3}	{0} · ゲート {1}/8 · 得点 {2} · 最高 {3}	{0} · 浮标 {1}/8 · 得分 {2} · 最佳 {3}
 Perfect run	모든 부표 통과	全ゲート通過	通过所有浮标
 Missed gates {0}	놓친 부표 {0}번	通過できなかったゲート {0}	错过的浮标 {0}
-Move the pointer between the buoys. Switch cameras during a race, then replay your last crossing of all eight gates.	포인터를 움직여 부표 사이로 배를 모세요. 경기 중에 시점을 바꿀 수 있고, 여덟 구간을 모두 지나면 방금 끝난 경기를 다시 볼 수 있습니다.	ポインターでブイの間を進みます。途中で視点を変えたり、8 区間を走り終えてから直前のレースを再生したりできます。	移动指针引导小船穿过浮标。比赛时可切换视角，完成八段航程后可回放上一场比赛。
-RegattaRace samples steering 120 times per second. The replay uses the same inputs, even if the frame rate changes.	RegattaRace는 초당 120번 조향 값을 기록합니다. 다시 볼 때 프레임 속도가 바뀌어도 같은 시점에 같은 입력을 적용합니다.	RegattaRace は操舵を毎秒 120 回記録し、フレームレートが変わっても同じタイミングで入力を再現します。	RegattaRace 每秒记录 120 次转向输入。即使帧率变化，回放也会按原时间应用相同的输入。
+Use the pointer or A and D to steer. Switch views during the race and replay all eight gates.	포인터나 A·D 키로 배를 조종하세요. 경기 도중 시점을 바꾸거나 여덟 구간을 완주한 뒤 경기를 다시 볼 수 있습니다.	ポインターまたは A・D キーで操舵します。レース中の視点の切り替えや、全8区間のリプレイもできます。	使用指针或 A、D 键控制方向。比赛期间可切换视角，完赛后可回放全部八段航程。
+Duxel.Game maps controls with GameInputMap. FixedStepClock and InputTape record and replay steering at 120 ticks per second.	Duxel.Game의 GameInputMap이 조작을 처리합니다. FixedStepClock과 InputTape가 조향 값을 초당 120회 기록하고 같은 속도로 재생합니다.	Duxel.Game の GameInputMap が入力を処理し、FixedStepClock と InputTape が毎秒120回の操舵を記録・再生します。	Duxel.Game 使用 GameInputMap 处理输入。FixedStepClock 和 InputTape 每秒记录并回放 120 次转向输入。
 MarkdownLabel	MarkdownLabel	MarkdownLabel	MarkdownLabel
 Mix emphasis, inline code and color in a single label. Resize the window to see the text wrap.	라벨 하나에 강조 문구와 코드, 색상을 함께 넣었습니다. 창 너비를 줄이면 문장이 자연스럽게 줄바꿈됩니다.	1つのラベルに強調、コード、色を組み合わせています。ウィンドウ幅を狭めて折り返しを確認してください。	在同一标签内组合强调、代码和颜色。缩小窗口即可查看自动换行。
 **Release notes** · Read `CHANGELOG.md` before publishing.	**릴리스 노트** · 배포 전에 `CHANGELOG.md`를 확인하세요.	**リリースノート** · 公開前に `CHANGELOG.md` を確認してください。	**发行说明** · 发布前请阅读 `CHANGELOG.md`。
@@ -2776,3 +2776,14 @@ Use the method name, including its qualifier, to look up the available signature
 True for a keyboard request. Use this to offer suggestions even before the user types a prefix.	단축키로 요청하면 true입니다. 아직 입력한 글자가 없을 때도 후보를 보여 줄 수 있습니다.	ショートカットで要求すると true になります。未入力でも候補を表示できます。	通过快捷键请求时为 true。即使尚未输入前缀也可显示候选项。
 Read the source as it appears in the editor, before inserting a suggestion.	후보를 넣기 전의 전체 편집 내용을 읽습니다.	候補を挿入する前のソース全体を読み取ります。	读取插入候选项之前的完整源代码。
 Name of the person to greet.	인사를 받을 사람의 이름입니다.	挨拶する相手の名前です。	要问候的人的姓名。
+Windpost 3D	윈드포스트 3D	ウィンドポスト 3D	云端邮路 3D
+Explore a 3D game scene with depth testing, lighting and GPU instancing.	3D 게임 장면에서 깊이 검사와 조명, GPU 인스턴싱을 살펴보세요.	3D ゲームのシーンで深度テスト、ライティング、GPU インスタンシングを確認します。	在 3D 游戏场景中体验深度测试、光照和 GPU 实例化。
+Drag the sky to orbit the windmill. Toggle more islands and compare the number of instances and batches. Show the normals to see which way each surface faces.	하늘을 끌어 풍차 주위를 둘러보세요. 섬을 더 표시했을 때 인스턴스 수와 그리기 호출 횟수가 어떻게 달라지는지 비교해 보세요. 법선을 표시하면 색상으로 각 면의 방향을 알 수 있습니다.	空をドラッグして風車の周りを回ります。島を増やしてインスタンス数とバッチ数を比較してください。法線を表示すると、各面の向きが色で分かります。	拖动天空，环绕风车观察。切换岛屿数量，比较实例数和批次数。显示法线，通过颜色查看各个面的朝向。
+The Gallery and Game Studio share the Windpost landscape. A batch draws copies of a mesh with different transforms and colors. Depth testing keeps nearer surfaces in front.	갤러리와 게임 스튜디오는 윈드포스트의 풍경을 함께 사용합니다. 같은 메시의 위치와 색상을 바꾼 인스턴스를 한 번에 그립니다. 깊이 검사를 거치면 가까운 면이 뒤쪽을 가립니다.	ギャラリーと Game Studio は同じ風景を使います。変換や色を変えた同じメッシュを一括で描画し、深度テストで手前の面を表示します。	示例库和游戏工作室共用云端邮路的景观。批量绘制同一网格的实例，每个实例可以有不同的变换和颜色。深度测试让近处的表面遮挡远处的表面。
+Camera3D sets the view. MeshBatch culls objects outside it and submits each group to AddMesh in a depth-writing layer.	Camera3D로 시야를 정합니다. MeshBatch는 시야 밖의 물체를 제외한 뒤 깊이 값을 기록하는 레이어에서 묶음마다 AddMesh를 호출합니다.	Camera3D で視野を設定します。MeshBatch は視野外の物体を除き、深度を書き込むレイヤーでグループごとに AddMesh を呼び出します。	Camera3D 设置视野。MeshBatch 剔除视野外的物体，并在写入深度的图层中为每组调用 AddMesh。
+More islands	섬 더 표시	島を増やす	显示更多岛屿
+Cast shadows	그림자 표시	影を落とす	投射阴影
+Show normals	법선 표시	法線を表示	显示法线
+Turn windmill	풍차 돌리기	風車を回す	转动风车
+More islands {0} · shadows {1} · normals {2}	섬 더 표시 {0} · 그림자 {1} · 법선 {2}	島の追加 {0} · 影 {1} · 法線 {2}	更多岛屿 {0} · 阴影 {1} · 法线 {2}
+{0} instances · {1} batches · {2} triangles	인스턴스 {0}개 · 그리기 호출 {1}회 · 삼각형 {2}개	インスタンス {0} 個 · バッチ {1} 件 · 三角形 {2} 個	{0} 个实例 · {1} 个批次 · {2} 个三角形

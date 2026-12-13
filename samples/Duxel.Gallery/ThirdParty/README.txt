@@ -1,7 +1,8 @@
 Duxel Gallery for Windows
 
-See Duxel.LICENSE.txt, Duxel.NOTICE.txt, Duxel.Core.ThirdPartyNotices.txt
-and FluentSystemIcons-LICENSE.txt beside Duxel.Gallery.exe. Font licenses
+See Duxel.LICENSE.txt, Duxel.NOTICE.txt, Duxel.Core.ThirdPartyNotices.txt,
+Duxel.Game.LICENSE.txt, Duxel.Game.NOTICE.txt and FluentSystemIcons-LICENSE.txt
+beside Duxel.Gallery.exe. Font licenses
 are also included with the fonts in Assets/Fonts. The .NET runtime,
 System.IO.Hashing, YamlDotNet and Clipper2 notices accompany this file.
 Material3 includes AndroidX and the original hyphenation sources and

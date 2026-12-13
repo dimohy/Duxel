@@ -2,7 +2,7 @@
 
 [Windows 또는 Linux에서 Gallery를 실행](../README.ko.md#갤러리-실행하기)합니다. Gallery에서 Fluent 2와 Material 3 위젯을 조작하고 C# 코드를 볼 수 있습니다.
 
-소스에서 직접 실행하려면 이 저장소에서 `./run-gallery.ps1`을 사용하세요. 갤러리 0.4.780에는 Fluent 2 위젯 60개와 Material 3 위젯 159개가 표시됩니다. [갤러리 메뉴 코드](../samples/Duxel.Gallery/GalleryNavigation.cs)는 위젯으로 등록된 예제를 집계합니다. [Material 3 구현 현황](material3-coverage.ko.md)의 152개는 AndroidX 1.5.0의 공개 구성요소 이름을 센 결과입니다.
+소스에서 직접 실행하려면 이 저장소에서 `./run-gallery.ps1`을 사용하세요. 갤러리 0.4.782에는 Fluent 2 위젯 60개와 Material 3 위젯 159개가 표시됩니다. [갤러리 메뉴 코드](../samples/Duxel.Gallery/GalleryNavigation.cs)는 위젯으로 등록된 예제를 집계합니다. [Material 3 구현 현황](material3-coverage.ko.md)의 152개는 AndroidX 1.5.0의 공개 구성요소 이름을 센 결과입니다.
 
 **Fluent 컨트롤 → 입력과 선택**에서 [색 선택 예제](widget-sets.ko.md#fluent-2에서-색-선택하기)를 열어 보세요. **Carousel**에서 자동 재생을 켠 다음 마우스 포인터와 키보드 초점을 캐러셀 밖으로 옮기면 슬라이드가 넘어갑니다. 다른 창으로 전환하면 자동 재생이 잠시 멈춥니다.
 
@@ -43,7 +43,7 @@ Gallery에서 밝은 테마와 어두운 테마를 바꾸면 새 테마가 스�
 
 ## 렌더링 실험 둘러보기
 
-**렌더링 API → 렌더링 실험**을 엽니다. **기준값 저장**을 누르고 설정을 하나 바꾼 다음 **측정값 복사**를 누르세요. 처음 저장한 값과 현재 값, 장면 크기와 설정을 함께 비교할 수 있습니다. **장면 코드 복사**로 [갤러리와 분리된 C# 장면](../samples/Duxel.Scenes)을 가져오고, 해당 페이지의 C# 탭에서 호출 방법을 확인하세요.
+**렌더링 API → 렌더링 실험**을 엽니다. **기준값 저장**을 누르고 설정을 하나 바꾼 다음 **측정값 복사**를 누르세요. 처음 저장한 값과 현재 값, 장면 크기와 설정을 함께 비교할 수 있습니다. **장면 코드 복사**로 [갤러리와 분리된 C# 장면](https://github.com/dimohy/Duxel.Game/tree/main/src/Duxel.Scenes)을 가져오고, 해당 페이지의 C# 탭에서 호출 방법을 확인하세요.
 
 - **레이어 합성과 캐시**에서는 72개 오브젝트가 담긴 패널 세 장을 끌어 움직일 수 있습니다. 뒤쪽에 보이는 패널을 누르면 맨 앞으로 옵니다. 순서를 뒤집어 겹친 곳에서 선택되는 패널을 바꿔 보세요. 도형 유지 기능을 끄면 새로 만드는 레이어 수가 늘어납니다. `LayerCompositionScene.cs` 탭에는 페이지에서 호출하는 독립 장면의 소스가 있습니다.
 - **카메라와 객체 선택**에서는 미니맵을 끌어 이동하고, 포인터 주변을 확대·축소하거나 표식을 누릅니다. 화면 밖 객체를 제외할 때 그리기 제출 수가 어떻게 달라지는지도 확인할 수 있습니다.
@@ -51,12 +51,13 @@ Gallery에서 밝은 테마와 어두운 테마를 바꾸면 새 테마가 스�
 - **스프라이트 속도 비교**에서는 별을 최대 16,384개까지 늘려 두 API가 그리기 목록을 만드는 CPU 시간을 30쌍씩 측정합니다. 평균과 중앙값, 95백분위수를 비교하세요.
 - **GPU 입자 시뮬레이션**에서는 장면에 입자를 채우고, 문을 끌어 공간을 좁히거나 한 단계씩 진행할 수 있습니다.
 - **베지어 곡선**에서는 한쪽 제어점을 끌어 두 곡선을 함께 바꿉니다. 선분 수를 고정할 때와 굽은 곳을 더 잘게 나눌 때의 [오차와 선분 수](rendering.ko.md#렌더링-실험의-측정값-읽기)를 비교하세요.
+- [**윈드포스트 3D**](game.ko.md)에서 하늘을 끌어 풍차 주위를 둘러보세요. 섬을 더 표시하거나 그림자와 법선 표시를 켜고 끄면서 장면을 비교할 수 있습니다.
 
 ## 소스 실행과 화면 확인
 
 Windows 개발 환경에서는 `./run-gallery.ps1`로 Windows 창을, `./run-gallery-linux.ps1`로 WSLg의 Ubuntu 창을 엽니다. 두 실행기 모두 스크립트가 있는 저장소의 소스를 사용합니다. 기본 개발 경로는 저장소 루트의 `main`이며, 아직 커밋하지 않은 변경도 빌드에 반영합니다. 빌드 입력과 산출물이 그대로면 기존 Windows 빌드나 Linux 게시본으로 바로 실행합니다. 입력이 달라지거나 산출물이 없으면 컴파일 진행과 결과를 표시합니다. 창마다 사용한 임시 실행 사본은 종료할 때 정리합니다. 경로와 실행 진단을 자세히 보려면 `-Verbose`를 붙입니다. 특정 체크아웃은 `-SourceRoot`로 지정할 수 있습니다.
 
-특정 화면을 지정한 순서로 검사하려면 Windows에서 `./run-gallery.ps1 -VerifyPages @('Moonlake', 'Sprite throughput')`를 실행합니다. WSLg에서는 `./run-gallery-linux.ps1 -Managed -SampleArguments @('--verify-pages', 'artifacts/gallery-page-check', 'Moonlake', 'Sprite throughput')`를 실행합니다. 매번 새 결과 폴더를 사용하세요. `result.json`에는 Vulkan으로 표시한 화면, 창에 쓰는 배율과 글자 배율, 중간에 멈추면 표시를 기다리던 화면이 기록됩니다.
+특정 화면을 지정한 순서로 검사하려면 Windows에서 `./run-gallery.ps1 -VerifyPages @('Moonlake', 'Windpost 3D', 'Sprite throughput')`를 실행합니다. WSLg에서는 `./run-gallery-linux.ps1 -Managed -SampleArguments @('--verify-pages', 'artifacts/gallery-page-check', 'Moonlake', 'Windpost 3D', 'Sprite throughput')`를 실행합니다. 매번 새 결과 폴더를 사용하세요. `result.json`에는 Vulkan으로 표시한 화면, 창에 쓰는 배율과 글자 배율, 중간에 멈추면 표시를 기다리던 화면이 기록됩니다.
 
 WSLg에서 Linux 갤러리를 기본 설정으로 열면 Windows 파일과 프로그램에 접근할 수 있는 환경에서 Windows 글꼴과 접근성의 글자 크기 설정을 가져옵니다. 화면별 창 배율은 WSLg가 적용합니다.
 

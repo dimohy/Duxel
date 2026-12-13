@@ -30,7 +30,8 @@
                       LogicalName="GallerySource.%(Filename)%(Extension)" />
     <ProjectReference Include="../../src/Duxel.Fluent2/Duxel.Fluent2.csproj" />
     <ProjectReference Include="../../src/Duxel.Material3/Duxel.Material3.csproj" />
-    <ProjectReference Include="../Duxel.Scenes/Duxel.Scenes.csproj" PrivateAssets="all" />
+    <PackageReference Include="Duxel.Game" Version="$(DuxelGameVersion)" GeneratePathProperty="true" />
+    <PackageReference Include="Duxel.Scenes" Version="$(DuxelGameVersion)" GeneratePathProperty="true" />
     <ProjectReference Include="../../src/Duxel.Windows.App/Duxel.Windows.App.csproj" />
     <ProjectReference Include="../../src/Duxel.Core/Duxel.Core.csproj" PrivateAssets="all" />
     <ProjectReference Include="../../src/Duxel.Svg/Duxel.Svg.csproj" PrivateAssets="all" />
@@ -57,7 +58,7 @@
   </ItemGroup>
   <ItemGroup>
     <EmbeddedResource Include="Assets/Localization/GalleryLocalization.tsv" LogicalName="GalleryLocalization.tsv" />
-    <EmbeddedResource Include="../../samples/Duxel.Scenes/*.cs;../../src/Duxel.Core/UiImmediateContext.Layers.cs;../../src/Duxel.Core/UiImmediateContext.Animation.cs;../../src/Duxel.Core/UiGpuParticles.cs;../../src/Duxel.Core/UiCamera2D.cs;../../src/Duxel.Core/UiParallaxCamera.cs;../../src/Duxel.Core/UiDrawListBuilder.Sprites.cs" LogicalName="GallerySource.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="$(PkgDuxel_Game)/game-sources/*.cs;$(PkgDuxel_Scenes)/scene-sources/*.cs;../../src/Duxel.Core/UiImmediateContext.Layers.cs;../../src/Duxel.Core/UiImmediateContext.Animation.cs;../../src/Duxel.Core/UiGpuParticles.cs;../../src/Duxel.Core/UiCamera2D.cs;../../src/Duxel.Core/UiParallaxCamera.cs;../../src/Duxel.Core/UiDrawListBuilder.Sprites.cs" LogicalName="GallerySource.%(Filename)%(Extension)" />
     <EmbeddedResource Include="../../src/Duxel.Fluent2/Assets/FluentIcons/*.json" LogicalName="GalleryIcons.%(Filename)%(Extension)" />
     <EmbeddedResource Include="./*.cs" LogicalName="GallerySource.%(Filename)%(Extension)" />
   </ItemGroup>

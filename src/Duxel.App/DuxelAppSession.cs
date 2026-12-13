@@ -53,6 +53,8 @@ public sealed partial class DuxelAppSession
         ArgumentNullException.ThrowIfNull(options);
         ArgumentNullException.ThrowIfNull(platform);
         DuxelApp.ValidateOptions(options);
+        if (options.Window.ExcludeFromCapture && options.Frame.Capture != null)
+            throw new InvalidOperationException("Frame capture is disabled for this window.");
         if (options.Window.ExcludeFromCapture && !platform.IsWindowCaptureExcluded)
             throw new NotSupportedException("This platform did not configure native window capture exclusion.");
         Interlocked.Exchange(ref _exitRequested, 0);
@@ -405,7 +407,13 @@ public sealed partial class DuxelAppSession
                 var t3 = Stopwatch.GetTimestamp();
                 var rendererAllocatedBefore = work.AllocationSample.HasValue ? GC.GetAllocatedBytesForCurrentThread() : 0;
                 ownedMenus?.PrepareFrame(renderer, work.Data.OwnedMenuPopups);
-                var frameAccepted = renderer.TryRenderDrawData(work.Data);
+                bool frameAccepted;
+                if (options.Frame.Capture is { Pending: true } capture)
+                {
+                    frameAccepted = renderer.TryRenderAndCapture(work.Data, out var image);
+                    if (frameAccepted) capture.Complete(image);
+                }
+                else frameAccepted = renderer.TryRenderDrawData(work.Data);
                 var popupsPresented = !frameAccepted || ownedMenus?.TryPresent(work.Data.OwnedMenuPopups) != false;
                 var rendererAllocated = work.AllocationSample.HasValue
                     ? GC.GetAllocatedBytesForCurrentThread() - rendererAllocatedBefore : 0;

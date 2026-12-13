@@ -197,7 +197,9 @@ internal sealed class GalleryNavigation : IDisposable
              new("GPU particle simulation", "GPU particle simulation", "GPU particle simulation", renderingRegisteredAt),
              new("Motion and easing", "Motion and easing", "Motion and easing", renderingRegisteredAt),
              new(BezierPage.PageTitle, BezierPage.PageTitle, BezierPage.PageTitle,
-                 new(2026, 12, 12, 21, 8, 0, TimeSpan.FromHours(9)))],
+                 new(2026, 12, 12, 21, 8, 0, TimeSpan.FromHours(9))),
+             new(WindpostPage.PageTitle, WindpostPage.PageTitle, WindpostPage.PageTitle,
+                 new(2026, 12, 13, 9, 12, 0, TimeSpan.FromHours(9)))],
             preferredPage: true, kind: GalleryDestinationKind.Duxel);
         AddSection("Clipping, masks and projection", "Inspect coverage, grouping and compositing", media,
             [new("렌더링", "Rendering", "렌더링")],
