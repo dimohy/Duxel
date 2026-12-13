@@ -474,6 +474,9 @@ public sealed record class DuxelWindowOptions
 
 public sealed record class DuxelRendererOptions
 {
+    /// <summary>Collect frame counters, allocation deltas and supported GPU timestamps for this window.
+    /// The diagnostic profiling log remains opt-in.</summary>
+    public bool CollectFrameMetrics { get; init; }
     public int MinImageCount { get; init; } = 3;
     public int MaxFramesInFlight { get; init; } = 2;
     public DuxelPerformanceProfile Profile { get; init; } = DuxelPerformanceProfile.Display;

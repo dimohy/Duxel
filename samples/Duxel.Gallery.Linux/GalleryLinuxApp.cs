@@ -14,6 +14,8 @@ public static class GalleryLinuxApp
     {
         if (!OperatingSystem.IsLinux())
             throw new PlatformNotSupportedException("Run the Linux Gallery on Linux/X11.");
+        var captureLanguage = ObserverPresentationVerificationScreen.ParseCapture(ref args, allowFonts: true);
+        using var locale = GalleryText.Use(captureLanguage ?? GalleryLanguage.Korean);
         var arguments = GalleryLinuxArguments.Parse(args);
         var (fontPaths, verifyMode, verifyOutput, verifyPages) = arguments;
 
@@ -34,7 +36,8 @@ public static class GalleryLinuxApp
         ]), galleryFonts.Typography);
         var session = new DuxelAppSession();
         using var localized = verifyMode is null ? new GalleryLocalizedScreen(services, session) : null;
-        using var observer = verifyMode is not null && verifyMode != "--verify-presentation-reuse" ? new ObserverScreen(services, session) : null;
+        using var observer = verifyMode is not null && verifyMode != "--verify-presentation-reuse"
+            ? new ObserverScreen(services, session, captureLanguage ?? GalleryLanguage.Korean) : null;
         if (verifyMode == "--verify-presentation-reuse")
         {
             using var platform = new LinuxX11PlatformBackend(new(640, 360, "Duxel / owned native presentation probe")
@@ -112,7 +115,7 @@ public static class GalleryLinuxApp
         var verification = verifyMode is not null && sliderVerification is null
             ? new ObserverPresentationVerificationScreen(observer!, session, verifyOutput!,
                 gpuCamera : verifyMode is "--verify-gpu-camera" or "--verify-gpu-camera-reuse", liveHoliday : verifyMode == "--verify-live-holidays",
-                highResolutionCamera : verifyMode != "--verify-gpu-camera-reuse", pages: verifyPages) : null;
+                highResolutionCamera : verifyMode != "--verify-gpu-camera-reuse", pages: verifyPages, captureLanguage: captureLanguage) : null;
         var options = DuxelApp.Options<ObserverLinuxDesign>(sliderVerification ?? verification ?? (UiScreen)localized!,
             title: "Duxel Gallery (Linux)", width: GalleryNavigation.InitialWindowWidth, height: 900, vsync: false);
         try
@@ -125,6 +128,7 @@ public static class GalleryLinuxApp
                 SmartTextSelectionProvider = MaterialWidgetExamples.CreateSmartTextClassifier(),
                 Frame = options.Frame with
                 {
+                    Capture = verification?.Capture,
                     EnableIdleFrameSkip = sliderVerification is null,
                     UseEventDrivenPlatformLoop = true,
                     IsAnimationActiveProvider = () => sliderVerification is not null || !(localized?.UpdateOnlyOnChange ?? observer!.UpdateOnlyOnChange)

@@ -842,9 +842,11 @@ internal static class GalleryWorkflowTests
 
     internal static void CaptureWorkspaces(string directory, Action<bool, string> check)
     {
-        using var locale = GalleryText.Use(GalleryLanguage.Korean);
-        foreach (var (width, height, label) in new[] { (1440, 1040, "wide"), (800, 980, "narrow") })
+        foreach (var (width, height, label, language) in new[] {
+            (1440, 1040, "wide", GalleryLanguage.Korean), (800, 980, "narrow", GalleryLanguage.Korean),
+            (1440, 1040, "wide-en", GalleryLanguage.English), (800, 980, "narrow-en", GalleryLanguage.English) })
         {
+            using var locale = GalleryText.Use(language);
             using var fixture = new PresentationReuseTests.Fixture(1, true, PresentationTestPlatform.CreatePixelSized(width, height),
                 useR8ParagraphCoverage: true);
             var fonts = GalleryText.ConfigureFonts(new());
@@ -854,10 +856,14 @@ internal static class GalleryWorkflowTests
             fixture.Context.SetDesign(design);
             using var tree = new UiAccessibilityTree();
             fixture.Context.SetAccessibilityTree(tree);
-            using var gallery = new ObserverScreen(ObserverServices.CreateWindows());
+            using var gallery = new ObserverScreen(ObserverServices.CreateWindows(), language: language);
             foreach (var (page, name) in new[] { (ProjectBoardPage.PageTitle, "project-board"), (DocumentLibraryPage.PageTitle, "document-library"),
                 (OrderDeskPage.PageTitle, "orders"), (SupportInboxPage.PageTitle, "inbox"), ("Moonlake", "moonlake"), ("MarkdownLabel", "label"), ("CodeEditor", "codeeditor"), (GalleryYamlPage.PageTitle, "yaml"), ("Button", "button"), ("TeachingPopover", "teaching") })
             {
+                // Capture linked views as well as inline screenshots in both guide languages.
+                if (language == GalleryLanguage.English && (width < 1000
+                    ? page != SupportInboxPage.PageTitle
+                    : page is not ("CodeEditor" or GalleryYamlPage.PageTitle or OrderDeskPage.PageTitle))) continue;
                 gallery.SelectedPage = page;
                 void Draw(UiImmediateContext ui)
                 {
@@ -879,7 +885,7 @@ internal static class GalleryWorkflowTests
                     return false;
                 }
                 var nodes = tree.CaptureSnapshot().Elements.Select(element => element.Node).Where(node => !node.Offscreen).ToArray();
-                if (page == OrderDeskPage.PageTitle)
+                if (page == OrderDeskPage.PageTitle && language == GalleryLanguage.Korean)
                 {
                     // In an ellipsized label only three dots near the baseline occupy
                     // the final character cell. Check the upper strokes of the Hangul.
@@ -938,7 +944,7 @@ internal static class GalleryWorkflowTests
                 };
                 var markersVisible = markers.Select(GalleryText.Get).All(marker => nodes.Any(node => node.Name == marker &&
                     node.Bounds is { Width: > 0, Height: > 0 } bounds && bounds.X >= 0 && bounds.X + bounds.Width <= width + 1));
-                check(markersVisible, $"{name}: Korean heading and key controls fit at {width} DIP");
+                check(markersVisible, $"{name}: {language} heading and key controls fit at {width} DIP");
                 if (page == ProjectBoardPage.PageTitle)
                 {
                     var toggle = tree.CaptureSnapshot().Elements.Single(e => e.Node.Name == GalleryText.Get("Board view")).Node.Bounds;
@@ -966,7 +972,9 @@ internal static class GalleryWorkflowTests
                         .Select(c => new UiCharEvent(c)).ToArray() });
                     pixels = fixture.Capture(Draw, idle);
                     fixture.WriteCapturePng(Path.Combine(directory, $"suggest-{label}.png"), pixels);
-                    check(editor.Preview.Error?.Contains($"13행 {editor.CodeEditor!.Column}열 · }} 기호") == true,
+                    var expected = GalleryText.Format("Line {0}, column {1} · {2}", 13, editor.CodeEditor!.Column,
+                        GalleryText.Format("Finish the open collection with {0}.", "}"));
+                    check(editor.Preview.Error == expected,
                         $"Incomplete YAML points to the real caret and names the missing brace ({editor.Preview.Error})");
                     var choices = tree.CaptureSnapshot().Elements.Select(e => e.Node)
                         .Where(n => !n.Offscreen && n.Name is "label" or "maxLength" or "onTextLayout").ToArray();
@@ -975,6 +983,7 @@ internal static class GalleryWorkflowTests
                         $"YAML suggestions remain on screen at {width} DIP");
                     editor.Reset();
 
+                    if (language == GalleryLanguage.English) continue;
                     editor.Select("GalleryMenu");
                     fixture.Capture(Draw);
                     fixture.Capture(Draw);
@@ -1019,7 +1028,7 @@ internal static class GalleryWorkflowTests
                         fixture.Capture(Draw, input with { KeyEvents = [new(UiKey.Enter, true, KeyModifiers.None)] });
                         fixture.Capture(Draw, input with { KeyEvents = [new(UiKey.Enter, false, KeyModifiers.None)] });
                     }
-                    const string call = "return Fluent.Button(\"저장\", ";
+                    string call = $"return Fluent.Button(\"{GalleryText.Get("Save")}\", ";
                     fixture.Capture(Draw, input with { CharEvents = call.Select(c => new UiCharEvent(c)).ToArray() });
                     pixels = fixture.Capture(Draw);
                     fixture.WriteCapturePng(Path.Combine(directory, $"signature-{label}.png"), pixels);

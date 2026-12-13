@@ -2,7 +2,7 @@
 
 [Windows 또는 Linux에서 Gallery를 실행](../README.ko.md#갤러리-실행하기)합니다. Gallery에서 Fluent 2와 Material 3 위젯을 조작하고 C# 코드를 볼 수 있습니다.
 
-소스에서 직접 실행하려면 이 저장소에서 `./run-gallery.ps1`을 사용하세요. 갤러리 0.4.782에는 Fluent 2 위젯 60개와 Material 3 위젯 159개가 표시됩니다. [갤러리 메뉴 코드](../samples/Duxel.Gallery/GalleryNavigation.cs)는 위젯으로 등록된 예제를 집계합니다. [Material 3 구현 현황](material3-coverage.ko.md)의 152개는 AndroidX 1.5.0의 공개 구성요소 이름을 센 결과입니다.
+소스에서 직접 실행하려면 이 저장소에서 `./run-gallery.ps1`을 사용하세요. 갤러리 0.4.783에는 Fluent 2 위젯 60개와 Material 3 위젯 159개가 표시됩니다. [갤러리 메뉴 코드](../samples/Duxel.Gallery/GalleryNavigation.cs)는 위젯으로 등록된 예제를 집계합니다. [Material 3 구현 현황](material3-coverage.ko.md)의 152개는 AndroidX 1.5.0의 공개 구성요소 이름을 센 결과입니다.
 
 **Fluent 컨트롤 → 입력과 선택**에서 [색 선택 예제](widget-sets.ko.md#fluent-2에서-색-선택하기)를 열어 보세요. **Carousel**에서 자동 재생을 켠 다음 마우스 포인터와 키보드 초점을 캐러셀 밖으로 옮기면 슬라이드가 넘어갑니다. 다른 창으로 전환하면 자동 재생이 잠시 멈춥니다.
 
@@ -35,8 +35,8 @@ Gallery에서 밝은 테마와 어두운 테마를 바꾸면 새 테마가 스�
 | --- | --- |
 | [프로젝트 보드](../samples/Duxel.Gallery/ProjectBoardPage.cs) · Fluent 2 | 표를 정렬하고 작업을 고른 뒤 보드에서 카드를 옮겨 보세요. 변경을 취소한 뒤에도 같은 작업이 선택돼 있는지 확인합니다. |
 | [문서 보관함](../samples/Duxel.Gallery/DocumentLibraryPage.cs) · Material 3 | 여행 준비 목록에 문서를 넣고 메모를 남기세요. 오프라인으로 저장할 분량을 확인하고 목록을 복사합니다. |
-| [고객 문의함](../samples/Duxel.Gallery/SupportInboxPage.cs) · Fluent 2 | 문의를 맡고 답변 초안을 작성합니다. 다른 문의로 옮겼다 돌아와 초안을 이어 쓰고, 처리를 마친 문의를 다시 열어 보세요. [좁은 화면 보기](images/gallery-support-inbox.png) |
-| [카페 주문](../samples/Duxel.Gallery/OrderDeskPage.cs) · Material 3 | 메뉴를 담고 개인 컵 할인을 적용합니다. 수령인 이름을 입력하고 주문을 확정한 뒤 영수증을 복사하거나 같은 주문을 다시 편집하세요. [주문 화면 보기](images/gallery-order-desk.png) |
+| [고객 문의함](../samples/Duxel.Gallery/SupportInboxPage.cs) · Fluent 2 | 문의를 맡고 답변 초안을 작성합니다. 다른 문의로 옮겼다 돌아와 초안을 이어 쓰고, 처리를 마친 문의를 다시 열어 보세요. [좁은 화면 보기](images/gallery-support-inbox.ko.png) |
+| [카페 주문](../samples/Duxel.Gallery/OrderDeskPage.cs) · Material 3 | 메뉴를 담고 개인 컵 할인을 적용합니다. 수령인 이름을 입력하고 주문을 확정한 뒤 영수증을 복사하거나 같은 주문을 다시 편집하세요. [주문 화면 보기](images/gallery-order-desk.ko.png) |
 | [Moonlake](rendering.ko.md#게임-렌더링과-카메라-레이어) | 풍경을 둘러본 뒤 여덟 관문을 통과하는 경기를 시작하세요. 경기 도중 2D와 3D를 전환하고 완주 후 기록을 다시 재생할 수 있습니다. |
 
 예제 데이터는 갤러리 안에서만 바뀝니다. 고객에게 답변을 보내거나 실제로 결제하지 않습니다.
@@ -58,6 +58,17 @@ Gallery에서 밝은 테마와 어두운 테마를 바꾸면 새 테마가 스�
 Windows 개발 환경에서는 `./run-gallery.ps1`로 Windows 창을, `./run-gallery-linux.ps1`로 WSLg의 Ubuntu 창을 엽니다. 두 실행기 모두 스크립트가 있는 저장소의 소스를 사용합니다. 기본 개발 경로는 저장소 루트의 `main`이며, 아직 커밋하지 않은 변경도 빌드에 반영합니다. 빌드 입력과 산출물이 그대로면 기존 Windows 빌드나 Linux 게시본으로 바로 실행합니다. 입력이 달라지거나 산출물이 없으면 컴파일 진행과 결과를 표시합니다. 창마다 사용한 임시 실행 사본은 종료할 때 정리합니다. 경로와 실행 진단을 자세히 보려면 `-Verbose`를 붙입니다. 특정 체크아웃은 `-SourceRoot`로 지정할 수 있습니다.
 
 특정 화면을 지정한 순서로 검사하려면 Windows에서 `./run-gallery.ps1 -VerifyPages @('Moonlake', 'Windpost 3D', 'Sprite throughput')`를 실행합니다. WSLg에서는 `./run-gallery-linux.ps1 -Managed -SampleArguments @('--verify-pages', 'artifacts/gallery-page-check', 'Moonlake', 'Windpost 3D', 'Sprite throughput')`를 실행합니다. 매번 새 결과 폴더를 사용하세요. `result.json`에는 Vulkan으로 표시한 화면, 창에 쓰는 배율과 글자 배율, 중간에 멈추면 표시를 기다리던 화면이 기록됩니다.
+
+### 갤러리를 원하는 언어로 캡처하기
+
+저장소 루트에서 다음 명령을 실행하면 개인 언어 설정을 바꾸지 않고 갤러리 창을 엽니다. 지정한 순서로 화면을 캡처한 후 창이 닫힙니다. Windows와 Linux 실행기 모두 `--capture-pages`를 지원합니다.
+
+```sh
+dotnet run --project samples/Duxel.Gallery -c Release -f net11.0-windows -- --capture-pages artifacts/gallery-ko ko "Windpost 3D" SizedBox
+dotnet run --project samples/Duxel.Gallery.Linux -c Release -f net11.0 -- --capture-pages artifacts/gallery-linux-ko ko "개요"
+```
+
+새 폴더와 언어 코드(`ko`, `en`, `ja`, `zh-Hans`)를 지정하세요. 페이지 식별자는 언어에 따라 바뀌지 않습니다. 첫 번째 명령은 `001-ko.png`, `002-ko.png`와 `result.json`을 만듭니다. JSON에는 각 페이지의 식별자와 번역된 제목, 이미지 파일 이름이 기록됩니다. 두 언어로 문서를 만들 때는 같은 페이지를 두 번 캡처하고 메뉴와 실제 화면의 언어를 확인하세요. 캡처는 GPU의 작업이 끝나기를 기다리므로 성능을 측정할 때는 끄세요.
 
 WSLg에서 Linux 갤러리를 기본 설정으로 열면 Windows 파일과 프로그램에 접근할 수 있는 환경에서 Windows 글꼴과 접근성의 글자 크기 설정을 가져옵니다. 화면별 창 배율은 WSLg가 적용합니다.
 

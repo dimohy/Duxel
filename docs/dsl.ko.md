@@ -4,7 +4,7 @@ Duxel 화면은 YAML로 작성하고 `.duxel` 파일로 저장합니다. 빌드�
 
 ## Quick Note 실행
 
-[.NET 11 SDK](https://dotnet.microsoft.com/en-us/download/dotnet/11.0)와 Vulkan을 쓸 수 있는 그래픽 환경이 필요합니다. 저장소를 받은 뒤 루트에서 아래 명령을 실행합니다. [YAML 화면](../samples/fba/fluent_dsl_quickstart/QuickNote.duxel)과 [C# 진입 파일](../samples/fba/fluent_dsl_quickstart/app.cs)은 같은 폴더에 둡니다. 이 Fluent 2 예제는 [Duxel.Dsl 0.4.782](https://www.nuget.org/packages/Duxel.Dsl/0.4.782)을 사용합니다. 패키지는 같은 폴더의 `.duxel` 파일을 빌드와 파일 감시에 등록합니다.
+[.NET 11 SDK](https://dotnet.microsoft.com/en-us/download/dotnet/11.0)와 Vulkan을 쓸 수 있는 그래픽 환경이 필요합니다. 저장소를 받은 뒤 루트에서 아래 명령을 실행합니다. [YAML 화면](../samples/fba/fluent_dsl_quickstart/QuickNote.duxel)과 [C# 진입 파일](../samples/fba/fluent_dsl_quickstart/app.cs)은 같은 폴더에 둡니다. 이 Fluent 2 예제는 [Duxel.Dsl 0.4.783](https://www.nuget.org/packages/Duxel.Dsl/0.4.783)을 사용합니다. 패키지는 같은 폴더의 `.duxel` 파일을 빌드와 파일 감시에 등록합니다.
 
 ~~~powershell
 dotnet run --file samples/fba/fluent_dsl_quickstart/app.cs
@@ -53,7 +53,7 @@ view:
 2. 미리보기의 **메모** 칸에 글을 쓰세요. 입력란은 `bind`로 `Note` 값을 바꾸고 그 아래 문구는 `read`로 같은 값을 읽습니다. **저장**을 누르면 실습실에 호출한 동작의 이름이 표시됩니다. 앱에서 실제로 저장할 코드는 C#에 작성합니다.
 3. 마지막 줄의 닫는 중괄호를 지워 보세요. 오류가 난 위치를 알려 주고 직전까지 정상적으로 표시한 화면을 유지합니다. 중괄호를 다시 넣으면 편집한 결과가 나타납니다. **예제 초기화**는 선택한 실습을 처음 상태로 되돌리고 **YAML 복사**는 현재 코드를 복사합니다.
 
-![속성을 입력할 때 열리는 후보 목록과 오류가 있어도 유지되는 미리보기](images/gallery-yaml-completion.png)
+![속성을 입력할 때 열리는 후보 목록과 오류가 있어도 유지되는 미리보기](images/gallery-yaml-completion.ko.png)
 
 ### NativeAOT로 배포한 뒤에도 편집할 수 있는 범위
 
@@ -68,15 +68,15 @@ view:
 Fluent 2를 쓰려면 아래처럼 참조하고 `.duxel` 화면에 `using: [Fluent, Dux]`를 적습니다.
 
 ~~~csharp
-#:package Duxel.Dsl@0.4.782
-#:package Duxel.Fluent2@0.4.782
+#:package Duxel.Dsl@0.4.783
+#:package Duxel.Fluent2@0.4.783
 ~~~
 
 Material 3를 쓰려면 아래처럼 참조하고 `.duxel` 화면에 `using: [Material, Dux]`를 적습니다.
 
 ~~~csharp
-#:package Duxel.Dsl@0.4.782
-#:package Duxel.Material3@0.4.782
+#:package Duxel.Dsl@0.4.783
+#:package Duxel.Material3@0.4.783
 ~~~
 
 두 경우 모두 `Duxel.Generated.Views`의 `DslHost.Run(options, args)`로 앱을 실행합니다. 기존 앱을 `Duxel.Dsl`이 포함된 릴리스로 올릴 때는 `Duxel.FluentDsl` 참조를 `Duxel.Dsl`로 바꾸고 위젯 패키지도 같은 버전으로 맞춥니다. 기존 `.duxel` 파일과 `using` 선언은 그대로 쓸 수 있습니다. 기존 앱의 `FluentDslHost.Run` 호출도 동작합니다.

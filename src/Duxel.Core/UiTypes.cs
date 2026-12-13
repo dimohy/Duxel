@@ -2123,10 +2123,12 @@ public readonly record struct UiDrawCommand(
     public bool IsBackdropComposite => WhiteBackdropTextureId.HasValue;
     public bool IsLinearGradientPrimitive => Kind == UiDrawCommandKind.RectFilledPrimitives && VertexOffset == (uint)UiRectGeometryVariant.LinearGradient;
     public bool IsImagePrimitive => Kind == UiDrawCommandKind.RectFilledPrimitives && VertexOffset == (uint)UiRectGeometryVariant.Image;
+    public bool IsSpritePrimitive => Kind == UiDrawCommandKind.RectFilledPrimitives && VertexOffset == (uint)UiRectGeometryVariant.Sprite;
     public bool UsesPairedPrimitiveRecords => Kind == UiDrawCommandKind.RectFilledPrimitives
         && VertexOffset is (uint)UiRectGeometryVariant.LinearGradient or (uint)UiRectGeometryVariant.Image
             or (uint)UiRectGeometryVariant.RadialGradient or (uint)UiRectGeometryVariant.SweepGradient
-            or (uint)UiRectGeometryVariant.SoftShadow or (uint)UiRectGeometryVariant.PatternedRipple;
+            or (uint)UiRectGeometryVariant.SoftShadow or (uint)UiRectGeometryVariant.PatternedRipple
+            or (uint)UiRectGeometryVariant.Sprite;
     internal bool UsesGradientStopRecords => Kind == UiDrawCommandKind.RectFilledPrimitives && VertexOffset == (uint)UiRectGeometryVariant.GradientStops;
     internal bool UsesVariablePrimitiveRecords => Kind == UiDrawCommandKind.RectFilledPrimitives && IsVariablePrimitiveVariant(VertexOffset);
     internal static bool IsVariablePrimitiveVariant(uint variant) => variant is (uint)UiRectGeometryVariant.GradientStops
@@ -2574,15 +2576,15 @@ public sealed partial record class UiDrawList(
 
         var commandCount = Commands.Count;
         var commandBuffer = commandCount > 0 ? ArrayPool<UiDrawCommand>.Shared.Rent(commandCount) : Array.Empty<UiDrawCommand>();
-        var offset = 0u;
         for (var i = 0; i < commandCount; i++)
         {
             ref readonly var cmd = ref Commands.ItemRef(i);
             commandBuffer[i] = cmd with
             {
-                IndexOffset = offset
+                // Expanding each original index into its own vertex preserves index
+                // positions. Primitive offsets refer to a different buffer entirely.
+                UserData = UiFrameStreams.Detach(cmd.UserData)
             };
-            offset += cmd.ElementCount;
         }
 
         return new UiDrawList(
@@ -2615,6 +2617,7 @@ public sealed partial record class UiDrawList(
             var scaledRect = new UiRect(rect.X * scale.X, rect.Y * scale.Y, rect.Width * scale.X, rect.Height * scale.Y);
             commandBuffer[i] = cmd with
             {
+                UserData = UiFrameStreams.Detach(cmd.UserData),
                 ClipRect = scaledRect
             };
         }
@@ -2870,6 +2873,7 @@ public sealed partial record class UiDrawData(
     {
         get; init;
     }
+    internal UiFrameStreams.Lease? Streams { get; init; }
     public ulong DrawDataFrameId
     {
         get; init;
@@ -2937,6 +2941,7 @@ public sealed partial record class UiDrawData(
             leases.Return();
         }
         LayerFrameLease?.Return();
+        Streams?.Return();
     }
 
     public UiDrawData ScaleClipRects(UiVector2 scale)

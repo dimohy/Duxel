@@ -162,7 +162,7 @@ public sealed partial class DuxelAppSession
             options.WhiteTextureId,
             rendererDiagnosticsLog,
             rendererOptions.MaxFramesInFlight
-        ), instanceStartup);
+        ) { CollectFrameMetrics = rendererOptions.CollectFrameMetrics }, instanceStartup);
 
         var renderedFrameNumber = 0;
         long lastPresentedResizeSequence = 0;
@@ -1133,7 +1133,7 @@ public sealed partial class DuxelAppSession
 
     private static UiImageTexture? CreateWindowIconTexture(DuxelWindowOptions window, IPlatformBackend platform)
     {
-        if (platform is IWindowIconProvider iconProvider)
+        if (platform is IWindowIconProvider { HasWindowIcon: true } iconProvider)
         {
             var image = iconProvider.GetWindowIconImage();
             return new UiImageTexture(WindowIconTextureId, image.Width, image.Height, image.RgbaPixels);

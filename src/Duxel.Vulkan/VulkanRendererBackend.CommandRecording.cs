@@ -41,6 +41,7 @@ public sealed unsafe partial class VulkanRendererBackend
         RecordShaderBrushes(commandBuffer);
         vectorCounts = RecordVectorScenes(commandBuffer, timestampQueryPool);
         RecordPaintGroups(commandBuffer, imageIndex);
+        RecordMeshPasses(commandBuffer);
 
         AcquireFrameColorAttachments(commandBuffer, imageIndex);
         var contentArea = _damageArea;

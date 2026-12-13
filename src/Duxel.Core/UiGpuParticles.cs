@@ -147,6 +147,8 @@ public sealed class UiGpuParticleSystem : IDisposable
 }
 
 /// <summary>One simulation step, submitted once per renderer frame even when drawn in several views.</summary>
+/// <remarks>Set CollisionIterations to zero for effects such as sparks. Particles still
+/// move and respect the bounds, but require no spatial grid or pairwise solver.</remarks>
 public sealed record UiGpuParticleFrame(UiGpuParticleSystem System, UiRect Bounds, float DeltaSeconds,
     float Radius = 6, float Speed = 160, int Sides = 5, float MaximumAngularSpeed = 4.5f,
     int CollisionIterations = 2)
@@ -171,13 +173,14 @@ public sealed record UiGpuParticleFrame(UiGpuParticleSystem System, UiRect Bound
         if (!float.IsFinite(DeltaSeconds) || DeltaSeconds < 0 || DeltaSeconds > .05f
             || !float.IsFinite(Radius) || Radius <= 0 || !float.IsFinite(Speed) || Speed < 0
             || !float.IsFinite(MaximumAngularSpeed) || MaximumAngularSpeed < 0
-            || CollisionIterations < 1 || CollisionIterations > 8
+            || CollisionIterations < 0 || CollisionIterations > 8
             || !float.IsFinite(Bounds.X) || !float.IsFinite(Bounds.Y)
             || !float.IsFinite(Bounds.Width) || !float.IsFinite(Bounds.Height)
             || Bounds.Width < Radius * Snapshot.MaximumSizeScale * 2 || Bounds.Height < Radius * Snapshot.MaximumSizeScale * 2)
             throw new ArgumentOutOfRangeException(nameof(UiGpuParticleFrame));
         if (Math.Max(3, (long)Sides + Snapshot.MaximumSideOffset) > Snapshot.MaximumSides)
             throw new ArgumentOutOfRangeException(nameof(Sides));
+        if (CollisionIterations == 0) return;
         var cellSize = Radius * Snapshot.MaximumSizeScale * 2;
         if (!float.IsFinite(cellSize) || cellSize <= 0
             || Math.Ceiling(Bounds.Width / (double)cellSize) * Math.Ceiling(Bounds.Height / (double)cellSize) > 1_048_576)

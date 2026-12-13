@@ -26,10 +26,26 @@ public sealed unsafe partial class LinuxUiImageDecoder : IUiImageDecoder
         var fullPath = Path.GetFullPath(path);
         if (!File.Exists(fullPath))
             throw new FileNotFoundException("Image file not found.", fullPath);
+        if (Path.GetExtension(fullPath).Equals(".ico", StringComparison.OrdinalIgnoreCase))
+            return DecodeIcon(File.ReadAllBytes(fullPath));
         nint error = 0;
-        var icon = Path.GetExtension(fullPath).Equals(".ico", StringComparison.OrdinalIgnoreCase)
-            ? ReadIcon(fullPath) : default;
-        var image = icon.Data is null ? gdk_pixbuf_new_from_file(fullPath, &error) : LoadBuffer(icon.Data, icon.Codec, &error);
+        var image = gdk_pixbuf_new_from_file(fullPath, &error);
+        return ReadImage(image, error);
+    }
+
+    /// <summary>Decodes the first entry of an in-memory ICO using the same rules as a file.</summary>
+    public UiImageData DecodeIcon(ReadOnlySpan<byte> bytes)
+    {
+        if (!OperatingSystem.IsLinux() || !Environment.Is64BitProcess)
+            throw new PlatformNotSupportedException("The GdkPixbuf image decoder requires 64-bit Linux.");
+        var icon = ReadIcon(bytes);
+        nint error = 0;
+        var image = LoadBuffer(icon.Data, icon.Codec, &error);
+        return ReadImage(image, error);
+    }
+
+    private static UiImageData ReadImage(nint image, nint error)
+    {
         try
         {
             if (error != 0)
@@ -79,27 +95,26 @@ public sealed unsafe partial class LinuxUiImageDecoder : IUiImageDecoder
         }
     }
 
-    private static (byte[]? Data, string Codec) ReadIcon(string path)
+    private static (byte[] Data, string Codec) ReadIcon(ReadOnlySpan<byte> bytes)
     {
-        var bytes = File.ReadAllBytes(path);
         if (bytes.Length < 22 || BinaryPrimitives.ReadUInt16LittleEndian(bytes) != 0
-            || BinaryPrimitives.ReadUInt16LittleEndian(bytes.AsSpan(2)) != 1)
+            || BinaryPrimitives.ReadUInt16LittleEndian(bytes[2..]) != 1)
             throw new InvalidDataException("Invalid ICO directory.");
-        var count = BinaryPrimitives.ReadUInt16LittleEndian(bytes.AsSpan(4));
+        var count = BinaryPrimitives.ReadUInt16LittleEndian(bytes[4..]);
         if (count == 0 || bytes.Length < 6 + count * 16)
             throw new InvalidDataException("Incomplete ICO directory.");
-        var length = BinaryPrimitives.ReadUInt32LittleEndian(bytes.AsSpan(14));
-        var offset = BinaryPrimitives.ReadUInt32LittleEndian(bytes.AsSpan(18));
+        var length = BinaryPrimitives.ReadUInt32LittleEndian(bytes[14..]);
+        var offset = BinaryPrimitives.ReadUInt32LittleEndian(bytes[18..]);
         if (offset < 6 + count * 16 || length == 0 || (ulong)offset + length > (ulong)bytes.Length)
             throw new InvalidDataException("Invalid ICO frame bounds.");
-        var frame = bytes.AsSpan((int)offset, (int)length);
+        var frame = bytes.Slice((int)offset, (int)length);
         // ICO has two explicit encodings: DIB and an embedded PNG frame.
         ReadOnlySpan<byte> png = [137, 80, 78, 71, 13, 10, 26, 10];
         if (frame.StartsWith(png))
             return (frame.ToArray(), "png");
         // Present only directory entry zero, keeping first-frame semantics for multi-size DIB icons.
         var single = new byte[checked(22 + frame.Length)];
-        bytes.AsSpan(0, 22).CopyTo(single);
+        bytes[..22].CopyTo(single);
         BinaryPrimitives.WriteUInt16LittleEndian(single.AsSpan(4), 1);
         BinaryPrimitives.WriteUInt32LittleEndian(single.AsSpan(18), 22);
         frame.CopyTo(single.AsSpan(22));

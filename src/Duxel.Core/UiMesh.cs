@@ -59,25 +59,62 @@ public readonly record struct UiMeshInstance(
     Matrix4x4 World, Vector4 Tint, float Roughness = 0.75f, float Metallic = 0f,
     float AlphaCutoff = 0.01f, UiMeshShader Shader = UiMeshShader.Lit);
 
+/// <summary>A point light in world units. The contribution falls smoothly to zero at Range.</summary>
+[StructLayout(LayoutKind.Sequential)]
+public readonly record struct UiPointLight(Vector3 Position, float Range, Vector3 Color, float Intensity);
+
+/// <summary>A directional light camera. Bias is normalized depth and NormalBias is in world units.
+/// Use the default value to disable the shadow pass.</summary>
+[StructLayout(LayoutKind.Sequential)]
+public readonly record struct UiShadowMap(Matrix4x4 ViewProjection, float Strength, float Bias, float NormalBias, int Resolution)
+{
+    public bool Enabled => Strength > 0;
+}
+
+/// <summary>Composite an isolated mesh layer after resolving its samples. Exposure is in stops,
+/// saturation is an offset from natural color, and vignette and glow are strengths. Zero is neutral.
+/// All batches in this dedicated mesh layer must use one view and clip. Its depth is private.</summary>
+[StructLayout(LayoutKind.Sequential)]
+public readonly record struct UiMeshPostEffects(float Exposure, float Saturation, float Vignette, float Glow)
+{
+    public bool Enabled => this != default;
+}
+
 /// <summary>Row-vector view-projection, world-space eye and directional light. Clip depth ranges from zero to one.</summary>
 [StructLayout(LayoutKind.Sequential)]
 public readonly record struct UiMeshView(
     Matrix4x4 ViewProjection, Vector3 Eye, float Ambient, Vector3 ToLight, float Intensity, Vector3 LightColor, float FogDensity,
-    Vector3 FogColor, float FogStart);
+    Vector3 FogColor, float FogStart)
+{
+    public UiPointLight PointLight { get; init; }
+    public UiShadowMap ShadowMap { get; init; }
+    public UiMeshPostEffects PostEffects { get; init; }
+}
 
 /// <summary>Snapshot of an indexed, instanced draw. All instances share a texture and an optional skin pose.</summary>
 public sealed class UiMeshBatch
 {
-    private readonly UiMeshInstance[] _instances;
-    private readonly Matrix4x4[] _joints;
-    public UiMeshGeometry Geometry { get; }
-    public UiMeshView View { get; }
-    public UiTextureId Texture { get; }
-    public ReadOnlySpan<UiMeshInstance> Instances => _instances;
-    public ReadOnlySpan<Matrix4x4> Joints => _joints;
+    private UiMeshInstance[] _instances = [];
+    private PooledBuffer<UiMeshInstance>? _transferred;
+    private Matrix4x4[] _joints = [];
+    private int _instanceCount, _jointCount;
+    private UiMeshGeometry? _geometry;
+    public UiMeshGeometry Geometry => _geometry ?? throw new ObjectDisposedException(nameof(UiMeshBatch));
+    public UiMeshView View { get; private set; }
+    public UiTextureId Texture { get; private set; }
+    public ReadOnlySpan<UiMeshInstance> Instances => _transferred is { Count: > 0 }
+        ? _transferred.AsSpan() : _instances.AsSpan(0, _instanceCount);
+    public ReadOnlySpan<Matrix4x4> Joints => _joints.AsSpan(0, _jointCount);
+    internal bool FrameOwned { get; }
+
+    internal UiMeshBatch() => FrameOwned = true;
 
     public UiMeshBatch(UiMeshGeometry geometry, UiMeshView view, ReadOnlySpan<UiMeshInstance> instances,
         UiTextureId texture = default, ReadOnlySpan<Matrix4x4> joints = default)
+        => Set(geometry, view, instances, texture, joints);
+
+    internal void Set(UiMeshGeometry geometry, in UiMeshView view, ReadOnlySpan<UiMeshInstance> instances,
+        UiTextureId texture, ReadOnlySpan<Matrix4x4> joints, UiMeshInstanceBuffer? source = null)
     {
         ArgumentNullException.ThrowIfNull(geometry);
         if (instances.IsEmpty) throw new ArgumentException("At least one instance is required.", nameof(instances));
@@ -88,19 +125,52 @@ public sealed class UiMeshBatch
             || !float.IsFinite(view.ToLight.LengthSquared()) || !Nonnegative(view.Ambient)
             || !Nonnegative(view.Intensity) || !Nonnegative(view.FogDensity) || !Nonnegative(view.FogStart))
             throw new ArgumentException("Invalid camera, lighting or fog.", nameof(view));
-        Geometry = geometry;
-        View = view;
-        Texture = texture;
-        _instances = instances.ToArray();
-        _joints = joints.ToArray();
-        foreach (ref readonly var instance in Instances)
+        var point = view.PointLight;
+        if (!Finite(point.Position) || !Finite(point.Color) || Vector3.Min(point.Color, Vector3.Zero) != Vector3.Zero ||
+            !Nonnegative(point.Intensity) || !Nonnegative(point.Range) || (point.Intensity > 0 && point.Range <= 0))
+            throw new ArgumentException("Invalid point light.", nameof(view));
+        var shadow = view.ShadowMap;
+        if (!Unit(shadow.Strength) || !Unit(shadow.Bias) || !Nonnegative(shadow.NormalBias) ||
+            !Finite(shadow.ViewProjection) || (shadow.Resolution != 0 &&
+            (shadow.Resolution is < 128 or > 4096 || !BitOperations.IsPow2(shadow.Resolution))) ||
+            (shadow.Enabled && (shadow.Resolution == 0 || !Matrix4x4.Invert(shadow.ViewProjection, out _))))
+            throw new ArgumentException("Invalid shadow projection, strength, bias or resolution.", nameof(view));
+        var post = view.PostEffects;
+        if (!float.IsFinite(post.Exposure) || MathF.Abs(post.Exposure) > 4 ||
+            !float.IsFinite(post.Saturation) || MathF.Abs(post.Saturation) > 1 ||
+            !Unit(post.Vignette) || !Unit(post.Glow))
+            throw new ArgumentException("Invalid mesh post-processing settings.", nameof(view));
+        foreach (ref readonly var instance in instances)
         {
             if (!Finite(instance.World) || !Finite(instance.Tint) || !Unit(instance.Roughness)
                 || !Unit(instance.Metallic) || !Nonnegative(instance.AlphaCutoff) || !Enum.IsDefined(instance.Shader))
                 throw new ArgumentException("Invalid instance transform or material.", nameof(instances));
         }
-        foreach (ref readonly var joint in Joints)
+        foreach (ref readonly var joint in joints)
             if (!Finite(joint)) throw new ArgumentException("Invalid joint matrix.", nameof(joints));
+        _geometry = geometry;
+        View = view;
+        Texture = texture;
+        UiFrameStreams.Copy(joints, ref _joints, FrameOwned);
+        if (source is null)
+        {
+            UiFrameStreams.Copy(instances, ref _instances, FrameOwned);
+            _instanceCount = instances.Length;
+        }
+        else
+        {
+            // Neither side exposes writable spans. The previous lease is already
+            // retired, so its empty storage can go straight back to the producer.
+            (_transferred, source.Storage) = (source.Storage, _transferred ?? new());
+        }
+        _jointCount = joints.Length;
+    }
+
+    internal void Reset()
+    {
+        _geometry = null;
+        _transferred?.Clear();
+        _instanceCount = _jointCount = 0;
     }
 
     internal static bool Finite(Vector3 v) => float.IsFinite(v.X) && float.IsFinite(v.Y) && float.IsFinite(v.Z);
@@ -119,8 +189,18 @@ public sealed partial class UiDrawListBuilder
     {
         ArgumentNullException.ThrowIfNull(batch);
         if (!IsPresentationPass) return;
+        AppendMesh(batch, RequireMeshViewport());
+    }
+
+    internal UiRect RequireMeshViewport()
+    {
         if (_scene3D is not { WriteDepth: true, Viewport: { } viewport } || viewport.Width <= 0 || viewport.Height <= 0)
             throw new InvalidOperationException("Mesh rendering needs a depth-writing 3D layer with a viewport.");
+        return viewport;
+    }
+
+    internal void AppendMesh(UiMeshBatch batch, UiRect viewport)
+    {
         var texture = batch.Texture == default ? _sharedData?.WhiteTexture ?? _currentTexture : batch.Texture;
         AddGpuMarker(viewport, texture, batch);
     }

@@ -113,7 +113,7 @@ public sealed unsafe partial class VulkanRendererBackend
         // Frame resources survive ordinary recreation. Their round-robin slot
         // and the age used by deferred frees/cache eviction must keep advancing.
         _profileResizeSyncTicks += EndResizeProfileTiming(resizeStage);
-        if (_profilingEnabled)
+        if (_profileLoggingEnabled)
             WriteVulkanProfileLine($"[duxel-vk-resize] width={_swapchainExtent.Width} height={_swapchainExtent.Height} msaa={(int)_msaaSampleCount} wait={TicksToMicroseconds(_profileResizeWaitTicks - beforeWait):0.000} create={TicksToMicroseconds(_profileResizeCreateTicks - beforeCreate):0.000} targets={TicksToMicroseconds(_profileResizeTargetsTicks - beforeTargets):0.000} sync={TicksToMicroseconds(_profileResizeSyncTicks - beforeSync):0.000} retired={_retiredPresentations.Count} retiredGpu={_pendingRenderTargetRetirements} retiredGpuBytes={_pendingRenderTargetBytes} presentFences={(_swapchainMaintenanceEnabled ? 1 : 0)} msaaBytes={_msaaColorAllocationBytes} msaaWidth={_msaaColorExtent.Width} msaaHeight={_msaaColorExtent.Height}");
     }
 
@@ -254,7 +254,7 @@ public sealed unsafe partial class VulkanRendererBackend
         _swapchainFormat = chosenFormat.Format;
         _swapchainExtent = extent;
         _oneToOnePresentation = oneToOne;
-        if (_profilingEnabled)
+        if (_profileLoggingEnabled)
         {
             var supported = new ReadOnlySpan<PresentModeKHR>(presentModes, checked((int)presentModeCount));
             WriteVulkanProfileLine($"[duxel-vk-wsi] vsync={BoolToInt(_options.EnableVSync)} selected={presentMode} supported={string.Join(",", supported.ToArray())} images={imageCount} extent={extent.Width}x{extent.Height}");

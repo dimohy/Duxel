@@ -246,6 +246,7 @@ public interface IPlatformVerticalBlankWaiter
 
 public interface IWindowIconProvider
 {
+    bool HasWindowIcon => true;
     UiImageData GetWindowIconImage();
 }
 

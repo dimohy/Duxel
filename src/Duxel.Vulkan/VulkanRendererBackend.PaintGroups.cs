@@ -342,33 +342,8 @@ public sealed unsafe partial class VulkanRendererBackend
                 for (var whitePass = 0; whitePass < 2; whitePass++)
                 {
                     var target = _textures[whitePass == 0 ? entry.Black : entry.White];
-                    var barrier = PaintGroupBarrier(target.Image,
-                        entry.Initialized ? ImageLayout.ShaderReadOnlyOptimal : ImageLayout.Undefined,
-                        ImageLayout.ColorAttachmentOptimal, entry.Initialized ? AccessFlags.ShaderReadBit | AccessFlags.ColorAttachmentWriteBit : 0,
-                        AccessFlags.ColorAttachmentWriteBit);
-                    // The same target may still be read by a parent group or a previous submission.
-                    _vk.CmdPipelineBarrier(commandBuffer, PipelineStageFlags.FragmentShaderBit | PipelineStageFlags.ColorAttachmentOutputBit,
-                        PipelineStageFlags.ColorAttachmentOutputBit, 0, 0, null, 0, null, 1, &barrier);
-                    if (entry.Msaa.Handle != 0)
-                    {
-                        barrier = PaintGroupBarrier(entry.Msaa, ImageLayout.Undefined, ImageLayout.ColorAttachmentOptimal,
-                            AccessFlags.ColorAttachmentWriteBit, AccessFlags.ColorAttachmentWriteBit);
-                        _vk.CmdPipelineBarrier(commandBuffer, PipelineStageFlags.ColorAttachmentOutputBit,
-                            PipelineStageFlags.ColorAttachmentOutputBit, 0, 0, null, 0, null, 1, &barrier);
-                    }
                     var clear = new ClearValue { Color = new((float)whitePass, (float)whitePass, (float)whitePass, (float)whitePass) };
-                    var attachment = new RenderingAttachmentInfo
-                    {
-                        SType = StructureType.RenderingAttachmentInfo,
-                        ImageView = entry.Msaa.Handle != 0 ? entry.MsaaView : target.View,
-                        ImageLayout = ImageLayout.ColorAttachmentOptimal,
-                        ResolveMode = entry.Msaa.Handle != 0 ? ResolveModeFlags.AverageBit : ResolveModeFlags.None,
-                        ResolveImageView = entry.Msaa.Handle != 0 ? target.View : default,
-                        ResolveImageLayout = entry.Msaa.Handle != 0 ? ImageLayout.ColorAttachmentOptimal : ImageLayout.Undefined,
-                        LoadOp = AttachmentLoadOp.Clear,
-                        StoreOp = entry.Msaa.Handle != 0 ? AttachmentStoreOp.DontCare : AttachmentStoreOp.Store,
-                        ClearValue = clear
-                    };
+                    var attachment = PrepareSampledColorTarget(commandBuffer, target, entry.Initialized, entry.Msaa, entry.MsaaView, clear);
                     var rendering = new RenderingInfo
                     {
                         SType = StructureType.RenderingInfo,
@@ -392,11 +367,7 @@ public sealed unsafe partial class VulkanRendererBackend
                     RecordCommandDrawLists(entry.View!, imageIndex, entry.Bindings, in context, ref state, allowCompiled: false);
                     _framePaintGroupDrawCalls += state.DrawDispatch.DrawCallCount;
                     _framePaintGroupPasses++;
-                    EndRendering(commandBuffer);
-                    barrier = PaintGroupBarrier(target.Image, ImageLayout.ColorAttachmentOptimal, ImageLayout.ShaderReadOnlyOptimal,
-                        AccessFlags.ColorAttachmentWriteBit, AccessFlags.ShaderReadBit);
-                    _vk.CmdPipelineBarrier(commandBuffer, PipelineStageFlags.ColorAttachmentOutputBit,
-                        PipelineStageFlags.FragmentShaderBit, 0, 0, null, 0, null, 1, &barrier);
+                    FinishSampledColorTarget(commandBuffer, target.Image);
                 }
                 entry.Initialized = true;
                 entry.Dirty = false;
@@ -407,6 +378,46 @@ public sealed unsafe partial class VulkanRendererBackend
     }
 
     private static string PaintGeometryTag(UiPaintGroupContent content, int index) => "duxel.paint:" + content.Identity + ":" + index;
+
+    private RenderingAttachmentInfo PrepareSampledColorTarget(CommandBuffer commandBuffer, in TextureResource target,
+        bool initialized, Image msaa, ImageView msaaView, ClearValue clear)
+    {
+        var barrier = PaintGroupBarrier(target.Image,
+            initialized ? ImageLayout.ShaderReadOnlyOptimal : ImageLayout.Undefined,
+            ImageLayout.ColorAttachmentOptimal, initialized ? AccessFlags.ShaderReadBit | AccessFlags.ColorAttachmentWriteBit : 0,
+            AccessFlags.ColorAttachmentWriteBit);
+        // The same target may still be read by a parent group or a previous submission.
+        _vk.CmdPipelineBarrier(commandBuffer, PipelineStageFlags.FragmentShaderBit | PipelineStageFlags.ColorAttachmentOutputBit,
+            PipelineStageFlags.ColorAttachmentOutputBit, 0, 0, null, 0, null, 1, &barrier);
+        if (msaa.Handle != 0)
+        {
+            barrier = PaintGroupBarrier(msaa, ImageLayout.Undefined, ImageLayout.ColorAttachmentOptimal,
+                AccessFlags.ColorAttachmentWriteBit, AccessFlags.ColorAttachmentWriteBit);
+            _vk.CmdPipelineBarrier(commandBuffer, PipelineStageFlags.ColorAttachmentOutputBit,
+                PipelineStageFlags.ColorAttachmentOutputBit, 0, 0, null, 0, null, 1, &barrier);
+        }
+        return new RenderingAttachmentInfo
+        {
+            SType = StructureType.RenderingAttachmentInfo,
+            ImageView = msaa.Handle != 0 ? msaaView : target.View,
+            ImageLayout = ImageLayout.ColorAttachmentOptimal,
+            ResolveMode = msaa.Handle != 0 ? ResolveModeFlags.AverageBit : ResolveModeFlags.None,
+            ResolveImageView = msaa.Handle != 0 ? target.View : default,
+            ResolveImageLayout = msaa.Handle != 0 ? ImageLayout.ColorAttachmentOptimal : ImageLayout.Undefined,
+            LoadOp = AttachmentLoadOp.Clear,
+            StoreOp = msaa.Handle != 0 ? AttachmentStoreOp.DontCare : AttachmentStoreOp.Store,
+            ClearValue = clear
+        };
+    }
+
+    private void FinishSampledColorTarget(CommandBuffer commandBuffer, Image image)
+    {
+        EndRendering(commandBuffer);
+        var barrier = PaintGroupBarrier(image, ImageLayout.ColorAttachmentOptimal, ImageLayout.ShaderReadOnlyOptimal,
+            AccessFlags.ColorAttachmentWriteBit, AccessFlags.ShaderReadBit);
+        _vk.CmdPipelineBarrier(commandBuffer, PipelineStageFlags.ColorAttachmentOutputBit,
+            PipelineStageFlags.FragmentShaderBit, 0, 0, null, 0, null, 1, &barrier);
+    }
 
     private static ImageMemoryBarrier PaintGroupBarrier(Image image, ImageLayout oldLayout, ImageLayout newLayout,
         AccessFlags source, AccessFlags destination) => new()

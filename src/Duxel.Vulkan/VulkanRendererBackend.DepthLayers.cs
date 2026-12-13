@@ -116,6 +116,9 @@ public sealed unsafe partial class VulkanRendererBackend
     }
 
     private RenderingAttachmentInfo PrepareDepthLayerAttachment(CommandBuffer commandBuffer)
+        => PrepareDepthLayerAttachment(commandBuffer, _depthLayerImages[0], _depthLayerViews[0]);
+
+    private RenderingAttachmentInfo PrepareDepthLayerAttachment(CommandBuffer commandBuffer, Image image, ImageView view)
     {
         var barrier = new ImageMemoryBarrier
         {
@@ -126,7 +129,7 @@ public sealed unsafe partial class VulkanRendererBackend
             NewLayout = ImageLayout.DepthStencilAttachmentOptimal,
             SrcQueueFamilyIndex = Vk.QueueFamilyIgnored,
             DstQueueFamilyIndex = Vk.QueueFamilyIgnored,
-            Image = _depthLayerImages[0],
+            Image = image,
             SubresourceRange = new ImageSubresourceRange
             {
                 AspectMask = ImageAspectFlags.DepthBit,
@@ -139,7 +142,7 @@ public sealed unsafe partial class VulkanRendererBackend
         return new RenderingAttachmentInfo
         {
             SType = StructureType.RenderingAttachmentInfo,
-            ImageView = _depthLayerViews[0],
+            ImageView = view,
             ImageLayout = ImageLayout.DepthStencilAttachmentOptimal,
             LoadOp = AttachmentLoadOp.Clear,
             StoreOp = AttachmentStoreOp.DontCare,

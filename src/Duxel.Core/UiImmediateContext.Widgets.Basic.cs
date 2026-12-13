@@ -233,6 +233,20 @@ public sealed partial class UiImmediateContext
         }
     }
 
+    /// <summary>Draw values such as counters that change often, with the same short
+    /// idle lifetime for layout and raster entries as <see cref="TextWithShortCache"/>.</summary>
+    public void DrawTextAlignedWithShortCache(
+        UiRect containerRect, string text, UiColor color,
+        UiItemHorizontalAlign horizontalAlign = UiItemHorizontalAlign.Left,
+        UiItemVerticalAlign verticalAlign = UiItemVerticalAlign.Top,
+        float? fontSize = null, bool clipToContainer = true)
+    {
+        var previous = _useShortDirectTextCache;
+        _useShortDirectTextCache = true;
+        try { DrawTextAligned(containerRect, text, color, horizontalAlign, verticalAlign, fontSize, clipToContainer); }
+        finally { _useShortDirectTextCache = previous; }
+    }
+
     public void DrawTextAligned(
         UiRect containerRect,
         string text,

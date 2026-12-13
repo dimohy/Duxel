@@ -11,7 +11,12 @@ public readonly record struct UiRendererFrameMetrics(
     int DrawCalls, int ResidentHits, int ResidentCreates, int ResidentUpdates,
     ulong DepthAllocatedBytes, double GpuRenderMicroseconds)
 {
+    /// <summary>Sprites submitted as instance records, including retained layers, before GPU clipping.</summary>
+    public int SpriteInstances { get; init; }
     public int MeshDrawCalls { get; init; }
+    public int ShadowDrawCalls { get; init; }
+    public int MeshPostPasses { get; init; }
+    public ulong MeshEffectTargetBytes { get; init; }
     public int MeshInstances { get; init; }
     public long MeshTriangles { get; init; }
     public ulong MeshGeometryUploadBytes { get; init; }

@@ -1,5 +1,11 @@
 # Duxel version history
 
+## 0.4.783
+
+- In [Gallery for Windows x64](https://github.com/dimohy/Duxel/releases/download/v0.4.783/Duxel.Gallery-0.4.783-win-x64-nativeaot.zip) and Gallery for Linux, toggle real-time shadows, point lighting and post-processing in [Windpost 3D](game.md). Try GPU instancing in Sprite throughput.
+- `SubmitMesh` reuses per-frame buffers. For [2D rendering](rendering.md), reuse static layers across camera moves and draw sprites and particles on the GPU.
+- [Duxel.GameStudio](https://github.com/dimohy/Duxel.Game/blob/main/docs/studio.md) adds editable effects, performance graphs and a new app icon.
+
 ## 0.4.782
 
 - [Download Gallery for Windows x64](https://github.com/dimohy/Duxel/releases/download/v0.4.782/Duxel.Gallery-0.4.782-win-x64-nativeaot.zip). The Windows and Linux galleries both use [Duxel.Game](https://github.com/dimohy/Duxel.Game) and Duxel.Scenes. Play the Moonlake race or orbit the windmill in [Windpost 3D](game.md).

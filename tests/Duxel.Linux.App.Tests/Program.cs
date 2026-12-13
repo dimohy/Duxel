@@ -27,6 +27,12 @@ if (args is ["x11-ordered-input"])
     return;
 }
 
+if (args is ["x11-window-icon"])
+{
+    X11WindowIconTests.Run();
+    return;
+}
+
 if (args is ["desktop-typography", var typographyOutput])
 {
     DesktopTypographyTests.Run(typographyOutput);

@@ -3,7 +3,8 @@ namespace Duxel.Core;
 public enum UiRectGeometryVariant : uint
 {
     Filled = 0, Border = 1, LinearGradient = 2, Image = 3, RadialGradient = 4, SweepGradient = 5, GradientStops = 6, BrushStack = 7,
-    SoftShadow = 8, ProjectedSoftShadow = 9, PatternedRipple = 10, TextGradient = 11, TextShader = 12
+    SoftShadow = 8, ProjectedSoftShadow = 9, PatternedRipple = 10, TextGradient = 11, TextShader = 12,
+    Sprite = 13
 }
 
 /// <summary>How a linear or radial gradient paints outside its stop interval.</summary>

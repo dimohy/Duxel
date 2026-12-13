@@ -15,7 +15,8 @@ public sealed unsafe partial class VulkanRendererBackend
     private static readonly object FontCommandDiagLogLock = new();
     private static readonly object CommandDiagLogLock = new();
 
-    private readonly bool _profilingEnabled = ParseProfilingEnabled();
+    private readonly bool _profileLoggingEnabled = ParseProfilingEnabled();
+    private readonly bool _profilingEnabled;
     private readonly int _profilingLogInterval = ParseProfileLogInterval();
     private readonly bool _cpuTimingSamplingEnabled = ParseCpuTimingSampling();
     private readonly string? _frameTracePath = Environment.GetEnvironmentVariable("DUXEL_VK_FRAME_TRACE");

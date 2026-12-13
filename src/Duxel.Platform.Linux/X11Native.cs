@@ -112,6 +112,7 @@ internal static unsafe partial class X11Native
     [LibraryImport(Library)] internal static partial int XPending(nint display);
     [LibraryImport(Library)] internal static partial int XNextEvent(nint display, out Event value);
     [LibraryImport(Library)] internal static partial int XFlush(nint display);
+    [LibraryImport(Library)] internal static partial nint XMaxRequestSize(nint display);
     [LibraryImport(Library)] internal static partial nuint XLookupKeysym(ref InputEvent value, int index);
     [LibraryImport(Library)] internal static partial nuint XCreateFontCursor(nint display, uint shape);
     [LibraryImport(Library)] internal static partial int XDefineCursor(nint display, nuint window, nuint cursor);

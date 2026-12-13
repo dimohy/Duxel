@@ -2160,7 +2160,12 @@ Stretch changes the aspect ratio. Contain shows the whole image. Cover fills the
 Image displays the first GIF frame. The SVG page shows vector rendering.	Image는 GIF의 첫 프레임을 보여 줍니다. 벡터 렌더링은 SVG 페이지에서 확인할 수 있습니다.	Image は GIF の最初のフレームを表示します。ベクター描画は SVG ページで確認できます。	Image 显示 GIF 的首帧。SVG 页面展示矢量渲染。
 Rounded corners and tint	둥근 모서리와 색조	角丸と色合い	圆角和色调
 Layout widgets	레이아웃 위젯	レイアウトウィジェット	布局小部件
-Choose a fixed width and height for a child.	자식의 너비와 높이를 고정합니다.	子要素の幅と高さを固定します。	固定子控件的宽度和高度。
+Choose a fixed width and height for a child.	안에 넣은 위젯의 너비와 높이를 지정합니다.	子要素の幅と高さを固定します。	固定子控件的宽度和高度。
+Width 180	너비 180	幅 180	宽度 180
+Height 52	높이 52	高さ 52	高度 52
+Natural size	기본 크기	自然なサイズ	自然大小
+Left	왼쪽	左	左侧
+32 px gap	32px 간격	32 px の間隔	间隔 32 像素
 Set minimum and maximum dimensions for a child.	자식의 최소·최대 크기를 지정합니다.	子要素の最小・最大サイズを指定します。	设置子控件的最小和最大尺寸。
 Place widgets side by side.	위젯을 가로로 나란히 놓습니다.	ウィジェットを横に並べます。	横向排列控件。
 Stack widgets vertically.	위젯을 세로로 쌓습니다.	ウィジェットを縦に並べます。	纵向排列控件。
@@ -2188,7 +2193,7 @@ Moonlake preview	Moonlake 미리 보기	Moonlake プレビュー	Moonlake 预览
 Play animation	애니메이션 재생	アニメーションを再生	播放动画
 APIs used	사용한 API	使用した API	使用的 API
 UiParallaxCamera.Layer moves the distant hills and nearby trees at different speeds.	UiParallaxCamera.Layer로 먼 산과 가까운 나무의 이동 속도를 다르게 설정합니다.	UiParallaxCamera.Layer で遠くの山と手前の木々を異なる速度で動かします。	UiParallaxCamera.Layer 让远山与近处的树以不同速度移动。
-BeginLayer and ContentVersion reuse the landscape geometry. AddSprites draws the moving reflections in order.	BeginLayer와 ContentVersion으로 풍경 도형을 재사용합니다. AddSprites는 움직이는 달빛 반사를 입력 순서대로 그립니다.	BeginLayer と ContentVersion で風景の図形を再利用し、AddSprites で揺れる月明かりを順番に描きます。	BeginLayer 和 ContentVersion 复用风景几何数据。AddSprites 按输入顺序绘制晃动的倒影。
+BeginLayer and ContentVersion reuse the landscape geometry. AddSpriteInstances draws the moving reflections in order on the GPU.	BeginLayer와 ContentVersion으로 풍경을 그린 도형을 재사용합니다. AddSpriteInstances로 물에 비친 달빛을 GPU에서 입력 순서대로 그립니다.	BeginLayer と ContentVersion で風景の図形を再利用し、AddSpriteInstances で揺れる月明かりを GPU 上で順番に描きます。	BeginLayer 和 ContentVersion 复用风景几何数据。AddSpriteInstances 在 GPU 上按输入顺序绘制晃动的倒影。
 AddCircleFilled draws fireflies. RequestFrameAt schedules the next animation frame.	AddCircleFilled로 반딧불을 그리고 RequestFrameAt으로 다음 프레임을 예약합니다.	AddCircleFilled で蛍を描き、RequestFrameAt で次のフレームを予約します。	AddCircleFilled 绘制萤火虫，RequestFrameAt 安排下一帧。
 Lake panorama	호수 풍경	湖の風景	湖景
 2D regatta	2D 보트 경주	2D ボートレース	2D 赛艇
@@ -2202,9 +2207,10 @@ Drawing cost, caching, cameras, GPU and motion	그리기 비용·캐시·카메�
 How to compare	비교 방법	比較方法	比较方法
 What Duxel provides	이 실험에서 확인하는 Duxel 기능	この実験で確認できる Duxel の機能	此实验展示的 Duxel 功能
 Compare the CPU cost of building a draw list for the same sprite scene.	같은 스프라이트 장면의 그리기 목록을 만드는 데 드는 CPU 시간을 비교합니다.	同じスプライトの描画リストを作る CPU 時間を比較します。	比较为相同精灵场景构建绘制列表的 CPU 开销。
-Select 512, 4,096 or 16,384 sprites, then run the comparison. Gold is one AddImage call per sprite and cyan is one AddSprites call for the same scene. Compare the time and ratio after all 30 pairs complete.	스프라이트 수를 512개, 4,096개, 16,384개 중 하나로 정하고 다시 측정을 누르세요. 금색은 AddImage를 스프라이트마다 호출한 시간이고, 청록색은 같은 장면을 AddSprites 한 번으로 처리한 시간입니다. 두 방식을 30쌍 측정한 뒤 평균 시간과 비율을 비교하세요.	スプライト数を 512、4,096、16,384 のいずれかに設定して比較を実行します。金色は個別の AddImage、青緑は一括の AddSprites の時間です。30 組の測定後に平均と比率を比較します。	选择 512、4,096 或 16,384 个精灵并运行比较。金色为逐个调用 AddImage 的时间，青色为一次调用 AddSprites 绘制相同场景的时间。完成 30 组采样后比较平均耗时与比值。
-AddSprites takes an ordered span with one texture and clip. It removes per-sprite API calls without changing draw order. The measured ratio is local to this run and covers CPU draw-list construction only.	AddSprites는 같은 텍스처와 잘라낼 영역을 쓰는 스프라이트를 입력 순서대로 한 번에 받습니다. 그리기 순서를 유지하면서 호출 횟수를 줄일 수 있습니다. 시간 비율은 이번 실행에서 CPU가 그리기 목록을 만든 시간끼리 비교한 값입니다.	AddSprites は同じテクスチャとクリップを使うスプライトを順序どおりに一括で受け取ります。描画順を保ちながら API 呼び出しを減らせます。比率は今回の実行で CPU が描画リストを作った時間の比較です。	AddSprites 按顺序批量接收共享纹理和裁剪区域的精灵。它保持绘制顺序并减少 API 调用。比值仅比较此次运行中 CPU 构建绘制列表的时间。
-{0} sprites · 30 paired samples · AddImage {1:F1} µs · AddSprites {2:F1} µs · time ratio {3}	스프라이트 {0}개 · 30쌍 평균 · AddImage {1:F1} µs · AddSprites {2:F1} µs · 개별/일괄 시간 {3}	スプライト {0} 個・30 組の平均・AddImage {1:F1} µs・AddSprites {2:F1} µs・時間の比 {3}	{0} 个精灵 · 30 组平均 · AddImage {1:F1} µs · AddSprites {2:F1} µs · 耗时比 {3}
+Pick a star count. Gold shows AddImage and cyan shows AddSprites. Turn on GPU instancing to compare AddSprites (gold) with AddSpriteInstances (cyan).	별 개수를 고르세요. 금색은 AddImage, 청록색은 AddSprites입니다. GPU 인스턴싱을 켜면 금색은 AddSprites, 청록색은 AddSpriteInstances로 바뀝니다.	星の数を選びます。金色は AddImage、青緑は AddSprites です。GPU インスタンシングをオンにすると AddSprites（金色）と AddSpriteInstances（青緑）を比較します。	选择星星数量。金色表示 AddImage，青色表示 AddSprites。开启 GPU 实例化后，比较 AddSprites（金色）与 AddSpriteInstances（青色）。
+GPU instancing	GPU 인스턴싱	GPU インスタンシング	GPU 实例化
+AddSprites builds quads on the CPU. AddSpriteInstances sends the corners, UVs and tint for each star and builds the triangles on the GPU. Both preserve order and clipping.	AddSprites는 CPU에서 사각형을 만듭니다. AddSpriteInstances는 각 별의 모서리 좌표와 UV, 색상을 보내고 GPU에서 삼각형을 만듭니다. 두 방식 모두 그리는 순서와 클리핑 영역을 유지합니다.	AddSprites は CPU で四角形を作ります。AddSpriteInstances は頂点座標、UV、色を送り、GPU で三角形を作ります。どちらも描画順とクリップ領域を維持します。	AddSprites 在 CPU 上生成四边形。AddSpriteInstances 发送每颗星的角点、UV 和颜色，由 GPU 生成三角形。两者都保留绘制顺序和裁剪区域。
+{0} sprites · 30 pairs · {1} {2:F1} µs · {3} {4:F1} µs · ratio {5}	별 {0}개 · 30쌍 평균 · {1} {2:F1} µs · {3} {4:F1} µs · 시간 비율 {5}	星 {0} 個・30 組の平均・{1} {2:F1} µs・{3} {4:F1} µs・比率 {5}	{0} 颗星 · 30 组平均 · {1} {2:F1} µs · {3} {4:F1} µs · 耗时比 {5}
 See when moving, reordering or editing a layer requires rebuilding its geometry.	레이어를 옮기거나 앞뒤 순서를 바꾸거나 편집할 때 도형을 다시 만들어야 하는지 확인합니다.	レイヤーの移動・並べ替え・編集時に形状の再生成が必要か確認します。	观察移动、重新排序或编辑图层时是否需要重建几何数据。
 With Retain geometry on, drag a panel or change the order and watch the built and reused counts. Turn retention off and redraw. Turn it back on, warm the cache, then change the artwork to see the rebuild.	도형 재사용을 켠 채 패널을 끌거나 순서를 바꾸고, 생성·재사용 횟수를 보세요. 재사용을 끄고 다시 그려 비교하세요. 다시 켠 뒤 한 번 그려 캐시를 채우고, 도형 내용 변경을 눌러 언제 다시 생성하는지 확인하세요.	形状の再利用をオンにしてパネルをドラッグしたり順序を変えたりし、生成と再利用の回数を確認します。再利用をオフにして再描画し、オンに戻した後で図形を変更して再生成を確認します。	开启几何数据复用，拖动面板或调整顺序，观察重建和复用次数。关闭复用后重绘以比较。重新开启并填充缓存，再更改图形来观察重建。
 Duxel can replay a cached layer after its position, opacity or stacking order changes. Updating the drawing invalidates its content version. The counts show each frame's geometry work and the running number of builds.	Duxel은 레이어의 위치, 투명도, 앞뒤 순서가 바뀌어도 저장한 도형을 재사용할 수 있습니다. 도형 자체가 바뀌면 콘텐츠 버전을 갱신해 다시 생성합니다. 화면에는 이번 프레임의 생성·재사용 횟수와 누적 생성 횟수가 표시됩니다.	Duxel は位置、不透明度、重なり順が変わってもキャッシュしたレイヤーを再生できます。描画内容を変えるとバージョンが変わり、形状を再生成します。フレームごとの回数と累計を表示します。	位置、不透明度或叠放顺序变化时，Duxel 可以复用缓存的几何数据。绘制内容变化后会更新版本并重建。页面显示每帧和累计次数。
@@ -2292,7 +2298,7 @@ Click or drag along a track to move the destination. Watch the three light trail
 AnimateFloat interpolates toward the pointer using a separate UiAnimationEasing for each track. Changing the duration makes the three responses easier to compare. The animation schedules frames until it settles.	AnimateFloat는 트랙마다 다른 UiAnimationEasing을 적용해 포인터 쪽으로 움직입니다. 재생 시간을 늘리면 차이를 보기 쉽습니다. 움직임이 끝날 때까지 프레임을 예약합니다.	AnimateFloatはトラックごとに異なるUiAnimationEasingでポインターに近づきます。時間を延ばして比較でき、動きが止まるまでフレームを予約します。	AnimateFloat 让每条轨道用独立的 UiAnimationEasing 向指针插值。延长时长便于比较，动画在停止前会持续安排帧。
 Slow motion	느리게 재생	スローモーション	慢动作
 Switch between 512, 4,096 and 16,384 stars to stress the same galaxy. Click the scene to run both drawing methods again and compare their CPU bars.	별을 512개, 4,096개, 16,384개로 늘리며 같은 은하를 그려 보세요. 장면을 누르면 두 그리기 방식의 CPU 시간을 다시 잽니다.	星の数を512、4,096、16,384に切り替えて同じ銀河に負荷をかけます。場面をクリックすると二つの描画方法を再計測します。	在 512、4,096 和 16,384 颗星之间切换来测试同一个星系。点击画面可重新测量两种绘制方式。
-AddImage appends one quad per call. AddSprites accepts an ordered span with the same texture and clip. The charts show CPU draw-list construction time. Gold shows AddImage and cyan shows AddSprites. Both methods draw the same stars.	AddImage는 한 번에 사각형 하나를 추가합니다. AddSprites는 텍스처와 클립이 같은 스프라이트를 순서대로 받습니다. 같은 별을 그릴 때 CPU가 드로 리스트를 만드는 시간을 막대로 보여 줍니다. 금색은 AddImage, 청록색은 AddSprites입니다.	AddImageは四角形を一つずつ追加し、AddSpritesは同じテクスチャとクリップのスプライトを順に受け取ります。同じ星を描くCPU時間を、金のAddImageとシアンのAddSpritesで示します。	AddImage 每次追加一个四边形，AddSprites 接收同纹理同裁剪的有序精灵。条形图比较绘制相同星星时构建绘制列表的 CPU 耗时。金色为 AddImage，青色为 AddSprites。
+Each pair measures CPU time to build the same draw list. The ratio divides the gold time by the cyan time. GPU execution and display waits are excluded.	같은 별을 그리는 두 방법을 번갈아 실행해 CPU가 그리기 목록을 만드는 시간을 잽니다. 시간 비율은 금색 값을 청록색 값으로 나눈 결과입니다. GPU 실행 시간과 화면 표시 대기 시간은 제외합니다.	同じ星を描くリストの CPU 作成時間を交互に測定し、金色の時間を青緑の時間で割ります。GPU の実行時間と表示待ちは含みません。	每组交替测量 CPU 为同一片星空构建绘制列表的耗时。时间比为金色耗时除以青色耗时。不包括 GPU 执行和显示等待时间。
 16,384 sprites	별 16,384개	星16,384個	16,384 颗星
 Click the swarm to play or pause. Drag the bright gate left to squeeze the swarm, or fill the arena to watch hundreds of particles collide.	입자 무리를 누르면 재생하거나 멈춥니다. 밝은 문을 왼쪽으로 끌어 영역을 좁히거나, 입자를 가득 채워 수백 개가 부딪치는 모습을 보세요.	粒子群をクリックして再生または停止します。明るいゲートを左にドラッグして領域を絞るか、粒子を満たして衝突を観察します。	点击粒子群播放或暂停。向左拖动亮色闸门缩小空间，或填满场地观察数百颗粒子碰撞。
 Append adds seeds while preserving the particles already in motion. Dragging the gate changes UiGpuParticleFrame.Bounds. AddGpuParticles sends the new bounds and time step to the Vulkan simulation.	Append는 이미 움직이는 입자를 유지하면서 새 입자를 추가합니다. 문을 끌면 UiGpuParticleFrame.Bounds가 바뀝니다. AddGpuParticles는 새 범위와 시간 간격을 Vulkan 시뮬레이션에 전달합니다.	Appendは動いている粒子を保ったまま粒子を追加します。ゲートのドラッグでUiGpuParticleFrame.Boundsが変わり、AddGpuParticlesが範囲と時間刻みをVulkanに送ります。	Append 增加种子并保留已在移动的粒子。拖动闸门会修改 UiGpuParticleFrame.Bounds，AddGpuParticles 将范围和时间步传给 Vulkan 模拟。
@@ -2714,7 +2720,7 @@ Baseline · {0}	기준 · {0}	基準 · {0}	基准 · {0}
 Cache {0} · reversed {1} · hidden {2} · dimmed {3}	캐시 {0} · 역순 {1} · 앞 레이어 숨김 {2} · 흐리게 {3}	キャッシュ {0} · 逆順 {1} · 非表示 {2} · 減光 {3}	缓存 {0} · 逆序 {1} · 隐藏 {2} · 调暗 {3}
 Center {0:F0}, {1:F0} · culling {2} · geometry builds {3}	중심 ({0:F0}, {1:F0}) · 화면 밖 제외 {2} · 도형 생성 {3}회	中心 ({0:F0}, {1:F0}) · カリング {2} · 形状生成 {3} 回	中心 ({0:F0}, {1:F0}) · 剔除 {2} · 几何构建 {3} 次
 CPU draw-list time · alternating paths	CPU 그리기 목록 작성 시간 · 두 방식을 번갈아 실행	CPU 描画リスト作成時間 · 交互に実行	CPU 构建绘制列表用时 · 交替执行
-Median / P95 · AddImage {0} µs · AddSprites {1} µs	중앙값 / 95백분위 · AddImage {0} µs · AddSprites {1} µs	中央値 / 95 パーセンタイル · AddImage {0} µs · AddSprites {1} µs	中位数 / 第 95 百分位 · AddImage {0} µs · AddSprites {1} µs
+Median / P95 · {0} {1} µs · {2} {3} µs	중앙값 / 95백분위 · {0} {1} µs · {2} {3} µs	中央値 / 95 パーセンタイル · {0} {1} µs · {2} {3} µs	中位数 / 第 95 百分位 · {0} {1} µs · {2} {3} µs
 {0:F1} / {1:F1}	{0:F1} / {1:F1}	{0:F1} / {1:F1}	{0:F1} / {1:F1}
 Running {0} · speed {1} DIP/s · elapsed {2:F2} s	실행 {0} · 속도 {1} DIP/s · 경과 {2:F2}초	実行 {0} · 速度 {1} DIP/s · 経過 {2:F2} 秒	运行 {0} · 速度 {1} DIP/s · 已过 {2:F2} 秒
 At 25%	25% 지점	25% 時点	25% 时刻
@@ -2778,12 +2784,14 @@ Read the source as it appears in the editor, before inserting a suggestion.	후�
 Name of the person to greet.	인사를 받을 사람의 이름입니다.	挨拶する相手の名前です。	要问候的人的姓名。
 Windpost 3D	윈드포스트 3D	ウィンドポスト 3D	云端邮路 3D
 Explore a 3D game scene with depth testing, lighting and GPU instancing.	3D 게임 장면에서 깊이 검사와 조명, GPU 인스턴싱을 살펴보세요.	3D ゲームのシーンで深度テスト、ライティング、GPU インスタンシングを確認します。	在 3D 游戏场景中体验深度测试、光照和 GPU 实例化。
-Drag the sky to orbit the windmill. Toggle more islands and compare the number of instances and batches. Show the normals to see which way each surface faces.	하늘을 끌어 풍차 주위를 둘러보세요. 섬을 더 표시했을 때 인스턴스 수와 그리기 호출 횟수가 어떻게 달라지는지 비교해 보세요. 법선을 표시하면 색상으로 각 면의 방향을 알 수 있습니다.	空をドラッグして風車の周りを回ります。島を増やしてインスタンス数とバッチ数を比較してください。法線を表示すると、各面の向きが色で分かります。	拖动天空，环绕风车观察。切换岛屿数量，比较实例数和批次数。显示法线，通过颜色查看各个面的朝向。
+Drag the sky to orbit the windmill. Pause the blades and compare shadows, the moving light and post-processing. Add islands to compare instance and batch counts.	하늘을 끌어 풍차 주위를 둘러보세요. 풍차를 멈추고 그림자, 점광원, 후처리를 차례로 켜 보세요. 섬을 늘리면 인스턴스와 메시 묶음이 얼마나 늘어날까요?	空をドラッグして風車の周りを回ります。羽根を止め、影、移動する光源、ポスト処理を切り替えます。島を増やしてインスタンス数とバッチ数を比較できます。	拖动天空环绕风车观察。暂停风车，依次切换阴影、移动光源和后期处理效果。增加岛屿后比较实例数和批次数。
 The Gallery and Game Studio share the Windpost landscape. A batch draws copies of a mesh with different transforms and colors. Depth testing keeps nearer surfaces in front.	갤러리와 게임 스튜디오는 윈드포스트의 풍경을 함께 사용합니다. 같은 메시의 위치와 색상을 바꾼 인스턴스를 한 번에 그립니다. 깊이 검사를 거치면 가까운 면이 뒤쪽을 가립니다.	ギャラリーと Game Studio は同じ風景を使います。変換や色を変えた同じメッシュを一括で描画し、深度テストで手前の面を表示します。	示例库和游戏工作室共用云端邮路的景观。批量绘制同一网格的实例，每个实例可以有不同的变换和颜色。深度测试让近处的表面遮挡远处的表面。
-Camera3D sets the view. MeshBatch culls objects outside it and submits each group to AddMesh in a depth-writing layer.	Camera3D로 시야를 정합니다. MeshBatch는 시야 밖의 물체를 제외한 뒤 깊이 값을 기록하는 레이어에서 묶음마다 AddMesh를 호출합니다.	Camera3D で視野を設定します。MeshBatch は視野外の物体を除き、深度を書き込むレイヤーでグループごとに AddMesh を呼び出します。	Camera3D 设置视野。MeshBatch 剔除视野外的物体，并在写入深度的图层中为每组调用 AddMesh。
+MeshBatch keeps objects visible to the camera or the shadow map. SubmitMeshBuffer hands each group to the frame without copying its instances. Post-processing affects only the 3D layer.	MeshBatch는 카메라에 보이거나 그림자를 드리울 물체를 남깁니다. SubmitMeshBuffer는 인스턴스를 복사하지 않고 묶음별로 버퍼를 넘깁니다. 후처리는 3D 레이어에만 적용합니다.	MeshBatch はカメラまたはシャドウマップに映る物体を残します。SubmitMeshBuffer はインスタンスをコピーせずにグループごとにバッファを渡します。ポスト処理は 3D レイヤーのみに適用されます。	MeshBatch 保留摄像机或阴影贴图可见的物体。SubmitMeshBuffer 逐组移交缓冲区，无需复制实例。后期处理仅作用于 3D 图层。
+Point light	점광원	点光源	点光源
+Post-processing	후처리	ポスト処理	后期处理
 More islands	섬 더 표시	島を増やす	显示更多岛屿
 Cast shadows	그림자 표시	影を落とす	投射阴影
 Show normals	법선 표시	法線を表示	显示法线
 Turn windmill	풍차 돌리기	風車を回す	转动风车
-More islands {0} · shadows {1} · normals {2}	섬 더 표시 {0} · 그림자 {1} · 법선 {2}	島の追加 {0} · 影 {1} · 法線 {2}	更多岛屿 {0} · 阴影 {1} · 法线 {2}
-{0} instances · {1} batches · {2} triangles	인스턴스 {0}개 · 그리기 호출 {1}회 · 삼각형 {2}개	インスタンス {0} 個 · バッチ {1} 件 · 三角形 {2} 個	{0} 个实例 · {1} 个批次 · {2} 个三角形
+More islands {0} · shadows {1} · light {2} · post-processing {3} · normals {4}	섬 더 표시 {0} · 그림자 {1} · 조명 {2} · 후처리 {3} · 법선 {4}	島の追加 {0} · 影 {1} · ライト {2} · ポスト処理 {3} · 法線 {4}	更多岛屿 {0} · 阴影 {1} · 光源 {2} · 后期处理 {3} · 法线 {4}
+{0} instances · {1} batches · {2} triangles	인스턴스 {0}개 · 메시 묶음 {1}개 · 삼각형 {2}개	インスタンス {0} 個 · バッチ {1} 件 · 三角形 {2} 個	{0} 个实例 · {1} 个批次 · {2} 个三角形

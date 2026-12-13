@@ -146,6 +146,7 @@ public sealed partial class UiImmediateContext
 
     internal void ReleasePendingFrameSceneLeases()
     {
+        TakeFrameStreams()?.Return();
         foreach (var lease in _frameSceneLeases)
             lease.Return();
         _frameSceneLeases.Clear();
@@ -935,7 +936,9 @@ public sealed partial class UiImmediateContext
 
             replayCommands[i] = replayCommand with
             {
-                UserData = null,
+                // Mesh markers have no CPU triangle data. Their immutable snapshot is
+                // the draw itself. Arbitrary callback state must not escape its frame.
+                UserData = localCommand.UserData is UiMeshBatch or UiGpuParticleFrame ? localCommand.UserData : null,
                 OpaqueAnalyticRange = localOwnedOpacityRanges && localCommand.OpaqueAnalyticRange
             };
         }

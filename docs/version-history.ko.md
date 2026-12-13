@@ -1,5 +1,11 @@
 # Duxel 버전 이력
 
+## 0.4.783
+
+- [Windows x64 갤러리](https://github.com/dimohy/Duxel/releases/download/v0.4.783/Duxel.Gallery-0.4.783-win-x64-nativeaot.zip)와 Linux 갤러리에서 [윈드포스트 3D](game.ko.md)의 실시간 그림자, 점광원과 후처리를 따로 켜 보세요. 스프라이트 속도 비교 화면에서 GPU 인스턴싱을 선택할 수도 있습니다.
+- `SubmitMesh`가 프레임별 버퍼를 재사용합니다. [2D 렌더링](rendering.ko.md)에서는 카메라 이동 중에도 정적 레이어를 재사용하고, GPU에서 스프라이트와 입자를 그릴 수 있습니다.
+- [Duxel.GameStudio](https://github.com/dimohy/Duxel.Game/blob/main/docs/studio.ko.md)에 효과 편집, 성능 그래프와 새 아이콘을 추가했습니다.
+
 ## 0.4.782
 
 - [Windows x64용 갤러리](https://github.com/dimohy/Duxel/releases/download/v0.4.782/Duxel.Gallery-0.4.782-win-x64-nativeaot.zip)를 내려받을 수 있습니다. Windows와 Linux 갤러리는 모두 [Duxel.Game](https://github.com/dimohy/Duxel.Game)과 Duxel.Scenes 패키지로 Moonlake 경기와 [윈드포스트 3D](game.ko.md)를 실행합니다.

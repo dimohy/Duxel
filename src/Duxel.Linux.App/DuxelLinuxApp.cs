@@ -45,12 +45,15 @@ public static class DuxelLinuxApp
         ValidateFonts(options.Font);
         if (window.UseDuxelTitleBar || window.TitleBarMode is not (DuxelTitleBarMode.Default or DuxelTitleBarMode.System)
             || !window.IntegrateSystemChrome
-            || window.OwnerWindowHandle != 0 || window.CenterOnOwner || window.Tray.Enabled || window.IconPath is not null || !window.IconData.IsEmpty
+            || window.OwnerWindowHandle != 0 || window.CenterOnOwner || window.Tray.Enabled
             || window.MinWidth != 0 || window.MinHeight != 0 || !window.Resizable
             || !window.ShowMinimizeButton || !window.ShowMaximizeButton)
-            throw new NotSupportedException("Custom chrome, ownership, icons, tray and window sizing policies are not yet implemented by the X11 runner.");
+            throw new NotSupportedException("Custom chrome, ownership, tray and window sizing policies are not yet implemented by the X11 runner.");
+        var decoder = options.ImageDecoder ?? LinuxUiImageDecoder.Shared;
         using var platform = new LinuxX11PlatformBackend(new(window.Width, window.Height, window.Title)
         {
+            Icon = !window.IconData.IsEmpty ? LinuxUiImageDecoder.Shared.DecodeIcon(window.IconData.Span)
+                : string.IsNullOrWhiteSpace(window.IconPath) ? null : decoder.Decode(window.IconPath),
             FrameInvalidated = session.RequestFrame,
             CanClose = window.CanClose,
             Accessibility = accessibility,
@@ -62,7 +65,7 @@ public static class DuxelLinuxApp
         session.RunCore(options with
         {
             Clipboard = clipboard ?? options.Clipboard,
-            ImageDecoder = options.ImageDecoder ?? LinuxUiImageDecoder.Shared
+            ImageDecoder = decoder
         }, platform);
     }
 

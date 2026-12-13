@@ -15,6 +15,9 @@ public sealed unsafe partial class VulkanRendererBackend : IRendererBackend
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(options.MaxFramesInFlight);
         _options = options;
+        _profilingEnabled = _profileLoggingEnabled || options.CollectFrameMetrics;
+        if (options.CollectFrameMetrics && string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("DUXEL_VK_GPU_PROFILE")))
+            _gpuProfilingRequested = true;
         _projectedGlyphsRequested = projectedGlyphsRequested;
         _fontTextureIdValue = options.FontTextureId.Value is 0 ? 1 : options.FontTextureId.Value;
         _whiteTextureIdValue = options.WhiteTextureId.Value is 0 ? 2 : options.WhiteTextureId.Value;
@@ -196,8 +199,8 @@ public sealed unsafe partial class VulkanRendererBackend : IRendererBackend
         var profileEnabled = _profilingEnabled;
         // CPU durations are consumed only by profile logs. Counters and GPU
         // timestamps remain enabled on every frame independently of this flag.
-        _cpuTimingsThisFrame = profileEnabled && (!_cpuTimingSamplingEnabled || !string.IsNullOrWhiteSpace(_frameTracePath)
-            || unchecked(_profilingFrameCounter + 1) % _profilingLogInterval == 0);
+        _cpuTimingsThisFrame = profileEnabled && (!string.IsNullOrWhiteSpace(_frameTracePath) ||
+            _profileLoggingEnabled && (!_cpuTimingSamplingEnabled || unchecked(_profilingFrameCounter + 1) % _profilingLogInterval == 0));
         var allocatedBefore = profileEnabled ? GC.GetAllocatedBytesForCurrentThread() : 0;
 
         if (profileEnabled)
@@ -279,13 +282,18 @@ public sealed unsafe partial class VulkanRendererBackend : IRendererBackend
             _presentationTimestampTicks = timestamp;
             _presentationSequence++;
         }
+        drawData.GetCommandFeatures(out var spriteInstances);
         LastFrameMetrics = new(profileEnabled, _profileDynamicGeometryUploadBytes + _meshFrameBytes, _profileUploadStagingBytes,
-            frameProfile.RecordStats.DrawCallCount + _framePaintGroupDrawCalls, _profileStaticGeometryHitCount,
+            frameProfile.RecordStats.DrawCallCount + _framePaintGroupDrawCalls + _meshOffscreenCalls, _profileStaticGeometryHitCount,
             _profileStaticGeometryCreateCount + _profileStaticGeometryReplaceCount,
             _profileStaticGeometryUpdateCount + _profileStaticGeometryReuseCount,
             _depthLayerAllocatedBytes + _pendingDepthTargetBytes, frameProfile.GpuRenderUs)
         {
+            SpriteInstances = spriteInstances,
             MeshDrawCalls = _meshCalls,
+            ShadowDrawCalls = _meshShadowCalls,
+            MeshPostPasses = _meshPostPasses,
+            MeshEffectTargetBytes = _meshEffectTargetBytes,
             MeshInstances = _meshInstances,
             MeshTriangles = _meshTriangles,
             MeshGeometryUploadBytes = _meshGeometryBytes,
@@ -342,7 +350,8 @@ public sealed unsafe partial class VulkanRendererBackend : IRendererBackend
         {
             if (presented)
                 CaptureFrameTrace(drawData.DrawDataFrameId, in frameProfile);
-            EmitFrameProfile(drawData.DrawDataFrameId, frameContext.ImageIndex, presented, in frameProfile);
+            if (_profileLoggingEnabled)
+                EmitFrameProfile(drawData.DrawDataFrameId, frameContext.ImageIndex, presented, in frameProfile);
         }
         return presented;
     }

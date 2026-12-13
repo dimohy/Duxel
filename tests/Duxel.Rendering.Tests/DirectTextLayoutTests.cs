@@ -101,6 +101,25 @@ internal static class DirectTextLayoutTests
         VerifyRetainedMetrics(check);
         VerifyLayerAndBackendLifetime(check);
         VerifyActiveMeasureOnlyWorkingSet(check);
+        VerifyLiveLabels(check);
+    }
+
+    private static void VerifyLiveLabels(Action<bool, string> check)
+    {
+        var backend = new ObservedBackend();
+        using var context = AdvanceContext(backend);
+        static void Paint(UiImmediateContext ui)
+        {
+            ui.DrawTextAlignedWithShortCache(new(5, 5, 150, 20), "GPU 0.41 ms", new(240, 240, 240));
+            ui.DrawTextAligned(new(5, 30, 150, 20), "Profiler", new(240, 240, 240));
+        }
+        AdvanceFrame(context, Paint);
+        int painted = backend.Rasters;
+        AdvanceFrame(context, Paint);
+        check(painted == 2 && backend.Rasters == painted, "Live and ordinary aligned labels reuse their textures");
+        for (int i = 0; i < 26; i++) AdvanceFrame(context, _ => { });
+        AdvanceFrame(context, Paint);
+        check(backend.Rasters == painted + 1, "Live labels age out without shortening the next regular label's lifetime");
     }
 
     private static void VerifyActiveMeasureOnlyWorkingSet(Action<bool, string> check)
@@ -127,6 +146,17 @@ internal static class DirectTextLayoutTests
         AdvanceFrame(context, _ => { });
         AdvanceFrame(context, ui => check(ui.DirectTextCacheOccupancy.Entries == limit,
             "Previously measured document labels return to the idle cache limit after leaving the working set"));
+        // The warm trim above rented the eviction array. Refill the same working set and
+        // check just the next trim, outside the shaping and string allocation work.
+        AdvanceFrame(context, ui =>
+        {
+            foreach (var label in labels) ui.CalcTextSize(label);
+        });
+        AdvanceFrame(context, _ => { });
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        AdvanceFrame(context, _ => { });
+        var bytes = GC.GetAllocatedBytesForCurrentThread() - before;
+        check(bytes < limit * 16L, $"Repeated text eviction reuses scratch space, allocated {bytes} bytes");
     }
 
     private static void VerifyLayerAndBackendLifetime(Action<bool, string> check)

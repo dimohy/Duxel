@@ -205,14 +205,17 @@ public sealed unsafe partial class VulkanRendererBackend
         }
     }
 
-    private void CreateCustomDepthPipeline(ReadOnlySpan<byte> vertexCode, ReadOnlySpan<byte> fragmentCode, Pipeline* pipeline, bool mesh = false)
+    private enum DepthPass { Glyph, Mesh, Shadow, Composite }
+
+    private void CreateCustomDepthPipeline(ReadOnlySpan<byte> vertexCode, ReadOnlySpan<byte> fragmentCode, Pipeline* pipeline, DepthPass pass = DepthPass.Glyph)
     {
         ShaderModule vertex = default, fragment = default;
         try
         {
             vertex = CreateShaderModule(vertexCode);
             fragment = CreateShaderModule(fragmentCode);
-            CreateGraphicsPipeline(customStages: new(vertex, fragment, mesh), customPipeline: pipeline);
+            CreateGraphicsPipeline(customStages: new(vertex, fragment, pass), customPipeline: pipeline,
+                targetFormat: pass == DepthPass.Shadow ? Format.R32Sfloat : null);
         }
         finally
         {
@@ -223,7 +226,7 @@ public sealed unsafe partial class VulkanRendererBackend
         }
     }
 
-    private readonly record struct CustomDepthStages(ShaderModule Vertex, ShaderModule Fragment, bool Mesh);
+    private readonly record struct CustomDepthStages(ShaderModule Vertex, ShaderModule Fragment, DepthPass Pass);
 
     private unsafe void CreateGraphicsPipeline(bool createDepthVariants = false, bool compiledLayers = false, bool sharedBasis = false, bool sharedCamera = false, bool circleCutout = false, bool backdropComposite = false, bool projectedCapture = false, CustomDepthStages? customStages = null, Pipeline* customPipeline = null, Format? targetFormat = null, bool flatWithDepth = false)
     {
@@ -364,7 +367,7 @@ public sealed unsafe partial class VulkanRendererBackend
             var multisampling = new PipelineMultisampleStateCreateInfo
             {
                 SType = StructureType.PipelineMultisampleStateCreateInfo,
-                RasterizationSamples = _msaaSampleCount,
+                RasterizationSamples = customStages?.Pass == DepthPass.Shadow ? SampleCountFlags.Count1Bit : _msaaSampleCount,
                 SampleShadingEnable = false,
                 MinSampleShading = 1.0f,
                 PSampleMask = null,
@@ -447,7 +450,7 @@ public sealed unsafe partial class VulkanRendererBackend
                 PColorBlendState = &colorBlending,
                 PDynamicState = &dynamicState,
                 Layout = _pipelineLayout,
-                RenderPass = _legacyRenderPasses?.GetPipelinePass(swapchainFormat, _msaaSampleCount,
+                RenderPass = _legacyRenderPasses?.GetPipelinePass(swapchainFormat, multisampling.RasterizationSamples,
                     createDepthVariants || customStages.HasValue || flatWithDepth) ?? default,
                 Subpass = 0,
             };
@@ -464,14 +467,15 @@ public sealed unsafe partial class VulkanRendererBackend
                 stages[0].Module = custom.Vertex;
                 stages[0].PSpecializationInfo = null;
                 stages[1].Module = custom.Fragment;
-                stages[1].PSpecializationInfo = custom.Mesh ? null : &glyphSpecialization;
-                if (custom.Mesh)
+                stages[1].PSpecializationInfo = custom.Pass == DepthPass.Glyph ? &glyphSpecialization : null;
+                if (custom.Pass != DepthPass.Glyph)
                 {
+                    colorBlendAttachment.BlendEnable = custom.Pass != DepthPass.Shadow;
                     colorBlendAttachment.DstColorBlendFactor = BlendFactor.OneMinusSrcAlpha;
                     colorBlendAttachment.DstAlphaBlendFactor = BlendFactor.OneMinusSrcAlpha;
                 }
-                depthStencil.DepthTestEnable = true;
-                depthStencil.DepthWriteEnable = true;
+                depthStencil.DepthTestEnable = custom.Pass != DepthPass.Composite;
+                depthStencil.DepthWriteEnable = custom.Pass != DepthPass.Composite;
                 depthStencil.DepthCompareOp = CompareOp.LessOrEqual;
                 Check(_vk.CreateGraphicsPipelines(_device, _pipelineCache, 1, &pipelineInfo, null, customPipeline));
                 return;

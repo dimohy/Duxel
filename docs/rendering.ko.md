@@ -43,7 +43,7 @@ dotnet run --project samples/Duxel.Moonlake -c Release -- --split
 
 갤러리의 **종합 예제 → Moonlake**에서 장면을 재생하거나 일시 정지할 수 있습니다. 장면 아래에 사용한 API가 설명되어 있으며, 파일 이름을 선택하면 빌드에 사용한 C# 원문이 열립니다. **프로젝트 보드 · Fluent 2**에서는 릴리스 작업을 정렬하고 상세 패널에서 수정할 수 있습니다. 변경 내용은 진행률과 최근 활동에 반영됩니다. **문서 보관함 · Material 3**에서는 예제 문서를 검색하고 정렬할 수 있습니다. 여행 준비 목록을 만들고 문서에 메모를 남기거나, 목록 전체의 오프라인 사용을 설정한 뒤 되돌릴 수도 있습니다.
 
-직접 만든 앱에 [Duxel.Scenes](https://www.nuget.org/packages/Duxel.Scenes/0.4.782) 패키지를 추가하세요. 뷰마다 `MoonlakeScene` 하나를 만들고 장면을 표시할 영역과 시간을 전달합니다. 3D 메시 사용법은 [게임과 에디터](game.ko.md)에 정리했습니다.
+직접 만든 앱에 [Duxel.Scenes](https://www.nuget.org/packages/Duxel.Scenes/0.4.783) 패키지를 추가하세요. 뷰마다 `MoonlakeScene` 하나를 만들고 장면을 표시할 영역과 시간을 전달합니다. 3D 메시 사용법은 [게임과 에디터](game.ko.md)에 정리했습니다.
 
 ```csharp
 private readonly Duxel.Scenes.MoonlakeScene _lake = new();
@@ -56,6 +56,12 @@ _lake.Draw(ui, new UiRect(20, 40, 640, 360), (float)ui.GetTime());
 
 같은 텍스처를 사용하는 2D 스프라이트는 `UiSprite` 목록을 `UiDrawListBuilder.AddSprites`에 전달해 한 번에 그릴 수 있습니다. 입력 순서와 색상, UV, 클리핑 영역을 유지합니다. 3D 레이어가 카메라 밖에 완전히 있으면 Vulkan은 그 레이어의 동적 도형을 GPU의 정점·인덱스·도형 버퍼에 복사하는 과정도 생략합니다. 일부가 보이는 도형은 계속 그리고, 정적 도형은 카메라 밖에서도 GPU에 보관합니다.
 
+[`AddSpriteInstances`](../src/Duxel.Core/UiDrawListBuilder.Sprites.cs)로 스프라이트마다 인스턴스 하나를 보냅니다. 회전하거나 기울인 이미지는 `AddSpriteQuadInstances`로 그리세요. 두 메서드 모두 UV, 색상, 클리핑 영역과 그리는 순서를 유지합니다. 정점 셰이더가 인스턴스 하나로 삼각형 두 개를 만듭니다. Vulkan에서 사각형 하나를 그리기 위해 전송하는 데이터는 명령 자체의 크기를 빼고 104바이트(정점 4개와 인덱스 6개)에서 64바이트로 줄어듭니다.
+
+스크롤하는 지형은 [`UiCamera2D.TryCreateLayer`](../src/Duxel.Core/UiCamera2D.cs)를 사용하면 화면에 보이는 영역만 투영하고 도형의 월드 좌표를 그대로 유지할 수 있습니다. 지형을 작은 구역으로 나눠 레이어마다 버전을 따로 두세요. 바뀐 구역만 버전을 올리고 움직이는 물체는 따로 그립니다. [Duxel.Game](https://github.com/dimohy/Duxel.Game/blob/main/docs/runtime.ko.md)의 타일 지도가 이 방식을 사용합니다. 입자끼리 충돌할 필요가 없다면 `UiGpuParticleFrame.CollisionIterations`를 0으로 설정해 충돌 검사에 쓰이는 격자 계산을 건너뜁니다.
+
+`DuxelRendererOptions.CollectFrameMetrics`를 켜면 앱 창별로 메시, 그림자와 후처리 작업량을 확인할 수 있습니다. GPU 시간은 장치가 타임스탬프를 지원할 때만 표시합니다. [메시 조명과 화면 캡처](game.ko.md)도 참고하세요.
+
 뷰에서 장면을 영구히 제거할 때는 `_lake.Remove(ui)`로 보관 중인 레이어를 해제할 수 있습니다.
 
 ## 렌더링 실험의 측정값 읽기
@@ -64,13 +70,13 @@ _lake.Draw(ui, new UiRect(20, 40, 640, 360), (float)ui.GetTime());
 
 | 실험 | 해 볼 일 | 비교할 값 |
 | --- | --- | --- |
-| 스프라이트 속도 비교 | 4,096개를 선택하고 30쌍을 모두 측정합니다. | 그리기 목록을 만드는 데 걸린 CPU 시간의 평균, 중앙값, 95백분위수를 마이크로초 단위로 봅니다. 시간 비율은 `AddImage` 시간을 `AddSprites` 시간으로 나눈 값입니다. GPU가 한 프레임을 그리는 시간은 따로 측정해야 합니다. |
+| 스프라이트 속도 비교 | 4,096개를 선택해 30쌍을 측정한 다음 GPU 인스턴싱을 켜고 다시 측정합니다. | 처음에는 `AddImage`와 `AddSprites`를, 다음에는 `AddSprites`와 `AddSpriteInstances`를 비교합니다. CPU가 그리기 목록을 만드는 시간을 마이크로초 단위로 표시합니다. 비율은 금색 시간을 청록색 시간으로 나눈 값입니다. GPU 실행 시간은 따로 측정하세요. |
 | 레이어 합성과 캐시 | 패널을 끌어 본 뒤 도형 유지 기능을 끄고 다시 끕니다. | 같은 오브젝트 216개를 그릴 때 레이어를 다시 만든 횟수와 재사용한 횟수를 비교합니다. |
 | 카메라와 객체 선택 | 표식을 확대하고 화면 밖 객체 제외 기능을 켰다 끕니다. | 포인터 아래의 표식이 같은 위치에 남아 있는지 확인하고 그리기 목록에 들어간 객체 수를 비교합니다. |
 | 모션과 가감속 | 50%에서 멈추고 도착점을 끕니다. | 세 곡선의 재생 시간은 같습니다. 같은 시점에 어디까지 이동했는지 봅니다. |
 | GPU 입자 시뮬레이션 | 입자를 채우고 문을 끌어 공간을 바꿉니다. | 한 단계씩 진행하면서 경계가 바뀔 때 입자가 어떻게 움직이는지 살펴봅니다. |
 | 베지어 곡선 | 제어점을 옮긴 뒤 **허용 오차 줄이기**를 켰다 끕니다. | 선분 수와 표본에서 측정한 최대 오차를 비교합니다. 오차의 단위는 논리 픽셀입니다. |
 
-![같은 3차 곡선을 일정하게 나눈 결과와 굽은 곳을 더 잘게 나눈 결과](images/gallery-bezier.png)
+![같은 3차 곡선을 일정하게 나눈 결과와 굽은 곳을 더 잘게 나눈 결과](images/gallery-bezier.ko.png)
 
 [BezierComparison](https://github.com/dimohy/Duxel.Game/blob/main/src/Duxel.Scenes/BezierComparison.cs)은 매개변수의 간격을 일정하게 두고 곡선 위의 점 257개를 구합니다. 각 점에서 가장 가까운 선분까지의 거리를 잰 뒤 그중 가장 큰 값을 표시합니다. 굽은 곳을 더 잘게 나누는 방식에서는 허용 오차를 2 또는 0.35 논리 픽셀로 정할 수 있습니다. 표본 사이에 오차가 더 큰 지점이 있을 수 있습니다.

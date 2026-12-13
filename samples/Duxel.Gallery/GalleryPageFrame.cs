@@ -228,7 +228,7 @@ internal static class GalleryPageSource
             _ when page is MoonlakePage => [main, "RegattaRace", "GameInput", "FixedStepClock", "InputTape", "MoonlakeRegatta", "MoonlakeBoat", "MoonlakeCourse", "MoonlakeScene", "MoonlakeLandscape"],
             _ when page is GalleryYamlPage => [main, "GalleryYamlLessons", nameof(GalleryYamlPreview),
                 nameof(GalleryYamlRuntime), "GalleryYamlBuiltIns", "GalleryYamlDocument", nameof(GalleryYamlCursor), nameof(GalleryYamlCompletions)],
-            _ when page is WindpostPage wind => [main, wind.SceneSource, "Camera3D", "MeshBatch", "MeshBuilder", nameof(RenderLabPage)],
+            _ when page is WindpostPage wind => [main, wind.SceneSource, "SceneEffects", "Camera3D", "MeshBatch", "MeshBuilder", nameof(RenderLabPage)],
             _ when page is RenderLabPage lab => [main, lab.SceneSource, nameof(RenderLabPage)],
             "Animation" => [main, nameof(MotionPreview), nameof(RotationMotionPreview),
                 nameof(ScrollbarMotionPreview), nameof(PresenceMotionPreview)],

@@ -9,6 +9,7 @@ namespace Duxel.Platform.Linux;
 public sealed record LinuxX11PlatformOptions(int Width = 1280, int Height = 720, string Title = "Duxel", bool Visible = true)
 {
     public Func<bool>? CanClose { get; init; }
+    public UiImageData? Icon { get; init; }
     public bool CenterOnScreen
     {
         get; init;
@@ -25,7 +26,7 @@ public sealed record LinuxX11PlatformOptions(int Width = 1280, int Height = 720,
 
 /// <summary>Owns an X11 connection, window, XIM input and a Vulkan surface source.</summary>
 public sealed unsafe partial class LinuxX11PlatformBackend : IPlatformBackend, IPlatformEventWakeBackend,
-    IPlatformPresentationInvalidationBackend, IPlatformOwnedPopupHost
+    IPlatformPresentationInvalidationBackend, IPlatformOwnedPopupHost, IWindowIconProvider
 {
     private static readonly UTF8Encoding Utf8 = new(false, true);
     private readonly int _ownerThread = Environment.CurrentManagedThreadId;
@@ -90,6 +91,7 @@ public sealed unsafe partial class LinuxX11PlatformBackend : IPlatformBackend, I
             X11Native.XSelectInput(_display, _window, 1 | 2 | 4 | 8 | 16 | 32 | 64 | 32768 | 131072 | 2097152);
             InitializeXInput(root);
             X11Native.XStoreName(_display, _window, _options.Title);
+            if (_options.Icon is { } icon) SetWindowIcon(icon);
             var title = Utf8.GetBytes(_options.Title);
             fixed (byte* bytes = title)
                 X11Native.XChangeProperty(_display, _window, X11Native.XInternAtom(_display, "_NET_WM_NAME", 0),
@@ -127,6 +129,33 @@ public sealed unsafe partial class LinuxX11PlatformBackend : IPlatformBackend, I
     }
 
     public nuint WindowHandle => _window;
+    public bool HasWindowIcon => _options.Icon.HasValue;
+    public UiImageData GetWindowIconImage() => _options.Icon ?? throw new InvalidOperationException("No X11 window icon was set.");
+
+    private void SetWindowIcon(UiImageData image)
+    {
+        var pixels = image.RgbaPixels.AsSpan();
+        if (image.Width <= 0 || image.Height <= 0 || checked(image.Width * image.Height * 4) != pixels.Length)
+            throw new ArgumentException("Window icon dimensions must match its RGBA data.", nameof(image));
+
+        // Xlib accepts format 32 properties as native longs, including on LP64.
+        var data = new nuint[2 + pixels.Length / 4];
+        data[0] = (nuint)image.Width;
+        data[1] = (nuint)image.Height;
+        for (int i = 0; i < pixels.Length; i += 4)
+            data[2 + i / 4] = (uint)pixels[i + 3] << 24 | (uint)pixels[i] << 16 | (uint)pixels[i + 1] << 8 | pixels[i + 2];
+        var property = X11Native.XInternAtom(_display, "_NET_WM_ICON", 0);
+        var cardinal = X11Native.XInternAtom(_display, "CARDINAL", 0);
+        // One 256 px icon already exceeds a standard X11 request. Append in order
+        // before mapping the window, reserving six 32-bit units for the header.
+        int capacity = checked((int)X11Native.XMaxRequestSize(_display) - 6);
+        fixed (nuint* values = data)
+        {
+            for (int start = 0; start < data.Length; start += capacity)
+                X11Native.XChangeProperty(_display, _window, property, cardinal, 32,
+                    start == 0 ? 0 : 2, (byte*)(values + start), Math.Min(data.Length - start, capacity));
+        }
+    }
     public long PresentationInvalidationSequence => Volatile.Read(ref _presentationInvalidationSequence);
     public PlatformSize WindowSize => _size;
     public PlatformSize FramebufferSize => _size;

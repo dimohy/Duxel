@@ -61,7 +61,7 @@ public sealed unsafe partial class VulkanRendererBackend
         {
             if(fences.Count==0)return true;
             var last=fences[^1];
-            if(_profilingEnabled)WriteVulkanProfileLine($"[duxel-vk-shutdown] presentation-wait fence={last.Handle} count={fences.Count}");
+            if (_profileLoggingEnabled)WriteVulkanProfileLine($"[duxel-vk-shutdown] presentation-wait fence={last.Handle} count={fences.Count}");
             var result=_vk.WaitForFences(_device,1,&last,true,ulong.MaxValue);
             if(result==Result.ErrorDeviceLost)
             {
@@ -69,7 +69,7 @@ public sealed unsafe partial class VulkanRendererBackend
                 return false;
             }
             Check(result);
-            if(_profilingEnabled)WriteVulkanProfileLine("[duxel-vk-shutdown] presentation-wait complete");
+            if (_profileLoggingEnabled)WriteVulkanProfileLine("[duxel-vk-shutdown] presentation-wait complete");
             return true;
         }
         if(!Wait(_activePresentFences))return;

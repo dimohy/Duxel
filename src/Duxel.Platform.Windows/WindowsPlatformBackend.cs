@@ -840,7 +840,7 @@ public sealed partial class WindowsPlatformBackend : IPlatformBackend, IWin32Pla
     public UiImageData GetWindowIconImage()
     {
         ThrowIfDisposed();
-        return WindowsWicImageCodec.DecodeIcon(_smallIconHandle);
+        return WindowsWicImageCodec.DecodeIcon(_largeIconHandle);
     }
 
     public void BeginWindowMove()

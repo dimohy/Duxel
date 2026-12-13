@@ -14,7 +14,7 @@
 
 ## Fluent 2에서 색 선택하기
 
-0.4.782 소스 갤러리의 **입력과 선택**에서 `SwatchPicker`와 `ColorPicker`를 실행할 수 있습니다. 두 예제는 C#과 `Duxel.Fluent2`를 사용합니다.
+0.4.783 소스 갤러리의 **입력과 선택**에서 `SwatchPicker`와 `ColorPicker`를 실행할 수 있습니다. 두 예제는 C#과 `Duxel.Fluent2`를 사용합니다.
 
 ```csharp
 var selected = new UiState<string?>("sea");
@@ -34,7 +34,7 @@ var picker = Fluent.ColorPicker(color.Binding);
 
 ## Fluent 2 도움말
 
-0.4.782 소스 갤러리의 **알림과 진행 상태**에서 두 가지 도움말을 살펴볼 수 있습니다. 입력란 옆에 짧은 설명을 붙이려면 `Fluent.InfoButton("불투명도", new UiFluentWrappedText("0이면 완전히 투명합니다."))`를 사용하세요. 화면 읽기 프로그램이 버튼의 용도를 알려 줄 수 있도록 첫 번째 인수에 설명할 대상의 이름을 넣습니다.
+0.4.783 소스 갤러리의 **알림과 진행 상태**에서 두 가지 도움말을 살펴볼 수 있습니다. 입력란 옆에 짧은 설명을 붙이려면 `Fluent.InfoButton("불투명도", new UiFluentWrappedText("0이면 완전히 투명합니다."))`를 사용하세요. 화면 읽기 프로그램이 버튼의 용도를 알려 줄 수 있도록 첫 번째 인수에 설명할 대상의 이름을 넣습니다.
 
 사용법을 차례로 안내하려면 단계별 제목과 설명을 담은 `UiTeachingStep[]`을 `Fluent.TeachingPopover`에 전달하세요. 버튼 이름은 `UiTeachingPopoverOptions`에서 바꿀 수 있습니다. 마지막 단계에서 **완료**를 눌러야 `completed`가 호출됩니다. Esc 키로 닫았다가 다시 열면 첫 단계부터 시작합니다.
 
@@ -53,7 +53,7 @@ Fluent 2의 [팝오버 배치](https://fluent2.microsoft.design/components/web/r
 
 ## 코드 편집기와 서식 있는 라벨
 
-0.4.782 소스 갤러리에서 **CodeEditor**를 열고 `Fluent.Button(`을 입력하세요. 현재 인자를 굵게 강조하고 그 아래에 용도를 표시합니다. `"저장", `을 이어서 입력하면 `activated`로 강조가 옮겨갑니다. 갤러리는 빌드할 때 Fluent, Material, Dux에서 공개한 메서드의 선언을 읽어 옵니다. 직접 만든 메서드의 인자도 같은 방식으로 안내하려면 오버로드마다 매개변수 배열을 하나씩 등록합니다. 다음은 버튼 하나에 적용한 예입니다.
+0.4.783 소스 갤러리에서 **CodeEditor**를 열고 `Fluent.Button(`을 입력하세요. 현재 인자를 굵게 강조하고 그 아래에 용도를 표시합니다. `"저장", `을 이어서 입력하면 `activated`로 강조가 옮겨갑니다. 갤러리는 빌드할 때 Fluent, Material, Dux에서 공개한 메서드의 선언을 읽어 옵니다. 직접 만든 메서드의 인자도 같은 방식으로 안내하려면 오버로드마다 매개변수 배열을 하나씩 등록합니다. 다음은 버튼 하나에 적용한 예입니다.
 
 ~~~csharp
 var source = new UiState<string>("Fluent.Button(");
@@ -81,7 +81,7 @@ var editor = Dux.CodeEditor("C#", source.Binding, new(Height: 220, Wrap: true)
 | Ctrl+Shift+Space | 현재 호출의 인자 안내를 다시 엽니다. |
 | Alt+↑ / ↓ | 현재 입력과 맞는 다른 오버로드를 봅니다. |
 
-![현재 인자인 콜백을 강조하고 입력할 수 있는 인자 이름을 보여 주는 편집기](images/gallery-codeeditor-signature.png)
+![현재 인자인 콜백을 강조하고 입력할 수 있는 인자 이름을 보여 주는 편집기](images/gallery-codeeditor-signature.ko.png)
 
 `GetCSharpCall()`은 편집기가 구분한 구문을 이용합니다. 문자열이나 주석, 중첩 호출 안에 쉼표가 있어도 바깥 호출의 인자 순서는 바뀌지 않습니다. 인자 위치와 이름을 기준으로 후보를 찾으며 C# 식의 형식까지 추론하지는 않습니다. 다른 언어에서는 `UiCodeSignatureHelp`를 직접 반환할 수 있습니다. `UiCodeCompletionList`에서 교체할 범위는 원본 코드 안에서, `UiCodeSignature`에서 강조할 범위는 `Label` 안에서 각각 UTF-16 코드 단위로 지정합니다. 안내할 내용이 없으면 `null`을 반환하세요.
 
@@ -98,17 +98,17 @@ var status = Dux.InlineText([
 ]);
 ~~~
 
-[서식 있는 라벨을 적용한 API 레퍼런스](images/gallery-codeeditor-reference.png) · [라벨 구현](../src/Duxel.Core/UiInlineText.cs)
+[서식 있는 라벨을 적용한 API 레퍼런스](images/gallery-codeeditor-reference.ko.png) · [라벨 구현](../src/Duxel.Core/UiInlineText.cs)
 
-## 0.4.782 패키지
+## 0.4.783 패키지
 
 | 용도 | 패키지 ID |
 | --- | --- |
-| 공통 런타임 | [`Duxel.App`](https://www.nuget.org/packages/Duxel.App/0.4.782) |
-| 플랫폼 호스트 | [`Duxel.Windows.App`](https://www.nuget.org/packages/Duxel.Windows.App/0.4.782), [`Duxel.Linux.App`](https://www.nuget.org/packages/Duxel.Linux.App/0.4.782) |
-| 선택형 위젯 세트 | [`Duxel.Fluent2`](https://www.nuget.org/packages/Duxel.Fluent2/0.4.782), [`Duxel.Material3`](https://www.nuget.org/packages/Duxel.Material3/0.4.782) |
-| 갤러리 | [`Duxel.Gallery`](https://www.nuget.org/packages/Duxel.Gallery/0.4.782), [`Duxel.Gallery.Linux`](https://www.nuget.org/packages/Duxel.Gallery.Linux/0.4.782) |
-| YAML 컴파일러 | [`Duxel.Dsl`](https://www.nuget.org/packages/Duxel.Dsl/0.4.782) |
+| 공통 런타임 | [`Duxel.App`](https://www.nuget.org/packages/Duxel.App/0.4.783) |
+| 플랫폼 호스트 | [`Duxel.Windows.App`](https://www.nuget.org/packages/Duxel.Windows.App/0.4.783), [`Duxel.Linux.App`](https://www.nuget.org/packages/Duxel.Linux.App/0.4.783) |
+| 선택형 위젯 세트 | [`Duxel.Fluent2`](https://www.nuget.org/packages/Duxel.Fluent2/0.4.783), [`Duxel.Material3`](https://www.nuget.org/packages/Duxel.Material3/0.4.783) |
+| 갤러리 | [`Duxel.Gallery`](https://www.nuget.org/packages/Duxel.Gallery/0.4.783), [`Duxel.Gallery.Linux`](https://www.nuget.org/packages/Duxel.Gallery.Linux/0.4.783) |
+| YAML 컴파일러 | [`Duxel.Dsl`](https://www.nuget.org/packages/Duxel.Dsl/0.4.783) |
 
 앱의 `Design`에 `Material3Theme.Light` 또는 `Material3Theme.Dark`를 지정합니다. 색 구성표를 바꾸려면 `Material3Theme.Create`, 일부 위젯에만 테마를 적용하려면 `Material3Theme.Scope`를 쓰세요. [Material 3 구성요소와 동작](material3-coverage.ko.md)
 
@@ -147,7 +147,7 @@ var panes = Dux.SizedBox(
 
 단축키로 입력란을 열 때는 그 프레임에서 대상 위젯을 그리기 전에 `ui.RequestFocus(target)`을 호출합니다. 화면 밖에 있거나 비활성화된 입력란에는 포커스가 가지 않습니다. 검색어 원문은 유지하고 화면 표시만 바꾸려면 `UiSearchBoxOptions.DisplayTransformation`에 `UiTextDisplayEdit` 목록을 반환하는 함수를 지정하세요.
 
-테마 선택과 화면 밀도는 따로 관리합니다. 0.4.782에서는 [ui.SystemColorScheme](../src/Duxel.Core/UiImmediateContext.cs)이 앱에서 선택한 테마와 관계없이 호스트의 현재 설정을 알려 줍니다. 호스트가 값을 제공하지 않으면 `null`입니다. 사용자가 시스템 모드를 골랐을 때 이 값을 사용하고, 명시적으로 고른 다크나 라이트는 유지하세요. 색상이 바뀔 때만 `ui.RequestTheme(design.Theme, new UiThemeTransition(center))`를 호출합니다. `center`에는 테마 버튼을 실제로 그린 영역의 중심 좌표를 전달합니다.
+테마 선택과 화면 밀도는 따로 관리합니다. 0.4.783에서는 [ui.SystemColorScheme](../src/Duxel.Core/UiImmediateContext.cs)이 앱에서 선택한 테마와 관계없이 호스트의 현재 설정을 알려 줍니다. 호스트가 값을 제공하지 않으면 `null`입니다. 사용자가 시스템 모드를 골랐을 때 이 값을 사용하고, 명시적으로 고른 다크나 라이트는 유지하세요. 색상이 바뀔 때만 `ui.RequestTheme(design.Theme, new UiThemeTransition(center))`를 호출합니다. `center`에는 테마 버튼을 실제로 그린 영역의 중심 좌표를 전달합니다.
 
 NuGet 패키지로 이 버전을 설치하면 `[UiFluentIcon]`에 필요한 두 아이콘 글꼴의 매핑을 자동으로 읽습니다. 특정 글꼴에 직접 지정한 `AdditionalFiles` 매핑이 있으면 그 파일을 사용합니다.
 

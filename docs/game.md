@@ -6,25 +6,31 @@
 
 1. [Launch Gallery](../README.md#run-the-gallery) on Windows or Linux.
 2. Under **Combined examples**, open **Moonlake**. Watch a perfect run or start a race. Use the pointer or the left and right arrow keys to steer between the buoys. Switch cameras during a race and replay it after the last gate.
-3. Under **Rendering experiments**, open **Windpost 3D**. Drag the preview to orbit the windmill. Turn off **Turn windmill** to inspect a still frame. Change **More islands** and compare the number of instances and batches. Toggle **Cast shadows** and **Show normals**.
+3. Under **Rendering experiments**, open **Windpost 3D**. Drag the sky to orbit the windmill. Turn off **Turn windmill** and toggle **Cast shadows**, **Point light** and **Post-processing** one at a time. Change **More islands** to compare instance and mesh batch counts. A shadow pass can draw the same batches again. Check the Studio **Profiler** for GPU draw counts.
 4. Open the C# files below the preview. `WindpostPage.cs` belongs to Gallery. `WindpostScene.cs` and `MeshBatch.cs` come from the versions of the packages used to build it.
 
 ## Choose a dependency
 
-The Windows and Linux Gallery projects reference both [Duxel.Game](https://www.nuget.org/packages/Duxel.Game/0.4.782) and [Duxel.Scenes](https://www.nuget.org/packages/Duxel.Scenes/0.4.782). NuGet restores both with the Gallery. The general desktop hosts have no dependency on the game packages. The editor is a separate .NET tool.
+The Windows and Linux Gallery projects reference both [Duxel.Game](https://www.nuget.org/packages/Duxel.Game/0.4.783) and [Duxel.Scenes](https://www.nuget.org/packages/Duxel.Scenes/0.4.783). NuGet restores both with the Gallery. The general desktop hosts have no dependency on the game packages. The editor is a separate .NET tool.
 
 To start from a desktop project with a Duxel host, add the packages you use.
 
 ```sh
-dotnet add package Duxel.Game --version 0.4.782
-dotnet add package Duxel.Scenes --version 0.4.782
+dotnet add package Duxel.Game --version 0.4.783
+dotnet add package Duxel.Scenes --version 0.4.783
 ```
 
 For your own game, see the [one-file Light Trail example](https://github.com/dimohy/Duxel.Game/blob/main/samples/fba/LightTrail.cs). Read input on each pass with `GameInputMap.Read`. Advance the simulation once on the presentation pass. Multiple cameras can draw the resulting state. [Moonlake in split view](https://github.com/dimohy/Duxel.Game/blob/main/samples/Duxel.Moonlake/Program.cs) follows this pattern.
 
 ## Draw meshes or capture a frame
 
-[Camera3D](https://github.com/dimohy/Duxel.Game/blob/main/src/Duxel.Game/Graphics3D/Camera3D.cs) supplies the viewport, view and projection. [MeshBatch](https://github.com/dimohy/Duxel.Game/blob/main/src/Duxel.Game/Graphics3D/MeshBatch.cs) groups instances that share geometry, texture and skeletal pose. Its `End` method creates a depth-writing layer, clips the view to its parent and calls `AddMesh`. [UiMeshGeometry](../src/Duxel.Core/UiMesh.cs) is immutable. Reuse it across frames so the renderer can keep its vertices and indices on the GPU.
+[Camera3D](https://github.com/dimohy/Duxel.Game/blob/main/src/Duxel.Game/Graphics3D/Camera3D.cs) supplies the viewport, view and projection. [MeshBatch](https://github.com/dimohy/Duxel.Game/blob/main/src/Duxel.Game/Graphics3D/MeshBatch.cs) groups instances that share geometry, texture and skeletal pose. Its `End` method creates a depth-writing layer, clips the view to its parent and calls [`SubmitMeshBuffer`](../src/Duxel.Core/UiFrameStreams.cs). [UiMeshGeometry](../src/Duxel.Core/UiMesh.cs) is immutable. Reuse it across frames so the renderer can keep its vertices and indices on the GPU.
+
+Add instances to a `UiMeshInstanceBuffer` and call `SubmitMeshBuffer`. A dynamic frame takes ownership of the filled storage and returns an empty buffer that you can refill immediately. Retained layers keep an independent snapshot.
+
+`SubmitMesh` copies instances and joint matrices into the current frame, so you can reuse both input arrays immediately. Use `AddMesh` to draw an existing `UiMeshBatch` repeatedly. `Lighting3D.SunShadows` defines the region the light sees. Include objects just outside the camera view if they can cast shadows into it. `PointLight` lights only surfaces within its range.
+
+With `PostEffects` enabled, the renderer draws the mesh layer into a separate target. Use the same view and clip for all its meshes. Exposure, saturation, vignette and glow affect only this layer. Close the layer before drawing scores or menus. See also [2D instancing and layer reuse](rendering.md).
 
 To capture an app frame, assign a [DuxelFrameCapture](../src/Duxel.App/DuxelFrameCapture.cs) to `DuxelAppOptions.Frame.Capture`. Call `Request` with a callback and request a frame if the app is idle. Only one request can wait at a time. The callback receives RGBA pixels on the submission thread. Readback synchronizes with the GPU. Keep captures outside timing samples. The Windows host honors capture exclusion.
 
@@ -33,7 +39,7 @@ To capture an app frame, assign a [DuxelFrameCapture](../src/Duxel.App/DuxelFram
 Run these commands with the .NET 11 SDK and a Vulkan driver in a writable directory.
 
 ```sh
-dotnet tool install Duxel.GameStudio --version 0.4.782 --tool-path ./.tools
+dotnet tool install Duxel.GameStudio --version 0.4.783 --tool-path ./.tools
 ./.tools/duxel-studio --scene Windpost
 ```
 

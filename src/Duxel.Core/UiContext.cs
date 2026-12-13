@@ -1165,6 +1165,7 @@ public sealed partial class UiContext(
         )
         {
             FrameSceneLeases = ui.TakeFrameSceneLeases(),
+            Streams = ui.TakeFrameStreams(),
             OwnedMenuPopups = ui.TakeOwnedMenuPopups(),
             LayerFrameLease = ui.TakeLayerFrameLease(),
             DrawDataFrameId = ui.GetDrawDataFrameId(),

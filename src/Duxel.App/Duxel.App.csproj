@@ -3,6 +3,8 @@
   <PropertyGroup>
     <DefineConstants Condition="'$(DuxelCompact)' == 'true'">$(DefineConstants);DUXEL_COMPACT</DefineConstants>
     <TargetFrameworks>$(DuxelTargetFrameworks)</TargetFrameworks>
+    <!-- Pack the platform bootstrap and DSL analyzer once, even for single-target builds. -->
+    <_DuxelAnalyzerPackFramework>$(TargetFrameworks.Split(';')[0])</_DuxelAnalyzerPackFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <IsPackable>true</IsPackable>
@@ -54,7 +56,7 @@
   </Target>
 
   <Target Name="IncludeDslGeneratorAnalyzerInPackage" DependsOnTargets="ResolveReferences"
-          Condition="'$(TargetFramework)' == 'net8.0'">
+          Condition="'$(TargetFramework)' == '$(_DuxelAnalyzerPackFramework)'">
     <ItemGroup>
       <_DslGeneratorAnalyzer Include="@(Analyzer)"
                             Condition="'%(Analyzer.Filename)' == 'Duxel.Core.Dsl.Generator'" />

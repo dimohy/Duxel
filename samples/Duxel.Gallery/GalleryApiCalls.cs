@@ -141,6 +141,14 @@ internal static class GalleryApiCalls
                 ui.EndLayer();
             }
         }),
+        "UiDrawListBuilder.AddSpriteInstances" => Draw((UiImmediateContext ui) =>
+        {
+            var draw = ui.GetWindowDrawList();
+            draw.AddSpriteInstances(ui.WhiteTextureId, [
+                new(new(12, 16), new(58, 18), default, new(1, 1), new(254, 195, 92)),
+                new(new(26, 20), new(50, 22), default, new(1, 1), new(90, 213, 196, 210))
+            ]);
+        }),
         "UiDrawListBuilder.AddSprites" or "UiDrawListBuilder.AddImage" => Draw((UiImmediateContext ui, bool batch) =>
         {
             var draw = ui.GetWindowDrawList();
@@ -176,6 +184,23 @@ internal static class GalleryApiCalls
             var bend = new UiVector2(end.X, start.Y);
             draw.AddPolyline([start, handle.Value, bend, end], false, new(121, 148, 180));
             draw.AddBezierCubic(start, handle.Value, bend, end, new(255, 190, 74), 2, 32);
+        }),
+        "UiImmediateContext.SubmitMeshBuffer" => Draw((UiImmediateContext ui, UiMeshGeometry mesh, UiMeshView view, UiMeshInstanceBuffer instances, UiRect area) =>
+        {
+            var scene = new UiLayer3D(System.Numerics.Matrix4x4.Identity) { Viewport = area, DepthScopeId = 1 };
+            if (ui.BeginLayer("model", new UiLayerOptions(false, 1, default) { Scene3D = scene }))
+            {
+                instances.Add(new UiMeshInstance(System.Numerics.Matrix4x4.Identity, System.Numerics.Vector4.One));
+                ui.SubmitMeshBuffer(mesh, view, instances);
+            }
+            ui.EndLayer();
+        }),
+        "UiImmediateContext.SubmitMesh" => Draw((UiImmediateContext ui, UiMeshGeometry mesh, UiMeshView view, UiMeshInstance[] instances, UiRect area) =>
+        {
+            var scene = new UiLayer3D(System.Numerics.Matrix4x4.Identity) { Viewport = area, DepthScopeId = 1 };
+            if (ui.BeginLayer("model", new UiLayerOptions(false, 1, default) { Scene3D = scene }))
+                ui.SubmitMesh(mesh, view, instances);
+            ui.EndLayer();
         }),
         "UiDrawListBuilder.AddMesh" => Draw((UiImmediateContext ui, UiMeshBatch batch, UiRect area) =>
         {

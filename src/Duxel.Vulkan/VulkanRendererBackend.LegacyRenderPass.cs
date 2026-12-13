@@ -6,7 +6,8 @@ public sealed unsafe partial class VulkanRendererBackend
     private bool _legacyPassHasDepth;
     private readonly Pipeline[] _legacyFlatPipelinesWithDepth = new Pipeline[4];
 
-    private void BeginRendering(CommandBuffer commandBuffer, RenderingInfo* info, Extent2D targetExtent)
+    private void BeginRendering(CommandBuffer commandBuffer, RenderingInfo* info, Extent2D targetExtent,
+        Format? format = null, SampleCountFlags? samples = null)
     {
         if (_dynamicRendering is { } dynamicRendering)
         {
@@ -15,7 +16,7 @@ public sealed unsafe partial class VulkanRendererBackend
         }
 
         _legacyPassHasDepth = info->PDepthAttachment != null;
-        _legacyRenderPasses!.Begin(commandBuffer, info, targetExtent, _swapchainFormat, _msaaSampleCount);
+        _legacyRenderPasses!.Begin(commandBuffer, info, targetExtent, format ?? _swapchainFormat, samples ?? _msaaSampleCount);
     }
 
     private void EndRendering(CommandBuffer commandBuffer)

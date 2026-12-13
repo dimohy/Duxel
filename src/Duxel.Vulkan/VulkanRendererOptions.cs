@@ -11,4 +11,8 @@ public readonly record struct VulkanRendererOptions(
     UiTextureId WhiteTextureId = default,
     Action<string>? DiagnosticsLog = null,
     int MaxFramesInFlight = 2
-);
+)
+{
+    /// <summary>Expose profiling counters and available GPU timings without enabling verbose profile logs.</summary>
+    public bool CollectFrameMetrics { get; init; }
+}
