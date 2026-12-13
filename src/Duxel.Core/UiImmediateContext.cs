@@ -1825,7 +1825,8 @@ public sealed partial class UiImmediateContext
             var deltaY = MathF.Max(0f, _lastItemSize.Y - size.Y);
             cursor = _nextItemVerticalAlign switch
             {
-                UiItemVerticalAlign.Center => new UiVector2(cursor.X, _lastItemPos.Y + (deltaY * 0.5f)),
+                UiItemVerticalAlign.Center or UiItemVerticalAlign.InkCenter =>
+                    new UiVector2(cursor.X, _lastItemPos.Y + (deltaY * 0.5f)),
                 UiItemVerticalAlign.Bottom => new UiVector2(cursor.X, _lastItemPos.Y + deltaY),
                 _ => cursor,
             };

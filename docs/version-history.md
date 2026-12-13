@@ -1,5 +1,10 @@
 # Duxel version history
 
+## 0.4.785
+
+- Custom controls can use [`ButtonAt` and `InkCenter`](widget-sets.md#custom-buttons-at-fixed-coordinates) to handle input and center visible text within a rectangle. Existing `Center` alignment keeps its line metrics.
+- [Game Studio](game.md#edit-a-scene) uses both features for its toolbar and tabs. The [Windows x64 Gallery](https://github.com/dimohy/Duxel/releases/download/v0.4.785/Duxel.Gallery-0.4.785-win-x64-nativeaot.zip) and Linux Gallery still use Duxel.Game and Duxel.Scenes 0.4.783.
+
 ## 0.4.784
 
 - [Gallery for Windows x64](https://github.com/dimohy/Duxel/releases/download/v0.4.784/Duxel.Gallery-0.4.784-win-x64-nativeaot.zip) and Gallery for Linux now collect [frame counters](gallery-navigation.md) without diagnostic logging. The draw count includes ordinary UI draws as well as the extra passes in Windpost 3D.

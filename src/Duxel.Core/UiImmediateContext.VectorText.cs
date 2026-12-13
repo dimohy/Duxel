@@ -154,7 +154,7 @@ public sealed partial class UiImmediateContext
         batch?.Dispose();
     }
 
-    private (float Top, float Height, float Baseline) GetVectorTextInk(string text, float fontSize)
+    private (float Top, float Height, float Baseline, float Advance) GetVectorTextInk(string text, float fontSize)
     {
         var entry = GetVectorTextMesh(text, (int)MathF.Round(fontSize * 4), fontSize);
         if (entry.Ink is not { } ink)
@@ -162,7 +162,7 @@ public sealed partial class UiImmediateContext
             ink = MeasureVectorTextInk(entry.Mesh);
             _vectorTextMeshes[CreateVectorTextCacheKey(text, fontSize)] = entry with { Ink = ink };
         }
-        return (ink.Top, ink.Height, entry.Mesh.Baseline);
+        return (ink.Top, ink.Height, entry.Mesh.Baseline, entry.Mesh.Width);
     }
 
     private static (float Top, float Height) MeasureVectorTextInk(in PlatformTextMeshResult mesh)

@@ -201,7 +201,48 @@ internal static partial class AccessibilityTests
         void Unowned(){context.NewFrame(new(1f/60,new(640,480),new(1,1)),idle,new(0,0,640,480),UiTextSettings.Default);context.Render(new Screen(unowned));using var draw=context.GetDrawData();}
         Unowned();var original=tree.Root.First;unowned.AccessibleName="Unowned icon";Unowned();tree.TryGet(tree.Root.First!,out var unownedNode);
         check(unownedNode.Node.Name=="Unowned icon"&&tree.Root.First==original,"explicit name works on an unowned Parent factory without changing input identity");
+        var placed = new PlacedButtonScreen();
+        void Place(UiInputState input)
+        {
+            context.NewFrame(new(1f / 60, new(640, 480), new(1, 1)), input, new(0, 0, 640, 480), UiTextSettings.Default);
+            context.Render(placed);
+            using var draw = context.GetDrawData();
+        }
+        Place(idle);
+        tree.TryGet(tree.Root.First!, out var icon);
+        check(icon.Node is { Name: "Play scene", Role: UiAccessibilityRole.Button, Focusable: true } &&
+            placed.CursorPreserved, "ButtonAt publishes the accessible label and hit box without advancing layout");
+        tree.RequestAction(icon.Node.Id, icon.RuntimeId, UiAccessibilityAction.Invoke, wait: false);
+        Place(idle);
+        check(placed.State.Activated, "ButtonAt handles an accessible invoke through its ordinary activation path");
+        placed.Navigation = false;
+        Place(idle with { KeyEvents = [new(UiKey.Tab, true, default)] });
+        tree.TryGet(tree.Root.First!, out icon);
+        check(!icon.Node.Focusable && !placed.State.Focused && !placed.State.Activated,
+            "Host-owned keys leave ButtonAt out of the keyboard focus chain");
+        var press = idle with { MousePosition = new(62, 50), LeftMousePressed = true, LeftMouseDown = true };
+        Place(press);
+        check(!placed.State.Hovered && !placed.State.Held, "Clipped parts of ButtonAt ignore presses");
+        Place(idle with { LeftMouseReleased = true });
+        Place(press with { MousePosition = new(25, 50) });
+        check(placed.State is { Hovered: true, Held: true, Activated: false }, "Pointer-only ButtonAt captures on press");
+        Place(idle with { MousePosition = new(25, 50), LeftMouseReleased = true });
+        check(placed.State.Activated, "Pointer-only ButtonAt releases inside");
         context.SetAccessibilityTree(null);Step();check(tree.Count==1,"detached UIA tree is no longer modified by rendering");
+    }
+    private sealed class PlacedButtonScreen : UiScreen
+    {
+        public bool Navigation = true, CursorPreserved;
+        public UiButtonInteraction State;
+        public override void Render(UiImmediateContext ui)
+        {
+            var cursor = ui.GetCursorScreenPos();
+            ui.PushClipRect(new(10, 30, 30, 42), true);
+            State = ui.ButtonAt("run", new(10, 30, 80, 42), "Play scene", Navigation);
+            ui.PopClipRect();
+            CursorPreserved = ui.GetCursorScreenPos() == cursor && ui.GetItemRectMin() == new UiVector2(10, 30) &&
+                ui.GetItemRectSize() == new UiVector2(80, 42);
+        }
     }
     private sealed class Screen(UiWidget widget):UiScreen
     {public override void Render(UiImmediateContext ui)=>widget.Render(ui);}
