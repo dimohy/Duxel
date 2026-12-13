@@ -197,6 +197,7 @@ public sealed unsafe partial class VulkanRendererBackend
         bool writeGpuTimestamps)
     {
         RecordValidationReadback(commandBuffer, imageIndex);
+        if (_captureFrame) RecordFrameCopy(commandBuffer, imageIndex);
 
         // Explicit transition to present layout replaces the old render-pass
         // finalLayout handling.

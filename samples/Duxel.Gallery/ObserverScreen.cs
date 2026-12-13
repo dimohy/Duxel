@@ -289,6 +289,7 @@ internal sealed partial class ObserverScreen : UiScreen, IDisposable
             new CameraPickingPage(),
             new MotionCurvesPage(),
             new BezierPage(),
+            new WindpostPage(),
             new ParticleSimulationPage(),
             SvgPage,
             WidgetLayoutPage,

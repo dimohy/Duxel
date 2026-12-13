@@ -1,5 +1,11 @@
 # Duxel 버전 이력
 
+## 0.4.782
+
+- [Windows x64용 갤러리](https://github.com/dimohy/Duxel/releases/download/v0.4.782/Duxel.Gallery-0.4.782-win-x64-nativeaot.zip)를 내려받을 수 있습니다. Windows와 Linux 갤러리는 모두 [Duxel.Game](https://github.com/dimohy/Duxel.Game)과 Duxel.Scenes 패키지로 Moonlake 경기와 [윈드포스트 3D](game.ko.md)를 실행합니다.
+- UI 레이어에서 깊이 검사를 하면서 같은 메시를 여러 위치에 그리거나 골격 애니메이션을 재생할 수 있습니다. 앱 화면을 캡처할 때는 `DuxelFrameCapture`를 사용하세요.
+- 마우스로 메뉴를 가리키면 해당 항목이 강조되고, 키보드로 이동하면 포커스 테두리가 나타납니다.
+
 ## 0.4.780
 
 - [Windows x64용 갤러리](https://github.com/dimohy/Duxel/releases/download/v0.4.780/Duxel.Gallery-0.4.780-win-x64-nativeaot.zip)의 압축을 풀고 `Duxel.Gallery.exe`를 실행하세요. NativeAOT와 트리밍을 적용해 .NET 설치 없이 실행할 수 있습니다. Vulkan을 지원하는 드라이버가 필요합니다.

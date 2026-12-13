@@ -1,7 +1,7 @@
 namespace Duxel.Core;
 
 [Flags]
-public enum UiDrawCommandFeatures { None = 0, Callbacks = 1, GpuParticles = 2 }
+public enum UiDrawCommandFeatures { None = 0, Callbacks = 1, GpuParticles = 2, Mesh = 4 }
 
 internal sealed record UiCommandFeaturesSnapshot(ulong Stamp, int Count, UiDrawCommandFeatures Features);
 
@@ -26,7 +26,8 @@ public sealed partial record class UiDrawList
         {
             if (command.Callback is not null) features |= UiDrawCommandFeatures.Callbacks;
             if (command.UserData is UiGpuParticleFrame) features |= UiDrawCommandFeatures.GpuParticles;
-            if (features == (UiDrawCommandFeatures.Callbacks | UiDrawCommandFeatures.GpuParticles)) break;
+            if (command.UserData is UiMeshBatch) features |= UiDrawCommandFeatures.Mesh;
+            if (features == (UiDrawCommandFeatures.Callbacks | UiDrawCommandFeatures.GpuParticles | UiDrawCommandFeatures.Mesh)) break;
         }
         return features;
     }

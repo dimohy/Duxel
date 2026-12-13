@@ -40,6 +40,7 @@ try {
     if ($exe.VersionInfo.ProductVersion.Split('+')[0] -ne $version -or
         (Test-Path -LiteralPath "$publish/Duxel.Gallery.dll")) { throw 'Unexpected Gallery executable or version.' }
     foreach ($file in 'Duxel.LICENSE.txt','Duxel.NOTICE.txt','Duxel.Core.ThirdPartyNotices.txt',
+        'Duxel.Game.LICENSE.txt','Duxel.Game.NOTICE.txt',
         'FluentSystemIcons-LICENSE.txt','freetype.dll','Duxel.Material3.Hyphenation/manifest.json',
         'Assets/Fonts/NotoSansCJK/LICENSE.txt','Assets/Fonts/NotoSansThai/OFL.txt','Assets/Image/alpine-lake.jpg') {
         if (!(Test-Path -LiteralPath "$publish/$file" -PathType Leaf)) { throw "Missing published file $file" }

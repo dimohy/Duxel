@@ -1205,6 +1205,7 @@ internal static class GalleryLocalizationTests
                     "Layers and caching" => "Change artwork",
                     "Camera and picking" => "Pan left",
                     "GPU particle simulation" => "Single step",
+                    WindpostPage.PageTitle => "Show normals",
                     "Motion and easing" => "Reverse direction",
                     "Moonlake" => "2D regatta",
                     _ => null

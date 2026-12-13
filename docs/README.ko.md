@@ -18,6 +18,7 @@
 | [Linux와 WSLg 준비하기](linux-platform.ko.md) | X11, Vulkan, 글꼴과 입력기 |
 | [NativeAOT로 배포하기](native-aot.ko.md) | 게시 명령과 x64 실행 파일 크기 측정 결과 |
 | [장면 그리기](rendering.ko.md) | Vulkan 요구 사항, 카메라, 스프라이트와 Moonlake 예제 |
+| [게임과 에디터](game.ko.md) | Moonlake와 윈드포스트 체험, 게임 패키지 참조, 게임 스튜디오 실행 |
 | [데스크톱 프레임워크 비교하기](desktop-comparison.ko.md) | 같은 조건에서 측정한 시작 시간, 배포 크기와 렌더링 속도 |
 | [렌더링 실험 살펴보기](polygon-performance.ko.md) | 이전 실험의 작업량과 GPU 시뮬레이션 측정값 |
 | [앱 업그레이드하기](version-history.ko.md) | 버전별 변경 사항과 Duxel.Dsl로 이전하는 방법 |

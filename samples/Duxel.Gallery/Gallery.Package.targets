@@ -8,7 +8,7 @@
     <ItemGroup>
       <BuildOutputInPackage Include="@(ReferenceCopyLocalPaths)"
                             FinalOutputPath="%(ReferenceCopyLocalPaths.FullPath)"
-                            Condition="('%(ReferenceCopyLocalPaths.Filename)' == 'Duxel.Svg' or '%(ReferenceCopyLocalPaths.Filename)' == 'Duxel.Scenes') and '%(ReferenceCopyLocalPaths.Extension)' == '.dll'" />
+                            Condition="'%(ReferenceCopyLocalPaths.Filename)' == 'Duxel.Svg' and '%(ReferenceCopyLocalPaths.Extension)' == '.dll'" />
     </ItemGroup>
   </Target>
 

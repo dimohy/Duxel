@@ -16,10 +16,11 @@ CodeView는 구문 강조 텍스트와 줄 번호를 한 텍스처에 담습니�
 
 ## 게임 렌더링과 카메라 레이어
 
-[Moonlake](../samples/Duxel.Moonlake)는 여덟 레이어로 밤 호수를 그리는 Windows 샘플입니다. 카메라 하나가 움직이면 먼 산은 천천히, 가까운 숲은 빠르게 흐릅니다. 하늘·산·물가·수면·전경의 도형은 화면 크기가 바뀔 때 다시 만들고, 달빛 반사와 반딧불은 매 프레임 갱신합니다. 저장소에서 다음 명령으로 실행할 수 있습니다.
+[Moonlake](https://github.com/dimohy/Duxel.Game/tree/main/samples/Duxel.Moonlake)는 여덟 레이어로 밤 호수를 그리는 Windows·Linux 예제입니다. 카메라 하나가 움직이면 먼 산은 천천히, 가까운 숲은 빠르게 흐릅니다. 하늘·산·물가·수면·전경의 도형은 화면 크기가 바뀔 때 다시 만들고, 달빛 반사와 반딧불은 매 프레임 갱신합니다. [Duxel.Game 저장소](https://github.com/dimohy/Duxel.Game)의 루트에서 다음 명령으로 실행합니다.
 
 ```powershell
 dotnet run --project samples/Duxel.Moonlake -c Release
+dotnet run --project samples/Duxel.Moonlake -c Release -- --split
 ```
 
 ![Duxel로 그린 Moonlake의 저녁 풍경](images/moonlake-dusk.png)
@@ -30,7 +31,7 @@ dotnet run --project samples/Duxel.Moonlake -c Release
 | --- | --- |
 | ![다음 관문으로 이어지는 점선과 물살](images/moonlake-chart.png) | ![요트의 돛과 원근감 있게 보이는 부표](images/moonlake-chase.png) |
 
-두 시점 모두 [MoonlakeRegatta](../samples/Duxel.Scenes/MoonlakeRegatta.cs)의 `Play(ui, bounds, elapsedSeconds, view)`에서 조작과 그리기를 처리합니다. [선체와 돛, 물살](../samples/Duxel.Scenes/MoonlakeBoat.cs)을 그릴 때와 [부표 통과 여부](../samples/Duxel.Scenes/MoonlakeCourse.cs)를 표시할 때 같은 좌표를 씁니다. 3D 카메라는 `UiLayer3D`로 부표에 원근감을 주며 카메라가 움직일 때도 부표의 도형을 재사용합니다. 물에 비친 빛은 `AddSprites`로 한꺼번에 그립니다. 시점을 바꿀 때도 경기 인스턴스는 유지하세요. UI 컨텍스트를 계속 쓰면서 경기만 끝낼 때는 `Remove(ui)`로 레이어를 해제합니다.
+[RegattaRace](https://github.com/dimohy/Duxel.Game/blob/main/src/Duxel.Scenes/RegattaRace.cs)는 초당 120번 경기를 진행합니다. `GameInputMap.Read`로 읽은 입력을 `race.Play(ui, bounds, elapsedSeconds, view, input)`에 전달하세요. `PlaySplit`을 호출하거나 예제에 `--split`을 지정하면 한 경기를 두 시점에서 동시에 볼 수 있습니다. 완주 후 R을 누르면 같은 경기를 다시 보여 줍니다. 배와 관문은 [MoonlakeRegatta](https://github.com/dimohy/Duxel.Game/blob/main/src/Duxel.Scenes/MoonlakeRegatta.cs)가 그립니다. 앱에서 경기 화면만 닫을 때는 `race.Boat.Remove(ui)`로 레이어를 해제하세요.
 
 갤러리에서는 **모범 주행 보기**로 코스를 익힌 다음 **새 경기 시작**을 누르세요. 경기 중에 2D와 3D를 오갈 수 있습니다. 완주 후 **직전 경기 다시 보기**를 누르면 초당 120번 기록한 조향 입력으로 방금 끝난 경기를 재현합니다. 모범 주행이나 다시 보기에서는 최고 기록이 바뀌지 않습니다.
 
@@ -42,7 +43,7 @@ dotnet run --project samples/Duxel.Moonlake -c Release
 
 갤러리의 **종합 예제 → Moonlake**에서 장면을 재생하거나 일시 정지할 수 있습니다. 장면 아래에 사용한 API가 설명되어 있으며, 파일 이름을 선택하면 빌드에 사용한 C# 원문이 열립니다. **프로젝트 보드 · Fluent 2**에서는 릴리스 작업을 정렬하고 상세 패널에서 수정할 수 있습니다. 변경 내용은 진행률과 최근 활동에 반영됩니다. **문서 보관함 · Material 3**에서는 예제 문서를 검색하고 정렬할 수 있습니다. 여행 준비 목록을 만들고 문서에 메모를 남기거나, 목록 전체의 오프라인 사용을 설정한 뒤 되돌릴 수도 있습니다.
 
-다른 앱에는 [Duxel.Scenes 프로젝트](../samples/Duxel.Scenes/Duxel.Scenes.csproj)를 참조하고 뷰마다 `MoonlakeScene` 하나를 두면 됩니다. 호스트는 장면을 표시할 영역과 시간만 전달합니다.
+직접 만든 앱에 [Duxel.Scenes](https://www.nuget.org/packages/Duxel.Scenes/0.4.782) 패키지를 추가하세요. 뷰마다 `MoonlakeScene` 하나를 만들고 장면을 표시할 영역과 시간을 전달합니다. 3D 메시 사용법은 [게임과 에디터](game.ko.md)에 정리했습니다.
 
 ```csharp
 private readonly Duxel.Scenes.MoonlakeScene _lake = new();
@@ -51,7 +52,7 @@ private readonly Duxel.Scenes.MoonlakeScene _lake = new();
 _lake.Draw(ui, new UiRect(20, 40, 640, 360), (float)ui.GetTime());
 ```
 
-직접 만든 배경과 캐릭터에는 Core의 [UiParallaxCamera](../src/Duxel.Core/UiParallaxCamera.cs)를 쓸 수 있습니다. 표시 영역과 논리 픽셀 단위 이동량으로 카메라를 만들고, 레이어의 `Scene3D`에 `camera.Layer(이동계수, 깊이)`를 전달합니다. 이동계수 0은 배경을 고정하고, 1은 카메라 이동량을 그대로 적용합니다. 스크롤 영역에 넣을 때는 `Clip`에 실제로 보이는 범위를 지정합니다. [장면 소스](../samples/Duxel.Scenes/MoonlakeScene.cs)에서 반투명 레이어를 뒤에서 앞으로 그리는 순서를 확인할 수 있습니다.
+직접 만든 배경과 캐릭터에는 Core의 [UiParallaxCamera](../src/Duxel.Core/UiParallaxCamera.cs)를 쓸 수 있습니다. 표시 영역과 논리 픽셀 단위 이동량으로 카메라를 만들고, 레이어의 `Scene3D`에 `camera.Layer(이동계수, 깊이)`를 전달합니다. 이동계수 0은 배경을 고정하고, 1은 카메라 이동량을 그대로 적용합니다. 스크롤 영역에 넣을 때는 `Clip`에 실제로 보이는 범위를 지정합니다. [장면 소스](https://github.com/dimohy/Duxel.Game/blob/main/src/Duxel.Scenes/MoonlakeScene.cs)에서 반투명 레이어를 뒤에서 앞으로 그리는 순서를 확인할 수 있습니다.
 
 같은 텍스처를 사용하는 2D 스프라이트는 `UiSprite` 목록을 `UiDrawListBuilder.AddSprites`에 전달해 한 번에 그릴 수 있습니다. 입력 순서와 색상, UV, 클리핑 영역을 유지합니다. 3D 레이어가 카메라 밖에 완전히 있으면 Vulkan은 그 레이어의 동적 도형을 GPU의 정점·인덱스·도형 버퍼에 복사하는 과정도 생략합니다. 일부가 보이는 도형은 계속 그리고, 정적 도형은 카메라 밖에서도 GPU에 보관합니다.
 
@@ -72,4 +73,4 @@ _lake.Draw(ui, new UiRect(20, 40, 640, 360), (float)ui.GetTime());
 
 ![같은 3차 곡선을 일정하게 나눈 결과와 굽은 곳을 더 잘게 나눈 결과](images/gallery-bezier.png)
 
-[BezierComparison](../samples/Duxel.Scenes/BezierComparison.cs)은 매개변수의 간격을 일정하게 두고 곡선 위의 점 257개를 구합니다. 각 점에서 가장 가까운 선분까지의 거리를 잰 뒤 그중 가장 큰 값을 표시합니다. 굽은 곳을 더 잘게 나누는 방식에서는 허용 오차를 2 또는 0.35 논리 픽셀로 정할 수 있습니다. 표본 사이에 오차가 더 큰 지점이 있을 수 있습니다.
+[BezierComparison](https://github.com/dimohy/Duxel.Game/blob/main/src/Duxel.Scenes/BezierComparison.cs)은 매개변수의 간격을 일정하게 두고 곡선 위의 점 257개를 구합니다. 각 점에서 가장 가까운 선분까지의 거리를 잰 뒤 그중 가장 큰 값을 표시합니다. 굽은 곳을 더 잘게 나누는 방식에서는 허용 오차를 2 또는 0.35 논리 픽셀로 정할 수 있습니다. 표본 사이에 오차가 더 큰 지점이 있을 수 있습니다.

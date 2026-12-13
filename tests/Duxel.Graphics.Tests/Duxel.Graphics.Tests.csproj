@@ -33,7 +33,8 @@
     <None Update="Fixtures/VectorSceneShader/**" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>
-    <ProjectReference Include="../../samples/Duxel.Scenes/Duxel.Scenes.csproj" AdditionalProperties="DuxelValidationHooks=true" />
+    <PackageReference Include="Duxel.Game" Version="$(DuxelGameVersion)" GeneratePathProperty="true" />
+    <PackageReference Include="Duxel.Scenes" Version="$(DuxelGameVersion)" GeneratePathProperty="true" />
     <Compile Include="../../samples/Duxel.Gallery/RenderLabPage.cs" Link="Observer/RenderLabPage.cs" />
     <Compile Include="../../samples/Duxel.Gallery/ParticleSimulationPage.cs" Link="Observer/ParticleSimulationPage.cs" />
     <Compile Include="../../samples/Duxel.Gallery/SpriteTimingPage.cs" Link="Observer/SpriteTimingPage.cs" />
@@ -204,7 +205,7 @@
     <Compile Include="../../samples/Duxel.Gallery/LocalizationPage.cs" Link="Observer/LocalizationPage.cs" />
     <Compile Include="../../samples/Duxel.Gallery/GalleryText.cs" Link="Observer/GalleryText.cs" />
     <EmbeddedResource Include="../../samples/Duxel.Gallery/Assets/Localization/GalleryLocalization.tsv" LogicalName="GalleryLocalization.tsv" />
-    <EmbeddedResource Include="../../samples/Duxel.Scenes/*.cs;../../src/Duxel.Core/UiImmediateContext.Layers.cs;../../src/Duxel.Core/UiImmediateContext.Animation.cs;../../src/Duxel.Core/UiGpuParticles.cs;../../src/Duxel.Core/UiCamera2D.cs;../../src/Duxel.Core/UiParallaxCamera.cs;../../src/Duxel.Core/UiDrawListBuilder.Sprites.cs" LogicalName="GallerySource.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="$(PkgDuxel_Game)/game-sources/*.cs;$(PkgDuxel_Scenes)/scene-sources/*.cs;../../src/Duxel.Core/UiImmediateContext.Layers.cs;../../src/Duxel.Core/UiImmediateContext.Animation.cs;../../src/Duxel.Core/UiGpuParticles.cs;../../src/Duxel.Core/UiCamera2D.cs;../../src/Duxel.Core/UiParallaxCamera.cs;../../src/Duxel.Core/UiDrawListBuilder.Sprites.cs" LogicalName="GallerySource.%(Filename)%(Extension)" />
     <EmbeddedResource Include="../../src/Duxel.Fluent2/Assets/FluentIcons/*.json" LogicalName="GalleryIcons.%(Filename)%(Extension)" />
     <Compile Include="../../samples/Duxel.Gallery/IconCatalogPage.cs" Link="Observer/IconCatalogPage.cs" />
     <Compile Include="../../samples/Duxel.Gallery/MotionPreview.cs" Link="Observer/MotionPreview.cs" />
@@ -338,6 +339,7 @@
     <Compile Include="../../samples/Duxel.Gallery/GallerySample.cs" Link="GallerySample.cs" />
     <Compile Include="../../samples/Duxel.Gallery/GalleryPageFrame.cs" Link="Observer/GalleryPageFrame.cs" />
     <Compile Include="../../samples/Duxel.Gallery/BezierPage.cs" Link="Observer/BezierPage.cs" />
+    <Compile Include="../../samples/Duxel.Gallery/WindpostPage.cs" Link="Observer/WindpostPage.cs" />
     <Compile Include="../../samples/Duxel.Gallery/OrderDeskPage.cs" Link="Observer/OrderDeskPage.cs" />
     <Compile Include="../../samples/Duxel.Gallery/CafeArtwork.cs" Link="Observer/CafeArtwork.cs" />
     <Compile Include="../../samples/Duxel.Gallery/GalleryWorkspaceBody.cs" Link="Observer/GalleryWorkspaceBody.cs" />

@@ -705,20 +705,6 @@ public sealed unsafe partial class VulkanRendererBackend
             RecordValidationVectorReadback(commandBuffer, texture);
             return;
         }
-        var barrier = new ImageMemoryBarrier
-        {
-            SType = StructureType.ImageMemoryBarrier,
-            SrcAccessMask = AccessFlags.ColorAttachmentWriteBit,
-            DstAccessMask = AccessFlags.TransferReadBit,
-            OldLayout = ImageLayout.ColorAttachmentOptimal,
-            NewLayout = ImageLayout.TransferSrcOptimal,
-            SrcQueueFamilyIndex = Vk.QueueFamilyIgnored,
-            DstQueueFamilyIndex = Vk.QueueFamilyIgnored,
-            Image = _swapchainImages[imageIndex],
-            SubresourceRange = new ImageSubresourceRange { AspectMask = ImageAspectFlags.ColorBit, LevelCount = 1, LayerCount = 1 },
-        };
-        _vk.CmdPipelineBarrier(commandBuffer, PipelineStageFlags.ColorAttachmentOutputBit, PipelineStageFlags.TransferBit,
-            0, 0, null, 0, null, 1, &barrier);
         var region = new BufferImageCopy
         {
             ImageSubresource = new ImageSubresourceLayers { AspectMask = ImageAspectFlags.ColorBit, LayerCount = 1 },
@@ -732,13 +718,6 @@ public sealed unsafe partial class VulkanRendererBackend
             region.ImageOffset = new(_validationCaptureRect.Offset.X, _validationCaptureRect.Offset.Y, 0);
             region.ImageExtent = new(_validationCaptureRect.Extent.Width, _validationCaptureRect.Extent.Height, 1);
         }
-        _vk.CmdCopyImageToBuffer(commandBuffer, _swapchainImages[imageIndex], ImageLayout.TransferSrcOptimal,
-            _validationBuffer, 1, &region);
-        barrier.SrcAccessMask = AccessFlags.TransferReadBit;
-        barrier.DstAccessMask = AccessFlags.ColorAttachmentWriteBit;
-        barrier.OldLayout = ImageLayout.TransferSrcOptimal;
-        barrier.NewLayout = ImageLayout.ColorAttachmentOptimal;
-        _vk.CmdPipelineBarrier(commandBuffer, PipelineStageFlags.TransferBit, PipelineStageFlags.ColorAttachmentOutputBit,
-            0, 0, null, 0, null, 1, &barrier);
+        CopyColorAttachment(commandBuffer, imageIndex, _validationBuffer, region);
     }
 }

@@ -93,7 +93,7 @@ internal static class GameCameraTests
             throw new InvalidOperationException("Moonlake did not resume.");
         bool SourceMatches(string file) => gallery.MoonlakePage.Samples.Single().Source
             .Equals(GallerySample.LocalizeSource(GalleryPageSource.ReadRaw(file)), StringComparison.Ordinal);
-        foreach (var file in new[] { "UiParallaxCamera", "UiDrawListBuilder.Sprites", "MoonlakePage", "MoonlakeLandscape", "MoonlakeCourse", "MoonlakeBoat", "MoonlakeScene" })
+        foreach (var file in new[] { "UiParallaxCamera", "UiDrawListBuilder.Sprites", "MoonlakePage", "MoonlakeLandscape", "MoonlakeCourse", "MoonlakeBoat", "MoonlakeScene", "RegattaRace", "FixedStepClock", "GameInput", "InputTape" })
         {
             Invoke(file + ".cs");
             if (!SourceMatches(file))

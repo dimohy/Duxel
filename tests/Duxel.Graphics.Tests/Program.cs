@@ -30,6 +30,12 @@ if (args is ["credential-store-only"])
     return;
 }
 
+if (args is [var orbitOutput, "windpost-orbit"])
+{
+    WindpostSessionTests.Run(orbitOutput);
+    return;
+}
+
 if (args is [var labOutput, "render-labs"])
 {
     RenderLabTests.Run(labOutput);

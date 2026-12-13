@@ -4,7 +4,7 @@
 
 Base URL: https://raw.githubusercontent.com/dimohy/Duxel/main/
 
-These links track main. Match the consuming app's resolved package version before copying APIs. For release 0.4.780 replace /main/ with /v0.4.780/ in source URLs. The libraries support .NET 8–11. The file-based examples below use the .NET 11 SDK and a graphical session with Vulkan.
+These links track main. Match the consuming app's resolved package version before copying APIs. For release 0.4.782 replace /main/ with /v0.4.782/ in source URLs. The libraries support .NET 8–11. The file-based examples below use the .NET 11 SDK and a graphical session with Vulkan.
 
 ## License and attribution
 
@@ -44,6 +44,7 @@ These links track main. Match the consuming app's resolved package version befor
 - [C# argument context](https://raw.githubusercontent.com/dimohy/Duxel/main/src/Duxel.Core/UiCSharpCall.cs) — Resolve nested calls, overloads and named arguments.
 - [YAML playground lessons](https://raw.githubusercontent.com/dimohy/Duxel/main/samples/Duxel.Gallery/GalleryYamlLessons.cs) — Find an editable example by widget name.
 - [Rendering experiments](https://raw.githubusercontent.com/dimohy/Duxel/main/docs/rendering.md) — Compare CPU draw-list timing, layer reuse and curve error.
+- [Games and the editor](https://raw.githubusercontent.com/dimohy/Duxel/main/docs/game.md) — Match Gallery package references to Duxel.Game runtime, shared scenes and Game Studio.
 - [Gallery page names](https://raw.githubusercontent.com/dimohy/Duxel/main/samples/Duxel.Gallery/GalleryNavigation.cs): Identify a page before requesting a presentation check.
 
 ## Repository work
@@ -61,6 +62,7 @@ These links track main. Match the consuming app's resolved package version befor
 - [문서 목록](https://raw.githubusercontent.com/dimohy/Duxel/main/docs/README.ko.md): 작업별 안내서.
 - [갤러리 안내](https://raw.githubusercontent.com/dimohy/Duxel/main/docs/gallery-navigation.ko.md) — API 레퍼런스, YAML 편집과 종합 예제.
 - [렌더링 실험](https://raw.githubusercontent.com/dimohy/Duxel/main/docs/rendering.ko.md) — 장면을 재사용하고 측정값을 읽는 방법.
+- [게임과 에디터](https://raw.githubusercontent.com/dimohy/Duxel/main/docs/game.ko.md) — 갤러리와 게임 스튜디오에서 같은 장면을 실행하는 방법.
 - [위젯 세트](https://raw.githubusercontent.com/dimohy/Duxel/main/docs/widget-sets.ko.md): 패키지, 테마, Fluent 2 밀도, 분할선 선택.
 - [YAML 안내](https://raw.githubusercontent.com/dimohy/Duxel/main/docs/dsl.ko.md): 상태, 바인딩과 C# 동작.
 - [Material 3 구현 현황](https://raw.githubusercontent.com/dimohy/Duxel/main/docs/material3-coverage.ko.md): 구성요소별 동작과 사용법.

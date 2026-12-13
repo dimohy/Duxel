@@ -39,7 +39,6 @@ function Get-GallerySourceBuildKey {
         'samples/Duxel.Gallery' = @(':(glob)**/*.cs', ':(glob)YamlExamples/*.duxel', ':(glob)Assets/**')
         'samples/Duxel.Gallery.ReferenceGenerator' = @(':(glob)**/*.cs')
         'samples/Duxel.Gallery.Linux' = @(':(glob)**/*.cs', ':(glob)Assets/**')
-        'samples/Duxel.Scenes' = @(':(glob)**/*.cs')
         'tests/Duxel.Svg.Managed.Tests/Fixtures/Browser' = @('.')
     }
     $ignoredExclusions = @(':(exclude,glob)**/obj/**', ':(exclude,glob)**/bin/**', ':(exclude,glob)**/artifacts/**')

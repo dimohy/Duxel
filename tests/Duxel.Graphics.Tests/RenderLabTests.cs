@@ -76,6 +76,34 @@ internal static class RenderLabTests
             Frame(point with { LeftMouseReleased = true });
         }
 
+        var wind = (WindpostPage)Open(WindpostPage.PageTitle);
+        Act("Turn windmill", UiAccessibilityAction.Toggle);
+        var sky = Canvas(wind.Title);
+        var archipelago = Frame();
+        fixture.WriteCapturePng(Path.Combine(output, "windpost.png"), archipelago);
+        int many = wind.InstanceCount;
+        Check(many > 100 && wind.Batches is > 0 and < 20, "instanced islands share a small number of mesh draws");
+        Act("More islands", UiAccessibilityAction.Toggle);
+        Check(wind.InstanceCount < many && !Region(archipelago, sky).SequenceEqual(Region(Frame(), sky)),
+            "island switch reduces the rendered scene");
+        var lit = Region(Frame(), sky);
+        int withShadows = wind.InstanceCount;
+        Act("Cast shadows", UiAccessibilityAction.Toggle);
+        var shadowless = Region(Frame(), sky);
+        Check(wind.InstanceCount < withShadows && !lit.SequenceEqual(shadowless), "directional shadows affect the island");
+        Act("Show normals", UiAccessibilityAction.Toggle);
+        Check(wind.ShowNormals && !shadowless.SequenceEqual(Region(Frame(), sky)), "mesh normal visualization changes the preview");
+        var yaw = wind.Yaw;
+        Frame(Pointer(sky) with { LeftMousePressed = true, LeftMouseDown = true });
+        Frame(Pointer(sky, .65f) with { LeftMouseDown = true });
+        Frame(Pointer(sky, .65f) with { LeftMouseReleased = true });
+        Check(Math.Abs(wind.Yaw - yaw) > .1f, "dragging orbits the 3D camera");
+        Act("Reset camera");
+        Check(wind.Yaw == yaw, "reset the island view");
+        Act("MeshBatch.cs");
+        Check(wind.Samples[0].Source == GallerySample.LocalizeSource(GalleryPageSource.ReadRaw("MeshBatch")),
+            "Gallery reads the 3D API example from the Duxel.Game package");
+
         var speed = (SpriteTimingPage)Open("Sprite throughput");
         Act("4,096 sprites");
         for (int i = 0; i < 66; i++) fixture.Submit(Draw);

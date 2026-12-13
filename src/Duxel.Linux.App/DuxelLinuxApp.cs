@@ -52,6 +52,7 @@ public static class DuxelLinuxApp
         using var platform = new LinuxX11PlatformBackend(new(window.Width, window.Height, window.Title)
         {
             FrameInvalidated = session.RequestFrame,
+            CanClose = window.CanClose,
             Accessibility = accessibility,
             CenterOnScreen = window.CenterOnScreen
         });

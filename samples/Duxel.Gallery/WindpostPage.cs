@@ -1,0 +1,87 @@
+using System.Numerics;
+using Duxel.Core;
+using Duxel.Game;
+using Duxel.Scenes;
+
+namespace Duxel.Gallery;
+
+internal sealed class WindpostPage : RenderLabPage
+{
+    internal const string PageTitle = "Windpost 3D";
+    public override string Title => PageTitle;
+    public override string Description => "Explore a 3D game scene with depth testing, lighting and GPU instancing.";
+    protected override string ComparisonSteps =>
+        "Drag the sky to orbit the windmill. Toggle more islands and compare the number of instances and batches. Show the normals to see which way each surface faces.";
+    protected override string DuxelAdvantage =>
+        "The Gallery and Game Studio share the Windpost landscape. A batch draws copies of a mesh with different transforms and colors. Depth testing keeps nearer surfaces in front.";
+    protected override string ApiNotes => GalleryText.Get("Camera3D sets the view. MeshBatch culls objects outside it and submits each group to AddMesh in a depth-writing layer.");
+    internal override string SceneSource => nameof(WindpostScene);
+    protected override string ApiSource => nameof(MeshBatch);
+    protected override string Settings => GalleryText.Format("More islands {0} · shadows {1} · normals {2}",
+        OnOff(_more), OnOff(_shadows), OnOff(_normals));
+
+    private readonly WindpostScene _scene = new();
+    private float _yaw = .33f, _elevation = .32f;
+    private bool _shadows = true, _normals, _more = true, _playing = true;
+    private UiVector2 _previous;
+    private double? _last;
+    private float _time;
+    private (int Instances, int Draws, long Triangles) _status;
+    internal int InstanceCount => _scene.Batch.Submitted;
+    internal int Batches => _scene.Batch.DrawCalls;
+    internal float Yaw => _yaw;
+    internal bool ShowNormals => _normals;
+
+    protected override UiWidget[] Controls() =>
+        [Switch(GalleryText.Get("More islands"), () => _more, v => _more = v),
+         Switch(GalleryText.Get("Cast shadows"), () => _shadows, v => _shadows = v),
+         Switch(GalleryText.Get("Show normals"), () => _normals, v => _normals = v),
+         Switch(GalleryText.Get("Turn windmill"), () => _playing, v => _playing = v),
+         Button(GalleryText.Get("Reset camera"), () => { _yaw = .33f; _elevation = .32f; })];
+
+    protected override void Draw(UiImmediateContext ui, UiRect area)
+    {
+        var drag = ui.CaptureLeftPointer("windpost/orbit", area, coalesceMoves: true);
+        var pointer = ui.GetMousePos();
+        if (drag.Pressed) _previous = pointer;
+        if (drag.Held || drag.Released)
+        {
+            _yaw -= (pointer.X - _previous.X) * .011f;
+            _elevation = Math.Clamp(_elevation + (pointer.Y - _previous.Y) * .01f, -.1f, 1.3f);
+            _previous = pointer;
+            ui.SetMouseCursor(UiMouseCursor.ResizeAll);
+        }
+        if (!ui.IsPresentationPass) return;
+        double now = ui.GetTime();
+        if (_playing)
+        {
+            _time += (float)Math.Clamp(now - (_last ?? now), 0, .05);
+            ui.RequestFrameAt(now + 1d / 60);
+        }
+        _last = now;
+        float distance = 15 * Math.Max(1, area.Height / area.Width);
+        var eye = Vector3.Transform(new Vector3(0, 0, distance), Matrix4x4.CreateFromYawPitchRoll(_yaw, -_elevation, 0));
+        var center = new Vector3(0, .35f, 0);
+        var camera = Camera3D.Perspective(area, eye + center, center, .96f);
+        _scene.Begin(ui, camera, _time, shadows: _shadows, normals: _normals, horizon: false);
+        _scene.Draw(WindpostProp.Mill, Matrix4x4.Identity);
+        _scene.Draw(WindpostProp.Balloon, Matrix4x4.CreateTranslation(-5.8f, 3.4f, 1.3f));
+        if (_more)
+        {
+            for (int i = 0; i < 16; i++)
+            {
+                float a = i * MathF.Tau / 16;
+                float radius = i % 2 == 0 ? 12 : 22;
+                float level = (i % 2 == 0 ? -4.7f : -3.3f) + MathF.Sin(5 * a) * 1.2f;
+                var world = Matrix4x4.CreateScale(i % 2 == 0 ? .72f : 1.12f) *
+                    Matrix4x4.CreateTranslation(MathF.Cos(a) * radius, level, MathF.Sin(a) * radius);
+                _scene.Draw(i % 3 == 0 ? WindpostProp.Port : WindpostProp.Grove, world, i);
+            }
+        }
+        _scene.End(ui, "render-lab/windpost");
+        var status = (InstanceCount, Batches, _scene.Batch.Triangles);
+        if (_status == status) return;
+        _status = status;
+        Status = GalleryText.Format("{0} instances · {1} batches · {2} triangles", InstanceCount, Batches, _scene.Batch.Triangles);
+    }
+}

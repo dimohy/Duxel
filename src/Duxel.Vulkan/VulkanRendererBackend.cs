@@ -233,7 +233,7 @@ public sealed unsafe partial class VulkanRendererBackend : IRendererBackend
         PlanPaintGroupsForFrame(drawData);
         using var damagePreparation = new DamagePreparationScope(this);
         var invalidationSequence = ReadPresentationInvalidationSequence();
-        if (!drawData.ThemeSnapshotCapture.HasValue && TryReusePresentation(drawData, invalidationSequence, allocatedBefore))
+        if (!_captureFrame && !drawData.ThemeSnapshotCapture.HasValue && TryReusePresentation(drawData, invalidationSequence, allocatedBefore))
             return true;
         _presentedDamageValid = false;
         if (!TryBeginRenderFrame(out var frameContext))
@@ -250,6 +250,7 @@ public sealed unsafe partial class VulkanRendererBackend : IRendererBackend
         frameProfile.AcquireTicks = frameContext.AcquireTicks;
         frameProfile.ImageFenceTicks = frameContext.ImageFenceTicks;
         PreparePaintGroupsForFrame();
+        PrepareMeshResources(drawData, frame);
         var geometryBuffers = PrepareFrameGeometryForRecording(
             drawData,
             frame,
@@ -278,12 +279,17 @@ public sealed unsafe partial class VulkanRendererBackend : IRendererBackend
             _presentationTimestampTicks = timestamp;
             _presentationSequence++;
         }
-        LastFrameMetrics = new(profileEnabled, _profileDynamicGeometryUploadBytes, _profileUploadStagingBytes,
+        LastFrameMetrics = new(profileEnabled, _profileDynamicGeometryUploadBytes + _meshFrameBytes, _profileUploadStagingBytes,
             frameProfile.RecordStats.DrawCallCount + _framePaintGroupDrawCalls, _profileStaticGeometryHitCount,
             _profileStaticGeometryCreateCount + _profileStaticGeometryReplaceCount,
             _profileStaticGeometryUpdateCount + _profileStaticGeometryReuseCount,
             _depthLayerAllocatedBytes + _pendingDepthTargetBytes, frameProfile.GpuRenderUs)
         {
+            MeshDrawCalls = _meshCalls,
+            MeshInstances = _meshInstances,
+            MeshTriangles = _meshTriangles,
+            MeshGeometryUploadBytes = _meshGeometryBytes,
+            MeshInstanceUploadBytes = _meshFrameBytes,
             PaintGroupPasses = _framePaintGroupPasses,
             RepaintBounds = _repaintContentBounds,
             RepaintHighlightActive = _repaintHighlightActive,

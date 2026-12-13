@@ -1,5 +1,11 @@
 # Duxel version history
 
+## 0.4.782
+
+- [Download Gallery for Windows x64](https://github.com/dimohy/Duxel/releases/download/v0.4.782/Duxel.Gallery-0.4.782-win-x64-nativeaot.zip). The Windows and Linux galleries both use [Duxel.Game](https://github.com/dimohy/Duxel.Game) and Duxel.Scenes. Play the Moonlake race or orbit the windmill in [Windpost 3D](game.md).
+- Draw instanced and skinned meshes with depth testing inside a UI layer. Request a capture of an app frame through `DuxelFrameCapture`.
+- Moving the mouse through a menu highlights the item under the pointer. Keyboard navigation shows the focus outline.
+
 ## 0.4.780
 
 - [Download Gallery for Windows x64](https://github.com/dimohy/Duxel/releases/download/v0.4.780/Duxel.Gallery-0.4.780-win-x64-nativeaot.zip). Extract the ZIP and launch `Duxel.Gallery.exe` with a Vulkan-capable driver. This trimmed NativeAOT build runs without a separate .NET installation.

@@ -1713,7 +1713,7 @@ public sealed partial class UiDrawListBuilder
                 && a.IndexOffset + a.ElementCount == b.IndexOffset
                 && MathF.Abs(a.Opacity - b.Opacity) <= 0.000001f
                 && a.Callback is null && b.Callback is null
-                && a.UserData is not UiGpuParticleFrame && b.UserData is not UiGpuParticleFrame
+                && a.UserData is not (UiGpuParticleFrame or UiMeshBatch) && b.UserData is not (UiGpuParticleFrame or UiMeshBatch)
                 && Equals(a.UserData, b.UserData))
             {
                 commands[i] = a with
@@ -2352,7 +2352,7 @@ public sealed partial class UiDrawListBuilder
                 && last.TintFromTextureAlpha == cmd.TintFromTextureAlpha
                 && MathF.Abs(last.Opacity - cmd.Opacity) <= 0.000001f
                 && last.Callback is null && cmd.Callback is null
-                && last.UserData is not UiGpuParticleFrame && cmd.UserData is not UiGpuParticleFrame
+                && last.UserData is not (UiGpuParticleFrame or UiMeshBatch) && cmd.UserData is not (UiGpuParticleFrame or UiMeshBatch)
                 && Equals(last.UserData, cmd.UserData))
             {
                 _commands[^1] = last with

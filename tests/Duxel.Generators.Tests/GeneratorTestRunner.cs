@@ -25,6 +25,7 @@ internal static class GeneratorTestRunner
         var references = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!).Split(Path.PathSeparator)
             .Append(typeof(UiWidgetThemeAttribute).Assembly.Location).Distinct().Select(p => MetadataReference.CreateFromFile(p)).ToArray();
         var parseOptions = new CSharpParseOptions(LanguageVersion.Preview);
+        PlatformRunnerTests.Run(references, parseOptions, Check);
         (Compilation Compilation, GeneratorDriverRunResult Result) Generate(string source)
         {
             var compilation = CSharpCompilation.Create("WidgetThemeConsumer" + Guid.NewGuid().ToString("N"),

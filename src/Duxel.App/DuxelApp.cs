@@ -458,6 +458,10 @@ public sealed record class DuxelWindowOptions
     {
         get; init;
     }
+    /// <summary>Called on the platform thread when the user asks to close the window.
+    /// Return false to keep the window open and request a UI frame for a confirmation prompt.
+    /// This callback must not block or throw. A session Exit or native destruction bypasses it.</summary>
+    public Func<bool>? CanClose { get; init; }
     public bool IntegrateSystemChrome { get; init; } = true;
     public DuxelTitleBarMode TitleBarMode { get; init; } = DuxelTitleBarMode.Default;
     public bool UseDuxelTitleBar
@@ -535,6 +539,9 @@ public sealed record class DuxelFontOptions
 
 public sealed record class DuxelFrameOptions
 {
+    /// <summary>Optional on-demand framebuffer capture. Not available for capture-excluded windows.</summary>
+    public DuxelFrameCapture? Capture { get; init; }
+
     /// <summary>Allow the first screen callback to run during background Vulkan startup, before renderer creation has succeeded.</summary>
     public bool PrepareFirstFrameDuringStartup { get; init; }
 

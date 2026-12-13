@@ -19,7 +19,8 @@ public sealed partial class UiImmediateContext
             return new(value.Uploads, value.UploadedBytes, value.ResidentTextures, value.ResidentBytes, value.GpuRenderRequests);
         }
     }
-    internal UiTextureId AllocateOwnedTextureId()
+    /// <summary>Reserves a unique ID in this UI context. The caller queues creation and destruction on that context.</summary>
+    public UiTextureId AllocateOwnedTextureId()
     {
         var id = _nextOwnedTextureId;
         _nextOwnedTextureId = checked(id + 1);
