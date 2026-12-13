@@ -12,6 +12,12 @@ internal static class RenderLabTests
         Check(camera.ScreenToWorld(camera.WorldToScreen(point)) == point, "world/screen round trip");
         Check(camera.GetVisibleWorld(new(110, 20, 200, 100)) == new UiRect(-20, 5, 50, 50), "clipped camera bounds");
         Check(camera.GetVisibleWorld(new(-300, -300, 20, 20)).Width == 0, "disjoint camera clip");
+        Check(camera.TryCreateLayer(new(35, 60, 120, 60), out var worldLayer) &&
+            worldLayer.Viewport == new UiRect(35, 60, 120, 60) && !worldLayer.WriteDepth &&
+            worldLayer.TryMapScreenPoint(camera.WorldToScreen(point), camera.Viewport, out var worldPoint) &&
+            MathF.Abs(point.X - worldPoint.X) < .001f && MathF.Abs(point.Y - worldPoint.Y) < .001f,
+            "retained world geometry and immediate sprites share the same clipped camera");
+        Check(!camera.TryCreateLayer(new(-300, -300, 20, 20), out _), "disjoint camera skips layer");
         var anchor = new UiVector2(32, 68);
         Check(camera.WithZoomAt(anchor, .5f).ScreenToWorld(anchor) == camera.ScreenToWorld(anchor), "zoom keeps pointer world position");
         Check(camera.PanByScreenDelta(new(18, -12)).Center == new UiVector2(-29, 36), "drag maps both screen axes to world units");
@@ -87,12 +93,19 @@ internal static class RenderLabTests
         Check(wind.InstanceCount < many && !Region(archipelago, sky).SequenceEqual(Region(Frame(), sky)),
             "island switch reduces the rendered scene");
         var lit = Region(Frame(), sky);
-        int withShadows = wind.InstanceCount;
+        Check(wind.Lighting.ShadowMap.Enabled && wind.Lighting.PointLight.Intensity > 0 && wind.Lighting.PostEffects.Enabled,
+            "Windpost uses the same shadow, point light and composite settings as Studio");
         Act("Cast shadows", UiAccessibilityAction.Toggle);
         var shadowless = Region(Frame(), sky);
-        Check(wind.InstanceCount < withShadows && !lit.SequenceEqual(shadowless), "directional shadows affect the island");
+        Check(!wind.Lighting.ShadowMap.Enabled && !lit.SequenceEqual(shadowless), "directional shadows affect the island");
+        Act("Point light", UiAccessibilityAction.Toggle);
+        var daylight = Region(Frame(), sky);
+        Check(wind.Lighting.PointLight.Intensity == 0 && !shadowless.SequenceEqual(daylight), "point light reaches the island");
+        Act("Post-processing", UiAccessibilityAction.Toggle);
+        var plain = Region(Frame(), sky);
+        Check(!wind.Lighting.PostEffects.Enabled && !daylight.SequenceEqual(plain), "post-processing changes the 3D viewport");
         Act("Show normals", UiAccessibilityAction.Toggle);
-        Check(wind.ShowNormals && !shadowless.SequenceEqual(Region(Frame(), sky)), "mesh normal visualization changes the preview");
+        Check(wind.ShowNormals && !plain.SequenceEqual(Region(Frame(), sky)), "mesh normal visualization changes the preview");
         var yaw = wind.Yaw;
         Frame(Pointer(sky) with { LeftMousePressed = true, LeftMouseDown = true });
         Frame(Pointer(sky, .65f) with { LeftMouseDown = true });
@@ -115,6 +128,18 @@ internal static class RenderLabTests
         Check(clipboard.Text.Contains(speed.Observation) && clipboard.Text.Contains("SpriteField.cs"), "copy includes the measured distribution");
         for (int i = 0; i < 75; i++) fixture.Submit(Draw);
         fixture.WriteCapturePng(Path.Combine(output, "sprites.png"), Frame());
+        var stars = Canvas(speed.Title);
+        var skyOnly = stars with { Y = stars.Y + 68, Height = stars.Height - 68 };
+        var reference = Region(Frame(), skyOnly);
+        Act("GPU instancing", UiAccessibilityAction.Toggle);
+        Check(speed.SamplePairs < 30, "switching the measured methods starts a fresh series");
+        for (int i = 0; i < 66; i++) fixture.Submit(Draw);
+        var instanced = Frame();
+        Check(speed.SamplePairs == 30 && speed.Observation.Contains("AddSpriteInstances") &&
+            speed.Observation.Contains("AddSprites") && !speed.Observation.Contains("AddImage"),
+            "same-input CPU comparison between batched quads and GPU sprite instances");
+        Check(reference.SequenceEqual(Region(instanced, skyOnly)), "both sprite paths produce identical stars");
+        fixture.WriteCapturePng(Path.Combine(output, "sprite-instances.png"), instanced);
         Act("UiDrawListBuilder.Sprites.cs");
         Check(speed.Samples[0].Source == GallerySample.LocalizeSource(GalleryPageSource.ReadRaw("UiDrawListBuilder.Sprites")), "selected API source");
         ClickScene(Pointer(Canvas(speed.Title)));

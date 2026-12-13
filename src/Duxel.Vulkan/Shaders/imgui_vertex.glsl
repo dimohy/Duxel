@@ -196,6 +196,18 @@ void main()
         fragUV = vec2(uintBitsToFloat(vertices.data[base + 2u]), uintBitsToFloat(vertices.data[base + 3u]));
         fragColor = unpackUnorm4x8(vertices.data[base + 4u]);
     }
+    else if (drawMode == 13u)
+    {
+        // Sprite records carry exact corners A/B/C/D, two UV endpoints and a
+        // tint. Use the same triangles and texture sampling as indexed images.
+        const uint positionOffsets[6] = uint[](0u, 4u, 2u, 0u, 2u, 12u);
+        uint base = instanceIndex * 16u;
+        uint point = base + positionOffsets[vertexIndex];
+        uvec2 uv = uvec2(base + 8u, base + 9u) + uvec2(RectCorners[vertexIndex]) * 2u;
+        pos = uintBitsToFloat(uvec2(primitives.data[point], primitives.data[point + 1u]));
+        fragUV = uintBitsToFloat(uvec2(primitives.data[uv.x], primitives.data[uv.y]));
+        fragColor = unpackUnorm4x8(primitives.data[base + 6u]);
+    }
     else
     {
         // Primitive mode: gl_InstanceIndex already includes firstInstance.

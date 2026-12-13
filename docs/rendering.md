@@ -43,7 +43,7 @@ For a pannable scene, use [`UiCamera2D`](../src/Duxel.Core/UiCamera2D.cs) from `
 
 In Gallery, open **Combined examples → Moonlake** to play or pause the scene, read the API notes and switch between the exact C# files used by the build. **Project board · Fluent 2** follows a release checklist from a sortable task table and editor to progress and recent activity. **Document library · Material 3** lets you organize a weekend trip, search and sort documents, edit notes, and prepare the whole travel pack for offline use with undo. The document library uses sample data.
 
-Add [Duxel.Scenes](https://www.nuget.org/packages/Duxel.Scenes/0.4.782) to your app. Keep one `MoonlakeScene` per view and pass the drawing area and time. See [games and the editor](game.md) for the 3D mesh API.
+Add [Duxel.Scenes](https://www.nuget.org/packages/Duxel.Scenes/0.4.783) to your app. Keep one `MoonlakeScene` per view and pass the drawing area and time. See [games and the editor](game.md) for the 3D mesh API.
 
 ```csharp
 private readonly Duxel.Scenes.MoonlakeScene _lake = new();
@@ -56,6 +56,12 @@ For your own artwork, [UiParallaxCamera](../src/Duxel.Core/UiParallaxCamera.cs) 
 
 For 2D sprites that share a texture, pass a span of `UiSprite` to `UiDrawListBuilder.AddSprites`. It preserves the input order, tint, UVs and current clip while writing a batch of quads. With 3D layers, Vulkan omits fully off-camera dynamic geometry from the streamed buffers. Partially visible geometry still draws, and static geometry stays resident when the camera moves away.
 
+Use [`AddSpriteInstances`](../src/Duxel.Core/UiDrawListBuilder.Sprites.cs) to send one record per sprite. Use `AddSpriteQuadInstances` for rotated or sheared images. Both preserve UVs, tint, clip and order. The vertex shader expands each record into two triangles. On this Vulkan path the streamed data per quad falls from 104 bytes (four vertices and six indices) to 64 bytes before command overhead.
+
+For stationary terrain, [`UiCamera2D.TryCreateLayer`](../src/Duxel.Core/UiCamera2D.cs) projects a clipped viewport while its children keep world coordinates. Cache terrain in small layers with separate content versions. Update the version only for the chunk you changed. Draw moving objects separately. [Duxel.Game](https://github.com/dimohy/Duxel.Game/blob/main/docs/runtime.md) uses this pattern for tiles. Set `UiGpuParticleFrame.CollisionIterations` to zero for independent particles that need no contact grid.
+
+Set `DuxelRendererOptions.CollectFrameMetrics` to collect counters for an app window. Compare mesh, shadow and post-processing work separately. GPU timings require device timestamp support. See [mesh lighting and frame capture](game.md).
+
 When permanently removing a scene from a long-lived view, call `_lake.Remove(ui)` to release its retained layers.
 
 ## Read the rendering experiments
@@ -64,7 +70,7 @@ Open [Rendering experiments](gallery-navigation.md#try-the-rendering-experiments
 
 | Page | Try this | What to compare |
 | --- | --- | --- |
-| Sprite throughput | Pick 4,096 sprites and collect all 30 pairs. | The mean, median and 95th percentile in microseconds describe CPU time to build draw lists. The ratio divides `AddImage` time by `AddSprites` time. GPU frame time is measured separately. |
+| Sprite throughput | Pick 4,096 sprites and collect 30 pairs, then enable GPU instancing and repeat. | Compare CPU draw-list time in µs. The ratio is gold divided by cyan. The first run compares `AddImage` with `AddSprites`, the second compares `AddSprites` with `AddSpriteInstances`. Measure GPU time separately. |
 | Layers and caching | Drag a panel, then turn off geometry retention and drag again. | Compare the rebuild and replay counts for the same 216 objects. |
 | Camera and picking | Zoom into a marker and switch culling on and off. | The marker under the pointer stays put. Compare how many objects reach the draw list. |
 | Motion and easing | Pause at 50% and drag the target. | Each curve has the same duration. Compare position at the same point in time. |

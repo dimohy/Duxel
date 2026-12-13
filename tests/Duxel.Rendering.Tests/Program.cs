@@ -726,6 +726,12 @@ if (args.Length > 1 && args[1] == "--overlays-only")
     File.WriteAllText(Path.Combine(output, "result.json"), JsonSerializer.Serialize(new { passed = checks.Count, checks }));
     return;
 }
+SpriteInstanceTests.Run(renderer, Capture, Check, white);
+if (args.Length > 1 && args[1] == "--gpu-sprites-only")
+{
+    File.WriteAllText(Path.Combine(output, "result.json"), JsonSerializer.Serialize(new { passed = checks.Count, checks }));
+    return;
+}
 GpuParticleTests.Run(renderer, Build, Capture, Check, white, rect, output);
 if (args.Length > 1 && args[1] == "--gpu-particles-only")
 {

@@ -14,16 +14,19 @@ public static class GalleryApp
     {
         if (!Console.IsOutputRedirected)
             Console.OutputEncoding = new System.Text.UTF8Encoding(false);
+        var captureLanguage = ObserverPresentationVerificationScreen.ParseCapture(ref args);
+        using var locale = GalleryText.Use(captureLanguage ?? GalleryLanguage.Korean);
         var verifyPages = args is ["--verify-pages", _, _, ..];
         if (args.Length != 0 && !verifyPages && (args.Length != 2 || args[0] is not ("--verify" or "--verify-live-holidays")))
             throw new ArgumentException("Use --verify <fresh output directory>, --verify-live-holidays <fresh output directory>, or --verify-pages <fresh output directory> <page> [<page> ...].");
         var session = new DuxelAppSession();
         var services = ObserverServices.CreateWindows();
         using var screen = args.Length == 0 ? new GalleryLocalizedScreen(services, session, controlsInTitleBar: true) : null;
-        using var verificationObserver = args.Length != 0 ? new ObserverScreen(services, session) : null;
+        using var verificationObserver = args.Length != 0 ? new ObserverScreen(services, session, captureLanguage ?? GalleryLanguage.Korean) : null;
         var verification = verificationObserver is not null
             ? new ObserverPresentationVerificationScreen(verificationObserver, session, args[1],
-                liveHoliday : args[0] == "--verify-live-holidays", pages: verifyPages ? args[2..] : null) : null;
+                liveHoliday : args[0] == "--verify-live-holidays", pages: verifyPages ? args[2..] : null,
+                captureLanguage: captureLanguage) : null;
         var options = DuxelApp.Options<ObserverDesign>(verification is null ? screen! : verification,
             title: "Duxel Gallery", width: GalleryNavigation.InitialWindowWidth, height: 900, vsync: false);
         try
@@ -44,6 +47,7 @@ public static class GalleryApp
                 },
                 Frame = options.Frame with
                 {
+                    Capture = verification?.Capture,
                     PrepareFirstFrameDuringStartup = true,
                     EnableIdleFrameSkip = true,
                     UseEventDrivenPlatformLoop = true,

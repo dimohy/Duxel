@@ -27,6 +27,12 @@ foreach (var name in new[] { "alpha.png", "odd-rgb.png", "odd.bmp", "animated.gi
     var expected = File.ReadAllBytes(path + ".rgba");
     var metadata = File.ReadAllLines(path + ".size");
     var decoded = decoder.Decode(path);
+    if (name.EndsWith(".ico", StringComparison.Ordinal))
+    {
+        var embedded = decoder.DecodeIcon(File.ReadAllBytes(path));
+        Check(embedded.Width == decoded.Width && embedded.Height == decoded.Height &&
+            embedded.RgbaPixels.AsSpan().SequenceEqual(decoded.RgbaPixels), "Embedded ICO matches file: " + name);
+    }
     Check(decoded.Width == int.Parse(metadata[0]) && decoded.Height == int.Parse(metadata[1]), "Native dimensions match independent fixture metadata: " + name);
     var tolerance = name.EndsWith(".jpg", StringComparison.Ordinal) ? 3 : 0;
     Check(decoded.RgbaPixels.Length == expected.Length

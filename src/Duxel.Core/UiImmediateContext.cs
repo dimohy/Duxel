@@ -925,27 +925,31 @@ public sealed partial class UiImmediateContext
 
         if (staleCount > 0)
         {
-            var staleBuffer = new DirectTextCacheKey[staleCount];
-            var staleIndex = 0;
-
-            foreach (var pair in _directTextCache)
+            var staleBuffer = ArrayPool<DirectTextCacheKey>.Shared.Rent(staleCount);
+            try
             {
-                if (IsStale(pair.Key, pair.Value)
-                    && !(_layerCacheStore?.RetainedTextKeys.ContainsKey(pair.Key) ?? false)
-                    && !IsActive(pair.Key, pair.Value))
+                var staleIndex = 0;
+
+                foreach (var pair in _directTextCache)
                 {
-                    staleBuffer[staleIndex++] = pair.Key;
+                    if (IsStale(pair.Key, pair.Value)
+                        && !(_layerCacheStore?.RetainedTextKeys.ContainsKey(pair.Key) ?? false)
+                        && !IsActive(pair.Key, pair.Value))
+                    {
+                        staleBuffer[staleIndex++] = pair.Key;
+                    }
+                }
+
+                for (var i = 0; i < staleCount; i++)
+                {
+                    var key = staleBuffer[i];
+                    idleTextureBytes -= GetDedicatedTextTexturePayloadBytes(_directTextCache[key]);
+                    if (key.ParagraphRun is null)
+                        nonParagraphCount--;
+                    RemoveDirectTextCacheEntry(key);
                 }
             }
-
-            for (var i = 0; i < staleCount; i++)
-            {
-                var key = staleBuffer[i];
-                idleTextureBytes -= GetDedicatedTextTexturePayloadBytes(_directTextCache[key]);
-                if (key.ParagraphRun is null)
-                    nonParagraphCount--;
-                RemoveDirectTextCacheEntry(key);
-            }
+            finally { ArrayPool<DirectTextCacheKey>.Shared.Return(staleBuffer, clearArray: true); }
         }
 
         // A fast render loop should not evict recently viewed source lines in less than a second.
@@ -966,35 +970,42 @@ public sealed partial class UiImmediateContext
         var remainingEligible = eligibleCount - staleCount;
         if (remainingEligible == 0)
             return;
-        var lruBuffer = new (DirectTextCacheKey Key, int LastUsedFrame, bool TextureResident)[remainingEligible];
-        var lruCount = 0;
-
-        foreach (var pair in _directTextCache)
+        // Rapidly changing counters can exceed the idle limit on every frame.
+        // Clear references to text and paragraph runs when returning the scratch space.
+        var pool = ArrayPool<(DirectTextCacheKey Key, int LastUsedFrame, bool TextureResident)>.Shared;
+        var lruBuffer = pool.Rent(remainingEligible);
+        try
         {
-            if (_layerCacheStore?.RetainedTextKeys.ContainsKey(pair.Key) ?? false)
-                continue;
-            if (IsActive(pair.Key, pair.Value))
-                continue;
-            lruBuffer[lruCount++] = (pair.Key, pair.Value.LastUsedFrame, pair.Value.TextureId is not null);
-        }
+            var lruCount = 0;
 
-        // The previous frame's painted entries and layout results are active.
-        // Layout-only work does not count against the texture working set.
-        Array.Sort(lruBuffer, 0, lruCount, DirectTextEvictionComparer);
-        for (var i = 0; i < lruCount && (overflow > 0 || nonParagraphOverflow > 0 || textureOverflow > 0); i++)
-        {
-            var key = lruBuffer[i].Key;
-            var nonParagraph = key.ParagraphRun is null;
-            var textureBytes = GetDedicatedTextTexturePayloadBytes(_directTextCache[key]);
-            if (overflow <= 0 && (nonParagraphOverflow <= 0 || !nonParagraph) && (textureOverflow <= 0 || textureBytes == 0))
-                continue;
+            foreach (var pair in _directTextCache)
+            {
+                if (_layerCacheStore?.RetainedTextKeys.ContainsKey(pair.Key) ?? false)
+                    continue;
+                if (IsActive(pair.Key, pair.Value))
+                    continue;
+                lruBuffer[lruCount++] = (pair.Key, pair.Value.LastUsedFrame, pair.Value.TextureId is not null);
+            }
 
-            RemoveDirectTextCacheEntry(key);
-            overflow--;
-            if (nonParagraph)
-                nonParagraphOverflow--;
-            textureOverflow -= textureBytes;
+            // The previous frame's painted entries and layout results are active.
+            // Layout-only work does not count against the texture working set.
+            Array.Sort(lruBuffer, 0, lruCount, DirectTextEvictionComparer);
+            for (var i = 0; i < lruCount && (overflow > 0 || nonParagraphOverflow > 0 || textureOverflow > 0); i++)
+            {
+                var key = lruBuffer[i].Key;
+                var nonParagraph = key.ParagraphRun is null;
+                var textureBytes = GetDedicatedTextTexturePayloadBytes(_directTextCache[key]);
+                if (overflow <= 0 && (nonParagraphOverflow <= 0 || !nonParagraph) && (textureOverflow <= 0 || textureBytes == 0))
+                    continue;
+
+                RemoveDirectTextCacheEntry(key);
+                overflow--;
+                if (nonParagraph)
+                    nonParagraphOverflow--;
+                textureOverflow -= textureBytes;
+            }
         }
+        finally { pool.Return(lruBuffer, clearArray: true); }
 
         // Repeated measurement can cover an entire document while painting only its viewport.
         // Keep last frame's layout-only results to avoid shaping the same hidden text every frame.

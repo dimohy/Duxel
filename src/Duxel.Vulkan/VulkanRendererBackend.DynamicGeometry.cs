@@ -161,7 +161,7 @@ public sealed unsafe partial class VulkanRendererBackend
                 $"Vulkan vkMapMemory failed for the {stream} stream in frame {_frameIndex}, slot {slot}, on {_devicePolicy.DeviceName}. " +
                 $"Previous {previous} bytes, required {required} bytes, map size {size} bytes, result {result}.");
         }
-        if (_profilingEnabled)
+        if (_profileLoggingEnabled)
             WriteVulkanProfileLine($"[duxel-vk-geometry] frame={_frameIndex} slot={slot} stream={stream} previous={previous} required={required} mapped={size}");
         return mapped;
     }

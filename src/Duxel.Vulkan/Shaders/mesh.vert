@@ -1,13 +1,6 @@
 #version 460
-#extension GL_EXT_buffer_reference : require
-
-layout(buffer_reference, std430, buffer_reference_align = 4) readonly buffer Words { uint data[]; };
-layout(push_constant) uniform MeshPush
-{
-    layout(offset = 16) float opacity;
-    layout(offset = 24) Words vertices;
-    layout(offset = 32) Words frame;
-} pc;
+#extension GL_GOOGLE_include_directive : require
+#include "mesh_geometry.glsl"
 
 layout(location = 0) out vec2 uv;
 layout(location = 1) out vec4 color;
@@ -19,40 +12,19 @@ layout(location = 6) flat out vec4 lightFog;
 layout(location = 7) flat out vec4 haze;
 layout(location = 8) flat out vec4 surface;
 layout(location = 9) flat out uint mode;
-
-vec4 unpack4(Words w, uint i)
-{
-    return uintBitsToFloat(uvec4(w.data[i], w.data[i+1], w.data[i+2], w.data[i+3]));
-}
-
-// System.Numerics row vectors become GLSL columns without a per-frame transpose.
-mat4 matrixAt(uint i)
-{
-    return mat4(unpack4(pc.frame, i), unpack4(pc.frame, i+4),
-                unpack4(pc.frame, i+8), unpack4(pc.frame, i+12));
-}
+layout(location = 10) flat out vec4 pointRange;
+layout(location = 11) flat out vec4 pointColor;
+layout(location = 12) out vec4 shadowClip;
+layout(location = 13) flat out vec2 shadowStrengthBias;
+layout(location = 14) flat out uint shadowSlot;
 
 void main()
 {
     uint v = uint(gl_VertexIndex) * 14u;
-    uint instance = 36u + uint(gl_InstanceIndex) * 24u;
+    uint instance = headerWords + uint(gl_InstanceIndex) * instanceWords;
     vec4 p = unpack4(pc.vertices, v);
     vec4 n = unpack4(pc.vertices, v + 4u);
-    vec4 weights = unpack4(pc.vertices, v + 10u);
-    mat4 world = matrixAt(instance);
-    if (dot(weights, vec4(1)) > 0.0)
-    {
-        uint palette = 36u + pc.frame.data[32] * 24u;
-        uint joints = pc.vertices.data[v + 9u];
-        mat4 skin = mat4(0);
-        for (uint i = 0; i < 4; i++)
-        {
-            if (weights[i] > 0.0)
-                skin += weights[i] * matrixAt(palette + ((joints >> (i * 8u)) & 255u) * 16u);
-        }
-        world *= skin;
-    }
-
+    mat4 world = meshTransform(v, instance);
     vec4 transformed = world * vec4(p.xyz, 1.0);
     gl_Position = matrixAt(0) * transformed;
     gl_Position.y = -gl_Position.y;
@@ -77,5 +49,17 @@ void main()
         vec3 result = cofactors * vec3(p.w, n.xy);
         if (dot(result, result) > 1e-18)
             normal = normalize(result) * (dot(basis[0], cofactors[0]) < 0.0 ? -1.0 : 1.0);
+    }
+
+    pointRange = unpack4(pc.frame, 32u);
+    pointColor = unpack4(pc.frame, 36u);
+    vec3 shadow = unpack4(pc.frame, 56u).xyz;
+    shadowStrengthBias = shadow.xy;
+    shadowSlot = pc.frame.data[66];
+    shadowClip = vec4(0.0);
+    if (shadow.x > 0.0)
+    {
+        shadowClip = matrixAt(40u) * vec4(position + normal * shadow.z, 1.0);
+        shadowClip.y = -shadowClip.y;
     }
 }

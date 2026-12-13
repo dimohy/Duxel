@@ -80,7 +80,7 @@ internal sealed class MoonlakePage : IObserverPage, IObserverNaturalPage, IGalle
             Paragraph("Use the pointer or A and D to steer. Switch views during the race and replay all eight gates."),
             Fluent.Subtitle2(GalleryText.Get("APIs used")),
             Paragraph("UiParallaxCamera.Layer moves the distant hills and nearby trees at different speeds."),
-            Paragraph("BeginLayer and ContentVersion reuse the landscape geometry. AddSprites draws the moving reflections in order."),
+            Paragraph("BeginLayer and ContentVersion reuse the landscape geometry. AddSpriteInstances draws the moving reflections in order on the GPU."),
             Paragraph("AddCircleFilled draws fireflies. RequestFrameAt schedules the next animation frame."),
             Paragraph("RegattaRace.Play reads the pointer, scores each crossing and draws the course. UiLayer3D projects the gates in chase view."),
             Paragraph("Duxel.Game maps controls with GameInputMap. FixedStepClock and InputTape record and replay steering at 120 ticks per second."),

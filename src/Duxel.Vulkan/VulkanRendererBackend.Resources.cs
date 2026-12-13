@@ -330,7 +330,8 @@ public sealed unsafe partial class VulkanRendererBackend
             _vk.FreeMemory(_device, memory, null);
     }
 
-    private ImageView CreateImageView(Image image, Format format, ComponentMapping components = default)
+    private ImageView CreateImageView(Image image, Format format, ComponentMapping components = default,
+        ImageAspectFlags aspect = ImageAspectFlags.ColorBit)
     {
         var viewInfo = new ImageViewCreateInfo
         {
@@ -341,7 +342,7 @@ public sealed unsafe partial class VulkanRendererBackend
             Components = components,
             SubresourceRange = new ImageSubresourceRange
             {
-                AspectMask = ImageAspectFlags.ColorBit,
+                AspectMask = aspect,
                 BaseMipLevel = 0,
                 LevelCount = 1,
                 BaseArrayLayer = 0,

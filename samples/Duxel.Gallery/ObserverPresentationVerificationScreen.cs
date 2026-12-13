@@ -11,6 +11,24 @@ internal sealed class ObserverPresentationVerificationScreen : UiScreen
     private readonly ObserverScreen _observer;
     private readonly DuxelAppSession _session;
     private readonly string _output;
+    private readonly GalleryLanguage? _captureLanguage;
+    private int _savedPages;
+    internal DuxelFrameCapture? Capture { get; }
+
+    // Reuse page verification, including validation of page IDs and the fresh output directory.
+    // Both hosts accept the same capture arguments after any Linux font paths.
+    internal static GalleryLanguage? ParseCapture(ref string[] args, bool allowFonts = false)
+    {
+        int start = allowFonts && args.Length > 5 && args[5] == "--capture-pages" ? 5 : 0;
+        if (args.Length == 0 || args[start] != "--capture-pages") return null;
+        if (args.Length - start < 4 || string.IsNullOrWhiteSpace(args[start + 1]))
+            throw new ArgumentException("Use --capture-pages <new directory> <en|ko|ja|zh-Hans> <page> [<page> ...].");
+        var language = GalleryText.FromTag(args[start + 2]);
+        args = [.. args[..start], "--verify-pages", args[start + 1], .. args[(start + 3)..]];
+        return language;
+    }
+
+    private string CaptureFile(int page) => $"{page:D3}-{GalleryText.Tag(_captureLanguage!.Value)}.png";
     private readonly bool _highResolutionCamera;
     private enum MarkdownExample
     {
@@ -43,11 +61,14 @@ internal sealed class ObserverPresentationVerificationScreen : UiScreen
     private ObserverYamlControlProbe? _yamlProbe;
 
     internal ObserverPresentationVerificationScreen(ObserverScreen observer, DuxelAppSession session, string output,
-        bool gpuCamera = false, bool liveHoliday = false, bool highResolutionCamera = true, IReadOnlyList<string>? pages = null)
+        bool gpuCamera = false, bool liveHoliday = false, bool highResolutionCamera = true, IReadOnlyList<string>? pages = null,
+        GalleryLanguage? captureLanguage = null)
     {
         _observer = observer;
         _session = session;
         _highResolutionCamera = highResolutionCamera;
+        _captureLanguage = captureLanguage;
+        if (captureLanguage.HasValue) Capture = new();
         _output = Path.GetFullPath(output);
         if (Directory.Exists(_output))
             throw new IOException("Use a fresh Observer verification directory.");
@@ -101,10 +122,12 @@ internal sealed class ObserverPresentationVerificationScreen : UiScreen
 
     public override void Render(UiImmediateContext ui)
     {
+        using var locale = GalleryText.Use(_captureLanguage ?? GalleryLanguage.Korean);
         if (_clock.Elapsed.TotalSeconds > 90)
             throw new TimeoutException("Observer page presentation exceeded the 90-second verification budget.");
         var metrics = ui.GetRendererFrameMetrics();
-        if (_pendingFrame != 0 && metrics.DrawDataFrameId >= _pendingFrame && metrics.PresentationSequence != 0)
+        if (_pendingFrame != 0 && metrics.DrawDataFrameId >= _pendingFrame && metrics.PresentationSequence != 0
+            && (Capture is null || Volatile.Read(ref _savedPages) > _index))
         {
             var scenario = _scenarios[_index];
             if (!MarkdownReady(scenario))
@@ -174,6 +197,8 @@ internal sealed class ObserverPresentationVerificationScreen : UiScreen
                 scenario.DrawerAction is null ? null : _observer.DrawerPage.Saves)
             {
                 Yaml = _yamlProbe?.Evidence,
+                Screenshot = Capture is null ? null : CaptureFile(_index + 1),
+                LocalizedTitle = Capture is null ? null : GalleryText.PageTitle(scenario.Page),
                 ContentScale = ui.ContentScale,
                 TextScale = ui.TextScale,
                 InputDevices = ui.InputDevices
@@ -352,6 +377,7 @@ internal sealed class ObserverPresentationVerificationScreen : UiScreen
             && !DrawerReady(ui.AccessibilityTree, expectedDrawer))
             throw new InvalidOperationException($"The Drawer command did not settle : {expectedDrawer}, open {_observer.DrawerPage.Overlay.IsOpen}, saves {_observer.DrawerPage.Saves}.");
         if (++_warmupFrames >= (_scenarios[_index].MessageOptions is null && _scenarios[_index].ParagraphDirection is null ? 2 : 3) && _pendingFrame == 0
+            && (Capture is null || ui.IsPresentationPass && _warmupFrames >= 12 && ui.GetTime() - _scenarioStarted.Value >= 1.5)
             && (_scenarios[_index].MessageOptions is null || _messageOptionsReady)
             && (_scenarios[_index].ParagraphDirection is null || _paragraphToggleFrame >= 0 && _warmupFrames >= _paragraphToggleFrame + 2)
             && (_scenarios[_index].ParagraphDirection is not { } directionToPresent || _observer.TypographyPage.DirectionReady(directionToPresent))
@@ -369,8 +395,21 @@ internal sealed class ObserverPresentationVerificationScreen : UiScreen
                 || (ui.GetStyle().FluentColorScheme == UiFluentColorScheme.Light) == lightToPresent)
             && (_scenarios[_index].MessageAction is null && _scenarios[_index].MessageOptions is null
                 || ui.GetTime() - _scenarioStarted.Value >= .7))
+        {
+            if (Capture is not null)
+            {
+                int page = _index + 1;
+                string path = Path.Combine(_output, CaptureFile(page));
+                if (!Capture.Request(image =>
+                {
+                    DuxelFrameCapture.SavePng(path, image);
+                    Volatile.Write(ref _savedPages, page);
+                })) throw new InvalidOperationException("The previous Gallery capture is still pending.");
+            }
             _pendingFrame = ui.GetDrawDataFrameId();
-        ui.RequestFrameAt(ui.GetTime() + .05);
+        }
+        if (Capture is null) ui.RequestFrameAt(ui.GetTime() + .05);
+        else _session.RequestFrame();
     }
 
     private bool SvgBackgroundReady(bool included) => _observer.SvgPage.BrowserPreviews.Count == 2
@@ -502,6 +541,10 @@ internal sealed record ObserverPresentationPresentedPage(string Title, ulong Fra
     long? SvgArcRasterizationsBefore = null, int? SvgArcPreviews = null, int? NavSecondaryActions = null, bool? DrawerOpen = null, int? DrawerSaves = null)
 {
     public ObserverYamlChecks? Yaml { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Screenshot { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? LocalizedTitle { get; init; }
     public float ContentScale { get; init; }
     public float TextScale { get; init; }
     public UiInputDevices InputDevices { get; init; }

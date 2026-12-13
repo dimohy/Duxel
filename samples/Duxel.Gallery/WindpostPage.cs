@@ -11,18 +11,19 @@ internal sealed class WindpostPage : RenderLabPage
     public override string Title => PageTitle;
     public override string Description => "Explore a 3D game scene with depth testing, lighting and GPU instancing.";
     protected override string ComparisonSteps =>
-        "Drag the sky to orbit the windmill. Toggle more islands and compare the number of instances and batches. Show the normals to see which way each surface faces.";
+        "Drag the sky to orbit the windmill. Pause the blades and compare shadows, the moving light and post-processing. Add islands to compare instance and batch counts.";
     protected override string DuxelAdvantage =>
         "The Gallery and Game Studio share the Windpost landscape. A batch draws copies of a mesh with different transforms and colors. Depth testing keeps nearer surfaces in front.";
-    protected override string ApiNotes => GalleryText.Get("Camera3D sets the view. MeshBatch culls objects outside it and submits each group to AddMesh in a depth-writing layer.");
+    protected override string ApiNotes => GalleryText.Get("MeshBatch keeps objects visible to the camera or the shadow map. SubmitMeshBuffer hands each group to the frame without copying its instances. Post-processing affects only the 3D layer.");
     internal override string SceneSource => nameof(WindpostScene);
     protected override string ApiSource => nameof(MeshBatch);
-    protected override string Settings => GalleryText.Format("More islands {0} · shadows {1} · normals {2}",
-        OnOff(_more), OnOff(_shadows), OnOff(_normals));
+    protected override string Settings => GalleryText.Format("More islands {0} · shadows {1} · light {2} · post-processing {3} · normals {4}",
+        OnOff(_more), OnOff(_effects.Shadows), OnOff(_effects.PointIntensity > 0), OnOff(_effects.PostProcessing), OnOff(_normals));
 
     private readonly WindpostScene _scene = new();
     private float _yaw = .33f, _elevation = .32f;
-    private bool _shadows = true, _normals, _more = true, _playing = true;
+    private SceneEffects _effects = SceneEffects.Default;
+    private bool _normals, _more = true, _playing = true;
     private UiVector2 _previous;
     private double? _last;
     private float _time;
@@ -31,10 +32,15 @@ internal sealed class WindpostPage : RenderLabPage
     internal int Batches => _scene.Batch.DrawCalls;
     internal float Yaw => _yaw;
     internal bool ShowNormals => _normals;
+    internal Lighting3D Lighting => _scene.Batch.Lighting;
 
     protected override UiWidget[] Controls() =>
         [Switch(GalleryText.Get("More islands"), () => _more, v => _more = v),
-         Switch(GalleryText.Get("Cast shadows"), () => _shadows, v => _shadows = v),
+         Switch(GalleryText.Get("Cast shadows"), () => _effects.Shadows, v => _effects = _effects with { Shadows = v }),
+         Switch(GalleryText.Get("Point light"), () => _effects.PointIntensity > 0,
+             v => _effects = _effects with { PointIntensity = v ? SceneEffects.Default.PointIntensity : 0 }),
+         Switch(GalleryText.Get("Post-processing"), () => _effects.PostProcessing,
+             v => _effects = _effects with { PostProcessing = v }),
          Switch(GalleryText.Get("Show normals"), () => _normals, v => _normals = v),
          Switch(GalleryText.Get("Turn windmill"), () => _playing, v => _playing = v),
          Button(GalleryText.Get("Reset camera"), () => { _yaw = .33f; _elevation = .32f; })];
@@ -63,7 +69,7 @@ internal sealed class WindpostPage : RenderLabPage
         var eye = Vector3.Transform(new Vector3(0, 0, distance), Matrix4x4.CreateFromYawPitchRoll(_yaw, -_elevation, 0));
         var center = new Vector3(0, .35f, 0);
         var camera = Camera3D.Perspective(area, eye + center, center, .96f);
-        _scene.Begin(ui, camera, _time, shadows: _shadows, normals: _normals, horizon: false);
+        _scene.Begin(ui, camera, _time, WindpostScene.Lighting(camera, _time, _effects), normals: _normals, horizon: false);
         _scene.Draw(WindpostProp.Mill, Matrix4x4.Identity);
         _scene.Draw(WindpostProp.Balloon, Matrix4x4.CreateTranslation(-5.8f, 3.4f, 1.3f));
         if (_more)

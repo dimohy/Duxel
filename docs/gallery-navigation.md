@@ -2,7 +2,7 @@
 
 [Launch Gallery on Windows or Linux](../README.md#run-the-gallery). The Gallery runs actual Duxel widgets and shows C# examples for Fluent 2 and Material 3.
 
-To run from source, use `./run-gallery.ps1` from this checkout. Gallery 0.4.782 displays 60 Fluent 2 widgets and 159 Material 3 widgets. [Gallery navigation](../samples/Duxel.Gallery/GalleryNavigation.cs) counts registered widget examples. The [Material 3 inventory](material3-coverage.md) counts 152 public AndroidX 1.5.0 component names.
+To run from source, use `./run-gallery.ps1` from this checkout. Gallery 0.4.783 displays 60 Fluent 2 widgets and 159 Material 3 widgets. [Gallery navigation](../samples/Duxel.Gallery/GalleryNavigation.cs) counts registered widget examples. The [Material 3 inventory](material3-coverage.md) counts 152 public AndroidX 1.5.0 component names.
 
 Try [color selection](widget-sets.md#choosing-a-color-in-fluent-2) under **Fluent controls → Input and selection**. In **Carousel**, move the pointer away from the slides and move keyboard focus outside the carousel to allow autoplay. Switching to another window pauses the timer.
 
@@ -58,6 +58,17 @@ Open **Rendering APIs → Rendering experiments**. Choose **Set baseline**, chan
 On a Windows development machine, run `./run-gallery.ps1` for Windows or `./run-gallery-linux.ps1` for Ubuntu on WSLg. Both scripts use the checkout containing the launcher, normally the repository root on `main`. They report its commit and include local edits when checking build inputs. When the build inputs and output match, the launcher reuses the existing Windows build or Linux publish output. A changed input or missing output triggers a build and displays compiler output. Each window uses a temporary runtime copy that is removed when it closes. Use `-Verbose` to see paths and runtime diagnostics. `-SourceRoot` selects a particular checkout.
 
 To verify a particular sequence of pages, use `./run-gallery.ps1 -VerifyPages @('Moonlake', 'Windpost 3D', 'Sprite throughput')`. On WSLg, use `./run-gallery-linux.ps1 -Managed -SampleArguments @('--verify-pages', 'artifacts/gallery-page-check', 'Moonlake', 'Windpost 3D', 'Sprite throughput')`. Use a fresh output directory for each run. The resulting `result.json` records the Vulkan presentations, content scale and text scale, and identifies the pending page if verification stops early.
+
+### Capture localized Gallery screens
+
+Run these commands from the repository root. Gallery opens in the requested language, captures its own pages in order, then exits. The saved language preference stays unchanged. Both Windows and Linux support `--capture-pages`.
+
+```sh
+dotnet run --project samples/Duxel.Gallery -c Release -f net11.0-windows -- --capture-pages artifacts/gallery-en en "Windpost 3D" SizedBox
+dotnet run --project samples/Duxel.Gallery.Linux -c Release -f net11.0 -- --capture-pages artifacts/gallery-linux-en en "개요"
+```
+
+Choose a fresh folder and a language tag (`en`, `ko`, `ja` or `zh-Hans`). Page IDs stay the same across languages. The first command writes `001-en.png`, `002-en.png` and `result.json`. The JSON pairs each ID with its localized title and screenshot. For bilingual guides, capture each page twice and check the menu and controls in each image. Capture waits for the GPU, so measure performance in a separate run.
 
 When the default Linux Gallery runs on WSLg, it uses the installed Windows fonts and accessibility text size if the Windows files and interop are available. WSLg controls the window scale for each monitor.
 

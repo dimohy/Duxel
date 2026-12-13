@@ -42,6 +42,15 @@ internal static class GpuParticleTests
             new() { Position = new(60,60), Direction = new(1,0), SpeedScale = 1, SizeScale = 1, Color = 0xFFFFFFFF },
             new() { Position = new(70,60), Direction = new(-1,0), SpeedScale = 1, SizeScale = 1, Color = 0xFFFFFFFF },
         ]);
+        var sparks = new UiGpuParticleFrame(pair, new(0,0,50000,50000), .01f, 6, 0, CollisionIterations: 0);
+        capture("gpu-sparks-no-grid", ui => Draw(ui, sparks));
+        var passing = renderer.ValidationReadParticleState(pair);
+        check(passing[0].Position.X == 60 && passing[1].Position.X == 70 &&
+            renderer.LastFrameMetrics.GpuParticleDispatches == 2,
+            "non-colliding particles use just integrate and emit, with no collision grid budget");
+        capture("gpu-sparks-paused", ui => Draw(ui, sparks with { DeltaSeconds = 0 }));
+        check(renderer.LastFrameMetrics.GpuParticleDispatches == 0 && renderer.LastFrameMetrics.GpuParticleInitialUploadBytes == 0,
+            "paused particles reuse both live state and emitted vertices");
         capture("gpu-particles-isolated-collision", ui => Draw(ui, new(pair,bounds,.01f,6,0,5,4.5f,1)));
         var state = renderer.ValidationReadParticleState(pair);
         check(MathF.Abs(state[0].Position.X - 59) < .00001f && MathF.Abs(state[1].Position.X - 71) < .00001f

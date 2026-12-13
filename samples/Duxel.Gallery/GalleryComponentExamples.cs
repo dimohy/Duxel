@@ -317,10 +317,11 @@ internal static class GalleryComponentExamples
         Example("SizedBox", "Choose a fixed width and height for a child.", () =>
             Dux.Wrap(new(Spacing : 12, RunSpacing : 8),
                 Dux.SizedBox(Fluent.Button("208 × 52"), width : 208, height : 52),
-                Dux.SizedBox(Fluent.Button("Width : 180"), width : 180),
-                Dux.SizedBox(Fluent.Button("Height : 52"), height : 52),
-                Dux.SizedBox(Fluent.Button("Natural size")),
-                Dux.Row(new(Spacing : 8), Fluent.Badge("Left"), Dux.SizedBox(width : 32), Fluent.Badge("32 px gap")))),
+                Dux.SizedBox(Fluent.Button(GalleryText.Get("Width 180")), width : 180),
+                Dux.SizedBox(Fluent.Button(GalleryText.Get("Height 52")), height : 52),
+                Dux.SizedBox(Fluent.Button(GalleryText.Get("Natural size"))),
+                Dux.Row(new(Spacing : 8), Fluent.Badge(GalleryText.Get("Left")), Dux.SizedBox(width : 32),
+                    Fluent.Badge(GalleryText.Get("32 px gap"))))),
         Example("ConstrainedBox", "Set minimum and maximum dimensions for a child.", () =>
             Dux.Wrap(new(Spacing : 12, RunSpacing : 8),
                 Dux.ConstrainedBox(Fluent.Button("160–240 × 40–56"), new(160, 240, 40, 56)),

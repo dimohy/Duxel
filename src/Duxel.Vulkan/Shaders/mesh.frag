@@ -1,6 +1,7 @@
 #version 460
 #extension GL_EXT_nonuniform_qualifier : require
 
+// One bindless slot per view, uniform across every instance of the draw.
 layout(set = 0, binding = 0) uniform sampler2D textures[];
 layout(push_constant) uniform MeshPush { layout(offset = 40) uint textureIndex; } pc;
 layout(location = 0) in vec2 uv;
@@ -13,7 +14,39 @@ layout(location = 6) flat in vec4 lightFog;
 layout(location = 7) flat in vec4 haze;
 layout(location = 8) flat in vec4 surface;
 layout(location = 9) flat in uint mode;
+layout(location = 10) flat in vec4 pointRange;
+layout(location = 11) flat in vec4 pointColor;
+layout(location = 12) in vec4 shadowClip;
+layout(location = 13) flat in vec2 shadowStrengthBias;
+layout(location = 14) flat in uint shadowSlot;
 layout(location = 0) out vec4 result;
+
+// A 3x3 percentage-closer filter. Texel fetches compare unfiltered light depths.
+// Fade out over the outer 10% so the edge of the moving sun camera is invisible.
+float sunlightVisibility()
+{
+    if (shadowStrengthBias.x <= 0.0 || shadowClip.w <= 0.0) return 1.0;
+    vec3 ndc = shadowClip.xyz / shadowClip.w;
+    float edge = max(abs(ndc.x), abs(ndc.y));
+    if (edge >= 1.0 || ndc.z < 0.0 || ndc.z > 1.0) return 1.0;
+    ivec2 extent = textureSize(textures[shadowSlot], 0);
+    vec2 sampleAt = (ndc.xy * 0.5 + 0.5) * vec2(extent);
+    ivec2 pixel = ivec2(sampleAt);
+    vec2 subpixel = fract(sampleAt) - 0.5;
+    float occluded = 0.0;
+    float weight = 0.0;
+    for (int i = -1; i <= 1; ++i)
+    for (int j = -1; j <= 1; ++j)
+    {
+        ivec2 p = clamp(pixel + ivec2(i, j), ivec2(0), extent - 1);
+        float depth = texelFetch(textures[shadowSlot], p, 0).r;
+        vec2 tent = 1.5 - abs(vec2(i, j) - subpixel);
+        float tap = tent.x * tent.y;
+        occluded += tap * float(ndc.z - shadowStrengthBias.y > depth);
+        weight += tap;
+    }
+    return 1.0 - occluded * (shadowStrengthBias.x / weight) * (1.0 - smoothstep(0.9, 1.0, edge));
+}
 
 void main()
 {
@@ -34,7 +67,16 @@ void main()
         float specular = pow(max(0.0, dot(n, h / max(length(h), 1e-5))), mix(96.0, 4.0, surface.x));
         vec3 f0 = mix(vec3(0.10), base, surface.y);
         vec3 direct = (base * (1.0 - 0.5 * surface.y) + f0 * specular * (1.0 - surface.x)) * diffuse;
-        base = base * eyeAmbient.w * (0.84 + 0.16 * n.y) + direct * lightFog.xyz * sunlight.w;
+        vec3 lit = base * eyeAmbient.w * (0.84 + 0.16 * n.y) + direct * lightFog.xyz * sunlight.w * sunlightVisibility();
+        if (pointColor.w > 0.0)
+        {
+            vec3 toPoint = pointRange.xyz - position;
+            float d2 = dot(toPoint, toPoint);
+            float incidence = max(0.0, dot(n, toPoint) * inversesqrt(max(1e-8, d2)));
+            float falloff = max(0.0, 1.0 - d2 / max(1e-8, pointRange.w * pointRange.w));
+            lit += base * pointColor.xyz * (pointColor.w * incidence * falloff * falloff);
+        }
+        base = lit;
     }
     else if (mode == 2u) base = n * 0.5 + 0.5;
     float fog = max(distanceToEye - haze.w, 0.0) * lightFog.w;

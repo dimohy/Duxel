@@ -434,7 +434,7 @@ public sealed unsafe partial class VulkanRendererBackend
 
             _vk.GetDeviceQueue(_device, _graphicsQueueFamily, 0, out _graphicsQueue);
             _vk.GetDeviceQueue(_device, _transferQueueFamily, 0, out _transferQueue);
-            if(_profilingEnabled)WriteVulkanProfileLine($"[duxel-vk-policy] presentLifetime={(_swapchainMaintenanceEnabled?"presentation-fence-ext":"image-reacquisition-core")}");
+            if (_profileLoggingEnabled)WriteVulkanProfileLine($"[duxel-vk-policy] presentLifetime={(_swapchainMaintenanceEnabled?"presentation-fence-ext":"image-reacquisition-core")}");
         }
         finally
         {

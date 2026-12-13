@@ -91,6 +91,9 @@ public sealed unsafe partial class VulkanRendererBackend
                 }
             }
             _particleCount += resources.Count;
+            if (frame.CollisionIterations == 0 || frame.DeltaSeconds == 0) continue;
+            if (resources.Next.Address == 0)
+                resources.Next = AllocateParticleBuffer(checked((nuint)resources.Capacity * 4));
             var cellSize = frame.Radius * frame.Snapshot.MaximumSizeScale * 2;
             var width = checked((uint)MathF.Max(1, MathF.Ceiling(frame.Bounds.Width / cellSize)));
             var height = checked((uint)MathF.Max(1, MathF.Ceiling(frame.Bounds.Height / cellSize)));
@@ -165,7 +168,6 @@ public sealed unsafe partial class VulkanRendererBackend
         var resources = new ParticleResources
         {
             A = AllocateParticleBuffer(stateBytes), B = AllocateParticleBuffer(stateBytes),
-            Next = AllocateParticleBuffer(checked((nuint)capacity * 4)),
             Vertices = AllocateParticleBuffer((nuint)vertexBytes),
             Indices = AllocateParticleBuffer((nuint)indexBytes, BufferUsageFlags.IndexBufferBit),
             Count = snapshot.Count, MaximumSides = snapshot.MaximumSides,
@@ -260,8 +262,11 @@ public sealed unsafe partial class VulkanRendererBackend
                 Delta = frame.DeltaSeconds, Radius = frame.Radius, Speed = frame.Speed, MaximumAngular = frame.MaximumAngularSpeed,
                 Sides = frame.Sides, CellSize = frame.Radius * frame.Snapshot.MaximumSizeScale * 2,
             };
-            push.GridWidth = (uint)MathF.Max(1, MathF.Ceiling(frame.Bounds.Width / push.CellSize));
-            push.GridHeight = (uint)MathF.Max(1, MathF.Ceiling(frame.Bounds.Height / push.CellSize));
+            if (frame.CollisionIterations > 0 && frame.DeltaSeconds > 0)
+            {
+                push.GridWidth = (uint)MathF.Max(1, MathF.Ceiling(frame.Bounds.Width / push.CellSize));
+                push.GridHeight = (uint)MathF.Max(1, MathF.Ceiling(frame.Bounds.Height / push.CellSize));
+            }
             if (frame.DeltaSeconds > 0)
             {
                 DispatchParticles(command, ref push, 0, push.Count);

@@ -32,15 +32,15 @@ public sealed unsafe partial class VulkanRendererBackend
         public long LastUse;
     }
 
-    // The first 128 bytes match UiMeshView. The next 16 locate the optional palette.
-    // mesh.vert consumes this header, 96-byte instances, then 64-byte joint matrices.
+    // mesh_geometry.glsl reads a 256-byte view, counts and bindless texture indices,
+    // then 96-byte instances and 64-byte joint matrices.
     [StructLayout(LayoutKind.Sequential)]
     private struct MeshHeader
     {
         public UiMeshView View;
         public int InstanceCount;
         public int JointCount;
-        public long Reserved;
+        public uint ShadowSlot, PostSlot;
     }
 
     private MeshBuffer AllocateMeshBuffer(int bytes, bool index = false)
@@ -84,6 +84,7 @@ public sealed unsafe partial class VulkanRendererBackend
         _meshTriangles = 0;
         _meshGeometryBytes = _meshFrameBytes = 0;
         _meshAddresses.Clear();
+        ResetMeshPasses();
         _meshFrameId++;
         if (_meshCache.Count != 0 && _meshFrameId % 30 == 0)
         {
@@ -99,14 +100,18 @@ public sealed unsafe partial class VulkanRendererBackend
             _idleMeshes.Clear();
         }
 
-        if ((data.GetCommandFeatures() & UiDrawCommandFeatures.Mesh) == 0) return;
+        if ((data.GetCommandFeatures() & UiDrawCommandFeatures.Mesh) == 0)
+        {
+            TrimMeshPasses();
+            return;
+        }
         if (_meshPipeline.Handle == 0)
         {
-            if (sizeof(UiMeshVertex) != 56 || sizeof(UiMeshInstance) != 96 || sizeof(MeshHeader) != 144)
+            if (sizeof(UiMeshVertex) != 56 || sizeof(UiMeshInstance) != 96 || sizeof(MeshHeader) != 272)
                 throw new InvalidOperationException("Incompatible mesh shader layout.");
             fixed (Pipeline* pipeline = &_meshPipeline)
                 CreateCustomDepthPipeline(LoadEmbeddedShader("Duxel.Vulkan.Shaders.mesh.vert.spv"),
-                    LoadEmbeddedShader("Duxel.Vulkan.Shaders.mesh.frag.spv"), pipeline, mesh: true);
+                    LoadEmbeddedShader("Duxel.Vulkan.Shaders.mesh.frag.spv"), pipeline, DepthPass.Mesh);
         }
         var size = 0;
         foreach (var list in data.DrawLists.AsSpan())
@@ -114,6 +119,7 @@ public sealed unsafe partial class VulkanRendererBackend
             if ((list.GetCommandFeatures() & UiDrawCommandFeatures.Mesh) == 0) continue;
             if (list.Scene3D is not { WriteDepth: true, Viewport: not null })
                 throw new InvalidOperationException("Meshes require an explicit viewport and depth writes.");
+            PrepareMeshPass(list, data.FramebufferScale);
             foreach (ref readonly var command in list.Commands.AsSpan())
             {
                 if (command.UserData is not UiMeshBatch batch || !_meshAddresses.TryAdd(batch, (ulong)size)) continue;
@@ -122,6 +128,7 @@ public sealed unsafe partial class VulkanRendererBackend
                     + batch.Joints.Length * sizeof(Matrix4x4));
             }
         }
+        TrimMeshPasses();
         if (size == 0) return;
         if (_meshFrames.Length != _frames.Length) Array.Resize(ref _meshFrames, _frames.Length);
         ref var frame = ref _meshFrames[slot];
@@ -134,9 +141,11 @@ public sealed unsafe partial class VulkanRendererBackend
         foreach (var (batch, offset) in _meshAddresses)
         {
             var start = (byte*)frame.Data + offset;
+            _meshPassByBatch.TryGetValue(batch, out var pass);
             *(MeshHeader*)start = new MeshHeader
             {
-                View = batch.View, InstanceCount = batch.Instances.Length, JointCount = batch.Joints.Length
+                View = batch.View, InstanceCount = batch.Instances.Length, JointCount = batch.Joints.Length,
+                ShadowSlot = pass?.Shadow?.Color.SlotIndex ?? 0, PostSlot = pass?.Post?.Color.SlotIndex ?? 0
             };
             var instances = (UiMeshInstance*)(start + sizeof(MeshHeader));
             batch.Instances.CopyTo(new Span<UiMeshInstance>(instances, batch.Instances.Length));
@@ -155,6 +164,7 @@ public sealed unsafe partial class VulkanRendererBackend
 
     private void DestroyMeshResources()
     {
+        DestroyMeshPasses();
         foreach (var mesh in _meshCache.Values)
         {
             ReleaseMeshBuffer(mesh.Vertices, false);

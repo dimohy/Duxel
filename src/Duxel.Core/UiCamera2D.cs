@@ -1,3 +1,5 @@
+using System.Numerics;
+
 namespace Duxel.Core;
 
 /// <summary>An orthographic camera in logical pixels. World Y increases downwards; zoom 1 maps one world unit to one pixel.</summary>
@@ -33,6 +35,26 @@ public readonly struct UiCamera2D
     /// <summary>Moves the scene by a screen-space drag delta at the current zoom.</summary>
     public UiCamera2D PanByScreenDelta(UiVector2 delta) =>
         new(Viewport, new(Center.X - delta.X / Zoom, Center.Y - delta.Y / Zoom), Zoom);
+
+    /// <summary>Projects retained world-space geometry without baking pan or zoom into
+    /// its vertices. A clipped host reveals a subregion without recentering the camera.</summary>
+    public bool TryCreateLayer(UiRect clip, out UiLayer3D layer)
+    {
+        var visible = new UiParallaxCamera(Viewport, default) { Clip = clip }.VisibleViewport;
+        if (visible.Width <= 0 || visible.Height <= 0)
+        {
+            layer = default;
+            return false;
+        }
+        var middle = new UiVector2(visible.X + visible.Width * .5f, visible.Y + visible.Height * .5f);
+        var world = ScreenToWorld(middle);
+        layer = new UiLayer3D(Matrix4x4.CreateScale(Zoom, Zoom, 1), WriteDepth: false)
+        {
+            Viewport = visible,
+            PlaneModel = new(new(middle.X - world.X, middle.Y - world.Y))
+        };
+        return true;
+    }
 
     /// <summary>Changes zoom while keeping the world point under the screen anchor stationary.</summary>
     public UiCamera2D WithZoomAt(UiVector2 anchor, float zoom)

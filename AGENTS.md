@@ -17,6 +17,7 @@
 ## Maintain the public docs
 
 - Keep English and Korean user guides paired. Put detailed instructions in the relevant guide and link to it from both indexes. Keep the README quickstart synchronized with the actual sample files. Check links, heading anchors and filename case on both platforms.
+- Capture all Gallery screens, including linked images, in the language of the guide. Use `--capture-pages` with `en` and `ko` in separate fresh folders. Check the rendered controls and headings before linking the English `.png` and Korean `.ko.png` files. For workspace views and open editor popups, use the paired `gallery-workspaces-visual` captures.
 - Keep versioned, verified NuGet references in public Gallery launchers. Check the release tag, package versions, launcher assets and both README commands together. Keep historical measurements tied to their original builds.
 - For a new or moved guide, check [docs/README.md](docs/README.md), [docs/README.ko.md](docs/README.ko.md) and [llms.txt](llms.txt). Each raw link must point to a file. Keep older public guide URLs usable where possible.
 - Keep credentials, session handoffs, generated output, private working notes, and unpublished announcements in ignored paths. Publish product behavior and reproducible examples.

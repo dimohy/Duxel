@@ -77,8 +77,20 @@ public sealed unsafe partial class VulkanRendererBackend
             {
                 if (pipelineState.DepthMode != 2 || cutoutOffset != 0 || command.IsBackdropComposite)
                     throw new InvalidOperationException("A mesh requires an unmasked depth-writing viewport.");
-                var mesh = _meshCache[batch.Geometry];
                 var cb = frameContext.CommandBuffer;
+                if (batch.View.PostEffects.Enabled)
+                {
+                    if (!ReferenceEquals(batch, _meshPassByBatch[batch].First)) return;
+                    _vk.CmdBindPipeline(cb, PipelineBindPoint.Graphics, _meshPostPipeline);
+                    PushPrimitiveAddressIfNeeded(cb, _meshFrameAddress + _meshAddresses[batch], frameContext.ProfileEnabled, ref bufferBindingState);
+                    var compositeStart = BeginFrameProfileTiming(frameContext.ProfileEnabled);
+                    _vk.CmdDraw(cb, 3, 1, 0, 0);
+                    RecordDrawCallProfile(frameContext.ProfileEnabled, compositeStart, ref drawDispatchState);
+                    _meshPostPasses++;
+                    _vk.CmdBindPipeline(cb, PipelineBindPoint.Graphics, _depthWritePipeline);
+                    return;
+                }
+                var mesh = _meshCache[batch.Geometry];
                 _vk.CmdBindPipeline(cb, PipelineBindPoint.Graphics, _meshPipeline);
                 BindTriangleGeometryIfNeeded(cb, mesh.Vertices.Address, mesh.Indices.Buffer,
                     frameContext.ProfileEnabled, ref bufferBindingState);
@@ -86,9 +98,7 @@ public sealed unsafe partial class VulkanRendererBackend
                 var start = BeginFrameProfileTiming(frameContext.ProfileEnabled);
                 _vk.CmdDrawIndexed(cb, (uint)batch.Geometry.Indices.Length, (uint)batch.Instances.Length, 0, 0, 0);
                 RecordDrawCallProfile(frameContext.ProfileEnabled, start, ref drawDispatchState);
-                _meshCalls++;
-                _meshInstances += batch.Instances.Length;
-                _meshTriangles += (long)(batch.Geometry.Indices.Length / 3) * batch.Instances.Length;
+                CountMeshDraw(batch);
                 _vk.CmdBindPipeline(cb, PipelineBindPoint.Graphics, _depthWritePipeline);
                 return;
             }
