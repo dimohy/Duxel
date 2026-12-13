@@ -195,6 +195,9 @@ public sealed partial class UiImmediateContext
         }
         if (_pointerActivatedFocus != _state.FocusedId || _state.NavCursorVisible)
             _pointerActivatedFocus = null;
+        // A sibling rendered before the toggle observes its change in the next frame.
+        if (PointerToggledOn is not null && (_pointerActivatedFocus is null || LastControlActivation?.Frame != GetFrameCount()))
+            PointerToggledOn = null;
         _state.CompleteControlPointerFocus();
         (_previousTabStops, _currentTabStops) = (_currentTabStops, _previousTabStops);
         _currentTabStops.Clear();
@@ -251,6 +254,7 @@ public sealed partial class UiImmediateContext
         _previousTabRoutes = _currentTabRoutes = null;
         _ownedControlFocus = null;
         _pointerActivatedFocus = null;
+        PointerToggledOn = null;
         _spacePressOwner = null;
         _ownedPointerControl = null;
         _ownedPointerControlSeen = false;

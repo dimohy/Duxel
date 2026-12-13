@@ -122,10 +122,14 @@ public class UiToggle<TValue,TValuePolicy,TBehavior,TPresentation>:UiControlWidg
             ui.PushItemFlag(UiItemFlags.Disabled, true);
         try
         {
-            if (ui.Toggle<TValue,TValuePolicy,TBehavior,TPresentation>(PrimaryInputId(Label), Label, ref value,
+            var id = PrimaryInputId(Label);
+            if (ui.Toggle<TValue,TValuePolicy,TBehavior,TPresentation>(id, Label, ref value,
                 constrainLayout: true, focusOnly: focusOnly, reducedMotion: ReducedMotion, switchIcons: SwitchIcons, content: Content,
                 paintOwner: this, readOnly: IsReadOnly))
+            {
+                using var activation = ui.BeginControlActivation(id, value is true ? _value as UiBinding<bool> : null);
                 OnChanged(value);
+            }
         }
         finally
         {
