@@ -40,6 +40,7 @@ public readonly record struct WindowsPlatformBackendOptions(
     public Func<bool>? CanClose { get; init; }
     public DuxelTitleBarMode TitleBarMode { get; init; } = DuxelTitleBarMode.Default;
     public bool FollowSystemForcedColors { get; init; } = true;
+    public bool UseLetterKeysOutsideEditors { get; init; }
     public bool EnableOrderedInput
     {
         get; init;
@@ -269,6 +270,7 @@ public sealed partial class WindowsPlatformBackend : IPlatformBackend, IWin32Pla
     private readonly bool _ownsWindowIconHandles;
     private readonly WindowsTrayIconHost? _trayIcon;
     private readonly WindowsImeHandler _imeHandler;
+    private readonly bool _useLetterKeysOutsideEditors;
     private readonly object _titleBarDragRegionLock = new();
     private UiRect[] _titleBarDragRegions = [];
     private int _titleBarDragRegionCount;
@@ -321,6 +323,7 @@ public sealed partial class WindowsPlatformBackend : IPlatformBackend, IWin32Pla
         UiFontAtlasBuilder.ConfigurePlatformGlyphRasterizerFactory(static () => WindowsDirectWriteGlyphRasterizer.Instance);
         LogGlyphRasterizerWiring("GlyphRasterizerPolicy=DWrite(default)");
 
+        _useLetterKeysOutsideEditors = options.UseLetterKeysOutsideEditors;
         _inputBackend = new WindowsInputBackend(options.KeyRepeatSettingsProvider.GetSettings(), options.EnableOrderedInput, GetInputCoordinateScale);
         _cursorHandles = CreateCursorMap();
         _frameInvalidated = options.FrameInvalidated;

@@ -359,6 +359,7 @@ public static class DuxelWindowsApp
             CanClose = window.CanClose,
             FollowSystemForcedColors = options.RespectSystemForcedColors,
             EnableOrderedInput = true,
+            UseLetterKeysOutsideEditors = window.UseLetterKeysOutsideEditors,
             ExcludeFromCapture = window.ExcludeFromCapture,
         });
     }
