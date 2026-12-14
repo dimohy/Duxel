@@ -636,24 +636,28 @@ public sealed partial class UiImmediateContext
         return new UiVector2(x, y);
     }
 
+    private readonly record struct ItemGroup(int Depth, UiVector2 Max, UiVector2 PreviousItem);
+    private readonly Stack<ItemGroup> _itemGroups = [];
+
+    /// <summary>Start a local column at the cursor, including after SameLine.</summary>
     public void BeginGroup()
     {
-        var current = _layouts.Peek();
-        _layouts.Push(new UiLayoutState(current.Cursor, current.IsRow, 0f, current.LineStartX));
+        var origin = _layouts.Peek().Cursor;
+        _layouts.Push(new UiLayoutState(origin, false, 0f, origin.X));
+        _itemGroups.Push(new(_layouts.Count, origin, _lastItemPos));
     }
 
+    /// <summary>Submit the bounds of the whole group as one item to its parent.</summary>
     public void EndGroup()
     {
-        if (_layouts.Count <= 1)
-        {
-            return;
-        }
-
-        var group = _layouts.Pop();
-        var parent = _layouts.Pop();
-        var nextCursor = new UiVector2(parent.LineStartX, MathF.Max(parent.Cursor.Y, group.Cursor.Y));
-        parent = parent with { Cursor = nextCursor };
-        _layouts.Push(parent);
+        if (!_itemGroups.TryPeek(out var group) || group.Depth != _layouts.Count) return;
+        _itemGroups.Pop();
+        var layout = _layouts.Pop();
+        var origin = _layouts.Peek().Cursor;
+        _lastItemPos = group.PreviousItem;
+        if (group.Max == origin && layout.Cursor == origin) return;
+        float bottom = MathF.Max(group.Max.Y, layout.Cursor.Y - ItemSpacingY);
+        AdvanceCursor(new(group.Max.X - origin.X, bottom - origin.Y));
     }
 
     public void SetNextItemWidth(float width)
@@ -1595,4 +1599,3 @@ public sealed partial class UiImmediateContext
         _ = AdvanceCursor(new UiVector2(0f, ItemSpacingY));
     }
 }
-

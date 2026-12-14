@@ -1,12 +1,44 @@
 # Duxel Gallery 사용하기
 
-[Windows 또는 Linux에서 Gallery를 실행](../README.ko.md#갤러리-실행하기)합니다. Gallery에서 Fluent 2와 Material 3 위젯을 조작하고 C# 코드를 볼 수 있습니다.
+[Windows 또는 Linux에서 Gallery를 실행](../README.ko.md#갤러리-실행하기)합니다. 즉시 모드 GUI, Fluent 2, Material 3를 직접 조작하고 각 예제의 C# 코드를 볼 수 있습니다.
 
-소스에서 직접 실행하려면 이 저장소에서 `./run-gallery.ps1`을 사용하세요. 갤러리 0.4.786에는 Fluent 2 위젯 60개와 Material 3 위젯 159개가 표시됩니다. [갤러리 메뉴 코드](../samples/Duxel.Gallery/GalleryNavigation.cs)는 위젯으로 등록된 예제를 집계합니다. [Material 3 구현 현황](material3-coverage.ko.md)의 152개는 AndroidX 1.5.0의 공개 구성요소 이름을 센 결과입니다.
+소스에서 직접 실행하려면 이 저장소에서 `./run-gallery.ps1`을 사용하세요. 갤러리 0.4.787에는 Fluent 2 위젯 60개와 Material 3 위젯 159개가 표시됩니다. [갤러리 메뉴 코드](../samples/Duxel.Gallery/GalleryNavigation.cs)는 위젯으로 등록된 예제를 집계합니다. [Material 3 구현 현황](material3-coverage.ko.md)의 152개는 AndroidX 1.5.0의 공개 구성요소 이름을 센 결과입니다.
 
 상단에는 화면 표시 순번(**P**), 그리기 횟수(**D**), 동적 버퍼와 스테이징 버퍼에 올린 데이터의 양(**U**), GPU에 저장해 둔 도형을 재사용한 횟수(**C**)가 표시됩니다. **윈드포스트 3D**에서 그림자를 켰을 때와 껐을 때 **D**를 비교해 보세요. 이 값에는 갤러리 UI를 그린 횟수도 포함됩니다. 장면 아래의 메시 묶음 수는 3D 장면만 집계합니다. 화면에 다시 그릴 부분이 없으면 **D**가 0일 수 있습니다. 이때 페이지 검사 결과인 `result.json`에는 `Repainted: false`가 기록됩니다.
 
 **Fluent 컨트롤 → 입력과 선택**에서 [색 선택 예제](widget-sets.ko.md#fluent-2에서-색-선택하기)를 열어 보세요. **Carousel**에서 자동 재생을 켠 다음 마우스 포인터와 키보드 초점을 캐러셀 밖으로 옮기면 슬라이드가 넘어갑니다. 다른 창으로 전환하면 자동 재생이 잠시 멈춥니다.
+
+## 즉시 모드 GUI
+
+소스에서 실행한 갤러리의 **즉시 모드 GUI → 풍차 언덕**을 열어 보세요. 풍속을 바꾸고 **달밤**을 누른 다음 **일시 정지**를 눌러 보세요. 화면 아래 C# 예제에 바뀐 값이 표시됩니다. 오른쪽 위의 복사 버튼을 누르면 풍차 날개와 불빛, 강물을 [그리는 코드](../samples/Duxel.Gallery/ImmediatePage.cs)까지 가져올 수 있습니다. **위젯과 입력**에서는 텍스트 편집과 메뉴, 표, 팝업을 시험할 수 있습니다.
+
+![풍차 언덕 장면과 조작부](images/gallery-immediate.ko.png)
+
+상태는 화면 객체에 보관하고 매 프레임 위젯을 호출합니다. `UseImmediateStyle()`은 화면의 밝은 테마나 어두운 테마에 맞춰 색을 정합니다. 함수가 끝나면 이전 스타일로 돌아갑니다.
+
+```csharp
+using Duxel.Core;
+
+public sealed class WindPanel : UiScreen
+{
+    private float _speed = 6;
+    private bool _lights = true;
+
+    public override void Render(UiImmediateContext ui)
+    {
+        using var style = ui.UseImmediateStyle();
+        ui.SliderFloat("풍속", ref _speed, 0, 12, .5f, "0.0");
+        ui.Toggle("창가 불빛", ref _lights);
+        if (ui.Button("초기화"))
+        {
+            _speed = 6;
+            _lights = true;
+        }
+    }
+}
+```
+
+앱 전체에 적용하려면 `UiContext.SetDesign`에 `UiImmediateDesign.Light` 또는 `UiImmediateDesign.Dark`를 전달하세요. `BeginGroup`과 `EndGroup`으로 세로로 쌓은 위젯을 묶고 `SameLine`을 호출하면 다음 위젯이 그룹 옆에 놓입니다.
 
 ## 위젯을 앱에 가져오기
 

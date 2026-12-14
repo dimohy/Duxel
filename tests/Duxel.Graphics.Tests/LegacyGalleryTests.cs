@@ -15,6 +15,32 @@ internal static class LegacyGalleryTests
             context.Render(new Screen(ui =>
             {
                 ui.EnableRootViewportContentLayout(contentPadding : 0);
+                var oldTokens = ui.GetDesignTokens();
+                var previous = ui.GetStyle().Button;
+                using (ui.UseImmediateStyle(dark: true))
+                {
+                    var dark = ui.GetStyle().Button;
+                    using (ui.UseImmediateStyle(dark: false))
+                        check(ui.GetStyle().Button != dark, "Immediate light and dark schemes use distinct accents");
+                    check(ui.GetStyle().Button == dark, "Nested style restores the enclosing palette");
+                    ui.BeginGroup();
+                    ui.Dummy(new(100, 20));
+                    ui.BeginGroup();
+                    ui.Dummy(new(40, 18));
+                    ui.EndGroup();
+                    ui.EndGroup();
+                    var size = ui.GetItemRectSize();
+                    check(size.X == 100 && size.Y == 38 + ui.GetItemSpacing().Y, "Nested group occupies all its children");
+                    ui.SameLine(12);
+                    ui.BeginGroup();
+                    ui.Dummy(new(28, 10));
+                    ui.Dummy(new(24, 8));
+                    ui.EndGroup();
+                    check(ui.GetItemRectMin() == new UiVector2(112, 0) && ui.GetItemRectSize().X == 28 &&
+                        ui.GetCursorPos().Y == size.Y + ui.GetItemSpacing().Y,
+                        "SameLine aligns two vertical groups and keeps the taller height");
+                }
+                check(ui.GetDesignTokens() == oldTokens && ui.GetStyle().Button == previous, "Immediate scope restores the host");
                 ui.Dummy(new(100, 80));
                 ui.BeginTabBar("observer-host");
                 if (ui.BeginTabItem("Legacy"))

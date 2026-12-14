@@ -67,14 +67,14 @@ internal static class LegacyWidgetPortalTests
                 LeftMouseReleased = true
             });
         }
-        ClickPreview("기존 팝업 API");
-        check(tree.CaptureSnapshot().Elements.Any(e => e.Node.Name == "기존 팝업에서 실행"),
+        ClickPreview("즉시 모드 팝업");
+        check(tree.CaptureSnapshot().Elements.Any(e => e.Node.Name == "팝업에서 실행"),
             "actual Observer compatibility sample opens from its transformed Fluent trigger");
-        ClickPreview("기존 팝업에서 실행");
+        ClickPreview("팝업에서 실행");
         check(executions == 1, "actual Observer compatibility sample executes its popup action");
-        ClickPreview("기존 팝업 닫기");
+        ClickPreview("팝업 닫기");
         Frame();
-        check(!tree.CaptureSnapshot().Elements.Any(e => e.Node.Name == "기존 팝업에서 실행"),
+        check(!tree.CaptureSnapshot().Elements.Any(e => e.Node.Name == "팝업에서 실행"),
             "actual Observer compatibility sample closes and removes its popup content");
     }
 

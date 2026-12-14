@@ -90,7 +90,7 @@ internal static class GalleryText
         "경로" => "Breadcrumbs",
         "공휴일 제공자" => "Holiday provider",
         "관찰 범위" => "Implementation scope",
-        "기존 API" => "Legacy API",
+        "기존 API" => "Widgets and input",
         "대화 상자" => "Dialogs",
         "도구 모음" => "Toolbars",
         "렌더링" => "Rendering",

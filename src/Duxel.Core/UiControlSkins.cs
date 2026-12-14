@@ -235,6 +235,8 @@ public readonly record struct UiToggleSkin
 
 public readonly record struct UiSliderSkin
 {
+    /// <summary>Space inside the horizontal slider for a trailing value. Zero overlays the track.</summary>
+    public float ValueWidth { get; init; }
     public float? TrackHeight
     {
         get; init;

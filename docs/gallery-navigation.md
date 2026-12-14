@@ -1,12 +1,44 @@
 # Use Duxel Gallery
 
-[Launch Gallery on Windows or Linux](../README.md#run-the-gallery). The Gallery runs actual Duxel widgets and shows C# examples for Fluent 2 and Material 3.
+[Launch Gallery on Windows or Linux](../README.md#run-the-gallery). Try the immediate-mode GUI, Fluent 2 and Material 3, then inspect their C# examples.
 
-To run from source, use `./run-gallery.ps1` from this checkout. Gallery 0.4.786 displays 60 Fluent 2 widgets and 159 Material 3 widgets. [Gallery navigation](../samples/Duxel.Gallery/GalleryNavigation.cs) counts registered widget examples. The [Material 3 inventory](material3-coverage.md) counts 152 public AndroidX 1.5.0 component names.
+To run from source, use `./run-gallery.ps1` from this checkout. Gallery 0.4.787 displays 60 Fluent 2 widgets and 159 Material 3 widgets. [Gallery navigation](../samples/Duxel.Gallery/GalleryNavigation.cs) counts registered widget examples. The [Material 3 inventory](material3-coverage.md) counts 152 public AndroidX 1.5.0 component names.
 
 Try [color selection](widget-sets.md#choosing-a-color-in-fluent-2) under **Fluent controls → Input and selection**. In **Carousel**, move the pointer away from the slides and move keyboard focus outside the carousel to allow autoplay. Switching to another window pauses the timer.
 
 The status line shows the presentation sequence (**P**), draw calls (**D**), dynamic and staging uploads (**U**) and resident geometry cache hits (**C**). Compare **D** with shadows on and off in **Windpost 3D**. The count includes the Gallery UI. The mesh count below the scene only describes the 3D batches. If the image needs no repaint, **D** can be zero. Page verification records this as `Repainted: false` in `result.json`.
+
+## Immediate-mode GUI
+
+Open **Immediate-mode GUI → Windmill Hill** in the source build. Change the wind speed, switch to moonlight and pause the scene. Watch the values in the C# example below the controls. Use **Copy full page C#** for the [drawing code](../samples/Duxel.Gallery/ImmediatePage.cs), including the sails, lighting and river. **Widgets and input** demonstrates text editing, menus, tables and pop-ups.
+
+![Windmill Hill and its live controls](images/gallery-immediate.png)
+
+Keep state in the screen and call the controls on every frame. The style scope follows the surrounding light or dark palette. Leaving it restores the host’s style.
+
+```csharp
+using Duxel.Core;
+
+public sealed class WindPanel : UiScreen
+{
+    private float _speed = 6;
+    private bool _lights = true;
+
+    public override void Render(UiImmediateContext ui)
+    {
+        using var style = ui.UseImmediateStyle();
+        ui.SliderFloat("Wind", ref _speed, 0, 12, .5f, "0.0");
+        ui.Toggle("Window lights", ref _lights);
+        if (ui.Button("Reset"))
+        {
+            _speed = 6;
+            _lights = true;
+        }
+    }
+}
+```
+
+For the whole app, pass `UiImmediateDesign.Light` or `UiImmediateDesign.Dark` to `UiContext.SetDesign`. Use `BeginGroup` and `EndGroup` to make a vertical stack. `SameLine` places the next item beside the entire group.
 
 ## Use a widget in an app
 

@@ -201,6 +201,7 @@
     <Compile Include="../../samples/Duxel.Gallery/FileDialogsPage.cs" Link="Observer/FileDialogsPage.cs" />
     <Compile Include="../../samples/Duxel.Gallery/ObserverRows.cs" Link="Observer/ObserverRows.cs" />
     <Compile Include="../../samples/Duxel.Gallery/RenderingPage.cs" Link="Observer/RenderingPage.cs" />
+    <Compile Include="../../samples/Duxel.Gallery/ImmediatePage.cs" Link="Observer/ImmediatePage.cs" />
     <Compile Include="../../samples/Duxel.Gallery/ObserverPage.cs" Link="Observer/ObserverPage.cs" />
     <Compile Include="../../samples/Duxel.Gallery/LocalizationPage.cs" Link="Observer/LocalizationPage.cs" />
     <Compile Include="../../samples/Duxel.Gallery/GalleryText.cs" Link="Observer/GalleryText.cs" />
@@ -367,4 +368,3 @@
     <None Include="../../samples/Duxel.Gallery/Assets/Image/*" Link="Assets/Image/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>
-

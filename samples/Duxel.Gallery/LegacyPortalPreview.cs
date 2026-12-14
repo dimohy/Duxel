@@ -9,13 +9,13 @@ internal sealed class LegacyPortalPreview : UiControlWidget
     private bool _openRequested, _closeRequested;
     internal LegacyPortalPreview(Action executed)
     {
-        var trigger = Fluent.Button(GalleryText.Get("Legacy popup API"), () => _openRequested = true);
+        var trigger = Fluent.Button(GalleryText.Get("Immediate popup"), () => _openRequested = true);
         trigger.Size = new(140, 32);
         _trigger = trigger;
         _content = Dux.Column(new(Spacing: 8, MainAxisSize: UiMainAxisSize.Min),
             Fluent.Body1(GalleryText.Get("BeginPopup also opens in screen coordinates.")),
-            Fluent.Button(GalleryText.Get("Run from the legacy popup"), executed),
-            Fluent.Button(GalleryText.Get("Close the legacy popup"), () => _closeRequested = true));
+            Fluent.Button(GalleryText.Get("Run from the popup"), executed),
+            Fluent.Button(GalleryText.Get("Close this popup"), () => _closeRequested = true));
         OwnChild("trigger", _trigger);
         OwnChild("content", _content);
     }
