@@ -41,6 +41,7 @@ public readonly record struct WindowsPlatformBackendOptions(
     public DuxelTitleBarMode TitleBarMode { get; init; } = DuxelTitleBarMode.Default;
     public bool FollowSystemForcedColors { get; init; } = true;
     public bool UseLetterKeysOutsideEditors { get; init; }
+    public UiRelativePointer? RelativePointer { get; init; }
     public bool EnableOrderedInput
     {
         get; init;
@@ -324,6 +325,7 @@ public sealed partial class WindowsPlatformBackend : IPlatformBackend, IWin32Pla
         LogGlyphRasterizerWiring("GlyphRasterizerPolicy=DWrite(default)");
 
         _useLetterKeysOutsideEditors = options.UseLetterKeysOutsideEditors;
+        _relativePointer = options.RelativePointer;
         _inputBackend = new WindowsInputBackend(options.KeyRepeatSettingsProvider.GetSettings(), options.EnableOrderedInput, GetInputCoordinateScale);
         _cursorHandles = CreateCursorMap();
         _frameInvalidated = options.FrameInvalidated;
@@ -727,7 +729,7 @@ public sealed partial class WindowsPlatformBackend : IPlatformBackend, IWin32Pla
         }
 
         _currentCursor = cursor;
-        if (_cursorHandles.TryGetValue(cursor, out var handle) && handle != nint.Zero)
+        if (_relativePointer?.Captured != true && _cursorHandles.TryGetValue(cursor, out var handle) && handle != nint.Zero)
         {
             _ = SetCursor(handle);
         }
@@ -740,6 +742,7 @@ public sealed partial class WindowsPlatformBackend : IPlatformBackend, IWin32Pla
             return;
         }
 
+        EndRelativePointer(cancelled: true);
         _disposed = true;
         CancelInteractiveResizeWait();
         CloseVerticalBlankOutput();
@@ -1259,6 +1262,9 @@ public sealed partial class WindowsPlatformBackend : IPlatformBackend, IWin32Pla
 
             DispatchQueuedInput(ref message);
         }
+        if (_relativePointer is { Captured: true } && (!_relativePointer.Enabled ||
+            GetForegroundWindow() != _windowHandle || GetCapture() != _windowHandle))
+            EndRelativePointer(cancelled: true);
         if (_systemTextScale?.Refresh() == true)
         {
             _frameInvalidated?.Invoke();
@@ -1408,7 +1414,12 @@ public sealed partial class WindowsPlatformBackend : IPlatformBackend, IWin32Pla
 
         if (HandleDirectContactPointer(hwnd, message, wParam, lParam))
             return 0;
+        if (_relativePointer?.Captured == true && DispatchRelativePointer(hwnd, message, wParam, lParam))
+            return 1;
         _inputBackend.HandleMessage(message, wParam, lParam);
+        if (message == WmRButtonDown && _relativePointer is { Enabled: true, Captured: false } &&
+            (!_useDuxelTitleBar || !IsDuxelCaptionDragClientPoint(hwnd, lParam, _duxelTitleBarHeightPx, _showMinimizeButton, _showMaximizeButton, _dpiScale)))
+            BeginRelativePointer(hwnd, lParam);
 
         if (_trayIcon?.HandleWindowMessage(message, wParam, lParam) == true)
         {

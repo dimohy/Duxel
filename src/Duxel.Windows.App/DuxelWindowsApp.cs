@@ -360,6 +360,7 @@ public static class DuxelWindowsApp
             FollowSystemForcedColors = options.RespectSystemForcedColors,
             EnableOrderedInput = true,
             UseLetterKeysOutsideEditors = window.UseLetterKeysOutsideEditors,
+            RelativePointer = window.RelativePointer,
             ExcludeFromCapture = window.ExcludeFromCapture,
         });
     }
