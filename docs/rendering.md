@@ -64,6 +64,47 @@ Set `DuxelRendererOptions.CollectFrameMetrics` to collect counters for an app wi
 
 When permanently removing a scene from a long-lived view, call `_lake.Remove(ui)` to release its retained layers.
 
+## Frame time and memory
+
+In the Windows Gallery, the typical frame allocated **872 bytes** in 0.4.786, down from **4,768 bytes** in 0.4.785 with a Vulkan present on every frame. The process used **311.1 MiB** of private memory 5.3 seconds after launch, down from **387.7 MiB**. The process measurement includes native memory. It depends on the driver, cache size and timing of garbage collection.
+
+### Gallery measurements
+
+| Workload | 0.4.785 → 0.4.786, µs per frame | Managed bytes per frame | Pairs with a lower median time |
+| --- | ---: | ---: | ---: |
+| Windows, present every frame | 953.8 → 907.9 | 4,768 → 872 | 4/4 |
+| Windows, allow reuse | 375.2 → 332.2 | 4,672 → 776 | 4/4 |
+| WSLg, present every frame | 1,588.7 → 1,508.2 | 8,760 → 872 | 3/4 |
+| WSLg, allow reuse | 447.1 → 388.4 | 8,664 → 776 | 4/4 |
+
+These are medians of four run medians on an Intel Core Ultra 9 275HX with a GeForce RTX 5070 Ti Laptop GPU, .NET 11.0.1 Release, 1440 × 900. We alternated which version ran first. Other work shared the CPU. In the four Windows pairs with reuse disabled, frame time fell by 3.1–5.9%. WSLg results with reuse disabled ranged from a 10.0% drop to a 0.7% increase. Some slow frames took longer even when the median fell. The [individual runs](../benchmarks/desktop-rendering/duxel-0.4.786.json) include the 95th percentile, first frame and number of presentations. WSLg used the experimental Dozen driver over Direct3D 12.
+
+The Gallery generated frames continuously on the overview page with VSync off and a warm Vulkan pipeline cache. Each run lasted seven seconds on Windows or eight on WSLg. We sampled every twentieth frame and used the second half of the samples. Frame time spans the start of UI processing through the renderer call. It includes any queue wait. Managed bytes sum the sampled allocations in frame setup, UI rendering, draw data retrieval and the renderer. With reuse enabled, an unchanged screen can skip presentation. These timings cannot predict monitor refresh rate or input latency.
+
+### CPU measurements
+
+| Windows workload | 0.4.785 → 0.4.786, µs per iteration |
+| --- | ---: |
+| 10,000 unchanged buttons | 2,411 → 1,782 |
+| 10,000 buttons while scrolling | 2,354 → 1,763 |
+| Eight dynamic layers, 2,000 shapes each | 515 → 359 |
+| Batch 1,200 retained layers in groups of eight | 177.4 → 9.4 |
+| One overlay with eight items | 2.4 → 2.4 |
+
+The button test processes all 10,000 buttons in a 1600 × 1000 viewport. Clipping leaves 562 draw commands in both versions. The retained test times only `UiRetainedLayerBatcher.Prepare` and release. Once all 32 cache slots are in use, the batcher forwards the rest of the lists in order. The large difference is specific to that workload.
+
+Run the [CPU benchmarks](../tests/Duxel.Performance.Bench/Program.cs) from the repository root. Choose an unused output directory. The widget test uses Segoe UI on Windows and DejaVu Sans on Linux. For a comparison with 0.4.785, use the same 0.4.786 benchmark sources with each version of the libraries.
+
+~~~sh
+dotnet build tests/Duxel.Performance.Bench -c Release -p:DuxelBenchmarkFramework=net11.0 -o artifacts/frame-bench/bin
+dotnet artifacts/frame-bench/bin/Duxel.Performance.Bench.dll artifacts/frame-bench/buttons.json --widgets
+dotnet artifacts/frame-bench/bin/Duxel.Performance.Bench.dll artifacts/frame-bench/dynamic.json
+dotnet artifacts/frame-bench/bin/Duxel.Performance.Bench.dll artifacts/frame-bench/retained.json --retained
+dotnet artifacts/frame-bench/bin/Duxel.Performance.Bench.dll artifacts/frame-bench/overlays.json --overlays
+~~~
+
+To measure the Gallery, set `DUXEL_GALLERY_CONTINUOUS=1`, `DUXEL_APP_PROFILE=1`, `DUXEL_APP_PROFILE_EVERY=20`, `DUXEL_APP_PROFILE_MEMORY=1` and `DUXEL_VK_PRESENT_REUSE=0` or `1` for that process. For the same renderer diagnostics, set `DUXEL_VK_PROFILE=1`, `DUXEL_VK_PROFILE_EVERY=80` and `DUXEL_VK_GPU_PROFILE=1`. Give `DUXEL_VK_FRAME_TRACE` a new CSV path for each run. Leave continuous generation off when testing idle behavior.
+
 ## Read the rendering experiments
 
 Open [Rendering experiments](gallery-navigation.md#try-the-rendering-experiments) in the source Gallery. Set a baseline, change one variable and copy the readings with the scene size. Compare runs at the same scale and viewport. Use **Copy scene code** for a standalone class. The adjacent C# tab shows the host's setup, input handling and draw call.

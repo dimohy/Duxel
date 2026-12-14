@@ -58,9 +58,9 @@ public sealed partial class UiImmediateContext
         var inputClip = CurrentClipRect;
         var pendingAccessibility = _accessibility?.HasPendingActions == true;
         string? invoked = null;
-        foreach (var row in layout.Rows)
+        foreach (ref readonly var row in layout.Rows.AsSpan())
         {
-            var group = nav.Groups[row.Group];
+            ref readonly var group = ref nav.Groups[row.Group];
             if (group.IsSectionHeader) continue;
             var category = row.Item < 0;
             var enabled = group.Enabled && (category ? group.Collapsible : group.Items.Span[row.Item].Enabled);
@@ -117,7 +117,7 @@ public sealed partial class UiImmediateContext
         if (nav.DestinationToReveal is { } reveal)
         {
             nav.DestinationToReveal = null;
-            foreach (var row in layout.Rows)
+            foreach (ref readonly var row in layout.Rows.AsSpan())
                 if (row.Item >= 0 && nav.Groups[row.Group].Items.Span[row.Item].Value == reveal)
                 {
                     RequestScrollReveal(OffsetFieldRect(row.Bounds, origin));
@@ -150,7 +150,7 @@ public sealed partial class UiImmediateContext
                     var end = rows[rowIndex - 1].Bounds;
                     var bounds = new UiRect(origin.X, origin.Y + start.Y, layout.Size.X, end.Y + end.Height - start.Y);
                     var visible = IntersectRect(CurrentClipRect, bounds);
-                    var group = nav.Groups[groupIndex];
+                    ref readonly var group = ref nav.Groups[groupIndex];
                     accessibility.Add(new(nav.GroupItemsIds[groupIndex], root, UiAccessibilityRole.Group, group.Label,
                         visible, IsControlEnabled && group.Enabled, visible.Width <= 0 || visible.Height <= 0,
                         false, Focusable : false, ValuePattern : false) { LabeledBy = nav.GroupIds[groupIndex] }, bounds);
@@ -160,9 +160,9 @@ public sealed partial class UiImmediateContext
             string? focusedPrimary = null;
             string? focusedAction = null;
             var paintClip = CurrentClipRect;
-            foreach (var row in layout.Rows)
+            foreach (ref readonly var row in layout.Rows.AsSpan())
             {
-                var group = nav.Groups[row.Group];
+                ref readonly var group = ref nav.Groups[row.Group];
                 var category = row.Item < 0;
                 var expanded = nav.IsGroupExpanded(row.Group);
                 var id = category ? nav.GroupIds[row.Group] : nav.ItemIds[row.Group][row.Item];

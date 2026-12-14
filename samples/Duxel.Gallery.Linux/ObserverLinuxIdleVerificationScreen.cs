@@ -17,6 +17,7 @@ internal sealed partial class ObserverLinuxIdleVerificationScreen : UiScreen, ID
     private readonly string _output;
     private readonly UiState<float> _value = new(.35f);
     private readonly UiFluentSlider _slider;
+    private readonly LinuxSliderTarget _sliderTarget = new();
     private readonly UiState<double?> _spinValue = new(0);
     private readonly UiWidget _spin;
     private readonly Task _worker;
@@ -76,11 +77,14 @@ internal sealed partial class ObserverLinuxIdleVerificationScreen : UiScreen, ID
         ObserveStream(ui, renderStart);
         if (!_ready.Task.IsCompleted)
         {
-            var sliders = _platform.AccessibilityTree.CaptureSnapshot().Elements
-                .Where(x => scenario == 3 ? x.Node.Role == UiAccessibilityRole.Button && x.Node.Name == "Probe increment"
-                    : x.Node.Role == UiAccessibilityRole.Slider && x.Node.Name == "진행률").ToArray();
-            if (++_setupFrames >= 3 && sliders.Length == 1)
-                _ready.TrySetResult(sliders[0].Node.Bounds);
+            if (++_setupFrames >= 3 && scenario == 3)
+            {
+                var increment = _platform.AccessibilityTree.CaptureSnapshot().Elements.Single(x =>
+                    x.Node.Role == UiAccessibilityRole.Button && x.Node.Name == "Probe increment");
+                _ready.TrySetResult(increment.Node.Bounds);
+            }
+            else if (_setupFrames >= 3 && _sliderTarget.TryGetBounds(ui, out var bounds))
+                _ready.TrySetResult(bounds);
             else
                 ui.RequestFrameAt(ui.GetTime() + .01);
         }
@@ -134,6 +138,8 @@ internal sealed partial class ObserverLinuxIdleVerificationScreen : UiScreen, ID
                     };
                     var move = await Send(display, 6, moved, button, true, 1u << (8 + (int)NativeButton(button) - 1));
                     var release = await Send(display, 5, moved, button, false, 1u << (8 + (int)NativeButton(button) - 1));
+                    if (button == 0 && move.Value <= press.Value)
+                        throw new InvalidOperationException($"Slider {scenario} did not move from {point} to {moved}.");
                     _samples.Add(new(scenario, button, heldRenders, elapsed, cpuMs,
                         press.Milliseconds, move.Milliseconds, release.Milliseconds, press.Value, move.Value));
                     point = moved;

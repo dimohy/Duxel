@@ -61,8 +61,52 @@ internal static partial class AccessibilityTests
         ProviderAbi(check);
         ConcurrentReaders(check);
         ProviderStorage(check);
+        PublicationSnapshots(check);
         EventSnapshotLifetime(check);
     }
+    private static void PublicationSnapshots(Action<bool, string> check)
+    {
+        using var tree = new UiAccessibilityTree();
+        var focus = new List<UiAccessibilityFocusChange>();
+        var text = new List<UiAccessibilityTextChange>();
+        tree.FocusChanged += focus.Add;
+        tree.TextPropertyChanged += text.Add;
+
+        void Stage(string first, string last)
+        {
+            tree.BeginFrame();
+            tree.Add(new("group", "", UiAccessibilityRole.Group, "Group", new(0, 0, 100, 70), true, false, false));
+            tree.Add(new(first, "group", UiAccessibilityRole.Button, first, new(0, 0, 80, 30), true, false, false));
+            tree.Add(new(last, "group", UiAccessibilityRole.Button, last, new(0, 0, 80, 30), true, false, false));
+        }
+
+        Stage("a", "b");
+        tree.EndFrame("a", authoritativeFocus: true);
+        var revision = tree.Revision;
+        Stage("b", "a");
+        tree.AbortFrame();
+        Stage("a", "b");
+        tree.EndFrame("a", authoritativeFocus: true);
+        check(tree.Revision == revision && focus.Count == 1 && text.Count == 0,
+            "aborting a reordered frame leaves the published revision and pending notifications unchanged");
+
+        Stage("b", "a");
+        tree.EndFrame("a", authoritativeFocus: true);
+        check(tree.Revision == revision + 1 && tree.TryGet("group", out var group)
+            && group.FirstChild == "b" && group.LastChild == "a"
+            && tree.TryGet("a", out var a) && a.Previous == "b" && a.Next is null && a.Node.Focused
+            && focus.Count == 1 && text.Count == 0,
+            "link-only changes publish both parent and sibling links without repeating focus or text events");
+
+        Stage("b", "a");
+        tree.EndFrame("b", authoritativeFocus: true);
+        check(focus.Count == 2 && focus[0].Current is { Next: "b", Node.Id: "a", Node.Focused: true }
+            && focus[1].Previous is { Previous: "b", Node.Id: "a", Node.Focused: true }
+            && focus[1].Current is { Next: "a", Node.Id: "b", Node.Focused: true }
+            && tree.TryGet("a", out var old) && !old.Node.Focused,
+            "each focus event retains the links from its own committed frame");
+    }
+
     private static void EventSnapshotLifetime(Action<bool, string> check)
     {
         using var platform = new WindowsPlatformBackend(new()

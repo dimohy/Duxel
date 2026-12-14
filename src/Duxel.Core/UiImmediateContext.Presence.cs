@@ -81,16 +81,16 @@ public sealed partial class UiImmediateContext
         if (removed is null || _state.FocusedId != removed)
             return;
         var pointerDismissal = removed == _pointerActivatedFocus && !_state.NavCursorVisible;
-        var previous = pointerDismissal ? -1 : _previousTabStops.FindIndex(x => x.Id == removed);
+        var previous = pointerDismissal ? -1 : FindTabStop(_previousTabStops, removed);
         var candidate = -1;
         if (previous >= 0)
         {
             for (var i = previous + 1; i < _previousTabStops.Count; i++)
-                if ((candidate = _currentTabStops.FindIndex(x => x.Id == _previousTabStops[i].Id)) >= 0)
+                if ((candidate = FindTabStop(_currentTabStops, _previousTabStops[i].Id)) >= 0)
                     break;
             if (candidate < 0)
                 for (var i = previous - 1; i >= 0; i--)
-                    if ((candidate = _currentTabStops.FindIndex(x => x.Id == _previousTabStops[i].Id)) >= 0)
+                    if ((candidate = FindTabStop(_currentTabStops, _previousTabStops[i].Id)) >= 0)
                         break;
         }
         if (candidate < 0)
@@ -105,5 +105,13 @@ public sealed partial class UiImmediateContext
         FocusGroupControl(stop.Id, keyboard: true);
         _focusedControlSeen = true;
         _focusedControlTier = stop.PopupTier;
+
+        static int FindTabStop(List<ControlTabStop> stops, string id)
+        {
+            for (var i = 0; i < stops.Count; i++)
+                if (stops[i].Id == id)
+                    return i;
+            return -1;
+        }
     }
 }

@@ -42,29 +42,46 @@ public sealed partial record class UiDrawList
 
 public sealed partial record class UiDrawData
 {
-    private sealed record FrameCommandFeatures(UiPooledList<UiDrawList> Lists, ulong FrameId, int Count, UiDrawCommandFeatures Features, int Sprites);
-    private FrameCommandFeatures? _commandFeatures;
+    // One atomic snapshot per immutable frame. Sprite counts are nonnegative,
+    // leaving -1 available for a new frame or a record copy with different lists.
+    private const long UnknownFeatures = -1;
+    private long _commandFeatures = UnknownFeatures;
+    private UiPooledList<UiDrawList> _drawLists = DrawLists;
+    private ulong _drawDataFrameId;
+
+    public UiPooledList<UiDrawList> DrawLists
+    {
+        get => _drawLists;
+        init { _drawLists = value; _commandFeatures = UnknownFeatures; }
+    }
+
+    public ulong DrawDataFrameId
+    {
+        get => _drawDataFrameId;
+        init { _drawDataFrameId = value; _commandFeatures = UnknownFeatures; }
+    }
 
     /// <summary>Shares feature inspection between producer and renderer for one immutable, identified frame.</summary>
     public UiDrawCommandFeatures GetCommandFeatures() => GetCommandFeatures(out _);
 
     internal UiDrawCommandFeatures GetCommandFeatures(out int sprites)
     {
+        var lists = DrawLists.AsSpan();
         var cached = Volatile.Read(ref _commandFeatures);
-        if (DrawDataFrameId != 0 && cached is not null && ReferenceEquals(cached.Lists, DrawLists)
-            && cached.FrameId == DrawDataFrameId && cached.Count == DrawLists.Count)
+        if (cached != UnknownFeatures)
         {
-            sprites = cached.Sprites;
-            return cached.Features;
+            sprites = (int)(cached >> 32);
+            return (UiDrawCommandFeatures)(uint)cached;
         }
         var features = UiDrawCommandFeatures.None;
         sprites = 0;
-        foreach (var list in DrawLists.AsSpan())
+        foreach (var list in lists)
         {
             features |= list.GetCommandFeatures(out var count);
             sprites = checked(sprites + count);
         }
-        if (DrawDataFrameId != 0) Volatile.Write(ref _commandFeatures, new(DrawLists, DrawDataFrameId, DrawLists.Count, features, sprites));
+        if (DrawDataFrameId != 0)
+            Volatile.Write(ref _commandFeatures, ((long)sprites << 32) | (uint)features);
         return features;
     }
 }

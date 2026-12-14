@@ -231,7 +231,9 @@ public readonly partial struct UiControlContext
 
 public sealed partial class UiImmediateContext
 {
-    internal UiTextDefaults TextDefaults { get; set; }
+    // Read individual settings in place. Returning this large value from a property
+    // copies the entire style for every inherited shadow, brush and draw style.
+    internal UiTextDefaults TextDefaults;
 
     internal UiTextDefaultsScope BeginTextDefaults(UiTextDefaults defaults)
     {

@@ -3,6 +3,8 @@ using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Text.Json;
 using Duxel.Core;
+using Duxel.Platform.Linux;
+using Duxel.Platform.Windows;
 
 internal static class WidgetScaleBench
 {
@@ -10,13 +12,13 @@ internal static class WidgetScaleBench
     {
         Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(output))!);
         var results = new List<WidgetBenchResult>();
+        var fonts = BenchTypography.Fonts();
         foreach (var scenario in new[] { "idle", "scroll", "partial", "full" })
         {
-            var glyphs = Enumerable.Range(32, 95).ToDictionary(c => c,
-                c => new UiGlyphInfo(7, 0, -10, c == 32 ? 0 : 6, 12, new(0, 0, 1, 1)));
-            var font = new UiFontAtlas(1, 1, UiTextureFormat.Rgba8Unorm, [255,255,255,255],
-                glyphs, new Dictionary<uint,float>(), 12, -3, 1, -1);
+            using var linux = OperatingSystem.IsLinux() ? new LinuxPlatformTextBackend() : null;
+            var font = new UiFontAtlas(1, 1, UiTextureFormat.Rgba8Unorm, [255,255,255,255]);
             using var context = new UiContext(font, new(1), new(2));
+            BenchTypography.Configure(context, linux is null ? WindowsPlatformTextBackend.Instance : linux, fonts);
             using var screen = new Buttons(scenario);
             var input = new UiInputState(new(-100,-100), false,false,false,false,false,false,0,0,[],[],default,default);
             var bounds = new UiRect(0,0,1600,1000);
@@ -59,7 +61,7 @@ internal static class WidgetScaleBench
             }
             results.Add(new(scenario,10000,(double)allocated/stats.Samples,privateBefore,privateAfter,workingSetBefore,workingSetAfter,commands,raw,stats));
         }
-        File.WriteAllText(output,JsonSerializer.Serialize(new WidgetBenchReport("CPU widget generation only; atlas text fixture; no GPU/presentation or application FPS",
+        File.WriteAllText(output,JsonSerializer.Serialize(new WidgetBenchReport($"CPU widget generation with DirectText ({fonts.Semibold}); no GPU/presentation or application FPS",
             RuntimeInformation.FrameworkDescription,"1600x1000",.5,1,false,results),BenchJsonContext.Default.WidgetBenchReport));
     }
 

@@ -26,12 +26,17 @@ public sealed partial class UiImmediateContext
         _idPrefix = prefix;
     }
 
-    internal UiWidget? PushWidgetIdentity(UiWidget widget,string scope)
+    internal UiWidget? PushWidgetIdentity(UiWidget widget, string scope, bool measuring = false)
     {
-        var previous=_identityWidget;
+        var previous = _identityWidget;
         _idStack.Push(_idPrefix);
-        _idPrefix=widget.ResolveIdentityScope(_idPrefix,scope);
-        _identityWidget=widget;
+        // A layout host can measure a subtree before entering its render scope.
+        // Reuse the bounded context cache for that other path instead of evicting
+        // the widget's render prefix and primary control ID on every layout pass.
+        _idPrefix = measuring && widget.HasDifferentIdentityParent(_idPrefix)
+            ? (_idPrefix.Length == 0 ? scope : ResolveCachedIdentifier(_idPrefix, scope, true))
+            : widget.ResolveIdentityScope(_idPrefix, scope);
+        _identityWidget = widget;
         return previous;
     }
 

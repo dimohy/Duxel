@@ -28,9 +28,9 @@ public sealed partial class UiAccessibilityTree
         foreach (var entry in _updates)
         {
             var wasShown = entry.HasPublished && ShownSurface(entry.Published.Node, role);
-            var shown = ShownSurface(entry.Candidate.Node, role);
+            var shown = ShownSurface(entry.Staged, role);
             if (wasShown && !shown) (closing ??= []).Add(entry.Published);
-            if (!wasShown && shown) (opening ??= []).Add(entry.Candidate);
+            if (!wasShown && shown) (opening ??= []).Add(entry.Snapshot());
         }
     }
     private void CollectPublishedSurfaces(UiAccessibilityRole role, ref List<UiAccessibilityElement>? closing)

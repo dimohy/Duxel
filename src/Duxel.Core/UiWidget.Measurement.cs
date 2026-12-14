@@ -57,7 +57,7 @@ public abstract partial class UiWidget
         try
         {
             var scope = IdentityScope;
-            var previous = scope is not null ? ui.PushWidgetIdentity(this, scope) : null;
+            var previous = scope is not null ? ui.PushWidgetIdentity(this, scope, measuring: true) : null;
             try
             {
                 return ui.MeasureWidget(this, available, constraints, measureBaselines, out baselines);

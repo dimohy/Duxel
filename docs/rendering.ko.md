@@ -64,6 +64,49 @@ _lake.Draw(ui, new UiRect(20, 40, 640, 360), (float)ui.GetTime());
 
 뷰에서 장면을 영구히 제거할 때는 `_lake.Remove(ui)`로 보관 중인 레이어를 해제할 수 있습니다.
 
+## 프레임 처리 시간과 메모리
+
+Windows 갤러리에서 매 프레임을 Vulkan으로 화면에 표시했을 때, 프레임당 관리 메모리 할당량은 0.4.785에서 **4,768바이트**, 0.4.786에서 **872바이트**였습니다. 실행 5.3초 뒤에 측정한 프로세스 전용 메모리는 **387.7MiB에서 311.1MiB**로 줄었습니다. 프로세스 전용 메모리에는 네이티브 메모리도 포함됩니다. 드라이버, 캐시 크기, 가비지 컬렉션 시점에 따라 수치가 달라질 수 있습니다.
+
+### 갤러리 측정 결과
+
+| 실행 조건 | 프레임 처리 시간(µs), 0.4.785 → 0.4.786 | 프레임당 관리 메모리 할당량(바이트) | 처리 시간 중앙값이 줄어든 횟수 |
+| --- | ---: | ---: | ---: |
+| Windows, 매번 화면 표시 | 953.8 → 907.9 | 4,768 → 872 | 4/4 |
+| Windows, 화면 재사용 허용 | 375.2 → 332.2 | 4,672 → 776 | 4/4 |
+| WSLg, 매번 화면 표시 | 1,588.7 → 1,508.2 | 8,760 → 872 | 3/4 |
+| WSLg, 화면 재사용 허용 | 447.1 → 388.4 | 8,664 → 776 | 4/4 |
+
+Intel Core Ultra 9 275HX와 GeForce RTX 5070 Ti Laptop GPU를 장착한 컴퓨터에서 .NET 11.0.1 Release 빌드를 1440 × 900으로 실행했습니다. 먼저 실행할 버전을 번갈아 바꾸며 네 번씩 비교했습니다. 각 실행에서 처리 시간과 할당량의 중앙값을 구한 뒤, 네 번의 측정값 가운데 중앙값을 표에 실었습니다.
+
+측정 중 다른 작업도 CPU를 사용했습니다. 매번 화면을 표시했을 때 Windows에서는 네 번 모두 처리 시간이 3.1~5.9% 줄었습니다. WSLg에서는 10.0% 줄어든 회차도, 0.7% 늘어난 회차도 있었습니다. 중앙값이 줄어도 일부 프레임은 더 오래 걸렸습니다. [회차별 측정값](../benchmarks/desktop-rendering/duxel-0.4.786.json)에서 95백분위수, 첫 화면 표시 시간과 실제 표시 요청 횟수를 확인할 수 있습니다. WSLg에서는 Direct3D 12를 사용하는 시험용 Dozen 드라이버로 실행했습니다.
+
+갤러리 개요 화면에서 수직 동기화와 이벤트 대기를 끄고, 저장된 Vulkan 파이프라인 캐시를 읽은 상태로 측정했습니다. Windows에서는 7초, WSLg에서는 8초씩 실행했습니다. 20프레임마다 표본을 수집해 후반부 절반을 집계했습니다. 프레임 처리 시간은 UI 처리를 시작할 때부터 렌더러 호출이 끝날 때까지 걸린 시간으로, 대기열에서 기다린 시간도 포함합니다. 할당량은 프레임 준비, UI 그리기, 그리기 데이터 조회, 렌더러 실행 중에 각 스레드가 할당한 관리 메모리를 더한 값입니다. 화면 재사용을 허용하면 내용이 그대로일 때 표시 요청을 건너뛸 수 있습니다. 모니터 주사율과 입력 지연은 별도로 측정해야 합니다.
+
+### CPU 측정 결과
+
+| Windows에서 실행한 작업 | 한 번 처리하는 시간(µs), 0.4.785 → 0.4.786 |
+| --- | ---: |
+| 내용이 그대로인 버튼 1만 개 처리 | 2,411 → 1,782 |
+| 버튼 1만 개를 배치하고 스크롤 | 2,354 → 1,763 |
+| 동적 레이어 8개에 도형을 2천 개씩 그리기 | 515 → 359 |
+| 캐시한 레이어 1,200개를 8개씩 묶기 | 177.4 → 9.4 |
+| 항목 8개가 있는 오버레이 하나 처리 | 2.4 → 2.4 |
+
+버튼 1만 개를 모두 처리하되 1600 × 1000 영역 밖은 그리지 않습니다. 두 버전 모두 그리기 명령은 562개였습니다. 레이어를 묶는 실험은 `UiRetainedLayerBatcher.Prepare` 호출과 결과 반환에 걸린 시간만 잽니다. 0.4.786에서는 캐시 32칸을 모두 쓰면 나머지 목록을 원래 순서대로 바로 넘깁니다. 이 조건에서 나타난 큰 차이를 전체 화면의 속도 향상으로 해석하면 안 됩니다.
+
+저장소 루트에서 [CPU 벤치마크](../tests/Duxel.Performance.Bench/Program.cs)를 실행하세요. 결과를 저장할 때는 새 폴더를 지정합니다. 위젯 실험은 Windows에서 Segoe UI, Linux에서 DejaVu Sans를 씁니다. 0.4.785와 비교할 때는 두 버전의 라이브러리에 같은 0.4.786 벤치마크 소스를 사용하세요.
+
+~~~sh
+dotnet build tests/Duxel.Performance.Bench -c Release -p:DuxelBenchmarkFramework=net11.0 -o artifacts/frame-bench/bin
+dotnet artifacts/frame-bench/bin/Duxel.Performance.Bench.dll artifacts/frame-bench/buttons.json --widgets
+dotnet artifacts/frame-bench/bin/Duxel.Performance.Bench.dll artifacts/frame-bench/dynamic.json
+dotnet artifacts/frame-bench/bin/Duxel.Performance.Bench.dll artifacts/frame-bench/retained.json --retained
+dotnet artifacts/frame-bench/bin/Duxel.Performance.Bench.dll artifacts/frame-bench/overlays.json --overlays
+~~~
+
+갤러리를 측정할 때는 해당 프로세스에만 `DUXEL_GALLERY_CONTINUOUS=1`, `DUXEL_APP_PROFILE=1`, `DUXEL_APP_PROFILE_EVERY=20`, `DUXEL_APP_PROFILE_MEMORY=1`을 적용합니다. `DUXEL_VK_PRESENT_REUSE`는 화면 재사용을 끄려면 `0`, 켜려면 `1`로 지정합니다. 같은 렌더러 통계를 얻으려면 `DUXEL_VK_PROFILE=1`, `DUXEL_VK_PROFILE_EVERY=80`, `DUXEL_VK_GPU_PROFILE=1`을 설정하고 `DUXEL_VK_FRAME_TRACE`에는 실행할 때마다 새 CSV 경로를 지정하세요. 입력이 없을 때의 동작은 연속 프레임 생성을 끄고 확인하세요.
+
 ## 렌더링 실험의 측정값 읽기
 
 소스 갤러리에서 [렌더링 실험](gallery-navigation.ko.md#렌더링-실험-둘러보기)을 엽니다. **기준값 저장**을 누르고 설정을 하나 바꾼 뒤 장면 크기와 함께 측정값을 복사하세요. 실험끼리 비교할 때는 화면 배율과 장면 크기를 맞춥니다. **장면 코드 복사**를 누르면 독립적으로 쓸 수 있는 클래스를 복사합니다. 옆의 C# 탭에는 앱에서 장면을 준비하고 입력을 처리한 뒤 그리는 코드가 있습니다.

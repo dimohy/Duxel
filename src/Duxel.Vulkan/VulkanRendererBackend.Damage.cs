@@ -148,7 +148,7 @@ public sealed unsafe partial class VulkanRendererBackend
         // Rebuild depth from all intersecting commands within each repair area.
         _nextDamageCameras.Clear();
         var hasOtherDepthScene = false;
-        foreach (var list in data.DrawLists)
+        foreach (var list in data.DrawLists.AsSpan())
         {
             if (list.Scene3D is { } scene && !IsScreenAlignedScene(scene))
             {
@@ -197,7 +197,7 @@ public sealed unsafe partial class VulkanRendererBackend
         }
 
         _damageCurrent.Clear();
-        foreach (var list in data.DrawLists)
+        foreach (var list in data.DrawLists.AsSpan())
         {
             var key = list.StaticGeometryKey;
             var revision = key is null ? 0 : list.GetStaticGeometryStamp();

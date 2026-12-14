@@ -28,7 +28,7 @@ public sealed unsafe partial class VulkanRendererBackend : IRendererBackend
         _minImageCount = Math.Max(2, options.MinImageCount);
         _pipelineCachePath = string.Empty;
 
-        Task<byte[]?>? cachedPipeline = null;
+        Task<PipelineCacheBuffer?>? cachedPipeline = null;
         try
         {
             options.DiagnosticsLog?.Invoke("VulkanInit[Begin]");
@@ -57,7 +57,10 @@ public sealed unsafe partial class VulkanRendererBackend : IRendererBackend
             if (cachedPipeline is not null)
             {
                 Task.WhenAny(cachedPipeline).GetAwaiter().GetResult();
-                _ = cachedPipeline.Exception;
+                if (cachedPipeline.IsCompletedSuccessfully)
+                    cachedPipeline.Result?.Dispose();
+                else
+                    _ = cachedPipeline.Exception;
             }
             if (_device.Handle is not 0)
             {

@@ -68,8 +68,8 @@ public sealed partial class UiImmediateContext
         {
             _state.CancelTextAutofillSuggestion();
             var cancellation = new CancellationTokenSource();
-            var availability = generatePassword ? Task.FromResult(true) : Task.Run(async () =>
-                await provider!.HasSavedTextAsync(request, prefix, cancellation.Token).ConfigureAwait(false), cancellation.Token);
+            var availability = generatePassword ? Task.FromResult(true)
+                : CheckSuggestionAvailability(provider!, request, prefix, cancellation.Token);
             _state.TextAutofillSuggestion = suggestion = new(id, request, prefix, cancellation, availability, generatePassword);
             if (!generatePassword) WakeWhenTextProviderCompletes(availability);
         }
@@ -81,6 +81,10 @@ public sealed partial class UiImmediateContext
             suggestion.Dismissed = true;
         }
     }
+
+    private static Task<bool> CheckSuggestionAvailability(IUiTextAutofillSuggestionProvider provider,
+        UiTextAutofillRequest request, string prefix, CancellationToken cancellation)
+        => Task.Run(async () => await provider.HasSavedTextAsync(request, prefix, cancellation).ConfigureAwait(false), cancellation);
 
     private bool CanInteractWithAutofillSuggestion(UiTextAutofillSuggestion suggestion) =>
         !suggestion.Dismissed && suggestion.ButtonId is not null && _state.TextAutofill is null

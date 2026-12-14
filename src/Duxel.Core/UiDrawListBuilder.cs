@@ -305,9 +305,13 @@ public sealed partial class UiDrawListBuilder
                 && last.CircleCutoutIndexPlusOne == cutout
                 && last.TextureId == textureId
                 && last.TintFromTextureAlpha == tintFromTextureAlpha
+                && last.TextBrushTextureId == textBrushTexture
+                && last.WhiteBackdropTextureId is null
+                && last.Opacity == 1f
                 && last.ClipRect == clipRect
                 && last.Translation == default
                 && last.Callback is null
+                && userData is not (UiGpuParticleFrame or UiMeshBatch)
                 && Equals(last.UserData, userData))
             {
                 // Publish the immutable command only when another operation reads it.
@@ -1689,42 +1693,50 @@ public sealed partial class UiDrawListBuilder
         TryMergeDrawCmds(_commands);
     }
 
+    private static bool CanMerge(in UiDrawCommand a, in UiDrawCommand b)
+        => a.Kind == b.Kind
+            && a.IndexOffset + a.ElementCount == b.IndexOffset
+            && a.TextureId == b.TextureId
+            && !a.UsesVariablePrimitiveRecords
+            && a.ClipRect == b.ClipRect
+            && a.Translation == b.Translation
+            && a.VertexOffset == b.VertexOffset
+            && a.CircleCutoutIndexPlusOne == b.CircleCutoutIndexPlusOne
+            && a.WhiteBackdropTextureId == b.WhiteBackdropTextureId
+            && a.TextBrushTextureId == b.TextBrushTextureId
+            && a.TintFromTextureAlpha == b.TintFromTextureAlpha
+            && MathF.Abs(a.Opacity - b.Opacity) <= 0.000001f
+            && a.Callback is null && b.Callback is null
+            && a.UserData is not (UiGpuParticleFrame or UiMeshBatch) && b.UserData is not (UiGpuParticleFrame or UiMeshBatch)
+            && Equals(a.UserData, b.UserData);
+
+    private static UiDrawCommand MergeCommands(in UiDrawCommand a, in UiDrawCommand b)
+        => a with
+        {
+            ElementCount = a.ElementCount + b.ElementCount,
+            OpaqueAnalyticRange = a.OpaqueAnalyticRange && b.OpaqueAnalyticRange,
+            Bounds = a.HasBounds && b.HasBounds ? Union(a.Bounds, b.Bounds) : default,
+            HasBounds = a.HasBounds && b.HasBounds
+        };
+
     private static void TryMergeDrawCmds(PooledBuffer<UiDrawCommand> commands)
     {
-        if (commands.Count <= 1)
+        // Scheduling can create new neighbors. Compact right to left to preserve
+        // the original merge order without shifting the tail for each removal.
+        var span = commands.AsSpan();
+        var first = span.Length - 1;
+        for (var i = first - 1; i >= 0; i--)
         {
-            return;
+            if (CanMerge(in span[i], in span[first]))
+                span[first] = MergeCommands(in span[i], in span[first]);
+            else if (--first != i)
+                span[first] = span[i];
         }
-
-        for (var i = commands.Count - 2; i >= 0; i--)
+        if (first > 0)
         {
-            var a = commands[i];
-            var b = commands[i + 1];
-            if (a.TextureId == b.TextureId
-                && !a.UsesVariablePrimitiveRecords
-                && a.ClipRect == b.ClipRect
-                && a.Translation == b.Translation
-                && a.Kind == b.Kind
-                && a.VertexOffset == b.VertexOffset
-                && a.CircleCutoutIndexPlusOne == b.CircleCutoutIndexPlusOne
-                && a.WhiteBackdropTextureId == b.WhiteBackdropTextureId
-                && a.TextBrushTextureId == b.TextBrushTextureId
-                && a.TintFromTextureAlpha == b.TintFromTextureAlpha
-                && a.IndexOffset + a.ElementCount == b.IndexOffset
-                && MathF.Abs(a.Opacity - b.Opacity) <= 0.000001f
-                && a.Callback is null && b.Callback is null
-                && a.UserData is not (UiGpuParticleFrame or UiMeshBatch) && b.UserData is not (UiGpuParticleFrame or UiMeshBatch)
-                && Equals(a.UserData, b.UserData))
-            {
-                commands[i] = a with
-                {
-                    ElementCount = a.ElementCount + b.ElementCount,
-                    OpaqueAnalyticRange = a.OpaqueAnalyticRange && b.OpaqueAnalyticRange,
-                    Bounds = a.HasBounds && b.HasBounds ? Union(a.Bounds, b.Bounds) : default,
-                    HasBounds = a.HasBounds && b.HasBounds
-                };
-                commands.RemoveAt(i + 1);
-            }
+            span[first..].CopyTo(span);
+            span[^first..].Clear();
+            commands.SetCount(span.Length - first);
         }
     }
 
@@ -2094,7 +2106,7 @@ public sealed partial class UiDrawListBuilder
         for (var i = 1; i < _channels.Count; i++)
         {
             var channel = _channels[i];
-            FlushChannel(channel);
+            Flush(channel);
             foreach (var list in channel.DrawLists)
             {
                 AddDrawList(list);
@@ -2120,7 +2132,7 @@ public sealed partial class UiDrawListBuilder
         for (var i = 0; i < _channels.Count; i++)
         {
             var channel = _channels[i];
-            FlushChannel(channel);
+            Flush(channel);
             if (i == 0)
             {
                 continue;
@@ -2168,60 +2180,18 @@ public sealed partial class UiDrawListBuilder
 
     public void AddDrawList(UiDrawList list)
     {
-        if (!IsPresentationPass)
+        if (!IsPresentationPass || !HasDrawableContent(list))
             return;
-        if (list.Commands.Count == 0 || (list.Vertices.Count == 0 && list.Indices.Count == 0 && (list.RectFilledPrimitives?.Count ?? 0) == 0 && (list.CircleFilledPrimitives?.Count ?? 0) == 0))
-        {
-            return;
-        }
-
         if (RequiresSplit(list))
-        {
             AddSplitDrawList(list);
-            return;
-        }
-
-        EnsureCapacityFor(list.Vertices.Count, list.Indices.Count);
-        var vertexOffset = (uint)_vertices.Count;
-        var indexOffset = (uint)_indices.Count;
-        var rectOffset = (uint)_rectFilledPrimitives.Count;
-        var circleOffset = (uint)_circleFilledPrimitives.Count;
-
-        _vertices.AddRange(list.Vertices);
-        foreach (var index in list.Indices)
-        {
-            _indices.Add(index + vertexOffset);
-        }
-
-        if (list.CircleFilledPrimitives is not null)
-        {
-            _circleFilledPrimitives.AddRange(list.CircleFilledPrimitives);
-        }
-
-        if (list.RectFilledPrimitives is not null)
-        {
-            _rectFilledPrimitives.AddRange(list.RectFilledPrimitives);
-        }
-
-        foreach (var cmd in list.Commands)
-        {
-            var offset = cmd.Kind switch
-            {
-                UiDrawCommandKind.RectFilledPrimitives => cmd.IndexOffset + rectOffset,
-                UiDrawCommandKind.CircleFilledPrimitives => cmd.IndexOffset + circleOffset,
-                _ => cmd.IndexOffset + indexOffset,
-            };
-            AddCommand(cmd with
-            {
-                OpaqueAnalyticRange = list.HasOwnedOpacityRanges && cmd.OpaqueAnalyticRange,
-                IndexOffset = offset,
-                CircleCutoutIndexPlusOne = cmd.CircleCutoutIndexPlusOne == 0 ? 0 : checked(cmd.CircleCutoutIndexPlusOne + rectOffset),
-                VertexOffset = cmd.Kind is UiDrawCommandKind.RectFilledPrimitives or UiDrawCommandKind.CircleFilledPrimitives
-                    ? cmd.VertexOffset
-                    : 0
-            });
-        }
+        else
+            AppendGeometry(list, 1f, default);
     }
+
+    private static bool HasDrawableContent(UiDrawList list) =>
+        list.Commands.Count != 0 && (list.Vertices.Count != 0 || list.Indices.Count != 0
+            || list.RectFilledPrimitives is { Count: > 0 } || list.CircleFilledPrimitives is { Count: > 0 }
+            || HasCallbackCommands(list.Commands.AsSpan()));
 
     private static bool RequiresSplit(UiDrawList list)
     {
@@ -2283,10 +2253,18 @@ public sealed partial class UiDrawListBuilder
         }
     }
 
-    private void AddCommand(UiDrawCommand cmd)
+    private void AddCommand(in UiDrawCommand command)
     {
         if (!IsPresentationPass)
             return;
+        if (_backdropWhiteTexture.HasValue || HasPaintClip || _currentCommandUserData is not null)
+            AppendCommand(ApplyCommandState(command));
+        else
+            AppendCommand(in command);
+    }
+
+    private UiDrawCommand ApplyCommandState(UiDrawCommand cmd)
+    {
         if (_backdropWhiteTexture is { } white && cmd.ElementCount > 0)
             cmd = cmd with
             {
@@ -2326,59 +2304,48 @@ public sealed partial class UiDrawListBuilder
                 UserData = _currentCommandUserData
             };
         }
+        return cmd;
+    }
 
-        if (cmd.ElementCount > 0
-            && cmd.Callback is null
-            && _commands.Count > 0
-            && _commands[^1] is { ElementCount: 0, Callback: null })
-        {
-            _commands.RemoveAt(_commands.Count - 1);
-        }
+    private void AppendCommand(in UiDrawCommand cmd)
+    {
+        var commands = _commands;
+        if (cmd.ElementCount > 0 && cmd.Callback is null && commands.Count > 0
+            && commands[^1] is { ElementCount: 0, Callback: null })
+            commands.RemoveAt(commands.Count - 1);
 
-        if (_commands.Count > 0)
+        if (commands.Count > 0)
         {
-            var last = _commands[^1];
-            var contiguous = last.IndexOffset + last.ElementCount == cmd.IndexOffset;
-            if (contiguous
-                && !last.UsesVariablePrimitiveRecords
-                && last.TextureId == cmd.TextureId
-                && last.ClipRect == cmd.ClipRect
-                && last.Translation == cmd.Translation
-                && last.Kind == cmd.Kind
-                && last.VertexOffset == cmd.VertexOffset
-                && last.CircleCutoutIndexPlusOne == cmd.CircleCutoutIndexPlusOne
-                && last.WhiteBackdropTextureId == cmd.WhiteBackdropTextureId
-                && last.TextBrushTextureId == cmd.TextBrushTextureId
-                && last.TintFromTextureAlpha == cmd.TintFromTextureAlpha
-                && MathF.Abs(last.Opacity - cmd.Opacity) <= 0.000001f
-                && last.Callback is null && cmd.Callback is null
-                && last.UserData is not (UiGpuParticleFrame or UiMeshBatch) && cmd.UserData is not (UiGpuParticleFrame or UiMeshBatch)
-                && Equals(last.UserData, cmd.UserData))
+            ref var last = ref commands[^1];
+            if (CanMerge(in last, in cmd))
             {
-                _commands[^1] = last with
-                {
-                    ElementCount = last.ElementCount + cmd.ElementCount,
-                    OpaqueAnalyticRange = last.OpaqueAnalyticRange && cmd.OpaqueAnalyticRange,
-                    Bounds = last.HasBounds && cmd.HasBounds ? Union(last.Bounds, cmd.Bounds) : default,
-                    HasBounds = last.HasBounds && cmd.HasBounds
-                };
+                last = MergeCommands(in last, in cmd);
                 return;
             }
         }
-
-        _commands.Add(cmd);
+        commands.Add(cmd);
     }
 
     /// <summary>Transfers pending output to the caller and consumes it. The caller releases
     /// each owned draw list and returns the container. A subsequent Build contains only new output.</summary>
     public UiPooledList<UiDrawList> Build()
     {
+        using var built = TakeBuiltLists();
+        return UiPooledList<UiDrawList>.RentAndCopy(built.Lists);
+    }
+
+    // Layer completion consumes the references synchronously. Keep the list in
+    // its builder and transfer ownership of the geometry, without a rental per layer.
+    internal BuiltLists TakeBuiltLists()
+    {
         Flush();
-        var result = _drawLists.Count == 0
-            ? UiPooledList<UiDrawList>.FromArray(Array.Empty<UiDrawList>())
-            : UiPooledList<UiDrawList>.RentAndCopy(_drawLists);
-        _drawLists.Clear();
-        return result;
+        return new(_drawLists);
+    }
+
+    internal readonly ref struct BuiltLists(List<UiDrawList> source)
+    {
+        internal ReadOnlySpan<UiDrawList> Lists => CollectionsMarshal.AsSpan(source);
+        public void Dispose() => source.Clear();
     }
 
     public void Append(UiDrawList drawList, float opacity = 1f, UiVector2 translation = default)
@@ -2403,64 +2370,38 @@ public sealed partial class UiDrawListBuilder
             AppendLayerReference(copy, opacity, translation, drawList.Scene3D);
             return;
         }
-        if (drawList.Commands.Count == 0 || (drawList.Vertices.Count == 0 && drawList.Indices.Count == 0 && (drawList.RectFilledPrimitives?.Count ?? 0) == 0 && (drawList.CircleFilledPrimitives?.Count ?? 0) == 0 && !HasCallbackCommands(drawList.Commands.AsSpan())))
-        {
+        if (!HasDrawableContent(drawList))
             return;
-        }
 
         var opacityFactor = Math.Clamp(opacity, 0f, 1f);
         var applyOpacity = opacityFactor < 0.999f;
         var applyTranslation = MathF.Abs(translation.X) > 0.0001f || MathF.Abs(translation.Y) > 0.0001f;
-
         if (!applyOpacity && !applyTranslation && drawList.RectFilledPrimitives is null && drawList.CircleFilledPrimitives is null)
         {
             Append(drawList.Vertices.AsSpan(), drawList.Indices.AsSpan(), drawList.Commands.AsSpan());
             return;
         }
 
-        EnsureCapacityFor(drawList.Vertices.Count, drawList.Indices.Count);
+        AppendGeometry(drawList, applyOpacity ? opacityFactor : 1f, applyTranslation ? translation : default);
+    }
 
+    private void AppendGeometry(UiDrawList list, float opacity, UiVector2 translation)
+    {
+        EnsureCapacityFor(list.Vertices.Count, list.Indices.Count);
         var vertexOffset = (uint)_vertices.Count;
         var indexOffset = (uint)_indices.Count;
         var rectOffset = (uint)_rectFilledPrimitives.Count;
         var circleOffset = (uint)_circleFilledPrimitives.Count;
+        _vertices.AddRange(list.Vertices);
+        AppendIndices(list.Indices.AsSpan(), vertexOffset);
+        if (list.CircleFilledPrimitives is not null)
+            _circleFilledPrimitives.AddRange(list.CircleFilledPrimitives);
+        if (list.RectFilledPrimitives is not null)
+            _rectFilledPrimitives.AddRange(list.RectFilledPrimitives);
 
-        _vertices.AddRange(drawList.Vertices);
-
-        for (var i = 0; i < drawList.Indices.Count; i++)
+        var owned = list.HasOwnedOpacityRanges;
+        foreach (ref readonly var command in list.Commands.AsSpan())
         {
-            _indices.Add(drawList.Indices[i] + vertexOffset);
-        }
-
-        if (drawList.CircleFilledPrimitives is not null)
-        {
-            _circleFilledPrimitives.AddRange(drawList.CircleFilledPrimitives);
-        }
-
-        if (drawList.RectFilledPrimitives is not null)
-        {
-            _rectFilledPrimitives.AddRange(drawList.RectFilledPrimitives);
-        }
-
-        for (var i = 0; i < drawList.Commands.Count; i++)
-        {
-            var command = drawList.Commands[i];
-            if (applyTranslation)
-            {
-                command = command with
-                {
-                    Translation = new UiVector2(command.Translation.X + translation.X, command.Translation.Y + translation.Y)
-                };
-            }
-
-            if (applyOpacity)
-            {
-                command = command with
-                {
-                    Opacity = command.Opacity * opacityFactor
-                };
-            }
-
             var offset = command.Kind switch
             {
                 UiDrawCommandKind.RectFilledPrimitives => command.IndexOffset + rectOffset,
@@ -2469,13 +2410,35 @@ public sealed partial class UiDrawListBuilder
             };
             AddCommand(command with
             {
-                OpaqueAnalyticRange = drawList.HasOwnedOpacityRanges && command.OpaqueAnalyticRange,
+                Translation = translation == default ? command.Translation
+                    : new(command.Translation.X + translation.X, command.Translation.Y + translation.Y),
+                Opacity = command.Opacity * opacity,
+                OpaqueAnalyticRange = owned && command.OpaqueAnalyticRange,
                 IndexOffset = offset,
                 CircleCutoutIndexPlusOne = command.CircleCutoutIndexPlusOne == 0 ? 0 : checked(command.CircleCutoutIndexPlusOne + rectOffset),
                 VertexOffset = command.Kind is UiDrawCommandKind.RectFilledPrimitives or UiDrawCommandKind.CircleFilledPrimitives
                     ? command.VertexOffset
                     : 0
             });
+        }
+    }
+
+    private void AppendIndices(ReadOnlySpan<uint> indices, uint vertexOffset)
+    {
+        var indexWriteStart = _indices.Count;
+        _indices.SetCount(indexWriteStart + indices.Length);
+        var targetIndices = _indices.AsSpan().Slice(indexWriteStart, indices.Length);
+
+        if (vertexOffset == 0)
+        {
+            indices.CopyTo(targetIndices);
+        }
+        else
+        {
+            for (var i = 0; i < indices.Length; i++)
+            {
+                targetIndices[i] = indices[i] + vertexOffset;
+            }
         }
     }
 
@@ -2533,16 +2496,13 @@ public sealed partial class UiDrawListBuilder
         static void AdjustLayerCommands(scoped Span<UiDrawCommand> commands,
             (bool Translate, UiVector2 Translation, bool Modulate, float Opacity) adjustment)
         {
-            for (var i = 0; i < commands.Length; i++)
+            foreach (ref var command in commands)
             {
-                var command = commands[i];
-                commands[i] = command with
-                {
-                    Translation = adjustment.Translate
-                        ? new(command.Translation.X + adjustment.Translation.X, command.Translation.Y + adjustment.Translation.Y)
-                        : command.Translation,
-                    Opacity = adjustment.Modulate ? command.Opacity * adjustment.Opacity : command.Opacity,
-                };
+                var position = command.Translation;
+                if (adjustment.Translate)
+                    position = new(position.X + adjustment.Translation.X, position.Y + adjustment.Translation.Y);
+                var opacity = adjustment.Modulate ? command.Opacity * adjustment.Opacity : command.Opacity;
+                command = command with { Translation = position, Opacity = opacity };
             }
         }
     }
@@ -2650,21 +2610,7 @@ public sealed partial class UiDrawListBuilder
         _vertices.SetCount(vertexWriteStart + vertices.Length);
         vertices.CopyTo(_vertices.AsSpan().Slice(vertexWriteStart, vertices.Length));
 
-        var indexWriteStart = _indices.Count;
-        _indices.SetCount(indexWriteStart + indices.Length);
-        var targetIndices = _indices.AsSpan().Slice(indexWriteStart, indices.Length);
-
-        if (vertexOffset == 0)
-        {
-            indices.CopyTo(targetIndices);
-        }
-        else
-        {
-            for (var i = 0; i < indices.Length; i++)
-            {
-                targetIndices[i] = indices[i] + vertexOffset;
-            }
-        }
+        AppendIndices(indices, vertexOffset);
 
         for (var i = 0; i < commands.Length; i++)
         {
@@ -2698,64 +2644,47 @@ public sealed partial class UiDrawListBuilder
     private void PrepareDrawCommandsForFlush(PooledBuffer<UiDrawCommand> commands)
     {
         PopUnusedDrawCmd(commands);
-        TryMergeDrawCmds(commands);
+        // Appends already merge adjacent commands. Only a scheduler reorder
+        // requires a second merge pass, performed by TryScheduleDrawCmds.
         TryScheduleDrawCmds(commands);
     }
 
-    private void Flush()
+    private void Flush(Channel? channel = null)
     {
-        if (_vertices.Count == 0 && _indices.Count == 0 && _rectFilledPrimitives.Count == 0 && _circleFilledPrimitives.Count == 0
-            && !HasCallbackCommands(_commands.AsSpan()))
-        {
+        var vertices = channel?.Vertices ?? _vertices;
+        var indices = channel?.Indices ?? _indices;
+        // Channel zero can still have an open primitive run if it never switched.
+        if (_hasPendingPrimitiveCommand)
+            CommitPrimitiveCommand();
+        var commands = channel?.Commands ?? _commandStorage;
+        var rectangles = channel?.RectFilledPrimitives ?? _rectFilledPrimitives;
+        var circles = channel?.CircleFilledPrimitives ?? _circleFilledPrimitives;
+        if (vertices.Count == 0 && indices.Count == 0 && rectangles.Count == 0 && circles.Count == 0
+            && !HasCallbackCommands(commands.AsSpan()))
             return;
-        }
 
-        PrepareDrawCommandsForFlush(_commands);
-        var commandScheduleStamp = UiDrawList.CommandScheduleStampEnabled ? UiDrawList.ComputeCommandScheduleStamp(_commands.AsSpan()) : 0UL;
-
-        if (TryFlushPresentation(commandScheduleStamp))
+        PrepareDrawCommandsForFlush(commands);
+        var stamp = UiDrawList.CommandScheduleStampEnabled ? UiDrawList.ComputeCommandScheduleStamp(commands.AsSpan()) : 0UL;
+        if (channel is null && TryFlushPresentation(stamp))
             return;
 
-        _drawLists.Add(
-            new UiDrawList(
-                _vertices.TransferToPooledList(_retainScratchCapacity),
-                _indices.TransferToPooledList(_retainScratchCapacity),
-                _commands.TransferToPooledList(_retainScratchCapacity),
-                RectFilledPrimitives: _rectFilledPrimitives.TransferToPooledList(_retainScratchCapacity),
-                CircleFilledPrimitives: _circleFilledPrimitives.TransferToPooledList(_retainScratchCapacity),
-                CommandScheduleStamp: commandScheduleStamp
-            )
-            {
-                Scene3D = _scene3D
-            }.SealOwnedOpacityRanges()
-        );
+        var list = TransferDrawList(vertices, indices, commands, rectangles, circles, stamp, _scene3D);
+        (channel?.DrawLists ?? _drawLists).Add(list);
     }
 
-    private void FlushChannel(Channel channel)
-    {
-        if (channel.Vertices.Count == 0 && channel.Indices.Count == 0 && channel.RectFilledPrimitives.Count == 0 && channel.CircleFilledPrimitives.Count == 0
-            && !HasCallbackCommands(channel.Commands.AsSpan()))
+    private UiDrawList TransferDrawList(PooledBuffer<UiDrawVertex> vertices, PooledBuffer<uint> indices,
+        PooledBuffer<UiDrawCommand> commands, PooledBuffer<UiRectFilledPrimitive> rectangles,
+        PooledBuffer<UiCircleFilledPrimitive> circles, ulong stamp, in UiLayer3D? scene)
+        => new UiDrawList(
+            vertices.TransferToPooledList(_retainScratchCapacity),
+            indices.TransferToPooledList(_retainScratchCapacity),
+            commands.TransferToPooledList(_retainScratchCapacity),
+            RectFilledPrimitives: rectangles.Count == 0 ? null : rectangles.TransferToPooledList(_retainScratchCapacity),
+            CircleFilledPrimitives: circles.Count == 0 ? null : circles.TransferToPooledList(_retainScratchCapacity),
+            CommandScheduleStamp: stamp)
         {
-            return;
-        }
-
-        PrepareDrawCommandsForFlush(channel.Commands);
-        var commandScheduleStamp = UiDrawList.CommandScheduleStampEnabled ? UiDrawList.ComputeCommandScheduleStamp(channel.Commands.AsSpan()) : 0UL;
-
-        channel.DrawLists.Add(
-            new UiDrawList(
-                channel.Vertices.TransferToPooledList(_retainScratchCapacity),
-                channel.Indices.TransferToPooledList(_retainScratchCapacity),
-                channel.Commands.TransferToPooledList(_retainScratchCapacity),
-                RectFilledPrimitives: channel.RectFilledPrimitives.TransferToPooledList(_retainScratchCapacity),
-                CircleFilledPrimitives: channel.CircleFilledPrimitives.TransferToPooledList(_retainScratchCapacity),
-                CommandScheduleStamp: commandScheduleStamp
-            )
-            {
-                Scene3D = _scene3D
-            }.SealOwnedOpacityRanges()
-        );
-    }
+            Scene3D = scene
+        }.SealOwnedOpacityRanges();
 
     private static bool HasCallbackCommands(ReadOnlySpan<UiDrawCommand> commands)
     {

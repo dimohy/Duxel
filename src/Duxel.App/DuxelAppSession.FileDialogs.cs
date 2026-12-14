@@ -82,14 +82,17 @@ public sealed partial class DuxelAppSession
             lock (session._platformWakeGate)
                 next = session._fileDialogRequest is { UseManagedChooser: true } work ? work : null;
             if (!ReferenceEquals(_work, next))
-            {
-                _chooser?.Dispose();
-                _chooser = null;
-                _work = next;
-                if (next is not null)
-                    _chooser = new(next.Request, paths => Complete(next, paths), session.RequestFrame);
-            }
+                ChangeRequest(next);
             _chooser?.Render(ui);
+        }
+
+        private void ChangeRequest(FileDialogWork? next)
+        {
+            _chooser?.Dispose();
+            _chooser = null;
+            _work = next;
+            if (next is not null)
+                _chooser = new(next.Request, paths => Complete(next, paths), session.RequestFrame);
         }
 
         private void Complete(FileDialogWork work, IReadOnlyList<string> paths)

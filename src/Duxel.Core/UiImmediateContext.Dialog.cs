@@ -61,7 +61,15 @@ public sealed partial class UiImmediateContext
             RequestOverlayChange(input, false, true);
         if (!input.Open)
             return;
-        var opened = !wasOpen;
+        RenderOpenDialog(widget, surfaceId, metrics, options, opened: !wasOpen);
+    }
+
+    private void RenderOpenDialog<TCloseBehavior, TPresentation>(UiDialog<TCloseBehavior, TPresentation> widget,
+        string surfaceId, UiDialogMetrics metrics, UiDialogOptions options, bool opened)
+        where TCloseBehavior : IUiPointerActivationBehavior
+        where TPresentation : IUiDialogPresentation
+    {
+        var input = widget.Input;
         using var screen = BeginWidgetScreenSpace();
         bool Dismiss()
         {

@@ -21,8 +21,8 @@ internal sealed class ObserverLinuxSliderVerificationScreen : UiScreen
     private ulong _pendingFrame;
     private float _pendingValue;
     private double _pendingBuild;
-    private bool _pageRendered, _revealRequested, _sliderVisible;
-    private double _scrollRevealSettlesAt;
+    private readonly LinuxSliderTarget _target = new();
+    private bool _pageRendered, _sliderVisible;
 
     internal ObserverLinuxSliderVerificationScreen(ObserverScreen observer, DuxelAppSession session, string output)
     {
@@ -40,7 +40,7 @@ internal sealed class ObserverLinuxSliderVerificationScreen : UiScreen
     public override void Render(UiImmediateContext ui)
     {
         if (_clock.Elapsed.TotalSeconds > 90)
-            throw new TimeoutException("Linux slider diagnosis exceeded90 seconds.");
+            throw new TimeoutException("Linux slider diagnosis exceeded 90 seconds.");
         var metrics = ui.GetRendererFrameMetrics();
         if (_pendingFrame != 0 && metrics.DrawDataFrameId == _pendingFrame)
         {
@@ -64,21 +64,11 @@ internal sealed class ObserverLinuxSliderVerificationScreen : UiScreen
             _session.Exit();
             return;
         }
-        if (_scenario > 0 && (!_sliderVisible || ui.GetTime() < _scrollRevealSettlesAt))
+        if (_scenario > 0 && !_sliderVisible)
         {
             _observer.SelectedPage = "Fluent";
-            if (_pageRendered && !_sliderVisible)
-            {
-                _sliderVisible = EnsureGallerySliderVisible(ui);
-                if (_sliderVisible && _revealRequested)
-                {
-                    // ScrollIntoView wakes the default scrollbar. Its hold and fade use
-                    // elapsed time, so the two runtimes cannot settle by frame count.
-                    var motion = new UiScrollbarMotionOptions();
-                    _scrollRevealSettlesAt = ui.GetTime() + motion.HoldSeconds + motion.Exit.DurationSeconds;
-                }
-            }
-            if (!_sliderVisible || ui.GetTime() < _scrollRevealSettlesAt)
+            _sliderVisible = _pageRendered && _target.TryGetBounds(ui, out _);
+            if (!_sliderVisible)
             {
                 _observer.Render(ui);
                 _pageRendered = true;
@@ -122,23 +112,6 @@ internal sealed class ObserverLinuxSliderVerificationScreen : UiScreen
         JsonSerializer.Serialize(new LinuxSliderVerification(RuntimeInformation.FrameworkDescription,
             "Actual visible Fluent slider model sweeps and X11/Vulkan presentation; minimal/full/frozen-diagnostic controls. Not native pointer latency or a pixel equality comparison.",
             completed, failure, Warmup, Samples, _frames.ToArray()), LinuxSliderJson.Default.LinuxSliderVerification));
-
-    private bool EnsureGallerySliderVisible(UiImmediateContext ui)
-    {
-        var tree = ui.AccessibilityTree ?? throw new InvalidOperationException("Gallery slider verification requires an accessibility tree.");
-        var slider = tree.CaptureSnapshot().Elements.Single(element =>
-            element.Node.Role == UiAccessibilityRole.Slider && element.Node.Name == "진행률");
-        if (!slider.Node.Offscreen && slider.Node.Bounds is { Width: > 0, Height: > 0 })
-            return true;
-        if (!_revealRequested)
-        {
-            if (tree.RequestAction(slider.Node.Id, slider.RuntimeId, UiAccessibilityAction.ScrollIntoView, wait: false)
-                != UiAccessibilityResult.Success)
-                throw new InvalidOperationException("Could not reveal the Gallery slider before timing it.");
-            _revealRequested = true;
-        }
-        return false;
-    }
 }
 
 internal sealed record LinuxSliderFrame(string Scenario, int Sample, float Value, double BuildMilliseconds,

@@ -111,8 +111,8 @@ public sealed partial class UiDrawListBuilder
             && MemoryMarshal.AsBytes(_vertices.AsSpan()).SequenceEqual(MemoryMarshal.AsBytes(previous.Owner.Vertices.AsSpan()))
             && _indices.AsSpan().SequenceEqual(previous.Owner.Indices.AsSpan())
             && _commands.AsSpan().SequenceEqual(previous.Owner.Commands.AsSpan())
-            && MemoryMarshal.AsBytes(_rectFilledPrimitives.AsSpan()).SequenceEqual(MemoryMarshal.AsBytes(previous.Owner.RectFilledPrimitives!.AsSpan()))
-            && MemoryMarshal.AsBytes(_circleFilledPrimitives.AsSpan()).SequenceEqual(MemoryMarshal.AsBytes(previous.Owner.CircleFilledPrimitives!.AsSpan())))
+            && SamePrimitives(_rectFilledPrimitives, previous.Owner.RectFilledPrimitives)
+            && SamePrimitives(_circleFilledPrimitives, previous.Owner.CircleFilledPrimitives))
         {
             if (previous.Replay.StaticGeometryKey is null)
                 previous.Replay = CreateResidentPresentation(previous.Owner, slot, scheduleStamp);
@@ -134,8 +134,9 @@ public sealed partial class UiDrawListBuilder
             owner = new(UiPooledList<UiDrawVertex>.FromArray(_vertices.AsSpan().ToArray()),
                 UiPooledList<uint>.FromArray(_indices.AsSpan().ToArray()),
                 UiPooledList<UiDrawCommand>.FromArray(_commands.AsSpan().ToArray()),
-                RectFilledPrimitives: UiPooledList<UiRectFilledPrimitive>.FromArray(_rectFilledPrimitives.AsSpan().ToArray()),
-                CircleFilledPrimitives: UiPooledList<UiCircleFilledPrimitive>.FromArray(_circleFilledPrimitives.AsSpan().ToArray()));
+                RectFilledPrimitives: _rectFilledPrimitives.Count == 0 ? null : UiPooledList<UiRectFilledPrimitive>.FromArray(_rectFilledPrimitives.AsSpan().ToArray()),
+                CircleFilledPrimitives: _circleFilledPrimitives.Count == 0 ? null : UiPooledList<UiCircleFilledPrimitive>.FromArray(_circleFilledPrimitives.AsSpan().ToArray()));
+            owner.SealOwnedOpacityRanges();
             _vertices.Clear();
             _indices.Clear();
             _commands.Clear();
@@ -143,12 +144,9 @@ public sealed partial class UiDrawListBuilder
             _circleFilledPrimitives.Clear();
         }
         else
-            owner = new(_vertices.TransferToPooledList(_retainScratchCapacity), _indices.TransferToPooledList(_retainScratchCapacity), _commands.TransferToPooledList(_retainScratchCapacity),
-                RectFilledPrimitives: _rectFilledPrimitives.TransferToPooledList(_retainScratchCapacity),
-                CircleFilledPrimitives: _circleFilledPrimitives.TransferToPooledList(_retainScratchCapacity));
+            owner = TransferDrawList(_vertices, _indices, _commands, _rectFilledPrimitives, _circleFilledPrimitives, 0, null);
         // A changing surface uses the shared dynamic upload stream. Its stable
         // peers stay resident; do not allocate/retire GPU buffers on every move.
-        owner.SealOwnedOpacityRanges();
         var replay = previous is null ? CreateResidentPresentation(owner, slot, scheduleStamp)
             : owner with
             {
@@ -167,6 +165,10 @@ public sealed partial class UiDrawListBuilder
         RebuiltPresentationLists++;
         return true;
     }
+
+    private static bool SamePrimitives<T>(PooledBuffer<T> current, UiPooledList<T>? previous) where T : unmanaged
+        => previous is null ? current.Count == 0
+            : MemoryMarshal.AsBytes(current.AsSpan()).SequenceEqual(MemoryMarshal.AsBytes(previous.AsSpan()));
 
     private UiDrawList CreateResidentPresentation(UiDrawList owner, int slot, ulong scheduleStamp)
         => owner with

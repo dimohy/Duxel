@@ -10,7 +10,7 @@ With the .NET 11 SDK, X11 or Xwayland, and a working Vulkan driver, save this fi
 #:property TargetFramework=net11.0
 #:property PublishAot=false
 #:property SelfContained=false
-#:package Duxel.Gallery.Linux@0.4.785
+#:package Duxel.Gallery.Linux@0.4.786
 
 Duxel.Gallery.GalleryLinuxApp.Run(args);
 ```
@@ -23,4 +23,4 @@ dotnet run --file duxel_gallery_linux.cs
 
 ## License
 
-Duxel code is licensed under the [Apache License, Version 2.0](https://github.com/dimohy/Duxel/blob/v0.4.785/LICENSE). See [NOTICE](https://github.com/dimohy/Duxel/blob/v0.4.785/NOTICE) for attribution to dimohy. Third-party components retain their own licenses.
+Duxel code is licensed under the [Apache License, Version 2.0](https://github.com/dimohy/Duxel/blob/v0.4.786/LICENSE). See [NOTICE](https://github.com/dimohy/Duxel/blob/v0.4.786/NOTICE) for attribution to dimohy. Third-party components retain their own licenses.

@@ -12,23 +12,23 @@ public sealed partial class UiAccessibilityTree
         void Mark(string id)
         {
             if (_entries.TryGetValue(id, out var parent) && parent.Seen == _generation && parent.HasPublished
-                && parent.Candidate.Node.Role is UiAccessibilityRole.Tree or UiAccessibilityRole.TreeItem or UiAccessibilityRole.TreeGrid or UiAccessibilityRole.TreeGridRow
+                && parent.Staged.Role is UiAccessibilityRole.Tree or UiAccessibilityRole.TreeItem or UiAccessibilityRole.TreeGrid or UiAccessibilityRole.TreeGridRow
                 && _treeChangedParents.Add(id))
-                (_treeChildrenChanges ??= []).Add(parent.Candidate);
+                (_treeChildrenChanges ??= []).Add(parent.Snapshot());
         }
         try
         {
             foreach (var entry in _updates)
             {
-                var current = entry.Candidate;
-                if (entry.HasPublished && (entry.Published.FirstChild != current.FirstChild || entry.Published.LastChild != current.LastChild))
-                    Mark(current.Node.Id);
-                if (current.Node.Role is not (UiAccessibilityRole.TreeItem or UiAccessibilityRole.TreeGridRow)) continue;
-                if (!entry.HasPublished || entry.Published.Node.ParentId != current.Node.ParentId
-                    || entry.Published.Previous != current.Previous || entry.Published.Next != current.Next
-                    || entry.Published.Node.VirtualItem?.IsPlaceholder != current.Node.VirtualItem?.IsPlaceholder)
+                ref readonly var current = ref entry.Staged;
+                if (entry.HasPublished && (entry.Published.FirstChild != entry.First || entry.Published.LastChild != entry.Last))
+                    Mark(current.Id);
+                if (current.Role is not (UiAccessibilityRole.TreeItem or UiAccessibilityRole.TreeGridRow)) continue;
+                if (!entry.HasPublished || entry.Published.Node.ParentId != current.ParentId
+                    || entry.Published.Previous != entry.Previous || entry.Published.Next != entry.Next
+                    || entry.Published.Node.VirtualItem?.IsPlaceholder != current.VirtualItem?.IsPlaceholder)
                 {
-                    Mark(current.Node.ParentId);
+                    Mark(current.ParentId);
                     if (entry.HasPublished) Mark(entry.Published.Node.ParentId);
                 }
             }

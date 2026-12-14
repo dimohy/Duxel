@@ -71,6 +71,14 @@ internal static class WidgetTreeThemeTests
                 Frame(ui => { ui.PushID(parent); manyButtons[^1].Render(ui); result = ui.GetItemID()!; ui.PopID(); }).ReleasePooled();
                 return result;
             }
+            Frame(ui =>
+            {
+                ui.PushID("measurement-parent");
+                manyButtons[^1].MeasureConstrained(ui, new(0, 300, 0, 100));
+                ui.PopID();
+            }).ReleasePooled();
+            check(ReferenceEquals(ChangedParent("large-parent"), firstIds[^1]),
+                "measuring under another parent preserves the rendered control's cached input ID");
             check(ChangedParent("other-parent") != firstIds[^1] && ChangedParent("large-parent") == firstIds[^1],
                 "moving a retained widget between parent scopes recomputes the correct identity without retaining every old scope");
             var wrongCallbacks = 0;

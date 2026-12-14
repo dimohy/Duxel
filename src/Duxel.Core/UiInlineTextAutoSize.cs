@@ -34,9 +34,14 @@ internal sealed partial class UiVisualTextLines
 public sealed partial class UiImmediateContext
 {
     private UiTextDefaultsScope BeginInlineAutoSize(UiInlineTextSource source, UiVisualTextLines lines, bool wrap)
+        => source.Paragraph is { UsesAutoSize: true } options
+            ? ApplyInlineAutoSize(source, lines, wrap, options)
+            : default;
+
+    // Keep the measuring callback and its captured state off the fixed-size text path.
+    private UiTextDefaultsScope ApplyInlineAutoSize(UiInlineTextSource source, UiVisualTextLines lines, bool wrap,
+        UiInlineParagraphOptions options)
     {
-        if (source.Paragraph is not { UsesAutoSize: true } options)
-            return default;
         // The boundary conditions and retained measurement key belong to the unscaled parent scope.
         var width = InlineTextLayoutWidth;
         var height = new UiControlContext(this).LayoutConstraints.MaxHeight;

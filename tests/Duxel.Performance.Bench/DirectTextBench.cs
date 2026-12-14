@@ -12,16 +12,12 @@ internal static class DirectTextBench
     {
         if(!OperatingSystem.IsWindows())throw new PlatformNotSupportedException("This benchmark measures the real Windows text backend.");
         if(variant is not ("eager" or "lazy"))throw new ArgumentException("Expected eager or lazy backend capability.");
-        var directory=Environment.GetFolderPath(Environment.SpecialFolder.Fonts);
-        var regular=Path.Combine(directory,"segoeui.ttf");var semibold=Path.Combine(directory,"seguisb.ttf");var bold=Path.Combine(directory,"segoeuib.ttf");
-        foreach(var path in new[]{regular,semibold,bold})
-            if(!File.Exists(path))throw new FileNotFoundException("Fixed benchmark font is unavailable",path);
+        var fonts = BenchTypography.Fonts();
         if(File.Exists(output))throw new InvalidOperationException("Preserve previous measurement output.");
         Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(output))!);
         ObservedBackend backend=variant=="lazy"?new LayoutBackend():new ObservedBackend();
         using var context=new UiContext(new(1,1,UiTextureFormat.Rgba8Unorm,[255,255,255,255]),new(1),new(2));
-        context.SetPlatformTextBackend(backend);context.SetDirectTextEnabled(true);context.SetDirectTextPrimaryFontPath(regular);context.SetDirectTextBaseFontSize(14);
-        context.SetTypographyFonts(new(regular,semibold,bold));
+        BenchTypography.Configure(context, backend, fonts);
         using var screen=new Buttons();
         var input=new UiInputState(new(-100,-100),false,false,false,false,false,false,0,0,[],[],default,default);
         var commands=0;
@@ -50,7 +46,7 @@ internal static class DirectTextBench
         var result=new WidgetBenchResult("idle-unique-directtext",10000,(double)allocated/stats.Samples,privateBefore,process.PrivateMemorySize64,
             workingBefore,process.WorkingSet64,commands,raw,stats);
         var report=new DirectTextBenchReport("CPU construction of10000 unchanged real DirectText buttons, same1280x720 clip/input/quality; no GPU or app FPS; eager adapter preserves raster-first behavior",RuntimeInformation.FrameworkDescription,
-            variant,semibold,new(regular,semibold,bold,UiFluentType300.FontSize,UiFluentType300.LineHeight,nameof(UiFluentButtonPresentation)),
+            variant,fonts.Semibold,new(fonts.Regular,fonts.Semibold,fonts.Bold,UiFluentType300.FontSize,UiFluentType300.LineHeight,nameof(UiFluentButtonPresentation)),
             warmupFrames,warmupSeconds,backend.Layouts-layouts,backend.Rasters-rasters,backend.Metrics-metrics,false,result);
         File.WriteAllText(output,JsonSerializer.Serialize(report,BenchJsonContext.Default.DirectTextBenchReport));
         Console.WriteLine($"{variant}: samples={stats.Samples},layout={backend.Layouts-layouts},rasters={backend.Rasters-rasters},allocated/frame={result.allocatedBytesPerFrame:0}");
