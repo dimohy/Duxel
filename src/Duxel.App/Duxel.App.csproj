@@ -25,6 +25,7 @@
   </ItemGroup>
 
   <ItemGroup Condition="'$(DuxelValidationHooks)' == 'true'">
+    <InternalsVisibleTo Include="Duxel.Control.Tests" />
     <InternalsVisibleTo Include="Duxel.Rendering.Tests" />
     <InternalsVisibleTo Include="Duxel.Graphics.Tests" />
   </ItemGroup>

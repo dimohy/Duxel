@@ -10,7 +10,7 @@ namespace Duxel.Platform.Linux;
 public sealed unsafe partial class LinuxPlatformTextBackend : IPlatformTextBackend, IPlatformTextLayoutBackend,
     IPlatformFontMetricsBackend, IPlatformGlyphBitmapRasterizer, IPlatformVectorTextBackend, IPlatformFontVariantBackend,
     IPlatformTextFontRunBackend, IPlatformTextGeometryBackend, IPlatformTextParagraphBackend, IPlatformTextParagraphWidthReuseBackend,
-    IPlatformTextGlyphCoverageBackend, IPlatformTextParagraphOutlineBackend, IDisposable
+    IPlatformTextGlyphCoverageBackend, IPlatformTextParagraphOutlineBackend, IAtlasFontBinding, IDisposable
 {
     private const int FontCapacity = 32;
     private static readonly UnicodeEncoding StrictUtf16 = new(false, false, true);
@@ -36,18 +36,18 @@ public sealed unsafe partial class LinuxPlatformTextBackend : IPlatformTextBacke
     public string CacheKeyTag => "linux-pango-harfbuzz-cairo-gray-v2";
     public ulong TextLayoutVersion => 0;
 
-    private LinuxFontResource Font(string path, float size, LinuxFontResource? retained = null)
+    private LinuxFontResource Font(string path, float size, LinuxFontResource? retained = null, string? contentHash = null)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         if (!float.IsFinite(size) || size < 1f / 64 || size > int.MaxValue / 64d)
             throw new ArgumentOutOfRangeException(nameof(size));
         var resource = ResolveResource(path);
-        var key = (resource.Path, size, resource.Simulation);
+        var key = (contentHash ?? resource.Path, size, resource.Simulation);
         if (_fonts.TryGetValue(key, out var font))
             return font;
-        if (!File.Exists(key.Item1))
-            throw new FileNotFoundException("The requested font file does not exist.", key.Item1);
-        font = new(key.Item1, size, resource.Simulation);
+        if (!File.Exists(resource.Path))
+            throw new FileNotFoundException("The requested font file does not exist.", resource.Path);
+        font = new(resource.Path, size, resource.Simulation);
         if (_fonts.Count >= FontCapacity && _fontLeaseDepth == 0)
         {
             var oldest = _order.Dequeue();
@@ -286,15 +286,32 @@ public sealed unsafe partial class LinuxPlatformTextBackend : IPlatformTextBacke
         }
     }
 
+    // Linux allows replacing files while FreeType still holds the previous face.
+    // Keep the binding immutable so concurrent atlas builds can use different revisions.
+    IPlatformGlyphBitmapRasterizer IAtlasFontBinding.Bind(string contentHash) => new AtlasFace(this, contentHash);
+
+    private sealed class AtlasFace(LinuxPlatformTextBackend backend, string contentHash) : IPlatformGlyphBitmapRasterizer
+    {
+        public string CacheKeyTag => backend.CacheKeyTag;
+
+        public bool TryRasterize(string fontPath, int codepoint, int glyphIndex, int fontSize, int oversample,
+            float sourceScale, float renderScale, out GlyphRasterizationResult result) =>
+            backend.RasterizeGlyph(fontPath, codepoint, glyphIndex, fontSize, oversample, sourceScale, renderScale, contentHash, out result);
+    }
+
     public bool TryRasterize(string fontPath, int codepoint, int glyphIndex, int fontSize, int oversample,
-        float sourceScale, float renderScale, out GlyphRasterizationResult result)
+        float sourceScale, float renderScale, out GlyphRasterizationResult result) =>
+        RasterizeGlyph(fontPath, codepoint, glyphIndex, fontSize, oversample, sourceScale, renderScale, null, out result);
+
+    private bool RasterizeGlyph(string fontPath, int codepoint, int glyphIndex, int fontSize, int oversample,
+        float sourceScale, float renderScale, string? contentHash, out GlyphRasterizationResult result)
     {
         if (!Rune.IsValid(codepoint) || glyphIndex <= 0 || oversample is < 1 or > 8
             || !float.IsFinite(sourceScale) || sourceScale <= 0 || !float.IsFinite(renderScale) || renderScale <= 0)
             throw new ArgumentException("Glyph rasterization arguments must be valid and finite; oversample must be 1..8.");
         lock (_sync)
         {
-            var font = Font(fontPath, fontSize * sourceScale * oversample);
+            var font = Font(fontPath, fontSize * sourceScale * oversample, contentHash: contentHash);
             if (FT_Get_Char_Index(font.Face, (nuint)codepoint) != (uint)glyphIndex)
                 throw new ArgumentException("The requested glyph index does not match the explicit font/codepoint.");
             var glyph = new Glyph((nuint)glyphIndex);

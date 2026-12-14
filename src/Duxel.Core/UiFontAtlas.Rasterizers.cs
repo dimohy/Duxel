@@ -11,26 +11,25 @@ public readonly record struct GlyphRasterizationResult(
     byte[]? Rgb = null
 );
 
-internal readonly record struct RasterizedGlyph(
-    GlyphBitmap Bitmap,
-    bool HasPlacementMetrics,
-    float OffsetX,
-    float OffsetY,
-    float Advance
-);
+internal readonly record struct GlyphBitmap(int Width, int Height, byte[] Alpha, byte[]? Rgb = null)
+{
+    internal int PixelCount => checked(Width * Height);
+    internal bool HasRgb => Rgb is not null && Rgb.Length >= PixelCount * 3L;
+}
 
-internal readonly record struct UiDirectGlyphRasterization(
-    int GlyphIndex,
-    int Width,
-    int Height,
-    byte[] Alpha,
-    float Advance,
-    float OffsetX,
-    float OffsetY
-);
+// Native handles that can outlive a file replacement must follow the same
+// content identity as the atlas. Bind once per face, outside the glyph loop.
+internal interface IAtlasFontBinding
+{
+    IPlatformGlyphBitmapRasterizer Bind(string contentHash);
+}
 
 public interface IPlatformGlyphBitmapRasterizer
 {
+    /// <summary>
+    /// Identifies compatible output across processes. Change this tag when the
+    /// rasterizer or its settings can change pixels or metrics for identical font bytes.
+    /// </summary>
     string CacheKeyTag { get; }
 
     bool TryRasterize(
@@ -43,55 +42,4 @@ public interface IPlatformGlyphBitmapRasterizer
         float renderScale,
         out GlyphRasterizationResult result
     );
-}
-
-internal readonly record struct GlyphRasterizationInput(
-    string FontPath,
-    int Codepoint,
-    int GlyphIndex,
-    int FontSize,
-    int Oversample,
-    float SourceScale,
-    TtfGlyph Glyph,
-    float RenderScale
-);
-
-internal interface IGlyphBitmapRasterizer
-{
-    string CacheKeyTag { get; }
-
-    bool TryRasterize(in GlyphRasterizationInput input, out RasterizedGlyph glyph);
-}
-
-internal sealed class PlatformGlyphBitmapRasterizerAdapter(IPlatformGlyphBitmapRasterizer platformRasterizer) : IGlyphBitmapRasterizer
-{
-    private readonly IPlatformGlyphBitmapRasterizer _platformRasterizer = platformRasterizer ?? throw new ArgumentNullException(nameof(platformRasterizer));
-
-    public string CacheKeyTag => _platformRasterizer.CacheKeyTag;
-
-    public bool TryRasterize(in GlyphRasterizationInput input, out RasterizedGlyph glyph)
-    {
-        if (_platformRasterizer.TryRasterize(
-                input.FontPath,
-                input.Codepoint,
-            input.GlyphIndex,
-                input.FontSize,
-                input.Oversample,
-                input.SourceScale,
-                input.RenderScale,
-                out var result))
-        {
-            glyph = new RasterizedGlyph(
-                new GlyphBitmap(result.Width, result.Height, result.Alpha, result.Rgb),
-                result.HasPlacementMetrics,
-                result.OffsetX,
-                result.OffsetY,
-                result.Advance
-            );
-            return true;
-        }
-
-        glyph = default;
-        return false;
-    }
 }

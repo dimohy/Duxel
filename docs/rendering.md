@@ -14,6 +14,21 @@ During scrolling, the renderer tracks the contents of each swapchain image. When
 
 CodeView packs syntax-highlighted text and line numbers into a shared texture, so consecutive runs can draw together in their original order. The default page is 1024 × 512 RGBA (2 MiB). Runs that do not fit use separate textures, and the renderer releases the page when its last cached run expires. In a 1280 × 900 Gallery SVG scroll on an RTX 5070 Ti Laptop GPU with 4× MSAA, the median Vulkan draw count fell from 324 to 6 per frame. The median time spent in the renderer fell from 1.321 ms to 0.834 ms across 768 scroll frames per build.
 
+## Share startup caches across apps
+
+Two Duxel apps running under the same user account can reuse font and Vulkan data without exchanging files themselves. For example, if one app prepares 95 Latin characters and 511 Hangul syllables, a second app that needs one more syllable can reuse all 606 glyphs and render just the extra one. This applies to the TrueType bitmap atlas. Direct text layout, application state and game saves stay separate.
+
+Both apps need a build that supports `FontAtlasCache/v6`. Duxel 0.4.786 uses the older format. The first v6 run creates new entries and leaves older files intact.
+
+- Duxel identifies fonts by their contents. A different installation path, file name, timestamp or display language does not prevent reuse. Keep the font size, scale, oversampling and rasterizer settings consistent. Custom rasterizers must change `IPlatformGlyphBitmapRasterizer.CacheKeyTag` when their output changes.
+- An exact match also requires the same characters, font priorities, atlas dimensions, padding and kerning settings. If these differ, Duxel can still pack compatible glyphs into a new atlas. It stores only requested glyphs in pages of 256 code points.
+- Duxel saves the ranges and glyphs the app configures for startup. It reads those entries when extending the atlas for keyboard or IME input and keeps the extra glyphs in memory. If your code calls `UiFontAtlasBuilder` directly, supply only character sets suitable for disk caching.
+- Vulkan checks the GPU vendor, device and pipeline cache UUID before using cached driver data. Changing the GPU or driver may require a new cache.
+
+The default folder is `%LOCALAPPDATA%\Duxel` on Windows and `$XDG_DATA_HOME/Duxel` on Linux (normally `$HOME/.local/share/Duxel`). To isolate the cache, set `DUXEL_CACHE_DIRECTORY` to an absolute directory before launching the app. Give both processes the same directory to share it. Relative overrides disable disk caching. To disable only font disk reads and writes, set `DUXEL_FONT_DISK_CACHE=0`.
+
+To verify reuse, enable `Debug.LogStartupTimings` in `DuxelAppOptions`. Run the first app, close it, then start the second. Look for `FontAtlasCache[DiskHit]` or the `Disk` and `New` counts in `FontGlyphCache[Reuse]`, and for `PipelineCache[Hit]`. Compare `StartupTiming[FirstFramePresented]` separately to measure when the first frame appears.
+
 ## Game rendering and camera layers
 
 [Moonlake](https://github.com/dimohy/Duxel.Game/tree/main/samples/Duxel.Moonlake) is a Windows and Linux sample that composes a night landscape from eight layers. One animated camera drives the parallax. The sky, ridges, shore, water and foreground reuse geometry until the viewport changes. Water reflections and fireflies change every frame. Run the following command from the root of the [Duxel.Game repository](https://github.com/dimohy/Duxel.Game).
