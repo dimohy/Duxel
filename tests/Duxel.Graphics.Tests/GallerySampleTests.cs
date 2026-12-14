@@ -1410,8 +1410,8 @@ internal static class GallerySampleTests
             "the actual quarter-turned Popover opens, runs its upright portal callback and closes again");
         Action("변환 메뉴"); Action("메뉴에서 실행", role : UiAccessibilityRole.MenuItem);
         check(page.Activations == 3, "the actual quarter-turned menu executes its owned popup command");
-        Action("기존 팝업 API"); Action("기존 팝업에서 실행"); Action("기존 팝업 닫기");
-        check(page.Activations == 4 && !tree.CaptureSnapshot().Elements.Any(element => element.Node.Name == "기존 팝업에서 실행"),
+        Action("즉시 모드 팝업"); Action("팝업에서 실행"); Action("팝업 닫기");
+        check(page.Activations == 4 && !tree.CaptureSnapshot().Elements.Any(element => element.Node.Name == "팝업에서 실행"),
             "the actual transformed compatibility popup preserves open, command and close behavior beside its source");
         Action("변환 도구 설명", UiAccessibilityAction.Focus);
         context.State.AdvanceTime(.3f); Frame(); Frame();
@@ -2817,6 +2817,7 @@ internal static class GallerySampleTests
 
     internal static void RunLegacySources(Action<bool, string> check)
     {
+        CheckWindmill(check);
         CheckLegacyMenuIndicator(check);
         using var context = new UiContext(new(1, 1, UiTextureFormat.Rgba8Unorm, [255, 255, 255, 255]), new(1), new(2));
         ControlFontFixture.Configure(context);
@@ -2824,7 +2825,7 @@ internal static class GallerySampleTests
         using var wake = new ManualResetEventSlim();
         context.SetAccessibilityTree(tree);
         tree.SetRequestFrameCallback(wake.Set);
-        using var page = new LegacyPage();
+        using var page = new ImmediateControlsPage();
         using var frame = new GalleryPageFrame(page);
         var idle = new UiInputState(new(-100, -100), false, false, false, false, false, false, 0, 0, [], [], default, default);
         var trace = false;
@@ -2956,6 +2957,58 @@ internal static class GallerySampleTests
         Console.WriteLine($"Legacy twelve-section unchanged source synchronization : {allocated}B / 128 repetitions");
         check(allocated == 0, "all twelve legacy source bindings allocate no managed memory when unchanged");
     }
+    private static void CheckWindmill(Action<bool, string> check)
+    {
+        using var context = new UiContext(new(1, 1, UiTextureFormat.Rgba8Unorm, [255, 255, 255, 255]), new(1), new(2));
+        ControlFontFixture.Configure(context);
+        using var tree = new UiAccessibilityTree();
+        context.SetAccessibilityTree(tree);
+        using var screen = new ObserverScreen(ObserverServices.CreateWindows()) { FreezeDiagnosticText = true };
+        var idle = new UiInputState(new(-100, -100), false, false, false, false, false, false, 0, 0, [], [], default, default);
+        void Frame(string page, UiInputState? input = null)
+        {
+            screen.SelectedPage = page;
+            context.NewFrame(new(.016f, new(1280, 900), new(1, 1)), input ?? idle, new(0, 0, 1280, 900), UiTextSettings.Default);
+            context.Render(screen);
+            using var drawing = context.GetDrawData();
+        }
+        UiAccessibilityNode Find(string name, UiAccessibilityRole role) =>
+            tree.CaptureSnapshot().Elements.Single(item => item.Node.Name == name && item.Node.Role == role).Node;
+        Frame(ImmediatePage.PageTitle);
+        string WindSource() => screen.ImmediatePage.Samples.Single().Source;
+        void ClickWind(string text, UiAccessibilityRole role = UiAccessibilityRole.Button)
+        {
+            var area = Find(GalleryText.Get(text), role).Bounds;
+            var point = new UiVector2(area.X + area.Width / 2, area.Y + area.Height / 2);
+            Frame(ImmediatePage.PageTitle, idle with { MousePosition = point, LeftMouseDown = true, LeftMousePressed = true });
+            Frame(ImmediatePage.PageTitle, idle with { MousePosition = point, LeftMouseReleased = true });
+            Frame(ImmediatePage.PageTitle);
+        }
+        check(screen.NavigationKindForPage("기존 API") == GalleryDestinationKind.Duxel &&
+            screen.NavigationKindForPage(ImmediatePage.PageTitle) == GalleryDestinationKind.Duxel &&
+            screen.NavigationLabelForPage("기존 API") == GalleryText.Get("Widgets and input"),
+            "Both immediate-mode pages are first-class Duxel examples");
+        var speed = Find(GalleryText.Get("Wind speed"), UiAccessibilityRole.Slider);
+        if (!tree.TryGet(speed.Id, out var speedEntry)) throw new Exception("Missing wind speed");
+        check(tree.RequestRangeValue(speed.Id, speedEntry.RuntimeId, 9, wait: false) == UiAccessibilityResult.Success,
+            "Set the windmill speed via the range pattern");
+        Frame(ImmediatePage.PageTitle);
+        ClickWind("Moonlight");
+        ClickWind("Sailboat", UiAccessibilityRole.Switch);
+        ClickWind("Pause");
+        check(WindSource().Contains("_speed = 9f, _hour = 21f") && WindSource().Contains("_boat = false, _paused = true"),
+            "Windmill scene controls update the displayed C# and keep one shared state");
+        Frame("Fluent");
+        Frame(ImmediatePage.PageTitle);
+        context.State.AdvanceTime(.8f);
+        Frame(ImmediatePage.PageTitle);
+        check(Find(GalleryText.Get("Resume"), UiAccessibilityRole.Button).Bounds.Width > 0 &&
+            context.State.NextScheduledFrameTimeSeconds is null, "Paused scene stays idle after returning from Fluent");
+        ClickWind("Reset");
+        check(WindSource().Contains("_speed = 6f, _hour = 17f") && WindSource().Contains("_boat = true, _paused = false") &&
+            context.State.NextScheduledFrameTimeSeconds != null, "Reset restores the initial scene and frame requests");
+    }
+
     private static void CheckLegacyMenuIndicator(Action<bool, string> check)
     {
         using var context = new UiContext(new(1, 1, UiTextureFormat.Rgba8Unorm, [255, 255, 255, 255]), new(1), new(2));

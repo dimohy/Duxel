@@ -179,6 +179,11 @@ internal sealed class GalleryNavigation : IDisposable
              new(GalleryYamlPage.PageTitle, GalleryYamlPage.PageTitle, GalleryYamlPage.PageTitle,
                  new(2026, 12, 12, 19, 29, 0, TimeSpan.FromHours(9)))],
             preferredPage: true, kind: GalleryDestinationKind.Overview);
+        AddSection("Immediate-mode GUI", "Draw and update controls in C# each frame", media,
+            [new(ImmediatePage.PageTitle, ImmediatePage.PageTitle, ImmediatePage.PageTitle,
+                new(2026, 12, 15, 0, 0, 0, TimeSpan.FromHours(9))),
+             new("기존 API", "Widgets and input", "기존 API")],
+            preferredPage: true, kind: GalleryDestinationKind.Duxel);
         AddSection("Combined examples", "Interactive examples with complete workflows", content,
             [new(ProjectBoardPage.PageTitle, GalleryText.Format("{0} · Fluent 2", GalleryText.Get(ProjectBoardPage.PageTitle)), ProjectBoardPage.PageTitle),
              new(DocumentLibraryPage.PageTitle, GalleryText.Format("{0} · Material 3", GalleryText.Get(DocumentLibraryPage.PageTitle)), DocumentLibraryPage.PageTitle),
@@ -252,8 +257,7 @@ internal sealed class GalleryNavigation : IDisposable
             preferredPage: true, kind: GalleryDestinationKind.Integration);
         AddHeader("section-development", "Development tools");
         AddSection("Rendering and diagnostics", "Drawing, caching, and repaint regions", settings,
-            [new("갱신 관찰", "Repaint observer", "갱신 관찰"), new("측정 재사용", "Measurement reuse", "측정 재사용"),
-             new("기존 API", "Legacy API", "기존 API")], preferredPage: true, kind: GalleryDestinationKind.Diagnostics);
+            [new("갱신 관찰", "Repaint observer", "갱신 관찰"), new("측정 재사용", "Measurement reuse", "측정 재사용")], preferredPage: true, kind: GalleryDestinationKind.Diagnostics);
         if (_routes.Values.Select(static route => route.Page).Distinct(StringComparer.Ordinal).Count() != _routes.Count)
             throw new InvalidOperationException("Each Gallery destination must have its own example page.");
         if (!available.SetEquals(_pageKeys.Keys))

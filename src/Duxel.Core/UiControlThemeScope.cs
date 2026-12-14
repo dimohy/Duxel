@@ -11,7 +11,8 @@ internal readonly record struct UiControlEnvironment(UiTheme Theme, UiDesignToke
 
 internal readonly record struct UiSurfaceTonalState(double Elevation, bool Disabled = false);
 
-internal readonly struct UiControlThemeScope : IDisposable
+/// <summary>Restores the previous palette, control geometry and input environment when disposed.</summary>
+public readonly struct UiControlThemeScope : IDisposable
 {
     private readonly UiImmediateContext _owner;
     private readonly UiControlEnvironment _environment;
@@ -20,7 +21,7 @@ internal readonly struct UiControlThemeScope : IDisposable
         _owner = owner;
         _environment = owner.ControlEnvironment;
     }
-    public void Dispose() => _owner.RestoreControlEnvironment(_environment);
+    public void Dispose() => _owner?.RestoreControlEnvironment(_environment);
 }
 
 public readonly partial struct UiControlContext
@@ -68,24 +69,28 @@ public sealed partial class UiImmediateContext
     {
         var scope = new UiControlThemeScope(this);
         if (theme is not null)
-        {
-            // System contrast colors remain authoritative inside nested app themes.
-            _theme = _theme.ForcedColors is { } forced ? forced.Apply(theme.Palette) : theme.Palette;
-            foreach (var disabled in _disabledStack)
-                if (disabled) _theme = ApplyThemeAlpha(_theme, .5f);
-            _designTokens = theme.Tokens ?? _designTokens;
-            if (theme.ControlSkins is { } skins)
-            {
-                _controlSkins = skins;
-                ScrollbarSize = skins.Scrollbar.Width ?? ScrollbarSize;
-            }
-        }
+            ApplyControlTheme(theme.Palette, theme.Tokens, theme.ControlSkins);
         if ((fonts ?? theme?.Fonts) is { } selected)
             RestoreControlFonts(new(selected, selected.Regular, selected.SecondaryRegular));
         if (direction != UiFlowDirection.Inherit)
             RightToLeft = direction == UiFlowDirection.RightToLeft;
         return scope;
     }
+
+    private void ApplyControlTheme(in UiTheme palette, UiDesignTokens? tokens, UiControlSkins? controlSkins)
+    {
+        // System contrast colors remain authoritative inside nested app themes.
+        _theme = _theme.ForcedColors is { } forced ? forced.Apply(palette) : palette;
+        foreach (var disabled in _disabledStack)
+            if (disabled) _theme = ApplyThemeAlpha(_theme, .5f);
+        _designTokens = tokens ?? _designTokens;
+        if (controlSkins is { } skins)
+        {
+            _controlSkins = skins;
+            ScrollbarSize = skins.Scrollbar.Width ?? ScrollbarSize;
+        }
+    }
+
     internal void RestoreControlEnvironment(UiControlEnvironment environment)
     {
         _theme = environment.Theme;

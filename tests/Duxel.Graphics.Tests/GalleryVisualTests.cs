@@ -182,6 +182,7 @@ internal static class GalleryVisualTests
             (new(2026, 12, 12, 20, 37, 0, koreaOffset), ["Support inbox"]),
             (new(2026, 12, 12, 21, 8, 0, koreaOffset), ["Bézier curves"]),
             (new(2026, 12, 13, 9, 12, 0, koreaOffset), [WindpostPage.PageTitle]),
+            (new(2026, 12, 15, 0, 0, 0, koreaOffset), [ImmediatePage.PageTitle]),
             (experimentsAdded, ["Sprite throughput", "Layers and caching", "Camera and picking", "GPU particle simulation", "Motion and easing"])
         ];
         var destinations = tree.CaptureSnapshot().Elements.Where(element => element.Node.Role == UiAccessibilityRole.Link).ToArray();

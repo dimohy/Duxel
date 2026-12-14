@@ -450,7 +450,23 @@ Measurement reuse	측정 재사용	計測結果の再利用	测量结果复用
 Rendering	렌더링	レンダリング	渲染
 Implementation scope	관찰 범위	実装範囲	实现范围
 Implemented features	구현 범위	実装範囲	实现范围
-Legacy API	기존 API	従来の API	旧版 API
+Immediate-mode GUI	즉시 모드 GUI	即時モード GUI	即时模式 GUI
+Draw and update controls in C# each frame	C#으로 매 프레임 그리기와 입력 처리	フレームごとに C# で描画と入力を処理	每帧用 C# 绘制控件并处理输入
+Windmill Hill	풍차 언덕	風車の丘	风车山丘
+Widgets and input	위젯과 입력	ウィジェットと入力	控件与输入
+Try immediate-mode widgets and see the C# code change as you interact.	즉시 모드 위젯을 조작하면 아래 C# 예제에도 바뀐 값이 표시됩니다.	即時モードのウィジェットを操作すると、下の C# コードに値が反映されます。	操作即时模式控件时，下方 C# 示例也会显示更新后的值。
+Adjust the wind and time of day. The same C# callback handles input and draws the scene.	바람과 시간을 바꿔 보세요. 하나의 C# 함수가 입력을 처리하고 장면을 그립니다.	風の強さや時刻を変えてみましょう。ひとつの C# 関数が入力を処理して風景を描きます。	试着调整风速和时间。一个 C# 函数即可处理输入并绘制场景。
+Time of day	시간대	時刻	时间
+Wind speed	풍속	風速	风速
+Window lights	창가 불빛	窓の明かり	窗灯
+Sailboat	돛단배	帆船	帆船
+Pause	일시 정지	一時停止	暂停
+Resume	계속하기	再開	继续
+Moonlight	달밤	月夜	月夜
+Daylight	한낮	昼間	白昼
+Immediate popup	즉시 모드 팝업	即時モードのポップアップ	即时模式弹窗
+Run from the popup	팝업에서 실행	ポップアップから実行	从弹窗运行
+Close this popup	팝업 닫기	このポップアップを閉じる	关闭此弹窗
 Planned	미구현	実装予定	计划实现
 NEW	NEW	新着	新增
 {0} Fluent 2 widgets	Fluent 2 위젯 {0}개	Fluent 2 ウィジェット {0} 件	{0} 个 Fluent 2 小部件
@@ -536,7 +552,6 @@ Build loading placeholders. Compare wave and pulse animations, pause them, and t
 Review available factories, example destinations, and areas awaiting verification.	사용할 수 있는 팩터리와 예제가 있는 메뉴, 아직 검증할 부분을 살펴보세요.	利用可能なファクトリー、例の画面、確認が必要な項目を確認できます。	查看可用工厂、示例页面和尚待验证的部分。
 Reuse layout measurements that did not change while continuing to handle values and input.	값·입력은 계속 처리하면서 변하지 않은 배치 측정을 재사용합니다.	値や入力を処理しながら、変化していない配置の計測結果を再利用します。	在继续处理值和输入的同时复用未变化的布局测量结果。
 Try collapsing groups, selecting a page, keyboard navigation, and right-to-left layout.	그룹 접기·펼치기, 현재 페이지, 키보드 이동과 오른쪽에서 왼쪽 배치를 확인합니다.	グループの開閉、ページ選択、キーボード移動、右から左の配置を試せます。	试用折叠和展开组、页面选择、键盘导航和从右向左的布局。
-Use the Hello and Immediate tabs from the original combined sample in one window.	기존 종합 샘플의 실제 Hello / Immediate 탭을 같은 창에서 조작합니다.	従来の統合サンプルにある Hello と Immediate タブを同じウィンドウで操作できます。	在同一窗口中使用原组合示例的 Hello 和 Immediate 选项卡。
 Show the current page title, go back, or run an action on the page.	현재 화면의 제목을 표시하고, 이전 화면으로 돌아가거나 화면 안의 작업을 실행합니다.	現在の画面名を表示し、前の画面に戻ったり、画面内の操作を実行したりできます。	显示当前页面标题、返回上一页或执行页面内操作。
 Place widgets inside a pop-up. Enter text, move focus, and try closing and reopening the pop-up.	팝업 안에 원하는 위젯을 넣을 수 있습니다. 내용을 입력하고 포커스를 옮기거나 팝업을 닫았다 다시 열어 보세요.	ポップアップ内にウィジェットを配置できます。入力、フォーカス移動、閉じて開き直す操作を試せます。	在弹出窗口中放置小部件。输入文本、移动焦点，或关闭后重新打开弹出窗口。
 Compare navigation, activation, and dismissal in nonmodal popovers and popovers that capture keyboard input.	비모달 팝업과 키보드 입력을 독점하는 팝업의 이동·실행·닫기를 비교합니다.	非モーダルのポップオーバーとキーボード入力を保持するポップオーバーで、移動、実行、閉じる操作を比較できます。	比较非模态弹出窗口和捕获键盘输入的弹出窗口中的导航、激活与关闭操作。
@@ -1680,10 +1695,7 @@ Button actions: {0} / Checkbox: {1} / Value: {2:F2}	버튼 실행 : {0} / 체크
 Checked	선택	オン	已勾选
 Unchecked	해제	オフ	未勾选
 Edited text: {0}	편집 : {0}	編集したテキスト：{0}	编辑的文本：{0}
-Legacy popup API	기존 팝업 API	従来のポップアップ API	旧版弹出窗口 API
 BeginPopup also opens in screen coordinates.	BeginPopup도 화면 좌표로 열립니다.	BeginPopup も画面座標で開きます。	BeginPopup 也按屏幕坐标打开。
-Run from the legacy popup	기존 팝업에서 실행	従来のポップアップから実行	从旧版弹出窗口执行
-Close the legacy popup	기존 팝업 닫기	従来のポップアップを閉じる	关闭旧版弹出窗口
 Preview width	미리보기 너비	プレビューの幅	预览宽度
 Drag the divider or focus it and press an arrow key. Double-click to reset.	분할선을 끌거나 분할선에 포커스를 두고 방향키를 누르세요. 두 번 클릭하면 원래 위치로 돌아갑니다.	境界線をドラッグするか、フォーカスを合わせて矢印キーを押します。ダブルクリックで元に戻ります。	拖动分隔线或将焦点移到分隔线上并按方向键。双击可重置。
 Layout counter: {0}	배치 카운터 : {0}	レイアウトカウンター：{0}	布局计数器：{0}

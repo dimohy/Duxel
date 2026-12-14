@@ -671,6 +671,7 @@ public sealed partial class UiImmediateContext
         _fontSizeStack.Clear();
         _pushedFontSize = 0f;
         _layouts.Clear();
+        _itemGroups.Clear();
         _windowStateStack.Clear();
         _indentStack.Clear();
         _listBoxStack.Clear();
@@ -1893,6 +1894,12 @@ public sealed partial class UiImmediateContext
         }
 
         _layouts.Push(current);
+        if (_itemGroups.TryPeek(out var group) && group.Depth == _layouts.Count)
+        {
+            _itemGroups.Pop();
+            _itemGroups.Push(group with { Max = new(MathF.Max(group.Max.X, cursor.X + size.X),
+                MathF.Max(group.Max.Y, cursor.Y + size.Y)) });
+        }
         _lastItemPos = cursor;
         _lastItemSize = size;
         if (HasCurrentChild)

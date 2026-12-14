@@ -153,7 +153,7 @@ internal static class ObserverNarrowNavigationTests
                 "gallery compact destination selects its page and closes the modal navigation : " + page);
             OpenNavigation();
         }
-        (string Page, string? Group)[] routes = [("컨테이너", null), ("기존 API", null), ("Fluent", null),
+        (string Page, string? Group)[] routes = [("컨테이너", null), (ImmediatePage.PageTitle, null), ("기존 API", null), ("Fluent", null),
             ("타이포그래피", GalleryText.Get("Text and graphics")), ("Material 3 / Text", GalleryText.Get("Material theme and typography")),
             ("입력·IME", null), ("Tooltip", null), ("가상 목록", null), ("렌더링", null), ("SVG", null), ("관찰 범위", null)];
         foreach (var (page, group) in routes)
@@ -185,7 +185,7 @@ internal static class ObserverNarrowNavigationTests
         Frame(Input() with { KeyEvents = [new(UiKey.End, true, default)] });
         Frame();
         Frame();
-        check(Find("기존 API", UiAccessibilityRole.Link) is { } final && !final.Node.Offscreen
+        check(Find("측정 재사용", UiAccessibilityRole.Link) is { } final && !final.Node.Offscreen
             && context.State.FocusedId == final.Node.Id && screen.SelectedPage == selectedBeforeArrows,
             "gallery End reveals and focuses the final offscreen destination without changing its page");
         Frame(Input() with { KeyEvents = [new(UiKey.Home, true, default)] });

@@ -68,6 +68,7 @@ internal sealed partial class ObserverScreen : UiScreen, IDisposable
     internal string NavigationLabelForPage(string page) => _navigation.LabelForPage(page);
     private readonly ControlsPage _controls = new();
     internal VirtualPage VirtualPage { get; } = new();
+    internal ImmediatePage ImmediatePage { get; } = new();
     internal MoonlakePage MoonlakePage { get; } = new();
     internal GalleryYamlPage YamlPage { get; } = new();
     internal RenderingPage RenderingPage { get; } = new();
@@ -244,7 +245,8 @@ internal sealed partial class ObserverScreen : UiScreen, IDisposable
             new DocumentLibraryPage(),
             new SupportInboxPage(),
             new OrderDeskPage(),
-            new LegacyPage(),
+            ImmediatePage,
+            new ImmediateControlsPage(),
             new FluentProviderPage(services.TypographyFonts),
             new Material3Page(),
             .. MaterialWidgetExamples.All.Select(static example => new MaterialWidgetPage(example)),

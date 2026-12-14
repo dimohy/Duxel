@@ -48,7 +48,11 @@ internal static class ObserverBatchPresentationTests
                 "Observer batched presentation / " + title + " / three traversals and one nonempty final drawing");
             var nodes = tree.CaptureSnapshot().Elements.Select(element => element.Node).ToArray();
             var menuLabel = screen.NavigationLabelForPage(title);
-            var heading = nodes.Single(node => node.Role == UiAccessibilityRole.Label && node.Name == menuLabel);
+            // The Text demo also renders a label named "Text". Only count titles in the page header.
+            var copyLabel = GalleryText.Get("Copy full page C#");
+            var copy = nodes.Single(node => node.Role == UiAccessibilityRole.Button && node.Name == copyLabel);
+            var heading = nodes.Single(node => node.Role == UiAccessibilityRole.Label && node.Name == menuLabel &&
+                node.Bounds.Y < copy.Bounds.Y + copy.Bounds.Height);
             var descriptionText = screen.DescriptionForPage(title);
             if (string.IsNullOrWhiteSpace(descriptionText))
             {
@@ -61,9 +65,16 @@ internal static class ObserverBatchPresentationTests
                 check(heading.Bounds.Y + heading.Bounds.Height <= description.Bounds.Y && heading.Bounds.X == description.Bounds.X,
                     "Gallery displays its menu label and aligned description : " + title);
             }
-            var sources = nodes.Where(node => node.Role == UiAccessibilityRole.Edit
-                && (node.Name == csharpSourceName || node.Name == switchableSourceName)).ToArray();
-            check(GalleryPageFrame.HasSource(title) ? sources.Length == screen.SourceCountForPage(title) && sources.All(source => source.ReadOnly && source.Value is { Length: > 0 })
+            bool editable = title == GalleryYamlPage.PageTitle;
+            var sources = nodes.Where(node => node.Role == UiAccessibilityRole.Edit && title switch
+            {
+                GalleryYamlPage.PageTitle => node.Name == GalleryText.Get("Duxel YAML editor"),
+                YamlComponentsPage.Title => node.Name is "StatusCard.duxel" or "GalleryYamlComponents.duxel",
+                _ => node.Name == csharpSourceName || node.Name == switchableSourceName
+            }).ToArray();
+            check(GalleryPageFrame.HasSource(title) ? sources.Length == screen.SourceCountForPage(title) &&
+                sources.All(source => source.ReadOnly != editable && source.Value is { Length: > 0 } &&
+                    (!editable || source.Value == screen.YamlPage.Editor.Source))
                 : sources.Length == 0, "Gallery page source policy matches its functional or informational role : " + title);
             Console.WriteLine("GALLERY_SOURCE_STATUS {\"page\":" + GallerySample.String(title)
                 + ",\"kind\":" + GallerySample.String(screen.SourceKindForPage(title))
@@ -78,8 +89,12 @@ internal static class ObserverBatchPresentationTests
                         using var resizedDrawing = context.GetDrawData();
                     }
                     ResizeFrame();
-                    // SVG owns its scrolling document rather than using the common page pane.
-                    var paneName = title == "SVG" ? "observer-svg-page" : "갤러리 페이지";
+                    var paneName = title switch
+                    {
+                        "SVG" => "observer-svg-page",
+                        GalleryYamlPage.PageTitle => "gallery-yaml-editor",
+                        _ => GalleryText.Get("Gallery page")
+                    };
                     var pane = tree.CaptureSnapshot().Elements.Single(element => element.Node.Name == paneName);
                     if (pane.Node.Scroll is { VerticallyScrollable: true })
                         check(tree.RequestScroll(pane.Node.Id, pane.RuntimeId, UiAccessibilityScrollCommand.ByPercent(-1, 100), wait: false)
@@ -95,8 +110,9 @@ internal static class ObserverBatchPresentationTests
         check(new[] { "SVG", "Markdown", "위젯 배치", "가상 목록" }.All(page => screen.NavigationKindForPage(page) == GalleryDestinationKind.Duxel)
             && screen.NavigationKindForPage("갱신 관찰") == GalleryDestinationKind.Diagnostics,
             "Duxel extensions and diagnostic tools have separate navigation locations from Fluent controls");
-        check(screen.NavigationKindForPage("배치 통합") == GalleryDestinationKind.Integration,
-            "compound tab and menu layout examples belong to integration rather than the basic container page");
+        check(screen.NavigationKindForPage("배치 통합") == GalleryDestinationKind.Duxel &&
+            screen.NavigationKindForPage("파일 대화 상자") == GalleryDestinationKind.Integration,
+            "Layout examples are grouped under UI composition and input, and file dialogs under system integration");
         check(screen.NavigationKindForPage("Moonlake") == GalleryDestinationKind.Integration,
             "Moonlake is a combined camera and animation example");
         void Batch(params UiInputState[] steps)

@@ -361,7 +361,9 @@ public sealed partial class UiImmediateContext
         }
 
         var sliderX = cursor.X + labelWidth;
-        var sliderRect = new UiRect(sliderX, cursor.Y + (height - frameHeight) * 0.5f, sliderWidth, frameHeight);
+        // Keep the numeric readout clear of the handle without changing the total layout width.
+        float readoutWidth = Math.Clamp(skin.ValueWidth, 0, Math.Max(0, sliderWidth * .5f));
+        var sliderRect = new UiRect(sliderX, cursor.Y + (height - frameHeight) * 0.5f, sliderWidth - readoutWidth, frameHeight);
         var hovered = ItemHoverable(id, sliderRect);
 
         if (hovered && _leftMousePressed)
@@ -456,6 +458,14 @@ public sealed partial class UiImmediateContext
 
         var valueText = value.ToString(format, System.Globalization.CultureInfo.InvariantCulture);
         var valueSize = MeasureTextInternal(valueText, _textSettings, _lineHeight);
+        if (readoutWidth > 0)
+        {
+            var box = new UiRect(sliderX + sliderRect.Width, sliderRect.Y, readoutWidth, frameHeight);
+            var position = new UiVector2(box.X + box.Width - valueSize.X, box.Y + (frameHeight - valueSize.Y) * .5f);
+            AddTextInternal(_builder, valueText, position, _theme.SliderText,
+                IntersectRect(CurrentClipRect, box), _textSettings, _lineHeight);
+            return changed;
+        }
         var valueX = sliderRect.X + sliderRect.Width - valueSize.X - ButtonPaddingX;
         if (valueX < sliderRect.X + ButtonPaddingX)
         {
@@ -510,4 +520,3 @@ public sealed partial class UiImmediateContext
             _ => (float)(minimum + ((double)maximum - minimum) * fraction),
         };
 }
-

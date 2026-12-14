@@ -5,10 +5,16 @@ internal static class ObserverGalleryTests
 {
     internal static void Run(Action<bool, string> check)
     {
+        VerifyInteractions(check);
         GalleryLocalizationTests.Run(check);
         GallerySampleTests.Run(check);
         CodeViewCacheTests.Run(check);
         ObserverBatchPresentationTests.Run(check);
+    }
+
+    private static void VerifyInteractions(Action<bool, string> check)
+    {
+        using var locale = GalleryText.Use(GalleryLanguage.Korean);
         using var context = new UiContext(new(1, 1, UiTextureFormat.Rgba8Unorm, [255, 255, 255, 255]), new(1), new(2));
         using var tree = new UiAccessibilityTree();
         using var screen = new ObserverScreen(ObserverServices.CreateWindows());
@@ -16,6 +22,9 @@ internal static class ObserverGalleryTests
             check(screen.FullImplementationForPage(page).Contains("namespace Duxel.Gallery;", StringComparison.Ordinal),
                 "every Gallery destination has its actual C# implementation available : " + page);
         ControlFontFixture.Configure(context);
+        var fonts = GalleryText.ConfigureFonts(new());
+        context.SetDirectTextSecondaryFontPath(fonts.DirectTextSecondaryFontPath);
+        context.SetTypographyFonts(fonts.Typography);
         context.State.VSync = false;
         context.SetAccessibilityTree(tree);
         UiInputState Input(UiVector2 pointer, bool down = false, bool pressed = false, bool released = false) =>
@@ -71,7 +80,7 @@ internal static class ObserverGalleryTests
                 throw new InvalidOperationException("Observer control name is ambiguous; specify its role : " + name);
             return found ?? throw new InvalidOperationException("Observer control missing : " + name);
         }
-        foreach (var page in new[] { "개요", "기존 API", "Fluent", "타이포그래피", "Material 3 / Text", "입력·IME", "Tooltip", "컨테이너", "접기·펼치기", "가상 목록", "렌더링", "SVG", "카드", "경로", "선택 목록", "인물 정보", "관찰 범위" })
+        foreach (var page in new[] { "개요", ImmediatePage.PageTitle, "기존 API", "Fluent", "타이포그래피", "Material 3 / Text", "입력·IME", "Tooltip", "컨테이너", "접기·펼치기", "가상 목록", "렌더링", "SVG", "카드", "경로", "선택 목록", "인물 정보", "관찰 범위" })
         {
             Frame(page);
             check(screen.SelectedPage == page,
@@ -1462,12 +1471,15 @@ internal static class ObserverGalleryTests
             Modifiers = KeyModifiers.Ctrl
         });
         check(screen.MeasurementPage.MemoValue == "첫 줄\n둘째 줄", "observer retained multiline editor preserves undo");
-        Click("측정 재사용", "재사용 도구 설명 대상");
+        var tooltipTarget = Reveal("측정 재사용", Find("재사용 도구 설명 대상", UiAccessibilityRole.Button)).Bounds;
+        var hoverTarget = Input(new(tooltipTarget.X + tooltipTarget.Width / 2, tooltipTarget.Y + tooltipTarget.Height / 2));
+        Frame("측정 재사용", hoverTarget);
+        check(!screen.MeasurementPage.MeasurementTooltipOpen, "delegated Tooltip waits for the configured hover delay");
         for (var i = 0; i < 6; i++)
-            Frame("측정 재사용");
+            Frame("측정 재사용", hoverTarget);
         check(screen.MeasurementPage.MeasurementTooltipOpen && screen.MeasurementPage.DelegatedMeasurements == delegatedMeasurements,
             "observer retained delegated Tooltip target preserves scheduled popup opening");
-        Frame("측정 재사용", Input(new(-100, -100)) with
+        Frame("측정 재사용", hoverTarget with
         {
             KeyEvents = [new(UiKey.Escape, true, default)]
         });
@@ -1537,4 +1549,3 @@ internal static class ObserverGalleryTests
         check(screen.VirtualPage.LiveCount == 0, "disposing the observer releases every currently realized virtual row");
     }
 }
-
