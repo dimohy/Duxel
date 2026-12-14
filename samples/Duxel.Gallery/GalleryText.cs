@@ -77,7 +77,15 @@ internal static class GalleryText
         _ => throw new ArgumentOutOfRangeException(nameof(_language))
     };
 
-    internal static string Get(string english) => Catalog.GetText(english, Cultures[(int)_language]);
+    internal static string Get(string english)
+    {
+        var text = Catalog.GetText(english, Cultures[(int)_language]);
+        // Render lab descriptions name the active renderer. Source listings and API identifiers are unchanged.
+        if (OperatingSystem.IsBrowser() && english.Contains("Vulkan", StringComparison.Ordinal))
+            return text.Replace("a Vulkan compute simulation", "a WebGL 2 particle simulation", StringComparison.Ordinal)
+                .Replace("Vulkan", "WebGL 2", StringComparison.Ordinal);
+        return text;
+    }
 
     // Page identifiers predate localization and remain stable for navigation and source lookup.
     internal static string PageTitle(string page) => Get(page switch

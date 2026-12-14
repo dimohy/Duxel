@@ -1,0 +1,250 @@
+// node scripts/Test-GalleryBrowser.cjs path/to/wwwroot new-artifact-folder
+// Uses the published files, including the .NET loader, compressed assemblies and actual WebGL surface.
+const { strict: assert } = require("node:assert");
+const { once } = require("node:events");
+const { pathToFileURL } = require("node:url");
+const fs = require("node:fs");
+const http = require("node:http");
+const path = require("node:path");
+const { chromium } = require("playwright-core");
+
+const root = path.resolve(process.argv[2]);
+const output = path.resolve(process.argv[3]);
+const types = {
+    ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".mjs": "text/javascript",
+    ".wasm": "application/wasm", ".json": "application/json", ".css": "text/css",
+    ".png": "image/png", ".svg": "image/svg+xml", ".otf": "font/otf"
+};
+
+let bytes = 0;
+const server = http.createServer((req, res) => {
+    const url = new URL(req.url, "http://localhost");
+    const relative = url.pathname.slice("/demo/".length);
+    const file = path.resolve(root, relative || "index.html");
+    if (!url.pathname.startsWith("/demo/") || !file.startsWith(root + path.sep) ||
+        !fs.statSync(file, { throwIfNoEntry: false })?.isFile()) {
+        res.writeHead(404).end();
+        return;
+    }
+    const compressed = /\bbr\b/.test(req.headers["accept-encoding"] || "") && fs.existsSync(file + ".br");
+    const asset = compressed ? file + ".br" : file;
+    const size = fs.statSync(asset).size;
+    bytes += size;
+    res.writeHead(200, {
+        "Content-Length": size,
+        "Content-Type": types[path.extname(file)] || "application/octet-stream",
+        ...(compressed ? { "Content-Encoding": "br" } : {})
+    });
+    fs.createReadStream(asset).pipe(res);
+});
+
+async function exercise(page, base) {
+    const errors = [];
+    page.on("pageerror", e => errors.push(e.stack || e.message));
+    page.on("console", e => {
+        const message = e.text();
+        if (e.type() === "error" || message.includes("WebGL: INVALID_")) errors.push(message);
+        fs.appendFileSync(path.join(output, "browser.log"), e.type() + " " + message + "\n");
+    });
+    page.on("response", r => { if (!r.ok()) errors.push(r.status() + " " + r.url()); });
+
+    const snapshot = name => page.screenshot({ path: path.join(output, name + ".png") });
+    const waitFor = async (test, value) => {
+        try {
+            await page.waitForFunction(test, value, { timeout: 20000 });
+        } catch (e) {
+            if (await page.locator("#status").isVisible()) throw Error(await page.locator("#status").textContent());
+            await snapshot("timeout");
+            throw e;
+        }
+    };
+    async function open(query) {
+        const start = performance.now();
+        const previous = bytes;
+        await page.goto(base + query, { waitUntil: "domcontentloaded" });
+        await page.waitForFunction(() => window.duxel?.stats?.frames >= 2 || !document.querySelector("#status")?.children.length,
+            null, { timeout: 60000 });
+        assert.equal(await page.locator("#status").isVisible(), false, await page.locator("#status").textContent());
+        assert(await page.evaluate(() => performance.getEntriesByType("resource").some(entry => entry.name.endsWith(".wasm"))));
+        console.log(query, Math.round(performance.now() - start), "ms", bytes - previous, "bytes");
+    }
+    async function element(name, role) {
+        const node = await page.evaluate(([name, role]) => duxel.semantics().find(n =>
+            (!role || n.role === role) && (!name || n.name === name)), [name, role]);
+        assert(node, "Missing " + (name || role));
+        return node;
+    }
+    async function click(name, role) {
+        const n = await element(name, role);
+        const last = await page.evaluate(() => duxel.stats.frames);
+        await page.mouse.click(n.x + (n.role === "Switch" ? 16 : n.w / 2), n.y + n.h / 2);
+        await waitFor(frame => duxel.stats.frames > frame, last);
+    }
+    async function select(title) {
+        const before = await page.evaluate(t => {
+            const frame = duxel.stats.frames;
+            gallery.select(t);
+            return frame;
+        }, title);
+        await waitFor(frame => duxel.stats.frames > frame || !document.querySelector("#status").hidden, before);
+        const info = await page.evaluate(() => ({
+            title: gallery.selection(), renderer: duxel.stats.renderer,
+            error: document.querySelector("#duxel").getContext("webgl2").getError(),
+            status: document.querySelector("#status").hidden ? "" : document.querySelector("#status").textContent
+        }));
+        assert.equal(info.status, "", title);
+        assert.equal(info.title, title);
+        assert.equal(info.error, 0, title + " WebGL");
+        assert.equal(info.renderer.missing, 0, title + " textures");
+        assert(info.renderer.draws > 0, title);
+        assert.equal(errors.length, 0, title + "\n" + errors.slice(0, 4).join("\n"));
+        return info.renderer;
+    }
+    await open("?lang=ko");
+    await snapshot("start-ko");
+    await click("테마 전환");
+    await page.waitForTimeout(450);
+    await snapshot("light-ko");
+    await click("", "SearchBox");
+    await waitFor(() => document.activeElement.tagName === "TEXTAREA");
+    await page.keyboard.insertText("Ｂｕｔｔｏｎ");
+    await waitFor(() => duxel.semantics().some(n => n.role === "SearchBox" && n.value === "Ｂｕｔｔｏｎ"));
+    await page.keyboard.press("Enter");
+    await waitFor(() => gallery.selection() === "Button");
+    await click("문서 만들기", "Button");
+    await waitFor(() => duxel.semantics().some(n => /클릭 횟수\s*:\s*1/.test(n.name)));
+    await snapshot("button-ko");
+    await click("", "SearchBox");
+    await waitFor(() => document.activeElement.tagName === "TEXTAREA");
+    await page.keyboard.press("Control+a");
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send("Input.imeSetComposition", { text: "풍", selectionStart: 1, selectionEnd: 1 });
+    await page.waitForTimeout(220);
+    await snapshot("preedit");
+    await cdp.send("Input.insertText", { text: "풍차" });
+    await waitFor(() => duxel.semantics().some(n => n.role === "SearchBox" && n.value === "풍차"));
+    await page.keyboard.press("Enter");
+    await waitFor(() => gallery.selection() === "Windmill Hill");
+    const wind = await element("풍속", "Slider");
+    const y = wind.y + wind.h / 2;
+    await page.mouse.move(wind.x + wind.w * .5, y);
+    await page.mouse.down();
+    await page.mouse.move(wind.x + wind.w * .85, y, { steps: 5 });
+    await page.mouse.up();
+    await click("달밤", "Button");
+    await waitFor(() => duxel.semantics().some(n => n.name === "한낮"));
+    await snapshot("windmill");
+    await page.setViewportSize({ width: 530, height: 750 });
+    await waitFor(() => duxel.stats.size[0] === 530 && duxel.stats.size[1] === 750);
+    assert.equal(await page.evaluate(() => gallery.selection()), "Windmill Hill");
+    await snapshot("compact");
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await waitFor(() => duxel.stats.size[0] === 1280);
+
+    await select("GPU particle simulation");
+    await click("한 단계 진행");
+    await click("입자 64개 추가");
+    await waitFor(() => duxel.stats.renderer.particles === 128);
+    await click("입자 가득 채우기");
+    await waitFor(() => duxel.stats.renderer.particles === 512);
+    await snapshot("particles");
+    const scene = await select("Windpost 3D");
+    assert(scene.meshes > 0 && scene.shadowDraws > 0 && scene.postPasses > 0);
+    await click("풍차 돌리기");
+    const pane = await element("윈드포스트 3D 미리 보기", "Pane");
+    const clip = { x: pane.x + 10, y: pane.y + 10, width: pane.w - 20, height: pane.h - 20 };
+    const withShadows = await page.screenshot({ clip });
+    await snapshot("windpost");
+    await click("그림자 표시");
+    await waitFor(() => duxel.stats.renderer.shadowDraws === 0);
+    const noShadows = await page.screenshot({ clip });
+    assert(!withShadows.equals(noShadows), "The shadow toggle should change the scene");
+    await click("후처리");
+    await waitFor(() => duxel.stats.renderer.postPasses === 0);
+    assert(!noShadows.equals(await page.screenshot({ clip })), "The post-process switch should change the scene");
+
+    // A new page resets demo state and clears the search filter for the complete navigation run.
+    await open("?lang=en&theme=light");
+    await element("Build UI with Duxel");
+    await snapshot("start-en");
+    await click("Explore Button", "Button");
+    await waitFor(() => gallery.selection() === "Button");
+    await select("렌더링");
+    const geometry = await element("Static geometry example");
+    const patch = (x, y) => page.screenshot({
+        clip: { x: Math.floor(geometry.x) + x - 4, y: Math.floor(geometry.y) + y - 4, width: 8, height: 8 }
+    });
+    const solid = await patch(110, 72);
+    const neighbor = await patch(310, 72);
+    const triangle = await patch(490, 100);
+    await click("Circular cutout: Off");
+    await waitFor(() => duxel.semantics().some(n => n.name === "Circular cutout: On"));
+    const hole = await patch(110, 72);
+    const corner = await patch(30, 30);
+    assert(!solid.equals(hole), "The hole should reveal the two-tone background");
+    await click("Rounded clipping: Off");
+    await waitFor(() => duxel.semantics().some(n => n.name === "Rounded clipping: On"));
+    assert(!corner.equals(await patch(30, 30)), "The rounded corner should clip the rectangle");
+    assert(hole.equals(await patch(110, 72)), "Both clips should remain active");
+    assert(neighbor.equals(await patch(310, 72)) && triangle.equals(await patch(490, 100)),
+        "The masks must keep the interior shapes visible");
+    await snapshot("nested-clips");
+    const pages = await page.evaluate(() => gallery.pages());
+    assert(pages.length >= 314 && new Set(pages).size === pages.length);
+    const report = [];
+    for (const title of pages) {
+        const start = performance.now();
+        const { draws, triangles, meshes } = await select(title);
+        report.push({ title, draws, triangles, meshes, elapsedMs: Math.round(performance.now() - start) });
+    }
+    fs.writeFileSync(path.join(output, "pages.json"), JSON.stringify(report, null, 2));
+    assert.equal(errors.length, 0, errors.slice(0, 4).join("\n"));
+    console.log("Passed", report.length, "screens, pointer, IME, resize, clips, particles, shadows and post-processing");
+}
+
+async function standalone(browser) {
+    const name = path.join(output, "Duxel Gallery 한글.html");
+    fs.copyFileSync(path.join(root, "preview.html"), name);
+    const page = await browser.newPage({ viewport: { width: 1280, height: 800 }, locale: "ko-KR", offline: true });
+    const errors = [];
+    page.on("pageerror", e => errors.push(e.stack || e.message));
+    page.on("console", e => { if (e.type() === "error") errors.push(e.text()); });
+    page.on("request", req => {
+        if (!req.isNavigationRequest() && !/^(blob|data):/.test(req.url())) errors.push(req.url());
+    });
+    try {
+        await page.goto(pathToFileURL(name).href + "?lang=ko&page=Button", { waitUntil: "domcontentloaded" });
+        await page.waitForFunction(() => window.duxel?.stats?.frames >= 2 ||
+            !document.querySelector("#status")?.children.length, null, { timeout: 45000 });
+        assert.equal(await page.locator("#status").isVisible(), false, await page.locator("#status").textContent());
+        assert(await page.evaluate(() => gallery.pages().length >= 314 && gallery.selection() === "Button"));
+        const button = await page.evaluate(() => duxel.semantics().find(n => n.name === "문서 만들기"));
+        await page.mouse.click(button.x + button.w / 2, button.y + button.h / 2);
+        await page.waitForFunction(() => duxel.semantics().some(n => /클릭 횟수\s*:\s*1/.test(n.name)));
+        await page.screenshot({ path: path.join(output, "standalone.png") });
+        assert.equal(errors.length, 0, errors.slice(0, 4).join("\n"));
+        console.log("Passed offline single-file Gallery", fs.statSync(name).size, "bytes");
+    } catch (error) {
+        console.error(errors.slice(0, 4));
+        throw error;
+    } finally { await page.close(); }
+}
+
+async function run() {
+    fs.mkdirSync(output, { recursive: true });
+    assert(!fs.existsSync(path.join(output, "browser.log")), "Use a new output directory");
+    server.listen(0, "127.0.0.1");
+    await once(server, "listening");
+    const browser = await chromium.launch({
+        channel: process.env.DUXEL_BROWSER || "chrome",
+        args: ["--enable-unsafe-swiftshader", "--use-angle=swiftshader"]
+    });
+    try {
+        await standalone(browser);
+        const page = await browser.newPage({ viewport: { width: 1280, height: 900 }, locale: "ko-KR" });
+        await exercise(page, "http://127.0.0.1:" + server.address().port + "/demo/");
+    } finally {
+        await browser.close();
+    }
+}
+run().catch(e => { console.error(e); process.exitCode = 1; }).finally(() => server.close());

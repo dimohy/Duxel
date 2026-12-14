@@ -12,6 +12,10 @@ public sealed class UiShaderBrushProgram
     private readonly byte[] _code;
     internal ReadOnlySpan<byte> Code => _code;
 
+    /// <summary>Optional trusted GLSL ES 3.00 implementation for WebGL 2. Supply the body of
+    /// vec4 shade(vec2 point, vec4 first, vec4 second, vec4 third). Return straight RGBA.</summary>
+    public string? WebGlShaderBody { get; init; }
+
     public UiShaderBrushProgram(ReadOnlySpan<byte> spirv)
     {
         // Validate the dispatch contract before it reaches the renderer. Shader compilation

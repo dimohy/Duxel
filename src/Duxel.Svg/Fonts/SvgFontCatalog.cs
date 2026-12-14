@@ -30,6 +30,16 @@ internal sealed class SvgFontCatalog : IDisposable
                 ArgumentOutOfRangeException.ThrowIfNegative(source.CollectionIndex);
                 if (source.Family.StartsWith("__duxel_svg_font_", StringComparison.Ordinal))
                     throw new ArgumentException("Font aliases cannot use the reserved SVG font prefix.");
+                if (source.PlatformBackend is { } backend)
+                {
+                    if (source.CollectionIndex != 0 || source.PlatformWeight is < 1 or > 1000)
+                        throw new ArgumentException("A platform font requires a single face and a valid CSS weight.");
+                    var platform = new SvgPlatformFont(backend, source.Path, source.PlatformWeight);
+                    _resources.Add(platform);
+                    _coverage.Add(platform, []);
+                    Register(source.Family, platform);
+                    continue;
+                }
                 var path = Path.GetFullPath(source.Path);
                 var key = (OperatingSystem.IsWindows() ? path.ToUpperInvariant() : path, source.CollectionIndex);
                 if (!loaded.TryGetValue(key, out var font))
@@ -43,15 +53,20 @@ internal sealed class SvgFontCatalog : IDisposable
                     _resources.Add(font);
                     _coverage.Add(font, []);
                 }
-                if (!_families.TryGetValue(source.Family, out var family)) _families.Add(source.Family, family = []);
-                if (family.Any(f => f.Weight == font.Weight && f.Width == font.Width && f.Italic == font.Italic && f.Oblique == font.Oblique))
-                    throw new ArgumentException("Duplicate SVG font family/style: " + source.Family);
-                family.Add(font);
+                Register(source.Family, font);
             }
             if (!_families.ContainsKey(DefaultFamily)) throw new ArgumentException("The default SVG font family must be explicitly registered.");
         }
         catch { Dispose(); throw; }
     }
+    private void Register(string name, ISvgNativeFont font)
+    {
+        if (!_families.TryGetValue(name, out var family)) _families.Add(name, family = []);
+        if (family.Any(f => f.Weight == font.Weight && f.Width == font.Width && f.Italic == font.Italic && f.Oblique == font.Oblique))
+            throw new ArgumentException("Duplicate SVG font family/style: " + name);
+        family.Add(font);
+    }
+
     internal List<(string Text, ISvgNativeFont Font)> Runs(string text, string? family, int weight = 400, int width = 5, string style = "normal")
     {
         ObjectDisposedException.ThrowIf(_disposed, this);

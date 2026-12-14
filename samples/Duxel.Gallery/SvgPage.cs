@@ -8,7 +8,9 @@ internal sealed class SvgPage(ObserverServices services) : IObserverDocumentPage
     internal static string BrowserResolutionLabel => GalleryText.Get("Redraw at high resolution when zoomed");
     private Content? _content;
     public string Title => "SVG";
-    public string Description => "The gallery parses SVG once and renders it with Vulkan. Zooming and rotation reuse the prepared paths.";
+    public string Description => OperatingSystem.IsBrowser()
+        ? "The gallery parses SVG once. Canvas 2D paints the paths, then WebGL 2 draws the result."
+        : "The gallery parses SVG once and renders it with Vulkan. Zooming and rotation reuse the prepared paths.";
     internal SvgStoreStatistics? Statistics => _content?.Statistics;
     internal UiSvg? Preview => _content?.Preview;
     internal IReadOnlyList<UiSvg> BrowserPreviews => _content?.BrowserPreviews ?? [];
@@ -451,5 +453,3 @@ internal sealed class SvgPage(ObserverServices services) : IObserverDocumentPage
         }
     }
 }
-
-

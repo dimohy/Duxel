@@ -1,0 +1,32 @@
+<Project>
+  <ItemGroup Condition="'$(RuntimeIdentifier)' == 'browser-wasm'">
+    <Content Include="$(MSBuildThisFileDirectory)../wwwroot/**/*"
+             Link="wwwroot/duxel/%(RecursiveDir)%(Filename)%(Extension)"
+             CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <UsingTask TaskName="DuxelCreateBrowserPreview" TaskFactory="RoslynCodeTaskFactory"
+             AssemblyFile="$(MSBuildToolsPath)/Microsoft.Build.Tasks.Core.dll">
+    <Task>
+      <Code Type="Class" Language="cs" Source="$(MSBuildThisFileDirectory)DuxelCreateBrowserPreview.cs" />
+    </Task>
+  </UsingTask>
+
+  <Target Name="DuxelPublishBrowser" AfterTargets="Publish"
+          Condition="'$(RuntimeIdentifier)' == 'browser-wasm' and '$(DuxelBrowserPreview)' == 'true'">
+    <PropertyGroup>
+      <_DuxelSite>$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', '$(PublishDir)', 'wwwroot'))</_DuxelSite>
+    </PropertyGroup>
+    <ItemGroup>
+      <_DuxelRuntime Include="@(ResolvedFrameworkReference)" Condition="'%(ResolvedFrameworkReference.Identity)' == 'Microsoft.NETCore.App'" />
+      <_DuxelLicense Include="$(MSBuildThisFileDirectory)notices/*" Condition="Exists('$(MSBuildThisFileDirectory)notices')" Exclude="$(MSBuildThisFileDirectory)notices/*.txt" />
+      <_DuxelNotice Include="$(MSBuildThisFileDirectory)notices/*.txt" />
+    </ItemGroup>
+    <Copy SourceFiles="%(_DuxelRuntime.RuntimePackPath)/LICENSE.TXT" DestinationFiles="$(_DuxelSite)ThirdParty/DotNet-LICENSE.txt" />
+    <Copy SourceFiles="%(_DuxelRuntime.RuntimePackPath)/THIRD-PARTY-NOTICES.TXT" DestinationFiles="$(_DuxelSite)ThirdParty/DotNet-NOTICES.txt" />
+    <Copy SourceFiles="@(_DuxelLicense)" DestinationFiles="@(_DuxelLicense->'$(_DuxelSite)ThirdParty/Duxel.%(Filename).txt')" />
+    <Copy SourceFiles="@(_DuxelNotice)" DestinationFolder="$(_DuxelSite)ThirdParty" />
+    <DuxelCreateBrowserPreview WebRoot="$(_DuxelSite)" Bootstrap="$(MSBuildThisFileDirectory)preview.js"
+                               Assets="@(DuxelPreviewAsset)" />
+  </Target>
+</Project>

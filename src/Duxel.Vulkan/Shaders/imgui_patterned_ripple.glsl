@@ -33,7 +33,7 @@ float RippleSparkles(vec2 position, vec2 size, vec2 phaseAndScale)
     float light = 0.0;
     for (int i = 0; i < 4; i++)
     {
-        float value = noise + sin(pi * (phase * 0.001 + 0.35 * i)) - 0.1 * i;
+        float value = noise + sin(pi * (phase * 0.001 + 0.35 * float(i))) - 0.1 * float(i);
         light += step(0.0, value) - step(0.05, value);
     }
     if (light <= 0.0)

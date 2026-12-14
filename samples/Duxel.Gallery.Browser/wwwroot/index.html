@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="ko">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+    <meta name="theme-color" content="#10171d">
+    <title>Duxel Gallery</title>
+    <link rel="icon" href="data:,">
+    <link rel="stylesheet" href="./duxel/duxel.css">
+</head>
+<body>
+    <canvas id="duxel" tabindex="0" aria-label="Duxel Gallery"></canvas>
+    <div id="status" role="status">
+        <strong>Duxel Gallery</strong>
+        <span>WebAssembly</span>
+        <progress></progress>
+    </div>
+    <script type="module">
+        const status = document.querySelector("#status");
+        if (location.protocol === "file:" && !globalThis.duxelPreview) {
+            location.replace("./preview.html" + location.search + location.hash);
+        } else {
+            await openPage();
+        }
+
+        async function openPage() {
+            try {
+                const asset = await globalThis.duxelPreview ?? (path => path);
+                const lang = new URLSearchParams(location.search).get("lang");
+                if (["en", "ja", "zh-Hans"].includes(lang)) document.documentElement.lang = lang;
+                const cjk = new FontFace("GalleryCJK",
+                    'local("Malgun Gothic"), local("Apple SD Gothic Neo"), local("Noto Sans CJK KR"), ' +
+                    `url("${asset("./fonts/NotoSansCJKsc-Regular.otf")}") format("opentype")`);
+                const [{ start }, fallback] = await Promise.all([import(asset("./duxel/duxel.js")), cjk.load()]);
+                document.fonts.add(fallback);
+                const site = await start(document.querySelector("#duxel"), status);
+                const gallery = site.exports.GallerySite;
+                window.gallery = { pages: () => gallery.Pages().split("\n"), select: gallery.Select, selection: gallery.Selection };
+            } catch (error) {
+                status.textContent = error.message;
+                status.hidden = false;
+                console.error(String(error.stack ?? error));
+            }
+        }
+    </script>
+</body>
+</html>

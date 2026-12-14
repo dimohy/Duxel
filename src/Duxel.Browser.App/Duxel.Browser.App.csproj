@@ -1,0 +1,30 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <IsPackable>true</IsPackable>
+    <PackageId>Duxel.Browser.App</PackageId>
+    <Version>$(DuxelVersion)</Version>
+    <Authors>dimohy</Authors>
+    <Description>Run Duxel screens and games in the browser using .NET WebAssembly and WebGL 2.</Description>
+    <PackageProjectUrl>https://github.com/dimohy/Duxel/blob/main/docs/browser.md</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/dimohy/Duxel</RepositoryUrl>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Duxel.Core/Duxel.Core.csproj" PrivateAssets="all" />
+    <ProjectReference Include="../Duxel.App/Duxel.App.csproj" PrivateAssets="contentfiles;build" />
+    <EmbeddedResource Include="../Duxel.Vulkan/Shaders/imgui_brush_stack.glsl;../Duxel.Vulkan/Shaders/imgui_patterned_ripple.glsl"
+                      LogicalName="Shaders.%(Filename)" />
+    <None Include="../../docs/browser.md" Pack="true" PackagePath="README.md" />
+    <Compile Remove="buildTransitive/**/*.cs" />
+    <None Include="buildTransitive/DuxelCreateBrowserPreview.cs" Pack="true" PackagePath="buildTransitive/" />
+    <None Update="buildTransitive/preview.js" Pack="true" PackagePath="buildTransitive/preview.js" />
+    <None Include="../../LICENSE;../../NOTICE" Pack="true" PackagePath="buildTransitive/notices/" />
+    <None Include="../Duxel.Core/Duxel.Core.ThirdPartyNotices.txt" Pack="true" PackagePath="buildTransitive/notices/" />
+    <None Update="buildTransitive/Duxel.Browser.App.targets" Pack="true" PackagePath="buildTransitive/Duxel.Browser.App.targets" />
+    <None Update="wwwroot/**/*" Pack="true" PackagePath="%(Identity)" />
+  </ItemGroup>
+</Project>

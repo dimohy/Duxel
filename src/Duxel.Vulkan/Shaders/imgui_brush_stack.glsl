@@ -100,6 +100,7 @@ vec4 BrushBlend(uint mode, vec4 source, vec4 destination)
     return vec4(source.rgb * (1.0 - da) + destination.rgb * (1.0 - sa) + mixed * (sa * da), sa + da * (1.0 - sa));
 }
 
+#ifndef DUXEL_WEBGL
 uvec2 BrushRecordAddress(uvec2 base, uint words)
 {
     uint low = base.x + 4u * words;
@@ -138,3 +139,4 @@ vec4 BrushStackColor(uvec3 storage, vec2 localPosition, float opacity)
     if (color.a <= 0.0) return vec4(0.0);
     return vec4(clamp(color.rgb / color.a, 0.0, 1.0), min(color.a, 1.0) * opacity);
 }
+#endif

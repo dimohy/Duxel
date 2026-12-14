@@ -1,0 +1,44 @@
+html, body {
+    margin: 0;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: #10171d;
+    color: #ecf7fc;
+    font: 16px system-ui, sans-serif;
+}
+#duxel {
+    display: block;
+    width: 100%;
+    height: 100%;
+    outline: none;
+    touch-action: none;
+    user-select: none;
+}
+#status:not([hidden]) {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    align-content: center;
+    justify-items: center;
+    gap: 14px;
+    background: #10171d;
+    padding: 2rem;
+    white-space: pre-wrap;
+    overflow: auto;
+}
+#status strong { font-size: 1.75rem; font-weight: 620; letter-spacing: -.02em; }
+#status span { color: #a8c1d0; font-size: .9rem; }
+#status progress { accent-color: #40d3ae; width: min(260px, 72vw); height: 5px; }
+.duxel-ime {
+    position: fixed;
+    left: 0;
+    top: 0;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    opacity: 0;
+    pointer-events: none;
+    border: none;
+    font-size: 16px;
+}
