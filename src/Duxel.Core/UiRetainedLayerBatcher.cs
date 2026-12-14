@@ -66,30 +66,38 @@ public sealed class UiRetainedLayerBatcher : IDisposable
         Prune();
         try
         {
-            for (var start = 0; start < data.DrawLists.Count;)
+            var lists = data.DrawLists.AsSpan();
+            var pendingStart = 0;
+            var borrowedGroups = 0;
+            for (var start = 0; start + 1 < lists.Length;)
             {
-                var first = data.DrawLists[start];
+                var first = lists[start];
                 var end = start + 1;
-                if (end < data.DrawLists.Count && first.Scene3D.HasValue
-                    && data.DrawLists[end].Scene3D == first.Scene3D && CanBatch(first))
+                var scene = first.Scene3D;
+                if (scene.HasValue && lists[end].Scene3D == scene && CanBatch(first))
                 {
                     var bytes = GeometryBytes(first);
-                    while (end < data.DrawLists.Count && end - start < MaxMembers)
+                    do
                     {
-                        var next = data.DrawLists[end];
-                        if (next.Scene3D != first.Scene3D || bytes + GeometryBytes(next) > MaxGroupBytes || !CanBatch(next)) break;
+                        var next = lists[end];
+                        if (bytes + GeometryBytes(next) > MaxGroupBytes || !CanBatch(next)) break;
                         bytes += GeometryBytes(next);
                         end++;
                     }
+                    while (end < lists.Length && end - start < MaxMembers && lists[end].Scene3D == scene);
                 }
-                if (end - start < 2 || !TryAppendGroup(data.DrawLists, start, end))
+                if (end - start < 2 || !TryAppendGroup(lists, pendingStart, start, end))
                 {
-                    _output.Add(first);
                     start++;
+                    continue;
                 }
-                else start = end;
+                pendingStart = start = end;
+                // The source position is part of every entry key. Once all slots
+                // are borrowed the remaining positions cannot match or evict one.
+                if (++borrowedGroups == MaxEntries) break;
             }
             if (BatchedSourceLists == 0) return new(this, _frame, data, null);
+            _output.AddRange(lists[pendingStart..]);
             var rental = UiPooledList<UiDrawList>.RentAndCopy(_output);
             return new(this, _frame, data with { DrawLists = rental }, rental);
         }
@@ -117,7 +125,7 @@ public sealed class UiRetainedLayerBatcher : IDisposable
         => (long)list.Vertices.Count * 20 + (long)list.Indices.Count * 4
             + ((long)(list.RectFilledPrimitives?.Count ?? 0) + (list.CircleFilledPrimitives?.Count ?? 0)) * 32;
 
-    private bool TryAppendGroup(UiPooledList<UiDrawList> lists, int start, int end)
+    private bool TryAppendGroup(ReadOnlySpan<UiDrawList> lists, int pendingStart, int start, int end)
     {
         var key = (lists[start].StaticGeometryKey!, start);
         _entries.TryGetValue(key, out var entry);
@@ -132,7 +140,7 @@ public sealed class UiRetainedLayerBatcher : IDisposable
                 var oldest = _frame;
                 foreach (var pair in _entries)
                     if (pair.Value.LastFrame < oldest) { oldest = pair.Value.LastFrame; oldestKey = pair.Key; }
-                if (oldestKey is null) return false; // All entries are borrowed by this frame.
+                if (oldestKey is null) return false;
                 _entries[oldestKey.Value].Release();
                 _entries.Remove(oldestKey.Value);
             }
@@ -173,6 +181,9 @@ public sealed class UiRetainedLayerBatcher : IDisposable
             RebuiltGroups++;
         }
         entry!.LastFrame = _frame;
+        // No copying at all for a frame without batches. Otherwise copy each
+        // unbatched run once, immediately before its following group.
+        _output.AddRange(lists[pendingStart..start]);
         foreach (var list in entry.Replay)
         {
             // Replay wrappers belong only to this exclusive borrowed frame.

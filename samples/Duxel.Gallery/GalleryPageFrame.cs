@@ -36,9 +36,12 @@ internal sealed class GalleryPageFrame : IDisposable
             return (metrics.MeasurementBuilds, metrics.PaintBuilds, metrics.SyntaxParses);
         }
     }
+    internal Action<UiImmediateContext> RenderPanel { get; }
+
     internal GalleryPageFrame(IObserverPage page, string? navigationLabel = null, string[]? apis = null)
     {
         _page = page;
+        RenderPanel = Render;
         var title = Fluent.Title2(navigationLabel ?? GalleryText.PageTitle(page.Title));
         var actions = new List<UiWidget>();
         if (apis is { Length: > 0 })

@@ -21,7 +21,7 @@ public sealed unsafe partial class VulkanRendererBackend
     private Extent2D _swapchainExtent;
     private bool _swapchainRecreationPending;
 
-    private void CreateSwapchainResources(Task<byte[]?>? cachedPipeline = null)
+    private void CreateSwapchainResources(Task<PipelineCacheBuffer?>? cachedPipeline = null)
     {
         Task? pipelineStartup = null;
         try
@@ -52,7 +52,7 @@ public sealed unsafe partial class VulkanRendererBackend
         }
     }
 
-    private void CreateInitialPipeline(Task<byte[]?>? cachedPipeline, Format format)
+    private void CreateInitialPipeline(Task<PipelineCacheBuffer?>? cachedPipeline, Format format)
     {
         CreatePipelineLayouts();
         CreateDescriptorPool();

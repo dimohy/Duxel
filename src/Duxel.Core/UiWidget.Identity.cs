@@ -31,6 +31,9 @@ public abstract partial class UiWidget
     internal string? ResolvePrimaryInputId(string prefix) =>
         (_identity as IdentityCache)?.ResolvePrimary(prefix);
 
+    internal bool HasDifferentIdentityParent(string parentPrefix) =>
+        _identity is IdentityCache cache && cache.HasDifferentParent(parentPrefix);
+
     internal string ResolvePrimaryControlIdentity(string parentPrefix)
     {
         var scope = IdentityScope ?? throw new InvalidOperationException("A virtual control requires scoped identity.");
@@ -48,6 +51,8 @@ public abstract partial class UiWidget
         private string? _resolvedScope;
         private string? _primary;
         internal int Characters => (_parentPrefix?.Length ?? 0) + (_resolvedScope?.Length ?? 0) + (_primary?.Length ?? 0);
+
+        internal bool HasDifferentParent(string prefix) => _parentPrefix is not null && _parentPrefix != prefix;
 
         internal string ResolveScope(string parentPrefix)
         {

@@ -445,7 +445,6 @@ public sealed partial class UiAccessibilityTree : IDisposable
         internal readonly long RuntimeId = runtimeId;
         internal UiAccessibilityNode Staged;
         internal UiAccessibilityElement Published;
-        internal UiAccessibilityElement Candidate;
         internal bool HasPublished;
         internal ulong Seen;
         internal UiAccessibilityTextAppearance? TextAppearance;
@@ -460,6 +459,13 @@ public sealed partial class UiAccessibilityTree : IDisposable
         internal ScrollViewport? ScrollViewport;
         internal ulong PaneChildrenChanged;
         internal ulong MenuDismissalGeneration;
+
+        // RuntimeId belongs to this entry for its whole lifetime. Keep the current node
+        // and links separate until a publication or notification needs a snapshot.
+        internal bool HasChanges => !HasPublished || Published.Previous != Previous || Published.Next != Next
+            || Published.FirstChild != First || Published.LastChild != Last || !Published.Node.Equals(Staged);
+
+        internal UiAccessibilityElement Snapshot() => new(Staged, RuntimeId, Previous, Next, First, Last);
     }
     private readonly Dictionary<string, Entry> _entries = new(StringComparer.Ordinal);
     private readonly Dictionary<string, UiAccessibilityElement> _published = new(StringComparer.Ordinal);
@@ -567,11 +573,19 @@ public sealed partial class UiAccessibilityTree : IDisposable
     }
     internal bool PopupKeyboardSuppressed { get; set; }
 
-    internal void Add(UiAccessibilityNode node, UiRect? revealBounds = null)
+    internal void Add(in UiAccessibilityNode node, UiRect? revealBounds = null)
     {
-        node = MapWidgetNode(node, ref revealBounds);
-        if (PopupKeyboardSuppressed)
-            node = node with { Focusable = false, Focused = false, DisabledFocusable = false };
+        if (WidgetCoordinates.IsIdentity && WidgetClipGeometry is null)
+            StageNode(node, revealBounds);
+        else
+        {
+            var mapped = MapWidgetNode(node, ref revealBounds);
+            StageNode(mapped, revealBounds);
+        }
+    }
+
+    private void StageNode(in UiAccessibilityNode node, UiRect? revealBounds)
+    {
         if (!_building)
             throw new InvalidOperationException("Accessibility capture requires an active frame.");
         ArgumentException.ThrowIfNullOrEmpty(node.Id);
@@ -607,12 +621,11 @@ public sealed partial class UiAccessibilityTree : IDisposable
         if (entry.Seen == _generation)
             throw new InvalidOperationException("Accessibility control IDs must be unique within a frame: " + node.Id);
         entry.Seen = _generation;
+        entry.Staged = PopupKeyboardSuppressed
+            ? node with { Focusable = false, Focused = false, DisabledFocusable = false }
+            : node;
         if (entry.TextPaintGeneration == _generation && ReferenceEquals(entry.TextAppearance?.Content, node.TextInfo?.Content))
-            node = node with
-            {
-                TextAppearance = entry.TextAppearance
-            };
-        entry.Staged = node;
+            entry.Staged = entry.Staged with { TextAppearance = entry.TextAppearance };
         entry.Previous = entry.Next = entry.First = entry.Last = null;
         _order.Add(node.Id);
         entry.RevealBounds = revealBounds;
@@ -672,10 +685,11 @@ public sealed partial class UiAccessibilityTree : IDisposable
             var entry = _entries[id];
             var parent = entry.Staged.ParentId;
             if (authoritativeFocus)
-                entry.Staged = entry.Staged with
-                {
-                    Focused = id == focusId && entry.Staged.Focusable
-                };
+            {
+                var focused = id == focusId && entry.Staged.Focusable;
+                if (entry.Staged.Focused != focused)
+                    entry.Staged = entry.Staged with { Focused = focused };
+            }
             ValidateRelationship(entry.Staged.LabeledBy);
             ValidateRelationship(entry.Staged.ControlledElementId);
             if (parent.Length != 0 && (!_entries.TryGetValue(parent, out var parentEntry) || parentEntry.Seen != _generation))
@@ -715,8 +729,7 @@ public sealed partial class UiAccessibilityTree : IDisposable
         foreach (var id in _order)
         {
             var e = _entries[id];
-            e.Candidate = new(e.Staged, e.RuntimeId, e.Previous, e.Next, e.First, e.Last);
-            if (!e.HasPublished || e.Published != e.Candidate)
+            if (e.HasChanges)
                 _updates.Add(e);
         }
         var changed = _first != first || _last != last || _focus != focus || _removed.Count != 0 || _updates.Count != 0;
@@ -737,29 +750,29 @@ public sealed partial class UiAccessibilityTree : IDisposable
         var gridObserver = GridChanged;
         if (gridObserver is not null)
             foreach (var entry in _updates)
-                if (entry.HasPublished && (entry.Published.Node.Grid != entry.Candidate.Node.Grid
-                    || entry.Published.Node.GridItem != entry.Candidate.Node.GridItem))
-                    (_gridChanges ??= []).Add(new(entry.Candidate, entry.Published.Node.Grid, entry.Published.Node.GridItem));
+                if (entry.HasPublished && (entry.Published.Node.Grid != entry.Staged.Grid
+                    || entry.Published.Node.GridItem != entry.Staged.GridItem))
+                    (_gridChanges ??= []).Add(new(entry.Snapshot(), entry.Published.Node.Grid, entry.Published.Node.GridItem));
         if (rangeObserver is not null)
             foreach (var entry in _updates)
-                if (entry.HasPublished && (entry.Published.Node.Range != entry.Candidate.Node.Range ||
-                    entry.Candidate.Node.Range.HasValue && entry.Published.Node.ReadOnly != entry.Candidate.Node.ReadOnly))
-                    (_rangeChanges ??= []).Add(new(entry.Candidate, entry.Published.Node.Range, entry.Published.Node.ReadOnly));
+                if (entry.HasPublished && (entry.Published.Node.Range != entry.Staged.Range ||
+                    entry.Staged.Range.HasValue && entry.Published.Node.ReadOnly != entry.Staged.ReadOnly))
+                    (_rangeChanges ??= []).Add(new(entry.Snapshot(), entry.Published.Node.Range, entry.Published.Node.ReadOnly));
         if (toggleObserver is not null)
             foreach (var entry in _updates)
-                if (entry.HasPublished && entry.Published.Node.ToggleState != entry.Candidate.Node.ToggleState)
-                    (_toggleChanges ??= []).Add(UiAccessibilityToggleChange.FromStates(entry.Candidate, entry.Published.Node.ToggleState));
+                if (entry.HasPublished && entry.Published.Node.ToggleState != entry.Staged.ToggleState)
+                    (_toggleChanges ??= []).Add(UiAccessibilityToggleChange.FromStates(entry.Snapshot(), entry.Published.Node.ToggleState));
         if (expansionObserver is not null)
             foreach (var entry in _updates)
-                if (entry.HasPublished && entry.Published.Node.Expansion != entry.Candidate.Node.Expansion)
-                    (_expansionChanges ??= []).Add(new(entry.Candidate, entry.Published.Node.Expansion));
+                if (entry.HasPublished && entry.Published.Node.Expansion != entry.Staged.Expansion)
+                    (_expansionChanges ??= []).Add(new(entry.Snapshot(), entry.Published.Node.Expansion));
         var relationshipObserver = RelationshipChanged;
         var focusObserver = FocusChanged;
         UiAccessibilityFocusChange? focusChange = null;
         if (focusObserver is not null && _focus != focus)
         {
             UiAccessibilityElement? previousFocus = _focus is null ? null : _entries[_focus].Published;
-            UiAccessibilityElement? currentFocus = focus is null ? null : _entries[focus].Candidate;
+            UiAccessibilityElement? currentFocus = focus is null ? null : _entries[focus].Snapshot();
             focusChange = new(previousFocus, currentFocus);
         }
         if (relationshipObserver is not null)
@@ -775,26 +788,26 @@ public sealed partial class UiAccessibilityTree : IDisposable
                 if (!entry.HasPublished)
                     continue;
                 if (textObserver is not null)
-                    CollectTextChanges(entry.Published.Node, entry.Candidate);
+                    CollectTextChanges(entry);
                 if (textRangeObserver is not null && entry.Published.Node.TextInfo is { } oldText
-                    && entry.Candidate.Node.TextInfo is { } newText && !ReferenceEquals(oldText, newText))
+                    && entry.Staged.TextInfo is { } newText && !ReferenceEquals(oldText, newText))
                 {
                     var textChanged = oldText.Content.Text != newText.Content.Text;
                     var selectionChanged = newText.CanSetSelection && (oldText.CaretUtf16 != newText.CaretUtf16
                         || oldText.AnchorUtf16 != newText.AnchorUtf16);
                     if (textChanged || selectionChanged)
-                        (_textRangeChanges ??= []).Add(new(entry.Candidate, textChanged, selectionChanged));
+                        (_textRangeChanges ??= []).Add(new(entry.Snapshot(), textChanged, selectionChanged));
                 }
-                if (scrollObserver is not null && entry.Published.Node.Scroll != entry.Candidate.Node.Scroll)
+                if (scrollObserver is not null && entry.Published.Node.Scroll != entry.Staged.Scroll)
                 {
-                    (_scrollChanges ??= []).Add(new(entry.Candidate, entry.Published.Node.Scroll));
+                    (_scrollChanges ??= []).Add(new(entry.Snapshot(), entry.Published.Node.Scroll));
                 }
                 var previous = entry.Published.Node;
-                var current = entry.Candidate.Node;
+                ref readonly var current = ref entry.Staged;
                 if (geometryObserver is not null && (previous.Bounds != current.Bounds || previous.Offscreen != current.Offscreen)
                     && (entry.ScrollViewport is not null || entry.RevealBounds is not null && FindScrollParent(entry) is not null))
                 {
-                    (_scrollGeometryChanges ??= []).Add(new(entry.Candidate, previous.Bounds, previous.Offscreen));
+                    (_scrollGeometryChanges ??= []).Add(new(entry.Snapshot(), previous.Bounds, previous.Offscreen));
                 }
             }
             if (childrenObserver is not null)
@@ -817,7 +830,7 @@ public sealed partial class UiAccessibilityTree : IDisposable
             {
                 foreach (var e in _updates)
                 {
-                    e.Published = e.Candidate;
+                    e.Published = e.Snapshot();
                     e.HasPublished = true;
                     _published[e.Staged.Id] = e.Published;
                 }
@@ -914,14 +927,14 @@ public sealed partial class UiAccessibilityTree : IDisposable
             return false;
         var parentId = node.ParentId;
         if (node.Role == UiAccessibilityRole.MenuItem && _entries.TryGetValue(parentId, out var group)
-            && group.Candidate.Node.Role == UiAccessibilityRole.MenuGroup)
-            parentId = group.Candidate.Node.ParentId;
+            && group.Staged.Role == UiAccessibilityRole.MenuGroup)
+            parentId = group.Staged.ParentId;
         return _entries.TryGetValue(parentId, out var menu) && menu.MenuDismissalGeneration == _generation;
     }
 
     private Entry? CurrentSelectionOwner(in UiAccessibilityNode node)
         => _entries.TryGetValue(node.SelectionContainerId ?? node.ParentId, out var owner)
-            && owner.Seen == _generation && owner.Candidate.Node.SupportsSelection ? owner : null;
+            && owner.Seen == _generation && owner.Staged.SupportsSelection ? owner : null;
 
     private void CollectSelectionChanges()
     {
@@ -929,12 +942,12 @@ public sealed partial class UiAccessibilityTree : IDisposable
         {
             foreach (var id in _order)
             {
-                var node = _entries[id].Candidate.Node;
+                ref readonly var node = ref _entries[id].Staged;
                 if (node.SupportsSelectionItem && node.Selected == true && CurrentSelectionOwner(node) is { } owner)
                 {
-                    var ownerId = owner.Candidate.Node.Id;
+                    var ownerId = owner.Staged.Id;
                     var first = (_selectedTabs ??= new(StringComparer.Ordinal)).TryAdd(ownerId, id);
-                    var multiple = owner.Candidate.Node.CanSelectMultiple;
+                    var multiple = owner.Staged.CanSelectMultiple;
                     if (multiple)
                     {
                         var counts = _selectedCounts ??= new(StringComparer.Ordinal);
@@ -947,22 +960,22 @@ public sealed partial class UiAccessibilityTree : IDisposable
             }
             foreach (var entry in _updates)
             {
-                var current = entry.Candidate.Node;
+                ref readonly var current = ref entry.Staged;
                 if (entry.HasPublished && current.SupportsSelection && entry.Published.Node.SelectionRequired != current.SelectionRequired)
-                    (_selectionChanges ??= []).Add(new(entry.Candidate, null, null)
+                    (_selectionChanges ??= []).Add(new(entry.Snapshot(), null, null)
                     {
                         PreviousRequired = entry.Published.Node.SelectionRequired,
                         DismissingMenu = IsDismissingMenuSelection(current)
                     });
                 if (entry.HasPublished && current.SupportsSelection && entry.Published.Node.CanSelectMultiple != current.CanSelectMultiple)
-                    (_selectionChanges ??= []).Add(new(entry.Candidate, null, null)
+                    (_selectionChanges ??= []).Add(new(entry.Snapshot(), null, null)
                     {
                         PreviousMultiple = entry.Published.Node.CanSelectMultiple
                     });
                 if (!current.SupportsSelectionItem && !(entry.HasPublished && entry.Published.Node.SupportsSelectionItem))
                     continue;
                 var owner = CurrentSelectionOwner(current);
-                var ownerId = owner?.Candidate.Node.Id;
+                var ownerId = owner?.Staged.Id;
                 var previous = entry.HasPublished ? entry.Published.Node.Selected : null;
                 if (!entry.HasPublished)
                 {
@@ -971,12 +984,12 @@ public sealed partial class UiAccessibilityTree : IDisposable
                 }
                 else if (previous == current.Selected)
                     continue;
-                var multiple = owner?.Candidate.Node.CanSelectMultiple == true;
+                var multiple = owner?.Staged.CanSelectMultiple == true;
                 var anotherSelected = ownerId is not null && _selectedTabs?.ContainsKey(ownerId) == true;
                 UiAccessibilitySelectionEventKind? kind = current.Selected == true
                     ? multiple && _selectedCounts?.GetValueOrDefault(ownerId!) > 1 ? UiAccessibilitySelectionEventKind.Added : UiAccessibilitySelectionEventKind.Selected
                     : multiple || !anotherSelected ? UiAccessibilitySelectionEventKind.Removed : null;
-                (_selectionChanges ??= []).Add(new(entry.Candidate, previous, kind)
+                (_selectionChanges ??= []).Add(new(entry.Snapshot(), previous, kind)
                 {
                     DismissingMenu = IsDismissingMenuSelection(current)
                 });
@@ -985,9 +998,9 @@ public sealed partial class UiAccessibilityTree : IDisposable
             {
                 var previous = _entries[id].Published.Node;
                 if (!previous.SupportsSelectionItem || previous.Selected != true
-                    || CurrentSelectionOwner(previous) is not { } parent || _selectedTabs?.ContainsKey(parent.Candidate.Node.Id) == true)
+                    || CurrentSelectionOwner(previous) is not { } parent || _selectedTabs?.ContainsKey(parent.Staged.Id) == true)
                     continue;
-                (_selectionChanges ??= []).Add(new(parent.Candidate, null, UiAccessibilitySelectionEventKind.Invalidated));
+                (_selectionChanges ??= []).Add(new(parent.Snapshot(), null, UiAccessibilitySelectionEventKind.Invalidated));
             }
         }
         finally { _selectedTabs?.Clear(); _selectedCounts?.Clear(); }
@@ -995,7 +1008,7 @@ public sealed partial class UiAccessibilityTree : IDisposable
 
     private void CollectPaneChildrenChanges(Entry entry)
     {
-        var parent = entry.Candidate.Node.ParentId;
+        var parent = entry.Staged.ParentId;
         if (!entry.HasPublished)
         {
             MarkPaneChildrenChanged(parent);
@@ -1008,8 +1021,8 @@ public sealed partial class UiAccessibilityTree : IDisposable
             MarkPaneChildrenChanged(previousParent);
             MarkPaneChildrenChanged(parent);
         }
-        else if (entry.Published.Previous != entry.Candidate.Previous || entry.Published.Next != entry.Candidate.Next
-            || entry.Published.Node.VirtualItem?.IsPlaceholder != entry.Candidate.Node.VirtualItem?.IsPlaceholder)
+        else if (entry.Published.Previous != entry.Previous || entry.Published.Next != entry.Next
+            || entry.Published.Node.VirtualItem?.IsPlaceholder != entry.Staged.VirtualItem?.IsPlaceholder)
         {
             MarkPaneChildrenChanged(parent);
         }
@@ -1022,7 +1035,7 @@ public sealed partial class UiAccessibilityTree : IDisposable
             return;
 
         pane.PaneChildrenChanged = _generation;
-        (_paneChildrenChanges ??= []).Add(pane.Candidate);
+        (_paneChildrenChanges ??= []).Add(pane.Snapshot());
     }
 
     private void NotifyPropertyChanges<T>(Action<T>? observer, List<T>? changes)
@@ -1056,17 +1069,18 @@ public sealed partial class UiAccessibilityTree : IDisposable
         if (_closingMenus is { Count: > 0 } menus)
             NotifySurfaces(events, menus, UiAccessibilityEventKind.MenuClosed, duringDisposal : true);
     }
-    private void CollectTextChanges(in UiAccessibilityNode previous, in UiAccessibilityElement current)
+    private void CollectTextChanges(Entry entry)
     {
-        var node = current.Node;
+        var previous = entry.Published.Node;
+        ref readonly var node = ref entry.Staged;
         if (node.Role is UiAccessibilityRole.ComboBox or UiAccessibilityRole.SearchBox or UiAccessibilityRole.SpinButton && previous.Value != node.Value)
-            (_textChanges ??= []).Add(new(UiAccessibilityTextProperty.Value, current, previous.Value ?? string.Empty, node.Value ?? string.Empty));
+            (_textChanges ??= []).Add(new(UiAccessibilityTextProperty.Value, entry.Snapshot(), previous.Value ?? string.Empty, node.Value ?? string.Empty));
         if (previous.ItemStatus != node.ItemStatus)
-            (_textChanges ??= []).Add(new(UiAccessibilityTextProperty.ItemStatus, current, previous.ItemStatus ?? string.Empty, node.ItemStatus ?? string.Empty));
+            (_textChanges ??= []).Add(new(UiAccessibilityTextProperty.ItemStatus, entry.Snapshot(), previous.ItemStatus ?? string.Empty, node.ItemStatus ?? string.Empty));
         if (previous.Name != node.Name && (node.Role != UiAccessibilityRole.Tooltip
             || ShownTooltip(previous) && ShownTooltip(node)))
         {
-            (_textChanges ??= []).Add(new(UiAccessibilityTextProperty.Name, current, previous.Name, node.Name));
+            (_textChanges ??= []).Add(new(UiAccessibilityTextProperty.Name, entry.Snapshot(), previous.Name, node.Name));
         }
         if (previous.Tooltip != node.Tooltip || previous.Hint != node.Hint || previous.ValidationMessage != node.ValidationMessage)
         {
@@ -1074,7 +1088,7 @@ public sealed partial class UiAccessibilityTree : IDisposable
             var newHelp = node.GetHelpText();
             if (oldHelp != newHelp)
             {
-                (_textChanges ??= []).Add(new(UiAccessibilityTextProperty.HelpText, current, oldHelp, newHelp));
+                (_textChanges ??= []).Add(new(UiAccessibilityTextProperty.HelpText, entry.Snapshot(), oldHelp, newHelp));
             }
         }
     }

@@ -54,7 +54,7 @@ public sealed unsafe partial class VulkanRendererBackend
                 return false;
         // Scene-generated/depth work must retain its execution contract even when
         // its CPU command bytes are unchanged.
-        foreach (var list in data.DrawLists)
+        foreach (var list in data.DrawLists.AsSpan())
             if (list.Scene3D is { } scene && !SupportsPartialDamage(scene, data.DisplayPos))
                 return false;
 

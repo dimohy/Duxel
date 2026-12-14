@@ -1,5 +1,11 @@
 # Duxel version history
 
+## 0.4.786
+
+- Duxel now builds draw lists through a shared path, skips empty primitive buffers and stops looking for retained batches once the cache is full. The remaining layers keep their original order. [Frame time and memory](rendering.md#frame-time-and-memory) compares 0.4.785 and 0.4.786 in the Gallery and CPU benchmarks.
+- The Vulkan renderer releases its temporary pipeline cache buffer as soon as the driver has read it. The accessibility tree creates snapshots for publication and events on demand.
+- Fixed missing rectangles when merging channels, opacity leaking into the next rectangle and the loss of channels containing only callbacks. [Download the Windows x64 Gallery](https://github.com/dimohy/Duxel/releases/download/v0.4.786/Duxel.Gallery-0.4.786-win-x64-nativeaot.zip) or [run the Gallery on Linux](../README.md#linux--bash). Both still use Duxel.Game and Duxel.Scenes 0.4.783.
+
 ## 0.4.785
 
 - Custom controls can use [`ButtonAt` and `InkCenter`](widget-sets.md#custom-buttons-at-fixed-coordinates) to handle input and center visible text within a rectangle. Existing `Center` alignment keeps its line metrics.

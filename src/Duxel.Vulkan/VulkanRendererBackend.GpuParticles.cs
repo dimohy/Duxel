@@ -51,7 +51,7 @@ public sealed unsafe partial class VulkanRendererBackend
         _particleStateUploadBytes = 0;
         var hasParticles = (data.GetCommandFeatures() & UiDrawCommandFeatures.GpuParticles) != 0;
         if (!hasParticles && _particleResources.Count == 0) return;
-        foreach (var list in data.DrawLists)
+        foreach (var list in data.DrawLists.AsSpan())
         {
         if ((list.GetCommandFeatures() & UiDrawCommandFeatures.GpuParticles) == 0) continue;
         foreach (var command in list.Commands.AsSpan())

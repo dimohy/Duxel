@@ -2877,11 +2877,6 @@ public sealed partial record class UiDrawData(
         get; init;
     }
     internal UiFrameStreams.Lease? Streams { get; init; }
-    public ulong DrawDataFrameId
-    {
-        get; init;
-    }
-
     public void Dispose() => ReleasePooled();
 
     /// <summary>Copy borrowed texture payloads before transferring exclusive frame ownership to another thread.

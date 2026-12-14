@@ -163,7 +163,7 @@ public sealed unsafe partial class VulkanRendererBackend
             entry.Visit = 2;
             _paintGroupOrder.Add(entry);
         }
-        foreach (var list in drawData.DrawLists)
+        foreach (var list in drawData.DrawLists.AsSpan())
             foreach (var command in list.Commands)
             {
                 if (_paintGroupOutputs.TryGetValue(command.TextureId, out var source))

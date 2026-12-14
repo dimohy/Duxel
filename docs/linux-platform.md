@@ -19,11 +19,21 @@ Run `dotnet --version`, `echo "$DISPLAY"`, and `vulkaninfo --summary` to check t
 
 Run the [Linux command in the README](../README.md#run-the-gallery) in a directory where you can save the C# launcher.
 
-The file restores [Duxel.Gallery.Linux 0.4.785](https://www.nuget.org/packages/Duxel.Gallery.Linux/0.4.785) and launches the Gallery. It uses Fontconfig to select installed fonts. Ubuntu 24.04 x64 on WSLg was checked with Mesa software Vulkan and Mesa Dozen. GPU and native Linux results can vary with the driver and window system.
+The file restores [Duxel.Gallery.Linux 0.4.786](https://www.nuget.org/packages/Duxel.Gallery.Linux/0.4.786) and launches the Gallery. It uses Fontconfig to select installed fonts. Ubuntu 24.04 x64 on WSLg was checked with Mesa software Vulkan and Mesa Dozen. GPU and native Linux results can vary with the driver and window system.
+
+### Verify slider input
+
+After downloading the launcher, run the following command with a new output directory. Keep the test window in focus until it closes.
+
+```bash
+dotnet run --file duxel_gallery_linux.cs -- --verify-pointer-performance ./slider-run
+```
+
+The test sends X11 events to its own window. It drags a standalone slider, then scrolls the Gallery slider into view and tests it with live and frozen diagnostics. In `slider-run/result.json`, check `Completed` and the recorded `Value` samples for each scenario. The timings include test scheduling and presentation acknowledgements. Measuring physical input or display latency requires a separate test.
 
 ## Build a Linux app
 
-Use [Duxel.Linux.App](https://www.nuget.org/packages/Duxel.Linux.App/0.4.785) as the Linux host. The [C# example](getting-started-fba.md) shows how to select the host while keeping the same UI code. Linux uses system window chrome, and Windows-specific options such as extended title bars and tray integration require the Windows host.
+Use [Duxel.Linux.App](https://www.nuget.org/packages/Duxel.Linux.App/0.4.786) as the Linux host. The [C# example](getting-started-fba.md) shows how to select the host while keeping the same UI code. Linux uses system window chrome, and Windows-specific options such as extended title bars and tray integration require the Windows host.
 
 From source build 0.4.616, the X11 host shows text being composed inside Material 3 and Fluent 2 editors when the input method offers XIM preedit callbacks. Confirming the text updates the bound value. Moving focus to another editor clears the previous editor's composition. Input methods that draw their own composition still deliver confirmed text through XIM. Use fonts that cover the language you enter. [Xlib input method callbacks](https://xorg.freedesktop.org/archive/current/doc/libX11/libX11/libX11.html#Preedit_Callbacks)
 

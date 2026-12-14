@@ -25,6 +25,8 @@ internal sealed partial class ObserverLinuxPointerVerificationScreen : UiScreen,
     private int _scenario, _ordinal;
     private bool _pressed;
     private long _sent;
+    private readonly LinuxSliderTarget _sliderTarget = new();
+    private UiRect _dragBounds;
     private UiVector2 _target;
     private ulong _pendingFrame;
     private double _dispatch, _build;
@@ -54,7 +56,7 @@ internal sealed partial class ObserverLinuxPointerVerificationScreen : UiScreen,
     public override void Render(UiImmediateContext ui)
     {
         if (_clock.Elapsed.TotalSeconds > 90)
-            throw new TimeoutException("Native pointer probe exceeded90 seconds.");
+            throw new TimeoutException("Native pointer probe exceeded 90 seconds.");
         var metrics = ui.GetRendererFrameMetrics();
         if (_pendingFrame != 0 && metrics.DrawDataFrameId == _pendingFrame)
         {
@@ -70,7 +72,9 @@ internal sealed partial class ObserverLinuxPointerVerificationScreen : UiScreen,
             {
                 Send(5, _target, 256);
                 _pressed = false;
-                Console.WriteLine("PASS native pointer : " + Scenarios[_scenario]);
+                if (_frames.TakeLast(Warmup + Samples).Select(frame => frame.Value).Distinct().Count() < 20)
+                    throw new InvalidOperationException($"Native drag did not change the slider binding in {Scenarios[_scenario]} at {_dragBounds}.");
+                Console.WriteLine("PASS native pointer: " + Scenarios[_scenario]);
                 _scenario++;
                 _ordinal = 0;
                 _settleFrames = 0;
@@ -103,21 +107,16 @@ internal sealed partial class ObserverLinuxPointerVerificationScreen : UiScreen,
         }
         if (!_pressed && !ui.IsMouseDown(0))
             _settleFrames++;
-        if (_sent == 0 && (_pressed || _settleFrames >= 3))
+        if (_sent == 0 && (_pressed || (_settleFrames >= 3 && _sliderTarget.TryGetBounds(ui, out _dragBounds))))
         {
-            var snapshot = _platform.AccessibilityTree.CaptureSnapshot();
-            var sliders = snapshot.Elements.Where(x => x.Node.Role == UiAccessibilityRole.Slider && x.Node.Name == "진행률").ToArray();
-            if (sliders.Length == 1)
-            {
-                var bounds = sliders[0].Node.Bounds;
-                // Stay inside the real slider's thumb travel, away from label/hit padding.
-                var fraction = .15f + (_ordinal % 24) * .025f;
-                _target = new((int)(bounds.X + 20 + (bounds.Width - 40) * fraction), (int)(bounds.Y + bounds.Height / 2));
-                _sent = Stopwatch.GetTimestamp();
-                Send(_pressed ? 6 : 4, _target, _pressed ? 256u : 0u);
-                _sendMilliseconds = Stopwatch.GetElapsedTime(_sent).TotalMilliseconds;
-                _pressed = true;
-            }
+            // Use the visible track for the entire gesture, away from label/hit padding.
+            var fraction = .15f + (_ordinal % 24) * .025f;
+            _target = new((int)(_dragBounds.X + 20 + (_dragBounds.Width - 40) * fraction),
+                (int)(_dragBounds.Y + _dragBounds.Height / 2));
+            _sent = Stopwatch.GetTimestamp();
+            Send(_pressed ? 6 : 4, _target, _pressed ? 256u : 0u);
+            _sendMilliseconds = Stopwatch.GetElapsedTime(_sent).TotalMilliseconds;
+            _pressed = true;
         }
         ui.RequestFrameAt(ui.GetTime() + .002);
     }
@@ -145,15 +144,12 @@ internal sealed partial class ObserverLinuxPointerVerificationScreen : UiScreen,
     {
         if (_frames.Count != Scenarios.Length * (Warmup + Samples))
             throw new InvalidOperationException("Pointer probe incomplete.");
-        foreach (var group in _frames.GroupBy(x => x.Scenario))
-            if (group.Select(x => x.Value).Distinct().Count() < 20)
-                throw new InvalidOperationException("Native drag did not change the real slider binding.");
         Write(true, null);
     }
     internal void Fail(Exception error) => Write(false, error.ToString());
     private void Write(bool complete, string? error) => File.WriteAllText(Path.Combine(_output, "result.json"),
         JsonSerializer.Serialize(new LinuxPointerResult(complete, error,
-            "Targeted XSendEvent through X11 poll/input and actual Fluent pointer hit testing; queue-presentation acknowledgement includes2ms probe scheduling. Not physical pointer or compositor/display latency.", _frames.ToArray()), LinuxPointerJson.Default.LinuxPointerResult));
+            "Targeted XSendEvent through X11 poll/input and actual Fluent pointer hit testing; queue-presentation acknowledgement includes 2 ms probe scheduling. Not physical pointer or compositor/display latency.", _frames.ToArray()), LinuxPointerJson.Default.LinuxPointerResult));
     public void Dispose()
     {
         _slider.Dispose();

@@ -126,11 +126,14 @@ public sealed partial class UiImmediateContext
     internal UiControlTypographyScope BeginControlTypography<TTypeface, TMetrics>(bool hasText, float scale = 1)
         where TTypeface : IUiTypographyTypeface where TMetrics : IUiTypographyMetrics
     {
-        var style = TMetrics.ThemeOverride(_theme);
-        if (style is { HasFontFaceOptions: true, Weight: null } styledFace)
-            style = styledFace with { Weight = TTypeface.Weight };
-        return BeginControlTypographyCore(style?.FontSize ?? TMetrics.FontSize, style?.LineHeight ?? TMetrics.LineHeight,
-            style?.LetterSpacing ?? TMetrics.LetterSpacing, hasText, scale, SelectTypographyFace<TTypeface>(style?.Weight), style);
+        // An absent override and an empty style both inherit every setting.
+        // Only synthesize a new style when the requested face lacks a weight.
+        var overrides = TMetrics.ThemeOverride(_theme);
+        if (overrides is { HasFontFaceOptions: true, Weight: null } requested)
+            overrides = requested with { Weight = TTypeface.Weight };
+        ref readonly var style = ref Nullable.GetValueRefOrDefaultRef(in overrides);
+        return BeginControlTypographyCore(style.FontSize ?? TMetrics.FontSize, style.LineHeight ?? TMetrics.LineHeight,
+            style.LetterSpacing ?? TMetrics.LetterSpacing, hasText, scale, SelectTypographyFace<TTypeface>(style.Weight), in style);
     }
 
     private static Func<UiTypographyFonts, UiTypographyFontPaths> SelectTypographyFace<TTypeface>(UiTextWeight? weight)
@@ -173,12 +176,12 @@ public sealed partial class UiImmediateContext
     internal bool HasControlTypography => _directTextEnabled && _platformTextBackend is IPlatformFontMetricsBackend && _typographyFonts is not null;
 
     private UiControlTypographyScope BeginControlTypographyCore(float size, float lineHeight, float letterSpacing, bool hasText, float scale,
-        Func<UiTypographyFonts, UiTypographyFontPaths> selectFace, UiTextDefaults? faceStyle = null)
+        Func<UiTypographyFonts, UiTypographyFontPaths> selectFace, in UiTextDefaults faceStyle = default)
     {
         var height = lineHeight * _textSettings.Scale * scale;
         var physicalSize = size * _textSettings.Scale * _contentScale * scale;
         var physicalSpacing = letterSpacing * _textSettings.Scale * _contentScale * scale;
-        var motion = ResolveTextMotion(faceStyle?.TextMotion);
+        var motion = ResolveTextMotion(faceStyle.TextMotion);
         var vector = IsVectorTextLayer(motion);
         if (!float.IsFinite(height) || height <= 0 || !float.IsFinite(physicalSize) || physicalSize <= 0
             || !float.IsFinite(physicalSpacing) || !vector && physicalSize > 512)
@@ -187,10 +190,10 @@ public sealed partial class UiImmediateContext
             return new(height);
         if (!_directTextEnabled || _platformTextBackend is not IPlatformFontMetricsBackend backend)
             throw new NotSupportedException("Fluent control text requires DirectText and a font-metrics backend.");
-        var fonts = faceStyle?.FontFamily ?? _typographyFonts
+        var fonts = faceStyle.FontFamily ?? _typographyFonts
             ?? throw new InvalidOperationException("Typography font faces have not been configured.");
-        var paths = faceStyle is { HasFontFaceOptions: true } requested
-            ? fonts.SelectFontFace(requested, _platformTextBackend as IPlatformFontVariantBackend) : selectFace(fonts);
+        var paths = faceStyle.HasFontFaceOptions
+            ? fonts.SelectFontFace(faceStyle, _platformTextBackend as IPlatformFontVariantBackend) : selectFace(fonts);
         var metricSize = vector ? physicalSize : MathF.Max(1, MathF.Round(physicalSize));
         PlatformFontMetrics metrics;
         if (TryGetControlFontMetrics(paths.Primary, metricSize, out var cached))
@@ -212,6 +215,11 @@ public sealed partial class UiImmediateContext
                 _controlMetricNext = (_controlMetricNext + 1) & 3;
             }
         }
+        // Resolve inherited paint before taking the snapshot. Keep the large value
+        // scope out of each branch of the nullable style/forced-color selection.
+        var shadow = faceStyle.Shadow ?? TextDefaults.Shadow;
+        var drawStyle = faceStyle.DrawStyle ?? TextDefaults.DrawStyle;
+        var brush = _theme.ForcedColors is not null ? null : faceStyle.ResolveBrush(TextDefaults.Brush);
         var scope = new UiControlTypographyScope(this, ControlFontEnvironment, _pushedFontSize,
             _controlTypographyHeight, _controlLetterSpacing, _controlTypographyMetrics, height, _controlTextMotion,
             _controlTextShadow, _controlTextDrawStyle, _controlTextBrush);
@@ -221,10 +229,9 @@ public sealed partial class UiImmediateContext
         _controlLetterSpacing = physicalSpacing;
         _controlTypographyMetrics = metrics;
         _controlTextMotion = motion;
-        _controlTextShadow = faceStyle?.Shadow ?? TextDefaults.Shadow;
-        _controlTextDrawStyle = faceStyle?.DrawStyle ?? TextDefaults.DrawStyle;
-        _controlTextBrush = _theme.ForcedColors is not null ? null
-            : faceStyle is { } face ? face.ResolveBrush(TextDefaults.Brush) : TextDefaults.Brush;
+        _controlTextShadow = shadow;
+        _controlTextDrawStyle = drawStyle;
+        _controlTextBrush = brush;
         return scope;
     }
     internal void RestoreControlTypography(UiControlFontEnvironment font, float size, float height,

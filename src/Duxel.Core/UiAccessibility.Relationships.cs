@@ -50,17 +50,17 @@ public sealed partial class UiAccessibilityTree
             if (!entry.HasPublished)
                 continue;
             var previous = entry.Published.Node;
-            var current = entry.Candidate.Node;
-            Collect(UiAccessibilityRelationshipProperty.LabeledBy, previous.LabeledBy, current.LabeledBy, entry.Candidate);
-            Collect(UiAccessibilityRelationshipProperty.ControllerFor, previous.ControlledElementId, current.ControlledElementId, entry.Candidate);
-            Collect(UiAccessibilityRelationshipProperty.ContainingGrid, previous.GridItem?.GridId, current.GridItem?.GridId, entry.Candidate);
+            ref readonly var current = ref entry.Staged;
+            Collect(UiAccessibilityRelationshipProperty.LabeledBy, previous.LabeledBy, current.LabeledBy, entry);
+            Collect(UiAccessibilityRelationshipProperty.ControllerFor, previous.ControlledElementId, current.ControlledElementId, entry);
+            Collect(UiAccessibilityRelationshipProperty.ContainingGrid, previous.GridItem?.GridId, current.GridItem?.GridId, entry);
         }
     }
-    private void Collect(UiAccessibilityRelationshipProperty property, string? previous, string? current, UiAccessibilityElement source)
+    private void Collect(UiAccessibilityRelationshipProperty property, string? previous, string? current, Entry source)
     {
         if (previous == current)
             return;
-        (_relationshipChanges ??= []).Add(new(property, source,
+        (_relationshipChanges ??= []).Add(new(property, source.Snapshot(),
             CaptureRelationshipTarget(previous, published: true), CaptureRelationshipTarget(current, published: false)));
     }
     private UiAccessibilityRelationshipTarget? CaptureRelationshipTarget(string? id, bool published)
@@ -73,7 +73,7 @@ public sealed partial class UiAccessibilityTree
             if (ancestry.Count >= _entries.Count)
                 throw new InvalidOperationException("Accessibility relationship ancestry cannot contain a parent cycle.");
             var entry = _entries[id];
-            var element = published ? entry.Published : entry.Candidate;
+            var element = published ? entry.Published : entry.Snapshot();
             ancestry.Add(element);
             id = element.Node.ParentId;
         }

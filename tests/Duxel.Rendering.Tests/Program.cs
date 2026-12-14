@@ -231,6 +231,7 @@ if (args.Length > 1 && args[1] == "--widget-tree-theme-only")
     return;
 }
 PolygonCoreTests.Run(Check);
+FrameSubmissionTests.Run(Check);
 
 if (args.Length > 1 && args[1] == "--polygon-core-only")
 {

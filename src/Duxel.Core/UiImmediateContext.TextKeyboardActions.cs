@@ -168,6 +168,11 @@ public sealed partial class UiImmediateContext
         if (pending is not { } action || _state.FocusedId != action.Editor)
             return;
 
+        DispatchTextKeyboardAction(action);
+    }
+
+    private void DispatchTextKeyboardAction(TextKeyboardAction action)
+    {
         var options = action.Options;
         if (options.SubmittedQuery is { } submitted && action.Query is { } query)
             submitted.Value = action.CompositionMap.Apply(query, action.Composition);

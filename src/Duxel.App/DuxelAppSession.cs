@@ -460,6 +460,13 @@ public sealed partial class DuxelAppSession
                         platformEventWake?.WakeEvents();
                     })
                     : null;
+                var missingGlyphsFromRender = 0;
+                Action<int> onMissingGlyph = codepoint =>
+                {
+                    if ((uint)codepoint <= 0xFFFFu && activeCodepointSet.Add(codepoint))
+                        missingGlyphsFromRender++;
+                };
+
                 // Keep the loop small so an on-stack JIT recompile doesn't interrupt a frame to compile the entire frame body.
                 while (!Volatile.Read(ref stopRequested) && !IsExitRequested && RenderNextFrame())
                 {
@@ -610,20 +617,7 @@ public sealed partial class DuxelAppSession
                     var logicalWidth = contentScale > 0f ? windowSize.Width / contentScale : windowSize.Width;
                     var logicalHeight = contentScale > 0f ? windowSize.Height / contentScale : windowSize.Height;
                     var displaySize = new UiVector2(logicalWidth, logicalHeight);
-                    var missingGlyphsFromRender = 0;
-
-                    void OnMissingGlyph(int codepoint)
-                    {
-                        if ((uint)codepoint > 0xFFFFu)
-                        {
-                            return;
-                        }
-
-                        if (activeCodepointSet.Add(codepoint))
-                        {
-                            missingGlyphsFromRender++;
-                        }
-                    }
+                    missingGlyphsFromRender = 0;
 
                     var fbScaleX = logicalWidth > 0f ? (float)framebufferSize.Width / logicalWidth : 1f;
                     var fbScaleY = logicalHeight > 0f ? (float)framebufferSize.Height / logicalHeight : 1f;
@@ -670,7 +664,7 @@ public sealed partial class DuxelAppSession
 
                     const bool imeComposing = false;
                     var allowMissingGlyphFallback = fullAtlasTask is null && incrementalAtlasTask is null;
-                    textSettings = new UiTextSettings(textScale, frameOptions.LineHeightScale, frameOptions.PixelSnap, frameOptions.UseBaseline, allowMissingGlyphFallback, OnMissingGlyph);
+                    textSettings = new UiTextSettings(textScale, frameOptions.LineHeightScale, frameOptions.PixelSnap, frameOptions.UseBaseline, allowMissingGlyphFallback, onMissingGlyph);
 
                     pendingGlyphs += newlyAdded;
 

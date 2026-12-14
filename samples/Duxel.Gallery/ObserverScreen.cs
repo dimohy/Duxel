@@ -467,7 +467,7 @@ internal sealed partial class ObserverScreen : UiScreen, IDisposable
                     _navigation.ApisForPage(page.Title));
                 if (!_navigationDrawer.IsOpen && _settings?.IsOpen != true)
                     frame.Navigate(ui);
-                _navigation.RenderPanel(ui, page.Title, frame.Render, navigationVisible : !_compactNavigation);
+                _navigation.RenderPanel(ui, page.Title, frame.RenderPanel, navigationVisible : !_compactNavigation);
                 break;
             }
         }

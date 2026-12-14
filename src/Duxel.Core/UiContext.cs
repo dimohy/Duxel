@@ -18,6 +18,7 @@ public sealed partial class UiContext(
     private readonly UiTextureId _fontTexture = fontTexture;
     private readonly UiTextureId _whiteTexture = whiteTexture;
     private readonly List<UiTextureUpdate> _textureUpdates = new();
+    private Action<UiTextureUpdate>? _queueTextureUpdate;
 
     private UiFrameInfo _frameInfo;
     private bool _windowObstructionIncreased;
@@ -978,6 +979,7 @@ public sealed partial class UiContext(
             throw new InvalidOperationException("Captured native input must be dispatched with its owning IME handler.");
         dispatch?.Dispatch();
         DiscardUnclaimedDrawData(preserveTextureUpdates: true);
+        _queueTextureUpdate ??= QueueTextureUpdate;
         if (ui is null)
         {
             ui = new UiImmediateContext(
@@ -1010,7 +1012,7 @@ public sealed partial class UiContext(
                 _reserveIndices,
                 _reserveCommands,
                 requestFrame: _frameInvalidator.Request,
-                queueTextureUpdate: QueueTextureUpdate,
+                queueTextureUpdate: _queueTextureUpdate,
                 resolveFontResource: _resolveFontResource,
                 directTextPrimaryFontPath: _directTextPrimaryFontPath,
                 directTextSecondaryFontPath: _directTextSecondaryFontPath,
@@ -1051,7 +1053,7 @@ public sealed partial class UiContext(
                 _reserveVertices,
                 _reserveIndices,
                 _reserveCommands,
-                QueueTextureUpdate,
+                _queueTextureUpdate,
                 _resolveFontResource,
                 _directTextPrimaryFontPath,
                 _directTextSecondaryFontPath,
@@ -1286,6 +1288,13 @@ public sealed partial class UiContext(
 
                 if (translatedClip.Width > 0f && translatedClip.Height > 0f)
                 {
+                    // The union is clipped to this viewport. No later command
+                    // can enlarge a region that already covers it completely.
+                    if (translatedClip == fallbackRect)
+                    {
+                        hasDirtyRect = true;
+                        return fallbackRect;
+                    }
                     if (!hasRect)
                     {
                         minX = translatedClip.X;

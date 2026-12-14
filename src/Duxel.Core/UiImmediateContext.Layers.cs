@@ -372,7 +372,7 @@ public sealed partial class UiImmediateContext
             return;
         }
 
-        var built = layerBuilder.Build();
+        using var built = layerBuilder.TakeBuiltLists();
         entry.BuilderInUse = false;
         if (entry.DependsOnFontAtlas)
             TrackLayerFontAtlasDependency();
@@ -383,15 +383,7 @@ public sealed partial class UiImmediateContext
 
         _builder = _builderStack.Pop();
 
-        try
-        {
-            CompleteLayer(frame, built.AsSpan(), replayClip);
-        }
-        finally
-        {
-            // Only recycle the list of references here. The layer cache or parent owns the geometry.
-            built.Return();
-        }
+        CompleteLayer(frame, built.Lists, replayClip);
     }
 
     private void CompleteLayer(in UiLayerFrame frame, ReadOnlySpan<UiDrawList> drawLists, UiRect replayClip)

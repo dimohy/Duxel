@@ -26,10 +26,8 @@ public sealed partial class UiAccessibilityTree
         };
     }
 
-    private UiAccessibilityNode MapWidgetNode(UiAccessibilityNode node, ref UiRect? revealBounds)
+    private UiAccessibilityNode MapWidgetNode(in UiAccessibilityNode node, ref UiRect? revealBounds)
     {
-        if (WidgetCoordinates == Matrix3x2.Identity && WidgetClipGeometry is null)
-            return node;
         if (!UiWidgetAffineLayout.TryInvert(WidgetCoordinates, out var inverse))
             throw new InvalidOperationException("Accessible widget coordinates must be invertible.");
         var geometry = new UiWidgetPointGeometry(node.Bounds, WidgetCoordinates, inverse, WidgetClipGeometry);
