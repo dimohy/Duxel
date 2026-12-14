@@ -411,6 +411,8 @@ public sealed record class DuxelWindowOptions
     /// <summary>On Windows, deliver letter keys captured by the IME as controls while no text editor is active.
     /// This leaves the user's IME mode unchanged and allows games to use WASD between chat messages.</summary>
     public bool UseLetterKeysOutsideEditors { get; init; }
+    /// <summary>Optional Windows camera input while holding the right mouse button in the client area.</summary>
+    public UiRelativePointer? RelativePointer { get; init; }
     public bool ShowMinimizeButton { get; init; } = true;
     public bool ShowMaximizeButton { get; init; } = true;
     public bool CenterOnScreen { get; init; } = true;
