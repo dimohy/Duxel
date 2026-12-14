@@ -130,6 +130,24 @@ internal static class Material3FabMenuTests
                 $"The checked toggle keeps the sibling fixed and accepts only input inside the current target (rtl={rtl})");
         }
 
+        // A browser text measurement can put the FAB at a fractional offset on either axis.
+        using (var toggle = Material.ToggleFloatingActionButton(trigger, new UiState<bool>(false).Binding,
+            new Material3ToggleFabOptions { UseAnimatedTarget = true }))
+        {
+            var origin = new UiVector2(477.2665f, 20.1f);
+            using (fixture.Build(ui =>
+            {
+                ui.EnableRootViewportContentLayout(contentPadding: 0);
+                ui.SetCursorScreenPos(origin);
+                toggle.Render(ui);
+            })) { }
+            var bounds = Find(trigger).Node.Bounds;
+            // Accessibility clips in absolute coordinates. Check both edges in that space.
+            check(bounds.X == origin.X && bounds.Y == origin.Y &&
+                bounds.X + bounds.Width == origin.X + 56 && bounds.Y + bounds.Height == origin.Y + 56,
+                $"A full-size animated target preserves its fractional origin ({bounds})");
+        }
+
         (UiRect Bounds, byte[] Pixels) Capture(UiWidget menu, string name, bool rtl)
         {
             var pixels = fixture.Capture(ui => DrawMenu(ui, menu, rtl));

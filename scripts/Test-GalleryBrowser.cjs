@@ -6,7 +6,9 @@ const { pathToFileURL } = require("node:url");
 const fs = require("node:fs");
 const http = require("node:http");
 const path = require("node:path");
-const { chromium } = require("playwright-core");
+const { chromium, firefox, webkit } = require("playwright-core");
+const channel = process.env.DUXEL_BROWSER || "chrome";
+const engine = channel === "firefox" ? firefox : channel === "webkit" ? webkit : chromium;
 
 const root = path.resolve(process.argv[2]);
 const output = path.resolve(process.argv[3]);
@@ -117,11 +119,13 @@ async function exercise(page, base) {
     await click("", "SearchBox");
     await waitFor(() => document.activeElement.tagName === "TEXTAREA");
     await page.keyboard.press("Control+a");
-    const cdp = await page.context().newCDPSession(page);
-    await cdp.send("Input.imeSetComposition", { text: "풍", selectionStart: 1, selectionEnd: 1 });
-    await page.waitForTimeout(220);
-    await snapshot("preedit");
-    await cdp.send("Input.insertText", { text: "풍차" });
+    if (engine === chromium) {
+        const cdp = await page.context().newCDPSession(page);
+        await cdp.send("Input.imeSetComposition", { text: "풍", selectionStart: 1, selectionEnd: 1 });
+        await page.waitForTimeout(220);
+        await snapshot("preedit");
+        await cdp.send("Input.insertText", { text: "풍차" });
+    } else await page.keyboard.insertText("풍차");
     await waitFor(() => duxel.semantics().some(n => n.role === "SearchBox" && n.value === "풍차"));
     await page.keyboard.press("Enter");
     await waitFor(() => gallery.selection() === "Windmill Hill");
@@ -189,6 +193,33 @@ async function exercise(page, base) {
     assert(neighbor.equals(await patch(310, 72)) && triangle.equals(await patch(490, 100)),
         "The masks must keep the interior shapes visible");
     await snapshot("nested-clips");
+
+    // Polygon masks and a cached transparent paint group share this example. Check
+    // final pixels too: a successful draw can still produce an all-white toolbar.
+    await select("Material 3 / HorizontalFloatingToolbar");
+    const action = await element("Apply", "Button");
+    const bar = await element("Toolbar with custom colors", "Toolbar");
+    const pixels = await page.evaluate(async ({ png, action, bar }) => {
+        const image = await createImageBitmap(new Blob([Uint8Array.from(atob(png), c => c.charCodeAt(0))]));
+        const canvas = document.createElement("canvas");
+        canvas.width = image.width;
+        canvas.height = image.height;
+        const context = canvas.getContext("2d", { willReadFrequently: true });
+        context.drawImage(image, 0, 0);
+        image.close();
+        const { data } = context.getImageData(action.x, action.y, action.w, action.h);
+        let ink = 0;
+        for (let i = 0; i < data.length; i += 4) if (Math.max(data[i], data[i+1], data[i+2]) < 145) ++ink;
+        const green = (x, y) => {
+            const [r, g, b] = context.getImageData(bar.x + x, bar.y + y, 1, 1).data;
+            return Math.abs(r - 25) + Math.abs(g - 72) + Math.abs(b - 64) < 10;
+        };
+        return { ink, cut: green(5, 5), body: green(5, bar.h / 2), opposite: green(bar.w - 5, bar.h - 5) };
+    }, { png: (await page.screenshot()).toString("base64"), action, bar });
+    assert(pixels.ink > 20, "The composited Apply button should have readable text");
+    assert(!pixels.cut && pixels.body && !pixels.opposite, "The six-sided toolbar should have two cut corners");
+    await snapshot("floating-toolbar");
+
     const pages = await page.evaluate(() => gallery.pages());
     assert(pages.length >= 314 && new Set(pages).size === pages.length);
     const report = [];
@@ -199,7 +230,8 @@ async function exercise(page, base) {
     }
     fs.writeFileSync(path.join(output, "pages.json"), JSON.stringify(report, null, 2));
     assert.equal(errors.length, 0, errors.slice(0, 4).join("\n"));
-    console.log("Passed", report.length, "screens, pointer, IME, resize, clips, particles, shadows and post-processing");
+    const input = engine === chromium ? "IME" : "Korean text";
+    console.log("Passed", report.length, "screens, pointer,", input + ", resize, clips, particles, shadows and post-processing");
 }
 
 async function standalone(browser) {
@@ -217,6 +249,12 @@ async function standalone(browser) {
         await page.waitForFunction(() => window.duxel?.stats?.frames >= 2 ||
             !document.querySelector("#status")?.children.length, null, { timeout: 45000 });
         assert.equal(await page.locator("#status").isVisible(), false, await page.locator("#status").textContent());
+        const label = await page.evaluate(() => {
+            const gl = document.querySelector("#duxel").getContext("webgl2");
+            const extension = gl.getExtension("WEBGL_debug_renderer_info");
+            return extension ? gl.getParameter(extension.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER);
+        });
+        console.log("WebGL 2", label);
         assert(await page.evaluate(() => gallery.pages().length >= 314 && gallery.selection() === "Button"));
         const button = await page.evaluate(() => duxel.semantics().find(n => n.name === "문서 만들기"));
         await page.mouse.click(button.x + button.w / 2, button.y + button.h / 2);
@@ -232,13 +270,14 @@ async function standalone(browser) {
 
 async function run() {
     fs.mkdirSync(output, { recursive: true });
-    assert(!fs.existsSync(path.join(output, "browser.log")), "Use a new output directory");
+    assert(!fs.existsSync(path.join(output, "browser.log")) && !fs.existsSync(path.join(output, "pages.json")), "Use a new output directory");
     server.listen(0, "127.0.0.1");
     await once(server, "listening");
-    const browser = await chromium.launch({
-        channel: process.env.DUXEL_BROWSER || "chrome",
-        args: ["--enable-unsafe-swiftshader", "--use-angle=swiftshader"]
-    });
+    const browser = await engine.launch(engine === chromium ? {
+        channel,
+        args: process.env.DUXEL_WEBGL === "software" ? ["--enable-unsafe-swiftshader", "--use-angle=swiftshader"] : []
+    } : {});
+    console.log(channel, browser.version());
     try {
         await standalone(browser);
         const page = await browser.newPage({ viewport: { width: 1280, height: 900 }, locale: "ko-KR" });

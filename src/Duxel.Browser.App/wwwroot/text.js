@@ -1,3 +1,24 @@
+// Some 32-bit ICO writers omit the legacy AND mask when the bitmap has its
+// own alpha channel. WebKit still expects padded mask rows after the pixels.
+function iconBytes(bytes) {
+    if (bytes.length < 62) return bytes;
+    const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    if (view.getUint32(0, true) !== 0x00010000 || view.getUint16(4, true) !== 1) return bytes;
+    const frame = view.getUint32(18, true);
+    const size = view.getUint32(14, true);
+    if (frame < 22 || frame + size !== bytes.length || size < 40 || view.getUint32(frame, true) !== 40 ||
+        view.getUint16(frame + 14, true) !== 32 || view.getUint32(frame + 16, true) !== 0) return bytes;
+    const width = bytes[6] || 256, height = bytes[7] || 256;
+    if (view.getInt32(frame + 4, true) !== width || view.getInt32(frame + 8, true) !== height * 2 ||
+        size !== 40 + width * height * 4) return bytes;
+
+    const mask = Math.ceil(width / 32) * 4 * height;
+    const padded = new Uint8Array(bytes.length + mask);
+    padded.set(bytes);
+    new DataView(padded.buffer).setUint32(14, size + mask, true);
+    return padded;
+}
+
 // Only embedded images and fonts are decoded. Rendering never fetches an arbitrary file name.
 export function createTextServices() {
     const surface = document.createElement("canvas");
@@ -10,17 +31,23 @@ export function createTextServices() {
     async function loadAsset(path, bytes) {
         if (/\.(otf|ttf|woff2)$/i.test(path)) {
             const family = "DuxelFont" + fonts.size;
+            // MountAssetsAsync loads several fonts concurrently. Reserve the family
+            // in manifest order before yielding, including regular and filled icons.
+            fonts.set(path, family);
             const font = await new FontFace(family, bytes.slice()).load();
             document.fonts.add(font);
-            fonts.set(path, family);
             return;
         }
         const image = new Image();
-        const uri = URL.createObjectURL(new Blob([bytes.slice()]));
+        const extension = path.slice(path.lastIndexOf(".") + 1).toLowerCase();
+        const mime = extension === "ico" ? "image/x-icon" : "image/" + (extension === "jpg" ? "jpeg" : extension);
+        const uri = URL.createObjectURL(new Blob([extension === "ico" ? iconBytes(bytes) : bytes], { type: mime }));
         try {
             image.src = uri;
             await image.decode();
             images.set(path, image);
+        } catch (error) {
+            throw new Error("Failed to decode " + path + ": " + error.message, { cause: error });
         } finally {
             URL.revokeObjectURL(uri);
         }

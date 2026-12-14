@@ -191,8 +191,9 @@ public static partial class Material
             var minimum = InteractiveLayoutSize(context, MinimumTargetSize);
             var width = MathF.Min(allocation.Width, MathF.Max(surface.Width, minimum));
             var height = MathF.Min(allocation.Height, MathF.Max(surface.Height, minimum));
-            return new(Math.Clamp(surface.X - (width - surface.Width) * .5f, allocation.X, allocation.X + allocation.Width - width),
-                Math.Clamp(surface.Y - (height - surface.Height) * .5f, allocation.Y, allocation.Y + allocation.Height - height),
+            // Subtract sizes before adding a fractional origin. (x + width) - width can round below x.
+            return new(Math.Clamp(surface.X - (width - surface.Width) * .5f, allocation.X, allocation.X + (allocation.Width - width)),
+                Math.Clamp(surface.Y - (height - surface.Height) * .5f, allocation.Y, allocation.Y + (allocation.Height - height)),
                 width, height);
         }
 
