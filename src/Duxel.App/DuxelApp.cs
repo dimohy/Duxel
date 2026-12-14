@@ -408,6 +408,9 @@ public sealed record class DuxelWindowOptions
     public string Title { get; init; } = "Duxel";
     public bool VSync { get; init; } = true;
     public bool Resizable { get; init; } = true;
+    /// <summary>On Windows, deliver letter keys captured by the IME as controls while no text editor is active.
+    /// This leaves the user's IME mode unchanged and allows games to use WASD between chat messages.</summary>
+    public bool UseLetterKeysOutsideEditors { get; init; }
     public bool ShowMinimizeButton { get; init; } = true;
     public bool ShowMaximizeButton { get; init; } = true;
     public bool CenterOnScreen { get; init; } = true;
@@ -550,5 +553,3 @@ public sealed record class DuxelFrameOptions
         get; init;
     }
 }
-
-

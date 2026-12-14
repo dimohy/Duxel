@@ -14,6 +14,11 @@ public sealed partial class WindowsImeHandler
     private PendingCaretPlacement? _lastAppliedCaretPlacement;
     private Exception? _operationFailure;
 
+    internal bool HasTextOwner
+    {
+        get { lock (_imeStateLock) return _activeInputId is not null; }
+    }
+
     private void UpdateCompositionOwner(string? input, WindowsInputScope scope = WindowsInputScope.Default)
     {
         if (!string.IsNullOrEmpty(input))
