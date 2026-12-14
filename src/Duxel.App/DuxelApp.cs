@@ -189,7 +189,8 @@ public static class DuxelApp
             || string.Equals(raw, "yes", StringComparison.OrdinalIgnoreCase);
     }
 
-    internal static UiFontAtlas BuildFontAtlas(DuxelFontOptions options, HashSet<int> codepoints, bool useStartupSettings)
+    internal static UiFontAtlas BuildFontAtlas(DuxelFontOptions options, HashSet<int> codepoints, bool useStartupSettings,
+        bool persist = true)
     {
         if (string.IsNullOrWhiteSpace(options.PrimaryFontPath))
         {
@@ -206,13 +207,14 @@ public static class DuxelApp
             throw new FileNotFoundException("Secondary font file not found.", options.SecondaryFontPath);
         }
 
-        var ascii = new List<int>(codepoints.Count);
+        var hasSecondary = !string.IsNullOrWhiteSpace(options.SecondaryFontPath);
+        var primary = new List<int>(codepoints.Count);
         var nonAscii = new List<int>();
         foreach (var codepoint in codepoints)
         {
-            if (codepoint <= 0x7E)
+            if (!hasSecondary || codepoint <= 0x7E)
             {
-                ascii.Add(codepoint);
+                primary.Add(codepoint);
             }
             else
             {
@@ -220,45 +222,16 @@ public static class DuxelApp
             }
         }
 
-        ascii.Sort();
-        nonAscii.Sort();
-
         var fontSize = useStartupSettings ? options.StartupFontSize : options.FontSize;
         var atlasWidth = useStartupSettings ? options.StartupAtlasWidth : options.AtlasWidth;
         var atlasHeight = useStartupSettings ? options.StartupAtlasHeight : options.AtlasHeight;
         var padding = useStartupSettings ? options.StartupPadding : options.Padding;
         var oversample = useStartupSettings ? options.StartupOversample : options.Oversample;
-        const bool includeKerning = false;
-
-        if (!string.IsNullOrWhiteSpace(options.SecondaryFontPath) && nonAscii.Count > 0)
-        {
-            var sources = new List<UiFontSource>
-            {
-                new(options.PrimaryFontPath, ascii, 0, 1f),
-                new(options.SecondaryFontPath, nonAscii, 1, options.SecondaryScale)
-            };
-
-            return UiFontAtlasBuilder.CreateFromTtfMerged(
-                sources,
-                fontSize,
-                atlasWidth,
-                atlasHeight,
-                padding,
-                oversample,
-                includeKerning
-            );
-        }
-
-        return UiFontAtlasBuilder.CreateFromTtf(
-            options.PrimaryFontPath,
-            ascii,
-            fontSize,
-            atlasWidth,
-            atlasHeight,
-            padding,
-            oversample,
-            includeKerning
-        );
+        UiFontSource[] sources = nonAscii.Count == 0
+            ? [new(options.PrimaryFontPath, primary)]
+            : [new(options.PrimaryFontPath, primary), new(options.SecondaryFontPath!, nonAscii, 1, options.SecondaryScale)];
+        return UiFontAtlasBuilder.CreateFromTtfMerged(sources, fontSize, atlasWidth, atlasHeight, padding,
+            oversample, includeKerning: false, persist, allowMissing: !hasSecondary || !persist);
     }
 
     internal static void ConfigureContext(UiContext context, DuxelAppOptions options, IPlatformBackend platform)

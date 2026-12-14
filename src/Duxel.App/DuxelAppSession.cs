@@ -729,13 +729,15 @@ public sealed partial class DuxelAppSession
                             && (pendingGlyphs >= frameOptions.FontRebuildBatchSize
                                 || (currentTime - lastFontRebuildTime) >= frameOptions.FontRebuildMinIntervalSeconds)))
                     {
-                        var useStartupSettings = fontOptions.FastStartup && fullAtlasTask is not null;
                         var snapshotCodepoints = new HashSet<int>(activeCodepointSet);
 
                         var scheduledVersion = atlasBuildVersion + 1;
                         atlasBuildVersion = scheduledVersion;
                         incrementalAtlasTaskVersion = scheduledVersion;
-                        incrementalAtlasTask = Task.Run(() => DuxelApp.BuildFontAtlas(fontOptions, snapshotCodepoints, useStartupSettings));
+                        // The snapshot can include committed IME or keyboard input.
+                        // Reuse configured glyphs, but never persist the user's working set.
+                        incrementalAtlasTask = Task.Run(() => DuxelApp.BuildFontAtlas(fontOptions, snapshotCodepoints,
+                            useStartupSettings: false, persist: false));
                         incrementalAtlasTask.ContinueWith(_ => RequestFrame(), TaskContinuationOptions.ExecuteSynchronously);
                         pendingGlyphs = 0;
                         lastFontRebuildTime = currentTime;

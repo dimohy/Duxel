@@ -9,6 +9,13 @@
     <IsAotCompatible>true</IsAotCompatible>
     <JsonSerializerIsReflectionEnabledByDefault>false</JsonSerializerIsReflectionEnabledByDefault>
   </PropertyGroup>
+  <!-- Fluent2 -> App -> Vulkan and the direct renderer reference share an output path.
+       Build a single validation variant so parallel builds cannot race to replace its DLL. -->
+  <ItemDefinitionGroup>
+    <ProjectReference>
+      <AdditionalProperties>DuxelValidationHooks=true</AdditionalProperties>
+    </ProjectReference>
+  </ItemDefinitionGroup>
   <ItemGroup>
     <None Include="Fixtures/CubicOutline.otf" CopyToOutputDirectory="PreserveNewest" />
     <Compile Include="../Shared/SliderDirectionPixelFixture.cs" Link="SliderDirectionPixelFixture.cs" />
@@ -20,6 +27,6 @@
     <ProjectReference Include="../../src/Duxel.Core.Dsl.Generator/Duxel.Core.Dsl.Generator.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
     <ProjectReference Include="../../src/Duxel.Fluent2/Duxel.Fluent2.csproj" />
     <ProjectReference Include="../../src/Duxel.Platform.Linux/Duxel.Platform.Linux.csproj" />
-    <ProjectReference Include="../../src/Duxel.Vulkan/Duxel.Vulkan.csproj" AdditionalProperties="DuxelValidationHooks=true" />
+    <ProjectReference Include="../../src/Duxel.Vulkan/Duxel.Vulkan.csproj" />
   </ItemGroup>
 </Project>

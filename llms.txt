@@ -43,7 +43,7 @@ These links track main. Match the consuming app's resolved package version befor
 - [CodeEditor options](https://raw.githubusercontent.com/dimohy/Duxel/main/src/Duxel.Core/UiCodeEditor.cs) — Bind text and provide completion and parameter help.
 - [C# argument context](https://raw.githubusercontent.com/dimohy/Duxel/main/src/Duxel.Core/UiCSharpCall.cs) — Resolve nested calls, overloads and named arguments.
 - [YAML playground lessons](https://raw.githubusercontent.com/dimohy/Duxel/main/samples/Duxel.Gallery/GalleryYamlLessons.cs) — Find an editable example by widget name.
-- [Rendering experiments](https://raw.githubusercontent.com/dimohy/Duxel/main/docs/rendering.md) — Compare frame time and memory across releases, measure CPU draw-list time and inspect layer reuse and curve error.
+- [Rendering experiments](https://raw.githubusercontent.com/dimohy/Duxel/main/docs/rendering.md) — Share font and Vulkan caches across apps, compare frame time and memory across releases, measure CPU draw-list time and inspect layer reuse and curve error.
 - [Games and the editor](https://raw.githubusercontent.com/dimohy/Duxel/main/docs/game.md) — Match Gallery package references to Duxel.Game runtime, shared scenes and Game Studio.
 - [Gallery page names](https://raw.githubusercontent.com/dimohy/Duxel/main/samples/Duxel.Gallery/GalleryNavigation.cs): Identify a page before requesting a presentation check.
 
@@ -61,7 +61,7 @@ These links track main. Match the consuming app's resolved package version befor
 - [AI 안내와 API별 소스](https://raw.githubusercontent.com/dimohy/Duxel/main/docs/duxel-agent-reference.ko.md): 버전 확인, 작업별 예제와 문제 해결.
 - [문서 목록](https://raw.githubusercontent.com/dimohy/Duxel/main/docs/README.ko.md): 작업별 안내서.
 - [갤러리 안내](https://raw.githubusercontent.com/dimohy/Duxel/main/docs/gallery-navigation.ko.md) — API 레퍼런스, YAML 편집과 종합 예제.
-- [렌더링 실험](https://raw.githubusercontent.com/dimohy/Duxel/main/docs/rendering.ko.md) — 장면을 재사용하고 측정값을 읽는 방법.
+- [렌더링 실험](https://raw.githubusercontent.com/dimohy/Duxel/main/docs/rendering.ko.md) — 앱 간 글꼴·Vulkan 캐시 공유 방법과 장면 재사용, 렌더링 측정값 해석.
 - [게임과 에디터](https://raw.githubusercontent.com/dimohy/Duxel/main/docs/game.ko.md) — 갤러리와 게임 스튜디오에서 같은 장면을 실행하는 방법.
 - [위젯 세트](https://raw.githubusercontent.com/dimohy/Duxel/main/docs/widget-sets.ko.md): 패키지, 테마, Fluent 2 밀도, 분할선 선택.
 - [YAML 안내](https://raw.githubusercontent.com/dimohy/Duxel/main/docs/dsl.ko.md): 상태, 바인딩과 C# 동작.

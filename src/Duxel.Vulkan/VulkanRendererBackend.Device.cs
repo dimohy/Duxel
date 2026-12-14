@@ -832,10 +832,9 @@ public sealed unsafe partial class VulkanRendererBackend
             + policy.PipelineCacheUuid
             + ".bin";
 
-        return Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "Duxel",
-            fileName);
+        return DuxelRuntimeCache.GetDirectory() is { } directory
+            ? Path.Combine(directory, fileName)
+            : string.Empty;
     }
 
     private static string GetPhysicalDeviceName(PhysicalDeviceProperties properties)

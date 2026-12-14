@@ -1,10 +1,10 @@
+using Duxel.Core;
 using Microsoft.Win32.SafeHandles;
 using System.Buffers.Binary;
 using System.Diagnostics;
 using System.IO;
 using System.IO.Hashing;
 using System.Runtime.InteropServices;
-using System.Security;
 
 namespace Duxel.Vulkan;
 
@@ -103,7 +103,7 @@ public sealed unsafe partial class VulkanRendererBackend
             return;
         }
 
-        if (TrySavePipelineCacheData(data))
+        if (DuxelRuntimeCache.TryWrite(_pipelineCachePath, data, "PipelineCache", LogPipelineCache, flushToDisk: true))
         {
             _pipelineCacheSize = size;
             _pipelineCacheHash = hash;
@@ -160,7 +160,7 @@ public sealed unsafe partial class VulkanRendererBackend
             input = null; // The task result is owned by CreatePipelineCache.
             return result;
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or SecurityException)
+        catch (Exception ex) when (DuxelRuntimeCache.IsUnavailable(ex))
         {
             LogPipelineCache($"PipelineCache[ReadUnavailable] {ex.Message}");
             return null;
@@ -188,61 +188,6 @@ public sealed unsafe partial class VulkanRendererBackend
         var expectedUuid = Convert.FromHexString(_devicePolicy.PipelineCacheUuid);
         return expectedUuid.Length is 16
             && data.Slice(16, expectedUuid.Length).SequenceEqual(expectedUuid);
-    }
-
-    private bool TrySavePipelineCacheData(ReadOnlySpan<byte> data)
-    {
-        if (string.IsNullOrWhiteSpace(_pipelineCachePath))
-        {
-            return false;
-        }
-
-        var directory = Path.GetDirectoryName(_pipelineCachePath);
-        if (string.IsNullOrWhiteSpace(directory))
-        {
-            return false;
-        }
-
-        var temporaryPath = _pipelineCachePath
-            + "."
-            + Environment.ProcessId.ToString(System.Globalization.CultureInfo.InvariantCulture)
-            + "."
-            + Guid.NewGuid().ToString("N")
-            + ".tmp";
-        try
-        {
-            Directory.CreateDirectory(directory);
-            using (var stream = new FileStream(
-                temporaryPath,
-                FileMode.CreateNew,
-                FileAccess.Write,
-                FileShare.None,
-                bufferSize: 4096,
-                FileOptions.SequentialScan))
-            {
-                stream.Write(data);
-                stream.Flush(flushToDisk: true);
-            }
-
-            File.Move(temporaryPath, _pipelineCachePath, overwrite: true);
-            return true;
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or SecurityException)
-        {
-            LogPipelineCache($"PipelineCache[PersistenceUnavailable] {ex.Message}");
-            return false;
-        }
-        finally
-        {
-            try
-            {
-                File.Delete(temporaryPath);
-            }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or SecurityException)
-            {
-                LogPipelineCache($"PipelineCache[TemporaryCleanupUnavailable] {ex.Message}");
-            }
-        }
     }
 
     private void LogPipelineCache(string message)

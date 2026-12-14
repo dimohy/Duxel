@@ -151,11 +151,45 @@ internal static unsafe partial class Program
             "Atlas oversampling preserves logical advance, negative baseline bearing and nonempty coverage");
         Throws<ArgumentException>(() => next.TryRasterize(cjkPath, '정', glyphIndex + 1, 18, 2, 1, 1, out _),
             "Mismatched atlas glyph IDs fail explicitly");
+        CheckAtlasReplacement(output, latinPath, cjkPath, Check);
         RunTextRender(cjkPath, atlas, Check);
         File.WriteAllText(Path.Combine(output, "result.json"), JsonSerializer.Serialize(new LinuxTextResult(
             RuntimeInformation.FrameworkDescription, RuntimeInformation.OSDescription,
             RuntimeInformation.ProcessArchitecture.ToString(), "text", [latinPath, cjkPath], checks.Count, checks, sampleResults),
             LinuxValidationJson.Default.LinuxTextResult));
+    }
+
+    private static void CheckAtlasReplacement(string output, string original, string replacement, Action<bool, string> check)
+    {
+        const string key = "DUXEL_FONT_DISK_CACHE";
+        var setting = Environment.GetEnvironmentVariable(key);
+        var path = Path.Combine(output, "replaced.ttf");
+        var pending = path + ".new";
+        static UiFontAtlas Build(string path) =>
+            UiFontAtlasBuilder.CreateFromTtf(path, new int[] { 'A', 'V', 'i', 'g' }, 22, 256, 128);
+        try
+        {
+            // Bypass disk hits to force the backend to resolve the open FreeType face.
+            Environment.SetEnvironmentVariable(key, "0");
+            UiFontAtlasBuilder.ClearCache();
+            File.Copy(original, path);
+            var before = Build(path);
+            File.Copy(replacement, pending);
+            File.Move(pending, path, overwrite: true);
+            var after = Build(path);
+            UiFontAtlasBuilder.ClearCache();
+            var expected = Build(replacement);
+            check(!before.Pixels.AsSpan().SequenceEqual(after.Pixels)
+                && after.Pixels.AsSpan().SequenceEqual(expected.Pixels)
+                && after.Glyphs.SequenceEqual(expected.Glyphs), "An atomically replaced font uses the new native face and placement");
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(key, setting);
+            UiFontAtlasBuilder.ClearCache();
+            File.Delete(path);
+            File.Delete(pending);
+        }
     }
 
     private static void CheckLineSeparatorGeometry(LinuxPlatformTextBackend backend, string font, Action<bool, string> check)

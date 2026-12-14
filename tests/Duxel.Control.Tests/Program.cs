@@ -27,6 +27,7 @@ using (var paint = new UiPaintGroupContent(popupBounds, popupScale, [], UiPaintG
 OwnedPopupOutlineTests.Run(Check);
 var output = Path.GetFullPath(args[0]);
 Directory.CreateDirectory(Path.GetDirectoryName(output)!);
+FontAtlasCacheTests.Run(Check, Path.GetDirectoryName(output)!);
 File.WriteAllText(output, JsonSerializer.Serialize(new ControlValidationResult(
     RuntimeInformation.FrameworkDescription, checks.Count, checks.ToArray(),
     ProgressMotionTests.ImmediateConstructionBytes, ProgressMotionTests.AnimatedConstructionBytes), ControlValidationJson.Default.ControlValidationResult));
