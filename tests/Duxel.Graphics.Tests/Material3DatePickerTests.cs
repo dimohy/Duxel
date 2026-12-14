@@ -602,7 +602,8 @@ internal static class Material3DatePickerTests
     {
         const int width = 500;
         const int height = 570;
-        using var fixture = new PresentationReuseTests.Fixture(2, false, PresentationTestPlatform.Create(width, height));
+        // Pixel() below indexes readback rows by this exact width, including on scaled monitors.
+        using var fixture = new PresentationReuseTests.Fixture(2, false, PresentationTestPlatform.CreatePixelSized(width, height));
         using var tree = new UiAccessibilityTree();
         fixture.Context.SetDesign(Material3Theme.Light);
         fixture.Context.SetAccessibilityTree(tree);

@@ -9,6 +9,7 @@
 | [YAML로 화면 만들기](dsl.ko.md) | Quick Note부터 바인딩, C# 동작, 화면 재사용과 Hot Reload까지 |
 | [C# 앱 만들기](getting-started-fba.ko.md) | 같은 화면을 Windows와 Linux에서 실행하는 방법 |
 | [패키지 선택하기](widget-sets.ko.md) | 호스트 의존성, Fluent 2와 Material 3 선택, 혼합 사용과 확장 |
+| [브라우저에서 실행하기](browser.ko.md) | WebAssembly 갤러리 빌드, HTML 실행과 WebGL 2 검증 |
 | [갤러리 둘러보기](gallery-navigation.ko.md) | 즉시 모드 GUI 체험, 위젯 사용법 확인과 예제 코드 복사 |
 | [갤러리에서 YAML 편집하기](dsl.ko.md#갤러리에서-yaml-편집하기) | 실시간 미리보기, 바인딩, 오류 복구와 NativeAOT |
 | [코드 편집기와 서식 있는 라벨](widget-sets.ko.md#코드-편집기와-서식-있는-라벨) | 자동 완성, 인자 안내, 마크다운과 글자색 지정 |

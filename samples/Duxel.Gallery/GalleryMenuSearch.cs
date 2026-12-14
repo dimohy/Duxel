@@ -32,7 +32,7 @@ internal sealed class GalleryMenuSearch : UiArrangedChildrenWidget
         if (query == _query)
             return;
         _query = query;
-        var search = query.Normalize(NormalizationForm.FormKC).Trim();
+        var search = NormalizeForSearch(query).Trim();
         var terms = search.Split(null as char[], StringSplitOptions.RemoveEmptyEntries);
         _searching = terms.Length > 0;
         _rows.Matches = _searching ? _index.Where(entry => terms.All(term => entry.Searchable.Contains(term, StringComparison.OrdinalIgnoreCase)))
@@ -64,11 +64,22 @@ internal sealed class GalleryMenuSearch : UiArrangedChildrenWidget
         return size;
     }
 
+    private static string NormalizeForSearch(string text)
+    {
+#if DUXEL_BROWSER
+        // The .NET browser runtime supports canonical normalization. Use native NFKC
+        // for compatibility characters (including full-width API names) on the web.
+        return GallerySite.Normalize(text);
+#else
+        return text.Normalize(NormalizationForm.FormKC);
+#endif
+    }
+
     private sealed class Entry(GalleryDestination destination, string? apiText)
     {
         internal GalleryDestination Destination => destination;
-        internal string Searchable { get; } = string.Join(' ', destination.Label, destination.Key, destination.Page,
-            destination.Section, destination.Category, apiText).Normalize(NormalizationForm.FormKC);
+        internal string Searchable { get; } = NormalizeForSearch(string.Join(' ', destination.Label, destination.Key, destination.Page,
+            destination.Section, destination.Category, apiText));
 
         internal int Rank(string query)
         {

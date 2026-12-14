@@ -3,18 +3,30 @@ using System.Text;
 
 namespace Duxel.Core;
 
-internal sealed class IcuUnicode(nint library, string suffix)
+internal interface IParagraphUnicode
 {
-    internal static readonly Lazy<IcuUnicode> Instance = new(Load);
+    int Property(int rune, int property);
+    string? LikelyScript(string name);
+    int[] Boundaries(string text, string locale);
+}
+
+internal sealed class IcuUnicode(nint library, string suffix) : IParagraphUnicode
+{
+    internal static IParagraphUnicode? Browser { private get; set; }
+    internal static readonly Lazy<IParagraphUnicode> Instance = new(() => OperatingSystem.IsBrowser()
+        ? Browser ?? throw new PlatformNotSupportedException("Start the Duxel browser host before formatting text.")
+        : Load());
 
     private const int LineIterator = 2;
     private readonly Open _open = Export<Open>(library, "ubrk_open" + suffix);
     private readonly Next _next = Export<Next>(library, "ubrk_next" + suffix);
     private readonly Close _close = Export<Close>(library, "ubrk_close" + suffix);
-    internal readonly GetProperty Property = Export<GetProperty>(library, "u_getIntPropertyValue" + suffix);
+    private readonly GetProperty _property = Export<GetProperty>(library, "u_getIntPropertyValue" + suffix);
     private readonly AddLikelySubtags _addLikelySubtags = Export<AddLikelySubtags>(library, "uloc_addLikelySubtags" + suffix);
 
-    internal string? LikelyScript(string name)
+    public int Property(int rune, int property) => _property(rune, property);
+
+    public string? LikelyScript(string name)
     {
         var buffer = new byte[256];
         var status = 0;
@@ -27,7 +39,7 @@ internal sealed class IcuUnicode(nint library, string suffix)
             ? locale.Substring(separator + 1, 4) : null;
     }
 
-    internal int[] Boundaries(string text, string locale)
+    public int[] Boundaries(string text, string locale)
     {
         var buffer = GCHandle.Alloc(text, GCHandleType.Pinned);
         nint iterator = 0;

@@ -1,0 +1,490 @@
+import { fullscreen, sceneEffects } from "./effects.js";
+import { particleRenderer } from "./particles.js";
+import { rasterizeScene } from "./vector.js";
+import { vertex, fragment, shapes, shapePaint } from "./ui-shaders.js";
+import { meshVertex, meshFragment } from "./mesh-shaders.js";
+
+export function createRenderer(canvas, runtime) {
+    const gl = canvas.getContext("webgl2", { alpha: false, depth: true, antialias: true, premultipliedAlpha: true });
+    if (!gl) throw new Error("Duxel requires WebGL 2. Check your browser's graphics settings.");
+    const programs = [];
+    function program(vs, fs) {
+        const id = gl.createProgram();
+        for (const [kind, code] of [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]]) {
+            const shader = gl.createShader(kind);
+            gl.shaderSource(shader, "#version 300 es\nprecision highp float;\nprecision highp int;\n" + code);
+            gl.compileShader(shader);
+            if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(shader));
+            gl.attachShader(id, shader);
+            gl.deleteShader(shader);
+        }
+        gl.linkProgram(id);
+        if (!gl.getProgramParameter(id, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(id));
+        programs.push(id);
+        gl.useProgram(id);
+        const p = { id, vao: gl.createVertexArray() };
+        for (let i = 0; i < gl.getProgramParameter(id, gl.ACTIVE_UNIFORMS); ++i) {
+            const name = gl.getActiveUniform(id, i).name;
+            p[name] = gl.getUniformLocation(id, name);
+        }
+        if (p.fields) gl.uniform1i(p.fields, 1);
+        if (p.secondary) gl.uniform1i(p.secondary, 7);
+        if (p.bones) gl.uniform1i(p.bones, 2);
+        if (p.shadowAtlas) gl.uniform1i(p.shadowAtlas, 6);
+        return p;
+    }
+    const triangles = program(vertex, fragment);
+    let quads, shapeFragment, clippedQuads, clippedTriangles;
+    function createQuads(src) {
+        const p = program(shapes, src);
+        gl.bindVertexArray(p.vao);
+        gl.bindBuffer(gl.ARRAY_BUFFER, corners);
+        attrib(0, 2, gl.FLOAT, 8, 0);
+        gl.bindVertexArray(null);
+        return p;
+    }
+    function configure(compositing, ripple) {
+        shapeFragment = "#define DUXEL_WEBGL\n" + compositing + "\n" + ripple + "\n" + shapePaint;
+        quads = createQuads(shapeFragment);
+    }
+    function createClippedTriangles() {
+        const p = program(vertex, "#define DUXEL_CLIP\n" + fragment);
+        gl.bindVertexArray(p.vao);
+        gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, indices);
+        return p;
+    }
+    const meshes = program(meshVertex, meshFragment);
+    const effects = sceneEffects(gl, program, newTexture);
+    const particles = particleRenderer(gl, program, newTexture, runtime);
+    const textures = new Map(), models = new Map();
+    const buffers = Array.from({ length: 6 }, () => gl.createBuffer());
+    const [vertices, indices, rectangles, circles, corners, instances] = buffers;
+    const statistics = { draws: 0, triangles: 0, meshes: 0, uploaded: 0, textures: 0, models: 0, missing: 0, variants: {} };
+    const data = (p, length) => runtime.localHeapViewU8().subarray(p >>> 0, (p >>> 0) + length);
+    const floats = (p, count) => runtime.localHeapViewF32().subarray(p >>> 2, (p >>> 2) + count);
+    const matrix = new Float32Array(16);
+    const view = new Float32Array(4);
+    let current, surface, depthScope, tick = 0, modelBytes = 0;
+    let dx, dy, opacity, source, flags, visible, clipIndex;
+    const buffer = gl.createFramebuffer(), depth = gl.createRenderbuffer();
+    const limit = gl.getParameter(gl.MAX_TEXTURE_SIZE);
+
+    function newTexture(filter = gl.LINEAR) {
+        const id = gl.createTexture();
+        gl.bindTexture(gl.TEXTURE_2D, id);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, filter);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, filter);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+        return id;
+    }
+    gl.activeTexture(gl.TEXTURE1);
+    const fields = newTexture(gl.NEAREST);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32UI, 1, 1, 0, gl.RGBA_INTEGER, gl.UNSIGNED_INT, null);
+    gl.activeTexture(gl.TEXTURE2);
+    const bones = newTexture(gl.NEAREST);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, 4, 1, 0, gl.RGBA, gl.FLOAT, null);
+    gl.activeTexture(gl.TEXTURE0);
+    const white = { id: newTexture(), flags: 0 };
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([255,255,255,255]));
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    gl.depthFunc(gl.LEQUAL);
+    gl.bindBuffer(gl.ARRAY_BUFFER, corners);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([0,0, 1,0, 1,1, 0,0, 1,1, 0,1]), gl.STATIC_DRAW);
+
+    function attrib(i, count, type, stride, offset, divisor = 0, integer = false) {
+        gl.enableVertexAttribArray(i);
+        if (integer) gl.vertexAttribIPointer(i, count, type, stride, offset);
+        else gl.vertexAttribPointer(i, count, type, type === gl.UNSIGNED_BYTE, stride, offset);
+        gl.vertexAttribDivisor(i, divisor);
+    }
+
+    function releaseModel(id, m) {
+        gl.deleteBuffer(m.vertices);
+        gl.deleteBuffer(m.indices);
+        modelBytes -= m.bytes;
+        models.delete(id);
+    }
+
+    let clear, meshTriangles, meshDraws, targetBuffer, layerDepth;
+    const activeViewport = new Int32Array(4), screenClip = new Int32Array(4);
+    let casting = false, offscreen = false;
+    function begin(background) {
+        clear = background;
+        meshDraws = meshTriangles = 0;
+        ++tick;
+        statistics.draws = statistics.triangles = statistics.meshes = statistics.uploaded = statistics.missing = 0;
+        statistics.variants = {};
+        statistics.modelHits = statistics.modelCreates = 0;
+        current = null;
+        statistics.particles = statistics.shadowDraws = statistics.postPasses = 0;
+    }
+    function end(highlight) {
+        // The default WebGL framebuffer is fully repainted on a presented frame.
+        if (highlight) {
+            const w = surface.width, h = surface.height;
+            const edge = Math.max(1, Math.round(surface.sx * 2));
+            gl.clearColor(.19, 1, .43, 1);
+            for (const area of [[0,0,w,edge], [0,h-edge,w,edge], [0,0,edge,h], [w-edge,0,edge,h]]) {
+                gl.scissor(...area);
+                gl.clear(gl.COLOR_BUFFER_BIT);
+            }
+        }
+        gl.bindVertexArray(null);
+        for (const [id, m] of models) {
+            if (tick - m.last > 240 || (modelBytes > 96 * 1024 * 1024 && tick !== m.last)) releaseModel(id, m);
+        }
+        statistics.textures = textures.size;
+        statistics.models = models.size;
+        const error = gl.getError();
+        if (error !== gl.NO_ERROR) throw new Error("WebGL error 0x" + error.toString(16));
+        return [statistics.uploaded, statistics.draws, statistics.variants[13] || 0, statistics.meshes, meshTriangles, meshDraws, statistics.shadowDraws, statistics.postPasses, statistics.modelHits, statistics.modelCreates];
+    }
+
+    function texture(id, kind, format, width, height, x, y, w, h, pointer, length, color, raw) {
+        let item = textures.get(id);
+        if (kind === 2) {
+            if (item) gl.deleteTexture(item.id);
+            textures.delete(id);
+            return;
+        }
+        if (width > limit || height > limit) throw new RangeError("Texture exceeds WebGL limit " + limit);
+        const red = format === 2;
+        const pixels = length > 0 ? data(pointer, length) : null;
+        const channels = red ? gl.RED : gl.RGBA;
+        if (kind === 1 && item) {
+            gl.bindTexture(gl.TEXTURE_2D, item.id);
+            gl.texSubImage2D(gl.TEXTURE_2D, 0, x, y, w || width, h || height, channels, gl.UNSIGNED_BYTE, pixels);
+        } else {
+            if (!item) {
+                item = { id: newTexture() };
+                textures.set(id, item);
+            } else gl.bindTexture(gl.TEXTURE_2D, item.id);
+            item.flags = red ? 1 : (color || raw ? 0 : 2);
+            const region = w > 0 && h > 0;
+            gl.texImage2D(gl.TEXTURE_2D, 0, red ? gl.R8 : gl.RGBA8, width, height, 0, channels, gl.UNSIGNED_BYTE,
+                region ? null : pixels);
+            if (region && pixels)
+                gl.texSubImage2D(gl.TEXTURE_2D, 0, x, y, w, h, channels, gl.UNSIGNED_BYTE, pixels);
+        }
+        statistics.uploaded += length;
+    }
+
+    const brushBuffer = gl.createFramebuffer(), brushPrograms = new Map();
+    function brush(id, width, height, shader, w, h, fullWidth, fullHeight, x, y, inverse, params) {
+        let p = brushPrograms.get(shader);
+        if (!p) {
+            p = program(fullscreen, `
+                uniform vec4 first, second, third, inverseTransform, camera, offset;
+                out vec4 pixel;
+                vec4 shade(vec2 point, vec4 first, vec4 second, vec4 third) {
+                    ${shader}
+                }
+                void main() {
+                    vec2 pos = (gl_FragCoord.xy + offset.zw) * camera.xy / camera.zw;
+                    pos = mat2(inverseTransform.xy, inverseTransform.zw) * pos + offset.xy;
+                    pixel = clamp(shade(pos,first,second,third),0.0,1.0);
+                }`);
+            brushPrograms.set(shader,p);
+        }
+        texture(id,0,0,width,height,0,0,width,height,0,0,true,false);
+        gl.bindFramebuffer(gl.FRAMEBUFFER,brushBuffer);
+        gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,textures.get(id).id,0);
+        gl.bindTexture(gl.TEXTURE_2D,null);
+        gl.disable(gl.BLEND);
+        gl.disable(gl.SCISSOR_TEST);
+        gl.disable(gl.DEPTH_TEST);
+        gl.viewport(0,0,width,height);
+        gl.useProgram(p.id);
+        gl.bindVertexArray(p.vao);
+        gl.uniform4fv(p.first,floats(params,4));
+        gl.uniform4fv(p.second,floats(params+16,4));
+        gl.uniform4fv(p.third,floats(params+32,4));
+        gl.uniform4fv(p.inverseTransform,floats(inverse,4));
+        gl.uniform4f(p.camera,w,h,fullWidth || width,fullHeight || height);
+        gl.uniform4f(p.offset,...floats(inverse+16,2),x,y);
+        gl.drawArrays(gl.TRIANGLES,0,3);
+        gl.enable(gl.BLEND);
+        current = null;
+    }
+
+    function vector(id, width, height, sceneWidth, sceneHeight, viewWidth, viewHeight, x, y, stretch,
+        background, pointer, length, commands) {
+        const target = rasterizeScene(floats(pointer, length * 4), commands, width, height, sceneWidth, sceneHeight,
+            viewWidth || width, viewHeight || height, x, y, stretch, background);
+        const item = textures.get(id) || { id: newTexture(), flags: 0 };
+        gl.bindTexture(gl.TEXTURE_2D, item.id);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, target);
+        textures.set(id, item);
+        statistics.uploaded += width * height * 4;
+    }
+
+    function target(id, x, y, w, h, width, height) {
+        if (!id) {
+            width = gl.drawingBufferWidth;
+            height = gl.drawingBufferHeight;
+            gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+        } else {
+            texture(id, 0, 0, width, height, 0, 0, width, height, 0, 0, true, false);
+            const item = textures.get(id);
+            item.flags = 4;
+            gl.bindTexture(gl.TEXTURE_2D, null);
+            gl.bindFramebuffer(gl.FRAMEBUFFER, buffer);
+            gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, item.id, 0);
+            gl.bindRenderbuffer(gl.RENDERBUFFER, depth);
+            gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT24, width, height);
+            gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, depth);
+            if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) throw new Error("Incomplete Duxel paint group.");
+        }
+        targetBuffer = id ? buffer : null;
+        surface = { x, y, width, height, sx: width / w, sy: height / h };
+        depthScope = null;
+        gl.disable(gl.SCISSOR_TEST);
+        if (id) gl.clearColor(0, 0, 0, 0);
+        else gl.clearColor((clear & 255) / 255, ((clear >>> 8) & 255) / 255, ((clear >>> 16) & 255) / 255, 1);
+        gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+        gl.enable(gl.SCISSOR_TEST);
+    }
+
+    function layer(ptr, x, y, w, h, writesDepth, scope) {
+        matrix.set(floats(ptr, 16));
+        view.set([x, y, w, h]);
+        current = null;
+        const s = surface;
+        activeViewport.set([Math.round((x - s.x) * s.sx), s.height - Math.round((y + h - s.y) * s.sy),
+            Math.round(w * s.sx), Math.round(h * s.sy)]);
+        gl.viewport(...activeViewport);
+        layerDepth = writesDepth;
+        if (writesDepth) {
+            gl.enable(gl.DEPTH_TEST);
+            if (scope !== depthScope) {
+                gl.disable(gl.SCISSOR_TEST);
+                gl.clear(gl.DEPTH_BUFFER_BIT);
+                gl.enable(gl.SCISSOR_TEST);
+                depthScope = scope;
+            }
+        } else gl.disable(gl.DEPTH_TEST);
+    }
+
+    function upload(target, pointer, length) {
+        if (target === 4) {
+            // Variable-length brush records use a texel buffer only when this list references them.
+            const rows = Math.ceil(length / 4096);
+            if (rows > limit) throw new RangeError("Too many records in one gradient stream.");
+            const packed = new Uint32Array(1024 * rows);
+            packed.set(runtime.localHeapViewU32().subarray(pointer >>> 2, (pointer >>> 2) + length / 4));
+            gl.activeTexture(gl.TEXTURE1);
+            gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32UI, 256, rows, 0, gl.RGBA_INTEGER, gl.UNSIGNED_INT, packed);
+            gl.activeTexture(gl.TEXTURE0);
+            statistics.uploaded += packed.byteLength;
+            return;
+        }
+        const type = target === 1 ? gl.ELEMENT_ARRAY_BUFFER : gl.ARRAY_BUFFER;
+        if (target === 1) gl.bindVertexArray(triangles.vao);
+        gl.bindBuffer(type, buffers[target]);
+        const bytes = data(pointer, length);
+        gl.bufferData(type, bytes, gl.STREAM_DRAW);
+        statistics.uploaded += length;
+    }
+
+    function state(x, y, w, h, tx, ty, alpha, textureId, secondary, tint, clip, backdrop) {
+        const s = surface;
+        const l = Math.max(0, Math.floor((x - s.x) * s.sx));
+        const t = Math.max(0, Math.floor((y - s.y) * s.sy));
+        const r = Math.min(s.width, Math.ceil((x + w - s.x) * s.sx));
+        const b = Math.min(s.height, Math.ceil((y + h - s.y) * s.sy));
+        visible = l < r && t < b;
+        if (!visible) return;
+        screenClip.set([l, s.height-b, r-l, b-t]);
+        if (offscreen) gl.scissor(l-activeViewport[0], s.height-b-activeViewport[1], r-l, b-t);
+        else gl.scissor(...screenClip);
+        dx = tx; dy = ty; opacity = alpha;
+        source = textures.get(textureId);
+        if (!source && textureId > 2) statistics.missing++;
+        source ??= white;
+        if (secondary) {
+            gl.activeTexture(gl.TEXTURE7);
+            gl.bindTexture(gl.TEXTURE_2D, textures.get(secondary)?.id || white.id);
+            gl.activeTexture(gl.TEXTURE0);
+        }
+        clipIndex = clip;
+        flags = source.flags | (tint ? 2 : 0) | (backdrop ? 8 : 0);
+        gl.bindTexture(gl.TEXTURE_2D, source.id);
+    }
+
+    function use(p) {
+        if (current !== p) {
+            gl.useProgram(p.id);
+            gl.bindVertexArray(p.vao);
+            if (p !== meshes) {
+                gl.uniform4fv(p.viewport, view);
+                gl.uniformMatrix4fv(p.transform, false, matrix);
+            }
+            current = p;
+        }
+        if (p !== meshes) {
+            gl.uniform2f(p.move, dx, dy);
+            gl.uniform1i(p.flags, flags);
+            if (p.clipIndex) gl.uniform1i(p.clipIndex, clipIndex);
+        }
+        gl.uniform1f(p.opacity, opacity);
+        statistics.draws++;
+    }
+
+    function draw(kind, variant, offset, count, n) {
+        if (!visible || !count) return;
+        if (kind === 0) {
+            use(clipIndex ? (clippedTriangles ??= createClippedTriangles()) : triangles);
+            const start = variant * 20;
+            gl.bindBuffer(gl.ARRAY_BUFFER, vertices);
+            attrib(0, 2, gl.FLOAT, 20, start);
+            attrib(1, 2, gl.FLOAT, 20, start + 8);
+            attrib(2, 4, gl.UNSIGNED_BYTE, 20, start + 16);
+            gl.drawElements(gl.TRIANGLES, count, gl.UNSIGNED_INT, offset * 4);
+            statistics.triangles += count / 3;
+            return;
+        }
+        const p = clipIndex ? (clippedQuads ??= createQuads("#define DUXEL_CLIP\n" + shapeFragment)) : quads;
+        use(p);
+        const circle = kind === 2;
+        const mode = circle ? 14 : variant;
+        const stride = circle ? 20 : 32 * (count / n);
+        const start = offset * (circle ? 20 : 32);
+        const variable = mode === 6 || mode === 7 || mode === 11 || mode === 12;
+        gl.uniform1i(p.mode, mode);
+        if (variable) {
+            gl.uniform1i(p.first, offset * 2);
+        }
+        gl.bindBuffer(gl.ARRAY_BUFFER, circle ? circles : rectangles);
+        const used = circle ? 1 : Math.min(4, stride / 16);
+        for (let i=0; i<4; ++i) {
+            if (i < used) attrib(1+i, 4, gl.UNSIGNED_INT, variable ? 64 : stride, start + 16 * i, 1, true);
+            else {
+                gl.disableVertexAttribArray(1+i);
+                gl.vertexAttribI4ui(1+i, 0, 0, 0, 0);
+            }
+        }
+        gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, n);
+        statistics.triangles += 2 * n;
+        statistics.variants[mode] = (statistics.variants[mode] || 0) + n;
+    }
+
+    function model(id, vertexPtr, size, indexPtr, count) {
+        gl.bindVertexArray(meshes.vao);
+        current = null;
+        const model = { vertices: gl.createBuffer(), indices: gl.createBuffer(), count, bytes: size + count * 4, last: tick };
+        gl.bindBuffer(gl.ARRAY_BUFFER, model.vertices);
+        gl.bufferData(gl.ARRAY_BUFFER, data(vertexPtr, size), gl.STATIC_DRAW);
+        gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, model.indices);
+        gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, data(indexPtr, count * 4), gl.STATIC_DRAW);
+        models.set(id, model);
+        statistics.modelCreates++;
+        statistics.uploaded += model.bytes;
+        modelBytes += model.bytes;
+    }
+
+    function scene(phase, resolution, post) {
+        current = null;
+        casting = phase === 0;
+        offscreen = phase === 1 && post;
+        gl.activeTexture(gl.TEXTURE6);
+        gl.bindTexture(gl.TEXTURE_2D, phase === 1 && resolution ? effects.map : white.id);
+        gl.activeTexture(gl.TEXTURE0);
+        if (casting) {
+            effects.shadows(resolution);
+            gl.disable(gl.BLEND);
+            return;
+        }
+        gl.enable(gl.BLEND);
+        gl.enable(gl.SCISSOR_TEST);
+        if (offscreen) {
+            effects.start(activeViewport[2], activeViewport[3]);
+            return;
+        }
+        gl.bindFramebuffer(gl.FRAMEBUFFER, targetBuffer);
+        gl.viewport(...activeViewport);
+        if (phase === 2 && post) {
+            gl.scissor(...screenClip);
+            effects.finish();
+            statistics.postPasses++;
+            if (layerDepth) gl.enable(gl.DEPTH_TEST);
+        }
+    }
+
+    function mesh(id, viewPtr, instancePtr, count, joints, paletteSize) {
+        if (!visible || !count) return;
+        use(meshes);
+        const m = models.get(id);
+        m.last = tick;
+        gl.bindBuffer(gl.ARRAY_BUFFER, m.vertices);
+        gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, m.indices);
+        attrib(0, 3, gl.FLOAT, 56, 0);
+        attrib(1, 3, gl.FLOAT, 56, 12);
+        attrib(2, 2, gl.FLOAT, 56, 24);
+        attrib(3, 4, gl.UNSIGNED_BYTE, 56, 32);
+        attrib(4, 4, gl.UNSIGNED_BYTE, 56, 36, 0, true);
+        attrib(5, 4, gl.FLOAT, 56, 40);
+        gl.bindBuffer(gl.ARRAY_BUFFER, instances);
+        gl.bufferData(gl.ARRAY_BUFFER, data(instancePtr, count * 96), gl.STREAM_DRAW);
+        for (let i = 0; i < 5; ++i) attrib(6 + i, 4, gl.FLOAT, 96, 16 * i, 1);
+        attrib(11, 3, gl.FLOAT, 96, 80, 1);
+        attrib(12, 1, gl.UNSIGNED_INT, 96, 92, 1, true);
+        gl.uniform1i(meshes.casting, Number(casting));
+        gl.uniformMatrix4fv(meshes.camera, false, floats(viewPtr + (casting ? 160 : 0),16));
+        gl.uniformMatrix4fv(meshes.lightCamera, false, floats(viewPtr + 160,16));
+        gl.uniform3fv(meshes.shadow, floats(viewPtr + 224,3));
+        if (offscreen) effects.effects.set(floats(viewPtr + 240,4));
+        const names = ["eyeAmbient", "sunlight", "lightFog", "haze", "pointRange", "pointColor"];
+        for (let i = 0; i < names.length; ++i) gl.uniform4fv(meshes[names[i]], floats(viewPtr + 64 + i * 16, 4));
+        if (paletteSize) {
+            gl.activeTexture(gl.TEXTURE2);
+            gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, 4, paletteSize, 0, gl.RGBA, gl.FLOAT, floats(joints, paletteSize * 16));
+            gl.activeTexture(gl.TEXTURE0);
+        }
+        gl.drawElementsInstanced(gl.TRIANGLES, m.count, gl.UNSIGNED_INT, 0, count);
+        statistics.uploaded += 96 * count + paletteSize * 64;
+        if (casting) {
+            statistics.shadowDraws++;
+            return;
+        }
+        statistics.triangles += (m.count / 3) * count;
+        statistics.meshes += count;
+        meshTriangles += (m.count / 3) * count;
+        meshDraws++;
+    }
+
+    function particleFrame(...args) {
+        particles.render(...args, p => {
+            gl.bindFramebuffer(gl.FRAMEBUFFER, targetBuffer);
+            gl.viewport(...activeViewport);
+            if (layerDepth) gl.enable(gl.DEPTH_TEST);
+            current = null;
+            use(p);
+        });
+        statistics.particles += args[3];
+        statistics.uploaded += args[1] ? args[3] * 48 : 0;
+    }
+
+    function dispose() {
+        effects.dispose();
+        particles.dispose();
+        for (const item of textures.values()) gl.deleteTexture(item.id);
+        for (const [id, m] of models) releaseModel(id, m);
+        for (const item of [bones, fields, white.id]) gl.deleteTexture(item);
+        for (const b of buffers) gl.deleteBuffer(b);
+        for (const p of [triangles, quads, clippedTriangles, clippedQuads, meshes]) if (p) gl.deleteVertexArray(p.vao);
+        for (const p of programs) gl.deleteProgram(p);
+        gl.deleteFramebuffer(buffer);
+        gl.deleteFramebuffer(brushBuffer);
+        for (const p of brushPrograms.values()) gl.deleteVertexArray(p.vao);
+        gl.deleteRenderbuffer(depth);
+    }
+    return { configure, begin, end, brush, vector, target, layer, upload, state, texture, draw, model, hasModel(id) {
+            if (!models.has(id)) return false;
+            statistics.modelHits++;
+            return true;
+        },
+        mesh, scene, particleFrame, dropParticles: particles.drop, dispose, statistics };
+}

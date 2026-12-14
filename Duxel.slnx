@@ -1,11 +1,13 @@
 <Solution>
   <Folder Name="/samples/">
+    <Project Path="samples/Duxel.Gallery.Browser/Duxel.Gallery.Browser.csproj" />
     <Project Path="samples/Duxel.Material3.Sample/Duxel.Material3.Sample.csproj" />
     <Project Path="samples/Duxel.Gallery/Duxel.Gallery.csproj" />
     <Project Path="samples/Duxel.Gallery.Linux/Duxel.Gallery.Linux.csproj" />
     <Project Path="samples/Duxel.Gallery.ReferenceGenerator/Duxel.Gallery.ReferenceGenerator.csproj" />
   </Folder>
   <Folder Name="/src/">
+    <Project Path="src/Duxel.Browser.App/Duxel.Browser.App.csproj" />
     <Project Path="src/Duxel.App/Duxel.App.csproj" />
     <Project Path="src/Duxel.Core/Duxel.Core.csproj" />
     <Project Path="src/Duxel.Core.Dsl.Generator/Duxel.Core.Dsl.Generator.csproj" />
@@ -20,4 +22,3 @@
     <Project Path="src/Duxel.Windows.App/Duxel.Windows.App.csproj" />
   </Folder>
 </Solution>
-

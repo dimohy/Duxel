@@ -1,0 +1,68 @@
+<Project Sdk="Microsoft.NET.Sdk.WebAssembly">
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <IsPackable>false</IsPackable>
+    <DefineConstants>$(DefineConstants);DUXEL_BROWSER</DefineConstants>
+    <UseSystemResourceKeys>false</UseSystemResourceKeys>
+    <DuxelBrowserPreview>true</DuxelBrowserPreview>
+    <WasmBuildNative>false</WasmBuildNative>
+    <PublishTrimmed>true</PublishTrimmed>
+    <TrimMode>full</TrimMode>
+    <TrimmerSingleWarn>false</TrimmerSingleWarn>
+    <Version>$(DuxelVersion)</Version>
+  </PropertyGroup>
+  <ItemGroup>
+    <SupportedPlatform Include="browser" />
+    <Compile Include="../Shared/DemoTextAutofill.cs" Link="Shared/DemoTextAutofill.cs" />
+    <Compile Include="../Shared/DemoTextClassification.cs" Link="Shared/DemoTextClassification.cs" />
+    <Compile Include="../Shared/DemoHorizontalScroll.cs" Link="Shared/DemoHorizontalScroll.cs" />
+    <Compile Include="../Shared/DemoVerticalScroll.cs" Link="Shared/DemoVerticalScroll.cs" />
+    <EmbeddedResource Include="../Shared/DemoHorizontalScroll.cs;../Duxel.Material3.Sample/CustomCarouselViewport.duxel"
+                      LogicalName="GallerySource.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="../Shared/DemoVerticalScroll.cs;../Duxel.Material3.Sample/CustomVerticalViewport.duxel"
+                      LogicalName="GallerySource.%(Filename)%(Extension)" />
+    <ProjectReference Include="../../src/Duxel.Core/Duxel.Core.csproj" PrivateAssets="all" />
+    <ProjectReference Include="../../src/Duxel.Vulkan/Duxel.Vulkan.csproj" PrivateAssets="all" />
+    <ProjectReference Include="../../src/Duxel.Fluent2/Duxel.Fluent2.csproj" />
+    <ProjectReference Include="../../src/Duxel.Material3/Duxel.Material3.csproj" />
+    <PackageReference Include="Duxel.Game" Version="$(DuxelGameVersion)" GeneratePathProperty="true" />
+    <PackageReference Include="Duxel.Scenes" Version="$(DuxelGameVersion)" GeneratePathProperty="true" />
+    <ProjectReference Include="../../src/Duxel.Browser.App/Duxel.Browser.App.csproj" />
+    <ProjectReference Include="../../src/Duxel.Svg/Duxel.Svg.csproj" />
+    <Compile Include="../Duxel.Gallery/*.cs"
+             Exclude="../Duxel.Gallery/Program.cs;../Duxel.Gallery/GalleryApp.cs;../Duxel.Gallery/ObserverServices.Windows.cs"
+             Link="Observer/%(Filename)%(Extension)" />
+    <Compile Include="../Duxel.Gallery/Immediate/*.cs" Link="Immediate/%(Filename)%(Extension)" />
+    <EmbeddedResource Include="../Duxel.Gallery/Assets/**/*" Exclude="../Duxel.Gallery/Assets/Localization/**/*;../Duxel.Gallery/Assets/Shaders/**/*;../Duxel.Gallery/Assets/Fonts/NotoSansCJK/**/*"
+                      LogicalName="DuxelAssets/Assets/%(RecursiveDir)%(Filename)%(Extension)" />
+    <EmbeddedResource Include="../../tests/Duxel.Svg.Managed.Tests/Fixtures/Browser/**/*.svg;../../tests/Duxel.Svg.Managed.Tests/Fixtures/Browser/**/*.browser.png;../../tests/Duxel.Svg.Managed.Tests/Fixtures/Browser/**/*.json"
+                      LogicalName="DuxelAssets/Assets/Svg/Browser/%(RecursiveDir)%(Filename)%(Extension)" />
+    <DuxelPreviewAsset Include="fonts/NotoSansCJKsc-Regular.otf" />
+    <Content Include="../../LICENSE" Link="wwwroot/ThirdParty/Duxel.LICENSE.txt" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="../../NOTICE" Link="wwwroot/ThirdParty/Duxel.NOTICE.txt" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="../../src/Duxel.Material3/Duxel.Material3.LICENSE.txt;../../src/Duxel.Material3/ThirdParty/AndroidX-LICENSE.txt;../../src/Duxel.Fluent2/Assets/FluentIcons/FluentSystemIcons-LICENSE.txt;../Duxel.Gallery/Assets/Fonts/NotoSansThai/OFL.txt"
+             Link="wwwroot/ThirdParty/%(Filename)%(Extension)" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="../../src/Duxel.Material3/ThirdParty/Hyphenation/*/*.lic.txt"
+             Link="wwwroot/ThirdParty/Hyphenation/%(Filename)%(Extension)" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="../../src/Duxel.Material3/ThirdParty/Hyphenation/**/NOTICE"
+             Link="wwwroot/ThirdParty/Hyphenation/%(RecursiveDir)NOTICE.txt" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="../Duxel.Gallery/Assets/Fonts/NotoSansCJK/LICENSE.txt" Link="wwwroot/ThirdParty/NotoSansCJK-LICENSE.txt" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="../../src/Duxel.Core/Duxel.Core.ThirdPartyNotices.txt" Link="wwwroot/ThirdParty/Duxel.Core.ThirdPartyNotices.txt" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="../Duxel.Gallery/Assets/Fonts/NotoSansCJK/*.otf"
+             Link="wwwroot/fonts/%(Filename)%(Extension)" CopyToPublishDirectory="PreserveNewest" />
+    <EmbeddedResource Include="../Duxel.Gallery/Assets/Localization/GalleryLocalization.tsv" LogicalName="GalleryLocalization.tsv" />
+    <EmbeddedResource Include="$(PkgDuxel_Game)/game-sources/*.cs;$(PkgDuxel_Scenes)/scene-sources/*.cs;../../src/Duxel.Core/UiImmediateContext.Layers.cs;../../src/Duxel.Core/UiImmediateContext.Animation.cs;../../src/Duxel.Core/UiGpuParticles.cs;../../src/Duxel.Core/UiCamera2D.cs;../../src/Duxel.Core/UiParallaxCamera.cs;../../src/Duxel.Core/UiDrawListBuilder.Sprites.cs" LogicalName="GallerySource.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="../../src/Duxel.Material3/ThirdParty/Hyphenation/Dictionaries/*.hyb;../../src/Duxel.Material3/ThirdParty/Hyphenation/manifest.json"
+                      LogicalName="DuxelAssets/Duxel.Material3.Hyphenation/%(Filename)%(Extension)" />
+    <EmbeddedResource Include="../../src/Duxel.Fluent2/Assets/FluentIcons/*.ttf;../../src/Duxel.Fluent2/Assets/FluentIcons/FluentSystemIcons-LICENSE.txt"
+                      LogicalName="DuxelAssets/%(Filename)%(Extension)" />
+    <EmbeddedResource Include="../../src/Duxel.Fluent2/Assets/FluentIcons/*.json" LogicalName="GalleryIcons.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="../Duxel.Gallery/*.cs" LogicalName="GallerySource.%(Filename)%(Extension)" />
+  </ItemGroup>
+  <Import Project="../Duxel.Gallery/Gallery.Yaml.targets" />
+  <Import Project="../../src/Duxel.Browser.App/buildTransitive/Duxel.Browser.App.targets" />
+</Project>
