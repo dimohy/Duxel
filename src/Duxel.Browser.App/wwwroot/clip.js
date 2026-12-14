@@ -11,24 +11,22 @@ vec4 readFloats(int n) { return uintBitsToFloat(recordAt(n)); }
 #ifndef DUXEL_CLIP
 float clipOpacity() { return 1.0; }
 #else
-uniform int clipIndex;
+uniform ivec2 clipInfo;
 in vec2 at;
 
-float polygonDistance(int start, int count, vec2 p, vec2 size, bool compound) {
-    vec2 a = readFloats(start + 2 * (count - 1)).xy * size;
-    bool inside = false;
-    float nearest = 1e30;
-    for (int i = 0; i < count; ++i) {
-        vec3 record = readFloats(start + i * 2).xyz;
-        if (compound && record.z > 0.0) a = readFloats(start + 2 * (int(record.z) - 1)).xy * size;
-        vec2 b = record.xy * size;
-        vec2 ab = b - a, ap = p - a;
-        if ((a.y > p.y) != (b.y > p.y) && ap.x < ab.x * ap.y / ab.y) inside = !inside;
-        vec2 d = ap - ab * clamp(dot(ap, ab) / max(1e-30, dot(ab, ab)), 0.0, 1.0);
-        nearest = min(nearest, dot(d, d));
-        a = b;
+void polygonEdge(int start, int i, int count, vec2 p, vec2 size, bool compound,
+                 inout vec2 a, inout bool inside, inout float nearest) {
+    vec3 record = readFloats(start + i * 2).xyz;
+    if (i == 0 || (compound && record.z > 0.0)) {
+        int end = compound && record.z > 0.0 ? int(record.z) : count;
+        a = readFloats(start + 2 * (end - 1)).xy * size;
     }
-    return sqrt(nearest) * (inside ? -1.0 : 1.0);
+    vec2 b = record.xy * size;
+    vec2 ab = b - a, ap = p - a;
+    if ((a.y > p.y) != (b.y > p.y) && ap.x < ab.x * ap.y / ab.y) inside = !inside;
+    vec2 d = ap - ab * clamp(dot(ap, ab) / max(1e-30, dot(ab, ab)), 0.0, 1.0);
+    nearest = min(nearest, dot(d, d));
+    a = b;
 }
 
 float cornerDistance(vec2 point, vec2 size, vec4 radii, bool cut) {
@@ -59,8 +57,13 @@ float cornerDistance(vec2 point, vec2 size, vec4 radii, bool cut) {
 
 float clipOpacity() {
     float coverage = 1.0;
-    int index = (clipIndex - 1) * 2;
-    while (index >= 0) {
+    // Walk one edge or simple mask per step. Keeping the bound uniform avoids
+    // a dynamic polygon loop nested inside a second data-dependent loop on ANGLE.
+    int index = clipInfo.x, edge = 0;
+    vec2 a = vec2(0.0);
+    bool inside = false;
+    float nearest = 1e30;
+    for (int step = 0; step < clipInfo.y; ++step) {
         vec4 rect = readFloats(index);
         // Raw C# layout is Color (relative parent), CornerRadius, BorderThickness (kind), BorderColor.
         uvec4 header = recordAt(index + 1);
@@ -74,7 +77,7 @@ float clipOpacity() {
         }
         vec2 local = point - rect.xy;
         if (kind == 3) {
-            if (any(lessThan(local, vec2(0))) || any(greaterThanEqual(local, rect.zw))) return 0.0;
+            if (any(lessThan(local, vec2(0))) || any(greaterThanEqual(local, rect.zw))) coverage = 0.0;
         } else {
             float d, stroke = 0.0;
             if (kind >= 6) {
@@ -82,8 +85,13 @@ float clipOpacity() {
                     d = cornerDistance(local, rect.zw, readFloats(start), header.y != 0u);
                     d += readFloats(start + 1).y;
                 } else {
-                    d = polygonDistance(start, int(uintBitsToFloat(header.y)), local, rect.zw, kind >= 10);
-                    d += readFloats(start).w;
+                    int count = int(uintBitsToFloat(header.y));
+                    polygonEdge(start, edge, count, local, rect.zw, kind >= 10, a, inside, nearest);
+                    if (++edge < count) continue;
+                    d = sqrt(nearest) * (inside ? -1.0 : 1.0) + readFloats(start).w;
+                    edge = 0;
+                    inside = false;
+                    nearest = 1e30;
                 }
                 stroke = uintBitsToFloat(header.w);
             } else if (kind == 1 || kind == 4) {
@@ -98,9 +106,7 @@ float clipOpacity() {
             coverage = min(coverage, clamp(.5 - d / aa, 0.0, 1.0));
             if (stroke > 0.0) coverage = min(coverage, clamp(.5 + (d + stroke) / aa, 0.0, 1.0));
         }
-        int parent = int(header.x);
-        if (kind <= 0 || parent >= 0 || parent < -(index / 2)) break;
-        index += 2 * parent;
+        index += 2 * int(header.x);
     }
     return coverage;
 }

@@ -14,7 +14,7 @@ Build **Windows and Linux** desktop apps with **C# / .NET** and **Vulkan**. Duxe
 
 ## Run the Gallery
 
-**WebAssembly from source** · [Build the browser Gallery](docs/browser.md), then open `wwwroot/preview.html` offline or serve `wwwroot` to explore the same C# screens with WebGL 2. This feature is in the 0.4.788 source tree.
+**WebAssembly from source** · [Build the browser Gallery](docs/browser.md), then open `wwwroot/preview.html` offline or serve `wwwroot` to explore the same C# screens with WebGL 2. This feature is in the 0.4.789 source tree.
 
 **[Download Duxel Gallery for Windows x64 (ZIP)](https://github.com/dimohy/Duxel/releases/download/v0.4.786/Duxel.Gallery-0.4.786-win-x64-nativeaot.zip)**. Extract the whole archive and open `Duxel.Gallery.exe` in the extracted folder. This NativeAOT build needs a Vulkan driver. You can run it without installing .NET.
 

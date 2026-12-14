@@ -14,7 +14,7 @@
 
 ## 갤러리 실행하기
 
-**브라우저에서 보기** · 0.4.788 소스로 [WebAssembly 갤러리를 빌드](docs/browser.ko.md)하고 `wwwroot/preview.html`을 열면 인터넷 없이도 같은 C# 화면을 조작할 수 있습니다. 웹에 배포할 때는 `wwwroot` 폴더를 웹 서버에 올리세요.
+**브라우저에서 보기** · 0.4.789 소스로 [WebAssembly 갤러리를 빌드](docs/browser.ko.md)하고 `wwwroot/preview.html`을 열면 인터넷 없이도 같은 C# 화면을 조작할 수 있습니다. 웹에 배포할 때는 `wwwroot` 폴더를 웹 서버에 올리세요.
 
 **[Windows x64용 Duxel 갤러리 내려받기 (ZIP)](https://github.com/dimohy/Duxel/releases/download/v0.4.786/Duxel.Gallery-0.4.786-win-x64-nativeaot.zip)**. 압축을 모두 풀고 그 폴더에서 `Duxel.Gallery.exe`를 실행하세요. NativeAOT로 빌드해 .NET SDK나 런타임을 설치할 필요가 없습니다. Vulkan을 지원하는 그래픽 드라이버가 필요합니다.
 

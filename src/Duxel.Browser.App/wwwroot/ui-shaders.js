@@ -50,8 +50,8 @@ vec4 sampleInk(vec2 uv, vec4 color) {
     else if ((flags & 4) != 0 && t.a > 0.0) t.rgb /= t.a;
     return t * color;
 }
-vec4 paint(vec4 c) {
-    c.a *= opacity * clipOpacity();
+vec4 paint(vec4 c, float coverage) {
+    c.a *= coverage;
     if (c.a < 0.001) discard;
     return vec4(c.rgb * c.a, c.a);
 }
@@ -60,7 +60,7 @@ vec4 paint(vec4 c) {
 export const fragment = texturePaint + `in vec2 texcoord;
 in vec4 tint;
 out vec4 pixel;
-void main() { pixel = paint(sampleInk(texcoord, tint)); }
+void main() { pixel = paint(sampleInk(texcoord, tint), opacity * clipOpacity()); }
 `;
 
 export const shapes = projection + packing + `layout(location=0) in vec2 corner;
@@ -141,7 +141,8 @@ float coordinate(vec2 p, vec2 axis, int kind) {
 vec4 gradient(float t, float tile, int start, int count, vec4 a, vec4 b, vec4 c, float mid) {
     if (tile == 1.0) t = fract(t);
     if (tile == 2.0) t = 1.0 - abs(mod(t, 2.0) - 1.0);
-    if (tile == 3.0 && (t < 0.0 || t > 1.0)) discard;
+    // A discard in a value-returning helper can leave a missing return in ANGLE's D3D11 translation.
+    if (tile == 3.0 && (t < 0.0 || t > 1.0)) return vec4(0.0);
     t = clamp(t, 0.0, 1.0);
     if (count > 0) {
         vec4 previous = vec4(0.0);
@@ -185,12 +186,13 @@ float maskAlpha() {
     vec2 pos = at - mask.xy;
     pos.x -= pos.y*uintBitsToFloat(recordAt(first + 5).y);
     pos /= mask.zw;
-    if (min(pos.x,pos.y) < 0.0 || max(pos.x,pos.y) > 1.0) discard;
+    if (min(pos.x,pos.y) < 0.0 || max(pos.x,pos.y) > 1.0) return 0.0;
     return box.w * sampleInk(mix(range.xy, range.zw, pos), vec4(1.0)).a;
 }
 
 void main() {
-    if (mode == 13) { pixel = paint(sampleInk(uv, fill)); return; }
+    float coverage = opacity * clipOpacity();
+    if (mode == 13) { pixel = paint(sampleInk(uv, fill), coverage); return; }
     float d = rounded(local);
     float aa = max(fwidth(d), 0.0001);
     float inside = clamp(0.5 - d / aa, 0.0, 1.0);
@@ -198,7 +200,7 @@ void main() {
         float a = fill.a * (1.0 - smoothstep(-box.w, max(.001, box.w), rounded(local - data.xy)));
         float radius = uintBitsToFloat(options.y);
         float b = border.a * (1.0 - a) * (1.0 - smoothstep(-radius, max(.001, radius), rounded(local - data.zw)));
-        pixel = vec4(a * fill.rgb + b * border.rgb, a+b) * (1.0 - inside) * opacity * clipOpacity();
+        pixel = vec4(a * fill.rgb + b * border.rgb, a+b) * (1.0 - inside) * coverage;
         return;
     }
     vec4 c = fill;
@@ -215,17 +217,17 @@ void main() {
     } else if (mode == 7) {
         c = brushLayers();
     } else if (mode == 10) {
-        pixel = PatternedRippleColor(local + box.xy, data.xy, box.xy, box.z, box.w, data.zw, fill) * opacity * clipOpacity();
+        pixel = PatternedRippleColor(local + box.xy, data.xy, box.xy, box.z, box.w, data.zw, fill) * coverage;
         return;
     } else if (mode == 12) {
         c = texture(secondary, uintBitsToFloat(options.yz) + (at - data.xy) * data.zw);
-        pixel = c * (maskAlpha() * opacity * clipOpacity());
+        pixel = c * (maskAlpha() * coverage);
         return;
     } else if (box.w > 0.0) {
         float edge = clamp(0.5 + (d + box.w) / aa, 0.0, 1.0);
         c = mix(fill, border, edge);
     }
     c.a *= inside;
-    pixel = paint(c);
+    pixel = paint(c, coverage);
 }
 `;

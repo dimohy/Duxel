@@ -66,6 +66,27 @@ export function createRenderer(canvas, runtime) {
     const view = new Float32Array(4);
     let current, surface, depthScope, tick = 0, modelBytes = 0;
     let dx, dy, opacity, source, flags, visible, clipIndex;
+    let fieldInts, fieldFloats, fieldCount;
+    function setClip(location) {
+        // Each UiRectFilledPrimitive occupies eight 32-bit fields (two RGBA texels).
+        let index = clipIndex - 1, steps = 0;
+        while (true) {
+            if (index < 0 || index >= fieldCount) throw new RangeError("Invalid WebGL mask index.");
+            const start = index * 8;
+            const kind = -fieldFloats[start + 6];
+            if (kind === 6 || kind === 7 || kind === 10 || kind === 11) {
+                const count = fieldFloats[start + 5];
+                if (!Number.isInteger(count) || count < 3 || index + 1 + (kind & 1) + count > fieldCount)
+                    throw new RangeError("Invalid WebGL polygon mask.");
+                steps += count - 1;
+            }
+            ++steps;
+            const parent = fieldInts[start + 4];
+            if (kind <= 0 || parent >= 0) break;
+            index += parent;
+        }
+        gl.uniform2i(location, (clipIndex - 1) * 2, steps);
+    }
     const buffer = gl.createFramebuffer(), depth = gl.createRenderbuffer();
     const limit = gl.getParameter(gl.MAX_TEXTURE_SIZE);
 
@@ -274,6 +295,9 @@ export function createRenderer(canvas, runtime) {
             const rows = Math.ceil(length / 4096);
             if (rows > limit) throw new RangeError("Too many records in one gradient stream.");
             const packed = new Uint32Array(1024 * rows);
+            fieldInts = new Int32Array(packed.buffer);
+            fieldFloats = new Float32Array(packed.buffer);
+            fieldCount = length / 32;
             packed.set(runtime.localHeapViewU32().subarray(pointer >>> 2, (pointer >>> 2) + length / 4));
             gl.activeTexture(gl.TEXTURE1);
             gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32UI, 256, rows, 0, gl.RGBA_INTEGER, gl.UNSIGNED_INT, packed);
@@ -304,13 +328,18 @@ export function createRenderer(canvas, runtime) {
         source = textures.get(textureId);
         if (!source && textureId > 2) statistics.missing++;
         source ??= white;
-        if (secondary) {
+        // WebGL draws paint groups onto transparent RGBA with scalar coverage.
+        // Only explicit black/white image pairs need the two-matte LCD decoder.
+        const paired = backdrop && !(source.flags & 4);
+        if (secondary && (!backdrop || paired)) {
             gl.activeTexture(gl.TEXTURE7);
-            gl.bindTexture(gl.TEXTURE_2D, textures.get(secondary)?.id || white.id);
+            const other = textures.get(secondary);
+            if (!other && secondary > 2) statistics.missing++;
+            gl.bindTexture(gl.TEXTURE_2D, other?.id || white.id);
             gl.activeTexture(gl.TEXTURE0);
         }
         clipIndex = clip;
-        flags = source.flags | (tint ? 2 : 0) | (backdrop ? 8 : 0);
+        flags = source.flags | (tint ? 2 : 0) | (paired ? 8 : 0);
         gl.bindTexture(gl.TEXTURE_2D, source.id);
     }
 
@@ -327,7 +356,7 @@ export function createRenderer(canvas, runtime) {
         if (p !== meshes) {
             gl.uniform2f(p.move, dx, dy);
             gl.uniform1i(p.flags, flags);
-            if (p.clipIndex) gl.uniform1i(p.clipIndex, clipIndex);
+            if (p.clipInfo) setClip(p.clipInfo);
         }
         gl.uniform1f(p.opacity, opacity);
         statistics.draws++;
