@@ -1080,6 +1080,7 @@ public sealed partial class UiImmediateContext
             {
                 PaintInputCaret(caretRect, paint.Caret, inputClip);
             }
+            var toolbarAnchor = layout.InteractionBounds;
             if (layout.Options.TouchSelectionHandles && ShowsTouchTextHandles(edit.Id))
             {
                 var bottom = textPos.Y + inputTextLineHeight;
@@ -1092,7 +1093,8 @@ public sealed partial class UiImmediateContext
                     return (new(textPos.X + (lineLayout?.X(offset) ?? MeasureTextWidth(text, offset)), bottom), rtl);
                 }
                 var first = At(selection.Start, reversed);
-                var second = selection.HasSelection ? At(selection.End, !reversed) : default;
+                var second = selection.HasSelection ? At(selection.End, !reversed) : first;
+                toolbarAnchor = TouchToolbarAnchor(first.Point, inputTextLineHeight, second.Point, inputTextLineHeight, inputClip);
                 PaintTouchTextHandles(edit.Id, first.Point, selection.HasSelection ? second.Point : null, inputClip,
                     paint.TouchHandleColor ?? paint.Caret, first.RightToLeft, second.RightToLeft, reversed);
             }
@@ -1101,7 +1103,7 @@ public sealed partial class UiImmediateContext
                 PaintSingleLineTouchMagnifier(edit.Id, text, textPos, inputTextLineHeight, inputClip,
                     lineLayout, selection, caretIndex, paint, selectedForeground, selectedFragments, selectedScale);
             if (layout.Options.TouchSelectionHandles)
-                PaintTouchTextToolbar(edit.Id, layout.InteractionBounds, inputClip, text.Length, selection,
+                PaintTouchTextToolbar(edit.Id, toolbarAnchor, inputClip, text.Length, selection,
                     (layout.Options.Flags & UiInputTextFlags.ReadOnly) != 0, paint.TouchToolbar, layout.Options.ObscuredText,
                     layout.Options.GeneratePassword ? null : layout.Options.AutofillHint);
             PaintAutofillSuggestion(edit.Id, layout.Options.AutofillSuggestionLabel, layout.InteractionBounds, paint.TouchToolbar);

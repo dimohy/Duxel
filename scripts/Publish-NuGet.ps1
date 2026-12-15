@@ -104,9 +104,32 @@ if ($PackageSet -in @("All", "Dsl")) {
 }
 $output = [IO.Path]::GetFullPath($PackageDirectory, $repoRoot)
 
+function Assert-DistributionContent([IO.Compression.ZipArchive]$Archive) {
+    # Include bundled dependencies and embedded sample source. The Studio editor
+    # has its own project test runner and is not a distributed game player.
+    $forbidden = @('DuxelVerificationOnly', 'InputLegacyReference', 'ParagraphRasterValidation',
+        'ObserverPresentationVerificationScreen', 'ObserverControlProbe', 'NativeSemantics',
+        'DUXEL_SAMPLE_AUTO_EXIT_SECONDS', '--verify-pages', '--capture-pages', 'host.Semantics(')
+    $forbidden += @('DUXEL_SAMPLE_AUTO_EXIT_SECONDS', '--verify-pages', '--capture-pages') | ForEach-Object {
+        [Text.Encoding]::Latin1.GetString([Text.Encoding]::Unicode.GetBytes($_))
+    }
+    foreach ($entry in $Archive.Entries) {
+        if ($entry.Name -notmatch '^Duxel[.].*[.]dll$|[.]js$') { continue }
+        $reader = [IO.StreamReader]::new($entry.Open(), [Text.Encoding]::Latin1, $false)
+        try { $content = $reader.ReadToEnd() }
+        finally { $reader.Dispose() }
+        foreach ($key in $forbidden) {
+            if ($content.Contains($key, [StringComparison]::Ordinal)) {
+                throw "Verification code in $($entry.FullName). Rebuild the production package without test settings."
+            }
+        }
+    }
+}
+
 function Assert-ReleasePackage([string]$Path, [string]$Id, [hashtable]$Origin) {
     $archive = [IO.Compression.ZipFile]::OpenRead($Path)
     try {
+        Assert-DistributionContent $archive
         $manifest = @($archive.Entries | Where-Object { $_.FullName -like '*.nuspec' })
         if ($manifest.Count -ne 1) { throw "Expected one NuGet manifest in $Path" }
         $reader = [IO.StreamReader]::new($manifest[0].Open())

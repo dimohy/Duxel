@@ -206,6 +206,7 @@ internal static class Material3TouchTextSelectionTests
         Frame(move, release: true);
         check(lens is null && Selection("Touch lines").Contains("\nDelta", StringComparison.Ordinal),
             "Releasing the multiline handle hides the magnifier and preserves the selection across a line break");
+        check(!context.State.TouchTextSelection.Pan.IsCoasting, "Releasing a selection handle never flings the editor");
         var glyph = Field("Touch lines").TextLayout!.GetCharacterExtents(4);
         var pan = Center(glyph);
         feedback.Clear();
@@ -215,6 +216,14 @@ internal static class Material3TouchTextSelectionTests
         check(Field("Touch lines").TextLayout!.GetCharacterExtents(4).Y < glyph.Y && !context.State.TouchTextSelection.Shown,
             "Moving before the long press pans the multiline editor without displaying handles");
         check(feedback.Count == 0, "A scroll gesture does not request haptic feedback");
+        check(context.State.TouchTextSelection.Pan.IsCoasting, "A quick swipe continues after the finger is lifted");
+        Frame(pan, down: true, press: true);
+        check(!context.State.TouchTextSelection.Pan.IsCoasting, "Touching the editor again stops the fling");
+        var stopped = pan with { Y = pan.Y + 24 };
+        Frame(stopped, down: true);
+        Frame(stopped, down: true, elapsed: .2f);
+        Frame(stopped, release: true);
+        check(!context.State.TouchTextSelection.Pan.IsCoasting, "Holding still before release does not launch a fling");
 
         var clipboard = new Clipboard();
         context.SetClipboard(clipboard);

@@ -160,7 +160,7 @@ public sealed partial class UiImmediateContext
             string? focusedPrimary = null;
             string? focusedAction = null;
             var paintClip = CurrentClipRect;
-            foreach (ref readonly var row in layout.Rows.AsSpan())
+            foreach (ref var row in layout.Rows.AsSpan())
             {
                 ref readonly var group = ref nav.Groups[row.Group];
                 var category = row.Item < 0;
@@ -200,8 +200,12 @@ public sealed partial class UiImmediateContext
                     : default;
                 if (paint)
                 {
+                    // Retain the exact text layout on first exposure, including ellipsis.
+                    var measured = row.Layout ??= TPresentation.Measure(context, row.Content, bounds.Width);
+                    if (measured.Size.Y != bounds.Height)
+                        throw new InvalidOperationException("A deferred navigation row changed height.");
                     BeginDisabled(!enabled && !category || !group.Enabled);
-                    try { TPresentation.Paint(context with { MotionKey = id }, row.Content, row.Layout, bounds, current, expanded, interaction, options); }
+                    try { TPresentation.Paint(context with { MotionKey = id }, row.Content, measured, bounds, current, expanded, interaction, options); }
                     finally { EndDisabled(); }
                 }
                 var groupItemsId = nav.GroupItemsIds[row.Group];

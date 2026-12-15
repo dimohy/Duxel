@@ -5,7 +5,7 @@ using Duxel.Core;
 namespace Duxel.Browser;
 
 /// <summary>Preserve transitions even when press and release arrive before a single animation frame.</summary>
-internal sealed partial class BrowserInput : IUiClipboard, IUiImeHandler
+internal sealed partial class BrowserInput : IUiClipboard, IUiDeferredPaste, IUiImeHandler
 {
     private readonly List<UiInputState> _pending = [];
     private readonly HashSet<UiKey> _held = [];
@@ -14,6 +14,9 @@ internal sealed partial class BrowserInput : IUiClipboard, IUiImeHandler
     private int _buttons;
     private bool _touch;
     private string _clipboard = "";
+    private int _pasteRequest;
+    private string? _pasteTarget;
+    private UiTextSelection _pasteSelection;
     private string? _owner;
     internal bool Editing => _owner is not null;
     internal string? Preedit { get; set; }
@@ -40,6 +43,35 @@ internal sealed partial class BrowserInput : IUiClipboard, IUiImeHandler
     [JSImport("caret", "duxel")]
     private static partial void Caret(float x, float y);
 
+    // Do not read clipboard contents to decide whether to show the Paste command.
+    public bool HasText() => _clipboard.Length != 0 || CanRequestPaste();
+
+    public bool RequestPaste(string editor, UiTextSelection selection)
+    {
+        if (!CanRequestPaste()) return false;
+        _pasteTarget = editor;
+        _pasteSelection = selection;
+        ReadClipboard(++_pasteRequest);
+        return true;
+    }
+
+    // A permission prompt can outlive the selection or even the editor.
+    internal void CompletePaste(int request, UiState? state, string text)
+    {
+        if (request != _pasteRequest || _pasteTarget is not { } editor) return;
+        _pasteTarget = null;
+        if (text.Length == 0 || state is null || state.ActiveId != editor || state.FocusedId != editor
+            || state.GetSelection(editor) != _pasteSelection || !string.IsNullOrEmpty(Preedit))
+            return;
+        Insert(text, paste: true);
+    }
+
+    [JSImport("canRequestPaste", "duxel")]
+    private static partial bool CanRequestPaste();
+
+    [JSImport("readClipboard", "duxel")]
+    private static partial void ReadClipboard(int request);
+
     public string GetText() => _clipboard;
     public void SetText(string text)
     {
@@ -65,6 +97,7 @@ internal sealed partial class BrowserInput : IUiClipboard, IUiImeHandler
     internal void Pointer(UiVector2 position, int buttons, float wheelX, float wheelY, KeyModifiers modifiers, bool touch)
     {
         var changed = buttons ^ _buttons;
+        if ((changed & buttons) != 0) _pasteTarget = null;
         _buttons = buttons;
         _position = position;
         _touch = touch;
@@ -77,13 +110,14 @@ internal sealed partial class BrowserInput : IUiClipboard, IUiImeHandler
     {
         _modifiers = modifiers;
         if (!Enum.TryParse<UiKey>(code, out var key) || key == UiKey.None) return;
-        if (down) _held.Add(key);
+        if (down) { _pasteTarget = null; _held.Add(key); }
         else if (!_held.Remove(key)) return;
         _pending.Add(Snapshot() with { KeyEvents = [new UiKeyEvent(key, down, modifiers) { IsRepeat = repeat }] });
     }
 
     internal void Insert(string text, bool paste)
     {
+        _pasteTarget = null;
         if (paste)
         {
             _clipboard = text;
@@ -106,6 +140,7 @@ internal sealed partial class BrowserInput : IUiClipboard, IUiImeHandler
 
     internal void Blur()
     {
+        _pasteTarget = null;
         Preedit = null;
         foreach (var key in _held.ToArray()) Key(key.ToString(), false, default, false);
         CancelPointer();

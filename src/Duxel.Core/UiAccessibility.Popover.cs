@@ -18,11 +18,11 @@ public sealed partial class UiAccessibilityTree
         var normal = 0;
         for (var i = 0; i < count; i++)
         {
-            var id = _order[i];
-            if (overlays.Contains(id))
-                _order.Add(id);
+            var entry = _order[i];
+            if (overlays.Contains(entry.Staged.Id))
+                _order.Add(entry);
             else
-                _order[normal++] = id;
+                _order[normal++] = entry;
         }
         _order.RemoveRange(normal, count - normal);
         overlays.Clear();
@@ -34,7 +34,7 @@ public sealed partial class UiAccessibilityTree
             return;
         for (var index = _order.Count - 1; index >= 0; index--)
         {
-            var entry = _entries[_order[index]];
+            var entry = _order[index];
             var current = entry;
             for (var depth = 0; depth <= _entries.Count; depth++)
             {

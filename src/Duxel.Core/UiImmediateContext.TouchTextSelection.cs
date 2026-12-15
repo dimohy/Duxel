@@ -16,7 +16,8 @@ internal struct UiTouchTextSelection
     internal UiTouchTextPhase Phase;
     internal bool Shown;
     internal double Deadline, TapTime;
-    internal UiVector2 Press, Last, DragOffset, TapPoint;
+    internal UiVector2 Press, DragOffset, TapPoint;
+    internal UiTouchTextPan Pan;
     internal int PressCaret, WordStart, WordEnd;
     internal bool PressOnText;
     internal UiRect FirstHit, SecondHit;
@@ -32,6 +33,7 @@ public sealed partial class UiImmediateContext
 {
     internal const float DirectContactSlop = 8;
     private const double DirectContactLongPress = .5;
+    private const float TextHandleSize = 25;
     private static readonly UiVector2[] TextHandleOutline = CreateTextHandleOutline();
 
     private static UiVector2[] CreateTextHandleOutline()
@@ -62,7 +64,7 @@ public sealed partial class UiImmediateContext
             Text = text,
             Phase = UiTouchTextPhase.Pending,
             Press = _mousePosition,
-            Last = _mousePosition,
+            Pan = new(_mousePosition, _state.InputTimeSeconds),
             PressCaret = caret,
             PressOnText = onText,
             Deadline = _state.InputTimeSeconds + DirectContactLongPress,
@@ -126,6 +128,15 @@ public sealed partial class UiImmediateContext
             return false;
         }
 
+        if (touch.Pan.IsCoasting)
+        {
+            if (_leftMousePressed || _rightMousePressed || _keyEvents.Count != 0 || HostPrefersReducedMotion)
+                touch.Pan = default;
+            else
+                pan = touch.Pan.Advance(this);
+            return false;
+        }
+
         if (touch.Phase == UiTouchTextPhase.Pending)
         {
             var doubleTap = _leftMousePressed && _state.InputTimeSeconds - touch.TapTime <= .3
@@ -173,10 +184,11 @@ public sealed partial class UiImmediateContext
                 RequestFrameAt(_state.TimeSeconds + Math.Max(0, touch.Deadline - _state.InputTimeSeconds));
         }
 
-        if (touch.Phase == UiTouchTextPhase.Pan && _leftMouseDown)
+        if (touch.Phase == UiTouchTextPhase.Pan)
         {
-            pan = new(touch.Last.X - _mousePosition.X, touch.Last.Y - _mousePosition.Y);
-            touch.Last = _mousePosition;
+            pan = touch.Pan.Track(_mousePosition, _state.InputTimeSeconds);
+            if (_leftMouseReleased)
+                touch.Pan.Release(this);
         }
         if (!_leftMouseDown)
         {
@@ -201,7 +213,8 @@ public sealed partial class UiImmediateContext
         && _state.TouchTextSelection.Phase >= UiTouchTextPhase.Word;
 
     private bool KeepTouchTextViewport(string id) => _state.TouchTextSelection.Owner == id
-        && _state.TouchTextSelection.Phase is UiTouchTextPhase.Pending or UiTouchTextPhase.Pan;
+        && (_state.TouchTextSelection.Phase is UiTouchTextPhase.Pending or UiTouchTextPhase.Pan
+            || _state.TouchTextSelection.Pan.IsCoasting);
 
     private UiVector2 TextDragPoint(string id)
     {
@@ -304,7 +317,7 @@ public sealed partial class UiImmediateContext
         {
             if (!grip.Visible)
                 return default;
-            const float size = 25;
+            const float size = TextHandleSize;
             const float target = 40;
             const float diagonal = 0.70710678f;
             var cursor = grip.Side == 0;

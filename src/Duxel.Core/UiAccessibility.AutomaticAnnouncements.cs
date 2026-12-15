@@ -77,11 +77,11 @@ public sealed partial class UiAccessibilityTree
             throw new InvalidOperationException("Accessible text capture requires a valid current-frame range.");
         var parents = new HashSet<string>(StringComparer.Ordinal);
         for (var i = start; i < end; i++)
-            parents.Add(_entries[_order[i]].Staged.ParentId);
+            parents.Add(_order[i].Staged.ParentId);
         var text = new StringBuilder();
         for (var i = start; i < end; i++)
         {
-            var node = _entries[_order[i]].Staged;
+            ref readonly var node = ref _order[i].Staged;
             if (parents.Contains(node.Id) || node.SupportsValue || node.Role is UiAccessibilityRole.Group or UiAccessibilityRole.Pane
                 or UiAccessibilityRole.Dialog or UiAccessibilityRole.Card or UiAccessibilityRole.Toolbar
                 || string.IsNullOrWhiteSpace(node.Name))

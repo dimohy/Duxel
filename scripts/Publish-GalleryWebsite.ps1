@@ -20,15 +20,25 @@ foreach ($file in 'index.html','_framework/dotnet.js','_framework/dotnet.native.
     if (!(Get-Item -LiteralPath "$root/$file").Length) { throw "Missing Gallery asset $file" }
 }
 $boot = [IO.File]::ReadAllText("$root/index.html").Replace("`r`n","`n")
-$script = [regex]::Match($boot, '<script type="module">([\s\S]+?)</script>').Groups[1].Value
-$hash = [Convert]::ToBase64String([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($script)))
-if (!$script -or ![IO.File]::ReadAllText("$project/ops/Caddyfile").Contains("'sha256-$hash'")) {
-    throw "Review the Gallery launcher and update the script-src hash in ops/Caddyfile (sha256-$hash)."
+$exports = [IO.File]::ReadAllText("$root/_framework/dotnet.js")
+if ($exports -notmatch '"GallerySite":\["Weather"\]' -or $exports -match '"(?:Pages|Select|Selection|Semantics)"' -or
+    $boot.Contains('window.gallery') -or [IO.File]::ReadAllText("$root/duxel/duxel.js").Contains('host.Semantics(')) {
+    throw 'Use a production Gallery publish without verification controls.'
 }
+
+# Serve the same startup module as a same-origin file under the site CSP.
+# Keep the inline module in the original standalone preview for local use.
+$modules = [regex]::Matches($boot, '<script type="module">([\s\S]+?)</script>')
+if ($modules.Count -ne 1) { throw 'Expected a single Gallery startup module.' }
+$script = $modules[0].Groups[1].Value
+$hash = [Convert]::ToBase64String([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($script)))
+$boot = $boot.Replace($modules[0].Value, '<script type="module" src="./launch.js"></script>')
 
 $version = ([xml](Get-Content -Raw -LiteralPath "$project/Directory.Build.props")).SelectSingleNode('//DuxelVersion').InnerText
 $landing = [IO.File]::ReadAllText("$project/Website/index.html")
-if (!$landing.Contains("releases/tag/v$version")) { throw 'Check the homepage release link.' }
+if (!$landing.Contains("https://www.nuget.org/packages/Duxel.Gallery/$version`">Duxel v$version ")) {
+    throw 'Check the Gallery package link and version on the homepage.'
+}
 [void][IO.Directory]::CreateDirectory($site)
 foreach ($file in 'index.html','site.js','site.css','mark.svg','windmill.png','wind.png','inbox.ko.png','inbox.en.png','cafe.ko.png','cafe.en.png') {
     Copy-Item -LiteralPath "$project/Website/$file" -Destination $site
@@ -36,10 +46,13 @@ foreach ($file in 'index.html','site.js','site.css','mark.svg','windmill.png','w
 Copy-Item -LiteralPath "$project/LICENSE","$project/NOTICE" -Destination $site
 Get-ChildItem -LiteralPath $root -File -Recurse | ForEach-Object {
     $name = [IO.Path]::GetRelativePath($root, $_.FullName).Replace('\','/')
-    if ($name -match '^(?:index\.html|(?:duxel|_framework|fonts|ThirdParty)/[\w./-]+\.(?:css|js|wasm|otf|dat|assets|txt))(?:\.br|\.gz)?$') {
+    if ($name -match '^index\.html(?:\.br|\.gz)?$') { return }
+    if ($name -match '^(?:(?:duxel|_framework|fonts|ThirdParty)/[\w./-]+\.(?:css|js|wasm|otf|dat|assets|txt))(?:\.br|\.gz)?$') {
         $target = "$site/gallery/$name"
         [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($target))
         Copy-Item -LiteralPath $_.FullName -Destination $target
     } elseif ($name -ne 'preview.html') { throw "Unexpected browser output: $name" }
 }
+[IO.File]::WriteAllText("$site/gallery/index.html", $boot)
+[IO.File]::WriteAllText("$site/gallery/launch.js", $script)
 [pscustomobject]@{ Path = $site; Version = $version; LauncherHash = $hash }

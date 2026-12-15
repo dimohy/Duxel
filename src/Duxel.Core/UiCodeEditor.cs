@@ -35,7 +35,7 @@ public readonly record struct UiCodeEditorOptions(
     /// <summary>Called on caret and text changes, or explicitly on Ctrl+Shift+Space. Return null outside a call.</summary>
     public UiCodeSignatureProvider? SignatureHelp { get; init; }
     public string CompletionLabel { get; init; } = "Suggestions";
-    /// <summary>Labels for the touch editing toolbar shown after a long press.</summary>
+    /// <summary>Labels for the context menu and the touch editing toolbar.</summary>
     public UiTextEditMenuLabels ToolbarLabels { get; init; } = UiTextEditMenuLabels.Default;
 
     internal void Validate()
@@ -54,7 +54,7 @@ public readonly record struct UiCodeEditorOptions(
 /// Typing keeps focus in the editor. Ctrl+Space requests suggestions, Up/Down select, Enter/Tab insert
 /// and Escape dismisses. With no suggestions, Tab continues normal focus traversal.
 /// Ctrl+Shift+Space reopens parameter help. Alt+Up/Down cycles overloads.</summary>
-public sealed class UiCodeEditor : UiControlWidget, IUiLabelTarget, IUiInputPresentationData
+public sealed class UiCodeEditor : UiControlWidget, IUiLabelTarget, IUiTextContextMenuPresentation
 {
     private UiBinding<string>? _value;
     private UiCodeEditorOptions _options;
@@ -112,6 +112,17 @@ public sealed class UiCodeEditor : UiControlWidget, IUiLabelTarget, IUiInputPres
             SuggestionSource = null;
             RequestRebuild();
         }
+    }
+
+    UiTextEditMenuLabels IUiTextContextMenuPresentation.EditMenuLabels => _options.ToolbarLabels;
+
+    string? IUiTextContextMenuPresentation.RenderTextContextMenu(UiImmediateContext ui, UiMenuInputState menu,
+        UiMenuOption[] items, UiRect anchor, float viewportWidth, bool opening, bool focusOnOpen)
+    {
+        var style = UiFluentMenuPresentation.DefaultOptions;
+        return ui.RenderMenuPopup<UiFluentMenuPresentation>(menu.Root!, _options.ToolbarLabels.Name, items,
+            style with { MinimumWidth = MathF.Min(style.MinimumWidth, viewportWidth) }, menu, anchor, default,
+            controlledOpen: opening ? true : null, focusOnOpen: focusOnOpen);
     }
 
     internal string ValidateValue()

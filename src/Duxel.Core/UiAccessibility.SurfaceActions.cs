@@ -26,7 +26,7 @@ public sealed partial class UiAccessibilityTree
         var end = StagedCount;
         for (var i = start; i < end; i++)
         {
-            var node = _entries[_order[i]].Staged;
+            ref readonly var node = ref _order[i].Staged;
             if ((node.Role == UiAccessibilityRole.Button || node.InheritsExpansionAction) && node.Enabled && node.CanReceiveFocus
                 && node.Expansion is null && node.DismissLabel is null
                 && BelongsToExpansionOwner(node.ParentId, ownerId))

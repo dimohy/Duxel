@@ -17,7 +17,8 @@
   </PropertyGroup>
   <ItemGroup>
     <SupportedPlatform Include="browser" />
-    <Content Include="wwwroot/index.html" CopyToPublishDirectory="PreserveNewest" />
+    <Compile Include="../../tests/GalleryBrowserVerification.cs" Condition="'$(DuxelGalleryVerification)' == 'true'" />
+    <Content Include="wwwroot/index.html" CopyToPublishDirectory="Always" />
     <Compile Include="../Shared/DemoTextAutofill.cs" Link="Shared/DemoTextAutofill.cs" />
     <Compile Include="../Shared/DemoTextClassification.cs" Link="Shared/DemoTextClassification.cs" />
     <Compile Include="../Shared/DemoHorizontalScroll.cs" Link="Shared/DemoHorizontalScroll.cs" />
@@ -65,5 +66,6 @@
     <EmbeddedResource Include="../Duxel.Gallery/*.cs" LogicalName="$(GalleryResourcePrefix)GallerySource.%(Filename)%(Extension)" />
   </ItemGroup>
   <Import Project="../Duxel.Gallery/Gallery.Yaml.targets" />
+  <Import Project="../Duxel.Gallery/Gallery.Verification.targets" />
   <Import Project="../../src/Duxel.Browser.App/buildTransitive/Duxel.Browser.App.targets" />
 </Project>

@@ -53,17 +53,16 @@ public sealed partial class UiAccessibilityTree
     private void PrepareGridPublication()
     {
         _stagedGrids.Clear();
-        foreach (var id in _order)
-            if (_entries[id].Staged.Grid is { } grid)
+        foreach (var entry in _order)
+            if (entry.Staged.Grid is { } grid)
             {
                 if (grid.RowCount < 0 || grid.ColumnCount < 0)
                     throw new InvalidOperationException("Accessibility grid dimensions cannot be negative.");
-                _stagedGrids.Add(id, new());
+                _stagedGrids.Add(entry.Staged.Id, new());
             }
-        foreach (var id in _order)
+        foreach (var entry in _order)
         {
-            var entry = _entries[id];
-            var node = entry.Staged;
+            ref readonly var node = ref entry.Staged;
             if (node.GridItem is not { } area)
                 continue;
             if (string.IsNullOrEmpty(area.GridId) || !_stagedGrids.TryGetValue(area.GridId, out var index))
@@ -93,7 +92,7 @@ public sealed partial class UiAccessibilityTree
                     throw new InvalidOperationException("Accessibility grid rows must have unique coordinates.");
             }
             else
-                index.Add(area, new(id, entry.RuntimeId));
+                index.Add(area, new(node.Id, entry.RuntimeId));
         }
         foreach (var pair in _stagedGrids)
         {

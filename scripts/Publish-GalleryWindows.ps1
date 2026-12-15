@@ -29,6 +29,7 @@ try {
         'publish', $project, '-c', 'Release', '-f', 'net11.0-windows', '-r', 'win-x64',
         '--self-contained', 'true', '--artifacts-path', $build, '-o', $publish,
         "-p:DuxelGallerySourceRoot=$repo", "-p:DirectoryBuildTargetsPath=$repo/scripts/GalleryBuild.targets",
+        '-p:DuxelGalleryVerification=false', '-p:DuxelSampleVerification=false', '-p:DuxelValidationHooks=false',
         '-p:PublishAot=true', '-p:PublishTrimmed=true', '-p:TrimMode=full',
         '-p:OptimizationPreference=Size', '-p:StripSymbols=true', '-p:ContinuousIntegrationBuild=true',
         '-warnaserror', '-tl:off', '-nr:false', '-m:4'

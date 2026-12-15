@@ -215,7 +215,7 @@ internal static class CodeViewCacheTests
             "the open CodeView menu returns to ordinary opaque drawing once the fade ends");
         var keyboardMenu = Frame(input with { KeyEvents = [new(UiKey.DownArrow, true, 0)] }).Single(IsCopy);
         check(context.State.NavCursorVisible, $"{language}: navigating the open CodeView menu with a key shows the keyboard focus outline");
-        Frame(input with { MousePosition = Center(keyboardMenu.Bounds) });
+        Frame(input with { MousePosition = Center(keyboardMenu.Bounds), KeyEvents = [new(UiKey.DownArrow, false, 0)] });
         check(!context.State.NavCursorVisible, $"{language}: moving the mouse onto Copy restores pointer styling");
         var clearedAtAnchor = Frame(input with { MousePosition = inside, LeftMouseDown = true, LeftMousePressed = true });
         var clearedText = clearedAtAnchor.Single(node => node.Role == UiAccessibilityRole.Edit).TextInfo;
@@ -227,6 +227,50 @@ internal static class CodeViewCacheTests
         var reopened = Frame(RightClick(inside));
         check(reopened.Any(IsSelectAll) && !reopened.Any(IsCopy),
             $"{language}: reopening after clearing selection offers only Select All");
+
+        Frame(input with { MousePosition = inside, RightMouseReleased = true });
+        Frame(input with { KeyEvents = [new(UiKey.Escape, true, 0)] });
+        Frame(input with { KeyEvents = [new(UiKey.Escape, false, 0)] });
+        const string original = "int count = 7;\n\n// 한글";
+        var source = new UiState<string>(original);
+        var labels = GalleryText.CodeEditorLabels();
+        using var editable = Dux.CodeEditor("C#", source.Binding, new(Height: 130) { ToolbarLabels = labels });
+        screen = new Screen(ui =>
+        {
+            ui.EnableRootViewportContentLayout(contentPadding: 0);
+            editable.Render(ui);
+        });
+        clipboard.SetText("");
+        var field = Frame(input).Single(n => n.Role == UiAccessibilityRole.Edit);
+        var anchor = Center(field.TextLayout!.GetCharacterExtents(3));
+        Click(anchor);
+
+        void Command(string label)
+        {
+            Frame(RightClick(anchor));
+            Frame(input with { MousePosition = anchor, RightMouseReleased = true });
+            var items = Frame(input with { MousePosition = anchor });
+            var item = items.SingleOrDefault(n => n.Role == UiAccessibilityRole.MenuItem && n.Name == label);
+            if (item.Id is null)
+                throw new InvalidOperationException($"Missing {label} at {anchor} for {field.Bounds}. " +
+                    string.Join(", ", items.Select(n => n.Role + "/" + n.Name)));
+            check(!item.Offscreen && items.Any(n => n.Role == UiAccessibilityRole.Menu && n.Name == labels.Name),
+                $"{language}: CodeEditor presents {label} in its localized editing menu");
+            Click(Center(item.Bounds));
+            Frame(input);
+        }
+
+        Command(selectAllLabel);
+        Command(copyLabel);
+        check(clipboard.GetText().ReplaceLineEndings("\n") == original && source.Value == original,
+            $"{language}: copying all code preserves blank lines and the editor value");
+        Command(selectAllLabel);
+        clipboard.SetText("int n = 0;\r\n\r\n// 붙여넣기");
+        Command(labels.Paste);
+        check(source.Value.ReplaceLineEndings("\n") == "int n = 0;\n\n// 붙여넣기",
+            $"{language}: pasting replaces exactly the selected text");
+        Frame(input with { KeyEvents = [new(UiKey.Z, true, KeyModifiers.Ctrl)] });
+        check(source.Value == original, $"{language}: a single undo restores the original code");
     }
 
     private sealed class SelectionClipboard : IUiClipboard

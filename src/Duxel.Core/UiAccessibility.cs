@@ -454,7 +454,9 @@ public sealed partial class UiAccessibilityTree : IDisposable
         internal InputTextScrollRetention? InputTextScroll;
         internal UiRect? TextViewport;
         internal ulong TextPaintGeneration;
-        internal string? Previous, Next, First, Last;
+        internal string? Previous, Next, First;
+        internal Entry? Parent, LastChild;
+        internal string? Last => LastChild?.Staged.Id;
         internal UiRect? RevealBounds;
         internal ScrollViewport? ScrollViewport;
         internal ulong PaneChildrenChanged;
@@ -469,11 +471,12 @@ public sealed partial class UiAccessibilityTree : IDisposable
     }
     private readonly Dictionary<string, Entry> _entries = new(StringComparer.Ordinal);
     private readonly Dictionary<string, UiAccessibilityElement> _published = new(StringComparer.Ordinal);
-    private readonly List<string> _order = [];
+    // Each staged entry already has a unique, validated ID. Keep references in
+    // paint order so publication never has to look up every row for each pass.
+    private readonly List<Entry> _order = [];
     private HashSet<string>? _stagedPointOverlays;
     private readonly List<string> _removed = [];
     private readonly List<Entry> _updates = [];
-    private readonly Dictionary<string, string> _lastByParent = new(StringComparer.Ordinal);
     private readonly ReaderWriterLockSlim _gate = new();
     private readonly ConcurrentQueue<Request> _incoming = new();
     private readonly List<Request> _pending = [];
@@ -626,8 +629,9 @@ public sealed partial class UiAccessibilityTree : IDisposable
             : node;
         if (entry.TextPaintGeneration == _generation && ReferenceEquals(entry.TextAppearance?.Content, node.TextInfo?.Content))
             entry.Staged = entry.Staged with { TextAppearance = entry.TextAppearance };
-        entry.Previous = entry.Next = entry.First = entry.Last = null;
-        _order.Add(node.Id);
+        entry.Previous = entry.Next = entry.First = null;
+        entry.Parent = entry.LastChild = null;
+        _order.Add(entry);
         entry.RevealBounds = revealBounds;
         entry.ScrollViewport = null;
     }
@@ -680,9 +684,10 @@ public sealed partial class UiAccessibilityTree : IDisposable
         }
         string? first = null, last = null, focus = null;
         PlacePointOverlaysLast();
-        foreach (var id in _order)
+        Entry? lastRoot = null;
+        foreach (var entry in _order)
         {
-            var entry = _entries[id];
+            var id = entry.Staged.Id;
             var parent = entry.Staged.ParentId;
             if (authoritativeFocus)
             {
@@ -692,24 +697,27 @@ public sealed partial class UiAccessibilityTree : IDisposable
             }
             ValidateRelationship(entry.Staged.LabeledBy);
             ValidateRelationship(entry.Staged.ControlledElementId);
-            if (parent.Length != 0 && (!_entries.TryGetValue(parent, out var parentEntry) || parentEntry.Seen != _generation))
-                throw new InvalidOperationException("Accessibility parent was not rendered.");
-            if (_lastByParent.TryGetValue(parent, out var previous))
-            {
-                entry.Previous = previous;
-                _entries[previous].Next = id;
-            }
-            _lastByParent[parent] = id;
+            Entry? previous;
             if (parent.Length == 0)
             {
                 first ??= id;
                 last = id;
+                previous = lastRoot;
+                lastRoot = entry;
             }
             else
             {
-                var owner = _entries[parent];
+                if (!_entries.TryGetValue(parent, out var owner) || owner.Seen != _generation)
+                    throw new InvalidOperationException("Accessibility parent was not rendered.");
+                entry.Parent = owner;
                 owner.First ??= id;
-                owner.Last = id;
+                previous = owner.LastChild;
+                owner.LastChild = entry;
+            }
+            if (previous is not null)
+            {
+                entry.Previous = previous.Staged.Id;
+                previous.Next = id;
             }
             if (entry.Staged.Focused && entry.Staged.CanReceiveFocus)
             {
@@ -723,12 +731,11 @@ public sealed partial class UiAccessibilityTree : IDisposable
             if (pair.Value.Seen != _generation)
                 _removed.Add(pair.Key);
         }
-        foreach (var id in _order)
-            ExposeScrollItem(_entries[id]);
+        foreach (var entry in _order)
+            ExposeScrollItem(entry);
         ProcessScrollIntoView();
-        foreach (var id in _order)
+        foreach (var e in _order)
         {
-            var e = _entries[id];
             if (e.HasChanges)
                 _updates.Add(e);
         }
@@ -850,7 +857,6 @@ public sealed partial class UiAccessibilityTree : IDisposable
         CompleteAutomaticAnnouncements(commit: true);
         _updates.Clear();
         _removed.Clear();
-        _lastByParent.Clear();
         _order.Clear();
         _building = false;
         if (events is not null && _openingTooltips is { } opening)
@@ -940,13 +946,13 @@ public sealed partial class UiAccessibilityTree : IDisposable
     {
         try
         {
-            foreach (var id in _order)
+            foreach (var entry in _order)
             {
-                ref readonly var node = ref _entries[id].Staged;
+                ref readonly var node = ref entry.Staged;
                 if (node.SupportsSelectionItem && node.Selected == true && CurrentSelectionOwner(node) is { } owner)
                 {
                     var ownerId = owner.Staged.Id;
-                    var first = (_selectedTabs ??= new(StringComparer.Ordinal)).TryAdd(ownerId, id);
+                    var first = (_selectedTabs ??= new(StringComparer.Ordinal)).TryAdd(ownerId, node.Id);
                     var multiple = owner.Staged.CanSelectMultiple;
                     if (multiple)
                     {
@@ -1138,19 +1144,17 @@ public sealed partial class UiAccessibilityTree : IDisposable
         // Omitted published entries belong to the committed snapshot, not to
         // the new entries that must be discarded with this aborted frame.
         _removed.Clear();
-        foreach (var id in _order)
+        foreach (var e in _order)
         {
-            var e = _entries[id];
             if (e.HasPublished)
                 e.Staged = e.Published.Node;
             else
-                _removed.Add(id);
+                _removed.Add(e.Staged.Id);
         }
         foreach (var id in _removed)
             _entries.Remove(id);
         _updates.Clear();
         _removed.Clear();
-        _lastByParent.Clear();
         _order.Clear();
         _building = false;
         foreach (var r in _pending)
@@ -1431,8 +1435,6 @@ public sealed partial class UiAccessibilityTree : IDisposable
             _removed.TrimExcess();
         if (_updates.Capacity > limit)
             _updates.TrimExcess();
-        if (_lastByParent.EnsureCapacity(0) > limit)
-            _lastByParent.TrimExcess();
     }
     public void Dispose()
     {
@@ -1478,7 +1480,6 @@ public sealed partial class UiAccessibilityTree : IDisposable
             _order.Clear();
             _removed.Clear();
             _updates.Clear();
-            _lastByParent.Clear();
             TrimStorage();
             while (_incoming.TryDequeue(out var request))
             {

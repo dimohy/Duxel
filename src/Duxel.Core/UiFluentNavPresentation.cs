@@ -3,6 +3,17 @@ namespace Duxel.Core;
 public readonly struct UiFluentNavPresentation : IUiNavPresentation
 {
     public static bool CanRetainMeasurement => true;
+    private const float ItemInsets = 58;
+    private static float RowHeight(float text, float badge = 0) => MathF.Max(36, MathF.Max(text + 12, badge + 8));
+
+    static float? IUiNavPresentation.SingleWordItemHeight(UiControlContext context, float width)
+    {
+        // With letter spacing, even one word can wrap at grapheme boundaries.
+        if (width <= ItemInsets) return null;
+        using var typography = context.BeginTypography<UiRegularTypeface, UiFluentType300>();
+        return context.Immediate.CurrentControlTextLayoutKey.LetterSpacing == 0 ? RowHeight(typography.LineHeight) : null;
+    }
+
     public static UiNavRowLayout Measure(UiControlContext context, UiNavRowContent content, float width)
     {
         if (content.SectionHeader)
@@ -13,7 +24,7 @@ public readonly struct UiFluentNavPresentation : IUiNavPresentation
         }
         using var typography = context.BeginTypography<UiRegularTypeface, UiFluentType300>();
         var badge = content.Badge is { } status ? context.MeasureFluentBadge<UiNoBadgeIcon>(new(status.Text), status.Options) : default;
-        var reserved = (content.Category ? 44 : 58) + (content.Icon.IsEmpty ? 0 : 28) + (badge.X > 0 ? badge.X + 8 : 0) + (content.HasSecondaryAction ? 36 : 0);
+        var reserved = (content.Category ? 44 : ItemInsets) + (content.Icon.IsEmpty ? 0 : 28) + (badge.X > 0 ? badge.X + 8 : 0) + (content.HasSecondaryAction ? 36 : 0);
         var textWidth = MathF.Max(0, width - reserved);
         var text = MeasureRowText(context, content.Label, textWidth);
         UiControlTextBlock description = default;
@@ -23,7 +34,7 @@ public readonly struct UiFluentNavPresentation : IUiNavPresentation
             description = MeasureRowText(context, content.Description, textWidth);
         }
         var textHeight = text.Size.Y + (description.Size.Y > 0 ? description.Size.Y + 2 : 0);
-        return new(new(width, MathF.Max(36, MathF.Max(textHeight + 12, badge.Y + 8))), text, badge, description);
+        return new(new(width, RowHeight(textHeight, badge.Y)), text, badge, description);
     }
     private static UiControlTextBlock MeasureRowText(UiControlContext context, string text, float width)
     {

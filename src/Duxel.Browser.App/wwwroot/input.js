@@ -235,6 +235,22 @@ export function connectInput(canvas, host, requestFrame, signal, flush, contacts
             if (canvas.style.cursor !== cursor) canvas.style.cursor = cursor;
             if (editing !== text) { editing = text; fitEditor(); focus(); }
         },
+        async readClipboard(request) {
+            let value;
+            try {
+                value = await navigator.clipboard.readText();
+            } catch (error) {
+                if (signal.aborted) return;
+                if (error.name !== "NotAllowedError" && error.name !== "NotFoundError") throw error;
+                // Never substitute text from an older copy after a denied read.
+                console.warn("Paste unavailable. Use the browser's Paste command or Ctrl+V.");
+                value = "";
+            }
+            if (!signal.aborted) {
+                host.CompletePaste(value, request);
+                requestFrame();
+            }
+        },
         copy(text) {
             if (copyEvent) copyEvent.clipboardData.setData("text/plain", text);
             else if (navigator.clipboard) navigator.clipboard.writeText(text).catch(() => { /* internal clipboard remains available */ });

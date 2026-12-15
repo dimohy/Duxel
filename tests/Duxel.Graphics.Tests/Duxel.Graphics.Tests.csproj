@@ -72,6 +72,7 @@
     <Compile Include="../../samples/Duxel.Gallery/ShimmerPage.cs" Link="Observer/ShimmerPage.cs" />
     <Compile Include="../../samples/Duxel.Gallery/FluentProviderPage.cs" Link="Observer/FluentProviderPage.cs" />
     <Compile Include="../../samples/Duxel.Gallery/NavigationPage.cs" Link="Observer/NavigationPage.cs" />
+    <Compile Include="../GalleryMessageBarVerification.cs" Link="Observer/GalleryMessageBarVerification.cs" />
     <Compile Include="../../samples/Duxel.Gallery/MessageBarPage.cs" Link="Observer/MessageBarPage.cs" />
     <None Include="../Duxel.Svg.Managed.Tests/Fixtures/Browser/ClipStorage/*.svg;../Duxel.Svg.Managed.Tests/Fixtures/Browser/ClipStorage/*.browser.rgba;../Duxel.Svg.Managed.Tests/Fixtures/Browser/ClipStorage/references.json"
           Link="Fixtures/Browser/ClipStorage/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />

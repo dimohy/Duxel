@@ -43,8 +43,10 @@ internal static class CodeViewPerformanceTests
 
         using (var setup = fixture.Build(Draw, idle))
             fixture.RenderSubmit(setup);
-        foreach (var query in new[] { "", "dropdown", "", "dropdown" })
+        foreach (var mode in new[] { "", "dropdown", "", "dropdown", "scroll" })
         {
+            var scrolling = mode == "scroll";
+            var query = scrolling ? "" : mode;
             SetQuery(query);
             var navigations = new long[240];
             var compositions = new long[navigations.Length];
@@ -54,7 +56,9 @@ internal static class CodeViewPerformanceTests
             {
                 navigation = 0;
                 var start = Stopwatch.GetTimestamp();
-                using var data = fixture.Build(Draw, idle);
+                var input = scrolling && frame >= 0
+                    ? idle with { MousePosition = new(132, 520), MouseWheel = -.5f } : idle;
+                using var data = fixture.Build(Draw, input);
                 var composed = Stopwatch.GetTimestamp();
                 if (!fixture.RenderSubmit(data))
                     throw new InvalidOperationException("The renderer rejected a Gallery navigation frame.");
@@ -72,10 +76,13 @@ internal static class CodeViewPerformanceTests
             var sidebar = nodes.Single(element => element.Node.Role == UiAccessibilityRole.SearchBox);
             if (sidebar.Node.Value != query)
                 throw new InvalidOperationException("The Gallery benchmark did not enter the requested search mode.");
+            if (scrolling && !nodes.Any(element => element.Node.Name == GalleryText.Get("Gallery navigation")
+                && element.Node.Scroll is { Offset.Y: > 100 }))
+                throw new InvalidOperationException("Wheel input did not move the Gallery navigation viewport.");
             var links = nodes.Count(element => element.Node.Role == UiAccessibilityRole.Link);
             var visible = nodes.Count(element => element.Node.Role == UiAccessibilityRole.Link && !element.Node.Offscreen);
             Console.WriteLine(FormattableString.Invariant(
-                $"query='{query}' links={links} visibleLinks={visible} reused={reused}/{navigations.Length} nav_ms={MedianMilliseconds(navigations):F4} ui_ms={MedianMilliseconds(compositions):F4} renderer_ms={MedianMilliseconds(submissions):F4}"));
+                $"query='{mode}' links={links} visibleLinks={visible} reused={reused}/{navigations.Length} nav_ms={MedianMilliseconds(navigations):F4} ui_ms={MedianMilliseconds(compositions):F4} renderer_ms={MedianMilliseconds(submissions):F4}"));
         }
     }
 

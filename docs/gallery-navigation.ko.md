@@ -2,7 +2,7 @@
 
 [Windows 또는 Linux에서 Gallery를 실행](../README.ko.md#갤러리-실행하기)합니다. 즉시 모드 GUI, Fluent 2, Material 3를 직접 조작하고 각 예제의 C# 코드를 볼 수 있습니다.
 
-소스에서 직접 실행하려면 이 저장소에서 `./run-gallery.ps1`을 사용하세요. 갤러리 0.5.1에는 Fluent 2 위젯 60개와 Material 3 위젯 159개가 표시됩니다. [갤러리 메뉴 코드](../samples/Duxel.Gallery/GalleryNavigation.cs)는 위젯으로 등록된 예제를 집계합니다. [Material 3 구현 현황](material3-coverage.ko.md)의 152개는 AndroidX 1.5.0의 공개 구성요소 이름을 센 결과입니다.
+소스에서 직접 실행하려면 이 저장소에서 `./run-gallery.ps1`을 사용하세요. 갤러리 0.5.2에는 Fluent 2 위젯 60개와 Material 3 위젯 159개가 표시됩니다. [갤러리 메뉴 코드](../samples/Duxel.Gallery/GalleryNavigation.cs)는 위젯으로 등록된 예제를 집계합니다. [Material 3 구현 현황](material3-coverage.ko.md)의 152개는 AndroidX 1.5.0의 공개 구성요소 이름을 센 결과입니다.
 
 상단에는 화면 표시 순번(**P**), 그리기 횟수(**D**), 동적 버퍼와 스테이징 버퍼에 올린 데이터의 양(**U**), GPU에 저장해 둔 도형을 재사용한 횟수(**C**)가 표시됩니다. **윈드포스트 3D**에서 그림자를 켰을 때와 껐을 때 **D**를 비교해 보세요. 이 값에는 갤러리 UI를 그린 횟수도 포함됩니다. 장면 아래의 메시 묶음 수는 3D 장면만 집계합니다. 화면에 다시 그릴 부분이 없으면 **D**가 0일 수 있습니다. 이때 페이지 검사 결과인 `result.json`에는 `Repainted: false`가 기록됩니다.
 
@@ -95,11 +95,11 @@ Windows 개발 환경에서는 `./run-gallery.ps1`로 Windows 창을, `./run-gal
 
 ### 갤러리를 원하는 언어로 캡처하기
 
-저장소 루트에서 다음 명령을 실행하면 개인 언어 설정을 바꾸지 않고 갤러리 창을 엽니다. 지정한 순서로 화면을 캡처한 후 창이 닫힙니다. Windows와 Linux 실행기 모두 `--capture-pages`를 지원합니다.
+저장소 루트에서 다음 명령을 실행하면 개인 언어 설정을 바꾸지 않고 갤러리 창을 엽니다. 지정한 순서로 화면을 캡처한 후 창이 닫힙니다. Windows와 Linux 모두 소스에서 검증용 빌드를 만들면 `--capture-pages`를 사용할 수 있습니다. `-VerifyPages`를 지정한 소스 실행기는 검증용 빌드를 자동으로 선택합니다. 일반 배포 파일에는 검사 명령이 없습니다.
 
 ```sh
-dotnet run --project samples/Duxel.Gallery -c Release -f net11.0-windows -- --capture-pages artifacts/gallery-ko ko "Windpost 3D" SizedBox
-dotnet run --project samples/Duxel.Gallery.Linux -c Release -f net11.0 -- --capture-pages artifacts/gallery-linux-ko ko "개요"
+dotnet run --project samples/Duxel.Gallery -c Release -f net11.0-windows -p:DuxelGalleryVerification=true -- --capture-pages artifacts/gallery-ko ko "Windpost 3D" SizedBox
+dotnet run --project samples/Duxel.Gallery.Linux -c Release -f net11.0 -p:DuxelGalleryVerification=true -- --capture-pages artifacts/gallery-linux-ko ko "개요"
 ```
 
 새 폴더와 언어 코드(`ko`, `en`, `ja`, `zh-Hans`)를 지정하세요. 페이지 식별자는 언어에 따라 바뀌지 않습니다. 첫 번째 명령은 `001-ko.png`, `002-ko.png`와 `result.json`을 만듭니다. JSON에는 각 페이지의 식별자와 번역된 제목, 이미지 파일 이름이 기록됩니다. 두 언어로 문서를 만들 때는 같은 페이지를 두 번 캡처하고 메뉴와 실제 화면의 언어를 확인하세요. 캡처는 GPU의 작업이 끝나기를 기다리므로 성능을 측정할 때는 끄세요.

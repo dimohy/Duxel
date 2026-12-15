@@ -83,9 +83,9 @@ internal static unsafe partial class BrowserRenderer
     // The browser reads each 64-byte record synchronously. Managed callbacks,
     // meshes and particles split runs and keep their position in the stream.
     [StructLayout(LayoutKind.Sequential)]
-    private readonly struct DrawRecord(in UiDrawCommand command)
+    private readonly struct DrawRecord(in UiDrawCommand command, UiRect clip)
     {
-        public readonly UiRect Clip = command.ClipRect;
+        public readonly UiRect Clip = clip;
         public readonly UiVector2 Shift = command.Translation;
         public readonly float Opacity = command.Opacity;
         public readonly int Texture = (int)command.TextureId.Value;
@@ -149,7 +149,16 @@ internal static unsafe partial class BrowserRenderer
                 if (clip.Width <= 0 || clip.Height <= 0 || command.Opacity <= 0) continue;
                 if (command.UserData is not (UiMeshBatch or UiGpuParticleFrame))
                 {
-                    records[pending++] = new(in command);
+                    // A widget clip is in the same local space as its vertices.
+                    // The GPU scissor, unlike the affine shape masks, is screen-relative.
+                    if (scene?.WidgetTransform is { SourceScene: null } widget)
+                    {
+                        var move = command.Translation;
+                        var local = clip with { X = clip.X + move.X, Y = clip.Y + move.Y };
+                        clip = UiImmediateContext.IntersectRect(UiWidgetAffineLayout.MapBounds(local, widget.ToParent), widget.ParentClip);
+                        if (clip.Width <= 0 || clip.Height <= 0) continue;
+                    }
+                    records[pending++] = new(in command, clip);
                     continue;
                 }
                 if (command.UserData is UiMeshBatch batch && (batch.View.ShadowMap.Enabled || batch.View.PostEffects.Enabled))
