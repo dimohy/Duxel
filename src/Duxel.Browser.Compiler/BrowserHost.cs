@@ -47,8 +47,13 @@ internal static class BrowserHost
         Rewrite("dotnet.js", Path.Combine(output, "dotnet.js"),
             ("||0===R.resources.coreAssembly.length", ""), ("||!R.resources.coreAssembly.length", ""),
             ("/*! dotnetBootConfig */{}", JsonSerializer.Serialize(config)));
-        foreach (string file in new[] { "dotnet.runtime.js", "icudt.dat" })
-            File.Copy(Path.Combine(sdk.Native, file), Path.Combine(output, file), true);
+        // This pinned runtime enables a retained User Timing entry for every
+        // JS import even at debugLevel 0. Disable only its interop tracing.
+        // Keep application marks, measures and the global Performance API intact.
+        Rewrite("dotnet.runtime.js", Path.Combine(output, "dotnet.runtime.js"),
+            ("h.enablePerfMeasure=globalThis.performance&&\"function\"==typeof globalThis.performance.measure",
+                "h.enablePerfMeasure=!1"));
+        File.Copy(Path.Combine(sdk.Native, "icudt.dat"), Path.Combine(output, "icudt.dat"), true);
 
         void Rewrite(string source, string destination, params (string Before, string After)[] changes)
         {

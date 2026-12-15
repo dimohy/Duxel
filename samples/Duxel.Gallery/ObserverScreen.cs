@@ -168,8 +168,11 @@ internal sealed partial class ObserverScreen : UiScreen, IDisposable
                 _currentUi.RequestTheme(theme, new UiThemeTransition(origin));
             }), UiSwitchIcon.Create<GalleryDarkThemeIcon>(new(14, 51, 95), new(190, 222, 255)),
             UiSwitchIcon.Create<GalleryLightThemeIcon>(new(128, 69, 0), new(255, 232, 169)));
-        var status = Fluent.Tooltip(Fluent.Caption1(() => _rendererStatus),
-            GalleryText.Get("P : presentations / D : draw calls / U : uploaded bytes / C : cache hits"), ToolbarTooltipOptions);
+        var statusHint = OperatingSystem.IsBrowser()
+            ? GalleryText.Get("FPS counts frames submitted per active second. The display has its own refresh rate. Turn off V-Sync and Event-driven mode to measure throughput.")
+                + "\n" + GalleryText.Get("P frames submitted / D draw calls / U bytes uploaded / C cache hits")
+            : GalleryText.Get("P : presentations / D : draw calls / U : uploaded bytes / C : cache hits");
+        var status = Fluent.Tooltip(Fluent.Caption1(() => _rendererStatus), statusHint, ToolbarTooltipOptions);
         UiWidget VSync() => Fluent.Switch("V-Sync", new UiBinding<bool>(() => _currentUi!.GetVSync(), value => _currentUi!.SetVSync(value)));
         UiWidget EventMode() => Fluent.Switch(GalleryText.Get("Event-driven mode"), new UiBinding<bool>(() => _updateOnlyOnChange, value => _updateOnlyOnChange = value));
         UiWidget Repaint() => Fluent.Switch(GalleryText.Get("Highlight repaints"), _repaintHighlights.Binding);

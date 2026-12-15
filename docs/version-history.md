@@ -1,5 +1,13 @@
 # Duxel version history
 
+## 0.5.1
+
+- WebGPU keeps Moonlake inside its viewport when you scroll. Both browser renderers draw adjoining solid tiles without fading their shared edges.
+- In CodeView and CodeEditor, switching to a mouse dismisses touch handles and the editing toolbar while preserving the selected text.
+- The [web renderer](browser.md) batches 2D drawing commands. WebGPU reuses unchanged layer buffers. Turning off V-Sync allows continuous drawing without a timer between frames.
+- Dark Fluent tooltips keep their background color in the browser. Hover over the Gallery FPS counter for measurement instructions.
+- The Gallery uses Duxel 0.5.1 with Duxel.Game and Duxel.Scenes 0.5.0 on .NET 11.
+
 ## 0.5.0
 
 - The [web Gallery](https://duxel.slogs.dev/gallery/?lang=en) runs C# compiled to WebAssembly with CoreCLR NativeAOT. It tries WebGPU first and uses WebGL 2 if initialization fails.

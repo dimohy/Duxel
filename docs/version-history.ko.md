@@ -1,5 +1,13 @@
 # Duxel 버전 이력
 
+## 0.5.1
+
+- WebGPU에서 스크롤해도 Moonlake 풍경이 메뉴나 버튼을 덮지 않습니다. WebGPU와 WebGL 2 모두 풍차 언덕의 산등성이에 생기던 세로 줄무늬를 없앴습니다.
+- CodeView와 CodeEditor에서 손가락으로 글자를 선택한 뒤 마우스를 움직이면 선택한 부분은 그대로 두고 터치 핸들과 편집 메뉴를 숨깁니다.
+- [웹 렌더러](browser.ko.md)가 2D 그리기 명령을 모아서 전달합니다. WebGPU는 달라지지 않은 레이어의 버퍼를 재사용합니다. V-Sync를 끄면 매 프레임마다 타이머를 기다리던 시간을 줄일 수 있습니다.
+- 웹에서 어두운 테마를 쓸 때 Fluent 도움말의 배경이 하얗게 나오던 문제를 고쳤습니다. 갤러리의 FPS에 마우스를 올리면 측정 방법이 나옵니다.
+- .NET 11 갤러리는 Duxel 0.5.1과 Duxel.Game·Duxel.Scenes 0.5.0을 함께 사용합니다.
+
 ## 0.5.0
 
 - [웹 갤러리](https://duxel.slogs.dev/gallery/?lang=ko)는 C# 코드를 CoreCLR NativeAOT로 미리 컴파일해 실행합니다. WebGPU를 우선 사용하고, 초기화에 실패하면 WebGL 2로 전환합니다.

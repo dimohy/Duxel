@@ -40,7 +40,7 @@ python -m http.server 51879 --bind 127.0.0.1 --directory artifacts/gallery-brows
 
 ## C# 화면 연결하기
 
-[브라우저 호스트 패키지](https://www.nuget.org/packages/Duxel.Browser.App/0.5.0)를 쓰면 NuGet이 [빌드 설정](../src/Duxel.Browser.App/buildTransitive/Duxel.Browser.App.targets)을 자동으로 가져옵니다. 프로젝트를 직접 참조한다면 [갤러리 예제](../samples/Duxel.Gallery.Browser/Duxel.Gallery.Browser.csproj)처럼 해당 파일을 명시적으로 가져오세요. `RuntimeIdentifier`나 `PublishReadyToRun`은 설정하지 않습니다.
+[브라우저 호스트 패키지](https://www.nuget.org/packages/Duxel.Browser.App/0.5.1)를 쓰면 NuGet이 [빌드 설정](../src/Duxel.Browser.App/buildTransitive/Duxel.Browser.App.targets)을 자동으로 가져옵니다. 프로젝트를 직접 참조한다면 [갤러리 예제](../samples/Duxel.Gallery.Browser/Duxel.Gallery.Browser.csproj)처럼 해당 파일을 명시적으로 가져오세요. `RuntimeIdentifier`나 `PublishReadyToRun`은 설정하지 않습니다.
 
 ```xml
 <Project Sdk="Microsoft.NET.Sdk">
@@ -56,7 +56,7 @@ python -m http.server 51879 --bind 127.0.0.1 --directory artifacts/gallery-brows
   </PropertyGroup>
   <ItemGroup>
     <SupportedPlatform Include="browser" />
-    <PackageReference Include="Duxel.Browser.App" Version="0.5.0" />
+    <PackageReference Include="Duxel.Browser.App" Version="0.5.1" />
     <Content Include="wwwroot/index.html" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>
@@ -66,7 +66,34 @@ python -m http.server 51879 --bind 127.0.0.1 --directory artifacts/gallery-brows
 2. `BrowserApp.Run(screen)`을 호출한 뒤 Main에서 반환합니다. 호스트는 입력을 순서대로 처리하고 예약된 시각에 화면을 그립니다. 그 사이에는 다음 이벤트를 기다립니다. 계속 움직이는 게임에는 `continuous: true`를 쓰거나 `animate` 콜백으로 갱신 여부를 정하세요. 오른쪽 버튼으로 시점을 돌리려면 활성화한 `UiRelativePointer`를 연결합니다. 포인터 잠금은 브라우저가 허용할 때 동작합니다.
 3. `./duxel/duxel.js`에서 `start`를 가져와 캔버스와 로딩 표시 요소를 넘깁니다. 첫 화면을 그리면 캔버스에 `data-ready="true"`가 붙습니다. 브라우저 개발자 도구에서 `window.duxel.stats`로 프레임 수와 그리기 통계를 확인할 수 있습니다. 갤러리의 화면 목록은 `window.gallery.pages()`로 읽고, 원하는 화면은 `window.gallery.select(id)`로 엽니다. [index.html](../samples/Duxel.Gallery.Browser/wwwroot/index.html)의 스타일시트 링크와 모듈 로딩 방식을 참고하세요.
 
-프레임 통계는 그리기 명령을 제출한 간격을 측정합니다. 실제 표시 시점은 브라우저가 결정합니다. V-Sync를 끄면 타이머로 다음 프레임을 요청합니다. 탭이 숨겨지면 그리기를 멈추고, 화면을 그릴 때는 캔버스 전체를 갱신합니다. 글자 배치와 윤곽선, SVG 필터와 가장자리 표현은 운영체제용 렌더러와 다를 수 있습니다. 사용자 지정 브러시는 `UiShaderBrushProgram.WebGpuShaderBody`에 WGSL을, `WebGlShaderBody`에 GLSL ES를 지정하세요. 데스크톱 전용 네이티브 API를 호출하거나 PC의 임의 경로에서 파일을 읽을 수는 없습니다.
+갤러리를 열면 **V-Sync**와 **이벤트 대기 모드**가 켜져 있습니다. 초당 몇 프레임까지 처리할 수 있는지 확인하려면 두 스위치를 모두 끄세요. 이때 브라우저 호스트는 `MessageChannel`로 다음 프레임을 하나씩 예약하고, WebGPU가 앞서 받은 명령을 처리하지 못하면 기다립니다. FPS는 호스트가 초당 몇 번 그리기 명령을 제출했는지 나타냅니다. 이 중 어떤 프레임을 화면에 표시할지는 브라우저가 결정합니다. 측정을 마치면 두 스위치를 다시 켜서 전력 소모를 줄이세요. 탭을 숨기면 그리기를 멈춥니다.
+
+브라우저 콘솔에서 다음 코드를 실행하면 4초 동안 갤러리가 제출한 프레임 수와 브라우저가 [화면 갱신에 맞춰 콜백을 실행한 횟수](https://developer.mozilla.org/en-US/docs/Web/API/Window/requestAnimationFrame)를 초당 평균으로 비교할 수 있습니다. 갤러리 탭을 보이게 두고 같은 페이지, 창 크기, 배율에서 측정하세요. 이벤트 대기 모드는 끈 채로 V-Sync만 바꿔 보세요. 콜백 횟수만으로는 모니터에 실제로 표시된 프레임 수를 알 수 없습니다.
+
+```js
+{
+    const stats = window.duxel.stats;
+    const start = performance.now(), first = stats.frames;
+    let callbacks = 0, handle;
+    function observe() {
+        callbacks++;
+        handle = requestAnimationFrame(observe);
+    }
+    handle = requestAnimationFrame(observe);
+    await new Promise(resolve => setTimeout(resolve, 4000));
+    cancelAnimationFrame(handle);
+    const seconds = (performance.now() - start) / 1000;
+    console.table({
+        renderer: stats.renderer.backend,
+        submittedPerSecond: (stats.frames - first) / seconds,
+        animationCallbacksPerSecond: callbacks / seconds
+    });
+}
+```
+
+두 렌더러 모두 2D 그리기 명령을 한 번에 여러 개씩 받습니다. WebGPU는 카메라가 움직여도 모양이 그대로인 레이어의 버퍼를 재사용합니다. 개발자 도구에서 `window.duxel.stats.renderer.streamHits`로 마지막 프레임에서 재사용한 버퍼 수를, `uploaded`로 도형과 텍스처 등을 전송한 바이트 수를 확인할 수 있습니다. 호스트는 .NET 런타임이 JavaScript 호출마다 측정 기록을 남기는 기능을 끕니다. 앱에서는 브라우저의 Performance API를 계속 사용할 수 있습니다.
+
+글자 배치와 윤곽선, SVG 필터와 가장자리 표현은 운영체제용 렌더러와 다를 수 있습니다. 사용자 지정 브러시는 `UiShaderBrushProgram.WebGpuShaderBody`에 WGSL을, `WebGlShaderBody`에 GLSL ES를 지정하세요. 데스크톱 전용 네이티브 API를 호출하거나 PC의 임의 경로에서 파일을 읽을 수는 없습니다.
 
 ## 배포 파일 검증하기
 

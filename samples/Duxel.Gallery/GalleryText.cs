@@ -142,6 +142,9 @@ internal static class GalleryText
         };
     }
 
+    internal static UiTextEditMenuLabels CodeEditorLabels() => new(Get("Text editing"), Get("Cut"),
+        Get("Copy"), Get("Paste"), Get("Select All"), Get("Autofill"), Get("Text actions"));
+
     internal static UiCodeViewLabels CodeViewLabels() => new(Get("C# source"), Get("{0} lines"), Get("Wrap lines"),
         Get("Line numbers"), Get("Show all"), Get("Copy source"), Get("Copied"), Get("C# example source"))
     {

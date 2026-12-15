@@ -296,6 +296,8 @@ Event-driven mode	이벤트 대기 모드	イベント駆動モード	事件驱�
 Highlight repaints	갱신 영역 강조	再描画領域を強調	突出显示重绘区域
 Gallery status and options	갤러리 상태와 옵션	ギャラリーの状態とオプション	图库状态和选项
 Measuring FPS	FPS 측정 중	FPS を測定中	正在测量帧率
+FPS counts frames submitted per active second. The display has its own refresh rate. Turn off V-Sync and Event-driven mode to measure throughput.	FPS는 대기 시간을 뺀 1초 동안 GPU에 보낸 프레임 수입니다. 화면은 주사율에 맞춰 갱신됩니다. 최대 처리량을 보려면 V-Sync와 이벤트 대기 모드를 끄세요.	FPS は待機時間を除いた 1 秒あたりの送信フレーム数です。画面はリフレッシュレートに合わせて更新されます。最大処理速度を測るには V-Sync とイベント駆動モードをオフにします。	FPS 表示扣除空闲等待后每秒提交的帧数。屏幕按其刷新率更新。关闭 V-Sync 和事件驱动模式可测量最大吞吐量。
+P frames submitted / D draw calls / U bytes uploaded / C cache hits	P 제출한 프레임 수 / D 그리기 호출 / U 전송량 / C 캐시 재사용	P 送信フレーム数 / D 描画回数 / U 転送量 / C キャッシュヒット	P 提交帧数 / D 绘制调用 / U 上传量 / C 缓存命中
 P : presentations / D : draw calls / U : uploaded bytes / C : cache hits	P : 표시 횟수 / D : 그리기 호출 / U : 전송량 / C : 캐시 재사용	P : 表示回数 / D : 描画回数 / U : 転送量 / C : キャッシュヒット	P：呈现次数 / D：绘制调用 / U：上传量 / C：缓存命中
 Gallery navigation	갤러리 탐색	ギャラリーのナビゲーション	图库导航
 Close navigation	탐색 메뉴 닫기	ナビゲーションを閉じる	关闭导航

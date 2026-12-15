@@ -83,12 +83,14 @@ export function frameBuffers(device) {
         const offset = index++ % 1024 * stride;
         if (!pages[i]) {
             const cpu = new ArrayBuffer(pageBytes);
-            pages.push({ floats:new Float32Array(cpu), words:new Uint32Array(cpu),
+            pages.push({ floats:new Float32Array(cpu), words:new Uint32Array(cpu), slices:[],
                 binding:{buffer:buffer(pageBytes,UNIFORM),size:uniformBytes} });
         }
         const page = pages[i];
         const at = offset/4;
-        return {binding:page.binding, offset, floats:page.floats.subarray(at,at+64), words:page.words.subarray(at,at+64)};
+        return page.slices[offset / stride] ??= {
+            binding:page.binding, offset, floats:page.floats.subarray(at,at+64), words:page.words.subarray(at,at+64)
+        };
     }
     // Pack small immutable slices for the shadow and color passes into the same
     // upload. A large batch gets its own page and never straddles two buffers.
@@ -107,15 +109,26 @@ export function frameBuffers(device) {
         page.used += bytes.byteLength;
         return {buffer:page.gpu,offset};
     }
-    function stream(bytes) {
+    // Reuse the existing stream slot, never a second unbounded geometry cache.
+    // Reordering, resizing, a new revision or any dynamic write invalidates it.
+    function stream(bytes, target = -1, geometry = 0, low = 0, high = 0) {
         let item = streams[slot];
-        if (!item || item.size < bytes.byteLength) {
-            item?.destroy();
+        if (!item || item.gpu.size < bytes.byteLength) {
+            item?.gpu.destroy();
             const capacity = Math.max(64,2**Math.ceil(Math.log2(bytes.byteLength)));
-            item = streams[slot] = buffer(capacity,VERTEX|INDEX|STORAGE);
+            item = streams[slot] = { gpu: buffer(capacity,VERTEX|INDEX|STORAGE) };
         }
         slot++;
-        device.queue.writeBuffer(item,0,bytes);
+        item.hit = geometry !== 0 && item.geometry === geometry && item.target === target
+            && item.low === low && item.high === high && item.length === bytes.byteLength;
+        if (!item.hit) {
+            device.queue.writeBuffer(item.gpu,0,bytes);
+            item.geometry = geometry;
+            item.target = target;
+            item.low = low;
+            item.high = high;
+            item.length = bytes.byteLength;
+        }
         return item;
     }
     function flush() {
@@ -132,7 +145,7 @@ export function frameBuffers(device) {
     }
     function dispose() {
         for(const p of pages) p.binding.buffer.destroy();
-        for(const b of streams) b.destroy();
+        for(const b of streams) b.gpu.destroy();
         for(const page of instancePages) page.gpu.destroy();
     }
     return {constants,stream,instances,flush,dispose};

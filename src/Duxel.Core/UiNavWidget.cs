@@ -71,6 +71,7 @@ internal readonly record struct UiNavLayout(UiVector2 Size, UiNavRow[] Rows);
 public class UiNav<TPresentation> : UiControlWidget where TPresentation : IUiNavPresentation
 {
     private UiNavGroup[] _groups;
+    private readonly Dictionary<string, (int Group, int Item)> _entries = new(StringComparer.Ordinal);
     private UiBinding<string?>? _value;
     private bool[] _expanded;
     private UiNavOptions _options;
@@ -116,18 +117,18 @@ public class UiNav<TPresentation> : UiControlWidget where TPresentation : IUiNav
         _groups = groups.ToArray();
         _expanded = new bool[_groups.Length];
         Array.Fill(_expanded, true);
-        var keys = new HashSet<string>(StringComparer.Ordinal);
         for (var g = 0; g < _groups.Length; g++)
         {
             var group = _groups[g];
-            ValidateEntry(group.Value, group.Label, keys);
+            ValidateEntry(group.Value, group.Label, g, -1);
             ArgumentNullException.ThrowIfNull(group.Description);
             if (group.IsSectionHeader && (group.Collapsible || !group.Items.IsEmpty || !group.Icon.IsEmpty || group.Description.Length != 0))
                 throw new ArgumentException("A navigation section header cannot contain destinations, an icon, a description or a disclosure.", nameof(groups));
             var items = group.Items.ToArray();
-            foreach (var item in items)
+            for (var i = 0; i < items.Length; i++)
             {
-                ValidateEntry(item.Value, item.Label, keys);
+                ref readonly var item = ref items[i];
+                ValidateEntry(item.Value, item.Label, g, i);
                 item.SecondaryAction?.Validate();
                 if (item.Badge is { } badge)
                 {
@@ -150,25 +151,23 @@ public class UiNav<TPresentation> : UiControlWidget where TPresentation : IUiNav
         if (!float.IsFinite(options.Width) || options.Width <= 0)
             throw new ArgumentOutOfRangeException(nameof(options));
     }
-    private static void ValidateEntry(string value, string label, HashSet<string> keys)
+    private void ValidateEntry(string value, string label, int group, int item)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(value);
         ArgumentException.ThrowIfNullOrWhiteSpace(label);
-        if (!keys.Add(value)) throw new ArgumentException("Navigation keys must be globally unique.");
+        if (!_entries.TryAdd(value, (group, item))) throw new ArgumentException("Navigation keys must be globally unique.");
     }
-    internal bool ContainsSelection(int group)
-    {
-        foreach (var item in _groups[group].Items.Span)
-            if (item.Value == Value.Value) return true;
-        return false;
-    }
-    internal void ValidateSelection()
+    private void ValidateSelection()
     {
         var selected = Value.Value;
-        if (selected is null) return;
-        for (var g = 0; g < _groups.Length; g++)
-            if (ContainsSelection(g)) return;
-        throw new ArgumentException("Navigation selection is not a declared destination : " + selected);
+        if (selected is not null && (!_entries.TryGetValue(selected, out var row) || row.Item < 0))
+            throw new ArgumentException("Navigation selection is not a declared destination : " + selected);
+    }
+    private (int Group, int Item) Destination(string value)
+    {
+        if (value is not null && _entries.TryGetValue(value, out var row) && row.Item >= 0)
+            return row;
+        throw new ArgumentException("Navigation destination is not declared : " + value, nameof(value));
     }
     public bool IsExpanded(string group)
     {
@@ -178,9 +177,8 @@ public class UiNav<TPresentation> : UiControlWidget where TPresentation : IUiNav
     internal bool IsGroupExpanded(int index) => _expanded[index];
     private int FindGroup(string key)
     {
-        for (var index = 0; index < _groups.Length; index++)
-            if (_groups[index].Value == key)
-                return index;
+        if (key is not null && _entries.TryGetValue(key, out var row) && row.Item < 0)
+            return row.Group;
         throw new ArgumentException("Navigation category is not declared : " + key, nameof(key));
     }
     public void SetExpanded(string group, bool expanded)
@@ -200,16 +198,9 @@ public class UiNav<TPresentation> : UiControlWidget where TPresentation : IUiNav
     public void RevealDestination(string value)
     {
         ThrowIfDisposed();
-        foreach (var group in _groups)
-            foreach (var item in group.Items.Span)
-                if (item.Value == value)
-                {
-                    SetExpanded(group.Value, true);
-                    DestinationToReveal = value;
-                    RequestFrame();
-                    return;
-                }
-        throw new ArgumentException("Navigation destination is not declared : " + value, nameof(value));
+        SetExpanded(_groups[Destination(value).Group].Value, true);
+        DestinationToReveal = value;
+        RequestFrame();
     }
     internal UiNavOptions EffectiveOptions(bool rightToLeft) =>
         _options with { RightToLeft = _options.RightToLeft || rightToLeft };
@@ -270,12 +261,7 @@ public class UiNav<TPresentation> : UiControlWidget where TPresentation : IUiNav
         ArgumentNullException.ThrowIfNull(render);
         if (navigationVisible && (_headerContext != ui || _headerFrame != ui.GetFrameCount()))
             throw new InvalidOperationException("Render navigation in this context and frame before its page.");
-        var g = -1;
-        var i = -1;
-        for (var group = 0; group < _groups.Length; group++)
-            for (var item = 0; item < _groups[group].Items.Length; item++)
-                if (_groups[group].Items.Span[item].Value == value) { g = group; i = item; }
-        if (g < 0) throw new ArgumentException("Navigation destination is not declared : " + value, nameof(value));
+        var (g, i) = Destination(value);
         if (Value.Value != value) return false;
         if (_pageContext != ui || _pageFrame != ui.GetFrameCount())
         {
@@ -295,6 +281,7 @@ public class UiNav<TPresentation> : UiControlWidget where TPresentation : IUiNav
         _layout.Clear();
         Secondary.Dispose();
         Interactions.Clear();
+        _entries.Clear();
         _expanded = [];
         _groups = [];
         _value = null;

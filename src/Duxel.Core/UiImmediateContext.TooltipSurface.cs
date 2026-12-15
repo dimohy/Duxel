@@ -78,7 +78,7 @@ public sealed partial class UiImmediateContext
             ReleaseTooltipSurface();
             surface = new(key, new(_nextTooltipSurfaceTextureId++), image.Width, image.Height);
             QueueTextureUpdate(new(UiTextureUpdateKind.Create, surface.Id, UiTextureFormat.Rgba8Unorm,
-                image.Width, image.Height, image.RgbaPixels));
+                image.Width, image.Height, image.RgbaPixels) { IsColorImage = true });
             _tooltipSurfaceTexture = surface;
         }
         _tooltipSurfacePaintFrame = _state.FrameCount;

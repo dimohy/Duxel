@@ -6,19 +6,19 @@ Build screens with **C# and .NET**. Duxel uses Vulkan on Windows and Linux, and 
 
 [한국어](README.ko.md) · [Documentation](docs/README.md) · [Examples](docs/fba-run-samples.md) · [Release history](docs/version-history.md) · [AI guide](docs/duxel-agent-reference.md)
 
-**[Release 0.5.0](https://github.com/dimohy/Duxel/releases/tag/v0.5.0)** · .NET 8–11 libraries · .NET 11 SDK for these file-based apps. Start with the [Gallery](#run-the-gallery), [YAML](#yaml-quickstart-with-fluent-2) or [C#](docs/getting-started-fba.md). To adapt a Gallery example with an AI assistant, [try this prompt](#build-with-an-ai-assistant).
+**[Release 0.5.1](https://github.com/dimohy/Duxel/releases/tag/v0.5.1)** · .NET 8–11 libraries · .NET 11 SDK for these file-based apps. Start with the [Gallery](#run-the-gallery), [YAML](#yaml-quickstart-with-fluent-2) or [C#](docs/getting-started-fba.md). To adapt a Gallery example with an AI assistant, [try this prompt](#build-with-an-ai-assistant).
 
-[New in 0.5.0](docs/version-history.md#050) · [Frame time and memory](docs/rendering.md#frame-time-and-memory) · Play Moonlake, orbit the Windpost islands and inspect the engine code in [Gallery](docs/game.md). Build or edit a game in [Duxel.Game](https://github.com/dimohy/Duxel.Game).
+[New in 0.5.1](docs/version-history.md#051) · [Frame time and memory](docs/rendering.md#frame-time-and-memory) · Play Moonlake, orbit the Windpost islands and inspect the engine code in [Gallery](docs/game.md). Build or edit a game in [Duxel.Game](https://github.com/dimohy/Duxel.Game).
 
 [Apache License 2.0](LICENSE) · [Attribution](NOTICE) · Copyright 2026 dimohy
 
 ## Run the Gallery
 
-**[Open the web Gallery](https://duxel.slogs.dev/gallery/?lang=en)** · Try the windmill on the [Duxel homepage](https://duxel.slogs.dev/?lang=en). Swipe to scroll through code or hold a word to copy it. The Gallery runs C# compiled to WebAssembly with CoreCLR NativeAOT. Duxel falls back to WebGL 2 if WebGPU is unavailable. Extract the [offline Gallery ZIP](https://github.com/dimohy/Duxel/releases/download/v0.5.0/Duxel.Gallery-0.5.0-browser.zip) and open `preview.html`, or [build from source](docs/browser.md).
+**[Open the web Gallery](https://duxel.slogs.dev/gallery/?lang=en)** · Try the windmill on the [Duxel homepage](https://duxel.slogs.dev/?lang=en). Swipe to scroll through code or hold a word to copy it. The Gallery runs C# compiled to WebAssembly with CoreCLR NativeAOT. Duxel falls back to WebGL 2 if WebGPU is unavailable. Extract the [offline Gallery ZIP](https://github.com/dimohy/Duxel/releases/download/v0.5.1/Duxel.Gallery-0.5.1-browser.zip) and open `preview.html`, or [build from source](docs/browser.md).
 
-**[Download Duxel Gallery for Windows x64 (ZIP)](https://github.com/dimohy/Duxel/releases/download/v0.5.0/Duxel.Gallery-0.5.0-win-x64-nativeaot.zip)**. Extract the whole archive and open `Duxel.Gallery.exe` in the extracted folder. This NativeAOT build needs a Vulkan driver. You can run it without installing .NET.
+**[Download Duxel Gallery for Windows x64 (ZIP)](https://github.com/dimohy/Duxel/releases/download/v0.5.1/Duxel.Gallery-0.5.1-win-x64-nativeaot.zip)**. Extract the whole archive and open `Duxel.Gallery.exe` in the extracted folder. This NativeAOT build needs a Vulkan driver. You can run it without installing .NET.
 
-Download the [0.5.0 local packages](https://github.com/dimohy/Duxel/releases/download/v0.5.0/Duxel-0.5.0-packages.zip) from GitHub. The file-based examples below use 0.5.0 from NuGet.org.
+Download the [0.5.1 local packages](https://github.com/dimohy/Duxel/releases/download/v0.5.1/Duxel-0.5.1-packages.zip) from GitHub. The file-based examples below use 0.5.1 from NuGet.org.
 
 To run a file-based launcher instead, install the [.NET 11 SDK](https://dotnet.microsoft.com/en-us/download/dotnet/11.0) and use a graphical desktop with Vulkan. Run the command in an empty directory to avoid overwriting an existing launcher.
 
@@ -27,7 +27,7 @@ To run a file-based launcher instead, install the [.NET 11 SDK](https://dotnet.m
 Paste this line into PowerShell to download and launch Gallery.
 
 ~~~powershell
-curl.exe -fsSLO https://github.com/dimohy/Duxel/releases/download/v0.5.0/duxel_gallery.cs; if ($?) { dotnet run --file duxel_gallery.cs }
+curl.exe -fsSLO https://github.com/dimohy/Duxel/releases/download/v0.5.1/duxel_gallery.cs; if ($?) { dotnet run --file duxel_gallery.cs }
 ~~~
 
 ### Linux · Bash
@@ -35,14 +35,14 @@ curl.exe -fsSLO https://github.com/dimohy/Duxel/releases/download/v0.5.0/duxel_g
 Use Bash on Linux or WSLg with X11/Xwayland and Vulkan. [Linux setup](docs/linux-platform.md)
 
 ~~~bash
-curl -fsSLO https://github.com/dimohy/Duxel/releases/download/v0.5.0/duxel_gallery_linux.cs && dotnet run --file duxel_gallery_linux.cs
+curl -fsSLO https://github.com/dimohy/Duxel/releases/download/v0.5.1/duxel_gallery_linux.cs && dotnet run --file duxel_gallery_linux.cs
 ~~~
 
 | Windows · 0.4.786 | Linux · 0.4.786 · Ubuntu 24.04 on WSLg |
 | --- | --- |
 | ![Windows Duxel Gallery showing the SizedBox demo and C# source](docs/images/gallery-windows.png) | ![Linux Duxel Gallery showing the overview in Ubuntu 24.04 on WSLg](docs/images/gallery-linux.png) |
 
-Both commands launch 0.5.0. The screenshots show the SizedBox demo on Windows and the overview on Linux in the versions indicated above. [Browse the examples and run from source](docs/gallery-navigation.md).
+Both commands launch 0.5.1. The screenshots show the SizedBox demo on Windows and the overview on Linux in the versions indicated above. [Browse the examples and run from source](docs/gallery-navigation.md).
 
 ## Built with Duxel · DiskCanopy
 
@@ -95,8 +95,8 @@ view:
 
 ~~~csharp
 #!/usr/bin/env dotnet
-#:package Duxel.Dsl@0.5.0
-#:package Duxel.Fluent2@0.5.0
+#:package Duxel.Dsl@0.5.1
+#:package Duxel.Fluent2@0.5.1
 
 using Duxel.App;
 using Duxel.Generated.Views;
@@ -118,7 +118,7 @@ dotnet run --file samples/fba/fluent_dsl_quickstart/app.cs
 
 ### Run Quick Note from GitHub
 
-Without a checkout, use one of these commands. It downloads both files from the v0.5.0 tag to a new temporary folder and opens Quick Note.
+Without a checkout, use one of these commands. It downloads both files from the v0.5.1 tag to a new temporary folder and opens Quick Note.
 
 <details>
 <summary>Windows · PowerShell</summary>
@@ -126,7 +126,7 @@ Without a checkout, use one of these commands. It downloads both files from the 
 ~~~powershell
 & {
     $ErrorActionPreference = 'Stop'
-    $source = "https://raw.githubusercontent.com/dimohy/Duxel/v0.5.0/samples/fba/fluent_dsl_quickstart"
+    $source = "https://raw.githubusercontent.com/dimohy/Duxel/v0.5.1/samples/fba/fluent_dsl_quickstart"
     $folder = Join-Path ([IO.Path]::GetTempPath()) "duxel-quick-note-$([guid]::NewGuid())"
     New-Item -ItemType Directory -Path $folder | Out-Null
     foreach ($file in 'app.cs', 'QuickNote.duxel') {
@@ -144,7 +144,7 @@ Without a checkout, use one of these commands. It downloads both files from the 
 ~~~bash
 (
     set -e
-    source="https://raw.githubusercontent.com/dimohy/Duxel/v0.5.0/samples/fba/fluent_dsl_quickstart"
+    source="https://raw.githubusercontent.com/dimohy/Duxel/v0.5.1/samples/fba/fluent_dsl_quickstart"
     folder=$(mktemp -d "${TMPDIR:-/tmp}/duxel-quick-note.XXXXXXXX")
     curl -fsSL "$source/app.cs" -o "$folder/app.cs"
     curl -fsSL "$source/QuickNote.duxel" -o "$folder/QuickNote.duxel"
@@ -177,7 +177,7 @@ The heading and spacing change in the same window. The input and its preview kee
 
 Open **Fluent controls** in the Gallery, try a button and copy its C# from CodeView. Give the assistant that snippet, the two [Quick Note files](samples/fba/fluent_dsl_quickstart) and the [raw documentation index](https://raw.githubusercontent.com/dimohy/Duxel/main/llms.txt).
 
-> Keep Quick Note on Duxel 0.5.0. Use the Gallery button as a reference. Add a Clear button below Preview note. Clear both the input and the preview in its C# action. Keep the YAML binding and existing host. Show the two changed files and the commands to test them.
+> Keep Quick Note on Duxel 0.5.1. Use the Gallery button as a reference. Add a Clear button below Preview note. Clear both the input and the preview in its C# action. Keep the YAML binding and existing host. Show the two changed files and the commands to test them.
 
 [Run Quick Note on Windows and Linux](docs/dsl.md#run-quick-note). Enter `test`, preview it, then clear it. Both fields should be empty. Preview another note to check the original action. [API and source map](docs/duxel-agent-reference.md) · [Repository instructions](AGENTS.md)
 

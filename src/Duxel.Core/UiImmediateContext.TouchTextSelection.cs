@@ -257,12 +257,7 @@ public sealed partial class UiImmediateContext
         && _state.TouchTextSelection.Phase != UiTouchTextPhase.Word;
 
     private void ClearTouchTextSelection(string id)
-    {
-        if (_state.TouchTextSelection.Owner != id)
-            return;
-        _state.TouchTextSelection = default;
-        _state.ReleaseTextDrag(id);
-    }
+        => _state.ClearTouchTextSelection(id);
 
     private void PaintTouchTextHandles(string id, UiVector2 first, UiVector2? second,
         UiRect textClip, UiColor color, bool firstRightToLeft, bool secondRightToLeft, bool reversed)

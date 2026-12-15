@@ -55,7 +55,8 @@ function createRenderer(context, device, format, programs, runtime) {
     // retires its bindings. No frame number or dynamic offset belongs in this key.
     const bindings = new WeakMap();
     const lastClip = new Int32Array(4);
-    let lastPipeline;
+    let lastPipeline, lastVertices, lastIndices;
+    const dynamicOffset = new Uint32Array(1);
 
     function nextKey(map,key) {
         let next = map.get(key);
@@ -123,11 +124,12 @@ function createRenderer(context, device, format, programs, runtime) {
             }
             cache.group = device.createBindGroup({layout:shader.layout,entries});
         }
-        p.setBindGroup(0,cache.group,[u.offset]);
+        dynamicOffset[0] = u.offset;
+        p.setBindGroup(0,cache.group,dynamicOffset,0,1);
     }
     function closePass() {
         pass?.end();
-        pass = lastPipeline = null;
+        pass = lastPipeline = lastVertices = lastIndices = null;
         lastClip[2] = -1;
     }
     function brush(id,width,height,code,w,h,fullWidth,fullHeight,x,y,inverse,params) {
@@ -150,7 +152,7 @@ function createRenderer(context, device, format, programs, runtime) {
         background = [(clear&255)/255,((clear>>>8)&255)/255,((clear>>>16)&255)/255,1];
         ++tick;
         meshTriangles = meshDraws = 0;
-        Object.assign(stats,{draws:0,triangles:0,meshes:0,uploaded:0,missing:0,variants:{},modelHits:0,
+        Object.assign(stats,{draws:0,triangles:0,meshes:0,uploaded:0,missing:0,variants:{},modelHits:0,streamHits:0,
             modelCreates:0,particles:0,shadowDraws:0,postPasses:0,computePasses:0});
         encoder = device.createCommandEncoder();
         casting = offscreen = shadows = false;
@@ -214,28 +216,26 @@ function createRenderer(context, device, format, programs, runtime) {
             depthScope = scope;
         }
     }
-    function upload(target,ptr,length) {
-        // Rectangle data already resides in a storage buffer. Target 4 is WebGL's texel copy.
-        if (target===4) return;
-        buffers[target] = frame.stream(bytes(ptr,length));
-        stats.uploaded += length;
+    function upload(target,ptr,length,geometry,low,high) {
+        const stream = frame.stream(bytes(ptr,length),target,geometry,low,high);
+        buffers[target] = stream.gpu;
+        if (stream.hit) stats.streamHits++;
+        else stats.uploaded += length;
     }
     function state(x,y,w,h,tx,ty,alpha,textureId,secondary,tint,clip,backdrop) {
         const s = surface;
-        const l = Math.max(0,Math.floor((x-s.x)*s.sx));
-        const t = Math.max(0,Math.floor((y-s.y)*s.sy));
-        const r = Math.min(s.width,Math.ceil((x+w-s.x)*s.sx));
-        const b = Math.min(s.height,Math.ceil((y+h-s.y)*s.sy));
+        // project() maps a layer into the full target before GPU clipping. Restore
+        // the layer viewport here, including when scrolling exposes just one edge.
+        const l = Math.max(0,region[0],Math.floor((x-s.x)*s.sx));
+        const t = Math.max(0,region[1],Math.floor((y-s.y)*s.sy));
+        const r = Math.min(s.width,region[0]+region[2],Math.ceil((x+w-s.x)*s.sx));
+        const b = Math.min(s.height,region[1]+region[3],Math.ceil((y+h-s.y)*s.sy));
         visible = l<r && t<b;
         if (!visible) return;
-        scissor.set([l,t,r-l,b-t]);
+        scissor[0]=l; scissor[1]=t; scissor[2]=r-l; scissor[3]=b-t;
         if (!casting) {
-            if (offscreen) {
-                const left = Math.max(0,l-region[0]), top = Math.max(0,t-region[1]);
-                const right = Math.min(region[2],r-region[0]), bottom = Math.min(region[3],b-region[1]);
-                visible = left<right && top<bottom;
-                if (visible) clipTo(left,top,right-left,bottom-top);
-            } else clipTo(scissor[0],scissor[1],scissor[2],scissor[3]);
+            if (offscreen) clipTo(l-region[0],t-region[1],r-l,b-t);
+            else clipTo(l,t,r-l,b-t);
         }
         source = textures.get(textureId);
         if (!source && textureId>2) stats.missing++;
@@ -245,7 +245,7 @@ function createRenderer(context, device, format, programs, runtime) {
         if (!other && secondary>2) stats.missing++;
         other ??= white;
         flags = source.flags | (tint ? 2 : 0) | (paired ? 8 : 0);
-        shift.set([tx,ty,alpha,flags]);
+        shift[0]=tx; shift[1]=ty; shift[2]=alpha; shift[3]=flags;
         clipIndex = clip;
     }
     function constants() {
@@ -261,12 +261,12 @@ function createRenderer(context, device, format, programs, runtime) {
         const u = constants();
         const mode = kind===2 ? 14 : variant;
         const stride = mode===6 || mode===7 || mode===11 || mode===12 ? 4 : n ? 2*count/n : 0;
-        u.words.set([mode,offset,stride,clipIndex],28);
+        u.words[28]=mode; u.words[29]=offset; u.words[30]=stride; u.words[31]=clipIndex;
         const shader = kind===0 ? programs.triangles[depth] : programs.quads[depth];
         bind(pass,shader,u,buffers[2] || empty,buffers[3] || empty,linear,source.view,other.view);
         if (kind===0) {
-            pass.setVertexBuffer(0,buffers[0]);
-            pass.setIndexBuffer(buffers[1],"uint32");
+            if (lastVertices !== buffers[0]) pass.setVertexBuffer(0,lastVertices = buffers[0]);
+            if (lastIndices !== buffers[1]) pass.setIndexBuffer(lastIndices = buffers[1],"uint32");
             pass.drawIndexed(count,1,offset,variant);
             stats.triangles += count/3;
         } else {
@@ -300,7 +300,7 @@ function createRenderer(context, device, format, programs, runtime) {
         const m = models.get(id);
         m.last = tick;
         const instances = frame.instances(bytes(instancePtr,count*96));
-        const bones = paletteSize ? frame.stream(bytes(joints,paletteSize*64)) : empty;
+        const bones = paletteSize ? frame.stream(bytes(joints,paletteSize*64)).gpu : empty;
         const u = frame.constants();
         u.floats.set(floats(viewPtr,59));
         if (casting) u.floats.copyWithin(0,40,56);
@@ -310,9 +310,9 @@ function createRenderer(context, device, format, programs, runtime) {
         if (offscreen) post.set(floats(viewPtr+240,4));
         bind(pass,casting ? programs.shadow : programs.meshes[depth],u,bones,source.view,linear,
             shadows && !casting ? map.view : neutralDepth.view);
-        pass.setVertexBuffer(0,m.vertices);
+        pass.setVertexBuffer(0,lastVertices = m.vertices);
         pass.setVertexBuffer(1,instances.buffer,instances.offset);
-        pass.setIndexBuffer(m.indices,"uint32");
+        pass.setIndexBuffer(lastIndices = m.indices,"uint32");
         pass.drawIndexed(m.count,count);
         stats.uploaded += count*96+paletteSize*64;
         stats.draws++;
@@ -339,11 +339,7 @@ function createRenderer(context, device, format, programs, runtime) {
         } else {
             if (active!==destination) render(destination);
             if (phase===2 && postEnabled && visible) {
-                const l = Math.max(scissor[0],region[0]), t = Math.max(scissor[1],region[1]);
-                const r = Math.min(scissor[0]+scissor[2],region[0]+region[2]);
-                const b = Math.min(scissor[1]+scissor[3],region[1]+region[3]);
-                if (r<=l || b<=t) return;
-                clipTo(l,t,r-l,b-t);
+                clipTo(scissor[0],scissor[1],scissor[2],scissor[3]);
                 const u = frame.constants();
                 u.floats.set(post);
                 u.floats.set(region,4);
@@ -392,9 +388,10 @@ function createRenderer(context, device, format, programs, runtime) {
             fields.set([0,0,edge,h],16);
             fields.set([w-edge,0,edge,h],24);
             for(let i=4;i<32;i+=8) packed[i] = 0xff6eff30;
-            buffers[2] = frame.stream(fields);
+            buffers[2] = frame.stream(fields).gpu;
             matrix.set([1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]);
             viewport.set([0,0,w,h]);
+            region.set(viewport); // Repaint outline spans the whole target, even after a clipped layer.
             mapping.set(identity);
             depth = 0;
             state(surface.x,surface.y,w/surface.sx,h/surface.sy,0,0,1,0,0,false,0,false);
@@ -419,7 +416,7 @@ function createRenderer(context, device, format, programs, runtime) {
         stats.textures = textures.size;
         stats.models = models.size;
         return [stats.uploaded,stats.draws,stats.variants[13] || 0,stats.meshes,meshTriangles,meshDraws,
-            stats.shadowDraws,stats.postPasses,stats.modelHits,stats.modelCreates];
+            stats.shadowDraws,stats.postPasses,stats.modelHits+stats.streamHits,stats.modelCreates];
     }
     function dispose() {
         particles.dispose();
@@ -430,6 +427,6 @@ function createRenderer(context, device, format, programs, runtime) {
         models.clear();
         brushes.clear();
     }
-    return {isWebGpu:()=>true,begin,end,brush,vector,target,layer,upload,state,texture,draw,
+    return {isWebGpu:()=>true,workDone:()=>device.queue.onSubmittedWorkDone(),begin,end,brush,vector,target,layer,upload,state,texture,draw,
         model,hasModel,mesh,scene,particleFrame,dropParticles:particles.drop,dispose,statistics:stats};
 }

@@ -955,6 +955,12 @@ public sealed partial class UiState
         if (_textDragId == id)
             _textDragId = null;
     }
+    internal void ClearTouchTextSelection(string id)
+    {
+        if (TouchTextSelection.Owner != id) return;
+        TouchTextSelection = default;
+        ReleaseTextDrag(id);
+    }
     internal bool ContinueTextDrag(string id, out float deltaTime)
     {
         deltaTime = 0;

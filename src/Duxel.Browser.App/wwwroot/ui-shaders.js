@@ -195,7 +195,9 @@ void main() {
     if (mode == 13) { pixel = paint(sampleInk(uv, fill), coverage); return; }
     float d = rounded(local);
     float aa = max(fwidth(d), 0.0001);
-    float inside = clamp(0.5 - d / aa, 0.0, 1.0);
+    // A solid square-cornered quad already has rasterizer coverage. Fading its
+    // shared edges a second time shows the background between adjacent tiles.
+    float inside = mode == 0 && box.z == 0.0 ? 1.0 : clamp(0.5 - d / aa, 0.0, 1.0);
     if (mode == 8 || mode == 9) {
         float a = fill.a * (1.0 - smoothstep(-box.w, max(.001, box.w), rounded(local - data.xy)));
         float radius = uintBitsToFloat(options.y);

@@ -153,6 +153,13 @@ public sealed partial class UiContext(
 
     private void SetInputState(UiInputState input)
     {
+        // A real mouse can take over a touch selection without first clicking.
+        // Dismiss its grips and popup before hit testing, keeping the text range.
+        if (!input.IsTouchContact && _state.TouchTextSelection.Owner is { } owner
+            && (input.LeftMousePressed || input.RightMousePressed || input.MiddleMousePressed
+                || input.MouseWheel != 0 || input.MouseWheelHorizontal != 0
+                || input.MousePosition != _inputState.MousePosition))
+            _state.ClearTouchTextSelection(owner);
         _directContactCancelled = _inputState.IsTouchContact && _inputState.LeftMouseDown
             && !input.LeftMouseDown && !input.LeftMouseReleased;
         _inputState = input;

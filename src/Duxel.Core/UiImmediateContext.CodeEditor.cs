@@ -22,7 +22,7 @@ public sealed partial class UiImmediateContext
         {
             Content = new(bounds.X + MathF.Min(gutter + 4, bounds.Width), bounds.Y + MathF.Min(10, bounds.Height),
                 MathF.Max(0, bounds.Width - gutter - 16), MathF.Max(0, bounds.Height - 20)),
-            Options = new() { Wrap = options.Wrap, ImeOwnsSearchKeys = true, PresentationData = editor },
+            Options = new() { Wrap = options.Wrap, ImeOwnsSearchKeys = true, PresentationData = editor, TouchSelectionHandles = true },
             Wrap = options.Wrap, InputOwner = owner, VisualLines = owner.Lines,
             StyledSource = editor.Document, StyledEditorId = root
         };
@@ -58,7 +58,7 @@ public sealed partial class UiImmediateContext
                 : edit.Hovered ? UiButtonVisualState.Hover : UiButtonVisualState.Rest;
             var palette = UiFluentInputPalette.Resolve(context, state, UiInputAppearance.Outline, false);
             UiFluentOutlineInput.Paint(context, bounds, palette, edit.Active && context.IsEnabled);
-            PaintMultilineInput(layout, edit, new(palette.Text, context.Theme.InputSelectionBg, palette.Text) { Typography = true });
+            PaintMultilineInput(layout, edit, CodeInputPaint(context.Theme, palette.Text, options.ToolbarLabels));
             if (IsPresentationPass && options.LineNumbers)
                 PaintCodeLineNumbers(numbers, owner.Lines, context, gutter, bounds,
                     IntersectRect(area with { X = bounds.X, Width = bounds.Width }, CurrentClipRect), area, edit.ScrollY);

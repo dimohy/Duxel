@@ -192,8 +192,13 @@ public sealed partial class UiImmediateContext
                         if (oldFocus != id) RequestScrollReveal(bounds);
                     }
                 }
-                var interaction = interactions.GetValueOrDefault(id) with { Focused = focused, FocusVisible = focused && _state.NavCursorVisible };
-                if (rowVisible is { Width: > 0, Height: > 0 })
+                // Secondary actions may expose offscreen state. Plain hidden rows only
+                // publish accessibility data and never consume the interaction.
+                bool paint = rowVisible is { Width: > 0, Height: > 0 };
+                var interaction = paint || entry is not null
+                    ? interactions.GetValueOrDefault(id) with { Focused = focused, FocusVisible = focused && _state.NavCursorVisible }
+                    : default;
+                if (paint)
                 {
                     BeginDisabled(!enabled && !category || !group.Enabled);
                     try { TPresentation.Paint(context with { MotionKey = id }, row.Content, row.Layout, bounds, current, expanded, interaction, options); }

@@ -30,7 +30,9 @@ internal static class TooltipSurfaceTests
         static bool SurfaceCreate(UiTextureUpdate update) => update.Kind == UiTextureUpdateKind.Create && update.Width >= 96;
         var first = Frame(ui => new UiControlContext(ui).FluentTooltipSurface(layout));
         check(first.Count(SurfaceCreate) == 1, "Fluent tooltip creates one bounded texture");
-        var id = first.Single(SurfaceCreate).TextureId;
+        var surface = first.Single(SurfaceCreate);
+        check(surface.IsColorImage, "Fluent tooltip background samples RGBA pixels on renderers without font ID ranges");
+        var id = surface.TextureId;
         check(id.Value is >= 1_000_000_002 and < 1_100_000_000,
             "Fluent tooltip RGBA texture never uses the font coverage ID range");
         var same = Frame(ui => new UiControlContext(ui).FluentTooltipSurface(layout));

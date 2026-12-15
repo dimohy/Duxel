@@ -35,6 +35,8 @@ public readonly record struct UiCodeEditorOptions(
     /// <summary>Called on caret and text changes, or explicitly on Ctrl+Shift+Space. Return null outside a call.</summary>
     public UiCodeSignatureProvider? SignatureHelp { get; init; }
     public string CompletionLabel { get; init; } = "Suggestions";
+    /// <summary>Labels for the touch editing toolbar shown after a long press.</summary>
+    public UiTextEditMenuLabels ToolbarLabels { get; init; } = UiTextEditMenuLabels.Default;
 
     internal void Validate()
     {

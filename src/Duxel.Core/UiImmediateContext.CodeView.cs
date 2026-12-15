@@ -6,6 +6,20 @@ public sealed partial class UiImmediateContext
     private readonly record struct ClippedCodeLayout(string Id, UiAccessibilityTextLayout Layout, int Frame);
     private List<ClippedCodeLayout>? _clippedCodeLayouts;
 
+    private UiInputTextPaint CodeInputPaint(in UiTheme theme, UiColor ink, UiTextEditMenuLabels labels)
+    {
+        var surface = theme.ForcedColors?.Canvas ?? theme.WindowBg;
+        var outline = theme.ForcedColors?.CanvasText ?? theme.Separator;
+        return new(ink, theme.InputSelectionBg, ink)
+        {
+            Typography = true,
+            TouchHandleColor = theme.ForcedColors?.Highlight ?? theme.CheckMark,
+            TouchMagnifier = new(surface, outline, default, HostPrefersReducedMotion),
+            TouchToolbar = new(surface, ink, theme.ForcedColors?.Highlight ?? theme.ButtonHovered,
+                theme.ForcedColors?.HighlightText ?? ink, outline, labels)
+        };
+    }
+
     private void RetainClippedCodeLayout(string id, UiAccessibilityTextLayout? geometry)
     {
         var cache = _clippedCodeLayouts;
@@ -164,17 +178,9 @@ public sealed partial class UiImmediateContext
                 context.Frame(bounds, palette.Background, context.Theme.ForcedColors?.CanvasText ?? context.Theme.Separator, 6, 1);
                 var theme = context.Theme;
                 var labels = code.Labels;
-                var surface = theme.ForcedColors?.Canvas ?? theme.WindowBg;
-                var outline = theme.ForcedColors?.CanvasText ?? theme.Separator;
-                PaintMultilineInput(layout, edit, new(palette.Text, theme.InputSelectionBg, palette.Text)
-                {
-                    Typography = true,
-                    TouchHandleColor = theme.ForcedColors?.Highlight ?? theme.CheckMark,
-                    TouchMagnifier = new(surface, outline, default, HostPrefersReducedMotion),
-                    TouchToolbar = new(surface, palette.Text, theme.ForcedColors?.Highlight ?? theme.ButtonHovered,
-                        theme.ForcedColors?.HighlightText ?? palette.Text, outline,
-                        new(labels.ContextMenuName, "", labels.CopySelection, "", labels.SelectAll, "", labels.ContextMenuName))
-                },
+                var commands = new UiTextEditMenuLabels(labels.ContextMenuName, "", labels.CopySelection, "",
+                    labels.SelectAll, "", labels.ContextMenuName);
+                PaintMultilineInput(layout, edit, CodeInputPaint(theme, palette.Text, commands),
                     keepSelectionVisible: code.SelectionMenu is { Input.Open: true, Selection.HasSelection: true });
                 if (code.Options.LineNumbers)
                 {

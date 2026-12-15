@@ -384,6 +384,238 @@ async function mobile(browser, base) {
     }
 }
 
+function inspectPixels({ encoded, check, box, viewport }) {
+    const data = Uint8Array.from(atob(encoded), c => c.charCodeAt(0));
+    return createImageBitmap(new Blob([data], { type: "image/png" })).then(image => {
+        const buffer = document.createElement("canvas");
+        buffer.width = image.width;
+        buffer.height = image.height;
+        const ctx = buffer.getContext("2d");
+        ctx.drawImage(image, 0, 0);
+        image.close();
+        const pixels = ctx.getImageData(0, 0, buffer.width, buffer.height).data;
+        const sx = buffer.width / innerWidth, sy = buffer.height / innerHeight;
+        const { x, y, w, h } = box;
+        function scan(left, top, right, bottom, match) {
+            let count = 0;
+            for (let j = Math.max(0, Math.ceil(top * sy)); j < Math.min(buffer.height, Math.floor(bottom * sy)); j++) {
+                for (let i = Math.max(0, Math.ceil(left * sx)); i < Math.min(buffer.width, Math.floor(right * sx)); i++) {
+                    const k = 4 * (j * buffer.width + i);
+                    if (match(k, pixels[k], pixels[k + 1], pixels[k + 2])) count++;
+                }
+            }
+            return count;
+        }
+        if (check === "moon") {
+            // Leave a margin for the panel edge and the scrollbar. The canvas
+            // inside the scene is blue, the gutters on this dark page neutral.
+            const blue = (_, r, g, b) => b - r > 14 && b - g > 6;
+            const top = Math.max(y, viewport.y), bottom = Math.min(y + h, viewport.y + viewport.h);
+            return {
+                sail: scan(x + w * .45, y + h * .45, x + w * .55, y + h * .85,
+                    (_, r, g, b) => r > 195 && r - b > 40),
+                content: scan(x + 4, top + 3, x + w - 4, bottom - 3, blue),
+                left: scan(x - 11, top, x - 3, bottom, blue),
+                above: scan(x + 1, top - 7, x + w - 1, top - 3, blue),
+                below: scan(x + 2, bottom + 2, x + w - 3, bottom + 7, blue)
+            };
+        }
+        if (check === "tooltip") {
+            // A dark popup needs both the surface pixels and legible light text.
+            const body = [x + 6, y + 5, x + w - 6, y + h - 5];
+            return {
+                dark: scan(...body, (_, r, g, b) => Math.max(r, g, b) < 65),
+                light: scan(...body, (_, r, g, b) => Math.min(r, g, b) > 180)
+            };
+        }
+        if (check === "ridge") {
+            // Sample solid horizontal runs on the two night-time ridges.
+            const height = Math.min(332, Math.max(184, w * .31));
+            const ridge = k => (pixels[k] === 71 && pixels[k+1] === 77 && pixels[k+2] === 128)
+                || (pixels[k] === 49 && pixels[k+1] === 63 && pixels[k+2] === 112);
+            const gap = k => !ridge(k) && ridge(k - 4) && ridge(k + 4) && pixels[k - 4] === pixels[k + 4];
+            const region = [x + 2, y + .4 * height, x + w - 4, y + .63 * height];
+            return { content: scan(...region, ridge), gaps: scan(...region, gap) };
+        }
+        const grip = (_, r, g, b) => b > 241 && r < 116 && g - r > 65;
+        return { handles: scan(x + 45, y + 68, x + w - 16, y + 98, grip),
+            marker: scan(x, y, x + w, y + h, (_, r, g, b) => r === 33 && g === 105 && b === 235) };
+    });
+}
+
+// Drive the same stream slots without relying on frame rate or a particular GPU.
+async function checkStreamReuse() {
+    const { frameBuffers } = await import("./duxel/gpu-pipelines.js");
+    let writes = 0, alive = 0;
+    const frame = frameBuffers({
+        limits: { minUniformBufferOffsetAlignment: 256 },
+        createBuffer({ size }) { alive++; return { size, destroy() { alive--; } }; },
+        queue: { writeBuffer() { writes++; } }
+    });
+    function check(hit, target, id, low, high, size = 48) {
+        const before = writes;
+        const stream = frame.stream(new Uint8Array(size), target, id, low, high);
+        if (stream.hit !== hit || writes - before !== (hit ? 0 : 1) || alive !== 1)
+            throw new Error("Wrong geometry upload for " + [target, id, low, high, size]);
+        frame.flush();
+    }
+    check(false, 1, 1, 5, 3);
+    check(true, 1, 1, 5, 3);
+    check(false, 1, 1, 5, 4);
+    check(false, 1, 1, 6, 4);
+    check(false, 1, 2, 6, 4);
+    check(false, 2, 2, 6, 4);
+    check(false, 2, 2, 6, 4, 16);
+    check(false, 2, 2, 6, 4, 256);
+    check(true, 2, 2, 6, 4, 256);
+    check(false, 2, 0, 0, 0);
+    check(false, 2, 0, 0, 0);
+    check(false, 2, 2, 6, 4, 256);
+    frame.dispose();
+    if (alive !== 0) throw new Error("Leaked a stream on disposal");
+}
+
+async function sceneAndInputChecks(browser, base, scale) {
+    const context = await browser.newContext({
+        viewport: { width: 1510, height: 720 }, deviceScaleFactor: scale, locale: "ko-KR", hasTouch: true
+    });
+    const page = await context.newPage();
+    const errors = [];
+    page.on("pageerror", e => errors.push(e.message));
+    page.on("console", event => { if (event.type() === "error") errors.push(event.text()); });
+    const node = name => page.evaluate(name => duxel.semantics().find(n => n.name === name), name);
+    const pixels = async (check, box, label) => {
+        const screenshot = await page.screenshot({ path: path.join(output, label + "-" + scale + ".png") });
+        return page.evaluate(inspectPixels, { encoded: screenshot.toString("base64"), check, box,
+            viewport: await node("갤러리 페이지") });
+    };
+    const paint = async action => {
+        const frame = await page.evaluate(() => duxel.stats.frames);
+        await action();
+        await page.waitForFunction(f => duxel.stats.frames > f, frame);
+    };
+    const select = title => paint(() => page.evaluate(t => gallery.select(t), title));
+    const click = async name => {
+        const button = await node(name);
+        assert(button, name);
+        await paint(() => page.mouse.click(button.x + 15, button.y + button.h / 2));
+    };
+    try {
+        await page.goto(rendererQuery(base + "?inspect=1&lang=ko&page=Moonlake"), { waitUntil: "domcontentloaded" });
+        await page.waitForFunction(() => window.duxel?.stats?.frames >= 2, null, { timeout: 60000 });
+        if (expected) assert.equal(await page.evaluate(() => duxel.stats.renderer.backend), expected);
+        await click("애니메이션 정지");
+        await page.waitForFunction(() => duxel.semantics().some(n => n.name === "애니메이션 재생"));
+        if (await page.evaluate(() => duxel.stats.renderer.backend === "webgpu")) {
+            assert(await page.evaluate(() => duxel.stats.renderer.streamHits > 0), "No retained lake geometry");
+            if (scale === 1) await page.evaluate(checkStreamReuse);
+        }
+        for (const phase of ["initial", "2D", "3D", "scrolled"]) {
+            if (phase === "2D" || phase === "3D") await click(phase + " 보트 경주");
+            if (phase === "scrolled") {
+                await click("호수 풍경");
+                await page.mouse.move(1124, 546);
+                await page.mouse.wheel(0, 186);
+                await page.waitForFunction(() => duxel.semantics().some(n => n.name === "갤러리 페이지" && n.scrollY > 145));
+            }
+            const box = await node("Moonlake 미리 보기");
+            assert.equal(await page.evaluate(() => duxel.stats.renderer.missing), 0);
+            const result = await pixels("moon", box, "moon-" + phase);
+            if (phase === "2D") assert(result.sail > 24 && result.sail < 1100, "Missing chart boat");
+            if (phase === "3D") assert(result.sail > 1100, "Missing chase boat");
+            assert(result.content > 50000, "Missing lake");
+            assert.equal(result.left + result.above + result.below, 0, "Lake outside scene on " + phase + JSON.stringify(result));
+        }
+        await select("Windmill Hill");
+        await click("달밤");
+        await page.waitForFunction(() => duxel.semantics().some(n => n.name === "한낮"));
+        const ridge = await pixels("ridge", await node("windmill-workshop"), "windmill-night");
+        assert(ridge.content > 7500 && ridge.gaps < 20, "Ridge seams " + JSON.stringify(ridge));
+
+        const cdp = await context.newCDPSession(page);
+        for (const [title, name] of [["CodeView", "CodeView 미리 보기"], ["CodeEditor", "C#"]]) {
+            await select(title);
+            const box = await node(name);
+            const x = Math.round(box.x + 160), y = Math.round(box.y + 62);
+            const word = async () => {
+                const n = await node(name);
+                return n.value.slice(Math.min(n.caret, n.anchor), Math.max(n.caret, n.anchor));
+            };
+            await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y, id: 1 }] });
+            await page.waitForFunction(name => duxel.semantics().some(n => n.name === name && n.anchor !== n.caret), name);
+            await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+            await page.waitForFunction(() => duxel.semantics().some(n => n.name === "복사" && n.role !== "Label"));
+            const selection = await word();
+            assert(selection.length);
+            assert((await pixels("selection", box, title + "-touch")).handles > 400, title + " missing touch handles");
+            await paint(() => page.mouse.move(x + 34, y));
+            await page.waitForFunction(() => !duxel.semantics().some(n => n.name === "복사" && n.role !== "Label"));
+            assert.equal(await word(), selection, title + " lost selection");
+            const clean = async label => {
+                const image = await pixels("selection", box, title + "-" + label);
+                assert(image.handles < 150 && image.marker === 0, title + " " + label + JSON.stringify(image));
+            };
+            await clean("hover");
+            await page.mouse.move(x - 55, y);
+            await page.mouse.down();
+            await page.mouse.move(x + 85, y, { steps: 6 });
+            await page.mouse.up();
+            await page.waitForFunction(name => duxel.semantics().some(n => n.name === name && Math.abs(n.caret - n.anchor) > 9), name);
+            await clean("mouse");
+            await paint(() => page.mouse.click(x + 206, y));
+            await page.waitForFunction(name => duxel.semantics().some(n => n.name === name && n.caret === n.anchor), name);
+            await clean("caret");
+            if (title === "CodeEditor") {
+                const lines = ['    return Fluent.Button("Seve!");', '    return Fluent.Button("Save");'];
+                await page.keyboard.press("Control+a");
+                await page.waitForFunction(() => duxel.semantics().some(n => n.name === "C#" &&
+                    Math.abs(n.anchor - n.caret) === n.value.length));
+                await page.keyboard.insertText(lines[0]);
+                await page.waitForFunction(line => duxel.semantics().some(n => n.name === "C#" && n.value === line), lines[0]);
+                await page.keyboard.press("Enter");
+                await page.waitForFunction(() => duxel.semantics().some(n => n.name === "C#" && n.value.endsWith("\n    ")));
+                await page.keyboard.insertText(lines[1].trimStart()); // The editor carries indentation across Enter.
+                await page.waitForFunction(lines => duxel.semantics().some(n => n.name === "C#" &&
+                    n.value.replace(/\r/g, "") === lines.join("\n")), lines);
+                await paint(() => page.mouse.click(box.x + 190, box.y + 41));
+                await page.keyboard.press("End");
+                await page.waitForFunction(() => duxel.semantics().some(n => n.name === "C#" &&
+                    n.caret === n.value.length && n.anchor === n.caret));
+                await clean("line-end");
+            }
+        }
+        if (scale === 1) {
+            await select("Button");
+            await page.mouse.move(425, 26);
+            await page.waitForFunction(() => duxel.semantics().some(n => n.name?.includes("주사율")));
+            const tip = await page.evaluate(() => duxel.semantics().find(n => n.role === "Tooltip" && n.name?.includes("주사율")));
+            const help = await pixels("tooltip", tip, "fps-help");
+            assert(help.dark > 4000 && help.light > 200, "Unreadable FPS help " + JSON.stringify(help));
+            await click("이벤트 대기 모드");
+            await click("V-Sync");
+            const before = await page.evaluate(() => duxel.stats.frames);
+            await page.waitForFunction(f => duxel.stats.frames > f + 30, before);
+            await click("V-Sync");
+            await click("이벤트 대기 모드");
+            await page.waitForTimeout(550);
+            const parked = await page.evaluate(() => duxel.stats.frames);
+            await page.waitForTimeout(180);
+            assert((await page.evaluate(() => duxel.stats.frames)) - parked < 4, "Unsynced frame task survived idle mode");
+            await paint(() => page.mouse.move(310, 170));
+            assert(!await page.evaluate(() => performance.getEntriesByType("measure")
+                .some(e => e.name.startsWith("clr.callCsFunction:duxel:"))), "Interop retained per-draw timings");
+        }
+        assert.deepEqual(errors, []);
+        console.log("Passed scene and pointer regressions, scale", scale);
+    } catch (error) {
+        await page.screenshot({ path: path.join(output, "scene-failure-" + scale + ".png") });
+        throw error;
+    } finally {
+        await context.close();
+    }
+}
+
+
 async function run() {
     const files = fs.readdirSync(root, { recursive: true });
     const modules = files.filter(f => f.endsWith(".wasm"));
@@ -410,7 +642,10 @@ async function run() {
         const base = "http://127.0.0.1:" + server.address().port + "/demo/";
         await exercise(page, base);
         await page.close();
-        if (engine === chromium) await mobile(browser, base);
+        if (engine === chromium) {
+            await mobile(browser, base);
+            for (const scale of [1, 1.25]) await sceneAndInputChecks(browser, base, scale);
+        }
         if (channel === "chrome" && expected !== "webgl2") await compatibility(browser, base);
     } finally {
         await browser.close();
