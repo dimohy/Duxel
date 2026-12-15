@@ -1,5 +1,10 @@
 # Duxel version history
 
+## 0.4.790
+
+- Explore widgets, the immediate-mode GUI and 3D scenes in the [web Gallery](https://duxel.slogs.dev/gallery/?lang=en). It uses WebGPU first and falls back to WebGL 2 if initialization fails.
+- See the [browser guide](browser.md) for offline HTML and web hosting. The [GitHub release](https://github.com/dimohy/Duxel/releases/tag/v0.4.790) includes the Windows Gallery and a local package feed.
+
 ## 0.4.786
 
 - Duxel now builds draw lists through a shared path, skips empty primitive buffers and stops looking for retained batches once the cache is full. The remaining layers keep their original order. [Frame time and memory](rendering.md#frame-time-and-memory) compares 0.4.785 and 0.4.786 in the Gallery and CPU benchmarks.

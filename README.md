@@ -1,22 +1,24 @@
 <img src="samples/Duxel.Gallery/Assets/Brand/duxel-mark.svg" width="72" height="72" alt="Duxel logo">
 
-# Duxel · Cross-platform C# desktop UI for Windows and Linux
+# Duxel · C# UI for Windows, Linux and the web
 
-Build **Windows and Linux** desktop apps with **C# / .NET** and **Vulkan**. Duxel supports YAML views and C# widgets, with the same UI and state code on either platform. Choose Fluent 2, Material 3, or shared Dux controls.
+Build screens with **C# and .NET**. Duxel uses Vulkan on Windows and Linux, and WebAssembly with WebGPU in the browser. Lay out Fluent 2, Material 3 or Dux controls in C# or YAML, or draw each frame with the immediate-mode GUI.
 
 [한국어](README.ko.md) · [Documentation](docs/README.md) · [Examples](docs/fba-run-samples.md) · [Release history](docs/version-history.md) · [AI guide](docs/duxel-agent-reference.md)
 
-**[Release 0.4.786](https://github.com/dimohy/Duxel/releases/tag/v0.4.786)** · .NET 8–11 libraries · .NET 11 SDK for these file-based apps. Start with the [Gallery](#run-the-gallery), [YAML](#yaml-quickstart-with-fluent-2) or [C#](docs/getting-started-fba.md). To adapt a Gallery example with an AI assistant, [try this prompt](#build-with-an-ai-assistant).
+**[Release 0.4.790](https://github.com/dimohy/Duxel/releases/tag/v0.4.790)** · .NET 8–11 libraries · .NET 11 SDK for these file-based apps. Start with the [Gallery](#run-the-gallery), [YAML](#yaml-quickstart-with-fluent-2) or [C#](docs/getting-started-fba.md). To adapt a Gallery example with an AI assistant, [try this prompt](#build-with-an-ai-assistant).
 
-[New in 0.4.786](docs/version-history.md#04786) · [Frame time and memory](docs/rendering.md#frame-time-and-memory) · Play Moonlake, orbit the Windpost islands and inspect the engine code in [Gallery](docs/game.md). Build or edit a game in [Duxel.Game](https://github.com/dimohy/Duxel.Game).
+[New in 0.4.790](docs/version-history.md#04790) · [Frame time and memory](docs/rendering.md#frame-time-and-memory) · Play Moonlake, orbit the Windpost islands and inspect the engine code in [Gallery](docs/game.md). Build or edit a game in [Duxel.Game](https://github.com/dimohy/Duxel.Game).
 
 [Apache License 2.0](LICENSE) · [Attribution](NOTICE) · Copyright 2026 dimohy
 
 ## Run the Gallery
 
-**WebAssembly from source** · [Build the browser Gallery](docs/browser.md), then open `wwwroot/preview.html` offline or serve `wwwroot` to explore the same C# screens with WebGL 2. This feature is in the 0.4.789 source tree.
+**[Open the web Gallery](https://duxel.slogs.dev/gallery/?lang=en)** · Try the windmill on the [Duxel homepage](https://duxel.slogs.dev/?lang=en). Duxel falls back to WebGL 2 if WebGPU is unavailable. Extract the [offline Gallery ZIP](https://github.com/dimohy/Duxel/releases/download/v0.4.790/Duxel.Gallery-0.4.790-browser.zip) and open `preview.html`, or [build from source](docs/browser.md).
 
-**[Download Duxel Gallery for Windows x64 (ZIP)](https://github.com/dimohy/Duxel/releases/download/v0.4.786/Duxel.Gallery-0.4.786-win-x64-nativeaot.zip)**. Extract the whole archive and open `Duxel.Gallery.exe` in the extracted folder. This NativeAOT build needs a Vulkan driver. You can run it without installing .NET.
+**[Download Duxel Gallery for Windows x64 (ZIP)](https://github.com/dimohy/Duxel/releases/download/v0.4.790/Duxel.Gallery-0.4.790-win-x64-nativeaot.zip)**. Extract the whole archive and open `Duxel.Gallery.exe` in the extracted folder. This NativeAOT build needs a Vulkan driver. You can run it without installing .NET.
+
+Download the [0.4.790 local packages](https://github.com/dimohy/Duxel/releases/download/v0.4.790/Duxel-0.4.790-packages.zip) from GitHub. The file-based examples below use 0.4.786 from NuGet.org.
 
 To run a file-based launcher instead, install the [.NET 11 SDK](https://dotnet.microsoft.com/en-us/download/dotnet/11.0) and use a graphical desktop with Vulkan. Run the command in an empty directory to avoid overwriting an existing launcher.
 

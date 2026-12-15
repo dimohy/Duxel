@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="ko">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <meta name="theme-color" content="#fafafa">
+    <title>Duxel · C#으로 만드는 앱과 게임</title>
+    <meta name="description" content="Windows, Linux와 웹에서 실행하는 C# UI 라이브러리 Duxel. WebAssembly 갤러리에서 Fluent 2, Material 3, 즉시 모드 GUI와 3D 예제를 직접 조작해 보세요.">
+    <link rel="icon" href="mark.svg">
+    <link rel="stylesheet" href="site.css">
+    <script type="module" src="site.js"></script>
+</head>
+<body>
+<svg xmlns="http://www.w3.org/2000/svg" class="symbols" aria-hidden="true">
+    <symbol id="out" viewBox="0 0 24 24"><path d="M5 19 19 5M6 5h13v13"/></symbol>
+    <symbol id="arrow" viewBox="0 0 24 24"><path d="M3 12h17M13 5l7 7-7 7"/></symbol>
+    <symbol id="pause" viewBox="0 0 24 24"><path d="M8 5v14M16 5v14" stroke-width="4"/></symbol>
+    <symbol id="play" viewBox="0 0 24 24"><path d="M6 4v16l13-8Z" fill="currentColor"/></symbol>
+    <symbol id="sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 1v3m0 16v3M1 12h3m16 0h3M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2"/></symbol>
+    <symbol id="sunset" viewBox="0 0 24 24"><path d="M2 17h20M5 21h14M6 14a6 6 0 0 1 12 0M2 13h1m18 0h1M4 5l2 2m12 0 2-2M12 2v3"/></symbol>
+    <symbol id="moon" viewBox="0 0 24 24"><path d="M20.8 14A9 9 0 0 1 10 3.2 9 9 0 1 0 20.8 14Z"/></symbol>
+    <symbol id="air" viewBox="0 0 24 24"><path d="M2 8h9a3 3 0 1 0-3-3M2 12h17a3 3 0 1 0-3-3M4 16h9a3 3 0 1 1-3 3"/></symbol>
+    <symbol id="code" viewBox="0 0 24 24"><path d="m6 7-5 5 5 5M18 7l5 5-5 5M15 3 9 21"/></symbol>
+</svg>
+<header>
+    <div class="wrap bar">
+        <a class="brand" href="./"><img src="mark.svg" width="36" height="36" alt="">Duxel</a>
+        <nav>
+            <a href="gallery/" data-en="Gallery">갤러리</a>
+            <a href="https://github.com/dimohy/Duxel/blob/main/docs/README.ko.md" data-en="Docs">문서</a>
+            <a class="game" href="https://github.com/dimohy/Duxel.Game">Duxel.Game</a>
+        </nav>
+        <a class="lang" href="?lang=en" hreflang="en">EN</a>
+        <a class="git" href="https://github.com/dimohy/Duxel">GitHub <svg><use href="#out"/></svg></a>
+    </div>
+</header>
+<main class="wrap">
+    <div class="intro">
+        <div>
+            <h1><span data-en="Build in C#">C#으로 만드는</span> <em data-en="for desktop and web">앱과 게임</em></h1>
+            <p data-en="Duxel runs the same C# UI on Windows, Linux and the web.">Duxel은 Windows, Linux, 웹을 지원하는 C# UI 라이브러리입니다.</p>
+        </div>
+        <a class="cta" href="gallery/"><span data-en="Open gallery">갤러리 열기</span><svg><use href="#arrow"/></svg></a>
+    </div>
+    <section class="preview" aria-labelledby="sceneTitle">
+        <div id="scene">
+            <iframe title="풍차 언덕" tabindex="-1" data-en-title="Windmill Hill"></iframe>
+        </div>
+        <div class="console">
+            <div class="scene-name">
+                <h2 id="sceneTitle" data-en="Windmill Hill">풍차 언덕</h2>
+                <span><span data-en="Immediate-mode GUI">즉시 모드 GUI</span> <b id="backend"></b></span>
+            </div>
+            <div class="controls">
+                <fieldset disabled>
+                    <legend class="sr" data-en="Time of day">시간대</legend>
+                    <button data-hour="12" aria-pressed="false"><svg><use href="#sun"/></svg><span data-en="Day">한낮</span></button>
+                    <button data-hour="17" aria-pressed="true"><svg><use href="#sunset"/></svg><span data-en="Dusk">노을</span></button>
+                    <button data-hour="21" aria-pressed="false"><svg><use href="#moon"/></svg><span data-en="Night">밤</span></button>
+                </fieldset>
+                <label class="wind"><svg><use href="#air"/></svg><span class="sr" data-en="Wind speed">풍속</span>
+                    <input type="range" min="0" max="12" step=".5" value="6" disabled>
+                </label>
+                <button id="motion" title="일시 정지" data-en-title="Pause" disabled><svg><use href="#pause"/></svg></button>
+            </div>
+            <a class="source" href="gallery/?page=Windmill%20Hill"><svg><use href="#code"/></svg><span data-en="View code">코드 보기</span></a>
+        </div>
+    </section>
+    <div class="examples">
+        <div class="heading">
+            <h2 data-en="Inside the gallery">갤러리 둘러보기</h2>
+            <a href="gallery/"><span data-en="All examples">전체 예제</span><svg><use href="#arrow"/></svg></a>
+        </div>
+        <div class="cards">
+            <a href="gallery/?page=Support%20inbox&amp;theme=light">
+                <div class="shot inbox"><img loading="lazy" src="inbox.ko.png" alt="" width="893" height="503"></div>
+                <small>Fluent 2</small><h3><span data-en="Support inbox">고객 문의함</span><svg><use href="#arrow"/></svg></h3>
+                <p data-en="Assign a ticket, write a reply and resolve it.">문의를 골라 답변을 작성하고 처리 상태를 바꿔 보세요.</p>
+            </a>
+            <a href="gallery/?page=Order%20desk&amp;theme=light">
+                <div class="shot cafe"><img loading="lazy" src="cafe.ko.png" alt="" width="893" height="473"></div>
+                <small>Material 3</small><h3><span data-en="Café orders">카페 주문</span><svg><use href="#arrow"/></svg></h3>
+                <p data-en="Choose a drink and a pastry, then try the reusable cup discount.">음료와 디저트를 고르고 개인 컵 할인을 적용해 보세요.</p>
+            </a>
+            <a href="gallery/?page=Windpost%203D">
+                <div class="shot island"><img loading="lazy" src="wind.png" width="330" height="176" alt=""></div>
+                <small>3D</small><h3><span data-en="Windpost">윈드포스트</span><svg><use href="#arrow"/></svg></h3>
+                <p data-en="Orbit the windmill and compare lighting, shadows and post-processing.">섬을 둘러보며 조명과 그림자, 후처리 효과를 비교하세요.</p>
+            </a>
+        </div>
+    </div>
+    <section class="resources">
+        <div>
+            <h2 data-en="Start with Duxel">Duxel 시작하기</h2>
+            <p data-en="Use C# or YAML for layouts, or draw each frame with the immediate-mode API.">C#이나 YAML로 화면을 구성하거나 즉시 모드 GUI로 매 프레임 직접 그릴 수 있습니다.</p>
+        </div>
+        <div class="links">
+            <a href="https://github.com/dimohy/Duxel/blob/main/docs/getting-started-fba.ko.md"><span data-en="Your first app">첫 앱 만들기</span><svg><use href="#out"/></svg></a>
+            <a href="https://github.com/dimohy/Duxel/blob/main/docs/browser.ko.md"><span data-en="WebAssembly and WebGPU">WebAssembly와 WebGPU</span><svg><use href="#out"/></svg></a>
+            <a href="https://github.com/dimohy/Duxel.Game"><span data-en="Make a game in Duxel Studio">Duxel Studio로 게임 만들기</span><svg><use href="#out"/></svg></a>
+            <a href="https://moa.slogs.dev/play/"><span data-en="Play Moatteul in your browser">모아뜰 웹에서 플레이하기</span><svg><use href="#out"/></svg></a>
+        </div>
+    </section>
+</main>
+<footer><div class="wrap"><span>© 2026 dimohy</span><a href="https://github.com/dimohy/Duxel/blob/main/LICENSE">Apache 2.0</a><a class="version" href="https://github.com/dimohy/Duxel/releases/tag/v0.4.790">Duxel v0.4.790 <svg><use href="#out"/></svg></a></div></footer>
+</body>
+</html>

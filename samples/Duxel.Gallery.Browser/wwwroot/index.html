@@ -26,16 +26,23 @@
         async function openPage() {
             try {
                 const asset = await globalThis.duxelPreview ?? (path => path);
-                const lang = new URLSearchParams(location.search).get("lang");
+                const query = new URLSearchParams(location.search);
+                const lang = query.get("lang");
+                const windmill = query.get("demo") === "windmill";
                 if (["en", "ja", "zh-Hans"].includes(lang)) document.documentElement.lang = lang;
                 const cjk = new FontFace("GalleryCJK",
                     'local("Malgun Gothic"), local("Apple SD Gothic Neo"), local("Noto Sans CJK KR"), ' +
                     `url("${asset("./fonts/NotoSansCJKsc-Regular.otf")}") format("opentype")`);
-                const [{ start }, fallback] = await Promise.all([import(asset("./duxel/duxel.js")), cjk.load()]);
-                document.fonts.add(fallback);
+                const [{ start }, fallback] = await Promise.all([import(asset("./duxel/duxel.js")), windmill ? null : cjk.load()]);
+                if (fallback) document.fonts.add(fallback);
                 const site = await start(document.querySelector("#duxel"), status);
                 const gallery = site.exports.GallerySite;
-                window.gallery = { pages: () => gallery.Pages().split("\n"), select: gallery.Select, selection: gallery.Selection };
+                if (windmill) {
+                    window.windmill = gallery.Weather;
+                    if (parent !== window && location.protocol !== "file:") parent.postMessage("duxel-windmill", location.origin);
+                } else {
+                    window.gallery = { pages: () => gallery.Pages().split("\n"), select: gallery.Select, selection: gallery.Selection };
+                }
             } catch (error) {
                 status.textContent = error.message;
                 status.hidden = false;

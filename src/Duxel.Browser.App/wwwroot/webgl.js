@@ -59,7 +59,7 @@ export function createRenderer(canvas, runtime) {
     const textures = new Map(), models = new Map();
     const buffers = Array.from({ length: 6 }, () => gl.createBuffer());
     const [vertices, indices, rectangles, circles, corners, instances] = buffers;
-    const statistics = { draws: 0, triangles: 0, meshes: 0, uploaded: 0, textures: 0, models: 0, missing: 0, variants: {} };
+    const statistics = { backend: "webgl2", draws: 0, triangles: 0, meshes: 0, uploaded: 0, textures: 0, models: 0, missing: 0, variants: {} };
     const data = (p, length) => runtime.localHeapViewU8().subarray(p >>> 0, (p >>> 0) + length);
     const floats = (p, count) => runtime.localHeapViewF32().subarray(p >>> 2, (p >>> 2) + count);
     const matrix = new Float32Array(16);
@@ -510,7 +510,7 @@ export function createRenderer(canvas, runtime) {
         for (const p of brushPrograms.values()) gl.deleteVertexArray(p.vao);
         gl.deleteRenderbuffer(depth);
     }
-    return { configure, begin, end, brush, vector, target, layer, upload, state, texture, draw, model, hasModel(id) {
+    return { isWebGpu: () => false, configure, begin, end, brush, vector, target, layer, upload, state, texture, draw, model, hasModel(id) {
             if (!models.has(id)) return false;
             statistics.modelHits++;
             return true;

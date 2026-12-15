@@ -1,0 +1,13 @@
+duxel.slogs.dev {
+    root * /home/service/apps/duxel/www
+    header {
+        X-Content-Type-Options nosniff
+        Referrer-Policy no-referrer
+        Content-Security-Policy "default-src 'self'; script-src 'self' 'wasm-unsafe-eval' 'sha256-hOnSwsc9nK05bvqpD3gvipTW7681q9PzYmcqy/wlpQI='; style-src 'self' 'unsafe-inline'; font-src 'self' blob:; img-src 'self' data: blob:; base-uri 'none'; object-src 'none'; frame-ancestors 'self'"
+        Cache-Control "no-cache"
+    }
+    encode zstd gzip
+    file_server {
+        precompressed br gzip
+    }
+}

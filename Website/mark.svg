@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40" viewBox="0 0 192 192">
+  <defs>
+    <linearGradient id="duxel-indigo" x1="0" y1="0" x2="1" y2="1">
+      <stop stop-color="#22204D"/>
+      <stop offset="1" stop-color="#4938C4"/>
+    </linearGradient>
+  </defs>
+  <rect x="8" y="8" width="176" height="176" rx="39" fill="url(#duxel-indigo)"/>
+  <path fill="#FAFAFF" fill-rule="evenodd" d="M49 52a4 4 0 0 1 4-4h35c33 0 53 19 53 48s-20 48-53 48H53a4 4 0 0 1-4-4zm23 18v52h16c19 0 30-10 30-26S107 70 88 70z"/>
+  <rect x="140" y="46" width="17" height="17" rx="4" fill="#BCB8FF"/>
+</svg>
