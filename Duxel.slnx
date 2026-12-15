@@ -8,6 +8,7 @@
   </Folder>
   <Folder Name="/src/">
     <Project Path="src/Duxel.Browser.App/Duxel.Browser.App.csproj" />
+    <Project Path="src/Duxel.Browser.Compiler/Duxel.Browser.Compiler.csproj" />
     <Project Path="src/Duxel.App/Duxel.App.csproj" />
     <Project Path="src/Duxel.Core/Duxel.Core.csproj" />
     <Project Path="src/Duxel.Core.Dsl.Generator/Duxel.Core.Dsl.Generator.csproj" />

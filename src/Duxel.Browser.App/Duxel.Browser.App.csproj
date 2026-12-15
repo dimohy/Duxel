@@ -5,20 +5,23 @@
     <Nullable>enable</Nullable>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <IsPackable>true</IsPackable>
+    <BrowserCompilerProject>$(MSBuildThisFileDirectory)../Duxel.Browser.Compiler/Duxel.Browser.Compiler.csproj</BrowserCompilerProject>
+    <TargetsForTfmSpecificContentInPackage>$(TargetsForTfmSpecificContentInPackage);PackBrowserCompiler</TargetsForTfmSpecificContentInPackage>
     <PackageId>Duxel.Browser.App</PackageId>
     <Version>$(DuxelVersion)</Version>
     <Authors>dimohy</Authors>
-    <Description>Run Duxel screens and games on .NET WebAssembly with WebGPU and a WebGL 2 fallback.</Description>
+    <Description>Publish .NET 11 screens and games as native WebAssembly with WebGPU and WebGL 2. Web export preview for Windows x64.</Description>
     <PackageProjectUrl>https://github.com/dimohy/Duxel/blob/main/docs/browser.md</PackageProjectUrl>
     <RepositoryUrl>https://github.com/dimohy/Duxel</RepositoryUrl>
     <PackageReadmeFile>README.md</PackageReadmeFile>
   </PropertyGroup>
   <ItemGroup>
+    <ProjectReference Include="$(BrowserCompilerProject)" ReferenceOutputAssembly="false" PrivateAssets="all" />
     <ProjectReference Include="../Duxel.Core/Duxel.Core.csproj" PrivateAssets="all" />
     <ProjectReference Include="../Duxel.App/Duxel.App.csproj" PrivateAssets="contentfiles;build" />
     <EmbeddedResource Include="../Duxel.Vulkan/Shaders/imgui_brush_stack.glsl;../Duxel.Vulkan/Shaders/imgui_patterned_ripple.glsl"
-                      LogicalName="Shaders.%(Filename)" />
-    <None Include="../../docs/browser.md" Pack="true" PackagePath="README.md" />
+                      LogicalName="DuxelResources/Shaders.%(Filename)" />
+    <None Include="../../docs/nuget-browser-readme.md" Pack="true" PackagePath="README.md" />
     <Compile Remove="buildTransitive/**/*.cs" />
     <None Include="buildTransitive/DuxelCreateBrowserPreview.cs" Pack="true" PackagePath="buildTransitive/" />
     <None Update="buildTransitive/preview.js" Pack="true" PackagePath="buildTransitive/preview.js" />
@@ -27,4 +30,13 @@
     <None Update="buildTransitive/Duxel.Browser.App.targets" Pack="true" PackagePath="buildTransitive/Duxel.Browser.App.targets" />
     <None Update="wwwroot/**/*" Pack="true" PackagePath="%(Identity)" />
   </ItemGroup>
+  <Target Name="PackBrowserCompiler">
+    <MSBuild Projects="$(BrowserCompilerProject)" Targets="GetBrowserCompilerFiles">
+      <Output TaskParameter="TargetOutputs" ItemName="_BrowserCompilerFiles" />
+    </MSBuild>
+    <ItemGroup>
+      <TfmSpecificPackageFile Include="@(_BrowserCompilerFiles)"
+                              PackagePath="tools/$(TargetFramework)/%(_BrowserCompilerFiles.Subfolder)%(_BrowserCompilerFiles.Filename)%(_BrowserCompilerFiles.Extension)" />
+    </ItemGroup>
+  </Target>
 </Project>

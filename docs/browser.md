@@ -2,7 +2,7 @@
 
 [한국어](browser.ko.md) · [Gallery guide](gallery-navigation.md)
 
-The [browser project](../samples/Duxel.Gallery.Browser/Duxel.Gallery.Browser.csproj) hosts the same C# `ObserverScreen`, widgets, YAML views and immediate-mode pages as the desktop Gallery. The [browser host](../src/Duxel.Browser.App/BrowserApp.cs) runs on .NET 11 WebAssembly. WebGPU renders the draw lists, mesh instances, shadow maps, post-processing and particle simulation. Text and vector paint use browser fonts and Canvas 2D.
+The [browser project](../samples/Duxel.Gallery.Browser/Duxel.Gallery.Browser.csproj) hosts the same C# `ObserverScreen`, widgets, YAML views and immediate-mode pages as the desktop Gallery. The [browser host](../src/Duxel.Browser.App/BrowserApp.cs) runs .NET 11 application code compiled to native WebAssembly. WebGPU renders the draw lists, mesh instances, shadow maps, post-processing and particle simulation. Text and vector paint use browser fonts and Canvas 2D.
 
 Open the [live Gallery](https://duxel.slogs.dev/gallery/?lang=en) or change the wind and time of day on the [Duxel homepage](https://duxel.slogs.dev/?lang=en). Both pages run the same C# `WindmillScene`.
 
@@ -14,11 +14,13 @@ Open the [live Gallery](https://duxel.slogs.dev/gallery/?lang=en) or change the 
 
 ## Try the Gallery
 
-From the repository root, run the following command with the .NET SDK selected by [global.json](../global.json).
+**Web export preview** requires a Windows x64 build host. Use .NET SDK 11.0.101 and run `dotnet workload install wasm-tools` to install its 11.0.1 tools, including Emscripten 6.0.2. Players on other devices only need a browser. Run the following command from the repository root with the SDK selected by [global.json](../global.json).
 
 ```sh
 dotnet publish samples/Duxel.Gallery.Browser -c Release -o artifacts/gallery-browser
 ```
+
+The initial publish downloads two packages from Microsoft’s public development feed. The app targets `net11.0`. Only web compilation uses the [CoreCLR NativeAOT tools](../src/Duxel.Browser.Compiler/Toolchain.cs) and browser runtime at `12.0.0-alpha.1.26614.131`. The build checks both SHA-512 digests and links the [browser host](../src/Duxel.Browser.Compiler/native/README.md). [Browser NativeAOT](https://github.com/dotnet/runtime/pull/139028) is under development. To work around [a compiler issue](https://github.com/dotnet/runtime/issues/139318), the build disables optimization for two file I/O methods in an [intermediate copy of CoreLib](../src/Duxel.Browser.Compiler/CoreLibWorkaround.cs). It leaves the installed SDK and package cache intact.
 
 **Double-click `artifacts/gallery-browser/wwwroot/preview.html`**. The page includes the runtime, UI, scripts and fonts. You can copy this file alone to another folder and open it offline. It uses `DecompressionStream` and blob modules. Open files only from sources you trust.
 
@@ -31,17 +33,38 @@ python -m http.server 51879 --bind 127.0.0.1 --directory artifacts/gallery-brows
 Open [Windmill Hill](http://127.0.0.1:51879/?lang=en&page=Windmill%20Hill). Drag the wind speed slider and change the time of day. In [Windpost 3D](http://127.0.0.1:51879/?lang=en&page=Windpost%203D), drag the sky and try the shadow and post-processing switches. Stop the server with Ctrl+C.
 
 - Set `lang` to `ko` (default), `en`, `ja` or `zh-Hans`. Use `theme=light` for a light start.
-- Search with the keyboard or an IME. Enter opens the first match. A narrow window moves the menu behind a button.
+- Search with the keyboard or an IME. Enter opens the first match. A narrow window moves the menu behind a button. Swipe to scroll code. Hold a word to select it and open the copy menu.
 - Use a browser with WebAssembly, WebGPU or WebGL 2, ES modules and `Intl.Segmenter`. The WebGL 2 particle path also requires floating-point render targets.
 - Opening the published `index.html` from disk redirects to the adjacent `preview.html`. Over HTTP or HTTPS you can omit `preview.html`. Serve `.wasm` as `application/wasm` and `.js` as `text/javascript`. Keep relative paths intact, including `_framework/`, `duxel/` and `fonts/`. If a server selects a precompressed file, it must also send the matching content encoding. Serve the original files on servers without compression support.
+- `_framework/dotnet.native.wasm` contains the compiled code. The compiler follows static entry points and trims unused code. There is no IL interpreter or ReadyToRun path. `_framework/duxel.assets` contains public resources such as fonts and examples. Serve `.br` siblings at the original URLs with `Content-Encoding: br`.
 
 ## Host a C# screen
 
-Start from [Program.cs](../samples/Duxel.Gallery.Browser/Program.cs) and [index.html](../samples/Duxel.Gallery.Browser/wwwroot/index.html). The app uses [the .NET WebAssembly SDK](https://learn.microsoft.com/en-us/aspnet/core/client-side/dotnet-interop/wasm-browser-app?view=aspnetcore-11.0) and a single canvas. A project reference requires the explicit import of [the web assets target](../src/Duxel.Browser.App/buildTransitive/Duxel.Browser.App.targets) shown in the sample. When consuming a matching local `Duxel.Browser.App` package, NuGet imports this target automatically.
+NuGet imports the [build targets](../src/Duxel.Browser.App/buildTransitive/Duxel.Browser.App.targets) with the [browser package](https://www.nuget.org/packages/Duxel.Browser.App/0.5.0). For a project reference, import the same file explicitly as shown in the [Gallery project](../samples/Duxel.Gallery.Browser/Duxel.Gallery.Browser.csproj). Leave `RuntimeIdentifier` and `PublishReadyToRun` unset.
 
-1. Embed public game files with logical names such as `DuxelAssets/Assets/sky.png`. Call `await BrowserApp.MountAssetsAsync(Assembly.GetExecutingAssembly())` before creating the screen. Read the files relative to `AppContext.BaseDirectory`. Paths are case-sensitive. The virtual files belong to this tab.
+```xml
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <UseAppHost>false</UseAppHost>
+    <GenerateRuntimeConfigurationFiles>false</GenerateRuntimeConfigurationFiles>
+    <DuxelBrowserNativeAot>true</DuxelBrowserNativeAot>
+    <DuxelBrowserPreview>true</DuxelBrowserPreview>
+  </PropertyGroup>
+  <ItemGroup>
+    <SupportedPlatform Include="browser" />
+    <PackageReference Include="Duxel.Browser.App" Version="0.5.0" />
+    <Content Include="wwwroot/index.html" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>
+```
+
+1. Call `BrowserApp.Initialize()` at startup as in [Program.cs](../samples/Duxel.Gallery.Browser/Program.cs). Set an `EmbeddedResource` item’s `LogicalName` to `DuxelAssets/Assets/sky.png` to mount the public file at `/Assets/sky.png` for this tab. Use a single name under `DuxelResources/` for `BrowserApp.OpenResource(name)`. Paths are case-sensitive.
 2. Call `BrowserApp.Run(screen)` and return from Main. The host processes pending inputs in order, renders scheduled frames and waits between events. Use `continuous: true` for an always-running simulation, or pass an `animate` callback. Bind an enabled `UiRelativePointer` for right-button camera motion. Pointer lock depends on browser permission.
-3. Import `start` from `./duxel/duxel.js` and pass it the canvas and loading indicator. A successful first frame sets `data-ready="true"` on the canvas. Use `window.duxel.stats` to inspect frame counts and draw statistics. The Gallery also exposes `window.gallery.pages()` and `window.gallery.select(id)` for browser tests.
+3. Import `start` from `./duxel/duxel.js` and pass it the canvas and loading indicator. A successful first frame sets `data-ready="true"` on the canvas. Use `window.duxel.stats` to inspect frame counts and draw statistics. The Gallery also exposes `window.gallery.pages()` and `window.gallery.select(id)` for browser tests. Follow the stylesheet link and module loading pattern in [index.html](../samples/Duxel.Gallery.Browser/wwwroot/index.html).
 
 Frame metrics measure the interval between submissions. The browser controls actual presentation timing. Disabling V-Sync requests frames through a timer. The tab stops presenting when hidden. The renderer repaints the whole canvas on each presentation. Font shaping, SVG filters, text outlines and subpixel antialiasing can differ from the native backends. Provide WGSL in `UiShaderBrushProgram.WebGpuShaderBody` and GLSL ES in `WebGlShaderBody` for custom brushes. Desktop native APIs and arbitrary filesystem access are unavailable.
 
@@ -53,7 +76,7 @@ The [browser test](../scripts/Test-GalleryBrowser.cjs) uses Node.js, `playwright
 node scripts/Test-GalleryBrowser.cjs artifacts/gallery-browser/wwwroot artifacts/browser-check
 ```
 
-The test serves the app below a subpath, opens every Gallery page, checks for browser errors and missing textures, and exercises text composition, buttons, resizing, nested clips, particles, 3D shadows and post-processing. It saves screenshots and page timings. By default the test uses the browser’s graphics configuration and prints the active renderer. Use `DUXEL_RENDERER=webgpu` to require automatic selection of WebGPU and `DUXEL_RENDERER=webgl2` to force the compatibility pass. Set `DUXEL_BROWSER=msedge` for Edge. With Playwright's matching browser downloads installed, `firefox` and `webkit` run the same tests with Korean text insertion. The composition preview uses the Chromium DevTools protocol on Chrome and Edge. Set `DUXEL_WEBGL=software` on Chromium to check SwiftShader as well. Verify both rendering paths when changing shaders.
+The test checks for a single Wasm module with native exports. It exercises touch scrolling, long press, copy and menu navigation in Chromium. The test serves the app below a subpath, opens every Gallery page, checks for browser errors and missing textures, and exercises text composition, buttons, resizing, nested clips, particles, 3D shadows and post-processing. It saves screenshots and page timings. By default the test uses the browser’s graphics configuration and prints the active renderer. Use `DUXEL_RENDERER=webgpu` to require automatic selection of WebGPU and `DUXEL_RENDERER=webgl2` to force the compatibility pass. Set `DUXEL_BROWSER=msedge` for Edge. With Playwright's matching browser downloads installed, `firefox` and `webkit` run the same tests with Korean text insertion. The composition preview uses the Chromium DevTools protocol on Chrome and Edge. Set `DUXEL_WEBGL=software` on Chromium to check SwiftShader as well. Verify both rendering paths when changing shaders.
 
 ## Publish the homepage with the Gallery
 

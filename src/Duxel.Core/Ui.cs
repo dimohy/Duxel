@@ -59,11 +59,10 @@ public static class Ui
 
     public static void EndFrame() => RequireContext().EndFrame();
 
-    public static string GetVersion()
-    {
-        var version = typeof(Ui).Assembly.GetName().Version;
-        return version is null ? "Duxel" : $"Duxel {version}";
-    }
+    /// <summary>The three-component Duxel package version supplied at build time.</summary>
+    public static string ProductVersion => DuxelBuild.Version;
+
+    public static string GetVersion() => $"Duxel {ProductVersion}.0";
 
     public static void LogToTTY() => RequireContext().LogToTTY();
 

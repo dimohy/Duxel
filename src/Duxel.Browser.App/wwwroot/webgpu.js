@@ -2,15 +2,15 @@ import { pipelines, frameBuffers, depthFormat, samples } from "./gpu-pipelines.j
 import { particleSystems } from "./gpu-particles.js";
 import { rasterizeScene } from "./vector.js";
 
-export async function createWebGpu(canvas, runtime, onFailure) {
-    const adapter = await navigator.gpu.requestAdapter({powerPreference:"high-performance"});
+export async function createWebGpu(canvas, loading, onFailure) {
+    const adapter = await navigator.gpu.requestAdapter();
     if (!adapter) throw new Error("No WebGPU adapter");
     const device = await adapter.requestDevice();
     const format = navigator.gpu.getPreferredCanvasFormat();
     let renderer;
     try {
         device.pushErrorScope("validation");
-        const programs = await pipelines(device,format);
+        const [programs, runtime] = await Promise.all([pipelines(device,format), loading]);
         const context = canvas.getContext("webgpu");
         if (!context) throw new Error("WebGPU canvas unavailable");
         context.configure({device,format,alphaMode:"opaque"});
@@ -51,7 +51,23 @@ function createRenderer(context, device, format, programs, runtime) {
     const identity = new Float32Array([1,1,0,0]);
     const buffers = [];
     const groups = [];
-    let lastPipeline, lastGroup;
+    // Key by resource identity, so replacing a texture or growing a stream also
+    // retires its bindings. No frame number or dynamic offset belongs in this key.
+    const bindings = new WeakMap();
+    const lastClip = new Int32Array(4);
+    let lastPipeline;
+
+    function nextKey(map,key) {
+        let next = map.get(key);
+        if (!next) map.set(key,next = new WeakMap());
+        return next;
+    }
+
+    function clipTo(x,y,w,h) {
+        if (lastClip[0]===x && lastClip[1]===y && lastClip[2]===w && lastClip[3]===h) return;
+        pass.setScissorRect(x,y,w,h);
+        lastClip[0]=x; lastClip[1]=y; lastClip[2]=w; lastClip[3]=h;
+    }
 
     function image(width,height,pixelFormat,usage,sampleCount=1) {
         if (width<=0 || height<=0 || Math.max(width,height)>device.limits.maxTextureDimension2D)
@@ -97,22 +113,22 @@ function createRenderer(context, device, format, programs, runtime) {
             p.setPipeline(shader.pipeline);
             lastPipeline = shader.pipeline;
         }
-        // Reuse consecutive bind groups; the frequently changing constants use dynamic offsets.
-        if (!lastGroup || lastGroup.layout!==shader.layout || lastGroup.uniform!==u.binding ||
-            resources.some((r,i)=>r!==lastGroup.resources[i])) {
+        let cache = nextKey(nextKey(bindings,shader.layout),u.binding);
+        for (const resource of resources) cache = nextKey(cache,resource);
+        if (!cache.group) {
             const entries = [{binding:0,resource:u.binding}];
             for(let i=0;i<resources.length;i++) {
                 const r = resources[i];
                 entries.push({binding:i+1,resource:r instanceof GPUBuffer ? {buffer:r} : r});
             }
-            lastGroup = { layout:shader.layout,uniform:u.binding,resources,
-                group:device.createBindGroup({layout:shader.layout,entries}) };
+            cache.group = device.createBindGroup({layout:shader.layout,entries});
         }
-        p.setBindGroup(0,lastGroup.group,[u.offset]);
+        p.setBindGroup(0,cache.group,[u.offset]);
     }
     function closePass() {
         pass?.end();
-        pass = lastPipeline = lastGroup = null;
+        pass = lastPipeline = null;
+        lastClip[2] = -1;
     }
     function brush(id,width,height,code,w,h,fullWidth,fullHeight,x,y,inverse,params) {
         closePass();
@@ -218,8 +234,8 @@ function createRenderer(context, device, format, programs, runtime) {
                 const left = Math.max(0,l-region[0]), top = Math.max(0,t-region[1]);
                 const right = Math.min(region[2],r-region[0]), bottom = Math.min(region[3],b-region[1]);
                 visible = left<right && top<bottom;
-                if (visible) pass.setScissorRect(left,top,right-left,bottom-top);
-            } else pass.setScissorRect(...scissor);
+                if (visible) clipTo(left,top,right-left,bottom-top);
+            } else clipTo(scissor[0],scissor[1],scissor[2],scissor[3]);
         }
         source = textures.get(textureId);
         if (!source && textureId>2) stats.missing++;
@@ -283,7 +299,7 @@ function createRenderer(context, device, format, programs, runtime) {
         if (!visible || !count) return;
         const m = models.get(id);
         m.last = tick;
-        const instances = frame.stream(bytes(instancePtr,count*96));
+        const instances = frame.instances(bytes(instancePtr,count*96));
         const bones = paletteSize ? frame.stream(bytes(joints,paletteSize*64)) : empty;
         const u = frame.constants();
         u.floats.set(floats(viewPtr,59));
@@ -295,7 +311,7 @@ function createRenderer(context, device, format, programs, runtime) {
         bind(pass,casting ? programs.shadow : programs.meshes[depth],u,bones,source.view,linear,
             shadows && !casting ? map.view : neutralDepth.view);
         pass.setVertexBuffer(0,m.vertices);
-        pass.setVertexBuffer(1,instances);
+        pass.setVertexBuffer(1,instances.buffer,instances.offset);
         pass.setIndexBuffer(m.indices,"uint32");
         pass.drawIndexed(m.count,count);
         stats.uploaded += count*96+paletteSize*64;
@@ -327,7 +343,7 @@ function createRenderer(context, device, format, programs, runtime) {
                 const r = Math.min(scissor[0]+scissor[2],region[0]+region[2]);
                 const b = Math.min(scissor[1]+scissor[3],region[1]+region[3]);
                 if (r<=l || b<=t) return;
-                pass.setScissorRect(l,t,r-l,b-t);
+                clipTo(l,t,r-l,b-t);
                 const u = frame.constants();
                 u.floats.set(post);
                 u.floats.set(region,4);
@@ -356,7 +372,7 @@ function createRenderer(context, device, format, programs, runtime) {
         compute.end();
         render(destination);
         if (visible) {
-            pass.setScissorRect(...scissor);
+            clipTo(scissor[0],scissor[1],scissor[2],scissor[3]);
             bind(pass,programs.particles[depth],u,system.seeds,system.front);
             pass.draw((maxSides-2)*3,count);
             stats.draws++;

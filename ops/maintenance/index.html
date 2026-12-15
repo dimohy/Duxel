@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="ko">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <meta name="robots" content="noindex">
+    <title>Duxel · 웹 갤러리 점검 안내</title>
+    <link rel="icon" href="/mark.svg">
+    <link rel="stylesheet" href="/site.css">
+    <script src="language.js" defer></script>
+    <style>
+        body { min-height: 100svh; display: grid; place-items: center; margin: 0 }
+        main { width: min(44rem, 89vw); padding-block: 2rem }
+        .name { display: inline-flex; gap: .55rem; align-items: center; font-size: 1.45rem; font-weight: 750 }
+        .scene { display: block; width: 100%; height: clamp(9rem, 28vw, 14rem); object-fit: cover; margin: 1.3rem 0 2rem; border-radius: 1rem }
+        h1 { font-size: clamp(1.45rem, 5vw, 2.25rem); line-height: 1.36; text-wrap: balance }
+        p { max-width: 38rem; color: var(--muted); line-height: 1.75; margin: 1rem 0 1.6rem }
+        .links { display: flex; align-items: center; gap: 1rem 1.7rem; flex-wrap: wrap }
+        .links a { padding: .75rem 0; font-weight: 650; color: var(--accent) }
+        .links a:first-child { padding-inline: 1.3rem; border-radius: .65rem; color: white; background: var(--accent) }
+        a:hover { text-decoration: underline }
+    </style>
+</head>
+<body>
+    <main>
+        <a class="name" href="/"><img src="/mark.svg" width="34" height="34" alt="">Duxel</a>
+        <img class="scene" src="/windmill.png" alt="">
+        <h1 data-en="The web gallery is down for maintenance">웹 갤러리를 점검하고 있습니다</h1>
+        <p data-en="We're improving performance and touch controls. You can still explore the examples in the Windows x64 gallery.">실행 속도와 터치 조작을 개선하고 있습니다. 점검 중에도 Windows x64용 갤러리에서 예제를 살펴보실 수 있습니다.</p>
+        <div class="links">
+            <a href="https://github.com/dimohy/Duxel/releases/download/v__VERSION__/Duxel.Gallery-__VERSION__-win-x64-nativeaot.zip" data-en="Download for Windows">Windows용 갤러리 받기</a>
+            <a href="/" data-en="Back to Duxel">홈으로 돌아가기</a>
+        </div>
+    </main>
+</body>
+</html>

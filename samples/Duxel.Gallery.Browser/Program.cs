@@ -1,4 +1,4 @@
-using System.Reflection;
+using System.Runtime.InteropServices;
 using System.Runtime.InteropServices.JavaScript;
 using Duxel.Browser;
 using Duxel.Core;
@@ -7,11 +7,50 @@ using Duxel.Svg;
 
 [assembly: System.Runtime.Versioning.SupportedOSPlatform("browser")]
 
-await BrowserApp.MountAssetsAsync(Assembly.GetExecutingAssembly());
-GallerySite.Open();
+try
+{
+    BrowserApp.Initialize();
+    GallerySite.Open();
+    return 0;
+}
+catch (Exception error)
+{
+    for (Exception? cause = error; cause != null; cause = cause.InnerException)
+        Console.Error.WriteLine(cause.Message);
+    BrowserBridge.Report(error.GetBaseException());
+    return 1;
+}
 
 internal static partial class GallerySite
 {
+    [UnmanagedCallersOnly(EntryPoint = "duxel_GallerySite_Weather")]
+    private static void NativeWeather(double hour, double wind)
+    {
+        try { Weather(hour, wind); }
+        catch (Exception error) { BrowserBridge.Report(error); }
+    }
+
+    [UnmanagedCallersOnly(EntryPoint = "duxel_GallerySite_Pages")]
+    private static void NativePages()
+    {
+        try { BrowserBridge.ReturnText(Pages()); }
+        catch (Exception error) { BrowserBridge.Report(error); }
+    }
+
+    [UnmanagedCallersOnly(EntryPoint = "duxel_GallerySite_Selection")]
+    private static void NativeSelection()
+    {
+        try { BrowserBridge.ReturnText(Selection()); }
+        catch (Exception error) { BrowserBridge.Report(error); }
+    }
+
+    [UnmanagedCallersOnly(EntryPoint = "duxel_GallerySite_Select")]
+    private static void NativeSelect()
+    {
+        try { Select(BrowserBridge.Argument()); }
+        catch (Exception error) { BrowserBridge.Report(error); }
+    }
+
     private static ObserverScreen? _gallery;
     private static WindmillPreview? _preview;
 
@@ -61,7 +100,6 @@ internal static partial class GallerySite
         }
     }
 
-    [JSExport]
     internal static void Weather(double hour, double wind)
     {
         if (_preview == null || !double.IsFinite(hour) || !double.IsFinite(wind)) return;
@@ -79,13 +117,10 @@ internal static partial class GallerySite
     [JSImport("navigate", "duxel")]
     private static partial void Navigate(string lang, string page);
 
-    [JSExport]
     internal static string Pages() => string.Join('\n', _gallery!.PageTitles);
 
-    [JSExport]
     internal static string Selection() => _gallery!.SelectedPage ?? "";
 
-    [JSExport]
     internal static void Select(string page)
     {
         if (!_gallery!.PageTitles.Contains(page)) throw new ArgumentException("Unknown page.", nameof(page));

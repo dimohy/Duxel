@@ -33,7 +33,7 @@ public sealed class DuxelCreateBrowserPreview : Task
         // A second publish to the same directory can leave obsolete fingerprinted files behind.
         var files = Directory.EnumerateFiles(Path.Combine(WebRoot, "_framework"))
             .Select(Path.GetFileName)
-            .Where(name => name == "dotnet.js" || boot.Contains("\"" + name + "\""))
+            .Where(name => name == "dotnet.js" || name == "duxel.assets" || boot.Contains("\"" + name + "\""))
             .Select(name => "_framework/" + name)
             .Concat(Directory.EnumerateFiles(Path.Combine(WebRoot, "duxel"), "*.js")
                 .Select(file => "duxel/" + Path.GetFileName(file)))

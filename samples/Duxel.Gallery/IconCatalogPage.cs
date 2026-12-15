@@ -42,7 +42,7 @@ internal sealed class IconCatalogPage : IObserverPage, IObserverNaturalPage, IGa
 
     private static Dictionary<string, (Glyph Glyph, int Rank)> ReadFace(string face)
     {
-        using var stream = typeof(IconCatalogPage).Assembly.GetManifestResourceStream($"GalleryIcons.FluentSystemIcons-{face}.json")
+        using var stream = GalleryResource.Open($"GalleryIcons.FluentSystemIcons-{face}.json")
             ?? throw new InvalidOperationException("The Gallery icon catalog resource is missing.");
         using var document = JsonDocument.Parse(stream);
         var icons = new Dictionary<string, (Glyph Glyph, int Rank)>(StringComparer.Ordinal);

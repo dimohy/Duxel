@@ -167,7 +167,7 @@ internal static class GalleryText
 
     private static IEnumerable<(string CultureName, string Source, string Text)> ReadTranslations()
     {
-        using var stream = typeof(GalleryText).Assembly.GetManifestResourceStream("GalleryLocalization.tsv")
+        using var stream = GalleryResource.Open("GalleryLocalization.tsv")
             ?? throw new InvalidOperationException("Gallery localization resource is missing.");
         using var reader = new StreamReader(stream);
         while (reader.ReadLine() is { } line)

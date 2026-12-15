@@ -23,6 +23,10 @@ if (Test-Path -LiteralPath $output) {
     throw "Use a new output directory so the package cache starts empty: $output"
 }
 $null = New-Item -ItemType Directory -Path $output
+# Probe consumers must see only the packages, even when the output is below a source checkout.
+foreach ($name in 'Directory.Build.props', 'Directory.Build.targets', 'Directory.Packages.props') {
+    [IO.File]::WriteAllText((Join-Path $output $name), '<Project />')
+}
 
 $publicSource = 'https://api.nuget.org/v3/index.json'
 $expectedSource = $publicSource

@@ -126,7 +126,7 @@ public sealed partial class UiImmediateContext
         var layout = new UiMultilineInputLayout(bounds, type.LineHeight)
         {
             Content = new(bounds.X + gutter + 4, bounds.Y + 12, MathF.Max(0, bounds.Width - gutter - 16), MathF.Max(0, bounds.Height - 24)),
-            Options = new() { Flags = UiInputTextFlags.ReadOnly, Wrap = code.Options.Wrap },
+            Options = new() { Flags = UiInputTextFlags.ReadOnly, Wrap = code.Options.Wrap, TouchSelectionHandles = true },
             Wrap = code.Options.Wrap, InputOwner = code.Owner, VisualLines = code.Owner.Lines,
             StyledSource = code.Document, StyledEditorId = root
         };
@@ -162,7 +162,19 @@ public sealed partial class UiImmediateContext
             {
                 var palette = UiFluentInputPalette.Resolve(context, UiButtonVisualState.Rest, UiInputAppearance.Outline, false);
                 context.Frame(bounds, palette.Background, context.Theme.ForcedColors?.CanvasText ?? context.Theme.Separator, 6, 1);
-                PaintMultilineInput(layout, edit, new(palette.Text, context.Theme.InputSelectionBg, palette.Text) { Typography = true },
+                var theme = context.Theme;
+                var labels = code.Labels;
+                var surface = theme.ForcedColors?.Canvas ?? theme.WindowBg;
+                var outline = theme.ForcedColors?.CanvasText ?? theme.Separator;
+                PaintMultilineInput(layout, edit, new(palette.Text, theme.InputSelectionBg, palette.Text)
+                {
+                    Typography = true,
+                    TouchHandleColor = theme.ForcedColors?.Highlight ?? theme.CheckMark,
+                    TouchMagnifier = new(surface, outline, default, HostPrefersReducedMotion),
+                    TouchToolbar = new(surface, palette.Text, theme.ForcedColors?.Highlight ?? theme.ButtonHovered,
+                        theme.ForcedColors?.HighlightText ?? palette.Text, outline,
+                        new(labels.ContextMenuName, "", labels.CopySelection, "", labels.SelectAll, "", labels.ContextMenuName))
+                },
                     keepSelectionVisible: code.SelectionMenu is { Input.Open: true, Selection.HasSelection: true });
                 if (code.Options.LineNumbers)
                 {

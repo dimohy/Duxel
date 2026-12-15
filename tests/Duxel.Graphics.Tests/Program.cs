@@ -132,6 +132,12 @@ if (args is [var svgCodeScrollOutput, "gallery-svg-code-scroll"])
     return;
 }
 
+if (args is [var meshPassOutput, "mesh-pass-benchmark", .. var meshOptions] && meshOptions is [] or ["vsync"])
+{
+    MeshPassBenchmark.Run(meshPassOutput, meshOptions.Length != 0);
+    return;
+}
+
 if (args is [var svgCodeStagesOutput, "gallery-svg-code-stages"])
 {
     SvgGalleryFrameBenchmark.MeasureCodeScrollStages(svgCodeStagesOutput);

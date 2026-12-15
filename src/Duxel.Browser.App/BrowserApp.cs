@@ -1,4 +1,3 @@
-using System.Reflection;
 using System.Runtime.InteropServices.JavaScript;
 using System.Runtime.Versioning;
 using System.Text;
@@ -27,39 +26,24 @@ public static partial class BrowserApp
         Medium = "system:500", Monospace = "mono", Italic = "system:italic",
         SemiboldItalic = "system:600:italic", BoldItalic = "system:700:italic"
     };
-    public static IPlatformVectorTextBackend Text { get; } = new BrowserText();
+    private static readonly BrowserText TextBackend = new();
+    public static IPlatformVectorTextBackend Text => TextBackend;
     public static IUiImageDecoder Images { get; } = new BrowserImages();
 
-    /// <summary>Mount embedded resources under DuxelAssets/ in the tab's virtual file system before opening a screen.</summary>
-    public static async Task MountAssetsAsync(Assembly assembly)
+    /// <summary>Set up the browser services after the loader mounts the app's data files.</summary>
+    public static void Initialize()
     {
         IcuUnicode.Browser = new BrowserUnicode();
-        const string prefix = "DuxelAssets/";
-        var pending = new List<Task>();
-        foreach (var name in assembly.GetManifestResourceNames())
-        {
-            var logical = name.Replace('\\', '/');
-            if (!logical.StartsWith(prefix, StringComparison.Ordinal))
-                continue;
-            var relative = logical[prefix.Length..];
-            if (relative.Split('/').Any(part => part is "" or "." or ".."))
-                throw new InvalidDataException($"Invalid browser resource path {relative}.");
-            var path = Path.Combine(AppContext.BaseDirectory, relative);
-            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-            using var resource = assembly.GetManifestResourceStream(name)!;
-            var bytes = new byte[checked((int)resource.Length)];
-            resource.ReadExactly(bytes);
-            File.WriteAllBytes(path, bytes);
-            if (BrowserImages.Supports(path) || Path.GetExtension(path).ToLowerInvariant() is ".otf" or ".ttf" or ".woff2")
-                pending.Add(LoadAsset(path, bytes));
-            if (pending.Count >= 8)
-            {
-                await Task.WhenAll(pending);
-                pending.Clear();
-            }
-        }
-        await Task.WhenAll(pending);
+        TextBackend.FontsChanged();
         UiImageTexture.ImageDecoder = Images;
+    }
+
+    /// <summary>Open a named resource packaged at build time, without loading an assembly.</summary>
+    public static Stream OpenResource(string name)
+    {
+        if (string.IsNullOrEmpty(name) || name is "." or ".." || name.AsSpan().IndexOfAny('/', '\\', '\0') >= 0)
+            throw new ArgumentException("Use a single resource name.", nameof(name));
+        return File.OpenRead("/.duxel/" + name);
     }
 
     /// <summary>Start a screen. Return from Main after this call. Use continuous rendering for simulations.</summary>
@@ -91,7 +75,6 @@ public static partial class BrowserApp
         _relative = relativePointer;
     }
 
-    [JSExport]
     internal static int Frame(double time, double width, double height, double density, double idle,
         bool inactive, bool reduceMotion)
     {
@@ -117,15 +100,15 @@ public static partial class BrowserApp
         using var draw = context.GetDrawData();
         var state = context.State;
         state.RendererFrameMetrics = BrowserRenderer.Draw(draw, context.GetStyle().WindowBg, state.VSync);
-        SetCursor((int)state.MouseCursor, state.HasActiveTextInput(), state.VSync);
+        SetCursor((int)state.MouseCursor, Input.Editing && state.HasActiveTextInput(), state.VSync);
         return _continuous || _animate?.Invoke() == true ? 0 : state.GetScheduledFrameWaitMilliseconds(state.TimeSeconds);
     }
 
-    [JSExport]
     internal static void Pointer(double x, double y, int buttons, double wheelX, double wheelY, int modifiers, bool touch)
         => Input.Pointer(new((float)x, (float)y), buttons, (float)wheelX, (float)wheelY, (KeyModifiers)modifiers, touch);
 
-    [JSExport]
+    internal static void CancelPointer() => Input.CancelPointer();
+
     internal static bool BeginRelative()
     {
         if (_relative is not { Enabled: true }) return false;
@@ -133,27 +116,20 @@ public static partial class BrowserApp
         return true;
     }
 
-    [JSExport]
     internal static void MoveRelative(int x, int y) => _relative?.Move(x, y);
 
-    [JSExport]
     internal static void EndRelative(bool cancelled) => _relative?.End(cancelled);
 
-    [JSExport]
     internal static void Key(string code, bool down, int modifiers, bool repeat)
         => Input.Key(code, down, (KeyModifiers)modifiers, repeat);
 
-    [JSExport]
     internal static void InsertText(string text, bool paste) => Input.Insert(text, paste);
 
-    [JSExport]
     internal static void Compose(string text) => Input.Preedit = text.Length == 0 ? null : text;
 
-    [JSExport]
     internal static void Blur() => Input.Blur();
 
     // A snapshot is built only on demand. Do not expose the contents of password fields.
-    [JSExport]
     internal static string Semantics()
     {
         using var bytes = new MemoryStream();
@@ -170,6 +146,17 @@ public static partial class BrowserApp
                 if (!node.IsPassword) json.WriteString("value", node.Value);
                 json.WriteBoolean("focus", node.Focused);
                 json.WriteBoolean("enabled", node.Enabled);
+                if (node.Scroll is { } scroll)
+                {
+                    json.WriteNumber("scrollX", scroll.Offset.X);
+                    json.WriteNumber("scrollY", scroll.Offset.Y);
+                }
+                if (!node.IsPassword && node.TextInfo is { } text)
+                {
+                    json.WriteNumber("anchor", text.AnchorUtf16);
+                    json.WriteNumber("caret", text.CaretUtf16);
+                    json.WriteBoolean("readOnly", node.ReadOnly);
+                }
                 json.WriteNumber("x", node.Bounds.X);
                 json.WriteNumber("y", node.Bounds.Y);
                 json.WriteNumber("w", node.Bounds.Width);
@@ -181,7 +168,6 @@ public static partial class BrowserApp
         return Encoding.UTF8.GetString(bytes.GetBuffer(), 0, (int)bytes.Length);
     }
 
-    [JSExport]
     internal static void Close()
     {
         if (_screen is IDisposable disposable) disposable.Dispose();
@@ -192,9 +178,6 @@ public static partial class BrowserApp
         _tree = null;
         _relative = null;
     }
-
-    [JSImport("loadAsset", "duxel")]
-    private static partial Task LoadAsset(string path, byte[] bytes);
 
     [JSImport("requestFrame", "duxel")]
     public static partial void RequestFrame();
@@ -215,7 +198,7 @@ internal sealed partial class BrowserImages : IUiImageDecoder
         var key = Path.GetFullPath(path);
         int width = Dimension(key, false), height = Dimension(key, true);
         if (width <= 0 || height <= 0)
-            throw new FileNotFoundException("Embed the image under DuxelAssets/ before mounting it.", path);
+            throw new FileNotFoundException("Package the image under DuxelAssets/ before publishing.", path);
         return new(width, height, Pixels(key));
     }
 

@@ -157,7 +157,7 @@ internal sealed partial class ObserverScreen : UiScreen, IDisposable
         RepaintPage = new();
         CatalogPage.Validate();
         var themeLabel = GalleryText.Get("Toggle theme");
-        var themeSwitch = Fluent.IconSwitch(themeLabel, new UiBinding<bool>(
+        UiWidget ThemeSwitch() => Fluent.IconSwitch(themeLabel, new UiBinding<bool>(
             () => _currentUi!.GetStyle(includeRequested : true).FluentColorScheme == UiFluentColorScheme.Light, light =>
             {
                 var theme = (light ? UiCompiledDesign.Windows11 : UiCompiledDesign.Windows11Dark).Theme;
@@ -170,12 +170,13 @@ internal sealed partial class ObserverScreen : UiScreen, IDisposable
             UiSwitchIcon.Create<GalleryLightThemeIcon>(new(128, 69, 0), new(255, 232, 169)));
         var status = Fluent.Tooltip(Fluent.Caption1(() => _rendererStatus),
             GalleryText.Get("P : presentations / D : draw calls / U : uploaded bytes / C : cache hits"), ToolbarTooltipOptions);
-        var vsync = Fluent.Switch("V-Sync", new UiBinding<bool>(() => _currentUi!.GetVSync(), value => _currentUi!.SetVSync(value)));
-        var eventDriven = Fluent.Switch(GalleryText.Get("Event-driven mode"), new UiBinding<bool>(() => _updateOnlyOnChange, value => _updateOnlyOnChange = value));
-        var repaint = Fluent.Switch(GalleryText.Get("Highlight repaints"), _repaintHighlights.Binding);
+        UiWidget VSync() => Fluent.Switch("V-Sync", new UiBinding<bool>(() => _currentUi!.GetVSync(), value => _currentUi!.SetVSync(value)));
+        UiWidget EventMode() => Fluent.Switch(GalleryText.Get("Event-driven mode"), new UiBinding<bool>(() => _updateOnlyOnChange, value => _updateOnlyOnChange = value));
+        UiWidget Repaint() => Fluent.Switch(GalleryText.Get("Highlight repaints"), _repaintHighlights.Binding);
         _performance = GalleryText.Get("Measuring FPS");
         UiWidget headerActions = new UiTooltip<ToolbarHintBehavior, UiFluentTooltipPresentation>(
-            themeSwitch, themeLabel, ToolbarTooltipOptions);
+            ThemeSwitch(), themeLabel, ToolbarTooltipOptions);
+        Action? openSettings = null;
         if (requestLanguage is not null)
         {
             var current = GalleryText.Tag(language);
@@ -197,21 +198,24 @@ internal sealed partial class ObserverScreen : UiScreen, IDisposable
                     error.Value = GalleryText.Get("Could not save the language setting.");
                 }
             });
-            _settings = Fluent.Dialog(GalleryText.Get("Settings"),
-                Dux.Column(new(Spacing : 8, MainAxisSize : UiMainAxisSize.Min),
-                    Fluent.RadioGroup(languageLabel, selected.Binding, choices),
-                    Fluent.Caption1(() => error.Value)),
+            UiWidget settingsBody = Dux.Column(new(Spacing : 8, MainAxisSize : UiMainAxisSize.Min),
+                Fluent.RadioGroup(languageLabel, selected.Binding, choices), Fluent.Caption1(() => error.Value));
+            if (OperatingSystem.IsBrowser())
+                settingsBody = Dux.Column(new(Spacing : 8, MainAxisSize : UiMainAxisSize.Min),
+                    Fluent.Caption1(() => _performance), VSync(), EventMode(), Repaint(), Fluent.Divider(), settingsBody);
+            _settings = Fluent.Dialog(GalleryText.Get("Settings"), settingsBody,
                 [apply, Fluent.Button(GalleryText.Get("Cancel"), () => _settings!.Close())],
                 new(Width : 410, CloseLabel : GalleryText.Get("Close")));
             var settingsLabel = GalleryText.Get("Settings");
+            openSettings = () =>
+            {
+                selected.Value = current;
+                error.Value = string.Empty;
+                _settings.Show();
+            };
             var settingsButton = new UiButton<UiReleaseButtonBehavior,
                 UiFluentIconButtonPresentation<UiFluentMediumButtonIconSize, UiFluentSubtleButtonAppearance,
-                    SettingsTabIcon, UiButtonIconBefore>>(string.Empty, () =>
-                {
-                    selected.Value = current;
-                    error.Value = string.Empty;
-                    _settings.Show();
-                })
+                    SettingsTabIcon, UiButtonIconBefore>>(string.Empty, openSettings)
             {
                 AccessibleName = settingsLabel
             };
@@ -222,14 +226,14 @@ internal sealed partial class ObserverScreen : UiScreen, IDisposable
         {
             _windowTitle = Fluent.Body1(GalleryText.Get("Duxel Gallery"));
             _options = Dux.Wrap(new(Spacing : 14, RunSpacing : 8, CrossAlignment : UiWrapCrossAlignment.Center),
-                vsync, eventDriven, repaint, headerActions);
+                VSync(), EventMode(), Repaint(), headerActions);
             _pageStatus = status;
         }
         else
         {
             _headerActions = headerActions;
             _toolbar = Dux.SizedBox(Dux.Row(new(Spacing : 16, CrossAxisAlignment : UiCrossAxisAlignment.Center),
-                Dux.Expanded(status), vsync, eventDriven, repaint));
+                Dux.Expanded(status), VSync(), EventMode(), Repaint()));
             _toolbarScroll = Dux.ScrollView(_toolbar, new(UiScrollAxis.Horizontal));
             _toolbarScroll.AccessibleName = GalleryText.Get("Gallery status and options");
             _options = Dux.Column(new(Spacing : 8, MainAxisSize : UiMainAxisSize.Min),
@@ -334,9 +338,15 @@ internal sealed partial class ObserverScreen : UiScreen, IDisposable
         catalog.Connect(_navigation.Destinations, SelectRoute);
         _navigationDrawer = Fluent.Drawer(GalleryText.Get("Gallery navigation"), _navigation.Content,
             options : new(Extent : GalleryNavigation.PaneWidth, CloseLabel : GalleryText.Get("Close navigation"), ScrollBody : false));
-        _compactHeader = Dux.Row(new(Spacing : 12, CrossAxisAlignment : UiCrossAxisAlignment.Center),
-            Fluent.Button(GalleryText.Get("Open navigation"), OpenNavigation),
-            Dux.Expanded(Fluent.Subtitle2(() => SelectedPage is null ? GalleryText.Get("Select a page") : _navigation.SelectedLabel)));
+        var title = Dux.Expanded(Fluent.Subtitle2(() => OperatingSystem.IsBrowser() ? GalleryText.Get("Duxel Gallery")
+            : SelectedPage is null ? GalleryText.Get("Select a page") : _navigation.SelectedLabel));
+        var navigationLabel = GalleryText.Get("Open navigation");
+        _compactHeader = OperatingSystem.IsBrowser() && openSettings is not null
+            ? Dux.Row(new(Spacing : 8, CrossAxisAlignment : UiCrossAxisAlignment.Center),
+                HeaderButton<GalleryNavigationIcon>(navigationLabel, OpenNavigation), title, ThemeSwitch(),
+                HeaderButton<SettingsTabIcon>(GalleryText.Get("Settings"), openSettings))
+            : Dux.Row(new(Spacing : 12, CrossAxisAlignment : UiCrossAxisAlignment.Center),
+                Fluent.Button(navigationLabel, OpenNavigation), title);
         _pageFrames = new GalleryPageFrame?[_pages.Length];
     }
 
@@ -388,6 +398,11 @@ internal sealed partial class ObserverScreen : UiScreen, IDisposable
         _navigation.CopySearchFrom(previous._navigation);
     }
 
+    private static UiWidget HeaderButton<TIcon>(string label, Action action) where TIcon : IUiButtonIcon =>
+        new UiButton<UiReleaseButtonBehavior, UiFluentIconButtonPresentation<UiFluentLargeButtonIconSize,
+            UiFluentSubtleButtonAppearance, TIcon, UiButtonIconBefore>>(string.Empty, action)
+            { AccessibleName = label, Size = new(44, 44) };
+
     private void OpenNavigation() => _navigationDrawer.Show();
     private void OpenSearchResult(string key)
     {
@@ -423,7 +438,9 @@ internal sealed partial class ObserverScreen : UiScreen, IDisposable
         var controlsInTitleBar = RenderTitleBar(ui, out var statusInTitleBar);
         var origin = ui.GetCursorScreenPos();
         var available = ui.GetContentRegionAvail();
-        _compactNavigation = available.X + 16 <= 640;
+        _compactNavigation = available.X + 16 <= 640
+            || OperatingSystem.IsBrowser() && available.Y <= 480 && available.X < 1000;
+        var compactBrowser = OperatingSystem.IsBrowser() && _compactNavigation && _settings is not null;
         BeginNavigationProfile();
         if (_compactNavigation)
         {
@@ -444,7 +461,7 @@ internal sealed partial class ObserverScreen : UiScreen, IDisposable
             ui.SetCursorScreenPos(new(contentX, origin.Y));
         }
         BeginToolbarProfile();
-        if (_toolbar is { } toolbar && _toolbarScroll is { } scroll && _headerActions is { } header)
+        if (!compactBrowser && _toolbar is { } toolbar && _toolbarScroll is { } scroll && _headerActions is { } header)
         {
             var themeSize = header.MeasureConstrained(ui, new(0, float.PositiveInfinity, 0, float.PositiveInfinity));
             var statusWidth = MathF.Max(1, ui.GetContentRegionAvail().X - themeSize.X - 16);
@@ -454,7 +471,7 @@ internal sealed partial class ObserverScreen : UiScreen, IDisposable
             scroll.Options = new(UiScrollAxis.Horizontal, Width: statusWidth,
                 Height: toolbarSize.Y + (statusWidth < toolbarWidth ? ui.GetFrameHeightWithSpacing() : 0));
         }
-        if (!controlsInTitleBar)
+        if (!controlsInTitleBar && !compactBrowser)
             _options.Render(ui);
         if (!statusInTitleBar)
             _pageStatus?.Render(ui);

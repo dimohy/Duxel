@@ -221,6 +221,13 @@ public sealed partial class UiImmediateContext
             throw new ArgumentOutOfRangeException(nameof(bounds));
         if (bounds.Width == 0 || bounds.Height == 0 || (!shadow.Options.First.Visible && !shadow.Options.Second.Visible))
             return;
+        // Browser renderers already shade rounded boxes in the fragment shader. A high-DPI
+        // drawer can exceed the CPU raster budget even when its logical width is only 360.
+        if (OperatingSystem.IsBrowser() && polygon is null && scaleY == 1)
+        {
+            PaintSoftBoxShadow(shadow.Options, bounds, radius, corners, cutCorners);
+            return;
+        }
         var options = ResolveElevationShadow(shadow.Options, bounds);
         var paint = options.PaintBounds(bounds);
         var target = UiRoundedSurfaceStyle.ScaleVertical(paint, bounds.Y, scaleY);

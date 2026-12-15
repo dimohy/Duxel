@@ -185,8 +185,7 @@ internal static unsafe partial class BrowserRenderer
     private static partial bool IsWebGpu();
     private static string ReadShader(string name)
     {
-        using var stream = typeof(BrowserRenderer).Assembly.GetManifestResourceStream("Shaders." + name)
-            ?? throw new InvalidOperationException($"Missing built-in shader {name}.");
+        using var stream = BrowserApp.OpenResource("Shaders." + name);
         using var reader = new StreamReader(stream);
         return reader.ReadToEnd();
     }

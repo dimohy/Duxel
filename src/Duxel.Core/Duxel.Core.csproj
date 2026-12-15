@@ -55,4 +55,15 @@
     <DefineConstants>$(DefineConstants);DUX_NATIVEAOT</DefineConstants>
   </PropertyGroup>
 
+  <Target Name="GenerateDuxelVersion" BeforeTargets="CoreCompile">
+    <PropertyGroup>
+      <_DuxelBuildSource>$(IntermediateOutputPath)DuxelBuild.g.cs</_DuxelBuildSource>
+    </PropertyGroup>
+    <WriteLinesToFile File="$(_DuxelBuildSource)" Overwrite="true" WriteOnlyWhenDifferent="true"
+        Lines='namespace Duxel.Core { internal static class DuxelBuild { internal const string Version = "$(DuxelVersion)"%3B } }' />
+    <ItemGroup>
+      <Compile Include="$(_DuxelBuildSource)" />
+      <FileWrites Include="$(_DuxelBuildSource)" />
+    </ItemGroup>
+  </Target>
 </Project>

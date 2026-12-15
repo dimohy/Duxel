@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+    <UseAppHost>false</UseAppHost>
+    <Version>$(DuxelVersion)</Version>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Update="native/**/*" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <Target Name="GetBrowserCompilerFiles" Returns="@(_CompilerFile)">
+    <ItemGroup>
+      <_CompilerFile Include="$(TargetPath);$(TargetDir)$(AssemblyName).deps.json;$(TargetDir)$(AssemblyName).runtimeconfig.json" />
+      <_CompilerFile Include="$(TargetDir)native/**/*" Subfolder="native/" />
+    </ItemGroup>
+  </Target>
+</Project>

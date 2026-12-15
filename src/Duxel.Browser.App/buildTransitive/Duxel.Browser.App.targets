@@ -1,9 +1,51 @@
 <Project>
-  <ItemGroup Condition="'$(RuntimeIdentifier)' == 'browser-wasm'">
+  <Target Name="DuxelCheckWebCompilation" BeforeTargets="PrepareForBuild"
+          Condition="'$(RuntimeIdentifier)' == 'browser-wasm' or '$(DuxelBrowserNativeAot)' == 'true'">
+    <Error Condition="'$(DuxelBrowserNativeAot)' != 'true' or '$(TargetFramework)' != 'net11.0' or '$(RuntimeIdentifier)' != '' or '$(RunAOTCompilation)' == 'true' or '$(PublishReadyToRun)' == 'true' or '$(DuxelWebAot)' != ''"
+           Text="Use Microsoft.NET.Sdk with net11.0 and DuxelBrowserNativeAot=true. Remove RuntimeIdentifier, DuxelWebAot, RunAOTCompilation and PublishReadyToRun." />
+    <!-- Keep the application files out of the native object, and put each one
+         in the filesystem pack exactly once. -->
+    <ItemGroup>
+      <_DuxelAsset Include="@(EmbeddedResource)"
+                   Condition="$([System.String]::Copy('%(EmbeddedResource.LogicalName)').StartsWith('DuxelAssets/')) or $([System.String]::Copy('%(EmbeddedResource.LogicalName)').StartsWith('DuxelResources/'))" />
+      <EmbeddedResource Remove="@(_DuxelAsset)" />
+    </ItemGroup>
+  </Target>
+  <ItemGroup Condition="'$(DuxelBrowserNativeAot)' == 'true'">
     <Content Include="$(MSBuildThisFileDirectory)../wwwroot/**/*"
              Link="wwwroot/duxel/%(RecursiveDir)%(Filename)%(Extension)"
-             CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+             CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
+
+  <Target Name="DuxelCompileBrowser" AfterTargets="ComputeFilesToPublish" Condition="'$(DuxelBrowserNativeAot)' == 'true'">
+    <PropertyGroup>
+      <_DuxelWork>$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', '$(IntermediateOutputPath)', 'duxel-native'))</_DuxelWork>
+      <_DuxelSite>$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', '$(PublishDir)', 'wwwroot'))</_DuxelSite>
+      <_DuxelTool>$(MSBuildThisFileDirectory)../tools/net11.0/Duxel.Browser.Compiler.dll</_DuxelTool>
+    </PropertyGroup>
+    <MSBuild Condition="!Exists('$(_DuxelTool)') and Exists('$(MSBuildThisFileDirectory)../../Duxel.Browser.Compiler/Duxel.Browser.Compiler.csproj')"
+             Projects="$(MSBuildThisFileDirectory)../../Duxel.Browser.Compiler/Duxel.Browser.Compiler.csproj" Targets="GetTargetPath">
+      <Output TaskParameter="TargetOutputs" PropertyName="_DuxelTool" />
+    </MSBuild>
+    <Error Condition="!Exists('$(_DuxelTool)')" Text="Missing Duxel.Browser.Compiler. Build the matching Duxel.Browser.App first." />
+    <ItemGroup>
+      <_DuxelRef Include="@(ReferenceCopyLocalPaths)" Condition="'%(ReferenceCopyLocalPaths.Extension)' == '.dll' and '%(ReferenceCopyLocalPaths.DestinationSubDirectory)' == ''" />
+      <_DuxelInput Include="$(NetCoreRoot);$(NuGetPackageRoot);$(TargetPath);@(_DuxelRef->'%(FullPath)');@(_DuxelAsset->'%(LogicalName)|%(FullPath)')" />
+      <ResolvedFileToPublish Remove="@(ResolvedFileToPublish)"
+          Condition="!$([System.String]::Copy('%(ResolvedFileToPublish.RelativePath)').Replace('\', '/').StartsWith('wwwroot/'))" />
+      <_DuxelModule Include="dotnet.js;dotnet.runtime.js;dotnet.native.js;dotnet.native.wasm;duxel.assets;icudt.dat" />
+      <_DuxelStale Include="$(_DuxelSite)_framework/**/*"
+                   Exclude="@(_DuxelModule->'$(_DuxelSite)_framework/%(Identity)');@(_DuxelModule->'$(_DuxelSite)_framework/%(Identity).br')" />
+    </ItemGroup>
+    <Error Condition="'@(_DuxelStale)' != ''" Text="Unexpected files in wwwroot/_framework. Publish the native application to a clean directory." />
+    <MakeDir Directories="$(_DuxelWork)" />
+    <WriteLinesToFile File="$(_DuxelWork)inputs.txt" Lines="@(_DuxelInput)" Overwrite="true" WriteOnlyWhenDifferent="true" Encoding="UTF-8" />
+    <Exec Command="&quot;$(NetCoreRoot)dotnet&quot; &quot;$(_DuxelTool)&quot; &quot;$(_DuxelWork)inputs.txt&quot;" />
+    <ItemGroup>
+      <_DuxelNative Include="$(_DuxelWork)site/**/*" />
+      <ResolvedFileToPublish Include="@(_DuxelNative)" RelativePath="wwwroot/%(_DuxelNative.RecursiveDir)%(_DuxelNative.Filename)%(_DuxelNative.Extension)" CopyToPublishDirectory="Always" />
+    </ItemGroup>
+  </Target>
 
   <UsingTask TaskName="DuxelCreateBrowserPreview" TaskFactory="RoslynCodeTaskFactory"
              AssemblyFile="$(MSBuildToolsPath)/Microsoft.Build.Tasks.Core.dll">
@@ -13,17 +55,14 @@
   </UsingTask>
 
   <Target Name="DuxelPublishBrowser" AfterTargets="Publish"
-          Condition="'$(RuntimeIdentifier)' == 'browser-wasm' and '$(DuxelBrowserPreview)' == 'true'">
+          Condition="'$(DuxelBrowserNativeAot)' == 'true' and '$(DuxelBrowserPreview)' == 'true'">
     <PropertyGroup>
       <_DuxelSite>$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', '$(PublishDir)', 'wwwroot'))</_DuxelSite>
     </PropertyGroup>
     <ItemGroup>
-      <_DuxelRuntime Include="@(ResolvedFrameworkReference)" Condition="'%(ResolvedFrameworkReference.Identity)' == 'Microsoft.NETCore.App'" />
       <_DuxelLicense Include="$(MSBuildThisFileDirectory)notices/*" Condition="Exists('$(MSBuildThisFileDirectory)notices')" Exclude="$(MSBuildThisFileDirectory)notices/*.txt" />
       <_DuxelNotice Include="$(MSBuildThisFileDirectory)notices/*.txt" />
     </ItemGroup>
-    <Copy SourceFiles="%(_DuxelRuntime.RuntimePackPath)/LICENSE.TXT" DestinationFiles="$(_DuxelSite)ThirdParty/DotNet-LICENSE.txt" />
-    <Copy SourceFiles="%(_DuxelRuntime.RuntimePackPath)/THIRD-PARTY-NOTICES.TXT" DestinationFiles="$(_DuxelSite)ThirdParty/DotNet-NOTICES.txt" />
     <Copy SourceFiles="@(_DuxelLicense)" DestinationFiles="@(_DuxelLicense->'$(_DuxelSite)ThirdParty/Duxel.%(Filename).txt')" />
     <Copy SourceFiles="@(_DuxelNotice)" DestinationFolder="$(_DuxelSite)ThirdParty" />
     <DuxelCreateBrowserPreview WebRoot="$(_DuxelSite)" Bootstrap="$(MSBuildThisFileDirectory)preview.js"

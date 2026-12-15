@@ -16,7 +16,7 @@ $root = (Resolve-Path -LiteralPath $Gallery).Path
 $site = [IO.Path]::GetFullPath($OutputDirectory)
 if (Test-Path -LiteralPath $site) { throw 'Choose a new site directory.' }
 
-foreach ($file in 'index.html','_framework/dotnet.js','duxel/webgpu.js','duxel/webgl.js','fonts/NotoSansCJKsc-Regular.otf') {
+foreach ($file in 'index.html','_framework/dotnet.js','_framework/dotnet.native.wasm','_framework/duxel.assets','duxel/webgpu.js','duxel/webgl.js','fonts/NotoSansCJKsc-Regular.otf') {
     if (!(Get-Item -LiteralPath "$root/$file").Length) { throw "Missing Gallery asset $file" }
 }
 $boot = [IO.File]::ReadAllText("$root/index.html").Replace("`r`n","`n")
@@ -36,7 +36,7 @@ foreach ($file in 'index.html','site.js','site.css','mark.svg','windmill.png','w
 Copy-Item -LiteralPath "$project/LICENSE","$project/NOTICE" -Destination $site
 Get-ChildItem -LiteralPath $root -File -Recurse | ForEach-Object {
     $name = [IO.Path]::GetRelativePath($root, $_.FullName).Replace('\','/')
-    if ($name -match '^(?:index\.html|(?:duxel|_framework|fonts|ThirdParty)/[\w./-]+\.(?:css|js|wasm|otf|dat|txt))(?:\.br|\.gz)?$') {
+    if ($name -match '^(?:index\.html|(?:duxel|_framework|fonts|ThirdParty)/[\w./-]+\.(?:css|js|wasm|otf|dat|assets|txt))(?:\.br|\.gz)?$') {
         $target = "$site/gallery/$name"
         [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($target))
         Copy-Item -LiteralPath $_.FullName -Destination $target

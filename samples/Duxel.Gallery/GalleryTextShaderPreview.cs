@@ -7,7 +7,7 @@ internal sealed class GalleryTextShaderPreview : UiWidget
 {
     private static readonly Lazy<UiShaderBrushProgram> Program = new(() =>
     {
-        using var stream = typeof(GalleryTextShaderPreview).Assembly.GetManifestResourceStream("GalleryShaders.text_bands.comp.spv")
+        using var stream = GalleryResource.Open("GalleryShaders.text_bands.comp.spv")
             ?? throw new InvalidOperationException("The Gallery text shader is missing.");
         var code = new byte[checked((int)stream.Length)];
         stream.ReadExactly(code);

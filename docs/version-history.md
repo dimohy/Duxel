@@ -1,5 +1,12 @@
 # Duxel version history
 
+## 0.5.0
+
+- The [web Gallery](https://duxel.slogs.dev/gallery/?lang=en) runs C# compiled to WebAssembly with CoreCLR NativeAOT. It tries WebGPU first and uses WebGL 2 if initialization fails.
+- Swipe to read code, or hold a word to select and copy it. Open the navigation menu to switch examples on a narrow screen.
+- Install the [browser host](browser.md) from NuGet. The shared libraries and desktop hosts still support .NET 8–11. [Duxel.Game 0.5.0](game.md) uses .NET 11.
+- The Vulkan renderer skips redundant pipeline and texture bindings across consecutive mesh draws.
+
 ## 0.4.790
 
 - Explore widgets, the immediate-mode GUI and 3D scenes in the [web Gallery](https://duxel.slogs.dev/gallery/?lang=en). It uses WebGPU first and falls back to WebGL 2 if initialization fails.

@@ -28,14 +28,7 @@ internal sealed class GalleryNavigation : IDisposable
 {
     internal const int InitialWindowWidth = 1440;
     internal const float PaneWidth = 360;
-    internal static string DisplayVersion { get; } = FormatVersion();
-
-    private static string FormatVersion()
-    {
-        var version = typeof(GalleryNavigation).Assembly.GetName().Version
-            ?? throw new InvalidOperationException("The Gallery assembly must provide its version.");
-        return version.ToString(3);
-    }
+    internal static string DisplayVersion => Ui.ProductVersion;
 
     private sealed record Route(string Key, string Label, string Page, DateTimeOffset? RegisteredAt = null);
     private static readonly TimeSpan NewMenuDuration = TimeSpan.FromDays(7);
