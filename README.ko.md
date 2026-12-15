@@ -1,22 +1,24 @@
 <img src="samples/Duxel.Gallery/Assets/Brand/duxel-mark.svg" width="72" height="72" alt="Duxel 로고">
 
-# Duxel · Windows와 Linux용 C# 크로스플랫폼 데스크톱 UI
+# Duxel · Windows, Linux와 웹을 위한 C# UI
 
-**C# / .NET**과 **Vulkan**으로 **Windows·Linux 데스크톱 앱**을 만듭니다. Fluent 2, Material 3 또는 Dux 공통 위젯을 선택해 YAML이나 C#으로 화면을 작성하고, 두 운영체제에서 같은 화면과 상태 코드를 씁니다.
+**C#과 .NET**으로 데스크톱 앱과 웹 화면을 만듭니다. Windows와 Linux는 Vulkan, 웹은 WebAssembly와 WebGPU를 사용합니다. Fluent 2, Material 3, Dux 공통 위젯을 YAML이나 C#으로 배치하거나 즉시 모드 GUI로 프레임마다 화면을 그릴 수 있습니다.
 
 [English](README.md) · [문서](docs/README.ko.md) · [예제](docs/fba-run-samples.ko.md) · [버전 이력](docs/version-history.ko.md) · [AI 안내](docs/duxel-agent-reference.ko.md)
 
-**[릴리스 0.4.786](https://github.com/dimohy/Duxel/releases/tag/v0.4.786)** · 라이브러리는 .NET 8~11을 지원합니다. 아래 파일 기반 앱은 .NET 11 SDK로 실행합니다. [갤러리](#갤러리-실행하기)에서 위젯을 살펴보거나 [YAML](#fluent-2-yaml로-앱-시작하기) 또는 [C#](docs/getting-started-fba.ko.md)으로 시작하세요. AI와 함께 예제를 바꾸려면 [이 요청문](#ai와-함께-앱-수정하기)을 사용하세요.
+**[릴리스 0.4.790](https://github.com/dimohy/Duxel/releases/tag/v0.4.790)** · 라이브러리는 .NET 8~11을 지원합니다. 아래 파일 기반 앱은 .NET 11 SDK로 실행합니다. [갤러리](#갤러리-실행하기)에서 위젯을 살펴보거나 [YAML](#fluent-2-yaml로-앱-시작하기) 또는 [C#](docs/getting-started-fba.ko.md)으로 시작하세요. AI와 함께 예제를 바꾸려면 [이 요청문](#ai와-함께-앱-수정하기)을 사용하세요.
 
-[0.4.786에서 달라진 점](docs/version-history.ko.md#04786) · [프레임 처리 시간과 메모리](docs/rendering.ko.md#프레임-처리-시간과-메모리) · [갤러리](docs/game.ko.md)에서 Moonlake 경기를 해 보고 윈드포스트의 섬을 둘러보세요. [Duxel.Game](https://github.com/dimohy/Duxel.Game/blob/main/README.ko.md)에서 직접 장면을 편집하고 게임을 만들 수 있습니다.
+[0.4.790에서 달라진 점](docs/version-history.ko.md#04790) · [프레임 처리 시간과 메모리](docs/rendering.ko.md#프레임-처리-시간과-메모리) · [갤러리](docs/game.ko.md)에서 Moonlake 경기를 해 보고 윈드포스트의 섬을 둘러보세요. [Duxel.Game](https://github.com/dimohy/Duxel.Game/blob/main/README.ko.md)에서 직접 장면을 편집하고 게임을 만들 수 있습니다.
 
 [Apache License 2.0](LICENSE) · [저작권 고지](NOTICE) · Copyright 2026 dimohy
 
 ## 갤러리 실행하기
 
-**브라우저에서 보기** · 0.4.789 소스로 [WebAssembly 갤러리를 빌드](docs/browser.ko.md)하고 `wwwroot/preview.html`을 열면 인터넷 없이도 같은 C# 화면을 조작할 수 있습니다. 웹에 배포할 때는 `wwwroot` 폴더를 웹 서버에 올리세요.
+**[웹 갤러리 열기](https://duxel.slogs.dev/gallery/?lang=ko)** · [Duxel 홈페이지](https://duxel.slogs.dev/)에서 풍차를 움직여 보세요. WebGPU를 시작할 수 없는 환경은 WebGL 2로 자동 전환합니다. [오프라인 갤러리 ZIP](https://github.com/dimohy/Duxel/releases/download/v0.4.790/Duxel.Gallery-0.4.790-browser.zip)을 풀고 `preview.html`을 열거나 [소스에서 빌드](docs/browser.ko.md)하세요.
 
-**[Windows x64용 Duxel 갤러리 내려받기 (ZIP)](https://github.com/dimohy/Duxel/releases/download/v0.4.786/Duxel.Gallery-0.4.786-win-x64-nativeaot.zip)**. 압축을 모두 풀고 그 폴더에서 `Duxel.Gallery.exe`를 실행하세요. NativeAOT로 빌드해 .NET SDK나 런타임을 설치할 필요가 없습니다. Vulkan을 지원하는 그래픽 드라이버가 필요합니다.
+**[Windows x64용 Duxel 갤러리 내려받기 (ZIP)](https://github.com/dimohy/Duxel/releases/download/v0.4.790/Duxel.Gallery-0.4.790-win-x64-nativeaot.zip)**. 압축을 모두 풀고 그 폴더에서 `Duxel.Gallery.exe`를 실행하세요. NativeAOT로 빌드해 .NET SDK나 런타임을 설치할 필요가 없습니다. Vulkan을 지원하는 그래픽 드라이버가 필요합니다.
+
+0.4.790 [로컬 패키지 모음](https://github.com/dimohy/Duxel/releases/download/v0.4.790/Duxel-0.4.790-packages.zip)은 GitHub에서 받으세요. 아래 파일 기반 실행 예제는 NuGet.org에 게시된 0.4.786을 사용합니다.
 
 파일 기반 실행기를 사용하려면 [.NET 11 SDK](https://dotnet.microsoft.com/en-us/download/dotnet/11.0)와 Vulkan을 지원하는 데스크톱이 필요합니다. 같은 이름의 파일을 덮어쓰지 않도록 빈 폴더에서 실행하세요.
 

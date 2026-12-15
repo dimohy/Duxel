@@ -8,7 +8,7 @@
     <PackageId>Duxel.Browser.App</PackageId>
     <Version>$(DuxelVersion)</Version>
     <Authors>dimohy</Authors>
-    <Description>Run Duxel screens and games in the browser using .NET WebAssembly and WebGL 2.</Description>
+    <Description>Run Duxel screens and games on .NET WebAssembly with WebGPU and a WebGL 2 fallback.</Description>
     <PackageProjectUrl>https://github.com/dimohy/Duxel/blob/main/docs/browser.md</PackageProjectUrl>
     <RepositoryUrl>https://github.com/dimohy/Duxel</RepositoryUrl>
     <PackageReadmeFile>README.md</PackageReadmeFile>

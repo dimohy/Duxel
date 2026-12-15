@@ -74,6 +74,7 @@ $projects = [ordered]@{
     'Duxel.App' = 'src/Duxel.App/Duxel.App.csproj'
     'Duxel.Windows.App' = 'src/Duxel.Windows.App/Duxel.Windows.App.csproj'
     'Duxel.Linux.App' = 'src/Duxel.Linux.App/Duxel.Linux.App.csproj'
+    'Duxel.Browser.App' = 'src/Duxel.Browser.App/Duxel.Browser.App.csproj'
 }
 if ($PackageSet -in @("All", "Runtime")) {
     $projects['Duxel.Fluent2'] = 'src/Duxel.Fluent2/Duxel.Fluent2.csproj'

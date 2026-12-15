@@ -13,6 +13,10 @@ internal sealed class GalleryTextShaderPreview : UiWidget
         stream.ReadExactly(code);
         return new(code)
         {
+            WebGpuShaderBody = """
+                let band = fract((point.x - point.y * .5) / 28.0);
+                return mix(first, second, smoothstep(.35, .65, band));
+                """,
             WebGlShaderBody = """
                 float band = fract((point.x - point.y * .5) / 28.0);
                 return mix(first, second, smoothstep(.35, .65, band));

@@ -116,7 +116,7 @@ public static partial class BrowserApp
         }
         using var draw = context.GetDrawData();
         var state = context.State;
-        state.RendererFrameMetrics = BrowserRenderer.Draw(draw, context.GetStyle().WindowBg);
+        state.RendererFrameMetrics = BrowserRenderer.Draw(draw, context.GetStyle().WindowBg, state.VSync);
         SetCursor((int)state.MouseCursor, state.HasActiveTextInput(), state.VSync);
         return _continuous || _animate?.Invoke() == true ? 0 : state.GetScheduledFrameWaitMilliseconds(state.TimeSeconds);
     }

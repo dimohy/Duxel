@@ -9,7 +9,7 @@ Start at the [Gallery launch commands](../README.md#run-the-gallery) to try a wi
 | [Write a YAML view](dsl.md) | Quick Note, bindings, actions, reusable views and Hot Reload |
 | [Build a C# app](getting-started-fba.md) | A shared UI with platform-specific hosts |
 | [Select packages](widget-sets.md) | Host dependencies, Fluent 2, Material 3, mixed views and extensions |
-| [Run in a browser](browser.md) | Publish the WebAssembly Gallery, serve its HTML and test WebGL 2 |
+| [Run in a browser](browser.md) | Open the [web Gallery](https://duxel.slogs.dev/gallery/?lang=en), publish HTML and test WebGPU and WebGL 2 |
 | [Explore the Gallery](gallery-navigation.md) | Try the immediate-mode GUI, explore widget APIs and copy working examples |
 | [Edit YAML in the Gallery](dsl.md#edit-yaml-in-the-gallery) | Live preview, binding, error recovery and NativeAOT |
 | [Build a code editor or formatted label](widget-sets.md#code-editor-and-formatted-labels) | Completion, parameter help, Markdown and colored text |

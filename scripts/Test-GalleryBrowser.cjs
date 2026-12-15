@@ -1,5 +1,5 @@
 // node scripts/Test-GalleryBrowser.cjs path/to/wwwroot new-artifact-folder
-// Uses the published files, including the .NET loader, compressed assemblies and actual WebGL surface.
+// Uses the published .NET loader, compressed assemblies and actual browser rendering surface.
 const { strict: assert } = require("node:assert");
 const { once } = require("node:events");
 const { pathToFileURL } = require("node:url");
@@ -8,6 +8,8 @@ const http = require("node:http");
 const path = require("node:path");
 const { chromium, firefox, webkit } = require("playwright-core");
 const channel = process.env.DUXEL_BROWSER || "chrome";
+const expected = process.env.DUXEL_RENDERER || (process.env.DUXEL_WEBGL === "software" ? "webgl2" : "");
+function rendererQuery(url) { return expected === "webgl2" ? url + "&renderer=webgl2" : url; }
 const engine = channel === "firefox" ? firefox : channel === "webkit" ? webkit : chromium;
 
 const root = path.resolve(process.argv[2]);
@@ -63,7 +65,7 @@ async function exercise(page, base) {
     async function open(query) {
         const start = performance.now();
         const previous = bytes;
-        await page.goto(base + query, { waitUntil: "domcontentloaded" });
+        await page.goto(rendererQuery(base + query), { waitUntil: "domcontentloaded" });
         await page.waitForFunction(() => window.duxel?.stats?.frames >= 2 || !document.querySelector("#status")?.children.length,
             null, { timeout: 60000 });
         assert.equal(await page.locator("#status").isVisible(), false, await page.locator("#status").textContent());
@@ -91,12 +93,13 @@ async function exercise(page, base) {
         await waitFor(frame => duxel.stats.frames > frame || !document.querySelector("#status").hidden, before);
         const info = await page.evaluate(() => ({
             title: gallery.selection(), renderer: duxel.stats.renderer,
-            error: document.querySelector("#duxel").getContext("webgl2").getError(),
+            error: duxel.stats.renderer.backend === "webgpu" ? 0 : document.querySelector("#duxel").getContext("webgl2").getError(),
             status: document.querySelector("#status").hidden ? "" : document.querySelector("#status").textContent
         }));
         assert.equal(info.status, "", title);
         assert.equal(info.title, title);
-        assert.equal(info.error, 0, title + " WebGL");
+        if (expected) assert.equal(info.renderer.backend, expected, info.renderer.fallbackReason || title);
+        assert.equal(info.error, 0, title + " rendering error");
         assert.equal(info.renderer.missing, 0, title + " textures");
         assert(info.renderer.draws > 0, title);
         assert.equal(errors.length, 0, title + "\n" + errors.slice(0, 4).join("\n"));
@@ -151,6 +154,7 @@ async function exercise(page, base) {
     await waitFor(() => duxel.stats.renderer.particles === 128);
     await click("입자 가득 채우기");
     await waitFor(() => duxel.stats.renderer.particles === 512);
+    assert(await page.evaluate(() => duxel.stats.renderer.backend !== "webgpu" || duxel.stats.renderer.computePasses > 0));
     await snapshot("particles");
     const scene = await select("Windpost 3D");
     assert(scene.meshes > 0 && scene.shadowDraws > 0 && scene.postPasses > 0);
@@ -245,16 +249,19 @@ async function standalone(browser) {
         if (!req.isNavigationRequest() && !/^(blob|data):/.test(req.url())) errors.push(req.url());
     });
     try {
-        await page.goto(pathToFileURL(name).href + "?lang=ko&page=Button", { waitUntil: "domcontentloaded" });
+        await page.goto(rendererQuery(pathToFileURL(name).href + "?lang=ko&page=Button"), { waitUntil: "domcontentloaded" });
         await page.waitForFunction(() => window.duxel?.stats?.frames >= 2 ||
             !document.querySelector("#status")?.children.length, null, { timeout: 45000 });
         assert.equal(await page.locator("#status").isVisible(), false, await page.locator("#status").textContent());
         const label = await page.evaluate(() => {
+            if (duxel.stats.renderer.backend === "webgpu") return duxel.stats.renderer.adapter;
             const gl = document.querySelector("#duxel").getContext("webgl2");
             const extension = gl.getExtension("WEBGL_debug_renderer_info");
             return extension ? gl.getParameter(extension.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER);
         });
-        console.log("WebGL 2", label);
+        const renderer = await page.evaluate(() => duxel.stats.renderer);
+        if (expected) assert.equal(renderer.backend, expected, renderer.fallbackReason);
+        console.log(renderer.backend, label);
         assert(await page.evaluate(() => gallery.pages().length >= 314 && gallery.selection() === "Button"));
         const button = await page.evaluate(() => duxel.semantics().find(n => n.name === "문서 만들기"));
         await page.mouse.click(button.x + button.w / 2, button.y + button.h / 2);
@@ -266,6 +273,54 @@ async function standalone(browser) {
         console.error(errors.slice(0, 4));
         throw error;
     } finally { await page.close(); }
+}
+
+// Exercise the real compatibility renderer when WebGPU is unavailable or cannot
+// initialize. Never force WebGL in this pass. The context test needs a real GPU.
+async function compatibility(browser, base) {
+    const cases = ["unavailable", "adapter", "device"];
+    if (expected === "webgpu") cases.push("canvas");
+    for (const mode of cases) {
+        const page = await browser.newPage({ viewport: { width: 880, height: 273 } });
+        const errors = [];
+        page.on("pageerror", error => errors.push(error.message));
+        try {
+            await page.addInitScript(mode => {
+                if (mode === "canvas") {
+                    const native = HTMLCanvasElement.prototype.getContext;
+                    HTMLCanvasElement.prototype.getContext = function (name, ...args) {
+                        if (name === "webgpu") {
+                            // Acquire the context first. A failed canvas cannot be rebound to WebGL.
+                            native.call(this, name, ...args);
+                            return null;
+                        }
+                        return native.call(this, name, ...args);
+                    };
+                } else {
+                    const gpu = mode === "unavailable" ? undefined : {
+                        requestAdapter: async () => mode === "adapter" ? null : {
+                            requestDevice: async () => { throw new Error("No test device"); }
+                        }
+                    };
+                    Object.defineProperty(navigator, "gpu", { value: gpu });
+                }
+            }, mode);
+            await page.goto(base + "?demo=windmill", { waitUntil: "domcontentloaded" });
+            await page.waitForFunction(() => window.duxel?.stats?.frames >= 2 && window.windmill);
+            const info = await page.evaluate(() => {
+                const { backend, draws, fallbackReason } = duxel.stats.renderer;
+                const canvas = document.getElementById("duxel");
+                return { backend, draws, fallbackReason, name: canvas.dataset.renderer, error: canvas.getContext("webgl2").getError() };
+            });
+            assert.equal(info.backend, "webgl2");
+            assert.equal(info.name, "webgl2");
+            if (mode !== "unavailable") assert(info.fallbackReason);
+            assert(info.draws > 0);
+            assert.equal(info.error, 0);
+            assert.deepEqual(errors, []);
+            console.log("Passed automatic WebGL 2 fallback:", mode);
+        } finally { await page.close(); }
+    }
 }
 
 async function run() {
@@ -281,7 +336,10 @@ async function run() {
     try {
         await standalone(browser);
         const page = await browser.newPage({ viewport: { width: 1280, height: 900 }, locale: "ko-KR" });
-        await exercise(page, "http://127.0.0.1:" + server.address().port + "/demo/");
+        const base = "http://127.0.0.1:" + server.address().port + "/demo/";
+        await exercise(page, base);
+        await page.close();
+        if (channel === "chrome" && expected !== "webgl2") await compatibility(browser, base);
     } finally {
         await browser.close();
     }

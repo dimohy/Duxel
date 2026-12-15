@@ -16,6 +16,10 @@ public sealed class UiShaderBrushProgram
     /// vec4 shade(vec2 point, vec4 first, vec4 second, vec4 third). Return straight RGBA.</summary>
     public string? WebGlShaderBody { get; init; }
 
+    /// <summary>Optional trusted WGSL implementation for WebGPU. Supply the body of
+    /// fn shade(point: vec2f, first: vec4f, second: vec4f, third: vec4f) -> vec4f. Return straight RGBA.</summary>
+    public string? WebGpuShaderBody { get; init; }
+
     public UiShaderBrushProgram(ReadOnlySpan<byte> spirv)
     {
         // Validate the dispatch contract before it reaches the renderer. Shader compilation

@@ -1,5 +1,6 @@
 import { dotnet } from "../_framework/dotnet.js";
 import { createRenderer } from "./webgl.js";
+import { createWebGpu } from "./webgpu.js";
 import { createTextServices } from "./text.js";
 import { unicode } from "./unicode.js";
 import { connectInput } from "./input.js";
@@ -7,10 +8,34 @@ import { connectInput } from "./input.js";
 /** Start an actual .NET entry point. Assets are relative to this module, including in a subdirectory. */
 export async function start(canvas, status) {
     const runtime = await dotnet.create();
-    const renderer = createRenderer(canvas, runtime);
+    const query = new URLSearchParams(location.search);
+    let renderer;
+    let fallbackReason;
+    if (query.get("renderer") !== "webgl2" && navigator.gpu) {
+        try {
+            renderer = await createWebGpu(canvas, runtime, error => {
+                fail(error);
+                const retry = document.createElement("a");
+                const url = new URL(location.href);
+                url.searchParams.set("renderer", "webgl2");
+                retry.href = url.href;
+                retry.textContent = document.documentElement.lang === "ko" ? "WebGL 2로 다시 열기" : "Reopen with WebGL 2";
+                status.append(" ", retry);
+            });
+        } catch (error) {
+            // A canvas that has acquired a GPUCanvasContext cannot switch context types.
+            const fresh = canvas.cloneNode(false);
+            canvas.replaceWith(fresh);
+            canvas = fresh;
+            fallbackReason = error.message;
+            console.warn("WebGPU initialization failed, using WebGL 2:", fallbackReason);
+        }
+    }
+    renderer ??= createRenderer(canvas, runtime);
+    if (fallbackReason) renderer.statistics.fallbackReason = fallbackReason;
+    canvas.dataset.renderer = renderer.statistics.backend;
     const events = new AbortController();
     const { signal } = events;
-    const query = new URLSearchParams(location.search);
     const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
     let synced = true, parked = 0;
     let host, input, request = 0, timer = 0, stopped = false, frames = 0;

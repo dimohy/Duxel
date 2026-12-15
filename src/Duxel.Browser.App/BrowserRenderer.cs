@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Numerics;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices.JavaScript;
@@ -5,19 +6,21 @@ using Duxel.Core;
 
 namespace Duxel.Browser;
 
-/// <summary>The synchronous WebGL bridge borrows pinned memory for the duration of each call only.</summary>
+/// <summary>Browser renderers borrow pinned memory for the duration of each synchronous call only.</summary>
 internal static unsafe partial class BrowserRenderer
 {
     private static readonly ConditionalWeakTable<UiMeshGeometry, GeometryHandle> Models = new();
     private static int _nextModel;
     private static ulong _sequence;
+    private static long _previousSubmit;
     private sealed class GeometryHandle { public int Id { get; } = ++_nextModel; }
 
-    internal static UiRendererFrameMetrics Draw(UiDrawData data, UiColor background)
+    internal static UiRendererFrameMetrics Draw(UiDrawData data, UiColor background, bool vsync)
     {
         if (!_initialized)
         {
-            Configure(ReadShader("imgui_brush_stack"), ReadShader("imgui_patterned_ripple"));
+            _webGpu = IsWebGpu();
+            if (!_webGpu) Configure(ReadShader("imgui_brush_stack"), ReadShader("imgui_patterned_ripple"));
             _initialized = true;
         }
         Begin((int)background.Rgba);
@@ -27,8 +30,11 @@ internal static unsafe partial class BrowserRenderer
             int id = (int)update.TextureId.Value;
             if (update.ShaderBrush is { } brush)
             {
-                var shader = brush.Program.WebGlShaderBody ?? throw new NotSupportedException(
-                    "Supply UiShaderBrushProgram.WebGlShaderBody for a WebGL 2 shader brush.");
+                var shader = _webGpu
+                    ? brush.Program.WebGpuShaderBody ?? throw new NotSupportedException(
+                        "Supply UiShaderBrushProgram.WebGpuShaderBody or open the page with ?renderer=webgl2.")
+                    : brush.Program.WebGlShaderBody ?? throw new NotSupportedException(
+                        "Supply UiShaderBrushProgram.WebGlShaderBody for a WebGL 2 shader brush.");
                 var inverse = brush.Inverse;
                 var camera = update.VectorCamera.GetValueOrDefault();
                 var parameters = brush.Parameters;
@@ -58,8 +64,13 @@ internal static unsafe partial class BrowserRenderer
         }
         RenderLists(0, new(data.DisplayPos.X, data.DisplayPos.Y, data.DisplaySize.X, data.DisplaySize.Y), 0, 0, data.DrawLists);
         var stats = End(data.RepaintHighlights);
+        // The browser owns the compositor. Measure submissions, not GPU completion or display refresh.
+        long now = Stopwatch.GetTimestamp();
+        double interval = _previousSubmit == 0 ? 0 : Stopwatch.GetElapsedTime(_previousSubmit, now).TotalSeconds;
+        _previousSubmit = now;
         return new(false, (ulong)stats[0], 0, stats[1], stats[8], stats[9], 0, 0, 0)
         {
+            PresentationIntervalSeconds = interval, PresentationTimestampTicks = now, VSyncEnabled = vsync,
             PresentationSequence = ++_sequence, PresentationMode = UiPresentationMode.Other,
             RepaintBounds = new(data.DisplayPos.X, data.DisplayPos.Y, data.DisplaySize.X, data.DisplaySize.Y),
             SpriteInstances = stats[2], MeshInstances = stats[3], MeshTriangles = stats[4], MeshDrawCalls = stats[5],
@@ -169,7 +180,9 @@ internal static unsafe partial class BrowserRenderer
         fixed (T* pointer = storage) Upload(target, (int)pointer, checked(storage.Length * sizeof(T)));
     }
 
-    private static bool _initialized;
+    private static bool _initialized, _webGpu;
+    [JSImport("gl.isWebGpu", "duxel")]
+    private static partial bool IsWebGpu();
     private static string ReadShader(string name)
     {
         using var stream = typeof(BrowserRenderer).Assembly.GetManifestResourceStream("Shaders." + name)

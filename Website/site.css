@@ -1,0 +1,150 @@
+:root {
+    color-scheme: light;
+    --ink: #18192a;
+    --muted: #525663;
+    --accent: #4d3bc4;
+    --line: #dfe1ea;
+    --paper: #fafafc;
+    color: var(--ink);
+    background: var(--paper);
+    font: 16px/1.6 -apple-system, BlinkMacSystemFont, "Segoe UI", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+    word-break: keep-all;
+    -webkit-font-smoothing: antialiased;
+}
+* { box-sizing: border-box }
+body, fieldset, h1, h2, h3, p { margin: 0 }
+a, button, input { color: inherit; font: inherit; text-decoration: none }
+button, input[type=range] { cursor: pointer }
+button, fieldset { padding: 0; background: transparent; border: 0 }
+button:disabled, input:disabled { cursor: default }
+svg { width: 1.12em; height: 1.12em; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: none }
+.symbols, .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%) }
+:focus-visible { outline: 3px solid #8475ec; outline-offset: 4px }
+.wrap { width: min(1180px, 89%); margin: auto }
+.bar, nav, .brand, .git, .intro, .cta, .console, fieldset, button, .wind, .controls, .source, .heading,
+.heading a, h3, .links a, footer .wrap, .version { display: flex; align-items: center }
+header { border-bottom: 1px solid var(--line) }
+.bar { height: 78px; gap: 26px; font-size: .95rem; font-weight: 600 }
+.brand { gap: 8px; letter-spacing: -.05em; font: 750 1.57rem/1 "Segoe UI", system-ui, sans-serif }
+nav { margin-right: auto; margin-left: 26px; gap: clamp(20px, 3vw, 42px) }
+nav, .lang, .git { color: #414257 }
+.lang { font-size: .86rem; border-right: 1px solid #d2d4dc; padding-right: 25px }
+.git, .heading a, .version, .source { gap: 8px }
+.git svg, .version svg { width: .95em }
+.bar a:hover, .links a:hover, .heading a:hover, footer a:hover { color: var(--accent) }
+.intro { padding: clamp(48px, 4.7vw, 78px) 0 42px; gap: 26px; justify-content: space-between }
+h1 { line-height: 1.17; font-size: clamp(2.45rem, 4.35vw, 3.9rem); font-weight: 780; letter-spacing: -.066em }
+h1 em { font-style: normal; color: var(--accent); white-space: nowrap }
+h1 span { white-space: nowrap }
+:lang(en) h1 { font-size: clamp(2.25rem, 4vw, 3.6rem); letter-spacing: -.05em }
+.intro p { font-size: clamp(1rem, 1.33vw, 1.21rem); letter-spacing: -.02em; margin: 16px 0 0 2px; color: var(--muted) }
+.cta { color: white; background: var(--accent); font-weight: 650; gap: 22px; padding: 15px 23px; border-radius: 10px; flex: none; box-shadow: 0 3px 6px #32229619 }
+.cta:hover { background: #392aa1 }
+.cta svg { width: 1.26em; height: 1.26em }
+.preview { border-radius: 19px; overflow: hidden; background: #1a1d31; color: #fff; box-shadow: 0 20px 42px -25px #1f243c59 }
+#scene { width: 100%; aspect-ratio: 100/31; max-height: 332px; min-height: 184px; background: #8994c7 url(windmill.png) center/cover no-repeat }
+iframe { display: block; width: 100%; height: 100%; border: 0; opacity: 0; pointer-events: none }
+.ready iframe { opacity: 1 }
+.console { min-height: 88px; padding: 17px 26px; gap: 22px; justify-content: space-between }
+.scene-name h2 { font-size: 1.1rem; letter-spacing: -.03em }
+.scene-name > span { display: block; color: #c0c7de; font-size: .8rem; font-weight: 500 }
+#backend:not(:empty)::before { content: " · " }
+#backend { font-weight: 500 }
+.controls { gap: 24px }
+fieldset { padding: 4px; border-radius: 9px; background: #2e3146; color: #dce0f0 }
+fieldset button { height: 34px; padding: 0 15px; border-radius: 6px; gap: 8px; font-size: .88rem; font-weight: 600 }
+fieldset button[aria-pressed=true] { background: #fff; color: #292640 }
+fieldset button:not([aria-pressed=true]):hover, #motion:hover { background-color: #484c66; color: white }
+.wind { gap: 10px }
+.wind svg { width: 22px; height: 22px; color: #e2e6fa }
+input[type=range] { width: clamp(98px, 12vw, 161px); height: 28px; accent-color: #bcb4ff; margin: 0 }
+#motion { justify-content: center; width: 38px; height: 38px; border: 1px solid #545771; border-radius: 50% }
+.source { color: #e2e6fa; font-size: .92rem; font-weight: 600; padding: 6px 0 }
+.source svg { color: #b9afff; width: 21px; height: 21px }
+.source:hover { color: white; text-decoration: underline }
+.heading { margin: 73px 0 25px; justify-content: space-between }
+h2 { font-size: clamp(1.55rem, 2.1vw, 1.95rem); letter-spacing: -.045em; line-height: 1.45 }
+.heading a { color: var(--muted); font-size: .94rem; font-weight: 600 }
+.cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 28px }
+.cards a { min-width: 0 }
+.shot { aspect-ratio: 1.80; border-radius: 13px; overflow: hidden; margin-bottom: 18px; position: relative; box-shadow: inset 0 0 0 1px #1415390a }
+.inbox { background: #d5e6fb }
+.cafe { background: #eae1fc }
+.shot img { display: block; width: 100%; height: 100%; object-fit: cover }
+.inbox img, .cafe img { position: absolute; top: 12%; left: 8%; width: 99%; height: auto; border-radius: 7px 0 0; box-shadow: 0 6px 22px #30366226 }
+.island { background: #80c5f6 }
+small { font-size: .81rem; color: var(--accent); font-weight: 650 }
+h3 { gap: 11px; font-size: 1.29rem; letter-spacing: -.045em; margin: 2px 0 6px }
+h3 svg { width: .94em }
+.cards a:hover h3 { color: var(--accent) }
+.cards p, .resources p { color: var(--muted); line-height: 1.65; font-size: 1rem; letter-spacing: -.02em }
+.resources { display: grid; grid-template-columns: 1fr 1fr; gap: 9%; border-top: 1px solid var(--line); padding: 56px 0 84px; margin-top: 76px }
+.resources p { max-width: 390px; margin-top: 12px }
+.links a { justify-content: space-between; padding: 11px 0; border-bottom: 1px solid var(--line); font-weight: 600 }
+.links a:first-child { padding-top: 6px }
+.links svg { color: var(--accent) }
+footer { border-top: 1px solid var(--line); color: var(--muted); font-size: .91rem }
+footer .wrap { gap: 24px; padding: 23px 0 }
+.version { margin-left: auto }
+@media (prefers-reduced-motion: no-preference) {
+    iframe, .cta { transition: opacity .25s, background-color .16s }
+    h3 svg { transition: transform .2s }
+    .cards a:hover h3 svg { transform: translateX(4px) }
+}
+@media (max-width: 1060px) {
+    .wrap { width: 92% }
+    .console { gap: 16px; padding: 16px 20px }
+    .controls { gap: 16px }
+    fieldset button { padding: 0 11px; gap: 7px }
+    .cards { gap: 19px }
+    :lang(en) h1 em { white-space: normal }
+}
+@media (max-width: 880px) {
+    .console { display: grid; grid-template-columns: 1fr auto }
+    .controls { grid-row: 2; grid-column: 1 / -1 }
+    .wind { flex: 1 }
+    input[type=range] { width: 100% }
+    .scene-name > span, .scene-name h2 { display: inline-block }
+    .scene-name > span { margin-left: 8px }
+    .intro { flex-direction: column; align-items: start; gap: 23px; padding: 46px 0 32px }
+    .cta { padding: 12px 18px; gap: 16px }
+    .heading { margin-top: 52px }
+    nav { margin-left: 4px }
+    .bar { gap: 18px; height: 69px }
+    .lang { padding-right: 18px }
+}
+@media (max-width: 690px) {
+    .wrap { width: calc(100% - 38px) }
+    .game { display: none }
+    .brand { gap: 6px; font-size: 1.3rem }
+    .brand img { width: 31px; height: 31px }
+    .bar { height: 63px; gap: 15px; font-size: .86rem }
+    .lang { border: 0; padding: 0 }
+    nav { gap: 16px; margin: 0 auto }
+    .git svg { display: none }
+    .intro { padding: 38px 0 28px }
+    h1, :lang(en) h1 { font-size: clamp(2.05rem, 7.6vw, 2.6rem) }
+    h1 em { display: block }
+    .intro p { max-width: 400px; margin-left: 0; margin-top: 13px; line-height: 1.65 }
+    .preview { border-radius: 13px }
+    .console { padding: 16px; gap: 13px }
+    .scene-name > span { display: block; margin: 0; font-size: .74rem }
+    .scene-name h2 { font-size: 1rem }
+    .controls { flex-wrap: wrap; gap: 12px }
+    fieldset { width: 100% }
+    fieldset button { flex: 1; justify-content: center; padding: 0 5px }
+    .wind { padding-left: 5px }
+    .source { font-size: .85rem; gap: 6px }
+    .heading { margin: 46px 0 19px }
+    .cards, .resources { grid-template-columns: 1fr; gap: 34px }
+    .shot { margin-bottom: 11px }
+    h3 { margin: 0 0 3px }
+    .resources { margin-top: 46px; padding: 33px 0 52px; gap: 19px }
+    footer .wrap { justify-content: space-between; gap: 7px; font-size: .78rem; flex-wrap: wrap }
+}
+@media (max-width: 380px) {
+    .git { display: none }
+    nav { margin-left: auto; margin-right: 7px }
+    fieldset button { gap: 4px; font-size: .8rem }
+    .console { padding: 12px }
+}

@@ -1,0 +1,116 @@
+import { uiShader, uiVertexBuffers } from "./gpu-ui.js";
+import { meshShader, meshVertexBuffers, compositeShader, brushShader } from "./gpu-mesh.js";
+import { particleShader } from "./gpu-particles.js";
+
+export const samples = 4;
+export const depthFormat = "depth24plus";
+export const uniformBytes = 256;
+
+// Build and check the pipelines before acquiring the visible canvas. An unsupported
+// adapter or failed initialization must leave the canvas free for WebGL 2.
+export async function pipelines(device, format) {
+    const {VERTEX: vs, FRAGMENT: fs, COMPUTE: cs} = GPUShaderStage;
+    const uniform = {visibility:vs|fs|cs, buffer:{type:"uniform",hasDynamicOffset:true}};
+    const storage = visibility => ({visibility,buffer:{type:"read-only-storage"}});
+    const texture = {visibility:fs,texture:{}};
+    const sampler = {visibility:fs,sampler:{}};
+    function layout(entries) {
+        const bind = device.createBindGroupLayout({entries:[uniform,...entries].map((entry,binding)=>({binding,...entry}))});
+        const pipeline = device.createPipelineLayout({bindGroupLayouts:[bind]});
+        return {bind,pipeline};
+    }
+    const ui = layout([storage(vs|fs),storage(vs),sampler,texture,texture]);
+    const model = layout([storage(vs),texture,sampler,{visibility:fs,texture:{sampleType:"depth"}}]);
+    const post = layout([texture,sampler]);
+    const brush = layout([]);
+    const step = layout([storage(cs),storage(cs),{visibility:cs,buffer:{type:"storage"}}]);
+    const sprites = layout([storage(vs),storage(vs)]);
+    const module = (label,code) => device.createShaderModule({ label, code });
+    const shape = module("Duxel UI",uiShader);
+    const mesh = module("Duxel 3D",meshShader);
+    const effects = module("Duxel post processing",compositeShader);
+    const bodies = module("Duxel particles",particleShader);
+    const over = {srcFactor:"one",dstFactor:"one-minus-src-alpha"};
+    const color = {format,blend:{color:over,alpha:over}};
+    const pending = [];
+    function render(label,group,shader,vertex,fragment,buffers,depth,count=samples,shadow=false) {
+        const item = {layout:group.bind};
+        const descriptor = {
+            label, layout:group.pipeline, vertex:{module:shader,entryPoint:vertex,buffers},
+            fragment:{module:shader,entryPoint:fragment,targets:shadow ? [] : [color]},
+            depthStencil:{format:depthFormat,depthWriteEnabled:depth,depthCompare:depth ? "less-equal" : "always"},
+            primitive:{topology:vertex==="quad" ? "triangle-strip" : "triangle-list"},
+            multisample:{count}
+        };
+        pending.push(device.createRenderPipelineAsync(descriptor).then(value=>item.pipeline=value));
+        return item;
+    }
+    const pair = (...args) => [render(...args,false),render(...args,true)];
+    const result = {
+        triangles:pair("UI triangles",ui,shape,"triangle","triangleInk",uiVertexBuffers),
+        quads:pair("UI quads",ui,shape,"quad","quadInk",[]),
+        meshes:pair("Scene",model,mesh,"mesh","material",meshVertexBuffers),
+        shadow:render("Shadow map",model,mesh,"mesh","caster",meshVertexBuffers,true,1,true),
+        composite:render("Composite",post,effects,"screen","composite",[],false),
+        particles:pair("Particles",sprites,bodies,"polygon","tint",[]),
+        step:{layout:step.bind},
+        brush(body) {
+            const shader = module("Duxel shader brush",brushShader(body));
+            const pipeline = device.createRenderPipeline({
+                layout:brush.pipeline, vertex:{module:shader,entryPoint:"screen"},
+                fragment:{module:shader,entryPoint:"brushColor",targets:[{format}]}
+            });
+            return {pipeline,layout:brush.bind};
+        }
+    };
+    pending.push(device.createComputePipelineAsync({label:"Particle simulation",layout:step.pipeline,
+        compute:{module:bodies,entryPoint:"simulate"}}).then(value=>result.step.pipeline=value));
+    await Promise.all(pending);
+    return result;
+}
+
+// Uniform pages and streamed geometry are reused across frames. Each draw receives
+// a distinct slice, even if the same .NET scratch storage is reused in the next call.
+export function frameBuffers(device) {
+    const pages = [], streams = [];
+    const stride = Math.max(uniformBytes,device.limits.minUniformBufferOffsetAlignment);
+    const pageBytes = stride*1024;
+    const {UNIFORM,VERTEX,INDEX,COPY_DST,STORAGE} = GPUBufferUsage;
+    let slot = 0, index = 0;
+    function buffer(size,usage) { return device.createBuffer({size,usage:usage|COPY_DST}); }
+    function constants() {
+        const i = Math.floor(index/1024);
+        const offset = index++ % 1024 * stride;
+        if (!pages[i]) {
+            const cpu = new ArrayBuffer(pageBytes);
+            pages.push({ floats:new Float32Array(cpu), words:new Uint32Array(cpu),
+                binding:{buffer:buffer(pageBytes,UNIFORM),size:uniformBytes} });
+        }
+        const page = pages[i];
+        const at = offset/4;
+        return {binding:page.binding, offset, floats:page.floats.subarray(at,at+64), words:page.words.subarray(at,at+64)};
+    }
+    function stream(bytes) {
+        let item = streams[slot];
+        if (!item || item.size < bytes.byteLength) {
+            item?.destroy();
+            const capacity = Math.max(64,2**Math.ceil(Math.log2(bytes.byteLength)));
+            item = streams[slot] = buffer(capacity,VERTEX|INDEX|STORAGE);
+        }
+        slot++;
+        device.queue.writeBuffer(item,0,bytes);
+        return item;
+    }
+    function flush() {
+        for(let i=0;i*1024<index;i++) {
+            const page = pages[i];
+            device.queue.writeBuffer(page.binding.buffer,0,page.words.buffer,0,Math.min(1024,index-i*1024)*stride);
+        }
+        slot = index = 0;
+    }
+    function dispose() {
+        for(const p of pages) p.binding.buffer.destroy();
+        for(const b of streams) b.destroy();
+    }
+    return {constants,stream,flush,dispose};
+}

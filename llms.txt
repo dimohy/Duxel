@@ -39,7 +39,7 @@ These links track main. Match the consuming app's resolved package version befor
 - [Material 3 behavior](https://raw.githubusercontent.com/dimohy/Duxel/main/docs/material3-coverage.md): Styles, input, focus, accessibility and integration notes.
 - [Material 3 examples](https://raw.githubusercontent.com/dimohy/Duxel/main/samples/Duxel.Gallery/MaterialWidgetExamples.cs): Search for one DuxelApi name in this large source file.
 - [Fluent 2 examples](https://raw.githubusercontent.com/dimohy/Duxel/main/samples/Duxel.Gallery/GalleryComponentExamples.cs): Examples used by the Gallery.
-- [Browser host](https://raw.githubusercontent.com/dimohy/Duxel/main/docs/browser.md) — WebAssembly Gallery, WebGL 2 and static hosting.
+- [Browser host](https://raw.githubusercontent.com/dimohy/Duxel/main/docs/browser.md) — WebAssembly Gallery, WebGPU, WebGL 2 fallback and static hosting.
 - [Gallery guide](https://raw.githubusercontent.com/dimohy/Duxel/main/docs/gallery-navigation.md): Navigation, source launchers and page verification.
 - [CodeEditor options](https://raw.githubusercontent.com/dimohy/Duxel/main/src/Duxel.Core/UiCodeEditor.cs) — Bind text and provide completion and parameter help.
 - [C# argument context](https://raw.githubusercontent.com/dimohy/Duxel/main/src/Duxel.Core/UiCSharpCall.cs) — Resolve nested calls, overloads and named arguments.
@@ -61,7 +61,7 @@ These links track main. Match the consuming app's resolved package version befor
 - [시작하기](https://raw.githubusercontent.com/dimohy/Duxel/main/README.ko.md): Windows와 Linux에서 갤러리 및 Quick Note 실행.
 - [AI 안내와 API별 소스](https://raw.githubusercontent.com/dimohy/Duxel/main/docs/duxel-agent-reference.ko.md): 버전 확인, 작업별 예제와 문제 해결.
 - [문서 목록](https://raw.githubusercontent.com/dimohy/Duxel/main/docs/README.ko.md): 작업별 안내서.
-- [웹 갤러리](https://raw.githubusercontent.com/dimohy/Duxel/main/docs/browser.ko.md) — WebAssembly 빌드, WebGL 2 렌더링과 정적 웹 서버 실행.
+- [웹 갤러리](https://raw.githubusercontent.com/dimohy/Duxel/main/docs/browser.ko.md) — WebAssembly 빌드, WebGPU 렌더링, WebGL 2 호환과 정적 웹 서버 실행.
 - [갤러리 안내](https://raw.githubusercontent.com/dimohy/Duxel/main/docs/gallery-navigation.ko.md) — API 레퍼런스, YAML 편집과 종합 예제.
 - [렌더링 실험](https://raw.githubusercontent.com/dimohy/Duxel/main/docs/rendering.ko.md) — 앱 간 글꼴·Vulkan 캐시 공유 방법과 장면 재사용, 렌더링 측정값 해석.
 - [게임과 에디터](https://raw.githubusercontent.com/dimohy/Duxel/main/docs/game.ko.md) — 갤러리와 게임 스튜디오에서 같은 장면을 실행하는 방법.
