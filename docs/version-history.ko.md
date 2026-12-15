@@ -32,33 +32,33 @@
 
 - 그리기 목록을 만드는 코드를 통합하고 도형이 없는 버퍼의 할당을 줄였습니다. 캐시가 가득 차면 남은 레이어는 순서를 유지한 채 바로 넘깁니다. [프레임 처리 시간과 메모리](rendering.ko.md#프레임-처리-시간과-메모리)에서 0.4.785와 0.4.786의 갤러리 실행 결과와 CPU 측정값을 비교할 수 있습니다.
 - Vulkan 드라이버가 파이프라인 캐시를 읽으면 임시 버퍼를 바로 해제합니다. 접근성 트리는 변경 사항을 반영하거나 알림을 보낼 때 필요한 정보만 복사합니다.
-- 그리기 채널을 합칠 때 사각형이 누락되거나 앞 사각형의 불투명도가 다음 사각형에 적용되는 문제를 수정했습니다. 콜백만 있는 채널도 유지합니다. [Windows x64 갤러리](https://github.com/dimohy/Duxel/releases/download/v0.4.786/Duxel.Gallery-0.4.786-win-x64-nativeaot.zip)와 [Linux 갤러리](../README.ko.md#linux--bash)는 계속 Duxel.Game과 Duxel.Scenes 0.4.783을 사용합니다.
+- 그리기 채널을 합칠 때 사각형이 누락되거나 앞 사각형의 불투명도가 다음 사각형에 적용되는 문제를 수정했습니다. 콜백만 있는 채널도 유지합니다. [Windows x64 갤러리](https://github.com/dimohy/Duxel/tree/v0.4.786/samples/Duxel.Gallery)와 [Linux 갤러리](../README.ko.md#linux--bash)는 계속 Duxel.Game과 Duxel.Scenes 0.4.783을 사용합니다.
 
 ## 0.4.785
 
 - 직접 그리는 버튼에서 [`ButtonAt`과 `InkCenter`](widget-sets.ko.md#지정한-위치에-버튼-그리기)를 쓰면 지정한 영역에서 입력을 처리하고 실제 글자 모양을 기준으로 세로 가운데를 맞출 수 있습니다. 기존 `Center`는 이전처럼 줄 높이를 기준으로 정렬합니다.
-- [게임 스튜디오](game.ko.md)의 도구 모음과 탭에 두 기능을 적용했습니다. [Windows x64 갤러리](https://github.com/dimohy/Duxel/releases/download/v0.4.785/Duxel.Gallery-0.4.785-win-x64-nativeaot.zip)와 Linux 갤러리는 계속 Duxel.Game과 Duxel.Scenes 0.4.783을 사용합니다.
+- [게임 스튜디오](game.ko.md)의 도구 모음과 탭에 두 기능을 적용했습니다. [Windows x64 갤러리](https://github.com/dimohy/Duxel/tree/v0.4.785/samples/Duxel.Gallery)와 Linux 갤러리는 계속 Duxel.Game과 Duxel.Scenes 0.4.783을 사용합니다.
 
 ## 0.4.784
 
-- [Windows x64 갤러리](https://github.com/dimohy/Duxel/releases/download/v0.4.784/Duxel.Gallery-0.4.784-win-x64-nativeaot.zip)와 Linux 갤러리에서 진단 로그를 켜지 않아도 [프레임 통계](gallery-navigation.ko.md)가 표시됩니다. 윈드포스트 3D에서 그림자와 후처리만 집계하던 문제를 고쳐 일반 UI를 그린 횟수도 포함합니다.
+- [Windows x64 갤러리](https://github.com/dimohy/Duxel/tree/v0.4.784/samples/Duxel.Gallery)와 Linux 갤러리에서 진단 로그를 켜지 않아도 [프레임 통계](gallery-navigation.ko.md)가 표시됩니다. 윈드포스트 3D에서 그림자와 후처리만 집계하던 문제를 고쳐 일반 UI를 그린 횟수도 포함합니다.
 - 두 갤러리 모두 Duxel.Game과 Duxel.Scenes 0.4.783을 그대로 사용합니다.
 
 ## 0.4.783
 
-- [Windows x64 갤러리](https://github.com/dimohy/Duxel/releases/download/v0.4.783/Duxel.Gallery-0.4.783-win-x64-nativeaot.zip)와 Linux 갤러리에서 [윈드포스트 3D](game.ko.md)의 실시간 그림자, 점광원과 후처리를 따로 켜 보세요. 스프라이트 속도 비교 화면에서 GPU 인스턴싱을 선택할 수도 있습니다.
+- [Windows x64 갤러리](https://github.com/dimohy/Duxel/tree/v0.4.783/samples/Duxel.Gallery)와 Linux 갤러리에서 [윈드포스트 3D](game.ko.md)의 실시간 그림자, 점광원과 후처리를 따로 켜 보세요. 스프라이트 속도 비교 화면에서 GPU 인스턴싱을 선택할 수도 있습니다.
 - `SubmitMesh`가 프레임별 버퍼를 재사용합니다. [2D 렌더링](rendering.ko.md)에서는 카메라 이동 중에도 정적 레이어를 재사용하고, GPU에서 스프라이트와 입자를 그릴 수 있습니다.
 - [Duxel.GameStudio](https://github.com/dimohy/Duxel.Game/blob/main/docs/studio.ko.md)에 효과 편집, 성능 그래프와 새 아이콘을 추가했습니다.
 
 ## 0.4.782
 
-- [Windows x64용 갤러리](https://github.com/dimohy/Duxel/releases/download/v0.4.782/Duxel.Gallery-0.4.782-win-x64-nativeaot.zip)를 내려받을 수 있습니다. Windows와 Linux 갤러리는 모두 [Duxel.Game](https://github.com/dimohy/Duxel.Game)과 Duxel.Scenes 패키지로 Moonlake 경기와 [윈드포스트 3D](game.ko.md)를 실행합니다.
+- [Windows x64용 갤러리](https://github.com/dimohy/Duxel/tree/v0.4.782/samples/Duxel.Gallery)와 Linux 갤러리는 모두 [Duxel.Game](https://github.com/dimohy/Duxel.Game)과 Duxel.Scenes 패키지로 Moonlake 경기와 [윈드포스트 3D](game.ko.md)를 실행합니다.
 - UI 레이어에서 깊이 검사를 하면서 같은 메시를 여러 위치에 그리거나 골격 애니메이션을 재생할 수 있습니다. 앱 화면을 캡처할 때는 `DuxelFrameCapture`를 사용하세요.
 - 마우스로 메뉴를 가리키면 해당 항목이 강조되고, 키보드로 이동하면 포커스 테두리가 나타납니다.
 
 ## 0.4.780
 
-- [Windows x64용 갤러리](https://github.com/dimohy/Duxel/releases/download/v0.4.780/Duxel.Gallery-0.4.780-win-x64-nativeaot.zip)의 압축을 풀고 `Duxel.Gallery.exe`를 실행하세요. NativeAOT와 트리밍을 적용해 .NET 설치 없이 실행할 수 있습니다. Vulkan을 지원하는 드라이버가 필요합니다.
+- [Windows x64용 갤러리](https://github.com/dimohy/Duxel/tree/v0.4.780/samples/Duxel.Gallery)에 NativeAOT와 트리밍을 적용해 별도의 .NET 설치 없이 실행할 수 있도록 했습니다. Vulkan을 지원하는 드라이버가 필요합니다.
 - [위젯별 API 레퍼런스](gallery-navigation.ko.md)에서 호출 예제를 복사하거나 속성을 검색할 수 있습니다. 마우스 뒤로 가기와 앞으로 가기로 검색 결과와 YAML 초안을 다시 열 수 있습니다. 검색어를 지울 때 스크롤 영역을 다시 계산해 갤러리가 종료되던 문제를 고쳤습니다.
 - [YAML 실습 27개](dsl.ko.md#갤러리에서-yaml-편집하기)에서 코드를 바꾸고 미리보기를 직접 조작할 수 있습니다. [CodeEditor](widget-sets.ko.md)는 C#과 YAML 구문을 강조하고 Ctrl+Space로 자동 완성 후보를 보여 줍니다. C# 호출을 입력하면 현재 인자를 안내합니다.
 - Fluent 2에 색 선택기, 색상표, 정보 버튼, 단계별 안내 팝오버를 추가했습니다. 팝오버는 여유 공간에 맞춰 방향을 바꾸고 Windows에서는 창 밖까지 표시합니다. 마크다운 라벨과 인라인 코드에 색과 강조를 적용할 수 있습니다.

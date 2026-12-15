@@ -32,33 +32,33 @@
 
 - Duxel now builds draw lists through a shared path, skips empty primitive buffers and stops looking for retained batches once the cache is full. The remaining layers keep their original order. [Frame time and memory](rendering.md#frame-time-and-memory) compares 0.4.785 and 0.4.786 in the Gallery and CPU benchmarks.
 - The Vulkan renderer releases its temporary pipeline cache buffer as soon as the driver has read it. The accessibility tree creates snapshots for publication and events on demand.
-- Fixed missing rectangles when merging channels, opacity leaking into the next rectangle and the loss of channels containing only callbacks. [Download the Windows x64 Gallery](https://github.com/dimohy/Duxel/releases/download/v0.4.786/Duxel.Gallery-0.4.786-win-x64-nativeaot.zip) or [run the Gallery on Linux](../README.md#linux--bash). Both still use Duxel.Game and Duxel.Scenes 0.4.783.
+- Fixed missing rectangles when merging channels, opacity leaking into the next rectangle and the loss of channels containing only callbacks. [The Windows x64 Gallery](https://github.com/dimohy/Duxel/tree/v0.4.786/samples/Duxel.Gallery) and the [Linux Gallery](../README.md#linux--bash) still use Duxel.Game and Duxel.Scenes 0.4.783.
 
 ## 0.4.785
 
 - Custom controls can use [`ButtonAt` and `InkCenter`](widget-sets.md#custom-buttons-at-fixed-coordinates) to handle input and center visible text within a rectangle. Existing `Center` alignment keeps its line metrics.
-- [Game Studio](game.md#edit-a-scene) uses both features for its toolbar and tabs. The [Windows x64 Gallery](https://github.com/dimohy/Duxel/releases/download/v0.4.785/Duxel.Gallery-0.4.785-win-x64-nativeaot.zip) and Linux Gallery still use Duxel.Game and Duxel.Scenes 0.4.783.
+- [Game Studio](game.md#edit-a-scene) uses both features for its toolbar and tabs. The [Windows x64 Gallery](https://github.com/dimohy/Duxel/tree/v0.4.785/samples/Duxel.Gallery) and Linux Gallery still use Duxel.Game and Duxel.Scenes 0.4.783.
 
 ## 0.4.784
 
-- [Gallery for Windows x64](https://github.com/dimohy/Duxel/releases/download/v0.4.784/Duxel.Gallery-0.4.784-win-x64-nativeaot.zip) and Gallery for Linux now collect [frame counters](gallery-navigation.md) without diagnostic logging. The draw count includes ordinary UI draws as well as the extra passes in Windpost 3D.
+- [Gallery for Windows x64](https://github.com/dimohy/Duxel/tree/v0.4.784/samples/Duxel.Gallery) and Gallery for Linux now collect [frame counters](gallery-navigation.md) without diagnostic logging. The draw count includes ordinary UI draws as well as the extra passes in Windpost 3D.
 - Both galleries continue to use Duxel.Game and Duxel.Scenes 0.4.783.
 
 ## 0.4.783
 
-- In [Gallery for Windows x64](https://github.com/dimohy/Duxel/releases/download/v0.4.783/Duxel.Gallery-0.4.783-win-x64-nativeaot.zip) and Gallery for Linux, toggle real-time shadows, point lighting and post-processing in [Windpost 3D](game.md). Try GPU instancing in Sprite throughput.
+- In [Gallery for Windows x64](https://github.com/dimohy/Duxel/tree/v0.4.783/samples/Duxel.Gallery) and Gallery for Linux, toggle real-time shadows, point lighting and post-processing in [Windpost 3D](game.md). Try GPU instancing in Sprite throughput.
 - `SubmitMesh` reuses per-frame buffers. For [2D rendering](rendering.md), reuse static layers across camera moves and draw sprites and particles on the GPU.
 - [Duxel.GameStudio](https://github.com/dimohy/Duxel.Game/blob/main/docs/studio.md) adds editable effects, performance graphs and a new app icon.
 
 ## 0.4.782
 
-- [Download Gallery for Windows x64](https://github.com/dimohy/Duxel/releases/download/v0.4.782/Duxel.Gallery-0.4.782-win-x64-nativeaot.zip). The Windows and Linux galleries both use [Duxel.Game](https://github.com/dimohy/Duxel.Game) and Duxel.Scenes. Play the Moonlake race or orbit the windmill in [Windpost 3D](game.md).
+- [The Windows x64 Gallery](https://github.com/dimohy/Duxel/tree/v0.4.782/samples/Duxel.Gallery) and the Linux Gallery both use [Duxel.Game](https://github.com/dimohy/Duxel.Game) and Duxel.Scenes. Play the Moonlake race or orbit the windmill in [Windpost 3D](game.md).
 - Draw instanced and skinned meshes with depth testing inside a UI layer. Request a capture of an app frame through `DuxelFrameCapture`.
 - Moving the mouse through a menu highlights the item under the pointer. Keyboard navigation shows the focus outline.
 
 ## 0.4.780
 
-- [Download Gallery for Windows x64](https://github.com/dimohy/Duxel/releases/download/v0.4.780/Duxel.Gallery-0.4.780-win-x64-nativeaot.zip). Extract the ZIP and launch `Duxel.Gallery.exe` with a Vulkan-capable driver. This trimmed NativeAOT build runs without a separate .NET installation.
+- [The Windows x64 Gallery](https://github.com/dimohy/Duxel/tree/v0.4.780/samples/Duxel.Gallery) shipped as a trimmed NativeAOT ZIP. It needs a Vulkan driver and runs without a separate .NET installation.
 - Search the [widget API reference](gallery-navigation.md), copy a call and use the mouse back and forward buttons to revisit your search or YAML draft. Clearing a search now refreshes the scroll extent without closing the Gallery.
 - Edit [27 live YAML lessons](dsl.md#edit-yaml-in-the-gallery) and interact with the preview. [CodeEditor](widget-sets.md) highlights C# and YAML, completes names with Ctrl+Space and shows the active C# parameter.
 - Fluent 2 adds color and swatch pickers, information buttons and guided popovers. Popovers can switch sides or extend beyond the parent window on Windows. Inline code and Markdown labels support emphasis and color.

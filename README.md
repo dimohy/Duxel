@@ -14,11 +14,11 @@ Build screens with **C# and .NET**. Duxel uses Vulkan on Windows and Linux, and 
 
 ## Run the Gallery
 
-**[Open the web Gallery](https://duxel.slogs.dev/gallery/?lang=en)** · Try the windmill on the [Duxel homepage](https://duxel.slogs.dev/?lang=en). Swipe to scroll through code or hold a word to copy it. The Gallery runs C# compiled to WebAssembly with CoreCLR NativeAOT. Duxel falls back to WebGL 2 if WebGPU is unavailable. Extract the [offline Gallery 0.5.1 ZIP](https://github.com/dimohy/Duxel/releases/download/v0.5.1/Duxel.Gallery-0.5.1-browser.zip) and open `preview.html`, or [build from source](docs/browser.md).
+**[Open the web Gallery](https://duxel.slogs.dev/gallery/?lang=en)** · Try the windmill on the [Duxel homepage](https://duxel.slogs.dev/?lang=en). Swipe to scroll through code or hold a word to copy it. The Gallery runs C# compiled to WebAssembly with CoreCLR NativeAOT. Duxel falls back to WebGL 2 if WebGPU is unavailable. Extract the [offline Gallery 0.5.2 ZIP](https://github.com/dimohy/Duxel/releases/download/v0.5.2/Duxel.Gallery-0.5.2-browser.zip) and open `preview.html`, or [build from source](docs/browser.md).
 
-**[Download Duxel Gallery for Windows x64 (0.5.1 ZIP)](https://github.com/dimohy/Duxel/releases/download/v0.5.1/Duxel.Gallery-0.5.1-win-x64-nativeaot.zip)**. Extract the whole archive and open `Duxel.Gallery.exe` in the extracted folder. This NativeAOT build needs a Vulkan driver. You can run it without installing .NET.
+**[Download Duxel Gallery for Windows x64 (0.5.2 ZIP)](https://github.com/dimohy/Duxel/releases/download/v0.5.2/Duxel.Gallery-0.5.2-win-x64-nativeaot.zip)**. Extract the whole archive and open `Duxel.Gallery.exe` in the extracted folder. This NativeAOT build needs a Vulkan driver. You can run it without installing .NET.
 
-Download the [0.5.1 local packages](https://github.com/dimohy/Duxel/releases/download/v0.5.1/Duxel-0.5.1-packages.zip) from GitHub. The file-based examples below use 0.5.2 from NuGet.org.
+Download the [0.5.2 local packages](https://github.com/dimohy/Duxel/releases/download/v0.5.2/Duxel-0.5.2-packages.zip) from GitHub. The file-based examples below use 0.5.2 from NuGet.org.
 
 To run a file-based launcher instead, install the [.NET 11 SDK](https://dotnet.microsoft.com/en-us/download/dotnet/11.0) and use a graphical desktop with Vulkan. Run the command in an empty directory to avoid overwriting an existing launcher.
 
