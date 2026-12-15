@@ -675,6 +675,7 @@ internal static class GalleryComponentExamples
             var source = new UiState<string>("UiWidget Build()\n{\n    return Fluent.Button(\"Save\");\n}");
             var editor = Dux.CodeEditor("C#", source.Binding, new(Height: 230, Wrap: true)
             {
+                ToolbarLabels = GalleryText.CodeEditorLabels(),
                 SignatureHelp = request => request.GetCSharpCall() is { } call
                     ? call.Describe(GetParameters(call.Name)) : null,
                 Completions = request =>

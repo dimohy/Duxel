@@ -152,7 +152,9 @@ internal sealed class WindmillScene
             var star = new UiColor(239,246,255,(byte)(night*220));
             for (int i = 1; i <= 60; i++)
             {
-                float x = (i * 137.3f) % w, y = (i * i * 17 % 49) + 2;
+                // Spread the bright stars across the sky too. Their index is
+                // a multiple of seven, so squaring it modulo 49 put all at y=2.
+                float x = w * ((i * .618034f) % 1), y = (i * (i * 17 + 3) % 47) + 2;
                 Box(x, y, 1, 1, star);
                 if (i % 7 == 0) { Box(x-1,y,3,1,star); Box(x,y-1,1,3,star); }
             }

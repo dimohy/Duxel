@@ -58,7 +58,7 @@ To reproduce the smallest Linux build, keep SDK 11 and set the sample's target f
 
 ## Publish the Gallery with the YAML playground
 
-To run the published build, [download the Windows x64 ZIP](https://github.com/dimohy/Duxel/releases/download/v0.5.0/Duxel.Gallery-0.5.0-win-x64-nativeaot.zip), extract all files and open `Duxel.Gallery.exe`. Keep the DLL, data folders and fonts alongside the executable. A Vulkan driver is required.
+To run the published build, [download the Windows x64 ZIP](https://github.com/dimohy/Duxel/releases/download/v0.5.1/Duxel.Gallery-0.5.1-win-x64-nativeaot.zip), extract all files and open `Duxel.Gallery.exe`. Keep the DLL, data folders and fonts alongside the executable. A Vulkan driver is required.
 
 To reproduce the archive on Windows, install the [NativeAOT build prerequisites](https://learn.microsoft.com/dotnet/core/deploying/native-aot/), use the SDK selected by `global.json` and run this command from the repository root in PowerShell 7.4 or later. Choose a new directory each time.
 

@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Numerics;
 using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 using System.Runtime.InteropServices.JavaScript;
 using Duxel.Core;
 
@@ -10,6 +11,7 @@ namespace Duxel.Browser;
 internal static unsafe partial class BrowserRenderer
 {
     private static readonly ConditionalWeakTable<UiMeshGeometry, GeometryHandle> Models = new();
+    private static readonly ConditionalWeakTable<string, GeometryHandle> Layers = new();
     private static int _nextModel;
     private static ulong _sequence;
     private static long _previousSubmit;
@@ -78,8 +80,29 @@ internal static unsafe partial class BrowserRenderer
         };
     }
 
+    // The browser reads each 64-byte record synchronously. Managed callbacks,
+    // meshes and particles split runs and keep their position in the stream.
+    [StructLayout(LayoutKind.Sequential)]
+    private readonly struct DrawRecord(in UiDrawCommand command)
+    {
+        public readonly UiRect Clip = command.ClipRect;
+        public readonly UiVector2 Shift = command.Translation;
+        public readonly float Opacity = command.Opacity;
+        public readonly int Texture = (int)command.TextureId.Value;
+        public readonly int Secondary = (int)(command.SecondaryTextureId?.Value ?? 0);
+        public readonly int Flags = (command.TintFromTextureAlpha ? 1 : 0) | (command.IsBackdropComposite ? 2 : 0);
+        public readonly int Cutout = checked((int)command.CircleCutoutIndexPlusOne);
+        public readonly int Kind = (int)command.Kind;
+        public readonly uint Variant = command.VertexOffset;
+        public readonly uint Offset = command.IndexOffset;
+        public readonly uint Count = command.ElementCount;
+        public readonly uint Instances = command.PrimitiveInstanceCount;
+    }
+
     private static void RenderLists(int target, UiRect bounds, int width, int height, IReadOnlyList<UiDrawList> lists)
     {
+        const int capacity = 256;
+        DrawRecord* records = stackalloc DrawRecord[capacity];
         Target(target, bounds.X, bounds.Y, bounds.Width, bounds.Height, width, height);
         for (int i = 0; i < lists.Count; i++)
         {
@@ -87,28 +110,48 @@ internal static unsafe partial class BrowserRenderer
             var scene = list.Scene3D;
             var viewport = scene?.Viewport ?? bounds;
             var transform = scene?.GetEffectiveTransform(bounds) ?? Matrix4x4.Identity;
-            Stream(0, list.Vertices.AsSpan());
-            Stream(1, list.Indices.AsSpan());
+            // Only retained layers promise a content stamp. The camera and
+            // command state can change while their local geometry stays put.
+            ulong stamp = list.StaticGeometryStamp;
+            int geometry = _webGpu && stamp != 0 && list.StaticGeometryKey is { Length: > 0 } key
+                ? Layers.GetValue(key, static _ => new()).Id : 0;
+            Stream(0, list.Vertices.AsSpan(), geometry, stamp);
+            Stream(1, list.Indices.AsSpan(), geometry, stamp);
             if (list.RectFilledPrimitives is { } rectangles)
             {
-                Stream(2, rectangles.AsSpan());
-                foreach (ref readonly var cmd in list.Commands.AsSpan())
+                Stream(2, rectangles.AsSpan(), geometry, stamp);
+                if (!_webGpu)
                 {
-                    if (!cmd.UsesVariablePrimitiveRecords && cmd.CircleCutoutIndexPlusOne == 0) continue;
-                    Stream(4, rectangles.AsSpan());
-                    break;
+                    foreach (ref readonly var cmd in list.Commands.AsSpan())
+                    {
+                        if (!cmd.UsesVariablePrimitiveRecords && cmd.CircleCutoutIndexPlusOne == 0) continue;
+                        Stream(4, rectangles.AsSpan(), 0, 0);
+                        break;
+                    }
                 }
             }
-            if (list.CircleFilledPrimitives is { } circles) Stream(3, circles.AsSpan());
+            if (list.CircleFilledPrimitives is { } circles) Stream(3, circles.AsSpan(), geometry, stamp);
             Layer((int)&transform, viewport.X, viewport.Y, viewport.Width, viewport.Height,
                 scene?.WriteDepth == true, scene?.DepthScopeId ?? 0);
             var commands = list.Commands.AsSpan();
+            int pending = 0;
             for (var j = 0; j < commands.Length; j++)
             {
                 ref readonly var command = ref commands[j];
+                if (pending != 0 && (pending == capacity || command.Callback != null
+                    || command.UserData is UiMeshBatch or UiGpuParticleFrame))
+                {
+                    DrawBatch((int)records, pending);
+                    pending = 0;
+                }
                 if (command.Callback is { } callback) { callback(list, command); continue; }
                 var clip = command.ClipRect;
                 if (clip.Width <= 0 || clip.Height <= 0 || command.Opacity <= 0) continue;
+                if (command.UserData is not (UiMeshBatch or UiGpuParticleFrame))
+                {
+                    records[pending++] = new(in command);
+                    continue;
+                }
                 if (command.UserData is UiMeshBatch batch && (batch.View.ShadowMap.Enabled || batch.View.PostEffects.Enabled))
                 {
                     int end = j + 1;
@@ -122,12 +165,10 @@ internal static unsafe partial class BrowserRenderer
                 ApplyState(command);
                 if (command.UserData is UiGpuParticleFrame particles)
                     DrawParticles(particles);
-                else if (command.UserData is UiMeshBatch mesh)
-                    DrawMesh(mesh);
                 else
-                    DrawRange((int)command.Kind, (int)command.VertexOffset, (int)command.IndexOffset,
-                        (int)command.ElementCount, (int)command.PrimitiveInstanceCount);
+                    DrawMesh((UiMeshBatch)command.UserData);
             }
+            if (pending != 0) DrawBatch((int)records, pending);
         }
     }
 
@@ -174,10 +215,11 @@ internal static unsafe partial class BrowserRenderer
             Mesh(id, (int)&view, (int)instances, mesh.Instances.Length, (int)joints, mesh.Joints.Length);
     }
 
-    private static void Stream<T>(int target, ReadOnlySpan<T> storage) where T : unmanaged
+    private static void Stream<T>(int target, ReadOnlySpan<T> storage, int geometry, ulong stamp) where T : unmanaged
     {
         if (storage.IsEmpty) return;
-        fixed (T* pointer = storage) Upload(target, (int)pointer, checked(storage.Length * sizeof(T)));
+        fixed (T* pointer = storage)
+            Upload(target, (int)pointer, checked(storage.Length * sizeof(T)), geometry, (int)stamp, (int)(stamp >> 32));
     }
 
     private static bool _initialized, _webGpu;
@@ -208,15 +250,15 @@ internal static unsafe partial class BrowserRenderer
     [JSImport("gl.layer", "duxel")]
     private static partial void Layer(int matrix, float x, float y, float w, float h, bool depth, int scope);
     [JSImport("gl.upload", "duxel")]
-    private static partial void Upload(int target, int pointer, int length);
+    private static partial void Upload(int target, int pointer, int length, int geometry, int stampLow, int stampHigh);
     [JSImport("gl.texture", "duxel")]
     private static partial void Texture(int id, int kind, int format, int width, int height,
         int x, int y, int w, int h, int pointer, int length, bool color, bool raw);
     [JSImport("gl.state", "duxel")]
     private static partial void SetState(float x, float y, float width, float height, float dx, float dy,
         float opacity, int texture, int secondary, bool tint, int clipIndex, bool backdrop);
-    [JSImport("gl.draw", "duxel")]
-    private static partial void DrawRange(int kind, int variant, int offset, int count, int instances);
+    [JSImport("gl.batch", "duxel")]
+    private static partial void DrawBatch(int records, int count);
     [JSImport("gl.hasModel", "duxel")]
     private static partial bool HasModel(int id);
     [JSImport("gl.model", "duxel")]

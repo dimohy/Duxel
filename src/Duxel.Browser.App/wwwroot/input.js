@@ -108,7 +108,7 @@ export function connectInput(canvas, host, requestFrame, signal, flush, contacts
         }
         const outside = e.type === "pointerleave" && active === null;
         host.Pointer(outside ? -1000 : x, outside ? -1000 : y, e.buttons,
-            0, 0, mods(e), e.pointerType !== "mouse");
+            0, 0, mods(e), e.pointerType === "touch" || e.pointerType === "pen");
         // Commit focus within the gesture. Mobile keyboards may ignore focus
         // deferred until the next animation frame.
         if (e.type === "pointerup" && e.pointerType === "touch") flush();

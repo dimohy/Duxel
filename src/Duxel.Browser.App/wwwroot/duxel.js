@@ -41,13 +41,42 @@ export async function start(canvas, status, contacts = null) {
         }
     }
     const renderer = gpu ?? createRenderer(canvas, runtime);
+    // BrowserRenderer.DrawRecord uses 16 consecutive 32-bit words. Refresh
+    // views for every batch because Wasm memory can grow between imports.
+    const { state, draw } = renderer;
+    renderer.batch = (pointer, count) => {
+        const f = runtime.localHeapViewF32(), i = runtime.localHeapViewI32();
+        for (let at = pointer >>> 2, end = at + count * 16; at < end; at += 16) {
+            const flags = i[at + 9];
+            state(f[at], f[at + 1], f[at + 2], f[at + 3], f[at + 4], f[at + 5], f[at + 6],
+                i[at + 7], i[at + 8], (flags & 1) !== 0, i[at + 10], (flags & 2) !== 0);
+            draw(i[at + 11], i[at + 12], i[at + 13], i[at + 14], i[at + 15]);
+        }
+    };
     if (fallbackReason) renderer.statistics.fallbackReason = fallbackReason;
     canvas.dataset.renderer = renderer.statistics.backend;
     const events = new AbortController();
     const { signal } = events;
     const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
     let synced = true, parked = 0;
-    let host, input, request = 0, timer = 0, frames = 0;
+    let host, input, request = null, timer = 0, frames = 0;
+    // A chain of zero-delay timers is clamped to at least 4 ms. Post one
+    // task per unsynced frame so input and the compositor can still run.
+    const tasks = new MessageChannel();
+    let posted = false, blocked = false;
+    // Check completion in groups. Leave a second group available while the
+    // browser delivers the first completion, but don't grow the GPU backlog.
+    const groupSize = 4;
+    let submitted = 0, completed = 0;
+    tasks.port1.onmessage = () => {
+        posted = false;
+        if (request !== tasks) return;
+        if (submitted - completed >= 2 * groupSize) {
+            blocked = true;
+            return;
+        }
+        frame(performance.now());
+    };
     const stats = { frames: 0, frameMs: 0, size: [0, 0], renderer: renderer.statistics };
 
     function fail(error) {
@@ -58,14 +87,27 @@ export async function start(canvas, status, contacts = null) {
     }
 
     function requestFrame() {
-        if (!request && !stopped && host && !document.hidden) {
-            clearTimeout(timer);
-            request = synced ? requestAnimationFrame(frame) : -setTimeout(() => frame(performance.now()), 0);
+        if (request !== null || stopped || !host || document.hidden) return;
+        clearTimeout(timer);
+        if (synced) request = requestAnimationFrame(frame);
+        else {
+            request = tasks;
+            if (!posted) {
+                posted = true;
+                tasks.port2.postMessage(null);
+            }
         }
     }
 
+    function cancelFrame() {
+        if (typeof request === "number") cancelAnimationFrame(request);
+        blocked = false;
+        request = null;
+        clearTimeout(timer);
+    }
+
     function frame(time) {
-        request = 0;
+        request = null;
         if (stopped || document.hidden) return;
         const bounds = canvas.getBoundingClientRect();
         if (!bounds.width || !bounds.height) return;
@@ -79,16 +121,28 @@ export async function start(canvas, status, contacts = null) {
             const idle = parked ? Math.max(0, time - parked) * .001 : 0;
             parked = 0;
             const wait = host.Frame(time, bounds.width, bounds.height, scale, idle, !document.hasFocus(), reducedMotion.matches);
+            if (gpu && !synced && ++submitted % groupSize === 0) {
+                const through = submitted;
+                gpu.workDone().then(() => {
+                    completed = Math.max(completed, through);
+                    if (blocked) {
+                        blocked = false;
+                        request = null;
+                        requestFrame();
+                    }
+                }, fail);
+            }
             stats.frames = ++frames;
             stats.frameMs = performance.now() - start;
-            stats.size = [w, h];
+            stats.size[0] = w;
+            stats.size[1] = h;
             if (frames === 1) {
                 status.hidden = true;
                 canvas.dataset.ready = "true";
                 canvas.focus({ preventScroll: true });
             }
             if (wait === 0 || frames < 2) requestFrame();
-            else if (!request) {
+            else if (request === null) {
                 parked = performance.now();
                 if (wait > 0) timer = setTimeout(requestFrame, wait);
             }
@@ -142,9 +196,7 @@ export async function start(canvas, status, contacts = null) {
     host = exports.Host;
     // A browser clipboard event is writable only during synchronous dispatch.
     input = connectInput(canvas, host, requestFrame, signal, () => {
-        if (request > 0) cancelAnimationFrame(request);
-        else if (request < 0) clearTimeout(-request);
-        clearTimeout(timer);
+        cancelFrame();
         frame(performance.now());
     }, contacts);
 
@@ -160,9 +212,9 @@ export async function start(canvas, status, contacts = null) {
     window.addEventListener("pagehide", event => {
         if (event.persisted) return;
         stopped = true;
-        if (request > 0) cancelAnimationFrame(request);
-        else clearTimeout(-request);
-        clearTimeout(timer);
+        cancelFrame();
+        tasks.port1.close();
+        tasks.port2.close();
         observer.disconnect();
         events.abort();
         host.Close();

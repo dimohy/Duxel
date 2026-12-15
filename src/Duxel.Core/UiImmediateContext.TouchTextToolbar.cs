@@ -2,9 +2,13 @@ namespace Duxel.Core;
 
 internal enum UiTextEditCommand { None, Cut, Copy, Paste, SelectAll, Autofill, TextActions, ClassifiedPrimary }
 
-internal readonly record struct UiTextEditMenuLabels(string Name, string Cut, string Copy, string Paste, string SelectAll,
+/// <summary>Accessible name and localized commands for a text editing menu.</summary>
+public readonly record struct UiTextEditMenuLabels(string Name, string Cut, string Copy, string Paste, string SelectAll,
     string Autofill, string TextActions)
 {
+    public static UiTextEditMenuLabels Default { get; } =
+        new("Text editing", "Cut", "Copy", "Paste", "Select All", "Autofill", "Text actions");
+
     internal string For(UiTextEditCommand command) => command switch
     {
         UiTextEditCommand.Cut => Cut,

@@ -40,7 +40,7 @@ Open [Windmill Hill](http://127.0.0.1:51879/?lang=en&page=Windmill%20Hill). Drag
 
 ## Host a C# screen
 
-NuGet imports the [build targets](../src/Duxel.Browser.App/buildTransitive/Duxel.Browser.App.targets) with the [browser package](https://www.nuget.org/packages/Duxel.Browser.App/0.5.0). For a project reference, import the same file explicitly as shown in the [Gallery project](../samples/Duxel.Gallery.Browser/Duxel.Gallery.Browser.csproj). Leave `RuntimeIdentifier` and `PublishReadyToRun` unset.
+NuGet imports the [build targets](../src/Duxel.Browser.App/buildTransitive/Duxel.Browser.App.targets) with the [browser package](https://www.nuget.org/packages/Duxel.Browser.App/0.5.1). For a project reference, import the same file explicitly as shown in the [Gallery project](../samples/Duxel.Gallery.Browser/Duxel.Gallery.Browser.csproj). Leave `RuntimeIdentifier` and `PublishReadyToRun` unset.
 
 ```xml
 <Project Sdk="Microsoft.NET.Sdk">
@@ -56,7 +56,7 @@ NuGet imports the [build targets](../src/Duxel.Browser.App/buildTransitive/Duxel
   </PropertyGroup>
   <ItemGroup>
     <SupportedPlatform Include="browser" />
-    <PackageReference Include="Duxel.Browser.App" Version="0.5.0" />
+    <PackageReference Include="Duxel.Browser.App" Version="0.5.1" />
     <Content Include="wwwroot/index.html" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>
@@ -66,7 +66,34 @@ NuGet imports the [build targets](../src/Duxel.Browser.App/buildTransitive/Duxel
 2. Call `BrowserApp.Run(screen)` and return from Main. The host processes pending inputs in order, renders scheduled frames and waits between events. Use `continuous: true` for an always-running simulation, or pass an `animate` callback. Bind an enabled `UiRelativePointer` for right-button camera motion. Pointer lock depends on browser permission.
 3. Import `start` from `./duxel/duxel.js` and pass it the canvas and loading indicator. A successful first frame sets `data-ready="true"` on the canvas. Use `window.duxel.stats` to inspect frame counts and draw statistics. The Gallery also exposes `window.gallery.pages()` and `window.gallery.select(id)` for browser tests. Follow the stylesheet link and module loading pattern in [index.html](../samples/Duxel.Gallery.Browser/wwwroot/index.html).
 
-Frame metrics measure the interval between submissions. The browser controls actual presentation timing. Disabling V-Sync requests frames through a timer. The tab stops presenting when hidden. The renderer repaints the whole canvas on each presentation. Font shaping, SVG filters, text outlines and subpixel antialiasing can differ from the native backends. Provide WGSL in `UiShaderBrushProgram.WebGpuShaderBody` and GLSL ES in `WebGlShaderBody` for custom brushes. Desktop native APIs and arbitrary filesystem access are unavailable.
+The Gallery starts with **V-Sync** and **Event-driven mode** on. For a throughput test, turn both switches off. The browser host posts one task at a time through `MessageChannel` and pauses when the WebGPU queue falls behind. The FPS counter measures how often the host submits frames. The browser decides which frames reach the display. Turn the switches back on to reduce power use. Drawing stops on a hidden tab.
+
+To compare frame submissions with the browser’s [animation callbacks](https://developer.mozilla.org/en-US/docs/Web/API/Window/requestAnimationFrame), run this in the browser console. Keep the Gallery tab visible and use the same page, window size and zoom across runs. Leave event-driven mode off and compare V-Sync on and off. Callback frequency alone cannot tell you how many frames the display showed.
+
+```js
+{
+    const stats = window.duxel.stats;
+    const start = performance.now(), first = stats.frames;
+    let callbacks = 0, handle;
+    function observe() {
+        callbacks++;
+        handle = requestAnimationFrame(observe);
+    }
+    handle = requestAnimationFrame(observe);
+    await new Promise(resolve => setTimeout(resolve, 4000));
+    cancelAnimationFrame(handle);
+    const seconds = (performance.now() - start) / 1000;
+    console.table({
+        renderer: stats.renderer.backend,
+        submittedPerSecond: (stats.frames - first) / seconds,
+        animationCallbacksPerSecond: callbacks / seconds
+    });
+}
+```
+
+Both renderers receive 2D draw commands in batches. WebGPU can reuse an unchanged layer's geometry while the camera moves. Inspect `window.duxel.stats.renderer.streamHits` and `uploaded` to see reused buffers and the number of bytes uploaded for assets and geometry in the latest frame. The host disables the pinned runtime's automatic per-call timing records. Applications can still use the browser's Performance API.
+
+Font shaping, SVG filters, text outlines and subpixel antialiasing can differ from the native backends. Provide WGSL in `UiShaderBrushProgram.WebGpuShaderBody` and GLSL ES in `WebGlShaderBody` for custom brushes. Desktop native APIs and arbitrary filesystem access are unavailable.
 
 ## Check the published files
 

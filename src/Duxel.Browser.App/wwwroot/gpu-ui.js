@@ -191,7 +191,9 @@ fn maskAlpha(q: Quad, first: u32) -> f32 {
     if mode==13u { return ink(sampleInk(q.uv,q.fill),coverage); }
     let d = rounded(q.local,q.box);
     let aa = max(fwidth(d),.0001);
-    let inside = saturate(.5-d/aa);
+    // MSAA covers the straight edges of solid quads. Only apply the SDF
+    // coverage to shapes that need it, or shared edges turn translucent.
+    let inside = select(saturate(.5-d/aa), 1.0, mode==0u && q.box.z==0.0);
     if mode==8u || mode==9u {
         let a = q.fill.a*(1.0-smoothstep(-q.box.w,max(.001,q.box.w),rounded(q.local-q.data.xy,q.box)));
         let r = bitcast<f32>(q.options.y);

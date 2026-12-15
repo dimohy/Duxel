@@ -100,6 +100,7 @@ internal sealed class GalleryYamlEditor : IGallerySample, IDisposable
             new(UiCodeLanguage.Yaml, MaxLength: 32768, Wrap: true, IndentSize: 2)
             {
                 CompletionLabel = GalleryText.Get("YAML suggestions"),
+                ToolbarLabels = GalleryText.CodeEditorLabels(),
                 Completions = request => GalleryYamlCompletions.Get(request, _preview.Component)
             });
         var preview = new UiViewHost(new UiView(RenderPreview));

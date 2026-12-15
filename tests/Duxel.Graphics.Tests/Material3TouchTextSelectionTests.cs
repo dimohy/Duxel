@@ -438,6 +438,11 @@ internal static class Material3TouchTextSelectionTests
             && Selection("Touch text") == "Beta Gamma" && value.Value == "Alpha Beta Gamma" && Has(UiTextEditCommand.Copy),
             "Releasing a long press asynchronously extends the visible selection and keeps its editing toolbar");
 
+        Frame(beta, touch: false);
+        check(Selection("Touch text") == "Beta Gamma" && context.State.TouchTextSelection.Owner is null
+            && handleVertices.Length == 0 && !Has(UiTextEditCommand.Copy),
+            "Switching to the mouse hides touch grips and the toolbar without collapsing the selection");
+
         Frame(beta, down: true, press: true, touch: false, elapsed: .6f);
         Frame(beta, release: true, touch: false);
         Frame(beta, down: true, press: true, touch: false);
