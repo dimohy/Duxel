@@ -15,6 +15,12 @@ public sealed partial class UiImmediateContext
         hit = ClampTextDragHit(visible, pointer);
         var outside = new UiVector2(pointer.X - hit.X, pointer.Y - hit.Y);
         var delta = new UiVector2(SelectionScrollSpeed(outside.X) * deltaTime, SelectionScrollSpeed(outside.Y) * deltaTime);
+        return ScrollTextAndAncestors(offset, delta, maximum);
+    }
+
+    // A finger keeps moving the enclosing document after the inner editor has reached its edge.
+    private UiVector2 ScrollTextAndAncestors(UiVector2 offset, UiVector2 delta, UiVector2 maximum)
+    {
         if (delta == default)
             return offset;
         var next = ClampTextScroll(offset, delta, maximum);

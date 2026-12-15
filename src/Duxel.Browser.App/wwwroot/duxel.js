@@ -1,4 +1,5 @@
-import { dotnet } from "../_framework/dotnet.js";
+import { dotnet, duxelExports } from "../_framework/dotnet.js";
+import { fetchAssets, mountAssets } from "./assets.js";
 import { createRenderer } from "./webgl.js";
 import { createWebGpu } from "./webgpu.js";
 import { createTextServices } from "./text.js";
@@ -6,14 +7,21 @@ import { unicode } from "./unicode.js";
 import { connectInput } from "./input.js";
 
 /** Start an actual .NET entry point. Assets are relative to this module, including in a subdirectory. */
-export async function start(canvas, status) {
-    const runtime = await dotnet.create();
+export async function start(canvas, status, contacts = null) {
+    const text = createTextServices();
     const query = new URLSearchParams(location.search);
-    let renderer;
+    // Compile the shaders while the browser fetches, compiles and mounts the app.
+    const loading = Promise.all([dotnet.create(), fetchAssets()]).then(async ([runtime, assets]) => {
+        await mountAssets(runtime.Module.FS, assets, text.loadAsset);
+        return runtime;
+    });
+    let stopped = false;
     let fallbackReason;
-    if (query.get("renderer") !== "webgl2" && navigator.gpu) {
+    const [runtime, gpu] = await Promise.all([loading, initializeGpu()]);
+    async function initializeGpu() {
+        if (query.get("renderer") === "webgl2" || !navigator.gpu) return null;
         try {
-            renderer = await createWebGpu(canvas, runtime, error => {
+            return await createWebGpu(canvas, loading, error => {
                 fail(error);
                 const retry = document.createElement("a");
                 const url = new URL(location.href);
@@ -23,6 +31,7 @@ export async function start(canvas, status) {
                 status.append(" ", retry);
             });
         } catch (error) {
+            await loading; // A failed app load must not trigger graphics fallback.
             // A canvas that has acquired a GPUCanvasContext cannot switch context types.
             const fresh = canvas.cloneNode(false);
             canvas.replaceWith(fresh);
@@ -31,14 +40,14 @@ export async function start(canvas, status) {
             console.warn("WebGPU initialization failed, using WebGL 2:", fallbackReason);
         }
     }
-    renderer ??= createRenderer(canvas, runtime);
+    const renderer = gpu ?? createRenderer(canvas, runtime);
     if (fallbackReason) renderer.statistics.fallbackReason = fallbackReason;
     canvas.dataset.renderer = renderer.statistics.backend;
     const events = new AbortController();
     const { signal } = events;
     const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
     let synced = true, parked = 0;
-    let host, input, request = 0, timer = 0, stopped = false, frames = 0;
+    let host, input, request = 0, timer = 0, frames = 0;
     const stats = { frames: 0, frameMs: 0, size: [0, 0], renderer: renderer.statistics };
 
     function fail(error) {
@@ -86,8 +95,32 @@ export async function start(canvas, status) {
         } catch (error) { console.error(String(error.stack)); fail(error); }
     }
 
+    // Bind the exported WASM functions once. Text is exchanged synchronously
+    // through the generated JS imports, so strings never outlive a call.
+    let argument, response, failure;
+    function bind(group, methods) {
+        const bound = Object.create(null);
+        for (const name of methods) {
+            const run = runtime.Module["_duxel_" + group + "_" + name];
+            if (typeof run !== "function") throw new Error("Missing native export " + group + "." + name);
+            bound[name] = (...args) => {
+                if (typeof args[0] === "string") argument = args.shift();
+                try {
+                    const result = run(...args);
+                    if (failure !== undefined) throw new Error(failure);
+                    return result ?? response;
+                } finally {
+                    argument = response = failure = undefined;
+                }
+            };
+        }
+        return bound;
+    }
     runtime.setModuleImports("duxel", {
-        ...createTextServices(), unicode, gl: renderer, requestFrame,
+        argument: () => argument,
+        returnText: value => { response = value; },
+        reportError: message => { failure = message; },
+        ...text, unicode, gl: renderer, requestFrame,
         normalize: text => text.normalize("NFKC"),
         query: key => query.get(key) || "",
         navigate(lang, page) {
@@ -103,16 +136,17 @@ export async function start(canvas, status) {
 
     const assembly = runtime.getConfig().mainAssemblyName;
     const result = await runtime.runMain(assembly, []);
-    if (result !== 0) throw new Error(assembly + " exited with " + result);
-    const exports = await runtime.getAssemblyExports(assembly);
-    host = (await runtime.getAssemblyExports("Duxel.Browser.App.dll")).Duxel.Browser.BrowserApp;
+    if (result !== 0) throw new Error(failure ?? (assembly + " exited with " + result));
+    const exports = Object.create(null);
+    for (const [group, methods] of Object.entries(duxelExports)) exports[group] = bind(group, methods);
+    host = exports.Host;
     // A browser clipboard event is writable only during synchronous dispatch.
     input = connectInput(canvas, host, requestFrame, signal, () => {
         if (request > 0) cancelAnimationFrame(request);
         else if (request < 0) clearTimeout(-request);
         clearTimeout(timer);
         frame(performance.now());
-    });
+    }, contacts);
 
     const observer = new ResizeObserver(requestFrame);
     observer.observe(canvas);

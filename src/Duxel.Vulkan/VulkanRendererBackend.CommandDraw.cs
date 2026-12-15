@@ -27,12 +27,28 @@ public sealed unsafe partial class VulkanRendererBackend
         ref CommandPushConstantState pushConstantState,
         ref CommandDrawDispatchState drawDispatchState)
     {
+        // Keep a mesh pipeline bound across consecutive batches. Its layout is
+        // shared with the other paint pipelines, so the usual push-state cache
+        // remains valid until an actual change of material or depth mode.
+        Pipeline meshPipeline = default;
+        if (command.UserData is UiMeshBatch item)
+        {
+            if (pipelineState.DepthMode != 2 || command.CircleCutoutIndexPlusOne != 0 || command.IsBackdropComposite)
+                throw new InvalidOperationException("A mesh requires an unmasked depth-writing viewport.");
+            if (item.View.PostEffects.Enabled)
+            {
+                // The offscreen pass already drew all the batches in this layer.
+                if (!ReferenceEquals(item, _meshPassByBatch[item].First)) return;
+                meshPipeline = _meshPostPipeline;
+            }
+            else meshPipeline = _meshPipeline;
+        }
         var textureIndexAndMode = CommandTextureIndex(command, texture, classification.IsFontCommand);
         var opaqueMaterial = pipelineState.DepthMode == 2 && CanUseDepthMask4ForViewport(pipelineState.ViewportPixels)
             && !classification.IsTriangleCommand && !classification.StaticPrimitiveUsesTriangleGeometry
             && HasOpaqueAnalyticMaterial(drawList, in command);
         ApplyPaintPipeline(frameContext.CommandBuffer, command.CircleCutoutIndexPlusOne != 0, command.IsBackdropComposite,
-            ref pipelineState, opaqueMaterial);
+            ref pipelineState, opaqueMaterial, meshPipeline);
         // Draw mode 0 = indexed triangle pulling; mode 1 = primitive instance expansion.
         var usesTriangleGeometry = classification.IsTriangleCommand
             || classification.StaticPrimitiveUsesTriangleGeometry;
@@ -75,23 +91,17 @@ public sealed unsafe partial class VulkanRendererBackend
         {
             if (command.UserData is UiMeshBatch batch)
             {
-                if (pipelineState.DepthMode != 2 || cutoutOffset != 0 || command.IsBackdropComposite)
-                    throw new InvalidOperationException("A mesh requires an unmasked depth-writing viewport.");
                 var cb = frameContext.CommandBuffer;
                 if (batch.View.PostEffects.Enabled)
                 {
-                    if (!ReferenceEquals(batch, _meshPassByBatch[batch].First)) return;
-                    _vk.CmdBindPipeline(cb, PipelineBindPoint.Graphics, _meshPostPipeline);
                     PushPrimitiveAddressIfNeeded(cb, _meshFrameAddress + _meshAddresses[batch], frameContext.ProfileEnabled, ref bufferBindingState);
                     var compositeStart = BeginFrameProfileTiming(frameContext.ProfileEnabled);
                     _vk.CmdDraw(cb, 3, 1, 0, 0);
                     RecordDrawCallProfile(frameContext.ProfileEnabled, compositeStart, ref drawDispatchState);
                     _meshPostPasses++;
-                    _vk.CmdBindPipeline(cb, PipelineBindPoint.Graphics, _depthWritePipeline);
                     return;
                 }
                 var mesh = _meshCache[batch.Geometry];
-                _vk.CmdBindPipeline(cb, PipelineBindPoint.Graphics, _meshPipeline);
                 BindTriangleGeometryIfNeeded(cb, mesh.Vertices.Address, mesh.Indices.Buffer,
                     frameContext.ProfileEnabled, ref bufferBindingState);
                 PushPrimitiveAddressIfNeeded(cb, _meshFrameAddress + _meshAddresses[batch], frameContext.ProfileEnabled, ref bufferBindingState);
@@ -99,7 +109,6 @@ public sealed unsafe partial class VulkanRendererBackend
                 _vk.CmdDrawIndexed(cb, (uint)batch.Geometry.Indices.Length, (uint)batch.Instances.Length, 0, 0, 0);
                 RecordDrawCallProfile(frameContext.ProfileEnabled, start, ref drawDispatchState);
                 CountMeshDraw(batch);
-                _vk.CmdBindPipeline(cb, PipelineBindPoint.Graphics, _depthWritePipeline);
                 return;
             }
             if (command.UserData is UiGpuParticleFrame particleFrame)

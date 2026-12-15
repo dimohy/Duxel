@@ -233,6 +233,10 @@ public sealed unsafe partial class VulkanRendererBackend
         _vk.CmdBindPipeline(cb, PipelineBindPoint.Graphics, shadow ? _meshShadowPipeline : _meshPipeline);
         _vk.CmdSetViewport(cb, 0, 1, &viewport);
         _vk.CmdSetScissor(cb, 0, 1, &scissor);
+        // Offscreen passes have their own binding state. Reuse repeated
+        // textures and index buffers within a pass only.
+        CommandDescriptorState descriptor = default;
+        Buffer lastIndices = default;
         foreach (ref readonly var command in list.Commands.AsSpan())
         {
             if (command.UserData is not UiMeshBatch batch || command.Opacity <= 0) continue;
@@ -245,8 +249,12 @@ public sealed unsafe partial class VulkanRendererBackend
             };
             var textureIndex = CommandTextureIndex(command, texture, false);
             _vk.CmdPushConstants(cb, _pipelineLayout, ShaderStageFlags.VertexBit, 16, (uint)sizeof(MeshPush), &push);
-            _vk.CmdPushConstants(cb, _pipelineLayout, ShaderStageFlags.VertexBit | ShaderStageFlags.FragmentBit, 40, 4, &textureIndex);
-            _vk.CmdBindIndexBuffer(cb, mesh.Indices.Buffer, 0, IndexType.Uint32);
+            PushTextureIndexIfNeeded(cb, textureIndex, false, ref descriptor);
+            if (lastIndices.Handle != mesh.Indices.Buffer.Handle)
+            {
+                _vk.CmdBindIndexBuffer(cb, mesh.Indices.Buffer, 0, IndexType.Uint32);
+                lastIndices = mesh.Indices.Buffer;
+            }
             _vk.CmdDrawIndexed(cb, (uint)batch.Geometry.Indices.Length, (uint)batch.Instances.Length, 0, 0, 0);
             _meshOffscreenCalls++;
             if (shadow) _meshShadowCalls++;

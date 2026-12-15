@@ -1,5 +1,5 @@
 // node scripts/Test-GalleryBrowser.cjs path/to/wwwroot new-artifact-folder
-// Uses the published .NET loader, compressed assemblies and actual browser rendering surface.
+// Checks the native WebAssembly module, compressed resources and browser rendering surface.
 const { strict: assert } = require("node:assert");
 const { once } = require("node:events");
 const { pathToFileURL } = require("node:url");
@@ -323,7 +323,78 @@ async function compatibility(browser, base) {
     }
 }
 
+async function mobile(browser, base) {
+    const context = await browser.newContext({
+        viewport: { width: 390, height: 844 }, isMobile: true, deviceScaleFactor: 3, locale: "ko-KR", hasTouch: true
+    });
+    const page = await context.newPage();
+    const errors = [];
+    page.on("pageerror", error => errors.push(error.message));
+    page.on("console", event => { if (event.type() === "error") errors.push(event.text()); });
+    const input = await context.newCDPSession(page);
+    const contact = (type, x, y) => input.send("Input.dispatchTouchEvent", {
+        type: "touch" + type, touchPoints: x === undefined ? [] : [{ x, y, id: 1 }]
+    });
+    async function swipe(x, from, to) {
+        await contact("Start", x, from);
+        for (let n = 1; n <= 10; n++) {
+            await page.waitForTimeout(18);
+            await contact("Move", x, from + (to - from) * n / 10);
+        }
+        await contact("End");
+    }
+    const editor = () => page.evaluate(() => duxel.semantics().find(n => n.role === "Edit" && n.value?.includes("Message60")));
+    const button = name => page.evaluate(name => duxel.semantics().find(n => n.name === name && n.role !== "Label"), name);
+    try {
+        await page.goto(rendererQuery(base + "?inspect=1&lang=ko&page=CodeView"), { waitUntil: "domcontentloaded" });
+        await page.waitForFunction(() => window.duxel?.stats?.frames >= 2, null, { timeout: 60000 });
+        const initial = await editor();
+        assert(initial, "Missing CodeView on a phone");
+        const x = initial.x + 110, y = initial.y + 103;
+        await swipe(x, y, y - 136);
+        await page.waitForFunction(() => duxel.semantics().some(n => n.role === "Edit" && n.scrollY > 80));
+        const scrolled = await editor();
+        assert.equal(scrolled.anchor, scrolled.caret, "Swiping must leave no selection");
+        assert.equal(await button("복사"), undefined);
+        await contact("Start", x, scrolled.y + 81);
+        await page.waitForFunction(() => duxel.semantics().some(n => n.role === "Edit" && n.anchor !== n.caret));
+        await contact("End");
+        await page.waitForFunction(() => duxel.semantics().some(n => n.name === "복사" && n.role !== "Label"));
+        const word = await editor();
+        assert.match(word.value.slice(Math.min(word.anchor, word.caret), Math.max(word.anchor, word.caret)), /^\w+$/);
+        const copy = await button("복사");
+        await page.touchscreen.tap(copy.x + copy.w / 2, copy.y + copy.h / 2);
+        await page.waitForFunction(() => !duxel.semantics().some(n => n.name === "복사"));
+        const copied = await editor();
+        assert.equal(copied.anchor, copied.caret);
+        await swipe(x, y, y - 170);
+        await page.waitForFunction(offset => duxel.semantics().some(n => n.role === "Edit" && n.scrollY > offset + 80), word.scrollY);
+        const menu = await button("탐색 메뉴 열기");
+        await page.touchscreen.tap(menu.x + 10, menu.y + 10);
+        await page.waitForFunction(() => duxel.semantics().some(n => n.name === "갤러리 탐색"));
+        await swipe(138, 660, 150);
+        await page.waitForFunction(() => duxel.semantics().some(n => n.name === "갤러리 탐색" && n.scrollY > 50));
+        assert.deepEqual(errors, []);
+        console.log("Passed phone CodeView swipe, long press, copy, next swipe and navigation");
+    } catch (error) {
+        await page.screenshot({ path: path.join(output, "mobile-failure.png") });
+        throw error;
+    } finally {
+        await context.close();
+    }
+}
+
 async function run() {
+    const files = fs.readdirSync(root, { recursive: true });
+    const modules = files.filter(f => f.endsWith(".wasm"));
+    assert.deepEqual(modules, [path.join("_framework", "dotnet.native.wasm")]);
+    assert(!files.some(f => /\.(dll|pdb|webcil|exe)(\.gz|\.br)?$/i.test(f)), "Unexpected managed or desktop output");
+    const bundle = fs.readFileSync(path.join(root, "_framework", "duxel.assets"));
+    assert.equal(bundle.toString("ascii", 0, 4), "DXA1");
+    const wasm = new WebAssembly.Module(fs.readFileSync(path.join(root, modules[0])));
+    const exports = WebAssembly.Module.exports(wasm).filter(e => e.kind === "function").map(e => e.name);
+    for (const name of ["duxel_Host_Frame", "duxel_Host_Compose", "duxel_GallerySite_Pages", "duxel_GallerySite_Select"])
+        assert(exports.includes(name), "Missing native export " + name);
     fs.mkdirSync(output, { recursive: true });
     assert(!fs.existsSync(path.join(output, "browser.log")) && !fs.existsSync(path.join(output, "pages.json")), "Use a new output directory");
     server.listen(0, "127.0.0.1");
@@ -339,6 +410,7 @@ async function run() {
         const base = "http://127.0.0.1:" + server.address().port + "/demo/";
         await exercise(page, base);
         await page.close();
+        if (engine === chromium) await mobile(browser, base);
         if (channel === "chrome" && expected !== "webgl2") await compatibility(browser, base);
     } finally {
         await browser.close();

@@ -15,6 +15,7 @@ internal sealed partial class BrowserInput : IUiClipboard, IUiImeHandler
     private bool _touch;
     private string _clipboard = "";
     private string? _owner;
+    internal bool Editing => _owner is not null;
     internal string? Preedit { get; set; }
 
     public bool SuppliesCommittedText => false;
@@ -95,11 +96,20 @@ internal sealed partial class BrowserInput : IUiClipboard, IUiImeHandler
         if (input.Count > 0) _pending.Add(Snapshot() with { CharEvents = input });
     }
 
+    internal void CancelPointer()
+    {
+        // Losing capture ends the contact without a click or a tap.
+        _buttons = 0;
+        _position = new(-1000, -1000);
+        _pending.Add(Snapshot());
+    }
+
     internal void Blur()
     {
         Preedit = null;
         foreach (var key in _held.ToArray()) Key(key.ToString(), false, default, false);
-        Pointer(new(-1000, -1000), 0, 0, 0, default, false);
+        CancelPointer();
+        _modifiers = default;
     }
 
     internal void BeginFrame(UiContext context, UiFrameInfo frame, UiRect clip)

@@ -31,7 +31,7 @@ export function createTextServices() {
     async function loadAsset(path, bytes) {
         if (/\.(otf|ttf|woff2)$/i.test(path)) {
             const family = "DuxelFont" + fonts.size;
-            // MountAssetsAsync loads several fonts concurrently. Reserve the family
+            // The asset loader registers several fonts concurrently. Reserve the family
             // in manifest order before yielding, including regular and filled icons.
             fonts.set(path, family);
             const font = await new FontFace(family, bytes.slice()).load();

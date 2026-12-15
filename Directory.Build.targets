@@ -1,4 +1,9 @@
 <Project>
+  <!-- The 0.5 game runtime requires .NET 11. Keep the existing Gallery
+       targets functional on .NET 8-10 with the last multi-target release. -->
+  <PropertyGroup Condition="$(TargetFramework.StartsWith('net8.')) or $(TargetFramework.StartsWith('net9.')) or $(TargetFramework.StartsWith('net10.'))">
+    <DuxelGameVersion>0.4.786</DuxelGameVersion>
+  </PropertyGroup>
   <!-- The DSL package uses its own nuspec. Other published packages use SDK pack. -->
   <ItemGroup Condition="'$(IsPackable)' == 'true' and $(PackageId.StartsWith('Duxel.')) and '$(NuspecFile)' == ''">
     <None Include="$(MSBuildThisFileDirectory)LICENSE;$(MSBuildThisFileDirectory)NOTICE" Pack="true" PackagePath="/">

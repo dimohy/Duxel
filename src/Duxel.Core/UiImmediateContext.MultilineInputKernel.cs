@@ -272,7 +272,7 @@ public sealed partial class UiImmediateContext
                     text, !readOnly, ref caretIndex, ref selection, out var pan, out suggestTouchSelection);
                 if (pan != default)
                 {
-                    var offset = ClampTextScroll(new(scrollX, scrollY), pan, new(maxScrollX, maxScroll));
+                    var offset = ScrollTextAndAncestors(new(scrollX, scrollY), pan, new(maxScrollX, maxScroll));
                     (scrollX, scrollY) = (offset.X, offset.Y);
                     dragSelecting = true;
                 }

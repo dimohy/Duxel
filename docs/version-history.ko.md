@@ -1,5 +1,12 @@
 # Duxel 버전 이력
 
+## 0.5.0
+
+- [웹 갤러리](https://duxel.slogs.dev/gallery/?lang=ko)는 C# 코드를 CoreCLR NativeAOT로 미리 컴파일해 실행합니다. WebGPU를 우선 사용하고, 초기화에 실패하면 WebGL 2로 전환합니다.
+- 휴대폰에서 코드를 손가락으로 밀어 읽고, 단어를 길게 눌러 복사할 수 있습니다. 좁은 화면에서는 메뉴를 열어 예제를 선택하세요.
+- [브라우저 호스트](browser.ko.md)를 NuGet으로 설치할 수 있습니다. 공통 라이브러리와 데스크톱 호스트는 .NET 8~11을 지원하고 [Duxel.Game 0.5.0](game.ko.md)은 .NET 11을 사용합니다.
+- Vulkan 렌더러에서 연속으로 메시를 그릴 때 같은 파이프라인과 텍스처를 다시 설정하는 작업을 줄였습니다.
+
 ## 0.4.790
 
 - [웹 갤러리](https://duxel.slogs.dev/gallery/?lang=ko)에서 위젯, 즉시 모드 GUI와 3D 장면을 조작할 수 있습니다. WebGPU로 그리고 초기화에 실패하면 WebGL 2를 사용합니다.

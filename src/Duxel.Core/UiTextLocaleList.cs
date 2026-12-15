@@ -156,7 +156,9 @@ internal static class UiTextLocaleList
 
         private static ScriptData Load()
         {
-            using var resource = typeof(UiTextLocaleList).Assembly.GetManifestResourceStream("Duxel.Core.TextLocaleScripts")
+            using var resource = OperatingSystem.IsBrowser()
+                ? File.OpenRead("/.duxel/Duxel.Core.TextLocaleScripts")
+                : typeof(UiTextLocaleList).Assembly.GetManifestResourceStream("Duxel.Core.TextLocaleScripts")
                 ?? throw new InvalidOperationException("The Unicode locale script data is unavailable.");
             using var reader = new BinaryReader(new GZipStream(resource, CompressionMode.Decompress));
             if (!reader.ReadBytes(4).AsSpan().SequenceEqual("DLS1"u8))

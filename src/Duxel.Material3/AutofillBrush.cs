@@ -15,7 +15,10 @@ public sealed record Material3AutofillChecker(UiColor First, UiColor Second, flo
 {
     private static readonly Lazy<UiShaderBrushProgram> Program = new(() =>
     {
-        using var stream = typeof(Material3AutofillChecker).Assembly.GetManifestResourceStream("Duxel.Material3.Shaders.autofill_checker.comp.spv")
+        const string shader = "Duxel.Material3.Shaders.autofill_checker.comp.spv";
+        using var stream = OperatingSystem.IsBrowser()
+            ? File.OpenRead("/.duxel/" + shader)
+            : typeof(Material3AutofillChecker).Assembly.GetManifestResourceStream(shader)
             ?? throw new InvalidOperationException("The Material checker shader is missing.");
         var code = new byte[checked((int)stream.Length)];
         stream.ReadExactly(code);

@@ -339,6 +339,7 @@
     <Compile Include="../../samples/Duxel.Gallery/GalleryComponentExamples.cs" Link="Observer/GalleryComponentExamples.cs" />
     <Compile Include="../../samples/Duxel.Gallery/GallerySample.cs" Link="GallerySample.cs" />
     <Compile Include="../../samples/Duxel.Gallery/GalleryPageFrame.cs" Link="Observer/GalleryPageFrame.cs" />
+    <Compile Include="../../samples/Duxel.Gallery/GalleryResource.cs" Link="Observer/GalleryResource.cs" />
     <Compile Include="../../samples/Duxel.Gallery/BezierPage.cs" Link="Observer/BezierPage.cs" />
     <Compile Include="../../samples/Duxel.Gallery/WindpostPage.cs" Link="Observer/WindpostPage.cs" />
     <Compile Include="../../samples/Duxel.Gallery/OrderDeskPage.cs" Link="Observer/OrderDeskPage.cs" />

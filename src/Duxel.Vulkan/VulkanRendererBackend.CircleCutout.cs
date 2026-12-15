@@ -27,7 +27,7 @@ public sealed unsafe partial class VulkanRendererBackend
         _ => throw new ArgumentOutOfRangeException(nameof(mode))
     };
 
-    private void ApplyPaintPipeline(CommandBuffer commandBuffer, bool cutout, bool backdrop, ref CommandPipelineState state, bool opaqueMaterial = false)
+    private void ApplyPaintPipeline(CommandBuffer commandBuffer, bool cutout, bool backdrop, ref CommandPipelineState state, bool opaqueMaterial = false, Pipeline mesh = default)
     {
         var mode = state.DepthMode;
         if (backdrop && mode is 2 or 4 or 6 or 8)
@@ -38,9 +38,9 @@ public sealed unsafe partial class VulkanRendererBackend
         var useMaterialDepthMask = opaqueMaterial && !cutout && !backdrop && !projected
             && mode is 2 or 4 or 6 or 8 && _materialDepthMaskPipelines[(mode - 2) / 2].Handle != 0;
         if (state.MaterialDepthMask == useMaterialDepthMask && state.CircleCutoutEnabled == cutout && state.BackdropCompositeEnabled == backdrop
-            && state.ProjectedCaptureEnabled == projected)
+            && state.ProjectedCaptureEnabled == projected && state.MeshPipeline.Handle == mesh.Handle)
             return;
-        var pipeline = useMaterialDepthMask
+        var pipeline = mesh.Handle != 0 ? mesh : useMaterialDepthMask
             ? _materialDepthMaskPipelines[(mode - 2) / 2]
             : GetUnmaskedPipeline(mode);
         if (projected)
@@ -72,6 +72,7 @@ public sealed unsafe partial class VulkanRendererBackend
         }
         _vk.CmdBindPipeline(commandBuffer, PipelineBindPoint.Graphics, pipeline);
         ObserveValidationDepthMask4(mode, useMaterialDepthMask);
+        state.MeshPipeline = mesh;
         state.MaterialDepthMask = useMaterialDepthMask;
         state.CircleCutoutEnabled = cutout;
         state.BackdropCompositeEnabled = backdrop;

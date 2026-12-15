@@ -72,7 +72,7 @@ export async function pipelines(device, format) {
 // Uniform pages and streamed geometry are reused across frames. Each draw receives
 // a distinct slice, even if the same .NET scratch storage is reused in the next call.
 export function frameBuffers(device) {
-    const pages = [], streams = [];
+    const pages = [], streams = [], instancePages = [];
     const stride = Math.max(uniformBytes,device.limits.minUniformBufferOffsetAlignment);
     const pageBytes = stride*1024;
     const {UNIFORM,VERTEX,INDEX,COPY_DST,STORAGE} = GPUBufferUsage;
@@ -90,6 +90,23 @@ export function frameBuffers(device) {
         const at = offset/4;
         return {binding:page.binding, offset, floats:page.floats.subarray(at,at+64), words:page.words.subarray(at,at+64)};
     }
+    // Pack small immutable slices for the shadow and color passes into the same
+    // upload. A large batch gets its own page and never straddles two buffers.
+    let instanceIndex = 0;
+    function instances(bytes) {
+        let page = instancePages[instanceIndex];
+        if (page?.used && page.used + bytes.byteLength > page.cpu.byteLength)
+            page = instancePages[++instanceIndex];
+        if (!page || page.cpu.byteLength < bytes.byteLength) {
+            page?.gpu.destroy();
+            const size = Math.max(128*1024,2**Math.ceil(Math.log2(bytes.byteLength)));
+            page = instancePages[instanceIndex] = {gpu:buffer(size,VERTEX),cpu:new Uint8Array(size),used:0};
+        }
+        const offset = page.used;
+        page.cpu.set(bytes,offset);
+        page.used += bytes.byteLength;
+        return {buffer:page.gpu,offset};
+    }
     function stream(bytes) {
         let item = streams[slot];
         if (!item || item.size < bytes.byteLength) {
@@ -106,11 +123,17 @@ export function frameBuffers(device) {
             const page = pages[i];
             device.queue.writeBuffer(page.binding.buffer,0,page.words.buffer,0,Math.min(1024,index-i*1024)*stride);
         }
-        slot = index = 0;
+        for(let i=0;i<=instanceIndex && i<instancePages.length;i++) {
+            const page = instancePages[i];
+            if (page.used) device.queue.writeBuffer(page.gpu,0,page.cpu.buffer,0,page.used);
+            page.used = 0;
+        }
+        slot = index = instanceIndex = 0;
     }
     function dispose() {
         for(const p of pages) p.binding.buffer.destroy();
         for(const b of streams) b.destroy();
+        for(const page of instancePages) page.gpu.destroy();
     }
-    return {constants,stream,flush,dispose};
+    return {constants,stream,instances,flush,dispose};
 }

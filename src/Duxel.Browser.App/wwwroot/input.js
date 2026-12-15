@@ -7,7 +7,7 @@ const keys = {
 };
 const mods = e => Number(e.ctrlKey || e.metaKey) | (e.shiftKey << 1) | (e.altKey << 2) | (e.metaKey << 3);
 
-export function connectInput(canvas, host, requestFrame, signal, flush) {
+export function connectInput(canvas, host, requestFrame, signal, flush, contacts) {
     const ime = document.createElement("textarea");
     ime.className = "duxel-ime";
     ime.tabIndex = -1;
@@ -17,6 +17,19 @@ export function connectInput(canvas, host, requestFrame, signal, flush) {
     canvas.after(ime);
     signal.addEventListener("abort", () => ime.remove());
     let editing = false, composing = false, committed = "", active = null, copyEvent;
+
+    // A soft keyboard can shrink the visual viewport without resizing the
+    // layout viewport. Keep the active editor and the game controls above it.
+    // Leave desktop zoom and pinch gestures alone.
+    const viewport = window.visualViewport;
+    function fitEditor() {
+        const style = document.body.style;
+        if (editing && viewport?.scale === 1 && viewport.height > 0 && viewport.height < innerHeight)
+            style.setProperty("--duxel-visible-height", viewport.height + "px");
+        else style.removeProperty("--duxel-visible-height");
+    }
+    viewport?.addEventListener("resize", fitEditor, { signal });
+    signal.addEventListener("abort", () => document.body.style.removeProperty("--duxel-visible-height"));
 
     function focus() {
         const target = editing ? ime : canvas;
@@ -44,8 +57,37 @@ export function connectInput(canvas, host, requestFrame, signal, flush) {
         } else if (drag?.locked) endDrag(true);
     }, { signal });
 
+    // A game can claim several touches at once. Fingers targeting regular widgets
+    // continue to use the normal single-contact editing and scroll path.
+    const claimed = new Set();
+    function contact(e) {
+        const down = e.type === "pointerdown";
+        if (!down && !claimed.has(e.pointerId)) return false;
+        if (e.type === "pointerleave") return true;
+        const bounds = canvas.getBoundingClientRect();
+        const phase = down ? 0 : e.type === "pointermove" ? 1 : e.type === "pointerup" ? 2 : 3;
+        const handled = contacts.contact(e.pointerId, phase, e.clientX - bounds.left, e.clientY - bounds.top, e.timeStamp);
+        if (down) {
+            if (!handled) return false;
+            claimed.add(e.pointerId);
+            canvas.setPointerCapture(e.pointerId);
+        } else if (phase >= 2) claimed.delete(e.pointerId);
+        if (e.cancelable) e.preventDefault();
+        if (phase === 2) flush();
+        else requestFrame();
+        return true;
+    }
     function pointer(e) {
+        if (contacts && e.pointerType === "touch" && contact(e)) return;
         if (!e.isPrimary || (active !== null && e.pointerId !== active)) return;
+        if (e.type === "pointercancel" || e.type === "lostpointercapture") {
+            if (active === null) return;
+            active = null;
+            endDrag(true);
+            host.CancelPointer();
+            requestFrame();
+            return;
+        }
         const bounds = canvas.getBoundingClientRect();
         const x = drag?.x ?? e.clientX - bounds.left, y = drag?.y ?? e.clientY - bounds.top;
         if (e.type === "pointerdown") {
@@ -56,20 +98,23 @@ export function connectInput(canvas, host, requestFrame, signal, flush) {
             focus();
             e.preventDefault();
         }
-        if (e.type === "pointerup" || e.type === "pointercancel") active = null;
+        if (e.type === "pointerup") active = null;
         if (!drag && e.pointerType === "mouse" && e.button === 2 && (e.buttons & 2) && host.BeginRelative()) {
             drag = { x, y, locked: false };
             canvas.requestPointerLock?.()?.catch(() => { /* Continue with regular pointer capture. */ });
         } else if (drag) {
-            if (e.type === "pointercancel" || !(e.buttons & 2)) endDrag(e.type === "pointercancel");
+            if (!(e.buttons & 2)) endDrag(false);
             else if (e.type === "pointermove") host.MoveRelative(Math.round(e.movementX), Math.round(e.movementY));
         }
         const outside = e.type === "pointerleave" && active === null;
-        host.Pointer(outside ? -1000 : x, outside ? -1000 : y, e.type === "pointercancel" ? 0 : e.buttons,
+        host.Pointer(outside ? -1000 : x, outside ? -1000 : y, e.buttons,
             0, 0, mods(e), e.pointerType !== "mouse");
-        requestFrame();
+        // Commit focus within the gesture. Mobile keyboards may ignore focus
+        // deferred until the next animation frame.
+        if (e.type === "pointerup" && e.pointerType === "touch") flush();
+        else requestFrame();
     }
-    for (const type of ["pointerdown", "pointerup", "pointermove", "pointercancel", "pointerleave"])
+    for (const type of ["pointerdown", "pointerup", "pointermove", "pointercancel", "lostpointercapture", "pointerleave"])
         canvas.addEventListener(type, pointer, { signal });
     canvas.addEventListener("contextmenu", e => e.preventDefault(), { signal });
     canvas.addEventListener("wheel", e => {
@@ -118,8 +163,33 @@ export function connectInput(canvas, host, requestFrame, signal, flush) {
         insert(committed);
         setTimeout(() => { committed = ""; }, 0);
     }, { signal });
+    // Software keyboards can send editing intents without physical key codes.
+    // Hardware keys handled in key() already prevent the corresponding default.
+    function editKey(e) {
+        switch (e.inputType) {
+            case "deleteContentBackward": return "Backspace";
+            case "deleteContentForward": return "Delete";
+            case "insertParagraph": case "insertLineBreak": return "Enter";
+            default: return "";
+        }
+    }
+    function virtualKey(code) {
+        host.Key(code, true, 0, false);
+        host.Key(code, false, 0, false);
+        ime.value = "";
+        requestFrame();
+    }
+    ime.addEventListener("beforeinput", e => {
+        if (!editing || composing || e.isComposing || !e.cancelable) return;
+        const code = editKey(e);
+        if (!code) return;
+        e.preventDefault();
+        virtualKey(code);
+    }, { signal });
     ime.addEventListener("input", e => {
         if (e.isComposing || composing) return;
+        const code = editKey(e);
+        if (code) { virtualKey(code); return; }
         const text = e.data ?? ime.value;
         if (committed && text === committed) { committed = ""; ime.value = ""; return; }
         insert(text);
@@ -139,13 +209,19 @@ export function connectInput(canvas, host, requestFrame, signal, flush) {
             finally { copyEvent = null; }
         }, { signal });
     }
-    window.addEventListener("blur", () => {
+    function releaseInput() {
+        claimed.clear();
+        contacts?.cancel();
         active = null;
         endDrag(true);
         composing = false;
         host.Blur();
         requestFrame();
+    }
+    document.addEventListener("visibilitychange", () => {
+        if (document.hidden) releaseInput();
     }, { signal });
+    window.addEventListener("blur", releaseInput, { signal });
     window.addEventListener("focus", () => { focus(); requestFrame(); }, { signal });
 
     return {
@@ -157,7 +233,7 @@ export function connectInput(canvas, host, requestFrame, signal, flush) {
         setCursor(type, text) {
             const cursor = drag ? "none" : cursors[type] || "default";
             if (canvas.style.cursor !== cursor) canvas.style.cursor = cursor;
-            if (editing !== text) { editing = text; focus(); }
+            if (editing !== text) { editing = text; fitEditor(); focus(); }
         },
         copy(text) {
             if (copyEvent) copyEvent.clipboardData.setData("text/plain", text);

@@ -11,7 +11,18 @@ internal sealed partial class BrowserText : IPlatformTextBackend, IPlatformTextL
     IPlatformFontMetricsBackend, IPlatformTextGeometryBackend, IPlatformTextParagraphBackend,
     IPlatformFontVariantBackend, IPlatformVectorTextBackend, IPlatformTextParagraphOutlineBackend
 {
-    public ulong TextLayoutVersion => 0;
+    // Cross the WASM boundary only on misses. Keep long documents out of this
+    // cache and include shaping options and size in the key.
+    private readonly Dictionary<(string, float), PlatformFontMetrics> _fontMetrics = [];
+    private readonly Dictionary<PlatformTextMeasureRequest, PlatformTextLayoutResult> _layouts = [];
+    public ulong TextLayoutVersion { get; private set; }
+
+    public void FontsChanged()
+    {
+        _fontMetrics.Clear();
+        _layouts.Clear();
+        TextLayoutVersion++;
+    }
 
     [JSImport("text.metrics", "duxel")]
     private static partial double[] Metrics(string font, double size, string text, double spacing, bool rtl);
@@ -29,6 +40,8 @@ internal sealed partial class BrowserText : IPlatformTextBackend, IPlatformTextL
 
     public bool TryGetFontMetrics(string fontPath, float fontSize, out PlatformFontMetrics metrics)
     {
+        var key = (fontPath, fontSize);
+        if (_fontMetrics.TryGetValue(key, out metrics)) return true;
         var m = Metrics(fontPath, fontSize, "Hg", 0, false);
         var stroke = Math.Max(1, fontSize / 16);
         metrics = new((float)m[3], (float)m[6], 0)
@@ -36,13 +49,22 @@ internal sealed partial class BrowserText : IPlatformTextBackend, IPlatformTextL
             Underline = new(-fontSize * .12f, stroke), LineThrough = new(fontSize * .3f, stroke),
             VerticalBounds = new((float)m[3], (float)m[6])
         };
+        if (_fontMetrics.Count >= 128) _fontMetrics.Clear();
+        _fontMetrics.Add(key, metrics);
         return true;
     }
 
     public bool TryLayout(in PlatformTextMeasureRequest request, out PlatformTextLayoutResult result)
     {
+        bool cache = request.Text.Length <= 128;
+        if (cache && _layouts.TryGetValue(request, out result)) return true;
         var m = Metrics(request.FontPath, request.FontSize, request.Text, request.LetterSpacing, request.RightToLeft);
         result = new((int)m[0], (int)m[1], (float)m[2], (float)m[3], (float)m[4]) { OriginX = (float)m[5] };
+        if (cache)
+        {
+            if (_layouts.Count >= 2048) _layouts.Clear();
+            _layouts.Add(request, result);
+        }
         return true;
     }
 

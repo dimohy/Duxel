@@ -331,7 +331,7 @@ internal static class GalleryPageSource
 
     internal static string ReadAsset(string file)
     {
-        using var stream = typeof(GalleryPageSource).Assembly.GetManifestResourceStream("GallerySource." + file)
+        using var stream = GalleryResource.Open("GallerySource." + file)
             ?? throw new InvalidOperationException("Gallery source resource is missing : " + file);
         using var reader = new StreamReader(stream, System.Text.Encoding.UTF8);
         return reader.ReadToEnd().Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n');

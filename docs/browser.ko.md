@@ -2,7 +2,7 @@
 
 [English](browser.md) · [갤러리 둘러보기](gallery-navigation.ko.md)
 
-[웹 갤러리 프로젝트](../samples/Duxel.Gallery.Browser/Duxel.Gallery.Browser.csproj)는 데스크톱과 같은 C# `ObserverScreen`, 위젯, YAML 뷰와 즉시 모드 화면을 사용합니다. [브라우저 호스트](../src/Duxel.Browser.App/BrowserApp.cs)는 .NET 11 WebAssembly에서 실행됩니다. WebGPU로 도형과 3D 메시를 그리고 그림자와 후처리, 입자 시뮬레이션을 처리합니다. 글자와 벡터 그림에는 브라우저 글꼴과 Canvas 2D를 씁니다.
+[웹 갤러리 프로젝트](../samples/Duxel.Gallery.Browser/Duxel.Gallery.Browser.csproj)는 데스크톱과 같은 C# `ObserverScreen`, 위젯, YAML 뷰와 즉시 모드 화면을 사용합니다. [브라우저 호스트](../src/Duxel.Browser.App/BrowserApp.cs)는 .NET 11 앱을 네이티브 WebAssembly로 컴파일해 실행합니다. WebGPU로 도형과 3D 메시를 그리고 그림자와 후처리, 입자 시뮬레이션을 처리합니다. 글자와 벡터 그림에는 브라우저 글꼴과 Canvas 2D를 씁니다.
 
 [Duxel 홈페이지](https://duxel.slogs.dev/?lang=ko)에서 풍차의 시간대와 풍속을 바꾸거나 [웹 갤러리](https://duxel.slogs.dev/gallery/?lang=ko)를 열어 보세요. 홈페이지의 풍차도 갤러리와 같은 C# `WindmillScene`을 실행합니다.
 
@@ -14,11 +14,13 @@
 
 ## 웹 갤러리 열기
 
-저장소 루트에서 [global.json](../global.json)에 지정한 .NET SDK로 다음 명령을 실행합니다.
+**웹 빌드 미리 보기**는 Windows x64와 .NET SDK 11.0.101에서 검증했습니다. 이 SDK로 `dotnet workload install wasm-tools`를 실행해 Emscripten 6.0.2를 포함한 11.0.1 도구를 설치하세요. 빌드가 끝나면 다른 기기에서도 브라우저만으로 실행할 수 있습니다. 저장소 루트에서 [global.json](../global.json)에 맞는 SDK를 사용하세요.
 
 ```sh
 dotnet publish samples/Duxel.Gallery.Browser -c Release -o artifacts/gallery-browser
 ```
+
+웹판을 처음 빌드할 때는 Microsoft의 공개 개발 피드에 접속합니다. 앱은 `net11.0`을 대상으로 합니다. 웹 실행 파일을 만드는 단계에만 [CoreCLR NativeAOT 도구](../src/Duxel.Browser.Compiler/Toolchain.cs)와 브라우저 런타임 `12.0.0-alpha.1.26614.131`을 사용합니다. 두 패키지의 SHA-512를 확인하고 [호스트](../src/Duxel.Browser.Compiler/native/README.md)를 연결합니다. [브라우저 NativeAOT](https://github.com/dotnet/runtime/pull/139028)는 개발 중입니다. [컴파일러 문제](https://github.com/dotnet/runtime/issues/139318)를 피하기 위해 [빌드 중 만든 CoreLib 사본](../src/Duxel.Browser.Compiler/CoreLibWorkaround.cs)에서 파일 입출력 메서드 두 개만 최적화를 끕니다. 설치한 SDK와 캐시의 원본은 그대로 둡니다.
 
 **`artifacts/gallery-browser/wwwroot/preview.html`을 더블클릭하세요.** 실행에 필요한 런타임과 화면, 스크립트, 글꼴을 모두 담았습니다. 이 파일 하나만 다른 폴더로 복사해도 인터넷 없이 열 수 있습니다. 브라우저가 `DecompressionStream`과 Blob 주소로 불러오는 모듈을 지원해야 합니다. 신뢰할 수 있는 출처에서 받은 파일만 여세요.
 
@@ -31,17 +33,38 @@ python -m http.server 51879 --bind 127.0.0.1 --directory artifacts/gallery-brows
 [풍차 언덕](http://127.0.0.1:51879/?lang=ko&page=Windmill%20Hill)에서 풍속과 시간대를 바꿔 보세요. [윈드포스트 3D](http://127.0.0.1:51879/?lang=ko&page=Windpost%203D)에서는 하늘을 끌어 시점을 옮긴 뒤 그림자와 후처리를 켜고 끌 수 있습니다. 서버를 종료하려면 터미널에서 Ctrl+C를 누릅니다.
 
 - 주소의 `lang`에는 `ko`(기본값), `en`, `ja`, `zh-Hans`를 쓸 수 있습니다. 밝은 테마로 시작하려면 `theme=light`를 추가하세요.
-- 메뉴에서 한글이나 영문으로 검색하고 Enter를 누르면 첫 결과가 열립니다. 창이 좁으면 버튼으로 탐색 메뉴를 엽니다.
+- 메뉴에서 한글이나 영문으로 검색하고 Enter를 누르면 첫 결과가 열립니다. 창이 좁으면 버튼으로 탐색 메뉴를 엽니다. 코드 보기에서 손가락을 밀면 내용이 움직이고, 단어를 길게 누르면 복사 메뉴가 열립니다.
 - WebAssembly와 WebGPU 또는 WebGL 2, ES 모듈, `Intl.Segmenter`를 지원하는 브라우저가 필요합니다. WebGL 2로 입자 예제를 실행하려면 부동 소수점 렌더 타깃이 필요합니다.
 - 탐색기에서 배포 폴더의 `index.html`을 열면 같은 폴더의 `preview.html`로 이동합니다. HTTP나 HTTPS로 서비스할 때는 `preview.html`을 생략해도 됩니다. 웹 서버가 `.wasm`은 `application/wasm`으로, `.js`는 `text/javascript`로 보내도록 설정하세요. `_framework/`, `duxel/`, `fonts/`를 포함해 폴더 구조를 유지합니다. 미리 압축한 파일을 보낼 때는 압축 형식에 맞는 응답 헤더도 보내야 합니다. 이를 지원하지 않는 서버에서는 원본 파일을 그대로 보내면 됩니다.
+- `_framework/dotnet.native.wasm` 하나에 코드가 들어 있습니다. 빌드할 때 호출할 함수와 리소스를 지정하고 사용하지 않는 코드를 제거합니다. IL 인터프리터나 ReadyToRun 실행 경로는 없습니다. `_framework/duxel.assets`는 글꼴, 예제 등 공개 파일을 담습니다. `.br` 파일은 원본과 같은 URL에서 `Content-Encoding: br`로 전송하세요.
 
 ## C# 화면 연결하기
 
-[Program.cs](../samples/Duxel.Gallery.Browser/Program.cs)와 [index.html](../samples/Duxel.Gallery.Browser/wwwroot/index.html)을 참고하세요. 예제는 [.NET WebAssembly SDK](https://learn.microsoft.com/en-us/aspnet/core/client-side/dotnet-interop/wasm-browser-app?view=aspnetcore-11.0)와 캔버스 하나를 사용합니다. 소스 프로젝트를 참조한다면 예제처럼 [웹 파일을 복사하는 빌드 설정](../src/Duxel.Browser.App/buildTransitive/Duxel.Browser.App.targets)을 직접 가져옵니다. 같은 버전으로 만든 로컬 `Duxel.Browser.App` 패키지를 참조하면 NuGet이 이 설정을 자동으로 가져옵니다.
+[브라우저 호스트 패키지](https://www.nuget.org/packages/Duxel.Browser.App/0.5.0)를 쓰면 NuGet이 [빌드 설정](../src/Duxel.Browser.App/buildTransitive/Duxel.Browser.App.targets)을 자동으로 가져옵니다. 프로젝트를 직접 참조한다면 [갤러리 예제](../samples/Duxel.Gallery.Browser/Duxel.Gallery.Browser.csproj)처럼 해당 파일을 명시적으로 가져오세요. `RuntimeIdentifier`나 `PublishReadyToRun`은 설정하지 않습니다.
 
-1. 공개해도 되는 파일만 `DuxelAssets/Assets/sky.png` 같은 이름으로 어셈블리에 포함합니다. 화면을 만들기 전에 `await BrowserApp.MountAssetsAsync(Assembly.GetExecutingAssembly())`를 호출합니다. `AppContext.BaseDirectory`를 기준으로 파일을 읽을 수 있습니다. 경로는 대소문자를 구분하며 가상 파일은 현재 탭에서만 유효합니다.
+```xml
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <UseAppHost>false</UseAppHost>
+    <GenerateRuntimeConfigurationFiles>false</GenerateRuntimeConfigurationFiles>
+    <DuxelBrowserNativeAot>true</DuxelBrowserNativeAot>
+    <DuxelBrowserPreview>true</DuxelBrowserPreview>
+  </PropertyGroup>
+  <ItemGroup>
+    <SupportedPlatform Include="browser" />
+    <PackageReference Include="Duxel.Browser.App" Version="0.5.0" />
+    <Content Include="wwwroot/index.html" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>
+```
+
+1. [Program.cs](../samples/Duxel.Gallery.Browser/Program.cs)처럼 시작할 때 `BrowserApp.Initialize()`를 호출합니다. 공개할 파일은 `EmbeddedResource`의 `LogicalName`을 `DuxelAssets/Assets/sky.png`처럼 지정하면 탭 안에서 `/Assets/sky.png`로 읽을 수 있습니다. `DuxelResources/`로 시작하는 단일 이름은 `BrowserApp.OpenResource(name)`으로 엽니다. 대소문자를 구분합니다.
 2. `BrowserApp.Run(screen)`을 호출한 뒤 Main에서 반환합니다. 호스트는 입력을 순서대로 처리하고 예약된 시각에 화면을 그립니다. 그 사이에는 다음 이벤트를 기다립니다. 계속 움직이는 게임에는 `continuous: true`를 쓰거나 `animate` 콜백으로 갱신 여부를 정하세요. 오른쪽 버튼으로 시점을 돌리려면 활성화한 `UiRelativePointer`를 연결합니다. 포인터 잠금은 브라우저가 허용할 때 동작합니다.
-3. `./duxel/duxel.js`에서 `start`를 가져와 캔버스와 로딩 표시 요소를 넘깁니다. 첫 화면을 그리면 캔버스에 `data-ready="true"`가 붙습니다. 브라우저 개발자 도구에서 `window.duxel.stats`로 프레임 수와 그리기 통계를 확인할 수 있습니다. 갤러리의 화면 목록은 `window.gallery.pages()`로 읽고, 원하는 화면은 `window.gallery.select(id)`로 엽니다.
+3. `./duxel/duxel.js`에서 `start`를 가져와 캔버스와 로딩 표시 요소를 넘깁니다. 첫 화면을 그리면 캔버스에 `data-ready="true"`가 붙습니다. 브라우저 개발자 도구에서 `window.duxel.stats`로 프레임 수와 그리기 통계를 확인할 수 있습니다. 갤러리의 화면 목록은 `window.gallery.pages()`로 읽고, 원하는 화면은 `window.gallery.select(id)`로 엽니다. [index.html](../samples/Duxel.Gallery.Browser/wwwroot/index.html)의 스타일시트 링크와 모듈 로딩 방식을 참고하세요.
 
 프레임 통계는 그리기 명령을 제출한 간격을 측정합니다. 실제 표시 시점은 브라우저가 결정합니다. V-Sync를 끄면 타이머로 다음 프레임을 요청합니다. 탭이 숨겨지면 그리기를 멈추고, 화면을 그릴 때는 캔버스 전체를 갱신합니다. 글자 배치와 윤곽선, SVG 필터와 가장자리 표현은 운영체제용 렌더러와 다를 수 있습니다. 사용자 지정 브러시는 `UiShaderBrushProgram.WebGpuShaderBody`에 WGSL을, `WebGlShaderBody`에 GLSL ES를 지정하세요. 데스크톱 전용 네이티브 API를 호출하거나 PC의 임의 경로에서 파일을 읽을 수는 없습니다.
 
@@ -53,7 +76,7 @@ python -m http.server 51879 --bind 127.0.0.1 --directory artifacts/gallery-brows
 node scripts/Test-GalleryBrowser.cjs artifacts/gallery-browser/wwwroot artifacts/browser-check
 ```
 
-검사 도구가 하위 경로에서 갤러리를 열고 모든 화면의 브라우저 오류와 누락된 텍스처를 확인합니다. 한글 조합 입력, 버튼, 창 크기 변경, 여러 영역을 겹쳐 자르는 효과, 입자, 3D 그림자와 후처리도 검사합니다. 결과 폴더에는 화면 캡처와 페이지 전환 시간이 남습니다. 기본 검사는 브라우저의 그래픽 설정을 따르고 선택된 렌더러를 출력합니다. `DUXEL_RENDERER=webgpu`로 기본 WebGPU 선택을 검증하고 `DUXEL_RENDERER=webgl2`로 호환 경로를 검사하세요. Edge로 검사할 때는 `DUXEL_BROWSER=msedge`를 지정하세요. Playwright 버전에 맞는 브라우저를 설치하면 `firefox`와 `webkit`도 지정할 수 있습니다. 두 엔진에서는 한글 입력을 확인하고, Chrome과 Edge에서는 글자가 조합되는 중간 과정까지 확인합니다. Chromium 계열에서는 `DUXEL_WEBGL=software`를 설정하면 SwiftShader로 같은 검사를 실행합니다. 셰이더를 변경할 때는 GPU와 소프트웨어 렌더링을 모두 확인하세요.
+검사 도구는 Wasm 파일 수와 네이티브 함수, 모바일 스크롤과 길게 누르기, 복사와 메뉴 이동을 확인합니다. 검사 도구가 하위 경로에서 갤러리를 열고 모든 화면의 브라우저 오류와 누락된 텍스처를 확인합니다. 한글 조합 입력, 버튼, 창 크기 변경, 여러 영역을 겹쳐 자르는 효과, 입자, 3D 그림자와 후처리도 검사합니다. 결과 폴더에는 화면 캡처와 페이지 전환 시간이 남습니다. 기본 검사는 브라우저의 그래픽 설정을 따르고 선택된 렌더러를 출력합니다. `DUXEL_RENDERER=webgpu`로 기본 WebGPU 선택을 검증하고 `DUXEL_RENDERER=webgl2`로 호환 경로를 검사하세요. Edge로 검사할 때는 `DUXEL_BROWSER=msedge`를 지정하세요. Playwright 버전에 맞는 브라우저를 설치하면 `firefox`와 `webkit`도 지정할 수 있습니다. 두 엔진에서는 한글 입력을 확인하고, Chrome과 Edge에서는 글자가 조합되는 중간 과정까지 확인합니다. Chromium 계열에서는 `DUXEL_WEBGL=software`를 설정하면 SwiftShader로 같은 검사를 실행합니다. 셰이더를 변경할 때는 GPU와 소프트웨어 렌더링을 모두 확인하세요.
 
 ## 홈페이지와 함께 배포하기
 

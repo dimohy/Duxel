@@ -6,7 +6,9 @@ param(
     [switch]$Pack,
     [switch]$NoSkipDuplicate,
     [ValidateSet("All", "Runtime", "Hosts", "Dsl")][string]$PackageSet = "All",
-    [switch]$PackOnly
+    [switch]$PackOnly,
+    [switch]$VerifyOnly,
+    [string]$GameRepository
 )
 
 $ErrorActionPreference = "Stop"
@@ -63,10 +65,16 @@ if ($Version -notmatch '^\d+\.\d+\.\d+(?:[-+][\w.-]+)?$') {
 if ($RuntimeVersion -and ($PackageSet -ne "Dsl" -or $RuntimeVersion -notmatch '^\d+\.\d+\.\d+(?:[-+][\w.-]+)?$')) {
     throw "Use a valid -RuntimeVersion when packing Duxel.Dsl."
 }
-if (-not $PackOnly) {
-    Import-DotEnv (Join-Path $repoRoot ".env")
-    if ([string]::IsNullOrWhiteSpace($env:NUGET_API_KEY)) {
-        throw "NUGET_API_KEY is missing. Add it to .env or set it in the current environment."
+if ($VerifyOnly -and ($Pack -or $PackOnly)) {
+    throw "Use -VerifyOnly on a prebuilt package directory."
+}
+if ($GameRepository) {
+    if ($Pack -or $PackOnly -or $PackageSet -ne "All") {
+        throw "Supply both projects' prebuilt packages with -PackageSet All for a coordinated release."
+    }
+    $GameRepository = (Resolve-Path -LiteralPath $GameRepository).Path
+    if (-not (Test-Path -LiteralPath (Join-Path $GameRepository 'Duxel.Game.slnx') -PathType Leaf)) {
+        throw "Expected the Duxel.Game repository root."
     }
 }
 
@@ -79,6 +87,12 @@ $projects = [ordered]@{
 if ($PackageSet -in @("All", "Runtime")) {
     $projects['Duxel.Fluent2'] = 'src/Duxel.Fluent2/Duxel.Fluent2.csproj'
     $projects['Duxel.Material3'] = 'src/Duxel.Material3/Duxel.Material3.csproj'
+    if ($GameRepository) {
+        # Both repositories opt in explicitly. Place the game libraries before Gallery consumers.
+        foreach ($id in 'Duxel.Game','Duxel.Game.Content','Duxel.Game.Server','Duxel.Scenes','Duxel.GameHost','Duxel.GameStudio') {
+            $projects[$id] = $null
+        }
+    }
     $projects['Duxel.Gallery'] = 'samples/Duxel.Gallery/Duxel.Gallery.csproj'
     $projects['Duxel.Gallery.Linux'] = 'samples/Duxel.Gallery.Linux/Duxel.Gallery.Linux.csproj'
 }
@@ -90,7 +104,7 @@ if ($PackageSet -in @("All", "Dsl")) {
 }
 $output = [IO.Path]::GetFullPath($PackageDirectory, $repoRoot)
 
-function Assert-PackageLicense([string]$Path) {
+function Assert-ReleasePackage([string]$Path, [string]$Id, [hashtable]$Origin) {
     $archive = [IO.Compression.ZipFile]::OpenRead($Path)
     try {
         $manifest = @($archive.Entries | Where-Object { $_.FullName -like '*.nuspec' })
@@ -98,8 +112,14 @@ function Assert-PackageLicense([string]$Path) {
         $reader = [IO.StreamReader]::new($manifest[0].Open())
         try { $metadata = ([xml]$reader.ReadToEnd()).package.metadata }
         finally { $reader.Dispose() }
+        if ($metadata.id -cne $Id -or $metadata.version -cne $Version) {
+            throw "Package ID or version mismatch in $Path"
+        }
+        if ($Origin.Commit -and ($metadata.repository.commit -cne $Origin.Commit -or $metadata.repository.url -cne $Origin.Url)) {
+            throw "Check the repository URL and source commit in $Path"
+        }
         if ($metadata.license.type -cne 'expression' -or $metadata.license.InnerText -cne 'Apache-2.0' -or
-            $metadata.copyright -cne $copyright) {
+            $metadata.copyright -cne $Origin.Copyright) {
             throw "Check the Apache-2.0 license and copyright in $Path"
         }
 
@@ -109,21 +129,34 @@ function Assert-PackageLicense([string]$Path) {
             $stream = $entry.Open()
             try { $hash = (Get-FileHash -InputStream $stream -Algorithm SHA256).Hash }
             finally { $stream.Dispose() }
-            if ($hash -ne $noticeHashes[$name]) { throw "$name differs from the repository copy in $Path" }
+            if ($hash -ne $Origin[$name]) { throw "$name differs from the repository copy in $Path" }
         }
     }
     finally { $archive.Dispose() }
 }
 
+function Get-ReleaseOrigin([string]$Root, [string]$Name) {
+    $copyright = ([xml](Get-Content -LiteralPath (Join-Path $Root 'Directory.Build.props') -Raw)).SelectSingleNode('/Project/PropertyGroup/Copyright').InnerText
+    if (-not $copyright -or -not ((Get-Content -LiteralPath (Join-Path $Root 'NOTICE')) -ccontains $copyright)) {
+        throw "NOTICE must include the project copyright for $Name."
+    }
+    $origin = @{ Copyright = $copyright }
+    foreach ($file in 'LICENSE', 'NOTICE') {
+        $origin[$file] = (Get-FileHash -LiteralPath (Join-Path $Root $file) -Algorithm SHA256).Hash
+    }
+    if ($GameRepository) {
+        $origin.Url = "https://github.com/dimohy/$Name"
+        $origin.Commit = & git -C $Root rev-parse --verify HEAD
+        if ($LASTEXITCODE -ne 0 -or $origin.Commit -notmatch '^[0-9a-f]{40}$') {
+            throw "Cannot determine the release commit for $Name."
+        }
+    }
+    return $origin
+}
+
 # Check the complete set before uploading the first package.
-$copyright = ([xml](Get-Content -LiteralPath (Join-Path $repoRoot 'Directory.Build.props') -Raw)).SelectSingleNode('/Project/PropertyGroup/Copyright').InnerText
-if (-not $copyright -or -not ((Get-Content -LiteralPath (Join-Path $repoRoot 'NOTICE')) -ccontains $copyright)) {
-    throw 'NOTICE must include the project copyright.'
-}
-$noticeHashes = @{}
-foreach ($name in 'LICENSE', 'NOTICE') {
-    $noticeHashes[$name] = (Get-FileHash -LiteralPath (Join-Path $repoRoot $name) -Algorithm SHA256).Hash
-}
+$duxel = Get-ReleaseOrigin $repoRoot 'Duxel'
+if ($GameRepository) { $game = Get-ReleaseOrigin $GameRepository 'Duxel.Game' }
 $packages = @()
 foreach ($project in $projects.GetEnumerator()) {
     if ($Pack -or $PackOnly) {
@@ -140,12 +173,19 @@ foreach ($project in $projects.GetEnumerator()) {
     if (-not (Test-Path -LiteralPath $package -PathType Leaf)) {
         throw "Package not found: $package"
     }
-    Assert-PackageLicense $package
+    $origin = if ($null -eq $project.Value) { $game } else { $duxel }
+    Assert-ReleasePackage $package $project.Key $origin
     $packages += $package
 }
 
-if ($PackOnly) {
+if ($PackOnly -or $VerifyOnly) {
+    Write-Output "Verified $($packages.Count) packages at $Version."
     return
+}
+
+Import-DotEnv (Join-Path $repoRoot ".env")
+if ([string]::IsNullOrWhiteSpace($env:NUGET_API_KEY)) {
+    throw "NUGET_API_KEY is missing. Add it to .env or set it in the current environment."
 }
 
 foreach ($package in $packages) {

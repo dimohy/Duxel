@@ -331,6 +331,7 @@ public sealed partial class UiImmediateContext
         {
             caret = Math.Max(selection.Start, selection.End);
             selection = new(caret, caret);
+            if (readOnly) ClearTouchTextSelection(id);
         }
         if (action != UiTextEditCommand.SelectAll && _state.TouchTextSelection.Owner == id)
         {

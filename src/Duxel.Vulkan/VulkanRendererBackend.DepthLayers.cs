@@ -269,6 +269,7 @@ public sealed unsafe partial class VulkanRendererBackend
             var pipeline = GetUnmaskedPipeline(mode);
             _vk.CmdBindPipeline(context.CommandBuffer, PipelineBindPoint.Graphics, pipeline);
             state.DepthMode = mode;
+            state.MeshPipeline = default;
             state.MaterialDepthMask = false;
             state.CircleCutoutEnabled = false;
             state.BackdropCompositeEnabled = false;
