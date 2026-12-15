@@ -4,7 +4,7 @@ Explore Duxel's controls, SVG and Markdown examples, layout tools, and C# sample
 
 Race through the eight gates in Moonlake or orbit the islands in Windpost 3D. Gallery restores `Duxel.Game` and `Duxel.Scenes` automatically. [Open the editor and the game sources](https://github.com/dimohy/Duxel.Game).
 
-To run the app without installing .NET, [download the 0.5.1 Windows x64 ZIP](https://github.com/dimohy/Duxel/releases/download/v0.5.1/Duxel.Gallery-0.5.1-win-x64-nativeaot.zip), extract it and open `Duxel.Gallery.exe`. Both launch options need Vulkan.
+To run the app without installing .NET, [download the 0.5.2 Windows x64 ZIP](https://github.com/dimohy/Duxel/releases/download/v0.5.2/Duxel.Gallery-0.5.2-win-x64-nativeaot.zip), extract it and open `Duxel.Gallery.exe`. Both launch options need Vulkan.
 
 To use the package with the .NET 11 SDK, save this file as `duxel_gallery.cs`.
 

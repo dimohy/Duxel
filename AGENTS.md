@@ -14,6 +14,12 @@
 - For a user-facing Gallery change, increment `DuxelVersion` in [Directory.Build.props](Directory.Build.props) and launch the Gallery normally. Its display, GitHub release tag and published package versions use this value. Use [page verification](docs/gallery-navigation.md) for presentation, then exercise the changed interactions. Reserve the default full `scripts/Test-WidgetContracts.ps1` run for final acceptance after implementation.
 - For Linux experiments, run foreground test commands with `bash scripts/with-linux-test-cache.sh <command> [args...]`. Put temporary builds and execution files in `$DUXEL_TEST_CACHE`; keep required results outside it. The Linux Gallery source launcher uses the same cleanup on exit.
 
+## GitHub releases
+
+- Create a GitHub release only when the minor number `y` in `x.y.z` increases. Record each patch in [the version history](docs/version-history.md) and its [Korean counterpart](docs/version-history.ko.md). Include all changes since the last GitHub release in the next one, grouped by version.
+- Write the title, instructions and history in English. End with a short `## 한국어 요약` section. Use Korean only in that section.
+- Verify the tag commit, downloads and checksums before publishing. Keep NuGet publication and GitHub release approval separate.
+
 ## Maintain the public docs
 
 - Keep English and Korean user guides paired. Put detailed instructions in the relevant guide and link to it from both indexes. Keep the README quickstart synchronized with the actual sample files. Check links, heading anchors and filename case on both platforms.

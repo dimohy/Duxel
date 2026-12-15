@@ -14,11 +14,11 @@
 
 ## 갤러리 실행하기
 
-**[웹 갤러리 열기](https://duxel.slogs.dev/gallery/?lang=ko)** · [Duxel 홈페이지](https://duxel.slogs.dev/)에서 풍차를 움직여 보세요. 코드를 손가락으로 밀어 읽고 단어를 길게 눌러 복사할 수 있습니다. 갤러리는 C# 코드를 CoreCLR NativeAOT로 미리 컴파일해 실행합니다. WebGPU를 시작할 수 없으면 WebGL 2로 자동 전환합니다. [오프라인 갤러리 0.5.1 ZIP](https://github.com/dimohy/Duxel/releases/download/v0.5.1/Duxel.Gallery-0.5.1-browser.zip)을 풀고 `preview.html`을 열거나 [소스에서 빌드](docs/browser.ko.md)하세요.
+**[웹 갤러리 열기](https://duxel.slogs.dev/gallery/?lang=ko)** · [Duxel 홈페이지](https://duxel.slogs.dev/)에서 풍차를 움직여 보세요. 코드를 손가락으로 밀어 읽고 단어를 길게 눌러 복사할 수 있습니다. 갤러리는 C# 코드를 CoreCLR NativeAOT로 미리 컴파일해 실행합니다. WebGPU를 시작할 수 없으면 WebGL 2로 자동 전환합니다. [오프라인 갤러리 0.5.2 ZIP](https://github.com/dimohy/Duxel/releases/download/v0.5.2/Duxel.Gallery-0.5.2-browser.zip)을 풀고 `preview.html`을 열거나 [소스에서 빌드](docs/browser.ko.md)하세요.
 
-**[Windows x64용 Duxel 갤러리 내려받기 (0.5.1 ZIP)](https://github.com/dimohy/Duxel/releases/download/v0.5.1/Duxel.Gallery-0.5.1-win-x64-nativeaot.zip)**. 압축을 모두 풀고 그 폴더에서 `Duxel.Gallery.exe`를 실행하세요. NativeAOT로 빌드해 .NET SDK나 런타임을 설치할 필요가 없습니다. Vulkan을 지원하는 그래픽 드라이버가 필요합니다.
+**[Windows x64용 Duxel 갤러리 내려받기 (0.5.2 ZIP)](https://github.com/dimohy/Duxel/releases/download/v0.5.2/Duxel.Gallery-0.5.2-win-x64-nativeaot.zip)**. 압축을 모두 풀고 그 폴더에서 `Duxel.Gallery.exe`를 실행하세요. NativeAOT로 빌드해 .NET SDK나 런타임을 설치할 필요가 없습니다. Vulkan을 지원하는 그래픽 드라이버가 필요합니다.
 
-0.5.1 [로컬 패키지 모음](https://github.com/dimohy/Duxel/releases/download/v0.5.1/Duxel-0.5.1-packages.zip)은 GitHub에서 받으세요. 아래 파일 기반 실행 예제는 NuGet.org에 게시된 0.5.2를 사용합니다.
+0.5.2 [로컬 패키지 모음](https://github.com/dimohy/Duxel/releases/download/v0.5.2/Duxel-0.5.2-packages.zip)은 GitHub에서 받으세요. 아래 파일 기반 실행 예제는 NuGet.org에 게시된 0.5.2를 사용합니다.
 
 파일 기반 실행기를 사용하려면 [.NET 11 SDK](https://dotnet.microsoft.com/en-us/download/dotnet/11.0)와 Vulkan을 지원하는 데스크톱이 필요합니다. 같은 이름의 파일을 덮어쓰지 않도록 빈 폴더에서 실행하세요.
 
