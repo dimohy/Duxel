@@ -94,7 +94,11 @@ public sealed partial class UiImmediateContext
 
     private bool IsVectorTextLayer(UiTextMotion? motion = null)
     {
-        if (_fontIconVectorPaint || _widgetTransformDepth > _widgetScreenTransformDepth || _widgetVectorMeasurementDepth > 0)
+        // A sliding surface moves the already painted pixels as a unit. Keep the
+        // same text metrics and atlas entries during the slide and at rest.
+        if (_fontIconVectorPaint || _widgetVectorMeasurementDepth > 0
+            || _widgetTransformDepth > _widgetScreenTransformDepth
+                && _widgetToScreen is not { M11: 1, M12: 0, M21: 0, M22: 1 })
             return true;
         return ResolveTextMotion(motion) is UiTextMotion.Animated
             || HasLayerCameraAboveScreenPortal();

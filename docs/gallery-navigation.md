@@ -2,7 +2,7 @@
 
 [Launch Gallery on Windows or Linux](../README.md#run-the-gallery). Try the immediate-mode GUI, Fluent 2 and Material 3, then inspect their C# examples.
 
-To run from source, use `./run-gallery.ps1` from this checkout. Gallery 0.5.1 displays 60 Fluent 2 widgets and 159 Material 3 widgets. [Gallery navigation](../samples/Duxel.Gallery/GalleryNavigation.cs) counts registered widget examples. The [Material 3 inventory](material3-coverage.md) counts 152 public AndroidX 1.5.0 component names.
+To run from source, use `./run-gallery.ps1` from this checkout. Gallery 0.5.2 displays 60 Fluent 2 widgets and 159 Material 3 widgets. [Gallery navigation](../samples/Duxel.Gallery/GalleryNavigation.cs) counts registered widget examples. The [Material 3 inventory](material3-coverage.md) counts 152 public AndroidX 1.5.0 component names.
 
 Try [color selection](widget-sets.md#choosing-a-color-in-fluent-2) under **Fluent controls → Input and selection**. In **Carousel**, move the pointer away from the slides and move keyboard focus outside the carousel to allow autoplay. Switching to another window pauses the timer.
 
@@ -95,11 +95,11 @@ To verify a particular sequence of pages, use `./run-gallery.ps1 -VerifyPages @(
 
 ### Capture localized Gallery screens
 
-Run these commands from the repository root. Gallery opens in the requested language, captures its own pages in order, then exits. The saved language preference stays unchanged. Both Windows and Linux support `--capture-pages`.
+Run these commands from the repository root. Gallery opens in the requested language, captures its own pages in order, then exits. The saved language preference stays unchanged. On Windows and Linux, build from source with verification enabled to use `--capture-pages`. The Windows source launcher enables this automatically for `-VerifyPages`. Published packages omit these commands.
 
 ```sh
-dotnet run --project samples/Duxel.Gallery -c Release -f net11.0-windows -- --capture-pages artifacts/gallery-en en "Windpost 3D" SizedBox
-dotnet run --project samples/Duxel.Gallery.Linux -c Release -f net11.0 -- --capture-pages artifacts/gallery-linux-en en "개요"
+dotnet run --project samples/Duxel.Gallery -c Release -f net11.0-windows -p:DuxelGalleryVerification=true -- --capture-pages artifacts/gallery-en en "Windpost 3D" SizedBox
+dotnet run --project samples/Duxel.Gallery.Linux -c Release -f net11.0 -p:DuxelGalleryVerification=true -- --capture-pages artifacts/gallery-linux-en en "개요"
 ```
 
 Choose a fresh folder and a language tag (`en`, `ko`, `ja` or `zh-Hans`). Page IDs stay the same across languages. The first command writes `001-en.png`, `002-en.png` and `result.json`. The JSON pairs each ID with its localized title and screenshot. For bilingual guides, capture each page twice and check the menu and controls in each image. Capture waits for the GPU, so measure performance in a separate run.

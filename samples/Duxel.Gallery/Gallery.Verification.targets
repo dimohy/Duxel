@@ -1,0 +1,14 @@
+<Project>
+  <!-- Verification is opt-in even for an unpackaged Release build. Gallery
+       pages also embed C# as sample text, so exclude the probes there too. -->
+  <ItemGroup>
+    <EmbeddedResource Remove="Observer*VerificationScreen*.cs;Observer*ControlProbe.cs;GalleryApp.cs;../Duxel.Gallery/Observer*VerificationScreen*.cs;../Duxel.Gallery/Observer*ControlProbe.cs;../Duxel.Gallery/GalleryApp.cs" />
+    <Compile Remove="Observer*VerificationScreen*.cs;Observer*ControlProbe.cs;../Duxel.Gallery/Observer*VerificationScreen*.cs;../Duxel.Gallery/Observer*ControlProbe.cs"
+             Condition="'$(DuxelGalleryVerification)' != 'true' or '$(DuxelBrowserNativeAot)' == 'true'" />
+    <Compile Include="../../tests/GalleryMessageBarVerification.cs"
+             Condition="'$(DuxelGalleryVerification)' == 'true' and '$(DuxelBrowserNativeAot)' != 'true'" />
+  </ItemGroup>
+  <PropertyGroup Condition="'$(DuxelGalleryVerification)' == 'true'">
+    <DefineConstants>$(DefineConstants);DUXEL_GALLERY_VERIFICATION</DefineConstants>
+  </PropertyGroup>
+</Project>

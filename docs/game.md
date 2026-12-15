@@ -11,13 +11,13 @@
 
 ## Choose a dependency
 
-The Windows and Linux Gallery projects reference both [Duxel.Game](https://www.nuget.org/packages/Duxel.Game/0.5.0) and [Duxel.Scenes](https://www.nuget.org/packages/Duxel.Scenes/0.5.0). NuGet restores both with the Gallery. The general desktop hosts have no dependency on the game packages. The editor is a separate .NET tool.
+The Windows and Linux Gallery projects reference both [Duxel.Game](https://www.nuget.org/packages/Duxel.Game/0.5.2) and [Duxel.Scenes](https://www.nuget.org/packages/Duxel.Scenes/0.5.2). NuGet restores both with the Gallery. The general desktop hosts have no dependency on the game packages. The editor is a separate .NET tool.
 
-Duxel.Game 0.5.0 requires .NET 11. The .NET 8–10 desktop Gallery builds keep the 0.4.786 game packages. For a .NET 11 desktop app with a Duxel host, add the packages you use.
+Duxel.Game 0.5.2 requires .NET 11. The .NET 8–10 desktop Gallery builds keep the 0.4.786 game packages. For a .NET 11 desktop app with a Duxel host, add the packages you use.
 
 ```sh
-dotnet add package Duxel.Game --version 0.5.0
-dotnet add package Duxel.Scenes --version 0.5.0
+dotnet add package Duxel.Game --version 0.5.2
+dotnet add package Duxel.Scenes --version 0.5.2
 ```
 
 For your own game, see the [one-file Light Trail example](https://github.com/dimohy/Duxel.Game/blob/main/samples/fba/LightTrail.cs). Read input on each pass with `GameInputMap.Read`. Advance the simulation once on the presentation pass. Multiple cameras can draw the resulting state. [Moonlake in split view](https://github.com/dimohy/Duxel.Game/blob/main/samples/Duxel.Moonlake/Program.cs) follows this pattern.
@@ -39,7 +39,7 @@ To capture an app frame, assign a [DuxelFrameCapture](../src/Duxel.App/DuxelFram
 Run these commands with the .NET 11 SDK and a Vulkan driver in a writable directory.
 
 ```sh
-dotnet tool install Duxel.GameStudio --version 0.5.0 --tool-path ./.tools
+dotnet tool install Duxel.GameStudio --version 0.5.2 --tool-path ./.tools
 ./.tools/duxel-studio --scene Windpost
 ```
 

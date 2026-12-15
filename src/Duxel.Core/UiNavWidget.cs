@@ -55,6 +55,8 @@ public readonly struct UiFluentNavBehavior : IUiNavBehavior
 public interface IUiNavPresentation
 {
     static virtual bool CanRetainMeasurement => false;
+    // Only opt in if a plain, unbreakable label has an exact height without shaping.
+    internal static virtual float? SingleWordItemHeight(UiControlContext context, float width) => null;
     static virtual UiRect SecondaryActionBounds(UiRect row, UiNavOptions options) =>
         throw new NotSupportedException("This navigation presentation must arrange secondary actions.");
     static virtual void PaintSecondaryAction(UiControlContext context, UiNavSecondaryAction action, UiRect bounds,
@@ -64,7 +66,7 @@ public interface IUiNavPresentation
     static abstract void Paint(UiControlContext context, UiNavRowContent content, UiNavRowLayout layout,
         UiRect bounds, bool current, bool expanded, UiButtonInteraction interaction, UiNavOptions options);
 }
-internal readonly record struct UiNavRow(int Group, int Item, UiNavRowContent Content, UiNavRowLayout Layout, UiRect Bounds);
+internal record struct UiNavRow(int Group, int Item, UiNavRowContent Content, UiNavRowLayout? Layout, UiRect Bounds);
 internal readonly record struct UiNavLayout(UiVector2 Size, UiNavRow[] Rows);
 
 /// <summary>One-level navigation. Owns copied menu data and expansion state, and borrows page bodies and icon painters.</summary>
@@ -211,7 +213,12 @@ public class UiNav<TPresentation> : UiControlWidget where TPresentation : IUiNav
         if (_layout.TryGet(context, render, out var found, retain)) return found;
         var attempt = _layout.Begin(context);
         var width = context.LayoutConstraints.Constrain(new(_options.Width, 0)).X;
-        var rows = new List<UiNavRow>();
+        var count = _groups.Length;
+        for (var i = 0; i < _groups.Length; i++)
+            if (IsGroupExpanded(i)) count += _groups[i].Items.Length;
+        var rows = new UiNavRow[count];
+        var next = 0;
+        var singleLine = retain && count > _groups.Length ? TPresentation.SingleWordItemHeight(context, width) : null;
         var y = 0f;
         for (var g = 0; g < _groups.Length; g++)
         {
@@ -226,16 +233,23 @@ public class UiNav<TPresentation> : UiControlWidget where TPresentation : IUiNav
             if (!group.IsSectionHeader) y += 8;
             void Add(int item, UiNavRowContent content)
             {
+                if (singleLine is { } height && item >= 0 && content.Icon.IsEmpty && content.Badge is null
+                    && !content.HasSecondaryAction && content.Label.AsSpan().IndexOfAny(" \t\r\n") < 0)
+                {
+                    rows[next++] = new(g, item, content, null, new(0, y, width, height));
+                    y += height;
+                    return;
+                }
                 var measured = TPresentation.Measure(context, content, width);
                 if (!float.IsFinite(measured.Size.X) || !float.IsFinite(measured.Size.Y) || measured.Size.X < 0 || measured.Size.Y <= 0)
                     throw new InvalidOperationException("Navigation presentation returned invalid extents.");
-                rows.Add(new(g, item, content, measured, new(0, y, width, measured.Size.Y)));
+                rows[next++] = new(g, item, content, measured, new(0, y, width, measured.Size.Y));
                 y += measured.Size.Y;
             }
         }
         var trailingGap = _groups.Length > 0 && !_groups[^1].IsSectionHeader ? 8 : 0;
         var size = new UiVector2(width, MathF.Max(0, y - trailingGap));
-        var result = new UiNavLayout(size, rows.ToArray());
+        var result = new UiNavLayout(size, rows);
         _layout.Commit(context, attempt, result, size, retain);
         return result;
     }

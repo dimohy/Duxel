@@ -24,6 +24,9 @@
     <None Include="../Duxel.Core/Duxel.Core.ThirdPartyNotices.txt" Pack="true" PackagePath="Duxel.Core.ThirdPartyNotices.txt" />
   </ItemGroup>
 
+  <PropertyGroup Condition="'$(DuxelSampleVerification)' == 'true' or '$(DuxelValidationHooks)' == 'true'">
+    <DefineConstants>$(DefineConstants);DUXEL_SAMPLE_VERIFICATION</DefineConstants>
+  </PropertyGroup>
   <ItemGroup Condition="'$(DuxelValidationHooks)' == 'true'">
     <InternalsVisibleTo Include="Duxel.Control.Tests" />
     <InternalsVisibleTo Include="Duxel.Rendering.Tests" />

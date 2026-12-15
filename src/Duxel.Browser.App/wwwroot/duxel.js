@@ -185,6 +185,8 @@ export async function start(canvas, status, contacts = null) {
         },
         setCursor: (type, text, sync) => { synced = sync; input.setCursor(type, text); },
         copy: text => input.copy(text),
+        canRequestPaste: () => typeof navigator.clipboard?.readText === "function",
+        readClipboard: request => input.readClipboard(request),
         caret: (x, y) => input.caret(x, y)
     });
 
@@ -220,7 +222,7 @@ export async function start(canvas, status, contacts = null) {
         host.Close();
         renderer.dispose();
     }, { signal });
-    window.duxel = { stats, semantics: () => JSON.parse(host.Semantics()), requestFrame };
+    window.duxel = { stats, requestFrame };
     requestFrame();
     return { exports, ...window.duxel };
 }

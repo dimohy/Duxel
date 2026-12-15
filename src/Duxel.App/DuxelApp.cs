@@ -164,6 +164,7 @@ public static class DuxelApp
             || message.Contains("Vulkan call failed", StringComparison.OrdinalIgnoreCase);
     }
 
+#if DUXEL_SAMPLE_VERIFICATION
     internal static double ParseAutoExitSeconds(string? raw)
     {
         if (string.IsNullOrWhiteSpace(raw))
@@ -175,6 +176,7 @@ public static class DuxelApp
             ? seconds
             : 0d;
     }
+#endif
 
     private static bool ParseBooleanEnvironmentFlag(string? raw)
     {

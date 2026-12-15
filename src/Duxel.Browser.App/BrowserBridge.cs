@@ -70,6 +70,13 @@ public static partial class BrowserApp
         catch (Exception error) { BrowserBridge.Report(error); }
     }
 
+    [UnmanagedCallersOnly(EntryPoint = "duxel_Host_CompletePaste")]
+    private static void NativeCompletePaste(int request)
+    {
+        try { Input.CompletePaste(request, _context?.State, BrowserBridge.Argument()); }
+        catch (Exception error) { BrowserBridge.Report(error); }
+    }
+
     [UnmanagedCallersOnly(EntryPoint = "duxel_Host_InsertText")]
     private static void NativeInsertText(int paste)
     {
@@ -88,13 +95,6 @@ public static partial class BrowserApp
     private static void NativeBlur()
     {
         try { Blur(); }
-        catch (Exception error) { BrowserBridge.Report(error); }
-    }
-
-    [UnmanagedCallersOnly(EntryPoint = "duxel_Host_Semantics")]
-    private static void NativeSemantics()
-    {
-        try { BrowserBridge.ReturnText(Semantics()); }
         catch (Exception error) { BrowserBridge.Report(error); }
     }
 

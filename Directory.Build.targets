@@ -1,4 +1,13 @@
 <Project>
+  <!-- Record opt-in test builds in the assembly as well as the current MSBuild
+       invocation. Packing without rebuilding can otherwise pick up stale test DLLs. -->
+  <ItemGroup Condition="'$(DuxelValidationHooks)' == 'true' or '$(DuxelGalleryVerification)' == 'true' or '$(DuxelSampleVerification)' == 'true'">
+    <AssemblyMetadata Include="DuxelVerificationOnly" Value="true" />
+  </ItemGroup>
+  <Target Name="RejectDuxelVerificationPackage" BeforeTargets="GenerateNuspec"
+          Condition="'$(DuxelValidationHooks)' == 'true' or '$(DuxelGalleryVerification)' == 'true' or '$(DuxelSampleVerification)' == 'true'">
+    <Error Text="Test builds cannot be packed. Rebuild without verification properties before packaging." />
+  </Target>
   <!-- The 0.5 game runtime requires .NET 11. Keep the existing Gallery
        targets functional on .NET 8-10 with the last multi-target release. -->
   <PropertyGroup Condition="$(TargetFramework.StartsWith('net8.')) or $(TargetFramework.StartsWith('net9.')) or $(TargetFramework.StartsWith('net10.'))">

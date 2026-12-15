@@ -8,9 +8,9 @@ Build on Windows x64 with .NET SDK 11.0.101 and its wasm-tools 11.0.1 workload. 
 
 ```sh
 dotnet workload install wasm-tools
-dotnet add package Duxel.Browser.App --version 0.5.1
+dotnet add package Duxel.Browser.App --version 0.5.2
 ```
 
-Follow the [browser guide](https://github.com/dimohy/Duxel/blob/v0.5.1/docs/browser.md) to configure the project, screen and canvas. The [Gallery](https://duxel.slogs.dev/gallery/?lang=en) and its [source](https://github.com/dimohy/Duxel/tree/v0.5.1/samples/Duxel.Gallery.Browser) demonstrate both renderers. [한국어](https://github.com/dimohy/Duxel/blob/v0.5.1/docs/browser.ko.md)
+Follow the [browser guide](https://github.com/dimohy/Duxel/blob/main/docs/browser.md) to configure the project, screen and canvas. The [Gallery](https://duxel.slogs.dev/gallery/?lang=en) and its [source](https://github.com/dimohy/Duxel/tree/main/samples/Duxel.Gallery.Browser) demonstrate both renderers. [한국어](https://github.com/dimohy/Duxel/blob/main/docs/browser.ko.md)
 
-[Apache License 2.0](https://github.com/dimohy/Duxel/blob/v0.5.1/LICENSE) · [NOTICE](https://github.com/dimohy/Duxel/blob/v0.5.1/NOTICE) · [Runtime host sources and MIT license](https://github.com/dimohy/Duxel/tree/v0.5.1/src/Duxel.Browser.Compiler/native)
+[Apache License 2.0](https://github.com/dimohy/Duxel/blob/main/LICENSE) · [NOTICE](https://github.com/dimohy/Duxel/blob/main/NOTICE) · [Runtime host sources and MIT license](https://github.com/dimohy/Duxel/tree/main/src/Duxel.Browser.Compiler/native)

@@ -58,7 +58,7 @@ dotnet run --project samples/Duxel.Moonlake -c Release -- --split
 
 갤러리의 **종합 예제 → Moonlake**에서 장면을 재생하거나 일시 정지할 수 있습니다. 장면 아래에 사용한 API가 설명되어 있으며, 파일 이름을 선택하면 빌드에 사용한 C# 원문이 열립니다. **프로젝트 보드 · Fluent 2**에서는 릴리스 작업을 정렬하고 상세 패널에서 수정할 수 있습니다. 변경 내용은 진행률과 최근 활동에 반영됩니다. **문서 보관함 · Material 3**에서는 예제 문서를 검색하고 정렬할 수 있습니다. 여행 준비 목록을 만들고 문서에 메모를 남기거나, 목록 전체의 오프라인 사용을 설정한 뒤 되돌릴 수도 있습니다.
 
-직접 만든 앱에 [Duxel.Scenes](https://www.nuget.org/packages/Duxel.Scenes/0.5.0) 패키지를 추가하세요. 뷰마다 `MoonlakeScene` 하나를 만들고 장면을 표시할 영역과 시간을 전달합니다. 3D 메시 사용법은 [게임과 에디터](game.ko.md)에 정리했습니다.
+직접 만든 앱에 [Duxel.Scenes](https://www.nuget.org/packages/Duxel.Scenes/0.5.2) 패키지를 추가하세요. 뷰마다 `MoonlakeScene` 하나를 만들고 장면을 표시할 영역과 시간을 전달합니다. 3D 메시 사용법은 [게임과 에디터](game.ko.md)에 정리했습니다.
 
 ```csharp
 private readonly Duxel.Scenes.MoonlakeScene _lake = new();

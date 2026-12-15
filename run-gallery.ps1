@@ -37,12 +37,15 @@ foreach ($requiredPath in @($project, $buildScript)) {
 }
 $cacheRoot = Join-Path $source 'artifacts/gallery-launcher'
 $artifacts = Join-Path $cacheRoot 'source-build'
+if ($verificationMode -or $env:DUXEL_SAMPLE_AUTO_EXIT_SECONDS) { $artifacts = Join-Path $cacheRoot 'verification-build' }
 $buildOutput = Join-Path $artifacts "gallery/$TargetFramework"
 $buildArgs = @(
     'build', $project, '--configuration', 'Release', '--framework', $TargetFramework, '--no-incremental',
     '-p:UseArtifactsOutput=true',
     "-p:ArtifactsPath=$artifacts", '-m:1', '-nr:false', '-warnaserror', '-tl:off', '-v:minimal'
 )
+if ($verificationMode) { $buildArgs += '-p:DuxelGalleryVerification=true' }
+if ($env:DUXEL_SAMPLE_AUTO_EXIT_SECONDS) { $buildArgs += '-p:DuxelSampleVerification=true' }
 if ($NoRestore) { $buildArgs += '--no-restore' }
 $dotnet = (Get-Command dotnet -CommandType Application).Source
 Push-Location -LiteralPath $source

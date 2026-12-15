@@ -6,4 +6,4 @@ Run a Duxel app on a Linux desktop using X11 and Vulkan. This package provides t
 
 ## License
 
-Duxel code is licensed under the [Apache License, Version 2.0](https://github.com/dimohy/Duxel/blob/v0.5.1/LICENSE). See [NOTICE](https://github.com/dimohy/Duxel/blob/v0.5.1/NOTICE) for attribution to dimohy. Third-party components retain their own licenses.
+Duxel code is licensed under the [Apache License, Version 2.0](https://github.com/dimohy/Duxel/blob/main/LICENSE). See [NOTICE](https://github.com/dimohy/Duxel/blob/main/NOTICE) for attribution to dimohy. Third-party components retain their own licenses.

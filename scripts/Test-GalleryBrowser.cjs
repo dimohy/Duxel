@@ -1,4 +1,5 @@
-// node scripts/Test-GalleryBrowser.cjs path/to/wwwroot new-artifact-folder
+// node scripts/Test-GalleryBrowser.cjs path/to/wwwroot new-artifact-folder [--verify]
+// Use --verify only with a DuxelGalleryVerification=true build.
 // Checks the native WebAssembly module, compressed resources and browser rendering surface.
 const { strict: assert } = require("node:assert");
 const { once } = require("node:events");
@@ -20,6 +21,20 @@ const types = {
     ".png": "image/png", ".svg": "image/svg+xml", ".otf": "font/otf"
 };
 
+const verify = process.argv[4] === "--verify";
+assert(verify || process.argv.length === 4, "Use wwwroot outputDirectory [--verify]");
+
+// The control adapter lives in this local test runner, never in a shipped
+// script or preview. It also needs an explicitly instrumented Wasm build.
+function verificationPage(file) {
+    const html = fs.readFileSync(file, "utf8");
+    const marker = "const gallery = site.exports.GallerySite;";
+    assert(html.includes(marker), "Missing Gallery startup");
+    return html.replace(marker, marker + `
+                window.gallery = { pages: () => gallery.Pages().split("\\n"), select: gallery.Select, selection: gallery.Selection };
+                window.duxel.semantics = () => JSON.parse(gallery.Semantics());`);
+}
+
 let bytes = 0;
 const server = http.createServer((req, res) => {
     const url = new URL(req.url, "http://localhost");
@@ -28,6 +43,13 @@ const server = http.createServer((req, res) => {
     if (!url.pathname.startsWith("/demo/") || !file.startsWith(root + path.sep) ||
         !fs.statSync(file, { throwIfNoEntry: false })?.isFile()) {
         res.writeHead(404).end();
+        return;
+    }
+    if (verify && file === path.join(root, "index.html")) {
+        const html = Buffer.from(verificationPage(file));
+        bytes += html.length;
+        res.writeHead(200, { "Content-Length": html.length, "Content-Type": types[".html"] });
+        res.end(html);
         return;
     }
     const compressed = /\bbr\b/.test(req.headers["accept-encoding"] || "") && fs.existsSync(file + ".br");
@@ -240,7 +262,8 @@ async function exercise(page, base) {
 
 async function standalone(browser) {
     const name = path.join(output, "Duxel Gallery 한글.html");
-    fs.copyFileSync(path.join(root, "preview.html"), name);
+    if (verify) fs.writeFileSync(name, verificationPage(path.join(root, "preview.html")));
+    else fs.copyFileSync(path.join(root, "preview.html"), name);
     const page = await browser.newPage({ viewport: { width: 1280, height: 800 }, locale: "ko-KR", offline: true });
     const errors = [];
     page.on("pageerror", e => errors.push(e.stack || e.message));
@@ -262,10 +285,12 @@ async function standalone(browser) {
         const renderer = await page.evaluate(() => duxel.stats.renderer);
         if (expected) assert.equal(renderer.backend, expected, renderer.fallbackReason);
         console.log(renderer.backend, label);
-        assert(await page.evaluate(() => gallery.pages().length >= 314 && gallery.selection() === "Button"));
-        const button = await page.evaluate(() => duxel.semantics().find(n => n.name === "문서 만들기"));
-        await page.mouse.click(button.x + button.w / 2, button.y + button.h / 2);
-        await page.waitForFunction(() => duxel.semantics().some(n => /클릭 횟수\s*:\s*1/.test(n.name)));
+        if (verify) {
+            assert(await page.evaluate(() => gallery.pages().length >= 314 && gallery.selection() === "Button"));
+            const button = await page.evaluate(() => duxel.semantics().find(n => n.name === "문서 만들기"));
+            await page.mouse.click(button.x + button.w / 2, button.y + button.h / 2);
+            await page.waitForFunction(() => duxel.semantics().some(n => /클릭 횟수\s*:\s*1/.test(n.name)));
+        } else await assertPublicPlayer(page);
         await page.screenshot({ path: path.join(output, "standalone.png") });
         assert.equal(errors.length, 0, errors.slice(0, 4).join("\n"));
         console.log("Passed offline single-file Gallery", fs.statSync(name).size, "bytes");
@@ -343,39 +368,98 @@ async function mobile(browser, base) {
         }
         await contact("End");
     }
-    const editor = () => page.evaluate(() => duxel.semantics().find(n => n.role === "Edit" && n.value?.includes("Message60")));
     const button = name => page.evaluate(name => duxel.semantics().find(n => n.name === name && n.role !== "Label"), name);
-    try {
-        await page.goto(rendererQuery(base + "?inspect=1&lang=ko&page=CodeView"), { waitUntil: "domcontentloaded" });
+    async function checkEditor(title, name) {
+        await page.goto(rendererQuery(base + "?inspect=1&lang=ko&page=" + title), { waitUntil: "domcontentloaded" });
         await page.waitForFunction(() => window.duxel?.stats?.frames >= 2, null, { timeout: 60000 });
+        const editor = () => page.evaluate(name => duxel.semantics().find(n => n.role === "Edit" && n.name === name), name);
         const initial = await editor();
-        assert(initial, "Missing CodeView on a phone");
-        const x = initial.x + 110, y = initial.y + 103;
-        await swipe(x, y, y - 136);
-        await page.waitForFunction(() => duxel.semantics().some(n => n.role === "Edit" && n.scrollY > 80));
-        const scrolled = await editor();
-        assert.equal(scrolled.anchor, scrolled.caret, "Swiping must leave no selection");
-        assert.equal(await button("복사"), undefined);
-        await contact("Start", x, scrolled.y + 81);
-        await page.waitForFunction(() => duxel.semantics().some(n => n.role === "Edit" && n.anchor !== n.caret));
-        await contact("End");
-        await page.waitForFunction(() => duxel.semantics().some(n => n.name === "복사" && n.role !== "Label"));
+        assert(initial, "Missing " + title + " on a phone");
+        if (title === "CodeEditor") {
+            // The default four-line sample fits the editor. Add enough wrapped code to pan.
+            await page.mouse.click(initial.x + 145, initial.y + 62);
+            await page.keyboard.press("Control+a");
+            await page.waitForFunction(() => duxel.semantics().some(n => n.name === "C#" &&
+                Math.abs(n.caret - n.anchor) === n.value.length));
+            const text = Array.from({length: 82}, (_, i) => "const int N" + i + " = " + i + "; ").join("");
+            await page.keyboard.insertText(text);
+            await page.waitForFunction(t => duxel.semantics().some(n => n.name === "C#" && n.value === t), text);
+            await page.keyboard.press("Control+Home");
+            await page.waitForFunction(() => duxel.semantics().some(n => n.name === "C#" && n.scrollY === 0));
+        }
+        const x = initial.x + 128, y = initial.y + 130;
+        await contact("Start", x, y);
+        await page.waitForFunction(name => duxel.semantics().some(n => n.name === name && n.anchor !== n.caret), name);
         const word = await editor();
         assert.match(word.value.slice(Math.min(word.anchor, word.caret), Math.max(word.anchor, word.caret)), /^\w+$/);
+        await contact("Move", x + 54, y + 27);
+        await page.waitForFunction(([name, start]) => duxel.semantics().some(n => n.name === name &&
+            Math.abs(n.anchor - n.caret) > start), [name, Math.abs(word.anchor - word.caret)]);
+        await page.waitForTimeout(120); // let the magnifier spring settle on the next line
+        const encoded = (await page.screenshot({ path: path.join(output, title + "-lens.png"), scale: "css" })).toString("base64");
+        const ink = await page.evaluate(inspectPixels, { encoded, check: "magnifier",
+            box: { x: x + 20, y: y - 27, w: 68, h: 24 } });
+        assert(ink > 25, title + " has an empty magnifier");
+        assert.equal(await button("복사"), undefined);
+        await contact("End");
+        await page.waitForFunction(() => duxel.semantics().some(n => n.name === "복사" && n.role !== "Label"));
         const copy = await button("복사");
-        await page.touchscreen.tap(copy.x + copy.w / 2, copy.y + copy.h / 2);
-        await page.waitForFunction(() => !duxel.semantics().some(n => n.name === "복사"));
-        const copied = await editor();
-        assert.equal(copied.anchor, copied.caret);
-        await swipe(x, y, y - 170);
-        await page.waitForFunction(offset => duxel.semantics().some(n => n.role === "Edit" && n.scrollY > offset + 80), word.scrollY);
+        assert(copy.y > initial.y && copy.y + copy.h <= y && y - copy.y - copy.h < 50,
+            title + " toolbar must follow the selection");
+        const dismissByCopy = async copy => {
+            await page.touchscreen.tap(copy.x + copy.w / 2, copy.y + copy.h / 2);
+            await page.waitForFunction(() => !duxel.semantics().some(n => n.name === "복사" && n.role !== "Label"));
+            const copied = await editor();
+            assert.equal(copied.anchor, copied.caret);
+            return copied;
+        };
+        const copied = await dismissByCopy(copy);
+        const start = copied.scrollY;
+        await swipe(x, initial.y + 189, initial.y + 69);
+        // The finger travelled 120 logical pixels. The rest must be momentum.
+        await page.waitForFunction(([name, before]) => duxel.semantics().some(n => n.name === name &&
+            n.scrollY > before + 124), [name, start], { timeout: 4000 });
+        const scrolled = await editor();
+        assert.equal(scrolled.anchor, scrolled.caret, title + " selected text during a swipe");
+        assert.equal(await button("복사"), undefined);
+        // Stop a fling with a touch, then hold to select at the new position.
+        await contact("Start", initial.x + 110, scrolled.y + 81);
+        await page.waitForFunction(name => duxel.semantics().some(n => n.name === name && n.anchor !== n.caret), name);
+        const held = await editor();
+        await page.waitForTimeout(90);
+        assert.equal((await editor()).scrollY, held.scrollY, title + " kept moving during selection");
+        await contact("End");
+        await page.waitForFunction(() => duxel.semantics().some(n => n.name === "복사" && n.role !== "Label"));
+        if (title === "CodeView")
+            assert.match(held.value.slice(Math.min(held.anchor, held.caret), Math.max(held.anchor, held.caret)), /^\w+$/);
+        await dismissByCopy(await button("복사"));
+        // Start clear of the editable field’s insertion handle. A drag on it moves the caret.
+        await swipe(initial.x + 232, y, y - 170);
+        await page.waitForFunction(([name, offset]) => duxel.semantics().some(n => n.name === name &&
+            n.scrollY > offset + 80), [name, held.scrollY]);
+    }
+    try {
+        await checkEditor("CodeView", "CodeView 미리 보기");
+        await checkEditor("CodeEditor", "C#");
         const menu = await button("탐색 메뉴 열기");
+        await page.evaluate(() => {
+            const ctx = CanvasRenderingContext2D.prototype;
+            const draw = ctx.fillText;
+            window.menuRasters = 0;
+            ctx.fillText = function (...args) { window.menuRasters++; return draw.apply(this, args); };
+        });
         await page.touchscreen.tap(menu.x + 10, menu.y + 10);
-        await page.waitForFunction(() => duxel.semantics().some(n => n.name === "갤러리 탐색"));
+        await page.waitForFunction(() => duxel.semantics().some(n => n.name === "개요" && n.role === "Link"));
+        const navigation = await page.evaluate(() => ({
+            links: duxel.semantics().filter(n => n.role === "Link").length,
+            rasters: window.menuRasters
+        }));
+        assert(navigation.links >= 5 && navigation.rasters <= 32 + navigation.links * 8,
+            "Opening the drawer rasterized offscreen labels or lost visible links " + JSON.stringify(navigation));
         await swipe(138, 660, 150);
         await page.waitForFunction(() => duxel.semantics().some(n => n.name === "갤러리 탐색" && n.scrollY > 50));
         assert.deepEqual(errors, []);
-        console.log("Passed phone CodeView swipe, long press, copy, next swipe and navigation");
+        console.log("Passed phone CodeView and CodeEditor fling, magnifier, selection toolbar, copy and navigation", navigation);
     } catch (error) {
         await page.screenshot({ path: path.join(output, "mobile-failure.png") });
         throw error;
@@ -406,6 +490,24 @@ function inspectPixels({ encoded, check, box, viewport }) {
             }
             return count;
         }
+        if (check === "code-rows") {
+            // Count consecutive rows of the dark theme selection fill, even on an empty line.
+            // A font-size rectangle with vertical padding leaves a visible break every line.
+            let longest = 0, run = 0;
+            for (let j = Math.ceil((y + 3) * sy); j < Math.floor((y + h - 5) * sy); j++) {
+                let selected = 0;
+                for (let i = Math.ceil((x + 27) * sx); i < Math.floor((x + 128) * sx); i++) {
+                    const k = 4 * (j * buffer.width + i);
+                    const r = pixels[k], g = pixels[k + 1], b = pixels[k + 2];
+                    if (r < 70 && g >= 74 && g - r > 19 && b - r > 38) selected++;
+                }
+                run = selected >= 3 ? run + 1 : 0;
+                longest = Math.max(longest, run);
+            }
+            return longest / sy;
+        }
+        if (check === "magnifier")
+            return scan(x, y, x + w, y + h, (_, r, g, b) => g > 130 && b > 120);
         if (check === "moon") {
             // Leave a margin for the panel edge and the scrollbar. The canvas
             // inside the scene is blue, the gutters on this dark page neutral.
@@ -583,6 +685,67 @@ async function sceneAndInputChecks(browser, base, scale) {
                     n.caret === n.value.length && n.anchor === n.caret));
                 await clean("line-end");
             }
+            const selectAll = async () => {
+                await page.keyboard.press("Control+a");
+                await page.waitForFunction(name => duxel.semantics().some(n => n.name === name &&
+                    n.role === "Edit" && n.value.length && Math.abs(n.anchor - n.caret) === n.value.length), name);
+            };
+            await selectAll();
+            const height = await pixels("code-rows", box, title + "-all");
+            assert(height >= (title === "CodeEditor" ? 37 : 120), title + " has gaps between selected lines: " + height);
+            if (title === "CodeView") continue;
+
+            // Keep these copy and paste checks independent of the user's system clipboard.
+            await page.evaluate(() => {
+                window.clip = { text: "", reads: 0, mode: "ready" };
+                Object.defineProperty(navigator, "clipboard", { configurable: true, value: {
+                    async writeText(text) { clip.text = text; },
+                    async readText() {
+                        clip.reads++;
+                        if (clip.mode === "deny") throw new DOMException("denied", "NotAllowedError");
+                        if (clip.mode === "wait") await new Promise(resolve => { clip.finish = resolve; });
+                        return clip.text;
+                    }
+                } });
+            });
+            const menu = async label => {
+                await page.mouse.click(box.x + 110, box.y + 20, { button: "right" });
+                await page.waitForFunction(label => duxel.semantics().some(n => n.role === "MenuItem" && n.name === label), label);
+                const item = await page.evaluate(label => duxel.semantics().find(n => n.role === "MenuItem" && n.name === label), label);
+                await page.mouse.click(item.x + item.w / 2, item.y + item.h / 2);
+                await page.waitForFunction(() => !duxel.semantics().some(n => n.role === "MenuItem"));
+            };
+            const beforePaste = await word();
+            await menu("복사");
+            assert.equal(await page.evaluate(() => clip.text), beforePaste);
+            await menu("모두 선택");
+            assert.equal(await word(), beforePaste);
+            assert.equal(await page.evaluate(() => clip.reads), 0, "Merely opening a menu read the clipboard");
+            const code = 'int n = 1;\n\nstring name = "한글";';
+            await page.evaluate(s => clip.text = s, code);
+            await menu("붙여넣기");
+            const waitForValue = text => page.waitForFunction(text => duxel.semantics().some(n => n.name === "C#" &&
+                n.value.replace(/\r/g, "") === text.replace(/\r/g, "")), text);
+            await waitForValue(code);
+            await selectAll();
+            assert(await pixels("code-rows", box, "empty-line") >= 57, "Blank line interrupts code selection");
+            await page.keyboard.press("Control+z");
+            await waitForValue(beforePaste);
+            for (const mode of ["deny", "wait"]) {
+                await selectAll();
+                await page.evaluate(mode => { clip.mode = mode; }, mode);
+                await menu("붙여넣기");
+                if (mode === "wait") {
+                    await page.waitForFunction(() => !!clip.finish);
+                    await page.keyboard.press("Home");
+                    await page.waitForFunction(() => duxel.semantics().some(n => n.name === "C#" && n.caret === n.anchor));
+                    await page.evaluate(() => clip.finish());
+                }
+                await paint(() => page.mouse.move(x + (mode === "wait" ? 2 : 4), y));
+                assert.equal((await node("C#")).value, beforePaste, mode + " paste changed text");
+            }
+            assert.equal(await page.evaluate(() => clip.reads), 3);
+            await page.evaluate(() => { delete navigator.clipboard; delete window.clip; });
         }
         if (scale === 1) {
             await select("Button");
@@ -616,6 +779,54 @@ async function sceneAndInputChecks(browser, base, scale) {
 }
 
 
+async function assertPublicPlayer(page) {
+    const available = await page.evaluate(() => ({
+        ready: document.querySelector("#duxel").dataset.ready,
+        inspect: "semantics" in window.duxel || "observe" in window.duxel || "gallery" in window,
+        draws: window.duxel.stats.renderer.draws
+    }));
+    assert.equal(available.ready, "true");
+    assert.equal(available.inspect, false, "Testing API is present in a production player");
+    assert(available.draws > 0);
+}
+
+async function publicDrawer(browser, base) {
+    const page = await browser.newPage({
+        viewport: { width: 390, height: 844 }, deviceScaleFactor: 3, hasTouch: true, locale: "ko-KR"
+    });
+    const errors = [];
+    page.on("pageerror", e => errors.push(e.message));
+    page.on("console", m => { if (m.type() === "error") errors.push(m.text()); });
+    try {
+        await page.goto(rendererQuery(base + "?inspect=1&lang=ko&page=CodeView"), {waitUntil: "domcontentloaded"});
+        await page.waitForFunction(() => window.duxel?.stats?.frames >= 2, null, { timeout: 60000 });
+        await assertPublicPlayer(page);
+        const image = name => page.screenshot({ path: path.join(output, name + ".png"), scale: "css",
+            clip: { x: 6, y: 140, width: 265, height: 530 } });
+        const before = await image("public-code");
+        const frame = await page.evaluate(() => duxel.stats.frames);
+        await page.touchscreen.tap(26, 30);
+        await page.waitForFunction(f => duxel.stats.frames > f, frame);
+        await page.waitForTimeout(400);
+        const open = await image("public-menu");
+        assert(!before.equals(open), "Menu tap did not change the image");
+        if (engine === chromium) {
+            const input = await page.context().newCDPSession(page);
+            const drag = (type, y) => input.send("Input.dispatchTouchEvent", {
+                type: "touch" + type, touchPoints: y ? [{ x: 137, y, id: 1 }] : []
+            });
+            await drag("Start", 665);
+            for (let y = 645; y >= 165; y -= 20) await drag("Move", y);
+            await drag("End");
+            await page.waitForTimeout(350);
+            assert(!open.equals(await image("public-scroll")), "Menu drag did not change the image");
+        }
+        await assertPublicPlayer(page);
+        assert.deepEqual(errors, []);
+        console.log("Passed production Gallery without test APIs", await page.evaluate(() => duxel.stats.renderer.backend));
+    } finally { await page.close(); }
+}
+
 async function run() {
     const files = fs.readdirSync(root, { recursive: true });
     const modules = files.filter(f => f.endsWith(".wasm"));
@@ -625,8 +836,12 @@ async function run() {
     assert.equal(bundle.toString("ascii", 0, 4), "DXA1");
     const wasm = new WebAssembly.Module(fs.readFileSync(path.join(root, modules[0])));
     const exports = WebAssembly.Module.exports(wasm).filter(e => e.kind === "function").map(e => e.name);
-    for (const name of ["duxel_Host_Frame", "duxel_Host_Compose", "duxel_GallerySite_Pages", "duxel_GallerySite_Select"])
+    for (const name of ["duxel_Host_Frame", "duxel_Host_Compose", "duxel_GallerySite_Weather"])
         assert(exports.includes(name), "Missing native export " + name);
+    assert(!exports.includes("duxel_Host_Semantics"), "The browser host must not carry inspection hooks");
+    for (const method of ["Pages", "Selection", "Select", "Semantics"])
+        assert.equal(exports.includes("duxel_GallerySite_" + method), verify, "Unexpected build mode for " + method);
+    assert(!files.some(f => /\.(?:symbols|cpuprofile)$/i.test(f)), "Diagnostic artifacts found");
     fs.mkdirSync(output, { recursive: true });
     assert(!fs.existsSync(path.join(output, "browser.log")) && !fs.existsSync(path.join(output, "pages.json")), "Use a new output directory");
     server.listen(0, "127.0.0.1");
@@ -640,6 +855,11 @@ async function run() {
         await standalone(browser);
         const page = await browser.newPage({ viewport: { width: 1280, height: 900 }, locale: "ko-KR" });
         const base = "http://127.0.0.1:" + server.address().port + "/demo/";
+        if (!verify) {
+            await page.close();
+            await publicDrawer(browser, base);
+            return;
+        }
         await exercise(page, base);
         await page.close();
         if (engine === chromium) {

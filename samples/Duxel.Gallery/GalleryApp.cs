@@ -14,23 +14,34 @@ public static class GalleryApp
     {
         if (!Console.IsOutputRedirected)
             Console.OutputEncoding = new System.Text.UTF8Encoding(false);
+#if DUXEL_GALLERY_VERIFICATION
         var captureLanguage = ObserverPresentationVerificationScreen.ParseCapture(ref args);
         using var locale = GalleryText.Use(captureLanguage ?? GalleryLanguage.Korean);
         var verifyPages = args is ["--verify-pages", _, _, ..];
         if (args.Length != 0 && !verifyPages && (args.Length != 2 || args[0] is not ("--verify" or "--verify-live-holidays")))
             throw new ArgumentException("Use --verify <fresh output directory>, --verify-live-holidays <fresh output directory>, or --verify-pages <fresh output directory> <page> [<page> ...].");
+#else
+        if (args.Length != 0) throw new ArgumentException("The Gallery does not accept arguments.");
+        using var locale = GalleryText.Use(GalleryLanguage.Korean);
+#endif
         var session = new DuxelAppSession();
         var services = ObserverServices.CreateWindows();
         using var screen = args.Length == 0 ? new GalleryLocalizedScreen(services, session, controlsInTitleBar: true) : null;
+#if DUXEL_GALLERY_VERIFICATION
         using var verificationObserver = args.Length != 0 ? new ObserverScreen(services, session, captureLanguage ?? GalleryLanguage.Korean) : null;
         var verification = verificationObserver is not null
             ? new ObserverPresentationVerificationScreen(verificationObserver, session, args[1],
                 liveHoliday : args[0] == "--verify-live-holidays", pages: verifyPages ? args[2..] : null,
                 captureLanguage: captureLanguage) : null;
         var options = DuxelApp.Options<ObserverDesign>(verification is null ? screen! : verification,
+#else
+        var options = DuxelApp.Options<ObserverDesign>(screen!,
+#endif
             title: "Duxel Gallery", width: GalleryNavigation.InitialWindowWidth, height: 900, vsync: false);
+#if DUXEL_GALLERY_VERIFICATION
         try
         {
+#endif
             DuxelWindowsApp.Run(options with
             {
                 Font = GalleryText.ConfigureFonts(options.Font),
@@ -48,17 +59,24 @@ public static class GalleryApp
                 },
                 Frame = options.Frame with
                 {
+#if DUXEL_GALLERY_VERIFICATION
                     Capture = verification?.Capture,
+#endif
                     PrepareFirstFrameDuringStartup = true,
                     EnableIdleFrameSkip = true,
                     UseEventDrivenPlatformLoop = true,
+#if DUXEL_GALLERY_VERIFICATION
                     IsAnimationActiveProvider = () => !(screen?.UpdateOnlyOnChange ?? verificationObserver!.UpdateOnlyOnChange)
+#else
+                    IsAnimationActiveProvider = () => !screen!.UpdateOnlyOnChange
+#endif
                 },
                 Debug = new()
                 {
                     LogStartupTimings = true
                 }
             }, session);
+#if DUXEL_GALLERY_VERIFICATION
             verification?.Complete();
         }
         catch (Exception error)
@@ -66,6 +84,7 @@ public static class GalleryApp
             verification?.Fail(error);
             throw;
         }
+#endif
     }
 
     private readonly struct ObserverDesign : IUiDesign

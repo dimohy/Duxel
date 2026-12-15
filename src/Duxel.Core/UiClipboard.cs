@@ -8,3 +8,10 @@ public interface IUiClipboard
     void SetText(string text);
 }
 
+// A browser can read the system clipboard only after an explicit request.
+// The platform delivers the reply through the ordinary paste input path.
+internal interface IUiDeferredPaste
+{
+    bool RequestPaste(string editor, UiTextSelection selection);
+}
+

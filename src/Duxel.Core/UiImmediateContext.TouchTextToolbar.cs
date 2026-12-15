@@ -97,7 +97,19 @@ public sealed partial class UiImmediateContext
         return over || ownsPress;
     }
 
-    private void PaintTouchTextToolbar(string id, UiRect field, UiRect textClip, int length,
+    // Selection tips are in editor coordinates, at the bottom of each line.
+    // Include only visible lines so a long selection can also span the viewport.
+    private static UiRect TouchToolbarAnchor(UiVector2 first, float firstHeight, UiVector2 last, float lastHeight, UiRect clip)
+    {
+        var top = MathF.Min(first.Y - firstHeight, last.Y - lastHeight);
+        var bottom = MathF.Max(first.Y, last.Y);
+        var singleLine = first.Y == last.Y;
+        var left = singleLine ? MathF.Min(first.X, last.X) : clip.X;
+        var width = singleLine ? MathF.Max(1, MathF.Abs(last.X - first.X)) : clip.Width;
+        return IntersectRect(new(left, top, width, bottom - top), clip);
+    }
+
+    private void PaintTouchTextToolbar(string id, UiRect selectionBounds, UiRect textClip, int length,
         UiTextSelection selection, bool readOnly, UiTouchTextToolbarStyle? style, bool obscured = false, string? autofillHint = null)
     {
         ref var touch = ref _state.TouchTextSelection;
@@ -125,7 +137,9 @@ public sealed partial class UiImmediateContext
         if (count == 0)
             return;
 
-        var anchor = WidgetScreenBounds(IntersectRect(field, CurrentClipRect));
+        if (selectionBounds.Height <= 0 || selectionBounds.Width <= 0)
+            return;
+        var anchor = WidgetScreenBounds(IntersectRect(selectionBounds, CurrentClipRect));
         var viewport = new UiRect(0, 0, _displaySize.X, _displaySize.Y);
         var root = ResolveCachedIdentifier(id, "##touch-toolbar", false);
         var rtl = RightToLeft;
@@ -167,8 +181,9 @@ public sealed partial class UiImmediateContext
         toolbar.PrimaryAction = primary;
         var height = MathF.Min(MathF.Max(44, _lineHeight + 18), viewport.Height);
         var size = new UiVector2(actualWidth, height);
-        var bounds = UiPopupPlacement.Arrange(anchor, size, viewport,
-            new() { Position = UiPopupPosition.Above, Gap = 12, TetherMode = UiPopupTetherMode.Disabled }).Bounds;
+        // When the toolbar flips below the selection, keep it clear of the grips.
+        var bounds = UiPopupPlacement.Arrange(anchor with { Height = anchor.Height + TextHandleSize }, size, viewport,
+            new() { Position = UiPopupPosition.Above, Gap = 8, TetherMode = UiPopupTetherMode.Disabled }).Bounds;
         var scale = (actualWidth - 8) / (width - 8);
         toolbar.Bounds = bounds;
 
@@ -329,8 +344,13 @@ public sealed partial class UiImmediateContext
                 RequestTextAutofill(id, autofillHint, obscured, text, caret, generatePassword);
         }
         else
-            changed = RunTextEditCommand(action, buffer, ref text, ref caret, ref selection, maxLength, multiline,
-                display, readOnly, obscured);
+        {
+            var pastePending = action == UiTextEditCommand.Paste && !readOnly &&
+                _clipboard is IUiDeferredPaste deferred && deferred.RequestPaste(id, selection);
+            if (!pastePending)
+                changed = RunTextEditCommand(action, buffer, ref text, ref caret, ref selection, maxLength, multiline,
+                    display, readOnly, obscured);
+        }
         if (action == UiTextEditCommand.Copy)
         {
             caret = Math.Max(selection.Start, selection.End);

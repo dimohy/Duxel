@@ -166,7 +166,9 @@ public sealed partial class DuxelAppSession
 
         var renderedFrameNumber = 0;
         long lastPresentedResizeSequence = 0;
+#if DUXEL_SAMPLE_VERIFICATION
         var autoExitSeconds = DuxelApp.ParseAutoExitSeconds(Environment.GetEnvironmentVariable("DUXEL_SAMPLE_AUTO_EXIT_SECONDS"));
+#endif
 
         var glyphBuilder = new UiFontGlyphRangesBuilder();
         foreach (var range in fontOptions.InitialRanges)
@@ -974,6 +976,7 @@ public sealed partial class DuxelAppSession
                     break;
                 }
 
+#if DUXEL_SAMPLE_VERIFICATION
                 if (autoExitSeconds > 0d && rendererStartup.ReadyTimestamp is > 0 and var ready
                     && Stopwatch.GetElapsedTime(ready).TotalSeconds >= autoExitSeconds)
                 {
@@ -981,12 +984,16 @@ public sealed partial class DuxelAppSession
                     frameWakeSignal.Set();
                     break;
                 }
+#endif
 
                 if (useEventDrivenPlatformLoop
                     || (frameOptions.EnableIdleFrameSkip && Volatile.Read(ref renderThreadWaiting) == 1))
                 {
-                    var waitTimeoutMs = autoExitSeconds > 0d ? 16 : 0;
-                    platform.WaitEvents(waitTimeoutMs);
+#if DUXEL_SAMPLE_VERIFICATION
+                    platform.WaitEvents(autoExitSeconds > 0d ? 16 : 0);
+#else
+                    platform.WaitEvents(0);
+#endif
                 }
                 else
                 {

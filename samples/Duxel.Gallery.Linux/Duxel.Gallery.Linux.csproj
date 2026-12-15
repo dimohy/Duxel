@@ -78,5 +78,6 @@
     <None Include="../Duxel.Gallery/Assets/Image/*" Link="Assets/Image/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
   <Import Project="../Duxel.Gallery/Gallery.Yaml.targets" />
+  <Import Project="../Duxel.Gallery/Gallery.Verification.targets" />
   <Import Project="../Duxel.Gallery/Gallery.Package.targets" />
 </Project>

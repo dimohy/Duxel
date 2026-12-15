@@ -40,7 +40,7 @@ python -m http.server 51879 --bind 127.0.0.1 --directory artifacts/gallery-brows
 
 ## C# 화면 연결하기
 
-[브라우저 호스트 패키지](https://www.nuget.org/packages/Duxel.Browser.App/0.5.1)를 쓰면 NuGet이 [빌드 설정](../src/Duxel.Browser.App/buildTransitive/Duxel.Browser.App.targets)을 자동으로 가져옵니다. 프로젝트를 직접 참조한다면 [갤러리 예제](../samples/Duxel.Gallery.Browser/Duxel.Gallery.Browser.csproj)처럼 해당 파일을 명시적으로 가져오세요. `RuntimeIdentifier`나 `PublishReadyToRun`은 설정하지 않습니다.
+[브라우저 호스트 패키지](https://www.nuget.org/packages/Duxel.Browser.App/0.5.2)를 쓰면 NuGet이 [빌드 설정](../src/Duxel.Browser.App/buildTransitive/Duxel.Browser.App.targets)을 자동으로 가져옵니다. 프로젝트를 직접 참조한다면 [갤러리 예제](../samples/Duxel.Gallery.Browser/Duxel.Gallery.Browser.csproj)처럼 해당 파일을 명시적으로 가져오세요. `RuntimeIdentifier`나 `PublishReadyToRun`은 설정하지 않습니다.
 
 ```xml
 <Project Sdk="Microsoft.NET.Sdk">
@@ -56,7 +56,7 @@ python -m http.server 51879 --bind 127.0.0.1 --directory artifacts/gallery-brows
   </PropertyGroup>
   <ItemGroup>
     <SupportedPlatform Include="browser" />
-    <PackageReference Include="Duxel.Browser.App" Version="0.5.1" />
+    <PackageReference Include="Duxel.Browser.App" Version="0.5.2" />
     <Content Include="wwwroot/index.html" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>
@@ -64,7 +64,7 @@ python -m http.server 51879 --bind 127.0.0.1 --directory artifacts/gallery-brows
 
 1. [Program.cs](../samples/Duxel.Gallery.Browser/Program.cs)처럼 시작할 때 `BrowserApp.Initialize()`를 호출합니다. 공개할 파일은 `EmbeddedResource`의 `LogicalName`을 `DuxelAssets/Assets/sky.png`처럼 지정하면 탭 안에서 `/Assets/sky.png`로 읽을 수 있습니다. `DuxelResources/`로 시작하는 단일 이름은 `BrowserApp.OpenResource(name)`으로 엽니다. 대소문자를 구분합니다.
 2. `BrowserApp.Run(screen)`을 호출한 뒤 Main에서 반환합니다. 호스트는 입력을 순서대로 처리하고 예약된 시각에 화면을 그립니다. 그 사이에는 다음 이벤트를 기다립니다. 계속 움직이는 게임에는 `continuous: true`를 쓰거나 `animate` 콜백으로 갱신 여부를 정하세요. 오른쪽 버튼으로 시점을 돌리려면 활성화한 `UiRelativePointer`를 연결합니다. 포인터 잠금은 브라우저가 허용할 때 동작합니다.
-3. `./duxel/duxel.js`에서 `start`를 가져와 캔버스와 로딩 표시 요소를 넘깁니다. 첫 화면을 그리면 캔버스에 `data-ready="true"`가 붙습니다. 브라우저 개발자 도구에서 `window.duxel.stats`로 프레임 수와 그리기 통계를 확인할 수 있습니다. 갤러리의 화면 목록은 `window.gallery.pages()`로 읽고, 원하는 화면은 `window.gallery.select(id)`로 엽니다. [index.html](../samples/Duxel.Gallery.Browser/wwwroot/index.html)의 스타일시트 링크와 모듈 로딩 방식을 참고하세요.
+3. `./duxel/duxel.js`에서 `start`를 가져와 캔버스와 로딩 표시 요소를 넘깁니다. 첫 화면을 그리면 캔버스에 `data-ready="true"`가 붙습니다. 브라우저 개발자 도구에서 `window.duxel.stats`로 프레임 수와 그리기 통계를 확인할 수 있습니다. 검증용 빌드에서만 로컬 검사 도구가 갤러리 화면을 조회하고 전환할 수 있습니다. [index.html](../samples/Duxel.Gallery.Browser/wwwroot/index.html)의 스타일시트 링크와 모듈 로딩 방식을 참고하세요.
 
 갤러리를 열면 **V-Sync**와 **이벤트 대기 모드**가 켜져 있습니다. 초당 몇 프레임까지 처리할 수 있는지 확인하려면 두 스위치를 모두 끄세요. 이때 브라우저 호스트는 `MessageChannel`로 다음 프레임을 하나씩 예약하고, WebGPU가 앞서 받은 명령을 처리하지 못하면 기다립니다. FPS는 호스트가 초당 몇 번 그리기 명령을 제출했는지 나타냅니다. 이 중 어떤 프레임을 화면에 표시할지는 브라우저가 결정합니다. 측정을 마치면 두 스위치를 다시 켜서 전력 소모를 줄이세요. 탭을 숨기면 그리기를 멈춥니다.
 
@@ -103,11 +103,18 @@ python -m http.server 51879 --bind 127.0.0.1 --directory artifacts/gallery-brows
 node scripts/Test-GalleryBrowser.cjs artifacts/gallery-browser/wwwroot artifacts/browser-check
 ```
 
+위 명령은 배포본에서 검증용 함수가 빠졌는지 확인하고 오프라인 실행과 터치 메뉴 조작을 검사합니다. 모든 화면과 입력 동작을 검사하려면 다음과 같이 별도 폴더에 검증용 빌드를 만드세요. 이 폴더는 배포하지 마세요.
+
+```sh
+dotnet publish samples/Duxel.Gallery.Browser -c Release -p:DuxelGalleryVerification=true -o artifacts/gallery-verification
+node scripts/Test-GalleryBrowser.cjs artifacts/gallery-verification/wwwroot artifacts/browser-interactions --verify
+```
+
 검사 도구는 Wasm 파일 수와 네이티브 함수, 모바일 스크롤과 길게 누르기, 복사와 메뉴 이동을 확인합니다. 검사 도구가 하위 경로에서 갤러리를 열고 모든 화면의 브라우저 오류와 누락된 텍스처를 확인합니다. 한글 조합 입력, 버튼, 창 크기 변경, 여러 영역을 겹쳐 자르는 효과, 입자, 3D 그림자와 후처리도 검사합니다. 결과 폴더에는 화면 캡처와 페이지 전환 시간이 남습니다. 기본 검사는 브라우저의 그래픽 설정을 따르고 선택된 렌더러를 출력합니다. `DUXEL_RENDERER=webgpu`로 기본 WebGPU 선택을 검증하고 `DUXEL_RENDERER=webgl2`로 호환 경로를 검사하세요. Edge로 검사할 때는 `DUXEL_BROWSER=msedge`를 지정하세요. Playwright 버전에 맞는 브라우저를 설치하면 `firefox`와 `webkit`도 지정할 수 있습니다. 두 엔진에서는 한글 입력을 확인하고, Chrome과 Edge에서는 글자가 조합되는 중간 과정까지 확인합니다. Chromium 계열에서는 `DUXEL_WEBGL=software`를 설정하면 SwiftShader로 같은 검사를 실행합니다. 셰이더를 변경할 때는 GPU와 소프트웨어 렌더링을 모두 확인하세요.
 
 ## 홈페이지와 함께 배포하기
 
-저장소 루트에서 PowerShell 7.4 이상으로 다음 명령을 실행하세요. [배포 스크립트](../scripts/Publish-GalleryWebsite.ps1)는 홈페이지를 루트에, 갤러리를 `/gallery/`에 복사합니다. [Caddy 설정](../ops/Caddyfile)에 등록한 시작 스크립트 해시와 일치하는지 확인하고, 오프라인 전용 파일은 제외합니다.
+저장소 루트에서 PowerShell 7.4 이상으로 다음 명령을 실행하세요. [배포 스크립트](../scripts/Publish-GalleryWebsite.ps1)는 홈페이지를 루트에, 갤러리를 `/gallery/`에 복사합니다. 배포 스크립트가 검증용 빌드를 차단합니다. [Caddy 설정](../ops/Caddyfile)에 맞춰 시작 코드를 같은 도메인의 `/gallery/launch.js`로 분리하며, 오프라인 전용 파일은 제외합니다.
 
 ```powershell
 ./scripts/Publish-GalleryWebsite.ps1 -Gallery artifacts/gallery-browser/wwwroot -OutputDirectory artifacts/website

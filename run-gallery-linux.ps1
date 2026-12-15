@@ -91,6 +91,7 @@ if (-not $PSBoundParameters.ContainsKey('PublishedExecutable')) {
         "-p:PublishAot=$publishAot", '-p:BuildInParallel=false',
         "-p:DuxelGallerySourceRoot=$linuxRepository", "-p:DirectoryBuildTargetsPath=$($buildTargets.Trim())"
     )
+    if ($SampleArguments -match '^--(verify|capture-pages)') { $publishArgs += '-p:DuxelGalleryVerification=true' }
 }
 
 $launchEnvironment = @()
@@ -125,6 +126,7 @@ cp -a -- "$1/." "$2/"
     $publishMode = if ($Managed) { 'managed' } else { 'aot' }
     $cacheRoot = Join-Path $source 'artifacts/gallery-launcher'
     $cache = Join-Path $cacheRoot "linux-build/$distroKey"
+    if ($SampleArguments -match '^--(verify|capture-pages)') { $publishMode += '-verification' }
     $output = Join-Path $cache "$TargetFramework-$runtimeIdentifier-$publishMode"
     $runs = Join-Path $cacheRoot 'linux-runs'
     $runtime = Join-Path $runs ('run-' + [Guid]::NewGuid().ToString('N'))

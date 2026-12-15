@@ -33,19 +33,15 @@ public sealed partial class UiAccessibilityTree
             && _entries.TryGetValue(id, out var entry) && entry.RuntimeId == adjustment.RuntimeId;
     }
 
-    private Entry? FindScrollParent(Entry entry)
+    private static Entry? FindScrollParent(Entry entry)
     {
         // Floating popup geometry does not move with its logical owner's scrolling viewport.
         if (entry.ScrollViewport is { IndependentRoot: true })
             return null;
-        for (var parent = entry.Staged.ParentId; parent.Length != 0;)
-        {
-            if (!_entries.TryGetValue(parent, out var ancestor) || ancestor.Seen != _generation)
-                return null;
+        // EndFrame linked the validated parents before processing scroll requests.
+        for (var ancestor = entry.Parent; ancestor is not null; ancestor = ancestor.Parent)
             if (ancestor.ScrollViewport is not null)
                 return ancestor;
-            parent = ancestor.Staged.ParentId;
-        }
         return null;
     }
 

@@ -40,8 +40,6 @@
                 if (windmill) {
                     window.windmill = gallery.Weather;
                     if (parent !== window && location.protocol !== "file:") parent.postMessage("duxel-windmill", location.origin);
-                } else {
-                    window.gallery = { pages: () => gallery.Pages().split("\n"), select: gallery.Select, selection: gallery.Selection };
                 }
             } catch (error) {
                 status.textContent = error.message;

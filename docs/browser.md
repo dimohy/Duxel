@@ -40,7 +40,7 @@ Open [Windmill Hill](http://127.0.0.1:51879/?lang=en&page=Windmill%20Hill). Drag
 
 ## Host a C# screen
 
-NuGet imports the [build targets](../src/Duxel.Browser.App/buildTransitive/Duxel.Browser.App.targets) with the [browser package](https://www.nuget.org/packages/Duxel.Browser.App/0.5.1). For a project reference, import the same file explicitly as shown in the [Gallery project](../samples/Duxel.Gallery.Browser/Duxel.Gallery.Browser.csproj). Leave `RuntimeIdentifier` and `PublishReadyToRun` unset.
+NuGet imports the [build targets](../src/Duxel.Browser.App/buildTransitive/Duxel.Browser.App.targets) with the [browser package](https://www.nuget.org/packages/Duxel.Browser.App/0.5.2). For a project reference, import the same file explicitly as shown in the [Gallery project](../samples/Duxel.Gallery.Browser/Duxel.Gallery.Browser.csproj). Leave `RuntimeIdentifier` and `PublishReadyToRun` unset.
 
 ```xml
 <Project Sdk="Microsoft.NET.Sdk">
@@ -56,7 +56,7 @@ NuGet imports the [build targets](../src/Duxel.Browser.App/buildTransitive/Duxel
   </PropertyGroup>
   <ItemGroup>
     <SupportedPlatform Include="browser" />
-    <PackageReference Include="Duxel.Browser.App" Version="0.5.1" />
+    <PackageReference Include="Duxel.Browser.App" Version="0.5.2" />
     <Content Include="wwwroot/index.html" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>
@@ -64,7 +64,7 @@ NuGet imports the [build targets](../src/Duxel.Browser.App/buildTransitive/Duxel
 
 1. Call `BrowserApp.Initialize()` at startup as in [Program.cs](../samples/Duxel.Gallery.Browser/Program.cs). Set an `EmbeddedResource` item’s `LogicalName` to `DuxelAssets/Assets/sky.png` to mount the public file at `/Assets/sky.png` for this tab. Use a single name under `DuxelResources/` for `BrowserApp.OpenResource(name)`. Paths are case-sensitive.
 2. Call `BrowserApp.Run(screen)` and return from Main. The host processes pending inputs in order, renders scheduled frames and waits between events. Use `continuous: true` for an always-running simulation, or pass an `animate` callback. Bind an enabled `UiRelativePointer` for right-button camera motion. Pointer lock depends on browser permission.
-3. Import `start` from `./duxel/duxel.js` and pass it the canvas and loading indicator. A successful first frame sets `data-ready="true"` on the canvas. Use `window.duxel.stats` to inspect frame counts and draw statistics. The Gallery also exposes `window.gallery.pages()` and `window.gallery.select(id)` for browser tests. Follow the stylesheet link and module loading pattern in [index.html](../samples/Duxel.Gallery.Browser/wwwroot/index.html).
+3. Import `start` from `./duxel/duxel.js` and pass it the canvas and loading indicator. A successful first frame sets `data-ready="true"` on the canvas. Use `window.duxel.stats` to inspect frame counts and draw statistics. Only the local test runner with a verification build can list and select Gallery pages. Follow the stylesheet link and module loading pattern in [index.html](../samples/Duxel.Gallery.Browser/wwwroot/index.html).
 
 The Gallery starts with **V-Sync** and **Event-driven mode** on. For a throughput test, turn both switches off. The browser host posts one task at a time through `MessageChannel` and pauses when the WebGPU queue falls behind. The FPS counter measures how often the host submits frames. The browser decides which frames reach the display. Turn the switches back on to reduce power use. Drawing stops on a hidden tab.
 
@@ -103,11 +103,18 @@ The [browser test](../scripts/Test-GalleryBrowser.cjs) uses Node.js, `playwright
 node scripts/Test-GalleryBrowser.cjs artifacts/gallery-browser/wwwroot artifacts/browser-check
 ```
 
+The command above checks the public output for test exports, opens the offline preview and exercises the touch menu. For full interaction tests, publish to a separate test directory. Keep that directory out of deployments.
+
+```sh
+dotnet publish samples/Duxel.Gallery.Browser -c Release -p:DuxelGalleryVerification=true -o artifacts/gallery-verification
+node scripts/Test-GalleryBrowser.cjs artifacts/gallery-verification/wwwroot artifacts/browser-interactions --verify
+```
+
 The test checks for a single Wasm module with native exports. It exercises touch scrolling, long press, copy and menu navigation in Chromium. The test serves the app below a subpath, opens every Gallery page, checks for browser errors and missing textures, and exercises text composition, buttons, resizing, nested clips, particles, 3D shadows and post-processing. It saves screenshots and page timings. By default the test uses the browser’s graphics configuration and prints the active renderer. Use `DUXEL_RENDERER=webgpu` to require automatic selection of WebGPU and `DUXEL_RENDERER=webgl2` to force the compatibility pass. Set `DUXEL_BROWSER=msedge` for Edge. With Playwright's matching browser downloads installed, `firefox` and `webkit` run the same tests with Korean text insertion. The composition preview uses the Chromium DevTools protocol on Chrome and Edge. Set `DUXEL_WEBGL=software` on Chromium to check SwiftShader as well. Verify both rendering paths when changing shaders.
 
 ## Publish the homepage with the Gallery
 
-From the repository root, use PowerShell 7.4 or later. The [site script](../scripts/Publish-GalleryWebsite.ps1) stages the homepage at the root and the Gallery at `/gallery/`. It checks the launch script against the hash in the [Caddy configuration](../ops/Caddyfile) and omits the standalone offline file.
+From the repository root, use PowerShell 7.4 or later. The [site script](../scripts/Publish-GalleryWebsite.ps1) stages the homepage at the root and the Gallery at `/gallery/`. It rejects verification builds, serves the startup module from `/gallery/launch.js` under the [same-origin Caddy policy](../ops/Caddyfile) and omits the offline preview.
 
 ```powershell
 ./scripts/Publish-GalleryWebsite.ps1 -Gallery artifacts/gallery-browser/wwwroot -OutputDirectory artifacts/website

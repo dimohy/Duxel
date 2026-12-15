@@ -1,5 +1,13 @@
 # Duxel version history
 
+## 0.5.2
+
+- Opening the mobile drawer draws just the visible navigation labels. Scrolling updates the accessibility tree with less work on desktop and mobile.
+- Swipe in CodeView or CodeEdit to scroll with momentum. Touch again to stop, or hold to select a word.
+- The web magnifier shows the text as you adjust a selection. On release, Copy and Select all appear next to the visible selection.
+- CodeView and CodeEditor selection fills meet across lines, including empty and wrapped rows. Right-click CodeEditor for Cut, Copy, Paste and Select All as applicable to the selection and clipboard.
+- The Gallery and runtime packages omit test commands and inspection exports. Use a [verification build](browser.md) for browser interaction tests.
+
 ## 0.5.1
 
 - WebGPU keeps Moonlake inside its viewport when you scroll. Both browser renderers draw adjoining solid tiles without fading their shared edges.

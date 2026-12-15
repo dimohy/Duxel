@@ -89,15 +89,17 @@ public sealed partial class UiImmediateContext
     {
         var (start, end) = GetSelectionRange(selection);
         var bottom = clip.Y + clip.Height;
+        // Code rows share an edge, including wrapped rows and the space for a newline.
+        var inset = visual.StyledSource is UiCodeDocument ? 0f : 2f;
         for (var line = visual.LineAtY(MathF.Max(0, clip.Y - origin.Y)); line < visual.Count; line++)
         {
             var row = visual[line];
-            var y = origin.Y + visual.Y(line) + 2;
+            var y = origin.Y + visual.Y(line) + inset;
             if (end <= row.Start || y >= bottom)
                 break;
             if (start > row.End)
                 continue;
-            var height = MathF.Max(0, visual.LineHeight(line) - 4);
+            var height = MathF.Max(0, visual.LineHeight(line) - 2 * inset);
             if (height == 0 || y + height <= clip.Y)
                 continue;
             foreach (var fragment in visual.SelectionFragments(Math.Max(start, row.Start), Math.Min(end, row.End), line))

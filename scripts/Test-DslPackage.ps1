@@ -42,7 +42,6 @@ $environment = @{
     NUGET_HTTP_CACHE_PATH = Join-Path $output 'http-cache'
     ArtifactsPath = Join-Path $output 'artifacts'
     UseSharedCompilation = 'false'
-    DUXEL_SAMPLE_AUTO_EXIT_SECONDS = '3'
 }
 $previousEnvironment = @{}
 foreach ($name in $environment.Keys) {
@@ -96,6 +95,14 @@ try {
             }
         }
     }
+    function Add-DslTestLifetime([string] $Path) {
+        # Only the disposable test copy requests shutdown. Runtime packages have no timed-exit hook.
+        $text = [IO.File]::ReadAllText($Path)
+        $entry = [regex]::Matches($text, '(?m)^(?:Fluent)?DslHost\.Run\(')
+        if ($entry.Count -ne 1) { throw "Expected one DSL entry point in $Path." }
+        $timer = 'using var closeTimer = new System.Threading.Timer(_ => Duxel.App.DuxelApp.Exit(), null, 3000, System.Threading.Timeout.Infinite);'
+        [IO.File]::WriteAllText($Path, $text.Insert($entry[0].Index, $timer + [Environment]::NewLine))
+    }
     $appArguments = @()
     if ($Run -and $IsLinux) {
         $font = & fc-match -f '%{file}' sans-serif
@@ -140,6 +147,7 @@ try {
             [IO.File]::WriteAllText($app, $source)
         }
 
+        if ($Run) { Add-DslTestLifetime $app }
         & dotnet restore $app --configfile $configPath --no-http-cache
         $expectedPackages = @{
             "$($compilerPackage.ToLowerInvariant())/$version" = $expectedSource
@@ -162,6 +170,7 @@ try {
         foreach ($file in 'Probe.csproj', 'Program.cs', 'Fields.duxel') {
             Copy-Item -LiteralPath (Join-Path $fixtureDirectory $file) -Destination $materialDirectory
         }
+        if ($Run) { Add-DslTestLifetime (Join-Path $materialDirectory 'Program.cs') }
         $env:ArtifactsPath = Join-Path $output 'material-only-artifacts'
         $project = Join-Path $materialDirectory 'Probe.csproj'
         $properties = @("-p:DuxelVersion=$RuntimeVersion", "-p:DuxelDslVersion=$CandidateVersion")

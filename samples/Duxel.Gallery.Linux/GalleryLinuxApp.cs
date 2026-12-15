@@ -14,10 +14,16 @@ public static class GalleryLinuxApp
     {
         if (!OperatingSystem.IsLinux())
             throw new PlatformNotSupportedException("Run the Linux Gallery on Linux/X11.");
+#if DUXEL_GALLERY_VERIFICATION
         var captureLanguage = ObserverPresentationVerificationScreen.ParseCapture(ref args, allowFonts: true);
         using var locale = GalleryText.Use(captureLanguage ?? GalleryLanguage.Korean);
         var arguments = GalleryLinuxArguments.Parse(args);
         var (fontPaths, verifyMode, verifyOutput, verifyPages) = arguments;
+#else
+        using var locale = GalleryText.Use(GalleryLanguage.Korean);
+        var arguments = GalleryLinuxArguments.Parse(args);
+        var fontPaths = arguments.Fonts;
+#endif
 
         var fonts = new DuxelFontOptions
         {
@@ -35,6 +41,7 @@ public static class GalleryLinuxApp
             new("Observer Korean", fontPaths[2]), new("Observer Korean", fontPaths[3])
         ]), galleryFonts.Typography);
         var session = new DuxelAppSession();
+#if DUXEL_GALLERY_VERIFICATION
         using var localized = verifyMode is null ? new GalleryLocalizedScreen(services, session) : null;
         using var observer = verifyMode is not null && verifyMode != "--verify-presentation-reuse"
             ? new ObserverScreen(services, session, captureLanguage ?? GalleryLanguage.Korean) : null;
@@ -117,9 +124,15 @@ public static class GalleryLinuxApp
                 gpuCamera : verifyMode is "--verify-gpu-camera" or "--verify-gpu-camera-reuse", liveHoliday : verifyMode == "--verify-live-holidays",
                 highResolutionCamera : verifyMode != "--verify-gpu-camera-reuse", pages: verifyPages, captureLanguage: captureLanguage) : null;
         var options = DuxelApp.Options<ObserverLinuxDesign>(sliderVerification ?? verification ?? (UiScreen)localized!,
+#else
+        using var localized = new GalleryLocalizedScreen(services, session);
+        var options = DuxelApp.Options<ObserverLinuxDesign>(localized,
+#endif
             title: "Duxel Gallery (Linux)", width: GalleryNavigation.InitialWindowWidth, height: 900, vsync: false);
+#if DUXEL_GALLERY_VERIFICATION
         try
         {
+#endif
             DuxelLinuxApp.Run(options with
             {
                 Font = galleryFonts,
@@ -129,13 +142,20 @@ public static class GalleryLinuxApp
                 SmartTextSelectionProvider = MaterialWidgetExamples.CreateSmartTextClassifier(),
                 Frame = options.Frame with
                 {
+#if DUXEL_GALLERY_VERIFICATION
                     Capture = verification?.Capture,
                     EnableIdleFrameSkip = sliderVerification is null,
                     UseEventDrivenPlatformLoop = true,
                     IsAnimationActiveProvider = () => sliderVerification is not null || !(localized?.UpdateOnlyOnChange ?? observer!.UpdateOnlyOnChange)
+#else
+                    EnableIdleFrameSkip = true,
+                    UseEventDrivenPlatformLoop = true,
+                    IsAnimationActiveProvider = () => !localized.UpdateOnlyOnChange
+#endif
                 },
                 Debug = new() { LogStartupTimings = true }
             }, session);
+#if DUXEL_GALLERY_VERIFICATION
             verification?.Complete();
             sliderVerification?.Complete();
         }
@@ -145,6 +165,7 @@ public static class GalleryLinuxApp
             sliderVerification?.Fail(error);
             throw;
         }
+#endif
     }
 
     private readonly struct ObserverLinuxDesign : IUiDesign

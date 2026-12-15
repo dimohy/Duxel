@@ -78,6 +78,8 @@ public sealed partial class UiImmediateContext
         var initialVisualLine = visual?.FindLine(caretIndex) ?? -1;
         var caretMoved = false;
         var requestedOffset = layout.Options.ScrollState?.TakeRequest();
+        if (requestedOffset.HasValue && _state.TouchTextSelection.Owner == id)
+            _state.TouchTextSelection.Pan = default;
         var scrollY = requestedOffset ?? _state.GetScrollY(id);
         var scrollX = _state.GetScrollX(id);
         const float scrollActivationEpsilon = 0.5f;
@@ -848,25 +850,27 @@ public sealed partial class UiImmediateContext
             {
                 PaintInputCaret(caretRect, paint.Caret, inputClip);
             }
+            var toolbarAnchor = inputRect;
             if (layout.Options.TouchSelectionHandles && ShowsTouchTextHandles(edit.Id))
             {
                 var rtl = RightToLeft;
                 var reversed = selection.Start > selection.End;
-                (UiVector2 Point, bool RightToLeft) At(int offset, bool trailing)
+                (UiVector2 Point, bool RightToLeft, float Height) At(int offset, bool trailing)
                 {
                     if (visual is null)
                     {
                         var (x, y) = GetCaretPositionMultiline(text, offset, textPos.X, textPos.Y, textLineHeight);
-                        return (new(x, y + textLineHeight), rtl);
+                        return (new(x, y + textLineHeight), rtl, textLineHeight);
                     }
                     var line = visual.FindLine(trailing && offset > 0 ? offset - 1 : offset);
                     var bottom = textPos.Y + visual.Y(line) + visual.LineHeight(line);
                     if (selection.HasSelection && visual.SelectionEdge(offset, line, trailing) is { } edge)
-                        return (new(textPos.X + edge.X, bottom), edge.RightToLeft);
-                    return (new(textPos.X + visual.X(offset, line), bottom), visual.EditorLineRightToLeft(line) ?? rtl);
+                        return (new(textPos.X + edge.X, bottom), edge.RightToLeft, visual.LineHeight(line));
+                    return (new(textPos.X + visual.X(offset, line), bottom), visual.EditorLineRightToLeft(line) ?? rtl, visual.LineHeight(line));
                 }
                 var first = At(selection.Start, reversed);
-                var second = selection.HasSelection ? At(selection.End, !reversed) : default;
+                var second = selection.HasSelection ? At(selection.End, !reversed) : first;
+                toolbarAnchor = TouchToolbarAnchor(first.Point, first.Height, second.Point, second.Height, inputClip);
                 PaintTouchTextHandles(edit.Id, first.Point, selection.HasSelection ? second.Point : null, inputClip,
                     paint.TouchHandleColor ?? paint.Caret, first.RightToLeft, second.RightToLeft, reversed);
             }
@@ -875,7 +879,7 @@ public sealed partial class UiImmediateContext
                 PaintMultilineTouchMagnifier(edit.Id, text, textPos, inputClip, visual, layout, selection,
                     caretIndex, paint, selectedForeground);
             if (layout.Options.TouchSelectionHandles)
-                PaintTouchTextToolbar(edit.Id, inputRect, inputClip, text.Length, selection, layout.Options.ReadOnly,
+                PaintTouchTextToolbar(edit.Id, toolbarAnchor, inputClip, text.Length, selection, layout.Options.ReadOnly,
                     paint.TouchToolbar, autofillHint: layout.Options.AutofillHint);
             PaintAutofillSuggestion(edit.Id, layout.Options.AutofillSuggestionLabel, inputRect, paint.TouchToolbar);
         }

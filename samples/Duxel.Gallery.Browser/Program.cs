@@ -30,27 +30,6 @@ internal static partial class GallerySite
         catch (Exception error) { BrowserBridge.Report(error); }
     }
 
-    [UnmanagedCallersOnly(EntryPoint = "duxel_GallerySite_Pages")]
-    private static void NativePages()
-    {
-        try { BrowserBridge.ReturnText(Pages()); }
-        catch (Exception error) { BrowserBridge.Report(error); }
-    }
-
-    [UnmanagedCallersOnly(EntryPoint = "duxel_GallerySite_Selection")]
-    private static void NativeSelection()
-    {
-        try { BrowserBridge.ReturnText(Selection()); }
-        catch (Exception error) { BrowserBridge.Report(error); }
-    }
-
-    [UnmanagedCallersOnly(EntryPoint = "duxel_GallerySite_Select")]
-    private static void NativeSelect()
-    {
-        try { Select(BrowserBridge.Argument()); }
-        catch (Exception error) { BrowserBridge.Report(error); }
-    }
-
     private static ObserverScreen? _gallery;
     private static WindmillPreview? _preview;
 
@@ -81,6 +60,7 @@ internal static partial class GallerySite
             _gallery.SelectedPage = page;
         BrowserApp.Run(_gallery, configure: context =>
         {
+            AttachVerification(context);
             if (Query("theme") == "light") context.SetDesign(UiCompiledDesign.Windows11);
         }, animate: () => !_gallery.UpdateOnlyOnChange);
     }
@@ -117,14 +97,5 @@ internal static partial class GallerySite
     [JSImport("navigate", "duxel")]
     private static partial void Navigate(string lang, string page);
 
-    internal static string Pages() => string.Join('\n', _gallery!.PageTitles);
-
-    internal static string Selection() => _gallery!.SelectedPage ?? "";
-
-    internal static void Select(string page)
-    {
-        if (!_gallery!.PageTitles.Contains(page)) throw new ArgumentException("Unknown page.", nameof(page));
-        _gallery.SelectedPage = page;
-        BrowserApp.RequestFrame();
-    }
+    static partial void AttachVerification(UiContext context);
 }

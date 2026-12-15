@@ -3,13 +3,18 @@ using System.Diagnostics;
 
 namespace Duxel.Gallery;
 
+#if DUXEL_GALLERY_VERIFICATION
 internal sealed record GalleryLinuxArguments(string[] Fonts, string? Verification, string? Output, string[]? Pages)
+#else
+internal sealed record GalleryLinuxArguments(string[] Fonts)
+#endif
 {
     internal float? TextScale { get; init; }
     internal string? SemiboldFont { get; init; }
 
     internal static GalleryLinuxArguments Parse(string[] args)
     {
+#if DUXEL_GALLERY_VERIFICATION
         var pageFlagPosition = Array.IndexOf(args, "--verify-pages");
         var fontCount = pageFlagPosition is 0 or 5 ? pageFlagPosition : args.Length switch
         {
@@ -28,13 +33,21 @@ internal sealed record GalleryLinuxArguments(string[] Fonts, string? Verificatio
         if (output is not null && string.IsNullOrWhiteSpace(output))
             throw Usage();
 
+#else
+        if (args.Length is not (0 or 5)) throw Usage();
+        var fontCount = args.Length;
+#endif
         var wslg = GalleryWslgTypography.IsActive;
         var windowsFonts = wslg && fontCount == 0 ? GalleryWslgTypography.FindWindowsFonts() : null;
         var fonts = fontCount == 0 ? windowsFonts?.Paths ?? DefaultFonts() : args[..fontCount];
         foreach (var font in fonts)
             if (!File.Exists(font))
                 throw new FileNotFoundException("The Gallery font file is unavailable.", font);
+#if DUXEL_GALLERY_VERIFICATION
         return new(fonts, verification, output, verifyPages ? args[(fontCount + 2)..] : null)
+#else
+        return new(fonts)
+#endif
         {
             TextScale = wslg ? GalleryWslgTypography.ReadTextScale() : null,
             SemiboldFont = windowsFonts?.Semibold
@@ -62,10 +75,15 @@ internal sealed record GalleryLinuxArguments(string[] Fonts, string? Verificatio
         return [regular, bold, koreanFiles.Item1, koreanFiles.Item2, mono];
     }
 
+#if DUXEL_GALLERY_VERIFICATION
     private static ArgumentException Usage() => new(
         "Omit font arguments to use installed fonts, or specify Latin regular/bold, Korean regular/bold, and monospace. " +
         "A verification flag requires a fresh output directory. --verify-pages also requires at least one page title.");
 
+#else
+    private static ArgumentException Usage() => new(
+        "Omit font arguments to use installed fonts, or specify Latin regular/bold, Korean regular/bold, and monospace.");
+#endif
     private static (string File, bool SupportsKorean) MatchFont(string pattern)
     {
         var start = new ProcessStartInfo("fc-match")
