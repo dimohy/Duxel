@@ -92,13 +92,13 @@ public sealed partial class UiImmediateContext
                 ObserveInputTextLayout(layout, plain);
                 if (plain.IsAutofilled && IsPresentationPass)
                     TPresentation.PaintAutofillHighlight(context, layout);
-                ExposeAccessibility(resolvedId, accessibilityParent, UiAccessibilityRole.Edit, label, layout.Field,
+                ExposeAccessibility(resolvedId, accessibilityParent, options.EditorRole ?? UiAccessibilityRole.Edit, label, layout.Field,
                     obscured ? null : plain.AccessibilityText?.Content.Text ?? value,
                     (options.Flags & UiInputTextFlags.ReadOnly) != 0, maxLength, TBehavior.AccessibilityFocus, exposesText,
                     invalid: options.Invalid, textInfo: exposesText ? plain.AccessibilityText : null,
                     textLayout: exposesText ? CaptureInputTextLayout(resolvedId, plain.AccessibilityText, layout, plain) : null,
                     hint: options.AccessibilityHint ?? options.Placeholder, isPassword: obscured, validationMessage: options.ValidationMessage,
-                    acceptsLineBreaks: options.PreserveLineBreaks);
+                    acceptsLineBreaks: options.PreserveLineBreaks, required: options.Required);
                 return plain.Changed;
             }
             var deferred = BeginInputSlotCapture();
@@ -119,13 +119,13 @@ public sealed partial class UiImmediateContext
                 options.ScrollState?.Publish(edit.ScrollX, edit.MaximumScrollX, layout.Content.Width);
                 TPresentation.Paint(context, displayLabel, layout, edit);
                 ObserveInputTextLayout(layout, edit);
-                ExposeAccessibility(resolvedId, accessibilityParent, UiAccessibilityRole.Edit, label, layout.Field,
+                ExposeAccessibility(resolvedId, accessibilityParent, options.EditorRole ?? UiAccessibilityRole.Edit, label, layout.Field,
                     obscured ? null : edit.AccessibilityText?.Content.Text ?? value,
                     (options.Flags & UiInputTextFlags.ReadOnly) != 0, maxLength, TBehavior.AccessibilityFocus, exposesText,
                     invalid: options.Invalid, textInfo: exposesText ? edit.AccessibilityText : null,
                     textLayout: exposesText ? CaptureInputTextLayout(resolvedId, edit.AccessibilityText, layout, edit) : null,
                     hint: options.AccessibilityHint ?? options.Placeholder, isPassword: obscured, validationMessage: options.ValidationMessage,
-                    acceptsLineBreaks: options.PreserveLineBreaks);
+                    acceptsLineBreaks: options.PreserveLineBreaks, required: options.Required);
                 _builder.AppendDeferredFrom(deferred);
                 completed = true;
                 if (edit.IsAutofilled && IsPresentationPass)

@@ -280,6 +280,7 @@ internal sealed unsafe partial class LinuxAtSpiBridge
         UiAccessibilityRole.Menu => 33,
         UiAccessibilityRole.MenuBar => 34,
         UiAccessibilityRole.MenuItem => 35,
+        UiAccessibilityRole.Separator => 50,
         UiAccessibilityRole.Slider => 51,
         UiAccessibilityRole.Checkbox => 7,
         UiAccessibilityRole.Switch or UiAccessibilityRole.Accordion => 62,

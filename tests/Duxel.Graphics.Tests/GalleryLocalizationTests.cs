@@ -1188,7 +1188,7 @@ internal static class GalleryLocalizationTests
                 var sourceCandidates = snippets.SelectMany(text => text!.Split('\n'))
                     .Where(ContainsHangul).Select(line => line.Trim()).Distinct(StringComparer.Ordinal).ToArray();
                 var result = new GalleryLocalizationAuditPage(GalleryText.Tag(language), page, screen.SelectedNavigationLabel,
-                    !string.IsNullOrEmpty(pane.Id), screen.SourceCountForPage(page), snippets.Length, visibleStrings, sourceCandidates, offscreenStrings);
+                    !string.IsNullOrEmpty(pane.Id), screen.SourceCountForPage(page, displayedOnly: true), snippets.Length, visibleStrings, sourceCandidates, offscreenStrings);
                 report.WriteLine(System.Text.Json.JsonSerializer.Serialize(result, json.GalleryLocalizationAuditPage));
 
                 if (!result.PaneFound || result.ObservedSources != result.ExpectedSources)

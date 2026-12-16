@@ -76,6 +76,7 @@ public class UiNav<TPresentation> : UiControlWidget where TPresentation : IUiNav
     private readonly Dictionary<string, (int Group, int Item)> _entries = new(StringComparer.Ordinal);
     private UiBinding<string?>? _value;
     private bool[] _expanded;
+    private bool[]? _visible;
     private UiNavOptions _options;
     private readonly UiRetainedLayout<UiNavLayout> _layout = new();
     private UiImmediateContext? _headerContext, _pageContext;
@@ -177,6 +178,22 @@ public class UiNav<TPresentation> : UiControlWidget where TPresentation : IUiNav
         return IsGroupExpanded(FindGroup(group));
     }
     internal bool IsGroupExpanded(int index) => _expanded[index];
+    internal bool IsGroupVisible(int index) => _visible is null || _visible[index];
+
+    /// <summary>Filters the groups, including headers, without rebuilding destinations or
+    /// losing disclosure state. Pass null to restore all groups. The predicate is evaluated once.</summary>
+    public void SetGroupFilter(Predicate<UiNavGroup>? visible)
+    {
+        ThrowIfDisposed();
+        var mask = visible is null ? null : Array.ConvertAll(_groups, g => visible(g));
+        if (mask is not null && Array.TrueForAll(mask, static show => show)) mask = null;
+        if (_visible.AsSpan().SequenceEqual(mask)) return;
+        _visible = mask;
+        if (DestinationToReveal is { } value && !IsGroupVisible(Destination(value).Group))
+            DestinationToReveal = null;
+        _layout.Clear();
+        RequestRebuild();
+    }
     private int FindGroup(string key)
     {
         if (key is not null && _entries.TryGetValue(key, out var row) && row.Item < 0)
@@ -213,15 +230,21 @@ public class UiNav<TPresentation> : UiControlWidget where TPresentation : IUiNav
         if (_layout.TryGet(context, render, out var found, retain)) return found;
         var attempt = _layout.Begin(context);
         var width = context.LayoutConstraints.Constrain(new(_options.Width, 0)).X;
-        var count = _groups.Length;
+        var count = 0;
+        var last = -1;
         for (var i = 0; i < _groups.Length; i++)
-            if (IsGroupExpanded(i)) count += _groups[i].Items.Length;
+        {
+            if (!IsGroupVisible(i)) continue;
+            count += 1 + (IsGroupExpanded(i) ? _groups[i].Items.Length : 0);
+            last = i;
+        }
         var rows = new UiNavRow[count];
         var next = 0;
-        var singleLine = retain && count > _groups.Length ? TPresentation.SingleWordItemHeight(context, width) : null;
+        var singleLine = retain && count > 0 ? TPresentation.SingleWordItemHeight(context, width) : null;
         var y = 0f;
         for (var g = 0; g < _groups.Length; g++)
         {
+            if (!IsGroupVisible(g)) continue;
             var group = _groups[g];
             Add(-1, new(group.Label, group.Icon, null, true, group.Description, group.Collapsible, SectionHeader : group.IsSectionHeader));
             if (IsGroupExpanded(g))
@@ -247,7 +270,7 @@ public class UiNav<TPresentation> : UiControlWidget where TPresentation : IUiNav
                 y += measured.Size.Y;
             }
         }
-        var trailingGap = _groups.Length > 0 && !_groups[^1].IsSectionHeader ? 8 : 0;
+        var trailingGap = last >= 0 && !_groups[last].IsSectionHeader ? 8 : 0;
         var size = new UiVector2(width, MathF.Max(0, y - trailingGap));
         var result = new UiNavLayout(size, rows);
         _layout.Commit(context, attempt, result, size, retain);
@@ -286,7 +309,7 @@ public class UiNav<TPresentation> : UiControlWidget where TPresentation : IUiNav
         if (_pageRendered) throw new InvalidOperationException("Navigation may render its current page only once per frame.");
         _pageRendered = true;
         var label = _groups[g].Items.Span[i].Label;
-        ui.RenderNavigationPage(ui.GetID(_pageIdentity), navigationVisible ? IsGroupExpanded(g) ? ItemIds[g][i] : GroupIds[g] : null,
+        ui.RenderNavigationPage(ui.GetID(_pageIdentity), navigationVisible && IsGroupVisible(g) ? IsGroupExpanded(g) ? ItemIds[g][i] : GroupIds[g] : null,
             label, render, focusable);
         return true;
     }
@@ -297,6 +320,7 @@ public class UiNav<TPresentation> : UiControlWidget where TPresentation : IUiNav
         Interactions.Clear();
         _entries.Clear();
         _expanded = [];
+        _visible = null;
         _groups = [];
         _value = null;
         _headerContext = _pageContext = null;

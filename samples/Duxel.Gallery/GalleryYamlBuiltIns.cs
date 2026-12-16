@@ -35,7 +35,11 @@ internal sealed partial class GalleryYamlRuntime
             case "Dux.FlexSpacer": return Dux.FlexSpacer(Integer("flex", 1));
             case "Dux.ScrollView":
                 return Dux.ScrollView(Child(), new UiScrollOptions(Choice("axis", UiScrollAxis.Vertical), Size("width"), Size("height"))
-                    { AllowMouseContentDrag = Flag("allowMouseContentDrag"), ReverseVertical = Flag("reverseVertical") });
+                    {
+                        AllowMouseContentDrag = Flag("allowMouseContentDrag"),
+                        ReverseVertical = Flag("reverseVertical"),
+                        StableScrollbarGutter = Flag("stableScrollbarGutter")
+                    });
             case "Dux.PageSwitch":
                 var selected = Reference<UiState<int>>(map.Required("selected"));
                 var pages = map.Required("children").List().Items;

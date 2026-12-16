@@ -37,6 +37,7 @@ public sealed class UiRadioGroupInputState
     {
         get; set;
     }
+    internal UiVector2? DragOrigin;
     internal string? AccessibilityFocusedValue;
     internal int? ActivatedIndex;
     internal bool ActivatedWithKeyboard;
@@ -89,6 +90,7 @@ public sealed class UiRadioGroupInputState
     {
         _changes.Clear();
         _changes.Capacity = 0;
+        DragOrigin = null;
         Value = PressedValue = AccessibilityFocusedValue = null;
         ActivatedIndex = KeyboardHeldIndex = null;
         ActivatedWithKeyboard = false;

@@ -759,6 +759,7 @@ public sealed partial class DuxelAppSession
                             ? new UiRect(displayBounds.X / contentScale, displayBounds.Y / contentScale,
                                 displayBounds.Width / contentScale, displayBounds.Height / contentScale)
                             : displayBoundsInClient,
+                        SupportsBackdropFilters = true,
                         SupportsOwnedMenuPopups = ownedMenus is not null,
                         SupportsOwnedMenuPopupMotion = platform is IPlatformOwnedPopupMotionHost { SupportsPopupMotion: true },
                         SupportsBitmapPopups = ownedMenus is not null && platform is IPlatformBitmapPopupHost { SupportsBitmapPopups: true },

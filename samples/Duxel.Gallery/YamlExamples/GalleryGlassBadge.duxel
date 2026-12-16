@@ -1,0 +1,7 @@
+schema: 1
+screen: GalleryGlassBadge
+using: [Dux, Glass]
+view:
+  Badge:
+    text: "New"
+    options: { speed: 0.4, width: 72, height: 24 }

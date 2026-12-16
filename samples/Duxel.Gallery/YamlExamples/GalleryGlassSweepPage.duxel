@@ -1,0 +1,9 @@
+schema: 1
+screen: GalleryGlassSweepPage
+using: [Dux, Glass]
+state:
+  Wave: { type: Glass.SweepController }
+view:
+  Column:
+    - Button: { label: "Play", sweep: { ref: Wave }, from: Center, onClick: NextPage }
+    - SweepPage: { controller: { ref: Wave } }

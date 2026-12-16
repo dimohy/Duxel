@@ -126,11 +126,7 @@ public class UiSearchBox<TBehavior, TPresentation> : UiControlWidget, IUiLabelTa
         MaxLength = maxLength;
     }
     internal static string ValidateText(string? text, int maxLength, bool preserveLineBreaks)
-    {
-        if (text is null || text.Length > maxLength || UiAccessibilityTree.ContainsControl(text, preserveLineBreaks))
-            throw new InvalidOperationException("The editor value must be non-null and satisfy its length and control-character rules.");
-        return text;
-    }
+        => UiInputValue.Validate(text, maxLength, preserveLineBreaks);
     protected override UiVector2 MeasureContent(UiControlContext context)
         => context.LayoutConstraints.Constrain(TPresentation.Measure(context, _options.WithInheritedDirection(context.RightToLeft)));
     protected override void RenderControl(UiImmediateContext ui)

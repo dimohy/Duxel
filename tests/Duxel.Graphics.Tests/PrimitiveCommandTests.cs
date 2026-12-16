@@ -49,6 +49,23 @@ internal static class PrimitiveCommandTests
         var empty=builder.Build();
         check(empty.Count==0,"reset cannot publish a stale pending primitive command");
         Release(empty);
+
+        builder._ResetForNewFrame();
+        builder.PushTexture(white);
+        builder.AddTriangleFilled(new(25, 20), new(35, 20), new(30, 25), red);
+        builder.PushClipRect(clip);
+        builder.PopClipRect();
+        builder.PushTexture(white);
+        builder.PopTexture();
+        builder.PopTexture();
+        var arrows = builder.Build();
+        try
+        {
+            var triangle = arrows.SelectMany(list => list.Commands).Single(c => c.ElementCount > 0);
+            check(triangle.HasBounds && triangle.Bounds == new UiRect(25, 20, 10, 5),
+                "repeating draw state retains the bounds of a small triangle inside a full-window clip");
+        }
+        finally { Release(arrows); }
     }
     private static void Release(UiPooledList<UiDrawList> lists)
     {foreach(var list in lists)list.ReleasePooled();lists.Return();}

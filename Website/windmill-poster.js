@@ -205,20 +205,24 @@ function paint(canvas, frame) {
     fir(w - 18, 100, 1.5);
     fir(w - 3, 103, 2.4);
     if (w > 165) {
+        // WindmillScene leaves four pixels between the clock and the sun.
+        const compact = (sun - 10) * scale / ratio < 16 + 106 + 4;
         ctx.scale(ratio, ratio);
         ctx.fillStyle = "#102530dc";
         ctx.beginPath();
-        ctx.roundRect(16, 16, 106, 34, 9);
+        ctx.roundRect(compact ? 8 : 16, 16, compact ? 52 : 106, 34, 9);
         ctx.fill();
-        ctx.fillStyle = light;
-        ctx.beginPath();
-        ctx.arc(34, 33, 6, 0, Math.PI * 2);
-        ctx.fill();
+        if (!compact) {
+            ctx.fillStyle = light;
+            ctx.beginPath();
+            ctx.arc(34, 33, 6, 0, Math.PI * 2);
+            ctx.fill();
+        }
         ctx.fillStyle = "#fffff0";
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
         ctx.font = "16px Arial, sans-serif";
-        ctx.fillText("17:00", 78, 34);
+        ctx.fillText("17:00", compact ? 34 : 78, 34);
     }
 }
 

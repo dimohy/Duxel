@@ -14,6 +14,7 @@
     <EmbeddedResource Include="Shaders/shader_brush_reference.comp.spv" />
     <ProjectReference Include="../../src/Duxel.Fluent2/Duxel.Fluent2.csproj" AdditionalProperties="DuxelValidationHooks=true" />
     <ProjectReference Include="../../src/Duxel.Material3/Duxel.Material3.csproj" AdditionalProperties="DuxelValidationHooks=true" />
+    <ProjectReference Include="../../src/Duxel.LiquidGlass/Duxel.LiquidGlass.csproj" AdditionalProperties="DuxelValidationHooks=true" />
     <Compile Include="../Shared/TextLetterSpacingChecks.cs" Link="TextLetterSpacingChecks.cs" />
     <Compile Include="../../src/Duxel.Platform.Linux/AtSpi/AtSpiTable.cs" Link="AtSpiTable.cs" />
   </ItemGroup>
@@ -67,6 +68,7 @@
     <Compile Include="../../samples/Duxel.Gallery/Material3Page.cs" Link="Observer/Material3Page.cs" />
     <Compile Include="../../samples/Duxel.Gallery/GalleryMaterialPreview.cs" Link="Observer/GalleryMaterialPreview.cs" />
     <Compile Include="../../samples/Duxel.Gallery/MaterialWidgetPage.cs" Link="Observer/MaterialWidgetPage.cs" />
+    <Compile Include="../../samples/Duxel.Gallery/Glass*.cs" Link="Observer/%(Filename)%(Extension)" />
     <Compile Include="../../samples/Duxel.Gallery/MaterialWidgetExamples.cs" Link="Observer/MaterialWidgetExamples.cs" />
     <Compile Include="../../samples/Duxel.Gallery/GalleryTextShaderPreview.cs" Link="Observer/GalleryTextShaderPreview.cs" />
     <Compile Include="../../samples/Duxel.Gallery/ShimmerPage.cs" Link="Observer/ShimmerPage.cs" />
@@ -219,6 +221,7 @@
     <Compile Include="../../samples/Duxel.Gallery/DocumentLibraryPage.cs" Link="Observer/DocumentLibraryPage.cs" />
     <Compile Include="../../samples/Duxel.Gallery/YamlComponentsPage.cs" Link="Observer/YamlComponentsPage.cs" />
     <Compile Include="../../samples/Duxel.Gallery/GalleryNavigation.cs" Link="Observer/GalleryNavigation.cs" />
+    <Compile Include="../../samples/Duxel.Gallery/GalleryChoice.cs" Link="Observer/GalleryChoice.cs" />
     <Compile Include="../../samples/Duxel.Gallery/GalleryMenuSearch.cs" Link="Observer/GalleryMenuSearch.cs" />
     <None Update="Fixtures/MessageBarReference.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <None Update="Fixtures/FluentFactoryInventory.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />

@@ -29,8 +29,10 @@ public sealed partial class UiImmediateContext
             throw new InvalidOperationException("ScrollView needs a finite viewport on both axes from its parent or explicit Width/Height.");
         var size = constraints.Constrain(new(width, height));
         var scrollbarThickness = options.HideScrollbars ? 0 : ScrollbarSize;
-        var vertical = false;
-        var horizontal = false;
+        // A responsive child can be taller at full width than with the vertical gutter
+        // reserved. A stable gutter gives it the same constraints before and after overflow.
+        var vertical = options.StableScrollbarGutter && options.Vertical;
+        var horizontal = options.StableScrollbarGutter && options.Horizontal;
         for (var pass = 0; pass < 3; pass++)
         {
             var viewport = new UiVector2(
@@ -42,7 +44,7 @@ public sealed partial class UiImmediateContext
             var content = context.MeasureConstrained(child, childConstraints);
             var nextVertical = options.Vertical && content.Y > viewport.Y;
             var nextHorizontal = options.Horizontal && content.X > viewport.X;
-            if (scrollbarThickness == 0 || nextVertical == vertical && nextHorizontal == horizontal)
+            if (scrollbarThickness == 0 || options.StableScrollbarGutter || nextVertical == vertical && nextHorizontal == horizontal)
                 return new(size, content, viewport, scrollbarThickness);
             vertical = nextVertical;
             horizontal = nextHorizontal;

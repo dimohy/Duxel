@@ -54,6 +54,44 @@ export async function pipelines(device, format) {
         composite:render("Composite",post,effects,"screen","composite",[],false),
         particles:pair("Particles",sprites,bodies,"polygon","tint",[]),
         step:{layout:step.bind},
+        reduceBackdrop() {
+            const shader = module("Duxel backdrop reduction",`
+@group(0) @binding(1) var inputImage: texture_2d<f32>;
+@group(0) @binding(2) var smoothSampler: sampler;
+@fragment fn reduce(@builtin(position) p: vec4f) -> @location(0) vec4f {
+    let uv = (p.xy * 2.0) / vec2f(textureDimensions(inputImage));
+    return textureSampleLevel(inputImage, smoothSampler, uv, 0.0);
+}`);
+            return {layout:post.bind,pipeline:device.createRenderPipeline({
+                label:"Duxel backdrop reduction", layout:post.pipeline,
+                vertex:{module:effects,entryPoint:"screen"},
+                fragment:{module:shader,entryPoint:"reduce",targets:[{format}]}
+            })};
+        },
+        filter(code, prepare = false) {
+            const shader = module("Duxel backdrop",code);
+            const descriptor = {
+                label:"Duxel backdrop", layout:post.pipeline,
+                vertex:{module:effects,entryPoint:"screen"},
+                fragment:{module:shader,entryPoint:"main",targets:[color]},
+                depthStencil:{format:depthFormat,depthWriteEnabled:false,depthCompare:"always"},
+                multisample:{count:samples}
+            };
+            if (!prepare) return {layout:post.bind,pipeline:device.createRenderPipeline(descriptor)};
+            let pipeline, error;
+            device.createRenderPipelineAsync(descriptor).then(
+                value => { pipeline ??= value; },
+                reason => { error = reason; }
+            );
+            return {
+                layout:post.bind,
+                get pipeline() {
+                    if (error) throw error;
+                    // Immediate input can precede the promise. Never omit a visible draw.
+                    return pipeline ??= device.createRenderPipeline(descriptor);
+                }
+            };
+        },
         brush(body) {
             const shader = module("Duxel shader brush",brushShader(body));
             const pipeline = device.createRenderPipeline({
@@ -71,9 +109,10 @@ export async function pipelines(device, format) {
 
 // Uniform pages and streamed geometry are reused across frames. Each draw receives
 // a distinct slice, even if the same .NET scratch storage is reused in the next call.
-export function frameBuffers(device) {
+export function frameBuffers(device,recordSize=uniformBytes) {
     const pages = [], streams = [], instancePages = [];
-    const stride = Math.max(uniformBytes,device.limits.minUniformBufferOffsetAlignment);
+    const alignment = device.limits.minUniformBufferOffsetAlignment;
+    const stride = Math.ceil(recordSize/alignment)*alignment;
     const pageBytes = stride*1024;
     const {UNIFORM,VERTEX,INDEX,COPY_DST,STORAGE} = GPUBufferUsage;
     let slot = 0, index = 0;
@@ -84,12 +123,12 @@ export function frameBuffers(device) {
         if (!pages[i]) {
             const cpu = new ArrayBuffer(pageBytes);
             pages.push({ floats:new Float32Array(cpu), words:new Uint32Array(cpu), slices:[],
-                binding:{buffer:buffer(pageBytes,UNIFORM),size:uniformBytes} });
+                binding:{buffer:buffer(pageBytes,UNIFORM),size:recordSize} });
         }
         const page = pages[i];
         const at = offset/4;
         return page.slices[offset / stride] ??= {
-            binding:page.binding, offset, floats:page.floats.subarray(at,at+64), words:page.words.subarray(at,at+64)
+            binding:page.binding, offset, floats:page.floats.subarray(at,at+recordSize/4), words:page.words.subarray(at,at+recordSize/4)
         };
     }
     // Pack small immutable slices for the shadow and color passes into the same

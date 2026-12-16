@@ -1,0 +1,11 @@
+schema: 1
+screen: GalleryGlassDropdownMenu
+using: [Dux, Glass]
+view:
+  DropdownMenu:
+    label: "Options"
+    items:
+      - { value: rename, label: "Rename", onSelect: Rename }
+      - { value: delete, label: "Delete", destructive: true, onSelect: Delete }
+    options:
+      placement: { side: Bottom, over: Center }

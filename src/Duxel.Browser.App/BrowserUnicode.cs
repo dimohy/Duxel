@@ -3,7 +3,7 @@ using Duxel.Core;
 
 namespace Duxel.Browser;
 
-internal sealed partial class BrowserUnicode : IParagraphUnicode
+internal sealed partial class BrowserUnicode : IBrowserUnicode
 {
     private readonly Dictionary<(int, int), int> _properties = [];
 
@@ -17,6 +17,10 @@ internal sealed partial class BrowserUnicode : IParagraphUnicode
     public string? LikelyScript(string name) => Script(name);
     public int[] Boundaries(string text, string locale) => Breaks(text, locale);
 
+    public string NormalizeCompatibility(string text, bool decompose) => Normalize(text, decompose);
+
+    [JSImport("normalize", "duxel")]
+    private static partial string Normalize(string text, bool decompose);
     [JSImport("unicode.property", "duxel")]
     private static partial int GetProperty(int rune, int property);
     [JSImport("unicode.script", "duxel")]

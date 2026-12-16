@@ -28,10 +28,32 @@ public readonly record struct UiTextShadow(UiColor Color, UiVector2 Offset = def
 
 public sealed partial class UiImmediateContext
 {
-    private void PaintTextShadow(UiDrawListBuilder drawList, in DirectTextCacheKey sourceKey, UiTextShadow shadow,
-        UiVector2 position, UiRect clip, UiTextGeometricTransform? transform, UiVector2? runOrigin)
+    // An animated label can draw just its glyph mask with a Gaussian filter.
+    // Quantize in device pixels to share masks across frames and monitor scales.
+    internal void PaintSoftLabel(string text, UiVector2 position, UiColor ink, float sigma, float scale = 1)
     {
-        var scale = 1 / _contentScale;
+        if (!IsPresentationPass || text.Length == 0 || ink.Rgba >> 24 == 0 || scale <= 0)
+            return;
+        var settings = GetEffectiveTextSettings(_textSettings, _lineHeight);
+        // Animate the quad, never rasterize a new font for every scale.
+        var pixels = sigma * _contentScale / scale;
+        if (pixels < 2 || !ShouldUseDirectTextForText(text, settings))
+        {
+            if (scale == 1)
+                PaintButtonText(text, position, ink);
+            else
+                PaintScaledText(text, position, new(scale, scale), ink);
+            return;
+        }
+        float radius = (MathF.Round(pixels) - .5f) / (.57735027f * _contentScale);
+        var key = CreateDirectTextCacheKey(text, ResolveDirectTextFontSize(settings)) with { ShortLived = true };
+        PaintTextShadow(_builder, key, new(ink, BlurRadius: radius), position, CurrentClipRect, null, null, scale);
+    }
+
+    private void PaintTextShadow(UiDrawListBuilder drawList, in DirectTextCacheKey sourceKey, UiTextShadow shadow,
+        UiVector2 position, UiRect clip, UiTextGeometricTransform? transform, UiVector2? runOrigin, float labelScale = 1)
+    {
+        var scale = labelScale / _contentScale;
         var sigma = shadow.ScaledSigma(_contentScale);
         var key = sourceKey with { ShadowSigma = sigma };
         if (!_directTextCache.TryGetValue(key, out var entry))

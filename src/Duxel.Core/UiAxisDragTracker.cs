@@ -6,7 +6,7 @@ internal struct UiAxisDragTracker(bool screenSpace)
     internal const float StartThreshold = 6;
     private UiVector2 _origin;
     private float _last, _velocity;
-    private double _lastTime;
+    private double _lastTime, _lastSample;
     private string? _yieldingChild;
     private bool _candidate;
 
@@ -26,6 +26,15 @@ internal struct UiAxisDragTracker(bool screenSpace)
         return _candidate;
     }
 
+    internal static UiScrollAxis? Intent(UiVector2 movement)
+    {
+        float x = MathF.Abs(movement.X);
+        float y = MathF.Abs(movement.Y);
+        if (MathF.Max(x, y) < StartThreshold)
+            return null;
+        return x > y ? UiScrollAxis.Horizontal : y > x ? UiScrollAxis.Vertical : UiScrollAxis.Both;
+    }
+
     internal float? StartDisplacement(UiImmediateContext ui, bool enabled, bool horizontal)
     {
         var input = ui.DragPointer;
@@ -35,13 +44,13 @@ internal struct UiAxisDragTracker(bool screenSpace)
             return null;
 
         var movement = Displacement(screenSpace ? ui.ScreenDragPointer : input.MousePosition);
-        var main = horizontal ? movement.X : movement.Y;
-        var cross = horizontal ? movement.Y : movement.X;
-        if (MathF.Max(MathF.Abs(main), MathF.Abs(cross)) < StartThreshold)
+        if (Intent(movement) is not { } intent)
             return null;
 
         _candidate = false;
-        return MathF.Abs(main) > MathF.Abs(cross) ? main : null;
+        if (intent != (horizontal ? UiScrollAxis.Horizontal : UiScrollAxis.Vertical))
+            return null;
+        return horizontal ? movement.X : movement.Y;
     }
 
     internal UiAxisDrag? TryStart(UiImmediateContext ui, string id, float displacement, bool coalesce)
@@ -70,6 +79,44 @@ internal struct UiAxisDragTracker(bool screenSpace)
         return ownsPointer && input.LeftMouseReleased
             ? Track(UiDragPhase.Released, main, ui.DragInputTime)
             : Track(UiDragPhase.Cancelled, _last, ui.DragInputTime);
+    }
+
+    // A control which already owns its press does not need a second viewport capture.
+    // Report cancellation separately from a release outside the original bounds.
+    internal UiAxisDrag? FollowPress(UiImmediateContext ui, UiButtonInteraction hit, bool horizontal = true, float slop = 3)
+    {
+        var pointer = ui.DragPointer;
+        if (pointer.LeftMousePressed && hit.Held && ui.CanTrackViewportDrag)
+        {
+            _origin = screenSpace ? ui.ScreenDragPointer : pointer.MousePosition;
+            _last = _velocity = 0;
+            _lastTime = _lastSample = ui.DragInputTime;
+            _candidate = IsActive = true;
+            return new(UiDragPhase.Started, 0, 0, 0);
+        }
+        if (!IsActive) return null;
+        var move = Displacement(screenSpace ? ui.ScreenDragPointer : pointer.MousePosition);
+        var main = horizontal ? move.X : move.Y;
+        var cross = horizontal ? move.Y : move.X;
+        bool lost = !ui.CanContinueViewportDrag || !ui.IsHostWindowActive || ui.DirectContactCancelled
+            || !pointer.LeftMouseReleased && (!hit.Held || !pointer.LeftMouseDown);
+        if (lost || _candidate && ui.IsTouchContact && MathF.Abs(cross) > MathF.Max(slop, MathF.Abs(main)))
+        {
+            IsActive = _candidate = false;
+            return new(UiDragPhase.Cancelled, _last, 0, 0);
+        }
+        // A stationary hold before a flick is not part of its duration. Retain the
+        // last movement timestamp separately so a pause after a drag kills velocity.
+        if (main != _last) _lastTime = _lastSample;
+        _lastSample = ui.DragInputTime;
+        if (pointer.LeftMouseReleased)
+        {
+            IsActive = _candidate = false;
+            return Track(UiDragPhase.Released, main, ui.DragInputTime);
+        }
+        if (_candidate && MathF.Abs(main) < slop) return null;
+        _candidate = false;
+        return main == _last ? null : Track(UiDragPhase.Moved, main, ui.DragInputTime);
     }
 
     private UiAxisDrag Track(UiDragPhase phase, float total, double time)

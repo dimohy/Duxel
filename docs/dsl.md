@@ -4,7 +4,7 @@ Write Duxel views in YAML and save them as `.duxel` files. The `Duxel.Dsl` sourc
 
 ## Run Quick Note
 
-Install the [.NET 11 SDK](https://dotnet.microsoft.com/en-us/download/dotnet/11.0) and use a graphical desktop with Vulkan. Clone Duxel and run these commands from the repository root. Keep [the YAML view](../samples/fba/fluent_dsl_quickstart/QuickNote.duxel) beside [the C# entry file](../samples/fba/fluent_dsl_quickstart/app.cs). This Fluent 2 sample uses [Duxel.Dsl 0.5.2](https://www.nuget.org/packages/Duxel.Dsl/0.5.2). The package adds the adjacent `.duxel` files to the build and watcher.
+Install the [.NET 11 SDK](https://dotnet.microsoft.com/en-us/download/dotnet/11.0) and use a graphical desktop with Vulkan. Clone Duxel and run these commands from the repository root. Keep [the YAML view](../samples/fba/fluent_dsl_quickstart/QuickNote.duxel) beside [the C# entry file](../samples/fba/fluent_dsl_quickstart/app.cs). This Fluent 2 sample uses [Duxel.Dsl 0.5.9](https://www.nuget.org/packages/Duxel.Dsl/0.5.9). The package adds the adjacent `.duxel` files to the build and watcher.
 
 ~~~powershell
 dotnet run --file samples/fba/fluent_dsl_quickstart/app.cs
@@ -32,7 +32,7 @@ Follow the [Quick Note Hot Reload example](../README.md#update-the-running-app-w
 
 ## Edit YAML in the Gallery
 
-Run `./run-gallery.ps1` and open **YAML playground → A live note**. You can also choose **Edit YAML** from a widget page. The source Gallery includes 27 editable examples. The [lesson list](../samples/Duxel.Gallery/GalleryYamlLessons.cs) maps each widget to a working `.duxel` file.
+Run `./run-gallery.ps1` and open **YAML playground → A live note**. You can also choose **Edit YAML** from a widget page. The Gallery includes 48 editable examples, including 21 for Liquid Glass. The [lesson list](../samples/Duxel.Gallery/GalleryYamlLessons.cs) maps each widget to a working `.duxel` file.
 
 ~~~yaml
 schema: 1
@@ -68,20 +68,22 @@ In a file-based app, reference `Duxel.Dsl` and the widget set you intend to use.
 For Fluent 2, add these directives and use `using: [Fluent, Dux]` in the `.duxel` view.
 
 ~~~csharp
-#:package Duxel.Dsl@0.5.2
-#:package Duxel.Fluent2@0.5.2
+#:package Duxel.Dsl@0.5.9
+#:package Duxel.Fluent2@0.5.9
 ~~~
 
 For Material 3, add these directives and use `using: [Material, Dux]` in the `.duxel` view.
 
 ~~~csharp
-#:package Duxel.Dsl@0.5.2
-#:package Duxel.Material3@0.5.2
+#:package Duxel.Dsl@0.5.9
+#:package Duxel.Material3@0.5.9
 ~~~
 
 Both use `DslHost.Run(options, args)` from `Duxel.Generated.Views`. When moving an existing app to a release that provides `Duxel.Dsl`, replace the `Duxel.FluentDsl` package reference with `Duxel.Dsl` and use the same release version for the widget packages. Keep the existing `.duxel` files and their imports. The previous `FluentDslHost.Run` entry point remains available for existing apps.
 
 A view can use both sets when the app references both widget packages. Qualify shared widget names, such as `Fluent.Text` and `Material.Text`, to choose the intended widget.
+
+For [Liquid Glass views](liquid-glass.md#write-a-yaml-view), reference `Duxel.Dsl` and `Duxel.LiquidGlass` at version 0.5.9 and import `using: [Dux, Glass]`. Use `Glass.Button` to disambiguate when multiple sets are in scope.
 
 ~~~yaml
 schema: 1
@@ -183,7 +185,7 @@ Column:
 | `Dux.UniformGrid` | `columns` (positive integer), `children`, optional `spacing` on both axes and `rowHeight` |
 | `Dux.Stack` | `children`, optional `fit` of `Loose`, `Expand`, or `Passthrough`. Give `Expand` a bounded width and height. Later children draw above earlier children. |
 | `Dux.SizedBox` | `child`, optional `width` and `height` |
-| `Dux.ScrollView` | `child`, optional `axis: Vertical`, `Horizontal`, or `Both`, optional `width` and `height`, and optional `allowMouseContentDrag: true` for vertical mouse dragging |
+| `Dux.ScrollView` | `child`, optional `axis: Vertical`, `Horizontal`, or `Both`, optional `width` and `height`, and optional `allowMouseContentDrag: true` for vertical mouse dragging. Use `stableScrollbarGutter: true` to reserve space on each enabled axis so the viewport keeps its size as content changes. |
 | `Dux.PageSwitch` | `selected: { ref: Page }` references an integer state. `children` lists pages in order, starting at index 0. |
 | `Dux.Animate` | `active: { ref: Moving }` selects a visual pose for one child. See [Animate a widget](#animate-a-widget). |
 | `Fluent.Text` | `text` (literal or `read`), optional typography `style` and `options` |
@@ -360,7 +362,7 @@ Ordinary apps keep VSync enabled and draw when input, a resize, a view update, o
 
 ## Validate a candidate package
 
-From the repository root, use PowerShell 7 to build the Fluent 2 examples and the standalone Material 3 fixture against a freshly packed `Duxel.Dsl` candidate. Use a new output directory for each run so package caches start empty.
+From the repository root, use PowerShell 7 to build the Fluent 2 examples and the standalone Material 3 and Liquid Glass fixtures against a freshly packed `Duxel.Dsl` candidate. Use a new output directory for each run so package caches start empty.
 
 ```powershell
 ./scripts/Test-DslPackage.ps1 -CandidateVersion 0.0.0-ci.1 -OutputDirectory ./artifacts/dsl-candidate
@@ -368,4 +370,4 @@ From the repository root, use PowerShell 7 to build the Fluent 2 examples and th
 
 Omit `-CandidateVersion` to verify the public versions referenced by the Fluent 2 examples. Add `-Run` on a desktop with Vulkan to check that the apps start.
 
-To test an unpublished host update, pack the shared runtime, both desktop hosts, and both widget sets into the same directory as `Duxel.Dsl`. Pass that directory as `-CandidateFeed` along with the DSL package version.
+To test an unpublished host update, pack the shared runtime, both desktop hosts, and all three widget sets into the same directory as `Duxel.Dsl`. Pass that directory as `-CandidateFeed` along with the DSL package version.

@@ -164,6 +164,7 @@ public sealed class UiMenuRadioGroup
 /// <summary>One frame's resolved content, including the menu-wide checkmark column.</summary>
 public readonly record struct UiMenuItemContent(string Label, bool? Checked, bool HasCheckmarks)
 {
+    internal string? Value { get; init; }
     public UiMenuItemSlots? Slots { get; init; }
     public string? SubText { get; init; }
     public bool HasSubmenu { get; init; }
@@ -231,6 +232,10 @@ public readonly record struct UiMenuOptions(float MinimumWidth = 160, float Item
     internal Func<UiRect, UiVector2, UiRect, bool, UiRect>? ArrangePopup { get; init; }
     internal Func<UiTheme, bool, IUiMenuPopupMotion>? CreatePopupMotion { get; init; }
     internal IUiMenuSurface? Surface { get; init; }
+    internal IUiMenuSurfaceEffect? SurfaceEffect { get; init; }
+    // One active row shared by pointer and keyboard. Pointer-opened menus can
+    // focus the popup itself, while a listbox always starts on an option.
+    internal bool RovingHighlight { get; init; }
     public UiMenuOptions() : this(160, 32, 4, false) { }
 
     internal static float RoundLayoutLength(float length, float scale)
@@ -259,6 +264,17 @@ public readonly record struct UiMenuOptions(float MinimumWidth = 160, float Item
             throw new ArgumentOutOfRangeException(nameof(UiMenuOptions));
         return this;
     }
+}
+
+/// <summary>A live surface can blend its trigger and popup while core retains input, focus and scrolling.</summary>
+internal interface IUiMenuSurfaceEffect
+{
+    void Paint(UiControlContext context, UiRect anchor, UiRect popup, UiMenuInputState state);
+    // Flush the collected rows after the input viewport clip has been popped.
+    // The effect can now clip the moving rows to the visual surface.
+    void PaintRows(UiControlContext context, UiRect viewport);
+    bool KeepOpen(string value);
+    UiRect ArrangeChild(string value, UiRect anchor, UiVector2 size, UiRect available, UiRect proposed);
 }
 
 internal interface IUiMenuSurface

@@ -22,11 +22,15 @@ public readonly record struct UiRendererFrameMetrics(
     public ulong MeshGeometryUploadBytes { get; init; }
     public ulong MeshInstanceUploadBytes { get; init; }
 
-    /// <summary>Framebuffer pixels repaired for scene content, excluding diagnostic cleanup.</summary>
+    /// <summary>Bounding rectangle of the scene repairs. It can include untouched space between regions.</summary>
     public UiRect RepaintBounds
     {
         get; init;
     }
+    /// <summary>Number of disjoint scene repair areas. A reused frame has none.</summary>
+    public int RepaintRegionCount { get; init; }
+    /// <summary>Framebuffer pixels in those areas, excluding gaps and diagnostic outline cleanup.</summary>
+    public long RepaintPixelCount { get; init; }
     public bool RepaintHighlightActive
     {
         get; init;

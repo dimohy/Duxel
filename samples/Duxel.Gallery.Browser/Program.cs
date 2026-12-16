@@ -47,6 +47,7 @@ internal static partial class GallerySite
             BrowserApp.Run(_preview);
             return;
         }
+        SetTitle(GalleryNavigation.LocalizedTitle);
         var svg = new SvgFontOptions("Observer UI", [
             new("Observer UI", BrowserApp.Typography.Regular) { PlatformBackend = BrowserApp.Text },
             new("Observer UI", BrowserApp.Typography.Bold) { PlatformBackend = BrowserApp.Text, PlatformWeight = 700 },
@@ -88,8 +89,8 @@ internal static partial class GallerySite
         BrowserApp.RequestFrame();
     }
 
-    [JSImport("normalize", "duxel")]
-    internal static partial string Normalize(string text);
+    [JSImport("setTitle", "duxel")]
+    private static partial void SetTitle(string title);
 
     [JSImport("query", "duxel")]
     private static partial string Query(string key);

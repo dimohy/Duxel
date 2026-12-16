@@ -8,6 +8,7 @@ internal interface IGallerySourcePage
 {
     bool HasInlineSamples => true;
     bool SynchronizesOwnSources => false;
+    int DisplayedSourceCount => Samples.Count;
     IReadOnlyList<IGallerySample> Samples { get; }
 }
 internal interface IGallerySample
@@ -42,7 +43,7 @@ internal static partial class GallerySample
     [GeneratedRegex("""(?m)^(?<prefix>[ \t]*public (?:override )?string Title => )"(?<text>[^"\\\r\n]*)";""", RegexOptions.CultureInvariant)]
     private static partial Regex PageTitleLiteral();
 
-    [GeneratedRegex("""(?<prefix>\b(?:label|text|title): +)"(?<text>[^"\\\r\n]*)\x22""", RegexOptions.CultureInvariant)]
+    [GeneratedRegex("""(?<prefix>\b(?:label|text|title|description|placeholder|trigger|successLabel): +)"(?<text>[^"\\\r\n]*)\x22""", RegexOptions.CultureInvariant)]
     private static partial Regex YamlLabel();
 
     internal static string LocalizeYaml(string source) => YamlLabel().Replace(source, match =>

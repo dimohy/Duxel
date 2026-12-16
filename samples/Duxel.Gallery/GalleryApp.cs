@@ -37,7 +37,7 @@ public static class GalleryApp
 #else
         var options = DuxelApp.Options<ObserverDesign>(screen!,
 #endif
-            title: "Duxel Gallery", width: GalleryNavigation.InitialWindowWidth, height: 900, vsync: false);
+            title: GalleryNavigation.WindowTitle, width: GalleryNavigation.InitialWindowWidth, height: 900, vsync: false);
 #if DUXEL_GALLERY_VERIFICATION
         try
         {

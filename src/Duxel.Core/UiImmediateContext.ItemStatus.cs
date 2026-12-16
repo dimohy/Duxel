@@ -105,6 +105,9 @@ public sealed partial class UiImmediateContext
         }
     }
 
+    internal bool IsNavigationFocusVisible => _state.NavCursorVisible;
+    internal bool LastPressWasKey => _state.LastPressWasKey;
+
     public void SetNavCursorVisible(bool visible)
     {
         _state.NavCursorVisible = visible;

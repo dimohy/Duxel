@@ -2810,3 +2810,391 @@ Show normals	법선 표시	法線を表示	显示法线
 Turn windmill	풍차 돌리기	風車を回す	转动风车
 More islands {0} · shadows {1} · light {2} · post-processing {3} · normals {4}	섬 더 표시 {0} · 그림자 {1} · 조명 {2} · 후처리 {3} · 법선 {4}	島の追加 {0} · 影 {1} · ライト {2} · ポスト処理 {3} · 法線 {4}	更多岛屿 {0} · 阴影 {1} · 光源 {2} · 后期处理 {3} · 法线 {4}
 {0} instances · {1} batches · {2} triangles	인스턴스 {0}개 · 메시 묶음 {1}개 · 삼각형 {2}개	インスタンス {0} 個 · バッチ {1} 件 · 三角形 {2} 個	{0} 个实例 · {1} 个批次 · {2} 个三角形
+Liquid Glass	Liquid Glass	Liquid Glass	Liquid Glass
+Page transitions	페이지 전환	ページ切り替え	页面过渡
+All themes	모든 테마	すべてのテーマ	所有主题
+Shared controls	공통 항목	共通項目	通用项目
+Widget theme	위젯 테마	ウィジェットのテーマ	控件主题
+Choose a widget theme	위젯 테마 선택	テーマを選択	选择控件主题
+Liquid Glass · Widgets {0} · Effects {1}	Liquid Glass · 위젯 {0}개 · 효과 {1}개	Liquid Glass · ウィジェット {0} · 効果 {1}	Liquid Glass · 小部件 {0} · 特效 {1}
+Play	재생	再生	播放
+Size and tint	크기와 색 농도	サイズと色の濃さ	大小与色调
+Share	공유	共有	分享
+Next	다음	次へ	下一步
+Hold and drag	누른 채 끌기	押したままドラッグ	按住拖动
+Stays put	제자리 유지	位置を固定	固定不动
+Deploy	배포	デプロイ	部署
+Deploy to production	운영 환경에 배포	本番環境にデプロイ	部署到生产环境
+Deploying	배포 중	デプロイ中	正在部署
+Deployed	배포 완료	デプロイ完了	部署完成
+Try again	다시 시도	再試行	重试
+Start over	처음부터 다시	最初からやり直す	重新开始
+Simulate a failure	실패 상황 재현	失敗を再現	模拟失败
+Alarm	알람	アラーム	闹钟
+Time to wake up	일어날 시간이에요	起きる時間です	该起床了
+Snooze	다시 알림	スヌーズ	稍后提醒
+Slide to stop	밀어서 끄기	スライドして停止	滑动关闭
+Stopped	꺼짐	停止しました	已关闭
+Send	보내기	送信	发送
+Sending	보내는 중	送信中	发送中
+Sent	보냄	送信済み	已发送
+Toolbar	도구 모음	ツールバー	工具栏
+Message actions	메시지 작업	メッセージの操作	消息操作
+Archive	보관	アーカイブ	归档
+More	더 보기	その他	更多
+Mark as read	읽음으로 표시	既読にする	标为已读
+Add label	라벨 추가	ラベルを追加	添加标签
+Mute thread	대화 알림 끄기	スレッドをミュート	关闭会话通知
+Message	메시지	メッセージ	消息
+Distance	거리	距離	距离
+Distance today	오늘 이동한 거리	今日の移動距離	今天的行程
+Distance this week	이번 주 이동 거리	今週の移動距離	本周的行程
+Distance this month	이번 달 이동 거리	今月の移動距離	本月的行程
+Distance this year	올해 이동한 거리	今年の移動距離	今年的行程
+Range	기간	期間	时间范围
+Year	연간	年	年
+Tools	도구	ツール	工具
+Select	선택	選択	选择
+Crop	자르기	切り抜き	裁剪
+Type	문자	文字	文字
+Layers	레이어	レイヤー	图层
+Move, align and resize layers	레이어 이동, 정렬, 크기 조절	レイヤーを移動・整列・拡大縮小	移动、对齐和缩放图层
+Add heading or caption text	제목이나 설명 추가	見出しや説明を追加	添加标题或说明
+Group, mask and reorder	그룹화, 마스크, 순서 변경	グループ化・マスク・並べ替え	分组、蒙版和排序
+New	신규	新着	上新
+Try sliders, switches and checkboxes in Liquid Glass.	Liquid Glass의 슬라이더, 스위치, 체크박스를 써 보세요.	Liquid Glass のスライダー、スイッチ、チェックボックスをお試しください。	试试 Liquid Glass 的滑块、开关和复选框。
+Weather and calendar	날씨와 일정	天気と予定	天气与日程
+Istanbul	이스탄불	イスタンブール	伊斯坦布尔
+Cloudy	흐림	曇り	多云
+High 19°  Low 15°	최고 19°  최저 15°	最高 19°  最低 15°	最高 19°  最低 15°
+Design review	디자인 검토	デザインレビュー	设计评审
+10:00 · Studio	10:00 · 스튜디오	10:00 · スタジオ	10:00 · 工作室
+Team standup	팀 회의	チームミーティング	团队例会
+14:30 · Room 4	14:30 · 회의실 4	14:30 · 第4会議室	14:30 · 4 号会议室
+Pills	알약형	カプセル型	胶囊式
+Glass properties	유리 효과 설정	ガラスの効果	玻璃效果
+Light	빛	光	光线
+Move the pointer across a button and watch the rim catch the light.	버튼 위에서 포인터를 움직이며 테두리에 빛이 비치는 모습을 살펴보세요.	ボタンの上でポインターを動かし、縁の光り方を見てください。	在按钮上移动指针，观察边缘的反光。
+Refraction	굴절	屈折	折射
+Look at the grid through the rim. Increasing refraction bends the lines further.	테두리 너머의 격자를 보세요. 굴절을 높일수록 선이 더 많이 휩니다.	縁の向こうの格子を見てください。屈折を強めると線が大きく曲がります。	观察边缘下的网格。折射越强，线条弯曲得越明显。
+Blur	흐림 효과	ぼかし	模糊
+A frosted card blends nearby colors while text on its surface stays sharp.	반투명 카드 뒤의 색이 부드럽게 섞여도 카드 위의 글자는 또렷합니다.	すりガラスのカードの背後で色が混ざっても、表面の文字は鮮明です。	磨砂卡片背后的色彩柔和交融，表面的文字依然清晰。
+Tint	색 농도	色の濃さ	色调浓度
+A tint of zero lets the background show through. A tint of one fully covers it.	농도가 0이면 배경이 그대로 보이고, 1이면 색이 배경을 완전히 덮습니다.	濃さが 0 なら背景が透け、1 なら色で完全に覆われます。	浓度为 0 时背景完全透出，为 1 时颜色完全覆盖背景。
+A spring carries its velocity into the next movement when you change direction.	방향을 바꿔도 스프링이 직전의 속도를 이어받아 자연스럽게 움직입니다.	向きを変えてもばねが直前の速度を引き継ぎ、自然に動きます。	改变方向时，弹簧会保留原来的速度，让运动自然衔接。
+Previous	이전	前へ	上一步
+Tiles	타일형	タイル型	平铺式
+Common questions	자주 묻는 질문	よくある質問	常见问题
+How do I move the lens?	렌즈는 어떻게 움직이나요?	レンズを動かすには？	如何移动透镜？
+Press and drag the handle. Tap a different point on the track to jump there.	손잡이를 누른 채 끌어 보세요. 막대의 원하는 지점을 누르면 바로 그 자리로 이동합니다.	つまみを押したままドラッグします。バーをタップするとその位置まで移動します。	按住滑块拖动。点按轨道上的其他位置就能直接跳到那里。
+Can I use a keyboard?	키보드로도 쓸 수 있나요?	キーボードでも使えますか？	可以用键盘吗？
+Press Tab to move focus, then use the arrow keys to change the value.	Tab으로 초점을 옮긴 뒤 방향키로 값을 바꾸세요.	Tab でフォーカスを移し、矢印キーで値を変えます。	按 Tab 移动焦点，再用方向键调整数值。
+How do I reduce motion?	움직임을 줄이려면 어떻게 하나요?	動きを抑えるには？	如何减少动态效果？
+Turn on reduced motion in your device settings.	기기 설정에서 동작 줄이기를 켜세요.	端末の設定で動きを減らす機能をオンにします。	在设备设置中开启减少动态效果。
+How do I read hidden labels?	숨은 이름은 어떻게 보나요?	非表示の名前を見るには？	如何查看隐藏的名称？
+Focus a toolbar icon or hold your finger on it to reveal its name.	도구 모음의 아이콘으로 초점을 옮기거나 손가락으로 길게 누르면 이름이 나타납니다.	ツールバーのアイコンにフォーカスを移すか長押しすると名前が表示されます。	将焦点移到工具栏图标上，或长按图标即可查看名称。
+Find keyboard	‘키보드’ 찾기	「キーボード」を検索	查找“键盘”
+keyboard	키보드	キーボード	键盘
+Collapse all	모두 접기	すべて閉じる	全部折叠
+Form	입력 양식	フォーム	表单
+Spring launch	봄맞이 출시	春のリリース	春季发布
+Board name	보드 이름	ボード名	看板名称
+Rename board	보드 이름 바꾸기	ボード名を変更	重命名看板
+The new name is visible to your team.	새 이름은 팀원 모두에게 보입니다.	新しい名前はチーム全員に表示されます。	团队所有成员都能看到新名称。
+Stack	세로 배열	縦並び	纵向排列
+Close draft	초안 닫기	下書きを閉じる	关闭草稿
+Save changes before closing?	닫기 전에 변경 사항을 저장할까요?	閉じる前に変更を保存しますか？	关闭前保存更改吗？
+Discard	버리기	破棄	放弃
+Discarding this draft removes your edits.	초안을 버리면 수정한 내용이 사라집니다.	下書きを破棄すると編集内容が失われます。	放弃草稿会丢失编辑内容。
+Alert	경고	警告	警告
+Restore items	항목 복원	項目を復元	恢复项目
+Empty trash	휴지통 비우기	ごみ箱を空にする	清空回收站
+Empty the trash?	휴지통을 비울까요?	ごみ箱を空にしますか？	清空回收站吗？
+This demo removes three sample boards. Restore them to try again.	예제 보드 3개를 지웁니다. 복원하면 다시 해 볼 수 있습니다.	サンプルボードを 3 件削除します。復元して再度試せます。	此示例将移除三个示例看板。恢复后可以重试。
+Do not ask again	다시 묻지 않기	今後確認しない	不再询问
+Inline	카드 안에서 열기	カード内	卡片内
+Share album	앨범 공유	アルバムを共有	分享相册
+Share this album	이 앨범 공유	このアルバムを共有	分享此相册
+Not now	나중에	今はしない	暂不
+Copy link	링크 복사	リンクをコピー	复制链接
+Copy a sample link to the eight photos.	사진 8장의 예시 링크를 복사합니다.	写真 8 枚のサンプルリンクをコピーします。	复制八张照片的示例链接。
+Lisbon, May	5월의 리스본	5 月のリスボン	五月的里斯本
+8 photos	사진 8장	写真 8 枚	8 张照片
+Notify	알림 띄우기	通知を表示	显示通知
+Event created	일정을 만들었습니다	予定を作成しました	已创建日程
+Friday at 10:00	금요일 오전 10시	金曜 午前 10 時	周五上午 10 点
+Message sent	메시지를 보냈습니다	メッセージを送信しました	消息已发送
+Nora joined the board	Nora가 보드에 참여했습니다	Nora がボードに参加しました	Nora 已加入看板
+Launch plan	출시 계획	リリース計画	发布计划
+Invoice sent	청구서를 보냈습니다	請求書を送信しました	发票已发送
+Show less	접기	折りたたむ	收起
+Types	알림 종류	種類	类型
+Info	정보	情報	信息
+Update available	업데이트가 있습니다	更新が利用できます	有可用更新
+Low storage	저장 공간 부족	空き容量が不足しています	存储空间不足
+Connection lost	연결이 끊어졌습니다	接続が切れました	连接已断开
+Promise	비동기 작업	非同期処理	异步任务
+Saving changes	변경 사항 저장 중	変更を保存中	正在保存更改
+Review the draft?	초안을 검토해 주실래요?	下書きを確認できますか？	能审核一下草稿吗？
+Reply	답장	返信	回复
+New message	새 메시지	新着メッセージ	新消息
+Payment	결제	支払い	支付
+Pay now	결제하기	支払う	立即支付
+Paying	결제 중	支払い中	支付中
+Paid	결제 완료	支払い完了	已支付
+Back to the order	주문으로 돌아가기	注文に戻る	返回订单
+Two tickets · Friday 20:00	티켓 2장 · 금요일 20시	チケット 2 枚 · 金曜日 20 時	两张票 · 周五 20:00
+Direction and color	방향과 색	方向と色	方向和颜色
+Direction	방향	方向	方向
+Top	위	上	上
+Bottom	아래	下	下
+Right	오른쪽	右	右
+Button	버튼	ボタン	按钮
+Palette	색상 조합	配色	配色
+Kit	기본	標準	默认
+Ocean	바다	海	海洋
+Candy	캔디	キャンディ	糖果
+Mono	흑백	モノクロ	单色
+Play it back	되돌리기	逆再生	反向播放
+Page two	두 번째 페이지	2 ページ目	第二页
+Page one	첫 번째 페이지	1 ページ目	第一页
+Banners and sounds	배너와 소리	バナーとサウンド	横幅和声音
+Remember this device	이 기기 기억하기	この端末を記憶	记住此设备
+Delivery	배송	配送	配送
+Standard	일반 배송	通常配送	标准配送
+Express	빠른 배송	速達	快速配送
+Same day	당일 배송	当日配送	当日送达
+Pickup (closed today)	직접 수령(오늘 휴무)	店頭受取（本日休業）	自提（今日休息）
+Choose a speed	배송 방법 선택	配送方法を選択	选择配送方式
+Enter your email address.	이메일 주소를 입력하세요.	メールアドレスを入力してください。	请输入电子邮箱地址。
+Enter a valid email address.	이메일 주소 형식을 확인하세요.	正しいメールアドレスを入力してください。	请输入有效的电子邮箱地址。
+Subscribed	구독 중	登録済み	已订阅
+Subscribe	구독	登録	订阅
+Project name	프로젝트 이름	プロジェクト名	项目名称
+Search	검색	検索	搜索
+Annual budget	연간 예산	年間予算	年度预算
+New project plan	새 프로젝트 계획	新規プロジェクト計画	新项目计划
+Apps	앱	アプリ	应用
+Maps	지도	地図	地图
+Clock	시계	時計	时钟
+Compass	나침반	コンパス	指南针
+Books	도서	書籍	图书
+Files	파일	ファイル	文件
+Design	디자인	デザイン	设计
+Engineering	개발	開発	开发
+Product	제품	製品	产品
+Support	지원	サポート	支持
+Actions	작업	操作	操作
+New note	새 메모	新規メモ	新建笔记
+Mute	음소거	ミュート	静音
+Night mode	야간 모드	夜間モード	夜间模式
+No results	검색 결과 없음	結果なし	无结果
+{0} results	검색 결과 {0}개	検索結果 {0} 件	{0} 个结果
+Opened {0}. Search again	{0} 열림 · 다시 검색	{0} を開きました。再検索	已打开 {0}。再次搜索
+Send at	보낼 시간	送信日時	发送时间
+In an hour	한 시간 뒤	1 時間後	一小时后
+Tomorrow, 9:00	내일 9시	明日 9:00	明天 9:00
+Monday, 9:00	월요일 9시	月曜 9:00	周一 9:00
+Press, hold and drag. Compare a clear lens with different tints and sizes.	버튼을 누른 채 끌어 보세요. 크기와 색 농도에 따라 렌즈가 어떻게 달라지는지 비교해 보세요.	ボタンを押したままドラッグし、レンズの大きさや色の濃さを比べてください。	按住并拖动按钮，比较透镜的不同大小和色调浓度。
+Run a local task, try a failure and reset the button to its initial state.	로컬에서 배포 과정을 체험해 보세요. 실패 상황을 재현하거나 버튼을 초기화할 수 있습니다.	ローカルでデプロイを試せます。失敗を再現したり、ボタンを初期状態に戻したりできます。	在本机体验部署过程，模拟失败并重置按钮。
+Slide past the threshold or press Enter. Release early to see the handle spring back.	끝까지 밀거나 Enter를 누르세요. 중간에 놓으면 손잡이가 원래 자리로 돌아옵니다.	端までスライドするか Enter を押します。途中で離すとつまみが元に戻ります。	滑到底或按 Enter。中途松开即可看到滑块弹回。
+Move across the toolbar to reveal labels. Use the arrow keys to move focus.	도구 모음 위로 포인터를 옮겨 이름을 확인하세요. 방향키로도 이동할 수 있습니다.	ツールバーにポインターを合わせると名前が表示されます。矢印キーで移動できます。	在工具栏上移动指针查看名称，也可以用方向键移动焦点。
+Move the lens by tapping a segment, dragging or using the arrow keys.	항목을 누르거나 렌즈를 끌어 보세요. 방향키로도 옮길 수 있습니다.	項目をタップするか、レンズをドラッグします。矢印キーでも移動できます。	点按选项、拖动透镜或用方向键移动透镜。
+Hover over the card to light up the badge and follow the moving highlight.	카드 위에 포인터를 올리고 배지의 글자가 어떻게 움직이는지 보세요.	カードにポインターを合わせ、バッジの文字の動きを見てください。	将指针悬停在卡片上，观察徽章文字的移动速度。
+Compare two frosted cards. Follow the moving colors through their edges.	두 카드의 가장자리를 통해 움직이는 색이 어떻게 보이는지 비교해 보세요.	2 枚のすりガラスのカードを通して、動く色が縁でどう見えるか比べてください。	比较移动的颜色在两张磨砂卡片边缘呈现的效果。
+Expand a topic. Use the previous and next controls or keep several answers open.	항목을 펼친 뒤 이전·다음 버튼으로 이동해 보세요. 타일형에서는 여러 답변을 함께 볼 수 있습니다.	項目を開いて前後に移動します。タイル型では複数の回答を同時に開けます。	展开主题后用上一个和下一个按钮切换。平铺式支持同时展开多个回答。
+Drag the lens and watch the value roll. Try the arrow keys, Home and End.	렌즈를 끌어 숫자가 돌아가는 모습을 보세요. 방향키와 Home, End도 써 보세요.	レンズをドラッグして数字の回転を確認し、矢印キーや Home、End も試してください。	拖动透镜观察数字滚动，再试试方向键、Home 和 End。
+Tap or drag the switch. The knob stretches and settles at the selected end.	스위치를 누르거나 끌어 보세요. 손잡이가 늘어났다가 선택한 쪽에 멈춥니다.	スイッチをタップするかドラッグします。つまみが伸びてから選んだ側に収まります。	点按或拖动开关，滑块会拉伸并停在所选的一端。
+Compare rounded and circular checkboxes. Press Space to toggle the focused box.	둥근 사각형과 원형을 비교해 보세요. 초점을 옮겨 Space로 선택하거나 해제할 수 있습니다.	角丸と円形を比べます。フォーカスを移して Space でチェックを切り替えます。	比较圆角和圆形复选框。按空格切换当前选项。
+Choose a delivery speed or type the first letters of an option.	배송 방법을 고르거나 항목 이름의 첫 글자를 입력해 보세요.	配送方法を選ぶか、項目名の先頭の文字を入力します。	选择配送方式或输入选项的首字母。
+Enter an email address, clear the field or submit an invalid value.	이메일을 입력하거나 지워 보세요. 잘못된 주소로 구독하면 안내가 뜹니다.	メールアドレスの入力と消去を試します。形式が正しくないと案内が表示されます。	尝试输入、清除或提交格式有误的邮箱地址。
+Type to filter, switch search categories and press Enter to use a result.	검색어를 입력하고 범주를 바꿔 보세요. Enter로 원하는 결과를 선택할 수 있습니다.	検索語を入力して分類を切り替え、Enter で結果を選択します。	输入关键词并切换搜索类别，按 Enter 选择结果。
+Spin a column, type digits or use the arrow keys to set the date and time.	각 열을 돌리거나 숫자를 입력해 날짜와 시간을 맞추세요. 방향키도 쓸 수 있습니다.	列を回すか、数字や矢印キーで日時を設定します。	滚动各列、输入数字或用方向键设置日期和时间。
+Open a menu from a label or a toolbar. Compare the two ways it expands.	버튼과 도구 모음에서 메뉴를 열고 두 가지 펼침 방식을 비교해 보세요.	ボタンとツールバーからメニューを開き、2 種類の広がり方を比べてください。	在按钮和工具栏上打开菜单，比较两种展开方式。
+Explore nested menus, placement, checkboxes and radio groups.	하위 메뉴를 열고 펼치는 방향을 바꿔 보세요. 여러 항목을 체크하거나 하나만 선택해 보세요.	サブメニューや開く方向、チェックボックスとラジオボタンを試せます。	试用子菜单、弹出位置、复选框和单选组。
+Open a reminder, pick a time or dismiss it by clicking outside.	알림 시간을 고르거나 바깥을 눌러 닫아 보세요.	通知時刻を選択するか、外側を押して閉じます。	选择提醒时间，或点按外部关闭弹窗。
+Compare a form, stacked actions, a blocking alert and a dialog inside a card.	입력 양식, 세로로 쌓인 버튼, 경고, 카드 안에서 열리는 대화상자를 비교해 보세요.	フォーム、縦並びの操作、警告、カード内のダイアログを比べます。	比较表单、纵向排列的操作、警告和卡片内的对话框。
+Queue notifications, expand the stack and swipe to dismiss. F6 focuses the stack.	알림을 여러 개 띄워 펼치고 옆으로 밀어 닫아 보세요. F6으로 알림에 초점을 옮길 수 있습니다.	複数の通知を表示して展開し、スワイプで閉じます。F6 で通知に移動します。	连续显示多条通知，展开后滑动关闭。按 F6 聚焦通知。
+Start a page transition from a button or an edge. Change its direction and palette.	버튼이나 화면 가장자리에서 페이지 전환을 시작해 보세요. 방향과 색도 바꿀 수 있습니다.	ボタンや画面の端からページを切り替えます。方向や配色も変更できます。	从按钮或屏幕边缘开始页面过渡，尝试改变方向和配色。
+Options	옵션	オプション	选项
+Rename	이름 바꾸기	名前を変更	重命名
+Duplicate	복제	複製	创建副本
+Submenus	하위 메뉴	サブメニュー	子菜单
+Save to library	보관함에 저장	ライブラリに保存	保存到资源库
+Download	다운로드	ダウンロード	下载
+Move to	이동 위치	移動先	移动到
+Personal	개인	個人用	个人
+Work	업무	仕事	工作
+Folders	폴더	フォルダー	文件夹
+Drafts	초안	下書き	草稿
+Placement	열리는 방향	表示位置	弹出位置
+Sort by	정렬 기준	並べ替え	排序依据
+Sidebar	사이드바	サイドバー	侧栏
+Date modified	수정한 날짜	更新日	修改日期
+Refresh	새로 고침	更新	刷新
+Remind me	알림 설정	通知を設定	提醒我
+Tonight at 8	오늘 저녁 8시	今夜 8 時	今晚 8 点
+Tomorrow morning	내일 아침	明日の朝	明天早上
+Choose when to get a single reminder.	알림을 한 번 받을 시간을 선택하세요.	一度だけ通知する時刻を選択します。	选择接收一次提醒的时间。
+Buttons and tabs	버튼과 탭	ボタンとタブ	按钮和选项卡
+Press, slide or switch views	누르기, 밀기, 화면 전환	押す・スライド・表示切り替え	按下、滑动或切换视图
+Cards and details	카드와 상세 정보	カードと詳細	卡片与详情
+Frosted surfaces and expandable panels	반투명 표면과 펼침 패널	すりガラスと展開パネル	磨砂表面和可展开面板
+Fields and choices	입력과 선택 도구	入力欄と選択肢	输入框和选项
+Type, search or spin a reel	문자 입력, 검색, 날짜와 시간 선택	文字入力・検索・日時の選択	输入、搜索或滚动选择日期
+Menus and notices	메뉴와 알림	メニューと通知	菜单与通知
+Pop-ups, dialogs and notifications	팝업, 대화상자, 알림	ポップアップ・ダイアログ・通知	弹窗、对话框和通知
+Waves from a button or a screen edge	버튼이나 화면 가장자리에서 퍼지는 물결	ボタンや画面端から広がる波	从按钮或屏幕边缘扩散的波纹
+App tiles	앱 타일	アプリのタイル	应用磁贴
+Beta	베타	ベータ	测试版
+Radio	라디오	ラジオ	电台
+Live	방송 중	配信中	直播中
+Studio	스튜디오	スタジオ	工作室
+Pro	프로	プロ	专业版
+Sale	할인	セール	促销
+Soon	곧 공개	近日公開	即将推出
+Dock	하단 메뉴	ドック	程序坞
+Store	스토어	ストア	商店
+Tint and speed	색 농도와 속도	色の濃さと速度	着色浓度与速度
+Sold out	매진	完売	已售罄
+Tonight, 21:00 · Hall B	오늘 밤 9시 · B홀	今夜 21:00 · ホール B	今晚 21:00 · B 厅
+Popular	인기	人気	热门
+Starter	개인	個人	个人
+One project, community support	프로젝트 1개와 커뮤니티 지원	プロジェクト 1 件とコミュニティサポート	1 个项目和社区支持
+Team	팀	チーム	团队
+Unlimited projects, shared library	프로젝트 무제한, 라이브러리 공유	プロジェクト数無制限、ライブラリ共有	不限项目数量，共享资源库
+Scale	기업	法人	企业
+Audit log, SSO and priority support	감사 로그, 통합 로그인, 우선 지원	監査ログ、シングルサインオン、優先サポート	审计日志、单点登录和优先支持
+Tinted	색 유리	色付きガラス	彩色玻璃
+Continue	계속	続ける	继续
+Publish	게시	公開	发布
+Link	링크	リンク	链接
+Read the docs	문서 보기	ドキュメントを読む	查看文档
+A link uses the app’s navigation callback.	링크를 누르면 앱이 지정한 화면으로 이동합니다.	リンクを押すとアプリが指定した画面に移動します。	点击链接即可前往应用指定的页面。
+Northern lights	오로라	オーロラ	北极光
+Iceland	아이슬란드	アイスランド	冰岛
+Plan a trip	여행 계획	旅の計画	规划行程
+Reykjavík in winter	레이캬비크의 겨울	冬のレイキャビク	雷克雅未克的冬天
+Watch the film	영상 보기	映像を見る	观看影片
+Corners	모서리	角の形	圆角
+New project	새 프로젝트	新規プロジェクト	新建项目
+Pull	당기기	引っ張る	拉伸
+Record	녹음	録音	录音
+Reset and retry	초기화와 재시도	リセットと再試行	重置与重试
+Add to cart	장바구니에 담기	カートに追加	加入购物车
+Adding	담는 중	追加中	正在添加
+Added	담았어요	追加済み	已添加
+Send (fails)	전송 실패 체험	送信（失敗）	发送（模拟失败）
+Not sent, retry	전송 실패, 다시 시도	送信失敗、再試行	发送失败，重试
+Colors	색상	色	颜色
+Split button	분할 버튼	分割ボタン	拆分按钮
+Following	팔로잉	フォロー中	已关注
+Follow	팔로우	フォロー	关注
+Follow options	팔로우 설정	フォローの設定	关注设置
+Branch	브랜치	ブランチ	分支
+Map	지도	地図	地图
+My location	내 위치	現在地	我的位置
+Icons	아이콘	アイコン	图标
+Layout	배치	レイアウト	布局
+List	목록	リスト	列表
+Grid	격자	グリッド	网格
+Rows	행	行	行
+Home screen	홈 화면	ホーム画面	主屏幕
+Move · kcal	활동량 · kcal	ムーブ · kcal	活动量 · 千卡
+Phone	휴대폰	スマートフォン	手机
+Earbuds	이어폰	イヤホン	耳机
+Watch	시계	ウォッチ	手表
+Now playing	재생 중	再生中	正在播放
+We’ll send one notification at the time you choose.	선택한 시각에 한 번만 알려 드립니다.	選択した時刻に一度だけお知らせします。	我们会在您选择的时间提醒一次。
+Wave color {0}	물결 색상 {0}	波の色 {0}	波纹颜色 {0}
+Copy transition code	전환 코드 복사	切り替えコードをコピー	复制过渡代码
+Stop	정지	停止	停止
+All updates	새 소식 모두 받기	すべての更新	所有动态
+Highlights	주요 소식만 받기	ハイライト	重要动态
+Saved and closed	저장하고 닫음	保存して閉じました	已保存并关闭
+Closed without saving	저장하지 않고 닫음	保存せずに閉じました	已关闭，未保存
+Uploading photos…	사진 업로드 중…	写真をアップロード中…	正在上传照片…
+Photos uploaded	사진 업로드 완료	写真をアップロードしました	照片已上传
+Added 12 photos to Summer trip.	여름 여행 앨범에 사진 12장을 추가했습니다.	「夏の旅行」に写真を12枚追加しました。	已将 12 张照片添加到“夏日旅行”。
+Check your connection and try again.	연결 상태를 확인한 뒤 다시 시도하세요.	接続を確認してから、もう一度お試しください。	请检查网络连接并重试。
+Reload the page to use it.	페이지를 새로 고치면 적용됩니다.	ページを再読み込みすると適用されます。	刷新页面即可使用。
+Reconnect and try again.	다시 연결한 뒤 시도하세요.	再接続してからもう一度お試しください。	重新连接后再试。
+Lunch at one?	한 시에 점심 어때요?	1時にランチはどう？	一点吃午饭吗？
+Replying to {0}	{0} 님에게 답장 중	{0} さんに返信中	正在回复 {0}
+Messages	메시지	メッセージ	消息
+Favourites	즐겨찾기	お気に入り	收藏夹
+New folder…	새 폴더…	新規フォルダー…	新建文件夹…
+Custom content	직접 꾸민 버튼	カスタム表示	自定义内容
+Add item	항목 추가	項目を追加	添加项目
+Pull to send	밀어서 전송	スライドで送信	滑动发送
+Slide to send	밀어서 보내기	スライドして送信	滑动以发送
+Sent · {0}	보낸 횟수 · {0}회	送信回数 · {0} 回	已发送 · {0} 次
+Keyboard	키보드	キーボード	键盘
+Formatting	글자 서식	書式設定	格式
+Italic	기울임꼴	斜体	斜体
+Underline	밑줄	下線	下划线
+Use the left and right arrows.	좌우 방향키로 이동하세요.	左右の矢印キーで移動します。	使用左右方向键移动。
+No lens	렌즈 끄기	レンズなし	无透镜
+Frost	흐림 효과	ぼかし	磨砂效果
+Frosted	반투명	すりガラス	磨砂
+Multiple	여러 항목 열기	複数を開く	展开多项
+Both sections can stay open.	두 항목을 동시에 열어 둘 수 있습니다.	両方を開いたままにできます。	两个部分可以同时展开。
+Animate	애니메이션 사용	アニメーションを有効にする	启用动画
+Advanced	고급 설정	詳細設定	高级设置
+Open sections · {0}	열린 항목 · {0}개	開いている項目 · {0} 件	已展开 · {0} 项
+Lens comparison	렌즈 비교	レンズ比較	透镜比较
+Exposure	노출	露出	曝光
+Magnified	확대 렌즈	拡大レンズ	放大透镜
+Sizes	크기별 비교	サイズ比較	尺寸对比
+Sync	동기화	同期	同步
+Sync on this device	이 기기에서 동기화	この端末で同期	在此设备上同步
+Shared setting	공유 설정	共有設定	共享设置
+Read only	읽기 전용	読み取り専用	只读
+Selected items	선택한 항목	選択した項目	所选项目
+Controlled	외부에서 제어	外部制御	外部控制
+Daegu	대구	大邱	大邱
+Destination	목적지	目的地	目的地
+Choose a city	도시 선택	都市を選ぶ	选择城市
+Number	숫자 입력	数値入力	数字输入
+Amount	금액	金額	金额
+Enter an amount.	금액을 입력하세요.	金額を入力してください。	请输入金额。
+Enter a positive amount.	금액은 0보다 커야 합니다.	0 より大きい金額を入力してください。	金额必须大于 0。
+Suggestions	추천 검색어	候補	搜索建议
+Cities	도시	都市	城市
+Find a city	도시 찾기	都市を検索	查找城市
+Weekdays	평일 선택	平日の選択	选择工作日
+Choose a weekday	평일을 선택하세요.	平日を選んでください。	请选择工作日。
+24-hour clock	24시간제	24時間表示	24 小时制
+Departure	출발 시간	出発時刻	出发时间
+Keep open	메뉴 유지	開いたままにする	保持展开
+Edit quantity	수량 변경	数量の変更	修改数量
+Add all	모두 추가	すべて追加	全部添加
+Items · {0}	항목 · {0}개	項目 · {0} 件	项目 · {0} 个
+Nested	여러 단계	階層メニュー	多级菜单
+Choose a folder	폴더를 선택하세요.	フォルダーを選んでください。	请选择文件夹。
+Import	가져오기	インポート	导入
+Modal	모달	モーダル	模态
+Preferences	환경 설정	環境設定	偏好设置
+Sound on	소리 켜짐	サウンドあり	声音已开启
+Sound off	소리 꺼짐	サウンドなし	声音已关闭
+Confirm your choice.	내용을 확인한 뒤 동의해 주세요.	内容を確認して同意してください。	请确认并同意。
+Published	게시 완료	公開済み	已发布
+I agree	동의합니다	同意します	我同意
+Publish changes?	변경 사항을 게시할까요?	変更内容を公開しますか？	发布更改吗？
+Open with F8.	F8 키로도 열 수 있습니다.	F8 キーでも開けます。	也可以按 F8 打开。
+Choose Publish or Cancel.	게시 또는 취소를 눌러 주세요.	公開かキャンセルを選んでください。	请选择发布或取消。
+Update	알림 갱신	通知の更新	更新通知
+Undone	실행 취소됨	取り消しました	已撤销
+Band	빛의 띠	光の帯	光带
+Prepare effect	효과 미리 준비	エフェクトを準備	预加载效果
+{0} widgets	위젯 {0}개	ウィジェット {0} 件	{0} 个控件
+{0} widgets across three themes	세 테마의 위젯 {0}개	3 テーマのウィジェット {0} 件	三种主题共 {0} 个控件
+{0} widgets · {1} effect	위젯 {0}개 · 효과 {1}개	ウィジェット {0} 件 · 効果 {1} 件	{0} 个控件 · {1} 个特效
+Edge	테두리	縁	边缘
+Radial	방사형	放射状	径向
+Lens	렌즈	レンズ	透镜
+Reverse	역방향	逆向き	反向
+Compare the two lenses as the colors move.	움직이는 색 띠가 어떻게 보이는지 비교해 보세요.	動く色の帯がどう見えるか比べてみましょう。	比较两块玻璃下移动的色带。
+Clear glass	투명 유리	透明ガラス	透明玻璃
+Inline badge	제목 옆 배지	見出し横のバッジ	标题旁的徽章
+Trim frame to 16:9 or 4:5	화면을 16:9 또는 4:5로 자르기	フレームを16:9または4:5に切り抜く	将画面裁剪为 16:9 或 4:5

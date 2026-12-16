@@ -1,8 +1,12 @@
 # Duxel Gallery 사용하기
 
-[Windows 또는 Linux에서 Gallery를 실행](../README.ko.md#갤러리-실행하기)합니다. 즉시 모드 GUI, Fluent 2, Material 3를 직접 조작하고 각 예제의 C# 코드를 볼 수 있습니다.
+[Windows 또는 Linux에서 Gallery를 실행](../README.ko.md#갤러리-실행하기)합니다. 즉시 모드 GUI, Fluent 2, Material 3, Liquid Glass를 직접 조작하고 각 예제의 C# 코드를 볼 수 있습니다.
 
-소스에서 직접 실행하려면 이 저장소에서 `./run-gallery.ps1`을 사용하세요. 갤러리 0.5.2에는 Fluent 2 위젯 60개와 Material 3 위젯 159개가 표시됩니다. [갤러리 메뉴 코드](../samples/Duxel.Gallery/GalleryNavigation.cs)는 위젯으로 등록된 예제를 집계합니다. [Material 3 구현 현황](material3-coverage.ko.md)의 152개는 AndroidX 1.5.0의 공개 구성요소 이름을 센 결과입니다.
+저장소 루트에서 Windows는 `./run-gallery.ps1`, Linux는 `./run-gallery-linux.ps1`을 실행하세요. 왼쪽 검색창 위에서 **모든 테마**, **공통 항목**, **Fluent 2**, **Material 3**, **Liquid Glass** 중 하나를 선택하세요. 휴대폰에서는 테마를 바꾼 뒤 바로 페이지를 고를 수 있도록 메뉴가 열린 상태로 유지됩니다.
+
+웹에서는 테마 선택기 위에 갤러리 로고와 이름, 버전이 보입니다. 데스크톱에서는 창 제목에 버전이 표시돼 메뉴를 더 넓게 쓸 수 있습니다.
+
+갤러리에는 Fluent 2 위젯 60개, Material 3 위젯 159개와 [Liquid Glass](liquid-glass.ko.md) 위젯 20개 및 전환 효과 1개가 있습니다. [갤러리 메뉴 코드](../samples/Duxel.Gallery/GalleryNavigation.cs)는 위젯으로 등록된 예제를 집계합니다. [Material 3 구현 현황](material3-coverage.ko.md)의 152개는 AndroidX 1.5.0의 공개 구성요소 이름을 센 결과입니다.
 
 상단에는 화면 표시 순번(**P**), 그리기 횟수(**D**), 동적 버퍼와 스테이징 버퍼에 올린 데이터의 양(**U**), GPU에 저장해 둔 도형을 재사용한 횟수(**C**)가 표시됩니다. **윈드포스트 3D**에서 그림자를 켰을 때와 껐을 때 **D**를 비교해 보세요. 이 값에는 갤러리 UI를 그린 횟수도 포함됩니다. 장면 아래의 메시 묶음 수는 3D 장면만 집계합니다. 화면에 다시 그릴 부분이 없으면 **D**가 0일 수 있습니다. 이때 페이지 검사 결과인 `result.json`에는 `Repainted: false`가 기록됩니다.
 

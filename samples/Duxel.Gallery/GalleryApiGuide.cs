@@ -20,6 +20,8 @@ internal static class GalleryApiGuide
                 _ => [primary, .. related.Select(name => "Fluent." + name)]
             };
         }
+        if (key.StartsWith(GlassGallery.Prefix, StringComparison.Ordinal))
+            return GlassGallery.ForPage(key).Apis;
         const string material = "Material 3 / ";
         if (key.StartsWith(material, StringComparison.Ordinal))
         {
@@ -76,7 +78,8 @@ internal static class GalleryApiGuide
         };
     }
 
-    internal static string Imports(string api) => api.StartsWith("Material", StringComparison.Ordinal)
+    internal static string Imports(string api) => api.StartsWith("Glass", StringComparison.Ordinal)
+        ? "using Duxel.Core;\nusing Duxel.LiquidGlass;" : api.StartsWith("Material", StringComparison.Ordinal)
         ? "using Duxel.Core;\nusing Duxel.Material3;" : api == "UiSvg"
         ? "using Duxel.Core;\nusing Duxel.Svg;" : "using Duxel.Core;";
 

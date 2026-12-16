@@ -84,7 +84,8 @@ internal sealed class GalleryPageFrame : IDisposable
                 CrossAxisAlignment : UiCrossAxisAlignment.Stretch), _body, _codeView);
         }
         var scroll = Dux.ScrollView(Dux.Column(new(Spacing : HeaderSpacing, MainAxisSize : UiMainAxisSize.Min,
-            CrossAxisAlignment : UiCrossAxisAlignment.Stretch), header, body));
+            CrossAxisAlignment : UiCrossAxisAlignment.Stretch), header, body),
+            new UiScrollOptions { StableScrollbarGutter = true });
         scroll.AccessibleName = GalleryText.Get("Gallery page");
         _root = scroll;
     }
@@ -226,6 +227,9 @@ internal static class GalleryPageSource
         var main = ImplementationFile(page);
         string[] files = page.Title switch
         {
+            _ when page is GlassWidgetPage => [main, nameof(GlassGallery), nameof(GlassPreview), nameof(GalleryChoice),
+                nameof(GlassExamples), "GlassActions", "GlassButtonVariants", "GlassGroupVariants",
+                "GlassContent", "GlassBadgeVariants", "GlassStaticCards", "GlassFields", "GlassMenus", "GlassDialogs", "GlassEffects"],
             _ when page is OrderDeskPage => [main, nameof(CafeArtwork), nameof(GalleryWorkspaceBody), nameof(GalleryMaterialPreview)],
             _ when page is SupportInboxPage => [main, nameof(GalleryWorkspaceBody)],
             _ when page is MoonlakePage => [main, "RegattaRace", "GameInput", "FixedStepClock", "InputTape", "MoonlakeRegatta", "MoonlakeBoat", "MoonlakeCourse", "MoonlakeScene", "MoonlakeLandscape"],
@@ -268,6 +272,7 @@ internal static class GalleryPageSource
     private static string ImplementationFile(IObserverPage page) => page.Title switch
         {
             _ when page is ComponentExamplePage => nameof(GalleryComponentExamples),
+            _ when page is GlassWidgetPage => nameof(GlassWidgetPage),
             "개요" => "ObserverScreen",
             "기존 API" => "ObserverPage",
             "Fluent" => "ControlsPage",

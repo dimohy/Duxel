@@ -128,7 +128,7 @@ public static class GalleryLinuxApp
         using var localized = new GalleryLocalizedScreen(services, session);
         var options = DuxelApp.Options<ObserverLinuxDesign>(localized,
 #endif
-            title: "Duxel Gallery (Linux)", width: GalleryNavigation.InitialWindowWidth, height: 900, vsync: false);
+            title: GalleryNavigation.WindowTitle + " (Linux)", width: GalleryNavigation.InitialWindowWidth, height: 900, vsync: false);
 #if DUXEL_GALLERY_VERIFICATION
         try
         {

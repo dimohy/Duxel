@@ -29,8 +29,9 @@ public class UiFlexWidget<TAxis>:UiMultiChildWidget where TAxis:IUiLayoutAxis
     private UiWidget? _directContactOwner;
     protected override bool CanRetainArrangement=>TAxis.CanRetainMeasurement;
     protected override bool CanRetainMeasurement=>_retained is {IsValid:true};
-    // A flex layout draws no background. Each child still opts into painting beyond its allocation.
-    internal override bool AllowsVisualOverflow => true;
+    // Let plain padding pass through the parent clip. Each flex child still opts
+    // into painting beyond its allocation, up to the nearest real viewport.
+    internal override bool AllowsContentOverflow => true;
     internal override void InvalidateRetainedMeasurement()=>_retained?.Invalidate();
     public UiFlexWidget(UiWidget[] children,UiFlexOptions options=default,UiWidgetIdentity identity=UiWidgetIdentity.Instance):base(ValidateOptions(children,options),identity)
     {

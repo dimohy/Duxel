@@ -24,6 +24,24 @@ const types = {
 const verify = process.argv[4] === "--verify";
 assert(verify || process.argv.length === 4, "Use wwwroot outputDirectory [--verify]");
 
+async function checkWebHeader(page, korean) {
+    const version = fs.readFileSync(path.join(__dirname, "../Directory.Build.props"), "utf8")
+        .match(/<DuxelVersion>([^<]+)<\/DuxelVersion>/)[1];
+    const nodes = await page.evaluate(() => duxel.semantics());
+    const logos = nodes.filter(n => n.role === "Image" && n.name === (korean ? "Duxel 로고" : "Duxel logo"));
+    assert.equal(logos.length, 1, "The web navigation should have one logo");
+    const [logo] = logos;
+    const title = nodes.find(n => n.role === "Label" && n.name === (korean ? "Duxel 갤러리" : "Duxel Gallery")
+        && n.x >= logo.x + logo.w && n.y + n.h >= logo.y);
+    const build = nodes.find(n => n.role === "Label" && n.name === (korean ? "버전 " : "Version ") + version);
+    const theme = nodes.find(n => n.role === "ComboBox" && n.name === (korean ? "위젯 테마" : "Widget theme"));
+    const search = nodes.find(n => n.role === "SearchBox" && n.name === (korean ? "갤러리 메뉴 검색" : "Search gallery menu"));
+    assert(title && build && theme && search, "Missing web navigation title, version, theme or search");
+    assert([logo, title, build].every(n => n.w > 0 && n.h > 0 && n.y + n.h <= theme.y)
+        && theme.y + theme.h <= search.y, "Web header overlaps the theme selector or search");
+    assert(title.x + title.w <= build.x || title.y + title.h <= build.y, "Version overlaps the title");
+}
+
 // The control adapter lives in this local test runner, never in a shipped
 // script or preview. It also needs an explicitly instrumented Wasm build.
 function verificationPage(file) {
@@ -107,27 +125,38 @@ async function exercise(page, base) {
         await waitFor(frame => duxel.stats.frames > frame, last);
     }
     async function select(title) {
-        const before = await page.evaluate(t => {
-            const frame = duxel.stats.frames;
+        // Sample the frame requested by Select inside the browser. A second
+        // round trip through Playwright can observe a later texture cleanup
+        // with no screen draws, or stale counts from a retained frame.
+        const info = await page.evaluate(t => new Promise((resolve, reject) => {
+            const { stats } = duxel;
+            const before = stats.frames;
+            const status = document.querySelector("#status");
+            const timeout = setTimeout(() => reject(Error("No frame after selecting " + t)), 20000);
             gallery.select(t);
-            return frame;
-        }, title);
-        await waitFor(frame => duxel.stats.frames > frame || !document.querySelector("#status").hidden, before);
-        const info = await page.evaluate(() => ({
-            title: gallery.selection(), renderer: duxel.stats.renderer,
-            error: duxel.stats.renderer.backend === "webgpu" ? 0 : document.querySelector("#duxel").getContext("webgl2").getError(),
-            status: document.querySelector("#status").hidden ? "" : document.querySelector("#status").textContent
-        }));
+            function inspect() {
+                if (stats.frames === before && status.hidden) return requestAnimationFrame(inspect);
+                clearTimeout(timeout);
+                resolve({
+                    title: gallery.selection(), renderer: { ...stats.renderer },
+                    error: stats.renderer.backend === "webgpu" ? 0 : document.querySelector("#duxel").getContext("webgl2").getError(),
+                    status: status.hidden ? "" : status.textContent
+                });
+            }
+            requestAnimationFrame(inspect);
+        }), title);
         assert.equal(info.status, "", title);
         assert.equal(info.title, title);
         if (expected) assert.equal(info.renderer.backend, expected, info.renderer.fallbackReason || title);
         assert.equal(info.error, 0, title + " rendering error");
         assert.equal(info.renderer.missing, 0, title + " textures");
-        assert(info.renderer.draws > 0, title);
+        assert(info.renderer.draws > 0 && info.renderer.repaintPixels > 0,
+            title + " did not paint the screen: " + JSON.stringify(info.renderer));
         assert.equal(errors.length, 0, title + "\n" + errors.slice(0, 4).join("\n"));
         return info.renderer;
     }
     await open("?lang=ko");
+    await checkWebHeader(page, true);
     await snapshot("start-ko");
     await click("테마 전환");
     await page.waitForTimeout(450);
@@ -195,6 +224,7 @@ async function exercise(page, base) {
 
     // A new page resets demo state and clears the search filter for the complete navigation run.
     await open("?lang=en&theme=light");
+    await checkWebHeader(page, false);
     await element("Build UI with Duxel");
     await snapshot("start-en");
     await click("Explore Button", "Button");
@@ -246,7 +276,118 @@ async function exercise(page, base) {
     assert(!pixels.cut && pixels.body && !pixels.opposite, "The six-sided toolbar should have two cut corners");
     await snapshot("floating-toolbar");
 
+    await click("Widget theme", "ComboBox");
+    await waitFor(() => duxel.semantics().some(n => n.name === "Liquid Glass" && n.role === "Option"));
+    // A later, unrelated repair (for example, the scrollbar fading out)
+    // need not draw any glass. Observe the frames of the interaction itself.
+    async function watchGlass(name) {
+        await page.evaluate(title => {
+            const log = window.glassRepairs = [];
+            const start = performance.now();
+            let seen = duxel.stats.frames;
+            function observe() {
+                if (window.glassRepairs !== log || performance.now() - start > 5000) return;
+                const { frames, renderer, size } = duxel.stats;
+                if (frames !== seen && gallery.selection() === title) {
+                    const { filters, repaintPixels, repaintRegions, missing } = renderer;
+                    log.push({ filters, repaintPixels, repaintRegions, missing, full: size[0] * size[1] });
+                }
+                seen = frames;
+                requestAnimationFrame(observe);
+            }
+            requestAnimationFrame(observe);
+        }, "Liquid Glass / " + name);
+    }
+    await watchGlass("Button");
+    await click("Liquid Glass", "Option");
+    await waitFor(() => gallery.selection() === "Liquid Glass / Button" &&
+        glassRepairs.some(f => f.filters > 0 && f.repaintPixels > 0 && !f.missing));
+    assert.equal((await element("Widget theme", "ComboBox")).value, "Liquid Glass");
+    await element("Liquid Glass · Widgets 20 · Effects 1", "Label");
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await select("Liquid Glass / ActionButton");
+    await watchGlass("ActionButton");
+    await click("Deploy to production", "Button");
+    await waitFor(() => duxel.semantics().some(n => n.name === "Deploy to production" && !n.enabled));
+    // The button animates locally while the job runs, then the wave crosses
+    // the viewport. A retained button frame alone must not satisfy this check.
+    await waitFor(() => {
+        const busy = glassRepairs.findIndex(f => f.filters > 0 && f.repaintPixels > 0 && f.repaintPixels < f.full / 2);
+        return busy >= 0 && glassRepairs.slice(busy + 1).filter(f =>
+            f.filters >= 2 && f.repaintPixels === f.full && !f.missing).length >= 2;
+    });
+    await click("Start over", "Button");
+    await waitFor(() => duxel.semantics().some(n => n.name === "Deploy to production" && n.enabled));
+    await page.emulateMedia({ reducedMotion: null });
+    await select("Liquid Glass / Checkbox");
+    await watchGlass("Checkbox");
+    await click("Remember this device", "Checkbox");
+    await waitFor(() => duxel.semantics().some(n => n.name === "Remember this device" &&
+        n.role === "Checkbox" && n.checked === false));
+    await waitFor(() => glassRepairs.some(f => f.filters > 0 && f.repaintRegions > 0 &&
+        f.repaintPixels > 0 && f.repaintPixels < f.full / 2 && !f.missing));
+    await select("Liquid Glass / DropdownMenu");
+    await watchGlass("DropdownMenu");
+    await click("Options", "Button");
+    await waitFor(() => duxel.semantics().some(n => n.role === "MenuItem" && n.name === "Rename"));
+    await waitFor(() => glassRepairs.some(f => f.filters > 0 && f.repaintPixels > 0 && f.repaintPixels < f.full));
+    await page.evaluate(() => { delete window.glassRepairs; });
+    assert.equal(await page.evaluate(() => duxel.semantics().filter(n => n.role === "MenuItem" && n.focus).length), 0,
+        "A pointer-opened menu should initially focus its container");
+    await page.keyboard.press("ArrowDown");
+    await waitFor(() => duxel.semantics().some(n => n.name === "Rename" && n.focus));
+    await page.keyboard.press("ArrowUp");
+    await waitFor(() => duxel.semantics().some(n => n.name === "Delete" && n.focus));
+    await page.keyboard.press("Escape");
+    await waitFor(() => duxel.semantics().some(n => n.name === "Options" && n.role === "Button" && n.focus));
+    await page.keyboard.press("Enter");
+    await waitFor(() => duxel.semantics().some(n => n.name === "Rename" && n.focus));
+    await page.keyboard.press("Escape");
+    await waitFor(() => duxel.semantics().every(n => n.role !== "MenuItem"));
+    await select("Liquid Glass / Select");
+    await click("Delivery", "ComboBox");
+    await waitFor(() => duxel.semantics().some(n => n.name === "Standard" && n.focus));
+    await page.keyboard.press("ArrowUp");
+    await waitFor(() => duxel.semantics().some(n => n.name === "Same day" && n.focus));
+    await page.keyboard.press("ArrowDown");
+    await waitFor(() => duxel.semantics().some(n => n.name === "Standard" && n.focus));
+    await page.keyboard.press("Escape");
+    await waitFor(() => duxel.semantics().every(n => n.role !== "Option"));
+    await select("Liquid Glass / Menu");
+    await click("View", "Tab");
+    await waitFor(() => duxel.semantics().some(n => n.name === "View" && n.role === "Button"));
+    await click("View", "Button");
+    await waitFor(() => duxel.semantics().some(n => n.name === "Sidebar" && n.role === "MenuItem"));
+    await click("Sidebar", "MenuItem");
+    await waitFor(() => duxel.semantics().some(n => n.name === "Sidebar" && n.checked === false));
+    await click("Date modified", "MenuItem");
+    await waitFor(() => duxel.semantics().some(n => n.name === "Date modified" && n.selected));
+    assert.equal((await element("Name", "MenuItem")).selected, false);
+    await click("Refresh", "MenuItem");
+    await waitFor(() => duxel.semantics().every(n => n.role !== "MenuItem"));
+    await select("Liquid Glass / Dialog");
+    await click("Confirm", "Tab");
+    await waitFor(() => duxel.semantics().some(n => n.name === "Confirm" && n.selected));
+    await page.keyboard.press("F8");
+    await waitFor(() => duxel.semantics().some(n => n.name === "I agree" && n.focus));
+    const canPublish = () => page.evaluate(() => duxel.semantics().some(n =>
+        n.role === "Button" && n.name === "Publish" && n.enabled));
+    assert.equal(await canPublish(), false, "A submit action must reflect the form validator");
+    await page.keyboard.press("Space");
+    await waitFor(() => duxel.semantics().some(n => n.name === "I agree" && n.checked));
+    assert.equal(await canPublish(), true);
+    await snapshot("glass-confirm");
+    await click("Cancel", "Button");
+    await waitFor(() => duxel.semantics().every(n => n.name !== "I agree"));
+    await select("Liquid Glass / Search");
+    await click("Search", "ComboBox");
+    await waitFor(() => document.activeElement.tagName === "TEXTAREA");
+    await page.keyboard.insertText("ａ");
+    await waitFor(() => duxel.semantics().some(n => n.name === "Search" && n.value === "ａ"));
+    await page.keyboard.press("Escape");
+
     const pages = await page.evaluate(() => gallery.pages());
+    assert.equal(pages.filter(page => page.startsWith("Liquid Glass / ")).length, 21);
     assert(pages.length >= 314 && new Set(pages).size === pages.length);
     const report = [];
     for (const title of pages) {
@@ -368,7 +509,8 @@ async function mobile(browser, base) {
         }
         await contact("End");
     }
-    const button = name => page.evaluate(name => duxel.semantics().find(n => n.name === name && n.role !== "Label"), name);
+    const button = (name, role) => page.evaluate(([name, role]) => duxel.semantics().find(n =>
+        n.name === name && (role ? n.role === role : n.role !== "Label")), [name, role]);
     async function checkEditor(title, name) {
         await page.goto(rendererQuery(base + "?inspect=1&lang=ko&page=" + title), { waitUntil: "domcontentloaded" });
         await page.waitForFunction(() => window.duxel?.stats?.frames >= 2, null, { timeout: 60000 });
@@ -450,6 +592,10 @@ async function mobile(browser, base) {
         });
         await page.touchscreen.tap(menu.x + 10, menu.y + 10);
         await page.waitForFunction(() => duxel.semantics().some(n => n.name === "개요" && n.role === "Link"));
+        // The link enters from the right before the leading logo is on screen.
+        await page.waitForFunction(() => duxel.semantics().some(n =>
+            n.name === "Duxel 로고" && n.role === "Image" && n.x > 0 && n.w > 0));
+        await checkWebHeader(page, true);
         const navigation = await page.evaluate(() => ({
             links: duxel.semantics().filter(n => n.role === "Link").length,
             rasters: window.menuRasters
@@ -458,8 +604,64 @@ async function mobile(browser, base) {
             "Opening the drawer rasterized offscreen labels or lost visible links " + JSON.stringify(navigation));
         await swipe(138, 660, 150);
         await page.waitForFunction(() => duxel.semantics().some(n => n.name === "갤러리 탐색" && n.scrollY > 50));
+        // Touch must scroll the page over a control. Releasing over a submenu must not
+        // look like a mouse leaving the menu after the browser dispatches pointerleave.
+        await page.goto(rendererQuery(base + "?inspect=1&lang=en&page=" +
+            encodeURIComponent("Liquid Glass / Tabs")), { waitUntil: "domcontentloaded" });
+        const waitNode = (name, role) => page.waitForFunction(([name, role]) =>
+            window.duxel?.stats?.frames > 1 && duxel.semantics().some(n => n.name === name &&
+                n.role === role && n.enabled), [name, role]);
+        async function tap(name, role) {
+            await waitNode(name, role);
+            const n = await page.evaluate(([name, role]) => duxel.semantics().find(n =>
+                n.name === name && n.role === role && n.enabled), [name, role]);
+            await page.touchscreen.tap(n.x + n.w / 2, n.y + n.h / 2);
+        }
+        await tap("No lens", "Tab");
+        await waitNode("Sent", "RadioButton");
+        const drafts = await button("Drafts", "RadioButton");
+        assert(!drafts.enabled && drafts.w >= 48, "Custom tabs must reserve their label padding");
+        await tap("Sent", "RadioButton");
+        await page.waitForFunction(() => duxel.semantics().some(n => n.name === "Sent" && n.role === "RadioButton" && n.selected));
+        await page.keyboard.press("ArrowLeft");
+        await page.waitForFunction(() => duxel.semantics().some(n => n.name === "Inbox" && n.role === "RadioButton" && n.selected));
+        await tap("Icons", "Tab");
+        await waitNode("List", "RadioButton");
+        const list = await button("List", "RadioButton");
+        await swipe(list.x + list.w / 2, list.y + list.h / 2, list.y - 60);
+        await page.waitForFunction(() => duxel.semantics().some(n => n.name === "Gallery page" && n.scrollY > 40));
+        assert.equal((await button("Grid", "RadioButton"))?.selected, true, "A vertical drag must not change the active tab");
+        await page.evaluate(() => gallery.select("Liquid Glass / Button"));
+        await tap("Size and tint", "Tab");
+        await waitNode("Clear glass", "Button");
+        const material = await button("material", "Label"), clear = await button("Clear glass", "Button");
+        assert(material.y + material.h + 11 <= clear.y && Math.abs(material.x - clear.x) < 1,
+            "On phones the property label belongs above the row");
+        await swipe(16, 710, 388);
+        await page.waitForFunction(() => duxel.semantics().some(n => n.name === "C# example source" &&
+            n.value?.includes("Glass.Button(") && n.value.includes("Dux.Wrap(")));
+        await page.evaluate(() => gallery.select("Liquid Glass / Input"));
+        await waitNode("Email", "Edit");
+        const email = await button("Email", "Edit");
+        const beforeValidation = await button("Subscribe", "Button");
+        assert(beforeValidation.y >= email.y + email.h + 7, "Narrow fields stack the submit button below the input");
+        await tap("Subscribe", "Button");
+        await page.waitForFunction(y => duxel.semantics().some(n => n.name === "Subscribe" &&
+            n.role === "Button" && Math.abs(n.y - y - 44) < 1), beforeValidation.y);
+        assert.equal((await button("Email", "Edit")).y, email.y, "The error must not shift the input");
+        await page.screenshot({ path: path.join(output, "mobile-email-validation.png") });
+        await page.waitForFunction(y => duxel.semantics().some(n => n.name === "Subscribe" &&
+            n.role === "Button" && Math.abs(n.y - y) < 1), beforeValidation.y);
+        await page.evaluate(() => gallery.select("Liquid Glass / Menu"));
+        await tap("More", "Button");
+        await tap("Move to", "MenuItem");
+        await waitNode("Favourites", "MenuItem");
+        await page.waitForTimeout(720);
+        assert.equal((await button("Move to", "MenuItem"))?.expansion, "Expanded", "The submenu closed after lifting a finger");
+        await tap("Favourites", "MenuItem");
+        await page.waitForFunction(() => duxel.semantics().every(n => n.role !== "MenuItem"));
         assert.deepEqual(errors, []);
-        console.log("Passed phone CodeView and CodeEditor fling, magnifier, selection toolbar, copy and navigation", navigation);
+        console.log("Passed phone editing, navigation, touch scrolling and Liquid Glass submenus", navigation);
     } catch (error) {
         await page.screenshot({ path: path.join(output, "mobile-failure.png") });
         throw error;
@@ -537,7 +739,16 @@ function inspectPixels({ encoded, check, box, viewport }) {
                 || (pixels[k] === 49 && pixels[k+1] === 63 && pixels[k+2] === 112);
             const gap = k => !ridge(k) && ridge(k - 4) && ridge(k + 4) && pixels[k - 4] === pixels[k + 4];
             const region = [x + 2, y + .4 * height, x + w - 4, y + .63 * height];
-            return { content: scan(...region, ridge), gaps: scan(...region, gap) };
+            // At 21:00 the two sides of the moon must show the crescent and
+            // the glow behind it, even on the clipped, scrollable Gallery page.
+            const unit = height / 112, cx = x + .334 * w;
+            const side = (offset, test) => scan(cx + offset * unit, y + 20 * unit,
+                cx + (offset + 3) * unit, y + 23 * unit, test);
+            return {
+                content: scan(...region, ridge), gaps: scan(...region, gap),
+                lit: side(-8, (_, r, g, b) => r > 230 && g > 215 && b > 160),
+                halo: side(2, (_, r, g, b) => r > 70 && r < 160 && b > r)
+            };
         }
         const grip = (_, r, g, b) => b > 241 && r < 116 && g - r > 65;
         return { handles: scan(x + 45, y + 68, x + w - 16, y + 98, grip),
@@ -596,7 +807,14 @@ async function sceneAndInputChecks(browser, base, scale) {
         await action();
         await page.waitForFunction(f => duxel.stats.frames > f, frame);
     };
-    const select = title => paint(() => page.evaluate(t => gallery.select(t), title));
+    const select = async title => {
+        const before = await page.evaluate(t => {
+            const frame = duxel.stats.frames;
+            gallery.select(t);
+            return frame;
+        }, title);
+        await page.waitForFunction(([f, t]) => duxel.stats.frames > f && gallery.selection() === t, [before, title]);
+    };
     const click = async name => {
         const button = await node(name);
         assert(button, name);
@@ -633,6 +851,7 @@ async function sceneAndInputChecks(browser, base, scale) {
         await page.waitForFunction(() => duxel.semantics().some(n => n.name === "한낮"));
         const ridge = await pixels("ridge", await node("windmill-workshop"), "windmill-night");
         assert(ridge.content > 7500 && ridge.gaps < 20, "Ridge seams " + JSON.stringify(ridge));
+        assert(ridge.lit > 20 && ridge.halo > 20, "Crescent or halo missing " + JSON.stringify(ridge));
 
         const cdp = await context.newCDPSession(page);
         for (const [title, name] of [["CodeView", "CodeView 미리 보기"], ["CodeEditor", "C#"]]) {

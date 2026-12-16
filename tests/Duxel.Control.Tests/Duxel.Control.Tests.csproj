@@ -15,6 +15,7 @@
   </ItemDefinitionGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/Duxel.Fluent2/Duxel.Fluent2.csproj" />
+    <ProjectReference Include="../../src/Duxel.LiquidGlass/Duxel.LiquidGlass.csproj" />
     <ProjectReference Include="../../src/Duxel.Core/Duxel.Core.csproj" />
     <ProjectReference Include="../../src/Duxel.Platform.Windows/Duxel.Platform.Windows.csproj" />
     <Compile Include="../Duxel.Rendering.Tests/ControlFontFixture.cs" Link="ControlFontFixture.cs" />

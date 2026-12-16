@@ -1,0 +1,7 @@
+schema: 1
+screen: GalleryGlassDateReel
+using: [Dux, Glass]
+view:
+  DateReel:
+    label: "Send at"
+    options: { mode: DateTime, minuteStep: 5, hourCycle: TwentyFour, intro: true }

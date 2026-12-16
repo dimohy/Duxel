@@ -60,7 +60,9 @@ internal sealed record GalleryYamlLesson(string File, string Title, string Hint,
         new("CustomCarouselViewport", "Nested carousel", "Adjust the item width and drag a card into the outer scrolling area.",
             ["DemoScroll.HorizontalViewport", "Material.HorizontalCenteredHeroCarousel", "Material.HorizontalUncontainedCarousel"]),
         new("CustomVerticalViewport", "Nested scrolling", "Adjust the viewport height and compare the two scroll regions.",
-            ["DemoScroll.VerticalViewport", "Material.ScrollableAppBars"])
+            ["DemoScroll.VerticalViewport", "Material.ScrollableAppBars"]),
+        .. GlassGallery.All.Select(static entry =>
+            new GalleryYamlLesson("GalleryGlass" + entry.Name, entry.Page, entry.Description, entry.Apis))
     ];
 
     internal static GalleryYamlLesson? For(string page, IReadOnlyList<string> apis) => page switch

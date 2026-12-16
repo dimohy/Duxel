@@ -176,7 +176,7 @@ public sealed partial class UiImmediateContext
                     tier = Math.Max(tier, checked(owner.Tier + 1));
         return tier;
     }
-    private UiRect GetOverlayViewport()
+    internal UiRect GetOverlayViewport()
     {
         var viewport = GetMainViewport();
         return new(viewport.Pos.X, viewport.Pos.Y, viewport.Size.X, viewport.Size.Y);

@@ -29,6 +29,28 @@ internal static class GalleryVisualTests
         }))
             fixture.Render(adornment);
         check(adornmentPreservesCursor, "common badge adornment paints in supplied bounds without advancing its parent cursor");
+        // Check the source artwork independently of where the application uses its icon.
+        using (var store = new Duxel.Svg.SvgStore())
+        using (var logo = new UiSvg(store.Load(Path.Combine(AppContext.BaseDirectory, "Assets", "Brand", "duxel-mark.svg")))
+            { Size = new(36, 36), AccessibleName = GalleryText.Get("Duxel logo") })
+        {
+            var logoPixels = fixture.Capture(ui => logo.Render(ui));
+            var logoBounds = tree.CaptureSnapshot().Elements.Single(element => element.Node.Name == GalleryText.Get("Duxel logo")).Node.Bounds;
+            byte[] LogoPixel(float x, float y)
+            {
+                var column = (int)(logoBounds.X + x * logoBounds.Width / 192);
+                var row = (int)(logoBounds.Y + y * logoBounds.Height / 192);
+                var offset = (row * (int)fixture.FrameInfo.DisplaySize.X + column) * 4;
+                return logoPixels.AsSpan(offset, 4).ToArray();
+            }
+            var backPlate = LogoPixel(30, 82);
+            var logoCounter = LogoPixel(92, 95);
+            var stem = LogoPixel(60, 95);
+            check(backPlate[2] > backPlate[0] + 20 && backPlate[2] > backPlate[1] + 20,
+                "Gallery logo back plate renders its indigo gradient on the actual dark Vulkan surface");
+            check(stem[0] > 235 && logoCounter[0] < stem[0] - 25 && logoCounter[2] > logoCounter[0] + 20,
+                "Gallery D monogram has a transparent counter revealing its underlying indigo layer");
+        }
         void Draw(UiImmediateContext ui)
         {
             ui.GetWindowDrawList().AddRectFilled(new(0, 0, fixture.FrameInfo.DisplaySize.X, fixture.FrameInfo.DisplaySize.Y),
@@ -97,6 +119,81 @@ internal static class GalleryVisualTests
             }
         }
         Capture("개요", "gallery-overview");
+        // Inspect every destination before a direct link narrows the menu to one widget family.
+        var headerNodes = tree.CaptureSnapshot().Elements;
+        var navigationRoot = headerNodes.Single(element => element.Node.Role == UiAccessibilityRole.Navigation && element.Node.Name == "갤러리 탐색").Node.Id;
+        foreach (var label in new[] { "Fluent controls", "Duxel widgets", "System integration", "Development tools" }.Select(GalleryText.Get))
+        {
+            var section = headerNodes.Single(element => element.Node.ParentId == navigationRoot && element.Node.Name == label).Node;
+            check(section.Role == UiAccessibilityRole.Label && !section.Focusable && !section.SupportsInvoke && section.Expansion is null,
+                "Gallery uses a passive common section header rather than a category button : " + label);
+        }
+        var picker = headerNodes.Single(element => element.Node.Name == GalleryText.Get("Widget theme")
+            && element.Node.Role == UiAccessibilityRole.ComboBox).Node;
+        var search = headerNodes.Single(element => element.Node.Name == GalleryText.Get("Search gallery menu")
+            && element.Node.Role == UiAccessibilityRole.SearchBox).Node;
+        var theme = headerNodes.Single(element => element.Node.Name == "테마 전환" && element.Node.Role == UiAccessibilityRole.Switch).Node;
+        var status = headerNodes.Single(element => element.Node.Name == "갤러리 상태와 옵션" && element.Node.Role == UiAccessibilityRole.Pane).Node;
+        var contentPanel = headerNodes.Single(element => element.Node.Name == "개요" && element.Node.Role == UiAccessibilityRole.Pane).Node;
+        check(!headerNodes.Any(e => e.Node.Name is "Duxel 로고" or "Duxel 갤러리"
+            || e.Node.Name == GalleryText.Format("Version {0}", GalleryNavigation.DisplayVersion)),
+            "The navigation header does not repeat the title bar");
+        check(picker.Bounds.Y < 40 && search.Bounds.Y < 106 && theme.Bounds.Y < 40 && theme.Bounds.X > 900
+            && status.Bounds.X == contentPanel.Bounds.X && status.Bounds.X > picker.Bounds.X + picker.Bounds.Width,
+            "The theme picker and search fit in a compact header alongside the content options");
+        var now = DateTimeOffset.UtcNow;
+        var koreaOffset = TimeSpan.FromHours(9);
+        var experimentsAdded = new DateTimeOffset(2026, 12, 3, 10, 45, 26, koreaOffset);
+        (DateTimeOffset Added, string[] Menus)[] registrationGroups =
+        [
+            (new(2026, 11, 20, 0, 0, 0, koreaOffset), ["NavigationBar"]),
+            (new(2026, 11, 21, 0, 0, 0, koreaOffset), ["DataGrid", "File dialogs"]),
+            (new(2026, 11, 23, 0, 0, 0, koreaOffset), ["CodeView", "Animation"]),
+            (new(2026, 12, 12, 14, 32, 0, koreaOffset), ["ColorPicker", "SwatchPicker"]),
+            (new(2026, 12, 12, 14, 44, 0, koreaOffset), ["InfoButton", "TeachingPopover"]),
+            (new(2026, 12, 12, 19, 29, 0, koreaOffset), ["YAML playground"]),
+            (new(2026, 12, 12, 19, 54, 0, koreaOffset), ["CodeEditor"]),
+            (new(2026, 12, 12, 20, 22, 0, koreaOffset), ["MarkdownLabel"]),
+            (new(2026, 12, 12, 20, 58, 0, koreaOffset), ["Order desk"]),
+            (new(2026, 12, 12, 20, 37, 0, koreaOffset), ["Support inbox"]),
+            (new(2026, 12, 12, 21, 8, 0, koreaOffset), ["Bézier curves"]),
+            (new(2026, 12, 13, 9, 12, 0, koreaOffset), [WindpostPage.PageTitle]),
+            (new(2026, 12, 15, 0, 0, 0, koreaOffset), [ImmediatePage.PageTitle]),
+            (experimentsAdded, ["Sprite throughput", "Layers and caching", "Camera and picking", "GPU particle simulation", "Motion and easing"])
+        ];
+        var destinations = tree.CaptureSnapshot().Elements.Where(element => element.Node.Role == UiAccessibilityRole.Link).ToArray();
+        string? Category(UiAccessibilityElement link) => link.Node.ParentId is { } parentId
+            && tree.TryGet(parentId, out var parent) ? parent.Node.Name : null;
+        var materialDates = MaterialWidgetExamples.All.ToDictionary(
+            example => (Category: GalleryText.Get(example.Group), Menu: example.Name),
+            example => GalleryNavigation.MaterialMenuRegisteredAt(example.Name));
+        materialDates.Add((GalleryText.Get("Material 3 examples"), GalleryText.Get("Combined Material 3 example")),
+            new DateTimeOffset(2026, 12, 3, 21, 18, 0, koreaOffset));
+        var materialCategories = materialDates.Keys.Select(key => key.Category).ToHashSet(StringComparer.Ordinal);
+        var newBadge = GalleryText.Get("NEW");
+        var glassMenus = GlassGallery.All.Select(example => (Category: GalleryText.Get(example.Group), Menu: example.Name)).ToHashSet();
+        bool GlassLink(UiAccessibilityElement element) => glassMenus.Contains((Category(element)!, element.Node.Name));
+        var glassNew = GalleryNavigation.IsNewMenu(new(2026, 12, 16, 8, 30, 0, koreaOffset), now);
+        var registeredGlass = destinations.Where(GlassLink).ToArray();
+        check(registeredGlass.Length == glassMenus.Count && registeredGlass.All(element =>
+            element.Node.ItemStatus == (glassNew ? newBadge : null)), "Every Liquid Glass page follows its own registration date");
+        var newMenus = destinations.Where(element => element.Node.ItemStatus == newBadge
+                && !GlassLink(element) && !materialCategories.Contains(Category(element)!)).Select(element => element.Node.Name).ToHashSet(StringComparer.Ordinal);
+        check(newMenus.SetEquals(registrationGroups.Where(group => GalleryNavigation.IsNewMenu(group.Added, now))
+            .SelectMany(group => group.Menus).Select(key => key switch
+            {
+                "Support inbox" => GalleryText.Format("{0} · Fluent 2", GalleryText.Get(key)),
+                "Order desk" => GalleryText.Format("{0} · Material 3", GalleryText.Get(key)),
+                _ => GalleryText.Get(key)
+            })),
+            "implemented Gallery destinations display NEW for seven days after registration: " + string.Join(", ", newMenus));
+        var materialMenus = destinations.Where(link => materialCategories.Contains(Category(link)!)).ToArray();
+        var mismatchedBadges = materialMenus.Where(link =>
+                !materialDates.TryGetValue((Category(link)!, link.Node.Name), out var registered)
+                || link.Node.ItemStatus != (GalleryNavigation.IsNewMenu(registered, now) ? newBadge : null))
+            .Select(link => $"{Category(link)}/{link.Node.Name} ({link.Node.ItemStatus ?? "no badge"})").ToArray();
+        check(materialMenus.Length == materialDates.Count && mismatchedBadges.Length == 0,
+            $"Material 3 Gallery destinations use their own registration dates ({materialMenus.Length}/{materialDates.Count}; {string.Join(", ", mismatchedBadges)})");
         check(!tree.CaptureSnapshot().Elements.Any(element => element.Node.Role == UiAccessibilityRole.Edit && element.Node.Name == "C# 예제 소스"),
             "Overview presents gallery categories without an unrelated source listing");
         Capture("탐색 메뉴", "gallery-page-header-nav");
@@ -131,87 +228,7 @@ internal static class GalleryVisualTests
             && (inlineCode.Offscreen ? inlineCode.CanScrollIntoView : inlineCode.Bounds.Y >= inlineToggle.Bounds.Y + inlineToggle.Bounds.Height),
             "Drawer shows overlay controls before its source and follows with a separate inline example and source");
         Capture("개요", "gallery-overview-header");
-        var headerNodes = tree.CaptureSnapshot().Elements;
-        var navigationRoot = headerNodes.Single(element => element.Node.Role == UiAccessibilityRole.Navigation && element.Node.Name == "갤러리 탐색").Node.Id;
-        foreach (var label in new[] { "Fluent controls", "Duxel widgets", "System integration", "Development tools" }.Select(GalleryText.Get))
-        {
-            var section = headerNodes.Single(element => element.Node.ParentId == navigationRoot && element.Node.Name == label).Node;
-            check(section.Role == UiAccessibilityRole.Label && !section.Focusable && !section.SupportsInvoke && section.Expansion is null,
-                "Gallery uses a passive common section header rather than a category button : " + label);
-        }
-        var brand = headerNodes.Single(element => element.Node.Name == "Duxel 갤러리" && element.Node.Role == UiAccessibilityRole.Label).Node;
-        var theme = headerNodes.Single(element => element.Node.Name == "테마 전환" && element.Node.Role == UiAccessibilityRole.Switch).Node;
-        check(headerNodes.Any(element => element.Node.Name == "Duxel 로고" && !element.Node.Offscreen),
-            "Navigation header renders the existing Duxel vector logo without a raster substitute");
-        var logoBounds = headerNodes.Single(element => element.Node.Name == "Duxel 로고").Node.Bounds;
-        var logoPixels = fixture.Capture(Draw);
-        byte[] LogoPixel(float x, float y)
-        {
-            var column = (int)(logoBounds.X + x * logoBounds.Width / 192);
-            var row = (int)(logoBounds.Y + y * logoBounds.Height / 192);
-            var offset = (row * (int)fixture.FrameInfo.DisplaySize.X + column) * 4;
-            return logoPixels.AsSpan(offset, 4).ToArray();
-        }
-        var backPlate = LogoPixel(30, 82);
-        var logoCounter = LogoPixel(92, 95);
-        var stem = LogoPixel(60, 95);
-        check(backPlate[2] > backPlate[0] + 20 && backPlate[2] > backPlate[1] + 20,
-            "Gallery logo back plate renders its indigo gradient on the actual dark Vulkan surface");
-        check(stem[0] > 235 && logoCounter[0] < stem[0] - 25 && logoCounter[2] > logoCounter[0] + 20,
-            "Gallery D monogram has a transparent counter revealing its underlying indigo layer");
-        var status = headerNodes.Single(element => element.Node.Name == "갤러리 상태와 옵션" && element.Node.Role == UiAccessibilityRole.Pane).Node;
-        var contentPanel = headerNodes.Single(element => element.Node.Name == "개요" && element.Node.Role == UiAccessibilityRole.Pane).Node;
-        check(brand.Bounds.X < 120 && brand.Bounds.Y < 40 && theme.Bounds.Y < 40 && theme.Bounds.X > 900
-            && status.Bounds.X == contentPanel.Bounds.X && status.Bounds.X > brand.Bounds.X + brand.Bounds.Width,
-            "Sidebar branding and content options occupy independent top-aligned headers");
         Capture("NavigationBar", "gallery-latest-new");
-        var now = DateTimeOffset.UtcNow;
-        var koreaOffset = TimeSpan.FromHours(9);
-        var experimentsAdded = new DateTimeOffset(2026, 12, 3, 10, 45, 26, koreaOffset);
-        (DateTimeOffset Added, string[] Menus)[] registrationGroups =
-        [
-            (new(2026, 11, 20, 0, 0, 0, koreaOffset), ["NavigationBar"]),
-            (new(2026, 11, 21, 0, 0, 0, koreaOffset), ["DataGrid", "File dialogs"]),
-            (new(2026, 11, 23, 0, 0, 0, koreaOffset), ["CodeView", "Animation"]),
-            (new(2026, 12, 12, 14, 32, 0, koreaOffset), ["ColorPicker", "SwatchPicker"]),
-            (new(2026, 12, 12, 14, 44, 0, koreaOffset), ["InfoButton", "TeachingPopover"]),
-            (new(2026, 12, 12, 19, 29, 0, koreaOffset), ["YAML playground"]),
-            (new(2026, 12, 12, 19, 54, 0, koreaOffset), ["CodeEditor"]),
-            (new(2026, 12, 12, 20, 22, 0, koreaOffset), ["MarkdownLabel"]),
-            (new(2026, 12, 12, 20, 58, 0, koreaOffset), ["Order desk"]),
-            (new(2026, 12, 12, 20, 37, 0, koreaOffset), ["Support inbox"]),
-            (new(2026, 12, 12, 21, 8, 0, koreaOffset), ["Bézier curves"]),
-            (new(2026, 12, 13, 9, 12, 0, koreaOffset), [WindpostPage.PageTitle]),
-            (new(2026, 12, 15, 0, 0, 0, koreaOffset), [ImmediatePage.PageTitle]),
-            (experimentsAdded, ["Sprite throughput", "Layers and caching", "Camera and picking", "GPU particle simulation", "Motion and easing"])
-        ];
-        var destinations = tree.CaptureSnapshot().Elements.Where(element => element.Node.Role == UiAccessibilityRole.Link).ToArray();
-        string? Category(UiAccessibilityElement link) => link.Node.ParentId is { } parentId
-            && tree.TryGet(parentId, out var parent) ? parent.Node.Name : null;
-        var materialDates = MaterialWidgetExamples.All.ToDictionary(
-            example => (Category: GalleryText.Get(example.Group), Menu: example.Name),
-            example => GalleryNavigation.MaterialMenuRegisteredAt(example.Name));
-        materialDates.Add((GalleryText.Get("Material 3 examples"), GalleryText.Get("Combined Material 3 example")),
-            new DateTimeOffset(2026, 12, 3, 21, 18, 0, koreaOffset));
-        var materialCategories = materialDates.Keys.Select(key => key.Category).ToHashSet(StringComparer.Ordinal);
-        var newBadge = GalleryText.Get("NEW");
-        var newMenus = destinations.Where(element => element.Node.ItemStatus == newBadge
-                && !materialCategories.Contains(Category(element)!)).Select(element => element.Node.Name).ToHashSet(StringComparer.Ordinal);
-        check(newMenus.SetEquals(registrationGroups.Where(group => GalleryNavigation.IsNewMenu(group.Added, now))
-            .SelectMany(group => group.Menus).Select(key => key switch
-            {
-                "Support inbox" => GalleryText.Format("{0} · Fluent 2", GalleryText.Get(key)),
-                "Order desk" => GalleryText.Format("{0} · Material 3", GalleryText.Get(key)),
-                _ => GalleryText.Get(key)
-            })),
-            "implemented Gallery destinations display NEW for seven days after registration: " + string.Join(", ", newMenus));
-        var materialMenus = destinations.Where(link => materialCategories.Contains(Category(link)!)).ToArray();
-        var mismatchedBadges = materialMenus.Where(link =>
-                !materialDates.TryGetValue((Category(link)!, link.Node.Name), out var registered)
-                || link.Node.ItemStatus != (GalleryNavigation.IsNewMenu(registered, now) ? newBadge : null))
-            .Select(link => $"{Category(link)}/{link.Node.Name} ({link.Node.ItemStatus ?? "no badge"})").ToArray();
-        check(materialMenus.Length == materialDates.Count && mismatchedBadges.Length == 0,
-            $"Material 3 Gallery destinations use their own registration dates ({materialMenus.Length}/{materialDates.Count}; {string.Join(", ", mismatchedBadges)})");
         Capture("ActivityIndicator", "gallery-activity-sources");
         check(tree.CaptureSnapshot().Elements.Count(element => element.Node.Name == "C# 예제 소스"
             && element.Node.Role == UiAccessibilityRole.Edit) == 5,
@@ -225,7 +242,7 @@ internal static class GalleryVisualTests
             fixture.Capture(Draw);
         }
         var tagPickerArrow = tree.CaptureSnapshot().Elements.Single(element => element.Node.Role == UiAccessibilityRole.Button
-            && element.Node.Id.EndsWith("##expand", StringComparison.Ordinal));
+            && element.Node.Bounds.X >= contentPanel.Bounds.X && element.Node.Id.EndsWith("##expand", StringComparison.Ordinal));
         TagPickerClick(tagPickerArrow.Node.Bounds);
         var kimOption = tree.CaptureSnapshot().Elements.Single(element => element.Node.Role == UiAccessibilityRole.Option && element.Node.Name == "김민수");
         check(!kimOption.Node.Offscreen, "actual Gallery TagPicker pointer opens the Kim suggestion");
@@ -670,17 +687,25 @@ internal static class GalleryVisualTests
         check(fixture.Context.GetStyle().FluentColorScheme == UiFluentColorScheme.Light && gallery.SelectedPage == selected && gallery.ClickCount == 1,
             "gallery actual theme switch applies the light palette while preserving its selected page");
         Capture(selected!, "gallery-light");
+        TagPickerClick(picker.Bounds);
+        fixture.Context.State.AdvanceTime(.35f);
         var lightPixels = fixture.Capture(Draw);
-        var tagline = tree.CaptureSnapshot().Elements.Single(element => element.Node.Name == "컨트롤 · 그래픽 · 문서").Node;
-        var countBadge = new UiRect(logoBounds.X, MathF.Max(logoBounds.Y + logoBounds.Height, tagline.Bounds.Y + tagline.Bounds.Height) + 10, 100, 16);
+        fixture.WriteCapturePng(Path.Combine(output, "gallery-themes-light.png"), lightPixels);
+        var themeOption = tree.CaptureSnapshot().Elements.Single(element => element.Node.Role == UiAccessibilityRole.Option
+            && element.Node.Name == "Fluent 2" && !element.Node.Offscreen).Node;
+        var countBounds = themeOption.Bounds;
         var visibleCountPixels = 0;
-        for (var y = (int)countBadge.Y; y < (int)(countBadge.Y + countBadge.Height); y++)
-            for (var x = (int)countBadge.X; x < (int)(countBadge.X + countBadge.Width); x++)
+        for (var y = (int)(countBounds.Y + countBounds.Height / 2); y < (int)(countBounds.Y + countBounds.Height - 2); y++)
+            for (var x = (int)countBounds.X + 26; x < (int)(countBounds.X + countBounds.Width - 12); x++)
             {
                 var pixel = (y * (int)fixture.FrameInfo.DisplaySize.X + x) * 4;
                 if (lightPixels[pixel] < 180 && lightPixels[pixel + 1] < 180 && lightPixels[pixel + 2] < 180) visibleCountPixels++;
             }
-        check(visibleCountPixels > 5, "Light Gallery count badge paints visible dark glyphs instead of inverse white text");
+        check(themeOption.Hint == "위젯 60개" && visibleCountPixels > 5,
+            "Light Gallery displays a readable widget count inside the theme selector");
+        TagPickerClick(picker.Bounds);
+        fixture.Context.State.AdvanceTime(.35f);
+        fixture.Capture(Draw);
         var lightPage = 0;
         foreach (var page in gallery.PageTitles)
             Capture(page, "gallery-light-page-" + lightPage++);

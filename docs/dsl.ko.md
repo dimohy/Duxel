@@ -4,7 +4,7 @@ Duxel 화면은 YAML로 작성하고 `.duxel` 파일로 저장합니다. 빌드�
 
 ## Quick Note 실행
 
-[.NET 11 SDK](https://dotnet.microsoft.com/en-us/download/dotnet/11.0)와 Vulkan을 쓸 수 있는 그래픽 환경이 필요합니다. 저장소를 받은 뒤 루트에서 아래 명령을 실행합니다. [YAML 화면](../samples/fba/fluent_dsl_quickstart/QuickNote.duxel)과 [C# 진입 파일](../samples/fba/fluent_dsl_quickstart/app.cs)은 같은 폴더에 둡니다. 이 Fluent 2 예제는 [Duxel.Dsl 0.5.2](https://www.nuget.org/packages/Duxel.Dsl/0.5.2)를 사용합니다. 패키지는 같은 폴더의 `.duxel` 파일을 빌드와 파일 감시에 등록합니다.
+[.NET 11 SDK](https://dotnet.microsoft.com/en-us/download/dotnet/11.0)와 Vulkan을 쓸 수 있는 그래픽 환경이 필요합니다. 저장소를 받은 뒤 루트에서 아래 명령을 실행합니다. [YAML 화면](../samples/fba/fluent_dsl_quickstart/QuickNote.duxel)과 [C# 진입 파일](../samples/fba/fluent_dsl_quickstart/app.cs)은 같은 폴더에 둡니다. 이 Fluent 2 예제는 [Duxel.Dsl 0.5.9](https://www.nuget.org/packages/Duxel.Dsl/0.5.9)를 사용합니다. 패키지는 같은 폴더의 `.duxel` 파일을 빌드와 파일 감시에 등록합니다.
 
 ~~~powershell
 dotnet run --file samples/fba/fluent_dsl_quickstart/app.cs
@@ -32,7 +32,7 @@ WSL에서 Windows 드라이브에 둔 저장소는 위 명령처럼 파일 변�
 
 ## 갤러리에서 YAML 편집하기
 
-저장소에서 `./run-gallery.ps1`을 실행하고 **YAML 실습실 → 메모 입력과 표시**를 여세요. 위젯 예제의 **YAML 편집**을 눌러도 해당 위젯을 쓰는 실습으로 이동합니다. 실습은 27개입니다. [실습 목록](../samples/Duxel.Gallery/GalleryYamlLessons.cs)에서 위젯별 `.duxel` 원본을 찾을 수 있습니다.
+저장소에서 `./run-gallery.ps1`을 실행하고 **YAML 실습실 → 메모 입력과 표시**를 여세요. 위젯 예제의 **YAML 편집**을 눌러도 해당 위젯을 쓰는 실습으로 이동합니다. Liquid Glass 실습 21개를 포함해 모두 48개입니다. [실습 목록](../samples/Duxel.Gallery/GalleryYamlLessons.cs)에서 위젯별 `.duxel` 원본을 찾을 수 있습니다.
 
 ~~~yaml
 schema: 1
@@ -68,20 +68,22 @@ view:
 Fluent 2를 쓰려면 아래처럼 참조하고 `.duxel` 화면에 `using: [Fluent, Dux]`를 적습니다.
 
 ~~~csharp
-#:package Duxel.Dsl@0.5.2
-#:package Duxel.Fluent2@0.5.2
+#:package Duxel.Dsl@0.5.9
+#:package Duxel.Fluent2@0.5.9
 ~~~
 
 Material 3를 쓰려면 아래처럼 참조하고 `.duxel` 화면에 `using: [Material, Dux]`를 적습니다.
 
 ~~~csharp
-#:package Duxel.Dsl@0.5.2
-#:package Duxel.Material3@0.5.2
+#:package Duxel.Dsl@0.5.9
+#:package Duxel.Material3@0.5.9
 ~~~
 
 두 경우 모두 `Duxel.Generated.Views`의 `DslHost.Run(options, args)`로 앱을 실행합니다. 기존 앱을 `Duxel.Dsl`이 포함된 릴리스로 올릴 때는 `Duxel.FluentDsl` 참조를 `Duxel.Dsl`로 바꾸고 위젯 패키지도 같은 버전으로 맞춥니다. 기존 `.duxel` 파일과 `using` 선언은 그대로 쓸 수 있습니다. 기존 앱의 `FluentDslHost.Run` 호출도 동작합니다.
 
 위젯 패키지 두 개를 모두 참조하면 한 화면에서 두 세트의 위젯을 함께 쓸 수 있습니다. 이름이 같은 위젯은 `Fluent.Text`와 `Material.Text`처럼 앞에 세트 이름을 붙여 구분합니다.
+
+[Liquid Glass의 YAML 예제](liquid-glass.ko.md#yaml로-화면-만들기)를 쓰려면 `Duxel.Dsl`과 `Duxel.LiquidGlass`를 0.5.9로 맞추고 `using: [Dux, Glass]`를 추가하세요. 여러 세트에 같은 이름이 있으면 `Glass.Button`처럼 구분하세요.
 
 ~~~yaml
 schema: 1
@@ -183,7 +185,7 @@ Column:
 | `Dux.UniformGrid` | `columns`(양의 정수), `children`, 선택 속성 `spacing`(가로·세로 간격)과 `rowHeight` |
 | `Dux.Stack` | `children`, 선택 속성 `fit`은 `Loose`, `Expand`, `Passthrough` 중 하나. `Expand`를 쓰려면 부모가 너비와 높이의 상한을 정해야 합니다. 목록 뒤쪽의 위젯이 앞쪽 위젯 위에 그려집니다. |
 | `Dux.SizedBox` | `child`, 선택 속성 `width`와 `height` |
-| `Dux.ScrollView` | `child`, 선택 항목 `axis`(`Vertical`, `Horizontal`, `Both`), `width`, `height`, 마우스로 세로로 끌려면 `allowMouseContentDrag: true` |
+| `Dux.ScrollView` | `child`, 선택 항목 `axis`(`Vertical`, `Horizontal`, `Both`), `width`, `height`, 마우스로 세로로 끌려면 `allowMouseContentDrag: true`를 지정합니다. `stableScrollbarGutter: true`로 설정하면 스크롤바가 나타나기 전에 자리를 확보해 내용이 바뀌어도 표시 영역의 크기를 유지합니다. |
 | `Dux.PageSwitch` | `selected: { ref: Page }`로 정수 상태를 참조합니다. `children`에 화면을 순서대로 적으며 첫 화면의 번호는 0입니다. |
 | `Dux.Animate` | `active: { ref: Moving }`의 값에 따라 자식 위젯의 모습을 바꿉니다. [위젯에 애니메이션 넣기](#위젯에-애니메이션-넣기)를 참고하세요. |
 | `Fluent.Text` | `text`(문자열 또는 `read`), 선택 속성 `style`(글자 스타일)과 `options` |
@@ -362,7 +364,7 @@ view:
 
 ## 배포 후보 검사
 
-저장소 루트에서 PowerShell 7로 아래 명령을 실행하면 `Duxel.Dsl` 패키지를 새로 만들고 Fluent 2 예제와 Material 3 단독 검사 앱에서 복원과 빌드를 확인합니다. 매번 새로운 출력 폴더를 지정하면 빈 패키지 캐시에서 시작합니다.
+저장소 루트에서 PowerShell 7로 아래 명령을 실행하면 `Duxel.Dsl` 패키지를 새로 만들고 Fluent 2 예제와 Material 3 및 Liquid Glass를 각각 사용한 앱에서 복원과 빌드를 확인합니다. 매번 새로운 출력 폴더를 지정하면 빈 패키지 캐시에서 시작합니다.
 
 ```powershell
 ./scripts/Test-DslPackage.ps1 -CandidateVersion 0.0.0-ci.1 -OutputDirectory ./artifacts/dsl-candidate
@@ -370,4 +372,4 @@ view:
 
 `-CandidateVersion`을 생략하면 Fluent 2 예제가 참조하는 공개 패키지를 검사합니다. Vulkan을 사용할 수 있는 데스크톱에서 `-Run`을 붙이면 앱이 시작되는지 확인합니다.
 
-아직 공개하지 않은 호스트를 검사하려면 공통 실행 엔진, 두 데스크톱 호스트, 두 위젯 세트와 `Duxel.Dsl`을 같은 폴더에 만듭니다. DSL 패키지 버전과 함께 그 폴더를 `-CandidateFeed`로 지정합니다.
+아직 공개하지 않은 호스트를 검사하려면 공통 실행 엔진, 두 데스크톱 호스트, 세 위젯 세트와 `Duxel.Dsl`을 같은 폴더에 만듭니다. DSL 패키지 버전과 함께 그 폴더를 `-CandidateFeed`로 지정합니다.

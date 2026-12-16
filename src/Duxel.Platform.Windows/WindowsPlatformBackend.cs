@@ -209,6 +209,7 @@ public sealed partial class WindowsPlatformBackend : IPlatformBackend, IWin32Pla
     private const int VkApps = 0x5D;
     private const int VkBrowserBack = 0xA6;
     private const int VkBrowserForward = 0xA7;
+    private const int VkOemPeriod = 0xBE;
     private const int VkF1 = 0x70;
     private const int VkF12 = 0x7B;
     private const int VkA = 0x41;
@@ -2548,6 +2549,7 @@ public sealed partial class WindowsPlatformBackend : IPlatformBackend, IWin32Pla
                 VkApps => UiKey.ContextMenu,
                 VkBrowserBack => UiKey.BrowserBack,
                 VkBrowserForward => UiKey.BrowserForward,
+                VkOemPeriod => UiKey.Period,
                 >= VkA and <= VkZ => (UiKey)(UiKey.A + (virtualKey - VkA)),
                 >= VkF1 and <= VkF12 => (UiKey)(UiKey.F1 + (virtualKey - VkF1)),
                 _ => UiKey.None,

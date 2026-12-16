@@ -80,11 +80,13 @@ try {
     $configPath = Join-Path $output 'NuGet.Config'
     $config.Save($configPath)
     function Assert-ResolvedPackages {
-        param([string]$Sample, [hashtable]$Expected, [string]$Excluded)
+        param([string]$Sample, [hashtable]$Expected, [string]$WidgetPackage)
         $assetsFile = Get-ChildItem -LiteralPath $env:ArtifactsPath -Filter project.assets.json -Recurse -File
         $assets = Get-Content -LiteralPath $assetsFile.FullName -Raw | ConvertFrom-Json -AsHashtable
-        if ($assets.libraries.Keys -like "$Excluded/*") {
-            throw "$Sample restored the unused $Excluded package."
+        foreach ($theme in 'Duxel.Fluent2', 'Duxel.Material3', 'Duxel.LiquidGlass') {
+            if ($theme -ne $WidgetPackage -and ($assets.libraries.Keys -like "$theme/*")) {
+                throw "$Sample restored the unused $theme package."
+            }
         }
         foreach ($package in $Expected.Keys) {
             if ($package -notin $assets.libraries.Keys) { throw "$Sample did not restore $package." }
@@ -156,7 +158,7 @@ try {
             "duxel.windows.app/$hostVersion" = $runtimeSource
             "duxel.linux.app/$hostVersion" = $runtimeSource
         }
-        Assert-ResolvedPackages $sample $expectedPackages 'Duxel.Material3'
+        Assert-ResolvedPackages $sample $expectedPackages 'Duxel.Fluent2'
         & dotnet build $app --no-restore
         if ($Run) {
             & dotnet run --file $app --no-build @appArguments
@@ -164,32 +166,41 @@ try {
         Write-Output "Verified $sample with $compilerPackage $version and Duxel runtime $hostVersion."
     }
     if ($CandidateVersion -and $runtimeSource -ne $publicSource) {
-        $materialDirectory = Join-Path $output 'material-only'
-        $fixtureDirectory = Join-Path $repoRoot 'tests/Fixtures/MaterialTextPattern2'
-        $null = New-Item -ItemType Directory -Path $materialDirectory
-        foreach ($file in 'Probe.csproj', 'Program.cs', 'Fields.duxel') {
-            Copy-Item -LiteralPath (Join-Path $fixtureDirectory $file) -Destination $materialDirectory
+        $fixtures = @(
+            @{ Theme = 'Material 3'; Package = 'Duxel.Material3'; Name = 'material'; Directory = 'MaterialTextPattern2' }
+        )
+        if ($RuntimeVersion -eq $sourceVersion -or (Test-Path -LiteralPath "$runtimeSource/Duxel.LiquidGlass.$RuntimeVersion.nupkg")) {
+            $fixtures += @{ Theme = 'Liquid Glass'; Package = 'Duxel.LiquidGlass'; Name = 'glass'; Directory = 'LiquidGlass' }
         }
-        if ($Run) { Add-DslTestLifetime (Join-Path $materialDirectory 'Program.cs') }
-        $env:ArtifactsPath = Join-Path $output 'material-only-artifacts'
-        $project = Join-Path $materialDirectory 'Probe.csproj'
-        $properties = @("-p:DuxelVersion=$RuntimeVersion", "-p:DuxelDslVersion=$CandidateVersion")
-        & dotnet restore $project --configfile $configPath --no-http-cache @properties
-        $expected = @{
-            "duxel.dsl/$CandidateVersion" = $expectedSource
-            "duxel.material3/$RuntimeVersion" = $runtimeSource
-            "duxel.app/$RuntimeVersion" = $runtimeSource
-            "duxel.windows.app/$RuntimeVersion" = $runtimeSource
-            "duxel.linux.app/$RuntimeVersion" = $runtimeSource
+        foreach ($fixture in $fixtures) {
+            $sample = "$($fixture.Name)-only"
+            $directory = Join-Path $output $sample
+            $fixtureDirectory = Join-Path $repoRoot "tests/Fixtures/$($fixture.Directory)"
+            $null = New-Item -ItemType Directory -Path $directory
+            foreach ($file in 'Probe.csproj', 'Program.cs', 'Fields.duxel') {
+                Copy-Item -LiteralPath (Join-Path $fixtureDirectory $file) -Destination $directory
+            }
+            if ($Run) { Add-DslTestLifetime (Join-Path $directory 'Program.cs') }
+            $env:ArtifactsPath = Join-Path $output "$sample-artifacts"
+            $project = Join-Path $directory 'Probe.csproj'
+            $properties = @("-p:DuxelVersion=$RuntimeVersion", "-p:DuxelDslVersion=$CandidateVersion")
+            & dotnet restore $project --configfile $configPath --no-http-cache @properties
+            $expected = @{
+                "duxel.dsl/$CandidateVersion" = $expectedSource
+                "$($fixture.Package.ToLowerInvariant())/$RuntimeVersion" = $runtimeSource
+                "duxel.app/$RuntimeVersion" = $runtimeSource
+                "duxel.windows.app/$RuntimeVersion" = $runtimeSource
+                "duxel.linux.app/$RuntimeVersion" = $runtimeSource
+            }
+            Assert-ResolvedPackages $sample $expected $fixture.Package
+            & dotnet build $project --no-restore @properties
+            if ($Run) {
+                $font = if ($IsLinux) { $appArguments[1] } else { Join-Path ([Environment]::GetFolderPath('Fonts')) 'segoeui.ttf' }
+                $cjk = Join-Path $repoRoot 'samples/Duxel.Gallery/Assets/Fonts/NotoSansCJK/NotoSansCJKsc-Regular.otf'
+                & dotnet run --project $project --no-build @properties -- $font $cjk
+            }
+            Write-Output "Verified independent $($fixture.Theme) C# and YAML with Duxel.Dsl $CandidateVersion."
         }
-        Assert-ResolvedPackages 'Material 3 fixture' $expected 'Duxel.Fluent2'
-        & dotnet build $project --no-restore @properties
-        if ($Run) {
-            $font = if ($IsLinux) { $appArguments[1] } else { Join-Path ([Environment]::GetFolderPath('Fonts')) 'segoeui.ttf' }
-            $cjk = Join-Path $repoRoot 'samples/Duxel.Gallery/Assets/Fonts/NotoSansCJK/NotoSansCJKsc-Regular.otf'
-            & dotnet run --project $project --no-build @properties -- $font $cjk
-        }
-        Write-Output "Verified independent Material 3 C# and YAML with Duxel.Dsl $CandidateVersion."
     }
 } finally {
     Pop-Location

@@ -1,0 +1,14 @@
+schema: 1
+screen: GalleryGlassToaster
+using: [Dux, Glass]
+state:
+  Queue: { type: Glass.Toaster }
+view:
+  Column:
+    - Button:
+        label: "Notify"
+        toaster: { ref: Queue }
+        message: { title: "Event created", description: "Friday at 10:00", type: Success }
+    - Toaster:
+        toaster: { ref: Queue }
+        options: { title: "Notifications", side: Top, align: End, maxVisible: 3 }

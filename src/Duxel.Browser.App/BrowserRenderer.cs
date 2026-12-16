@@ -12,12 +12,28 @@ internal static unsafe partial class BrowserRenderer
 {
     private static readonly ConditionalWeakTable<UiMeshGeometry, GeometryHandle> Models = new();
     private static readonly ConditionalWeakTable<string, GeometryHandle> Layers = new();
+    private static readonly ConditionalWeakTable<UiBackdropFilterProgram, GeometryHandle> Filters = new();
     private static int _nextModel;
     private static ulong _sequence;
     private static long _previousSubmit;
     private sealed class GeometryHandle { public int Id { get; } = ++_nextModel; }
 
-    internal static UiRendererFrameMetrics Draw(UiDrawData data, UiColor background, bool vsync)
+    // Submit the visible frame first. A filter used in that frame already has a handle.
+    internal static void PrepareFilters(HashSet<UiBackdropFilterProgram> pending)
+    {
+        foreach (var program in pending)
+            Filters.GetValue(program, static p => RegisterFilter(p, prepare: true));
+        pending.Clear();
+    }
+
+    private static GeometryHandle RegisterFilter(UiBackdropFilterProgram program, bool prepare)
+    {
+        var handle = new GeometryHandle();
+        DefineFilter(handle.Id, _webGpu ? program.WebGpu : program.WebGl, prepare);
+        return handle;
+    }
+
+    internal static UiRendererFrameMetrics Draw(UiDrawData data, UiColor background, bool vsync, UiVector2 canvasExtent)
     {
         if (!_initialized)
         {
@@ -25,6 +41,15 @@ internal static unsafe partial class BrowserRenderer
             if (!_webGpu) Configure(ReadShader("imgui_brush_stack"), ReadShader("imgui_patterned_ripple"));
             _initialized = true;
         }
+        PlanRepairs(data, background, canvasExtent);
+        UpdateOutlines(data);
+        if (_repairs.Count == 0 && data.TextureUpdates.Count == 0)
+            return new(false, 0, 0, 0, 0, 0, 0, 0, 0)
+            {
+                VSyncEnabled = vsync, PresentationSequence = _sequence, PresentationMode = UiPresentationMode.Other,
+                RepaintHighlightActive = _outlines.Count > 0, RepaintHighlightDeadlineTicks = _outlineUntil
+            };
+
         Begin((int)background.Rgba);
         CollectParticles();
         foreach (ref readonly var update in data.TextureUpdates.AsSpan())
@@ -64,8 +89,9 @@ internal static unsafe partial class BrowserRenderer
                     update.X, update.Y, update.RegionWidth, update.RegionHeight, (int)pixels, update.RgbaPixels.Length,
                     update.IsColorImage, update.PreserveColorChannels);
         }
-        RenderLists(0, new(data.DisplayPos.X, data.DisplayPos.Y, data.DisplaySize.X, data.DisplaySize.Y), 0, 0, data.DrawLists);
-        var stats = End(data.RepaintHighlights);
+        if (_repairs.Count != 0)
+            RenderLists(0, new(data.DisplayPos.X, data.DisplayPos.Y, data.DisplaySize.X, data.DisplaySize.Y), 0, 0, data.DrawLists);
+        var stats = End();
         // The browser owns the compositor. Measure submissions, not GPU completion or display refresh.
         long now = Stopwatch.GetTimestamp();
         double interval = _previousSubmit == 0 ? 0 : Stopwatch.GetElapsedTime(_previousSubmit, now).TotalSeconds;
@@ -74,7 +100,9 @@ internal static unsafe partial class BrowserRenderer
         {
             PresentationIntervalSeconds = interval, PresentationTimestampTicks = now, VSyncEnabled = vsync,
             PresentationSequence = ++_sequence, PresentationMode = UiPresentationMode.Other,
-            RepaintBounds = new(data.DisplayPos.X, data.DisplayPos.Y, data.DisplaySize.X, data.DisplaySize.Y),
+            RepaintBounds = _repairs.Bounds,
+            RepaintRegionCount = _repairs.Count, RepaintPixelCount = _repairs.Pixels,
+            RepaintHighlightActive = _outlines.Count > 0, RepaintHighlightDeadlineTicks = _outlineUntil,
             SpriteInstances = stats[2], MeshInstances = stats[3], MeshTriangles = stats[4], MeshDrawCalls = stats[5],
             ShadowDrawCalls = stats[6], MeshPostPasses = stats[7]
         };
@@ -83,14 +111,14 @@ internal static unsafe partial class BrowserRenderer
     // The browser reads each 64-byte record synchronously. Managed callbacks,
     // meshes and particles split runs and keep their position in the stream.
     [StructLayout(LayoutKind.Sequential)]
-    private readonly struct DrawRecord(in UiDrawCommand command, UiRect clip)
+    private readonly struct DrawRecord(in UiDrawCommand command, UiRect clip, int repair)
     {
         public readonly UiRect Clip = clip;
         public readonly UiVector2 Shift = command.Translation;
         public readonly float Opacity = command.Opacity;
         public readonly int Texture = (int)command.TextureId.Value;
         public readonly int Secondary = (int)(command.SecondaryTextureId?.Value ?? 0);
-        public readonly int Flags = (command.TintFromTextureAlpha ? 1 : 0) | (command.IsBackdropComposite ? 2 : 0);
+        public readonly int Flags = (command.TintFromTextureAlpha ? 1 : 0) | (command.IsBackdropComposite ? 2 : 0) | (repair << 2);
         public readonly int Cutout = checked((int)command.CircleCutoutIndexPlusOne);
         public readonly int Kind = (int)command.Kind;
         public readonly uint Variant = command.VertexOffset;
@@ -103,7 +131,11 @@ internal static unsafe partial class BrowserRenderer
     {
         const int capacity = 256;
         DrawRecord* records = stackalloc DrawRecord[capacity];
-        Target(target, bounds.X, bounds.Y, bounds.Width, bounds.Height, width, height);
+        int commandIndex = 0, count = target == 0 && _partial ? _repairs.Count : 0;
+        UiRect* areas = stackalloc UiRect[UiRepaintRegions.Capacity];
+        for (int i = 0; i < count; i++)
+            areas[i] = _repairs[i];
+        Target(target, bounds.X, bounds.Y, bounds.Width, bounds.Height, width, height, (int)areas, count);
         for (int i = 0; i < lists.Count; i++)
         {
             var list = lists[i];
@@ -139,14 +171,31 @@ internal static unsafe partial class BrowserRenderer
             {
                 ref readonly var command = ref commands[j];
                 if (pending != 0 && (pending == capacity || command.Callback != null
-                    || command.UserData is UiMeshBatch or UiGpuParticleFrame))
+                    || command.UserData is UiMeshBatch or UiGpuParticleFrame or UiBackdropFilterDraw))
                 {
                     DrawBatch((int)records, pending);
                     pending = 0;
                 }
                 if (command.Callback is { } callback) { callback(list, command); continue; }
+                if (count > 0 && command.ElementCount == 0)
+                    continue;
+                uint mask = count > 0 ? RepairMask(_previous[commandIndex++].Bounds) : 1;
+                if (mask == 0)
+                    continue;
                 var clip = command.ClipRect;
                 if (clip.Width <= 0 || clip.Height <= 0 || command.Opacity <= 0) continue;
+                if (command.UserData is UiBackdropFilterDraw filter && scene is null && command.CircleCutoutIndexPlusOne == 0)
+                {
+                    var id = Filters.GetValue(filter.Program, static p => RegisterFilter(p, prepare: false)).Id;
+                    // The full input of a visible filter belongs to one repair
+                    // after expansion. Do not recapture it during another pass.
+                    ApplyState(command, BitOperations.TrailingZeroCount(mask));
+                    var rect = filter.Bounds;
+                    fixed (Vector4* parameters = filter.Parameters)
+                        DrawFilter(id, rect.X, rect.Y, rect.Width, rect.Height, filter.SampleMargin,
+                            (int)parameters, filter.Parameters.Length * 4, filter.Snapshot?.Id ?? 0, filter.LastLevel);
+                    continue;
+                }
                 if (command.UserData is not (UiMeshBatch or UiGpuParticleFrame))
                 {
                     // A widget clip is in the same local space as its vertices.
@@ -158,7 +207,16 @@ internal static unsafe partial class BrowserRenderer
                         clip = UiImmediateContext.IntersectRect(UiWidgetAffineLayout.MapBounds(local, widget.ToParent), widget.ParentClip);
                         if (clip.Width <= 0 || clip.Height <= 0) continue;
                     }
-                    records[pending++] = new(in command, clip);
+                    do
+                    {
+                        if (pending == capacity)
+                        {
+                            DrawBatch((int)records, pending);
+                            pending = 0;
+                        }
+                        records[pending++] = new(in command, clip, BitOperations.TrailingZeroCount(mask));
+                        mask &= mask - 1;
+                    } while (mask != 0);
                     continue;
                 }
                 if (command.UserData is UiMeshBatch batch && (batch.View.ShadowMap.Enabled || batch.View.PostEffects.Enabled))
@@ -181,13 +239,13 @@ internal static unsafe partial class BrowserRenderer
         }
     }
 
-    private static void ApplyState(in UiDrawCommand command)
+    private static void ApplyState(in UiDrawCommand command, int repair = 0)
     {
         var clip = command.ClipRect;
         var move = command.Translation;
         SetState(clip.X, clip.Y, clip.Width, clip.Height, move.X, move.Y, command.Opacity,
             (int)command.TextureId.Value, (int)(command.SecondaryTextureId?.Value ?? 0), command.TintFromTextureAlpha,
-            checked((int)command.CircleCutoutIndexPlusOne), command.IsBackdropComposite);
+            checked((int)command.CircleCutoutIndexPlusOne), command.IsBackdropComposite, repair);
     }
 
     // Adjacent batches in a mesh layer share the light camera, depth and post-processing surface.
@@ -243,6 +301,10 @@ internal static unsafe partial class BrowserRenderer
 
     [JSImport("gl.configure", "duxel")]
     private static partial void Configure(string compositing, string ripple);
+    [JSImport("gl.defineFilter", "duxel")]
+    private static partial void DefineFilter(int id, string shader, bool prepare);
+    [JSImport("gl.filter", "duxel")]
+    private static partial void DrawFilter(int id, float x, float y, float width, float height, float margin, int parameters, int length, int snapshot, int lastLevel);
     [JSImport("gl.brush", "duxel")]
     private static partial void Brush(int id, int width, int height, string shader, float logicalWidth, float logicalHeight,
         float fullWidth, float fullHeight, float x, float y, int matrix, int parameters);
@@ -253,9 +315,11 @@ internal static unsafe partial class BrowserRenderer
         float viewportWidth, float viewportHeight, float x, float y, bool stretch, int background,
         int pointer, int length, int count);
     [JSImport("gl.end", "duxel")]
-    private static partial int[] End(bool highlight);
+    private static partial int[] End();
+    [JSImport("gl.highlight", "duxel")]
+    private static partial void Highlight(int outlines, int count);
     [JSImport("gl.target", "duxel")]
-    private static partial void Target(int id, float x, float y, float w, float h, int width, int height);
+    private static partial void Target(int id, float x, float y, float w, float h, int width, int height, int areas, int count);
     [JSImport("gl.layer", "duxel")]
     private static partial void Layer(int matrix, float x, float y, float w, float h, bool depth, int scope);
     [JSImport("gl.upload", "duxel")]
@@ -265,7 +329,7 @@ internal static unsafe partial class BrowserRenderer
         int x, int y, int w, int h, int pointer, int length, bool color, bool raw);
     [JSImport("gl.state", "duxel")]
     private static partial void SetState(float x, float y, float width, float height, float dx, float dy,
-        float opacity, int texture, int secondary, bool tint, int clipIndex, bool backdrop);
+        float opacity, int texture, int secondary, bool tint, int clipIndex, bool backdrop, int repair);
     [JSImport("gl.batch", "duxel")]
     private static partial void DrawBatch(int records, int count);
     [JSImport("gl.hasModel", "duxel")]

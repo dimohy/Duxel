@@ -1,15 +1,15 @@
 using System.Runtime.InteropServices;
-using Duxel.Core;
 
-namespace Duxel.Vulkan;
+namespace Duxel.Core;
 
-public sealed unsafe partial class VulkanRendererBackend
+internal sealed partial class UiDamageTracker
 {
     // A draw command can batch a moving thumb with hundreds of stationary marks.
     // Its aggregate bounds are a culling bound, not the bounds of every edit.
-    private bool TryGetPrimitiveDamage(DamageCommand before, DamageCommand after, out UiRect damage)
+    private bool TryGetPrimitiveDamage(UiDamageCommand before, UiDamageCommand after, ref UiRepaintRegions damage)
     {
-        damage = default;
+        if (after.Command.UserData is not null || before.Command.UserData is not null)
+            return false;
         var kind = after.Command.Kind;
         if (kind is not (UiDrawCommandKind.RectFilledPrimitives or UiDrawCommandKind.CircleFilledPrimitives)
             || (kind == UiDrawCommandKind.RectFilledPrimitives && after.Command.VertexOffset > (uint)UiRectGeometryVariant.Border)
@@ -35,13 +35,12 @@ public sealed unsafe partial class VulkanRendererBackend
             return false;
 
         return kind == UiDrawCommandKind.RectFilledPrimitives
-            ? TryGetRectDamage(before, after, out damage)
-            : TryGetCircleDamage(before, after, out damage);
+            ? TryGetRectDamage(before, after, ref damage)
+            : TryGetCircleDamage(before, after, ref damage);
     }
 
-    private bool TryGetRectDamage(DamageCommand before, DamageCommand after, out UiRect damage)
+    private bool TryGetRectDamage(UiDamageCommand before, UiDamageCommand after, ref UiRepaintRegions damage)
     {
-        damage = default;
         var oldRecords = MemoryMarshal.Cast<byte, UiRectFilledPrimitive>(before.Geometry.AsSpan(0, before.GeometryLength));
         var newRecords = MemoryMarshal.Cast<byte, UiRectFilledPrimitive>(after.Geometry.AsSpan(0, after.GeometryLength));
         ref readonly var command = ref after.Command;
@@ -68,9 +67,8 @@ public sealed unsafe partial class VulkanRendererBackend
         return true;
     }
 
-    private bool TryGetCircleDamage(DamageCommand before, DamageCommand after, out UiRect damage)
+    private bool TryGetCircleDamage(UiDamageCommand before, UiDamageCommand after, ref UiRepaintRegions damage)
     {
-        damage = default;
         var oldRecords = MemoryMarshal.Cast<byte, UiCircleFilledPrimitive>(before.Geometry.AsSpan(0, before.GeometryLength));
         var newRecords = MemoryMarshal.Cast<byte, UiCircleFilledPrimitive>(after.Geometry.AsSpan(0, after.GeometryLength));
         ref readonly var command = ref after.Command;
@@ -89,7 +87,7 @@ public sealed unsafe partial class VulkanRendererBackend
             => new(circle.Center.X - circle.Radius, circle.Center.Y - circle.Radius, circle.Radius * 2, circle.Radius * 2);
     }
 
-    private void IncludePrimitiveBounds(ref UiRect damage, UiRect bounds, in UiDrawCommand command)
+    private void IncludePrimitiveBounds(ref UiRepaintRegions damage, UiRect bounds, in UiDrawCommand command)
     {
         var clip = command.ClipRect;
         var x = Math.Max(bounds.X, clip.X);

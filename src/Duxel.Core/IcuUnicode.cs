@@ -10,9 +10,14 @@ internal interface IParagraphUnicode
     int[] Boundaries(string text, string locale);
 }
 
+internal interface IBrowserUnicode : IParagraphUnicode
+{
+    string NormalizeCompatibility(string text, bool decompose);
+}
+
 internal sealed class IcuUnicode(nint library, string suffix) : IParagraphUnicode
 {
-    internal static IParagraphUnicode? Browser { private get; set; }
+    internal static IBrowserUnicode? Browser { get; set; }
     internal static readonly Lazy<IParagraphUnicode> Instance = new(() => OperatingSystem.IsBrowser()
         ? Browser ?? throw new PlatformNotSupportedException("Start the Duxel browser host before formatting text.")
         : Load());

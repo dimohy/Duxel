@@ -1652,8 +1652,8 @@ internal static class GallerySampleTests
         check(tree.RequestAction(destination.Node.Id, destination.RuntimeId, UiAccessibilityAction.ScrollIntoView, wait : false) == UiAccessibilityResult.Success,
             "pinned-header regression reveals the selected navigation destination first");
         Frame(); Frame(); Frame();
-        string[] labels = ["Duxel 갤러리", "갤러리 상태와 옵션", "테마 전환"];
-        UiAccessibilityRole[] roles = [UiAccessibilityRole.Label, UiAccessibilityRole.Pane, UiAccessibilityRole.Switch];
+        string[] labels = [GalleryText.Get("Widget theme"), "갤러리 상태와 옵션", "테마 전환"];
+        UiAccessibilityRole[] roles = [UiAccessibilityRole.ComboBox, UiAccessibilityRole.Pane, UiAccessibilityRole.Switch];
         var before = labels.Select((name, index) => Find(name, roles[index]).Node.Bounds).ToArray();
         var target = Find("그룹 합성 예제", UiAccessibilityRole.Pane);
         check(target.Node.Offscreen && tree.RequestAction(target.Node.Id, target.RuntimeId, UiAccessibilityAction.ScrollIntoView, wait : false) == UiAccessibilityResult.Success,

@@ -124,13 +124,18 @@ internal sealed class DslWidgetSets
                 continue;
 
             var parameters = new List<DslParameter>();
+            bool supported = true;
             foreach (var parameter in method.Parameters)
             {
+                if (OmitOptional(parameter)) continue;
                 if (parameter.RefKind != RefKind.None || !TryDescribe(parameter, coreWidget, out var shape))
+                {
+                    supported = false;
                     break;
+                }
                 parameters.Add(shape!);
             }
-            if (parameters.Count != method.Parameters.Length)
+            if (!supported)
                 continue;
 
             _groups.Add(group);
@@ -291,6 +296,7 @@ internal sealed class DslWidgetSets
         var fields = new List<DslParameter>();
         foreach (var field in constructors[0].Parameters)
         {
+            if (OmitOptional(field)) continue;
             if (field.RefKind != RefKind.None || !TryDescribe(field, widget, out var nested, path) ||
                 !IsOptionKind(nested!.Kind))
                 return null;
@@ -308,6 +314,10 @@ internal sealed class DslWidgetSets
             ? new($"new {options.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat)}", fields) { Declaration = constructors[0] }
             : null;
     }
+
+    private static bool OmitOptional(IParameterSymbol parameter) =>
+        parameter.IsOptional && parameter.GetAttributes().Any(attribute =>
+            attribute.AttributeClass?.ToDisplayString() == "Duxel.Core.UiDslIgnoreAttribute");
 
     private static bool ExposesOptions(ISymbol symbol) => symbol.GetAttributes().Any(attribute =>
         attribute.AttributeClass?.ToDisplayString() == "Duxel.Core.UiDslOptionsAttribute");

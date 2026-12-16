@@ -1,0 +1,12 @@
+schema: 1
+screen: GalleryGlassMenu
+using: [Dux, Glass]
+state:
+  Sidebar: true
+view:
+  Glass.Menu:
+    label: "View"
+    items:
+      - { value: sidebar, label: "Sidebar", kind: Checkbox, checked: { bind: Sidebar }, closeOnSelect: false }
+      - { value: refresh, label: "Refresh", shortcut: "Ctrl+R", onSelect: Refresh }
+    options: { width: 224, placement: { side: Bottom, align: Center } }

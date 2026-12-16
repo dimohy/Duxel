@@ -66,10 +66,7 @@ public sealed partial class UiImmediateContext
         if (binding.Capturing || binding.LastFrame == TextureFrame)
             throw new InvalidOperationException("An interactive paint group has one capture per owner per frame.");
         var capture = new InteractivePaintCapture(binding, _builder, _capturingPaintGroup, _capturedPaintTextMode, bounds, textMode);
-        var builder = binding.Builder ??= new(bounds, retainScratchCapacity: true, poolScratchBuffers: false);
-        builder._ResetForNewFrame();
-        builder._SetDrawListSharedData(GetDrawListSharedData());
-        builder._SetClipRect(bounds);
+        var builder = PreparePaintGroupBuilder(binding, bounds);
         binding.PendingTextKeys.Clear();
         binding.Capturing = true;
         binding.LastFrame = TextureFrame;

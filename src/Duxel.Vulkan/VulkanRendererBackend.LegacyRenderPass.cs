@@ -54,7 +54,8 @@ public sealed unsafe partial class VulkanRendererBackend
         private readonly Dictionary<FramebufferKey, Framebuffer> _framebuffers = [];
 
         private readonly record struct PassKey(Format Format, SampleCountFlags Samples, bool Depth,
-            AttachmentLoadOp ColorLoad, AttachmentStoreOp ColorStore);
+            AttachmentLoadOp ColorLoad, AttachmentStoreOp ColorStore,
+            AttachmentLoadOp DepthLoad = AttachmentLoadOp.Clear, AttachmentStoreOp DepthStore = AttachmentStoreOp.DontCare);
 
         private readonly record struct FramebufferKey(ulong Pass, ulong Color, ulong Resolve, ulong Depth, uint Width, uint Height);
 
@@ -65,7 +66,8 @@ public sealed unsafe partial class VulkanRendererBackend
         {
             var color = info->PColorAttachments[0];
             var depth = info->PDepthAttachment;
-            var pass = GetPass(new(format, samples, depth != null, color.LoadOp, color.StoreOp));
+            var pass = GetPass(new(format, samples, depth != null, color.LoadOp, color.StoreOp,
+                depth == null ? AttachmentLoadOp.Clear : depth->LoadOp, depth == null ? AttachmentStoreOp.DontCare : depth->StoreOp));
             var key = new FramebufferKey(pass.Handle, color.ImageView.Handle, color.ResolveImageView.Handle,
                 depth == null ? 0 : depth->ImageView.Handle, extent.Width, extent.Height);
 
@@ -158,7 +160,7 @@ public sealed unsafe partial class VulkanRendererBackend
             {
                 depth.Attachment = attachmentCount;
                 attachments[attachmentCount++] = Describe(Format.D32Sfloat, key.Samples, depth.Layout,
-                    AttachmentLoadOp.Clear, AttachmentStoreOp.DontCare);
+                    key.DepthLoad, key.DepthStore);
             }
 
             var subpass = new SubpassDescription2

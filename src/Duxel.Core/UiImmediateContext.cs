@@ -2291,13 +2291,13 @@ public sealed partial class UiImmediateContext
         }
     }
 
-    private void PushPopup()
+    private void PushPopup(int paintOffset = 0)
     {
         var coordinates = BeginWidgetScreenSpace();
         if (coordinates.IsActive)
             (_widgetPopupScopes ??= []).Push((_popupTierDepth, coordinates));
         _builderStack.Push(_builder);
-        _builder = GetOrCreatePopupBuilder(_popupTierDepth);
+        _builder = GetOrCreatePopupBuilder(_popupTierDepth + paintOffset);
         _popupTierDepth++;
     }
 

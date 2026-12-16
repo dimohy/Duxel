@@ -1,0 +1,14 @@
+schema: 1
+screen: GalleryGlassSelect
+using: [Dux, Glass]
+state:
+  Speed: { type: 'string?', initial: null }
+view:
+  Select:
+    label: "Delivery"
+    value: { bind: Speed }
+    items:
+      - { value: standard, label: "Standard" }
+      - { value: express, label: "Express" }
+      - { value: pickup, label: "Pickup (closed today)", disabled: true }
+    options: { placeholder: "Choose a speed", width: 256 }

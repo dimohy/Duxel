@@ -1,0 +1,12 @@
+schema: 1
+screen: GalleryGlassButton
+using: [Dux, Glass]
+view:
+  Column:
+    - $crossAxisAlignment: Center
+    - Button:
+        label: "Play"
+        onClick: Play
+        options:
+          size: ExtraLarge
+          appearance: { tint: 0, refraction: 1, dispersion: 0.12 }

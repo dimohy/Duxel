@@ -237,7 +237,7 @@ public sealed unsafe partial class VulkanRendererBackend
             return;
         }
         trace[_frameTraceCount++] = new(_presentationSequence, source, _submittedFrameSequence, _profileGpuSubmission,
-            _repaintContentBounds.Width * _repaintContentBounds.Height, profile.TargetTicks, profile.FrameFenceTicks,
+            _contentRepairs.Pixels, profile.TargetTicks, profile.FrameFenceTicks,
             profile.AcquireTicks, profile.ImageFenceTicks, profile.UploadTicks, profile.RecordTicks, profile.SubmitTicks,
             profile.PresentTicks, _profileDamageSnapshotTicks, _profileDamageRepairTicks, _profileTextureUpdateTicks,
             profile.GpuRenderUs, GC.CollectionCount(0), GC.CollectionCount(1), GC.CollectionCount(2));
@@ -388,7 +388,7 @@ public sealed unsafe partial class VulkanRendererBackend
             + $" resize(wait={TicksToMicroseconds(_profileResizeWaitTicks):0.000} create={TicksToMicroseconds(_profileResizeCreateTicks):0.000} targets={TicksToMicroseconds(_profileResizeTargetsTicks):0.000} sync={TicksToMicroseconds(_profileResizeSyncTicks):0.000})"
             + $" damageCpu(snapshot={TicksToMicroseconds(_profileDamageSnapshotTicks):0.000} repair={TicksToMicroseconds(_profileDamageRepairTicks):0.000}) textureCpuUs={TicksToMicroseconds(_profileTextureUpdateTicks):0.000}"
             + $" vectorCpu(outputs={_profileVectorOutputCount} work={TicksToMicroseconds(_profileVectorWorkTicks):0.000} image={TicksToMicroseconds(_profileVectorImageTicks):0.000} registration={TicksToMicroseconds(_profileVectorRegistrationTicks):0.000})"
-            + $" repairArea(x={_damageArea.Offset.X} y={_damageArea.Offset.Y} w={_damageArea.Extent.Width} h={_damageArea.Extent.Height} empty={_damageEmpty} highlight={_repaintHighlightActive} overlayRepair={_repaintDiagnosticRedraw} overlayStrips={_repaintBorderRepairs.Count} overlayPixels={CountRepaintBorderPixels()})"
+            + $" repairArea(x={_damageArea.Offset.X} y={_damageArea.Offset.Y} w={_damageArea.Extent.Width} h={_damageArea.Extent.Height} empty={_damageEmpty} regions={_contentRepairs.Count} pixels={_contentRepairs.Pixels} highlight={_repaintHighlightActive} overlayRepair={_repaintDiagnosticRedraw} overlayStrips={_repaintBorderRepairs.Count} overlayPixels={CountRepaintBorderPixels()})"
             + $" damagePlan={_damagePlanReason} paintGroupPasses={_framePaintGroupPasses} gpuSubmission={_profileGpuSubmission} vectorGpuUs={_profileVectorGpuUs:0.000} firstVectorBlurGpuUs={_profileFirstBlurGpuUs:0.000}"
             + $" vectorBlurFilters={_profileVectorCounts.Blurs} vectorBlurGpuUs={_profileVectorBlurGpuUs:0.000} vectorOutsideBlurGpuUs={_profileVectorOutsideBlurGpuUs:0.000}"
             + $" vectorPathDispatches={_profileVectorCounts.Paths} vectorPathGpuUs={_profileVectorPathGpuUs:0.000} vectorCopies={_profileVectorCounts.Copies} vectorCopyGpuUs={_profileVectorCopyGpuUs:0.000}"

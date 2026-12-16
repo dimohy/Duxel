@@ -14,7 +14,7 @@
   <ItemGroup Condition="'$(DuxelBrowserNativeAot)' == 'true'">
     <Content Include="$(MSBuildThisFileDirectory)../wwwroot/**/*"
              Link="wwwroot/duxel/%(RecursiveDir)%(Filename)%(Extension)"
-             CopyToPublishDirectory="PreserveNewest" />
+             CopyToOutputDirectory="Never" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 
   <Target Name="DuxelCompileBrowser" AfterTargets="ComputeFilesToPublish" Condition="'$(DuxelBrowserNativeAot)' == 'true'">

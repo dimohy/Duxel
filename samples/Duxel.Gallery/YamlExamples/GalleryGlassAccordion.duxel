@@ -1,0 +1,11 @@
+schema: 1
+screen: GalleryGlassAccordion
+using: [Dux, Glass]
+view:
+  Accordion:
+    label: "Common questions"
+    items:
+      - { value: touch, label: "How do I move the lens?", text: "Press and drag the handle. Tap a different point on the track to jump there." }
+      - { value: keys, label: "Can I use a keyboard?", text: "Press Tab to move focus, then use the arrow keys to change the value." }
+    defaultValue: [touch]
+    options: { variant: Tiles, multiple: true, width: 360 }

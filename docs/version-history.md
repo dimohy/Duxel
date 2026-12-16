@@ -1,5 +1,31 @@
 # Duxel version history
 
+## 0.5.9
+
+- [Duxel.LiquidGlass](liquid-glass.md) is now on NuGet. Try its 20 widgets and page transition in 76 Gallery examples.
+
+- The web Gallery shows its logo, name and version above the theme selector. Desktop windows keep the title in the title bar.
+- Fixed the opaque blue disk around the crescent in Windmill Hill, both on the homepage and in the Gallery. On narrow screens the clock leaves room for the sun and moon, even during loading.
+
+## 0.5.8 (development build)
+
+- WebGPU and WebGL 2 start compiling the wave shader after drawing the page that hosts a Liquid Glass transition. This reduces the pause on the first sweep. Reduced motion skips this work.
+
+## 0.5.7 (development build)
+
+- Fixed a hard edge under Liquid Glass buttons in the Gallery YAML preview. Shadows now fade through the padding around a row or column. The scroll viewport still clips content at its edge.
+- Matched the shadow brightness of buttons and other glass surfaces to the reference during a press and after an action succeeds.
+
+## 0.5.6 (development build)
+
+- Kept white labels and icons legible while a tinted action button expands. Connected the two strokes of check marks as they animate.
+- Limited repaints to the regions that change, including separate regions on opposite sides of a glass surface.
+
+- Added [Duxel.LiquidGlass](liquid-glass.md) as an optional package with 20 widgets and a SweepPage transition. The source Gallery has 76 interactive examples.
+- Choose a theme above the Gallery search box. The window title shows the version, and the theme list shows widget counts.
+- Fixed cropped edges and overlapping text, icons and carets. Menus can reopen during their closing animation and restore keyboard focus to the trigger.
+- Duxel.Core distinguishes pointer input from keyboard navigation and supports reversing a transition in progress. Glass and wave effects run on Vulkan, WebGPU and WebGL 2.
+
 ## 0.5.2
 
 - Opening the mobile drawer draws just the visible navigation labels. Scrolling updates the accessibility tree with less work on desktop and mobile.

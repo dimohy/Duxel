@@ -287,7 +287,7 @@ if (args is [var galleryTimePickerOutput, "uia-gallery-time-picker" or "win32-ga
     if (File.Exists(result))
         throw new IOException("Use a fresh Gallery UIA result path.");
     var pid = int.Parse(galleryPid, System.Globalization.CultureInfo.InvariantCulture);
-    var window = AccessibilityClientTests.WindowForProcess(pid, "Duxel Gallery");
+    var window = AccessibilityClientTests.WindowForProcess(pid, Duxel.Gallery.GalleryNavigation.WindowTitle);
     if (window == 0)
         throw new InvalidOperationException("The specified process has no Duxel Gallery window.");
     var passed = new List<string>();
@@ -890,7 +890,7 @@ if (args.Length == 2 && args[1] == "gallery-icon-assets")
     return;
 }
 
-if (args is [_, "gallery-workflows-only" or "gallery-workspaces-visual" or "gallery-carousel-outline" or "gallery-reference-input-only"])
+if (args is [_, "gallery-glass-visual" or "gallery-glass-damage" or "gallery-glass-only" or "gallery-workflows-only" or "gallery-workspaces-visual" or "gallery-carousel-outline" or "gallery-reference-input-only"])
 {
     Directory.CreateDirectory(args[0]);
     var passed = new List<string>();
@@ -907,6 +907,12 @@ if (args is [_, "gallery-workflows-only" or "gallery-workspaces-visual" or "gall
         GalleryWorkflowTests.CaptureWorkspaces(args[0], CheckGalleryWorkflow);
     else if (args[1] == "gallery-carousel-outline")
         GalleryWorkflowTests.RunCarouselOutline(args[0], CheckGalleryWorkflow);
+    else if (args[1] == "gallery-glass-visual")
+        LiquidGlassVisualTests.Run(args[0], CheckGalleryWorkflow);
+    else if (args[1] == "gallery-glass-damage")
+        LiquidGlassDamageTests.Run(args[0], CheckGalleryWorkflow);
+    else if (args[1] == "gallery-glass-only")
+        LiquidGlassGalleryTests.Run(CheckGalleryWorkflow);
     else
         GalleryWorkflowTests.Run(CheckGalleryWorkflow);
     File.WriteAllText(Path.Combine(args[0], "result.json"), JsonSerializer.Serialize(new GraphicsResult(

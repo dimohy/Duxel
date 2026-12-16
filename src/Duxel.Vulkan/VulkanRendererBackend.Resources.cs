@@ -242,15 +242,16 @@ public sealed unsafe partial class VulkanRendererBackend
         MemoryPropertyFlags properties,
         out Image image,
         out DeviceMemory memory,
-        SampleCountFlags samples = SampleCountFlags.Count1Bit
+        SampleCountFlags samples = SampleCountFlags.Count1Bit,
+        uint mipLevels = 1
     )
         => CreateBoundImage(width, height, format, tiling, usage, properties,
-            samples, false, out image, out memory, out _, out _);
+            samples, false, out image, out memory, out _, out _, mipLevels);
 
     private ulong CreateBoundImage(
         int width, int height, Format format, ImageTiling tiling, ImageUsageFlags usage,
         MemoryPropertyFlags properties, SampleCountFlags samples, bool shareTextMemory,
-        out Image image, out DeviceMemory memory, out StaticMemorySlice slice, out bool hostTransfer)
+        out Image image, out DeviceMemory memory, out StaticMemorySlice slice, out bool hostTransfer, uint mipLevels = 1)
     {
         var queueFamilies = stackalloc uint[2];
         uint queueFamilyIndexCount = 0;
@@ -271,7 +272,7 @@ public sealed unsafe partial class VulkanRendererBackend
             SType = StructureType.ImageCreateInfo,
             ImageType = ImageType.Type2D,
             Extent = new Extent3D((uint)width, (uint)height, 1),
-            MipLevels = 1,
+            MipLevels = mipLevels,
             ArrayLayers = 1,
             Format = format,
             Tiling = tiling,
@@ -331,7 +332,7 @@ public sealed unsafe partial class VulkanRendererBackend
     }
 
     private ImageView CreateImageView(Image image, Format format, ComponentMapping components = default,
-        ImageAspectFlags aspect = ImageAspectFlags.ColorBit)
+        ImageAspectFlags aspect = ImageAspectFlags.ColorBit, uint mipLevels = 1)
     {
         var viewInfo = new ImageViewCreateInfo
         {
@@ -344,7 +345,7 @@ public sealed unsafe partial class VulkanRendererBackend
             {
                 AspectMask = aspect,
                 BaseMipLevel = 0,
-                LevelCount = 1,
+                LevelCount = mipLevels,
                 BaseArrayLayer = 0,
                 LayerCount = 1,
             },
@@ -770,7 +771,7 @@ public sealed unsafe partial class VulkanRendererBackend
         {
             return CreateImageLayoutTransitionBarrier(
                 AccessFlags.TransferReadBit,
-                AccessFlags.ColorAttachmentWriteBit,
+                AccessFlags.ColorAttachmentReadBit | AccessFlags.ColorAttachmentWriteBit,
                 PipelineStageFlags.TransferBit,
                 PipelineStageFlags.ColorAttachmentOutputBit);
         }

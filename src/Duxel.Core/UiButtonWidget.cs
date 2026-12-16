@@ -83,6 +83,8 @@ public readonly partial struct UiControlContext
     public UiControlClipScope Clip(UiRect bounds) => _ui.BeginControlClip(bounds);
     public void FontIcon<TFont>(string glyph, UiRect bounds, UiColor color) where TFont : IUiIconFontFace => _ui.PaintFontIcon<TFont>(glyph, bounds, color);
     public double TimeSeconds => _ui.GetTime();
+    /// <summary>Use a still presentation for non-essential motion when the host requests it.</summary>
+    public bool HostPrefersReducedMotion => _ui.HostPrefersReducedMotion;
     public void RequestAnimation() => _ui.RequestControlAnimation();
     /// <summary>Retains the animation dependency, waking only when these local paint bounds are visible.</summary>
     public void RequestAnimation(UiRect bounds) => _ui.RequestControlAnimation(bounds);

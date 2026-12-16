@@ -29,6 +29,7 @@
                       LogicalName="GallerySource.%(Filename)%(Extension)" />
     <ProjectReference Include="../../src/Duxel.Fluent2/Duxel.Fluent2.csproj" />
     <ProjectReference Include="../../src/Duxel.Material3/Duxel.Material3.csproj" />
+    <ProjectReference Include="../../src/Duxel.LiquidGlass/Duxel.LiquidGlass.csproj" />
     <PackageReference Include="Duxel.Game" Version="$(DuxelGameVersion)" GeneratePathProperty="true" />
     <PackageReference Include="Duxel.Scenes" Version="$(DuxelGameVersion)" GeneratePathProperty="true" />
     <ProjectReference Include="../../src/Duxel.Linux.App/Duxel.Linux.App.csproj" />

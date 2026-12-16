@@ -48,7 +48,8 @@ public enum UiAccessibilityRole
     TreeItem,
     TreeGrid,
     TreeGridRow,
-    MenuBar
+    MenuBar,
+    Separator
 }
 public enum UiAccessibilityOrientation
 {

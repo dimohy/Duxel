@@ -1,3 +1,4 @@
+import { backdropFields, backdropRegion, filterBytes, filterLevels } from "./backdrop.js";
 import { pipelines, frameBuffers, depthFormat, samples } from "./gpu-pipelines.js";
 import { particleSystems } from "./gpu-particles.js";
 import { rasterizeScene } from "./vector.js";
@@ -13,7 +14,7 @@ export async function createWebGpu(canvas, loading, onFailure) {
         const [programs, runtime] = await Promise.all([pipelines(device,format), loading]);
         const context = canvas.getContext("webgpu");
         if (!context) throw new Error("WebGPU canvas unavailable");
-        context.configure({device,format,alphaMode:"opaque"});
+        context.configure({device,format,alphaMode:"opaque",usage:GPUTextureUsage.RENDER_ATTACHMENT|GPUTextureUsage.COPY_SRC});
         renderer = createRenderer(context,device,format,programs,runtime);
         const error = await device.popErrorScope();
         if (error) throw new Error(error.message);
@@ -42,7 +43,7 @@ function createRenderer(context, device, format, programs, runtime) {
     const empty = device.createBuffer({size:64,usage:GPUBufferUsage.STORAGE});
     const bytes = (ptr,n) => runtime.localHeapViewU8().subarray(ptr>>>0,(ptr>>>0)+n);
     const floats = (ptr,n) => runtime.localHeapViewF32().subarray(ptr>>>2,(ptr>>>2)+n);
-    let encoder, pass, background, tick = 0, modelBytes = 0, meshTriangles, meshDraws;
+    let encoder, pass, background, backgroundRgba, tick = 0, modelBytes = 0, meshTriangles, meshDraws;
     let surface, destination, depthScope, depth, visible, source, other, flags, clipIndex;
     let casting, offscreen, shadows, map, screen, effect, active;
     const matrix = new Float32Array(16), viewport = new Float32Array(4), shift = new Float32Array(4);
@@ -70,10 +71,10 @@ function createRenderer(context, device, format, programs, runtime) {
         lastClip[0]=x; lastClip[1]=y; lastClip[2]=w; lastClip[3]=h;
     }
 
-    function image(width,height,pixelFormat,usage,sampleCount=1) {
+    function image(width,height,pixelFormat,usage,sampleCount=1,mipLevelCount=1) {
         if (width<=0 || height<=0 || Math.max(width,height)>device.limits.maxTextureDimension2D)
             throw new RangeError("Invalid WebGPU texture dimensions: "+width+" x "+height);
-        const gpu = device.createTexture({size:[width,height],format:pixelFormat,usage,sampleCount});
+        const gpu = device.createTexture({size:[width,height],format:pixelFormat,usage,sampleCount,mipLevelCount});
         return {gpu,view:gpu.createView(),width,height,flags:0};
     }
     const white = image(1,1,"rgba8unorm",TEXTURE_BINDING|COPY_DST);
@@ -148,11 +149,66 @@ function createRenderer(context, device, format, programs, runtime) {
         closePass();
     }
 
+    const filters = new Map();
+    let scratchImage, heldImage, heldKey, heldTick, heldWidth, heldHeight, filterFrame;
+    let reduction, filtered;
+    function reduceBackdrop(item,r,lastLevel,u) {
+        reduction ??= programs.reduceBackdrop();
+        const levels = item.levels ??= Array.from({length:filterLevels},(_,baseMipLevel)=>
+            item.gpu.createView({baseMipLevel,mipLevelCount:1}));
+        for (let i=1;i<=lastLevel;i++) {
+            pass=encoder.beginRenderPass({colorAttachments:[{view:levels[i],loadOp:"clear",storeOp:"store"}]});
+            bind(pass,reduction,u,levels[i-1],linear);
+            pass.setScissorRect(0,0,r.width>>i,r.height>>i);
+            pass.draw(3);
+            closePass();
+        }
+    }
+    function defineFilter(id,code,prepare=false) {
+        filters.set(id,programs.filter(code,prepare));
+    }
+    function filter(id, x, y, w, h, margin, ptr, length, snapshot=0, lastLevel=0) {
+        if (!visible) return;
+        const r = backdropRegion(surface,x+shift[0],y+shift[1],w,h,margin);
+        if (!r) return;
+        closePass();
+        let filterImage = snapshot ? heldImage : scratchImage;
+        lastLevel = Math.min(lastLevel,Math.floor(Math.log2(Math.min(r.width,r.height))));
+        const capture = !snapshot || heldKey!==snapshot || heldWidth!==r.width || heldHeight!==r.height || filterImage?.lastLevel!==lastLevel;
+        if (!filterImage || r.width>filterImage.width || r.height>filterImage.height) {
+            if (filterImage) retire(filterImage.gpu);
+            filterImage = image(Math.max(filterImage?.width||0,(r.width+63)&~63),
+                Math.max(filterImage?.height||0,(r.height+63)&~63),format,COPY_DST|TEXTURE_BINDING|RENDER_ATTACHMENT,1,filterLevels);
+        }
+        if (snapshot) {
+            heldImage=filterImage;
+            heldKey=snapshot;
+            heldTick=tick;
+            heldWidth=r.width;
+            heldHeight=r.height;
+        } else scratchImage=filterImage;
+        if (capture) encoder.copyTextureToTexture({texture:destination.outputTexture,origin:[r.l,r.t]},
+            {texture:filterImage.gpu},[r.width,r.height]);
+        filterFrame ??= frameBuffers(device,filterBytes);
+        const u = filterFrame.constants();
+        filterImage.lastLevel=lastLevel;
+        if (capture && lastLevel) reduceBackdrop(filterImage,r,lastLevel,u);
+        backdropFields(u.floats,surface,r,shift[2],filterImage,floats(ptr,length));
+        render(destination);
+        clipTo(...scissor);
+        filtered ??= device.createSampler({magFilter:"linear",minFilter:"linear",mipmapFilter:"linear"});
+        bind(pass,filters.get(id),u,filterImage.view,filtered);
+        pass.draw(3);
+        stats.draws++;
+        stats.filters++;
+    }
+
     function begin(clear) {
+        backgroundRgba = clear | 0xff000000;
         background = [(clear&255)/255,((clear>>>8)&255)/255,((clear>>>16)&255)/255,1];
         ++tick;
         meshTriangles = meshDraws = 0;
-        Object.assign(stats,{draws:0,triangles:0,meshes:0,uploaded:0,missing:0,variants:{},modelHits:0,streamHits:0,
+        Object.assign(stats,{draws:0,filters:0,triangles:0,meshes:0,uploaded:0,missing:0,variants:{},modelHits:0,streamHits:0,
             modelCreates:0,particles:0,shadowDraws:0,postPasses:0,computePasses:0});
         encoder = device.createCommandEncoder();
         casting = offscreen = shadows = false;
@@ -177,10 +233,10 @@ function createRenderer(context, device, format, programs, runtime) {
         pass = encoder.beginRenderPass({colorAttachments,depthStencilAttachment:{view:to.depth.view,
             depthLoadOp:clearDepth ? "clear" : "load",depthStoreOp:"store",depthClearValue:1}});
     }
-    function target(id,x,y,w,h,width,height) {
+    function target(id,x,y,w,h,width,height,areas=0,count=0) {
         let out;
         if (id) {
-            out = replace(id,image(width,height,format,RENDER_ATTACHMENT|TEXTURE_BINDING));
+            out = replace(id,image(width,height,format,RENDER_ATTACHMENT|TEXTURE_BINDING|GPUTextureUsage.COPY_SRC));
             out.flags = 4;
             // Reuse a temporary multisample attachment across paint groups of the same size.
             const index = groups.findIndex(a=>a.width===width && a.height===height);
@@ -190,16 +246,22 @@ function createRenderer(context, device, format, programs, runtime) {
                 groups.push(destination);
             }
             destination.output = out.view;
+            destination.outputTexture = out.gpu;
         } else {
             const current = context.getCurrentTexture();
             width = current.width;
             height = current.height;
             destination = screen = attachments(screen,width,height,false);
             destination.output = current.createView();
+            destination.outputTexture = current;
         }
-        surface = {x,y,width,height,sx:width/w,sy:height/h};
+        const repairs = count ? floats(areas,count*4).slice() : null;
+        surface = {x,y,width,height,sx:width/w,sy:height/h,repairs};
         depthScope = null;
-        render(destination,id ? [0,0,0,0] : background,true);
+        // The multisample attachment belongs to Duxel. Load its previous
+        // scene, then resolve to the new canvas texture on this submission.
+        render(destination,id ? [0,0,0,0] : repairs ? null : background,!repairs);
+        if (repairs) clearRepairs(count);
     }
     function layer(ptr,x,y,w,h,writesDepth,scope) {
         matrix.set(floats(ptr,16));
@@ -222,14 +284,19 @@ function createRenderer(context, device, format, programs, runtime) {
         if (stream.hit) stats.streamHits++;
         else stats.uploaded += length;
     }
-    function state(x,y,w,h,tx,ty,alpha,textureId,secondary,tint,clip,backdrop) {
+    function state(x,y,w,h,tx,ty,alpha,textureId,secondary,tint,clip,backdrop,repair=0) {
         const s = surface;
         // project() maps a layer into the full target before GPU clipping. Restore
         // the layer viewport here, including when scrolling exposes just one edge.
-        const l = Math.max(0,region[0],Math.floor((x-s.x)*s.sx));
-        const t = Math.max(0,region[1],Math.floor((y-s.y)*s.sy));
-        const r = Math.min(s.width,region[0]+region[2],Math.ceil((x+w-s.x)*s.sx));
-        const b = Math.min(s.height,region[1]+region[3],Math.ceil((y+h-s.y)*s.sy));
+        let l = Math.max(0,region[0],Math.floor((x-s.x)*s.sx));
+        let t = Math.max(0,region[1],Math.floor((y-s.y)*s.sy));
+        let r = Math.min(s.width,region[0]+region[2],Math.ceil((x+w-s.x)*s.sx));
+        let b = Math.min(s.height,region[1]+region[3],Math.ceil((y+h-s.y)*s.sy));
+        if (repair) {
+            const p=s.repairs,i=(repair-1)*4;
+            l=Math.max(l,p[i]); t=Math.max(t,p[i+1]);
+            r=Math.min(r,p[i]+p[i+2]); b=Math.min(b,p[i+1]+p[i+3]);
+        }
         visible = l<r && t<b;
         if (!visible) return;
         scissor[0]=l; scissor[1]=t; scissor[2]=r-l; scissor[3]=b-t;
@@ -377,31 +444,35 @@ function createRenderer(context, device, format, programs, runtime) {
         if (ptr) stats.uploaded += count*48;
     }
 
-    function end(highlight) {
-        if (highlight) {
-            const {width:w,height:h,sx} = surface;
-            const edge = Math.max(1,Math.round(sx*2));
-            const fields = new Float32Array(32);
-            const packed = new Uint32Array(fields.buffer);
-            fields.set([0,0,w,edge],0);
-            fields.set([0,h-edge,w,edge],8);
-            fields.set([0,0,edge,h],16);
-            fields.set([w-edge,0,edge,h],24);
-            for(let i=4;i<32;i+=8) packed[i] = 0xff6eff30;
-            buffers[2] = frame.stream(fields).gpu;
-            matrix.set([1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]);
-            viewport.set([0,0,w,h]);
-            region.set(viewport); // Repaint outline spans the whole target, even after a clipped layer.
-            mapping.set(identity);
-            depth = 0;
-            state(surface.x,surface.y,w/surface.sx,h/surface.sy,0,0,1,0,0,false,0,false);
-            draw(1,0,0,4,4);
+    // WebGPU cannot clear a rectangle with a load operation. Draw an
+    // opaque, oversized background quad through each integer pixel scissor.
+    function clearRepairs(count) {
+        const {x,y,width:w,height:h,sx,sy} = surface;
+        const fields = new Float32Array(8);
+        fields.set([-2,-2,w+4,h+4]);
+        new Uint32Array(fields.buffer)[4] = backgroundRgba;
+        buffers[2] = frame.stream(fields).gpu;
+        matrix.set([1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]);
+        viewport.set([0,0,w,h]);
+        region.set(viewport);
+        mapping.set(identity);
+        depth = 0;
+        for (let i=1;i<=count;i++) {
+            state(x,y,w/sx,h/sy,0,0,1,0,0,false,0,false,i);
+            draw(1,0,0,1,1);
+        }
+    }
+    function end() {
+        if (heldImage && heldTick!==tick) {
+            retire(heldImage.gpu);
+            heldImage=heldKey=null;
         }
         closePass();
         frame.flush();
+        filterFrame?.flush();
         device.queue.submit([encoder.finish()]);
         encoder = null;
-        screen.output = null;
+        screen.output = screen.outputTexture = null;
         for (const g of groups) { retire(g.depth.gpu,g.msaa.gpu); }
         groups.length = buffers.length = 0;
         for (const [id,m] of models) {
@@ -421,12 +492,16 @@ function createRenderer(context, device, format, programs, runtime) {
     function dispose() {
         particles.dispose();
         frame.dispose();
+        filterFrame?.dispose();
+        heldImage?.gpu.destroy();
+        scratchImage?.gpu.destroy();
+        filters.clear();
         context.unconfigure();
         device.destroy();
         textures.clear();
         models.clear();
         brushes.clear();
     }
-    return {isWebGpu:()=>true,workDone:()=>device.queue.onSubmittedWorkDone(),begin,end,brush,vector,target,layer,upload,state,texture,draw,
+    return {isWebGpu:()=>true,workDone:()=>device.queue.onSubmittedWorkDone(),begin,end,brush,defineFilter,filter,vector,target,layer,upload,state,texture,draw,
         model,hasModel,mesh,scene,particleFrame,dropParticles:particles.drop,dispose,statistics:stats};
 }
