@@ -1,7 +1,7 @@
 #!/usr/bin/env dotnet
 #:property DuxelViewFiles=Views/**/*.duxel
-#:package Duxel.Dsl@0.5.2
-#:package Duxel.Fluent2@0.5.2
+#:package Duxel.Dsl@0.5.9
+#:package Duxel.Fluent2@0.5.9
 #:include Actions/*.cs
 
 using Duxel.App;
