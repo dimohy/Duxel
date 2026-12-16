@@ -42,8 +42,12 @@ h1 span { white-space: nowrap }
 .cta:hover { background: #392aa1 }
 .cta svg { width: 1.26em; height: 1.26em }
 .preview { border-radius: 19px; overflow: hidden; background: #1a1d31; color: #fff; box-shadow: 0 20px 42px -25px #1f243c59 }
-#scene { width: 100%; aspect-ratio: 100/31; max-height: 332px; min-height: 184px; background: #8994c7 url(windmill.png) center/cover no-repeat }
-iframe { display: block; width: 100%; height: 100%; border: 0; opacity: 0; pointer-events: none }
+#scene { width: 100%; aspect-ratio: 100/31; max-height: 332px; min-height: 184px; position: relative; background: linear-gradient(#6f7fcd, #f8d094 55%, #5c8e48 65%, #226d83) }
+#scene canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none }
+#scene img { display: block; width: 100%; height: auto }
+#scene:has(img) { height: auto; min-height: 0; max-height: none; aspect-ratio: auto }
+#scene:has(img) iframe { display: none }
+iframe { position: relative; display: block; width: 100%; height: 100%; border: 0; opacity: 0; pointer-events: none }
 .ready iframe { opacity: 1 }
 .console { min-height: 88px; padding: 17px 26px; gap: 22px; justify-content: space-between }
 .scene-name h2 { font-size: 1.1rem; letter-spacing: -.03em }
@@ -87,7 +91,7 @@ footer { border-top: 1px solid var(--line); color: var(--muted); font-size: .91r
 footer .wrap { gap: 24px; padding: 23px 0 }
 .version { margin-left: auto }
 @media (prefers-reduced-motion: no-preference) {
-    iframe, .cta { transition: opacity .25s, background-color .16s }
+    .cta { transition: background-color .16s }
     h3 svg { transition: transform .2s }
     .cards a:hover h3 svg { transform: translateX(4px) }
 }

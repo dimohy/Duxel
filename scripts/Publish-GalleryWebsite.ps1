@@ -40,7 +40,7 @@ if (!$landing.Contains("https://www.nuget.org/packages/Duxel.Gallery/$version`">
     throw 'Check the Gallery package link and version on the homepage.'
 }
 [void][IO.Directory]::CreateDirectory($site)
-foreach ($file in 'index.html','site.js','site.css','mark.svg','windmill.png','wind.png','inbox.ko.png','inbox.en.png','cafe.ko.png','cafe.en.png') {
+foreach ($file in 'index.html','site.js','site.css','mark.svg','windmill.png','windmill-poster.js','wind.png','inbox.ko.png','inbox.en.png','cafe.ko.png','cafe.en.png') {
     Copy-Item -LiteralPath "$project/Website/$file" -Destination $site
 }
 Copy-Item -LiteralPath "$project/LICENSE","$project/NOTICE" -Destination $site

@@ -62,7 +62,7 @@ new IntersectionObserver(([entry]) => {
     update();
 }).observe(frame);
 
-// Keep the captured scene visible until the first live frame, even on a slow connection.
+// Swap on the first live frame. A cross-fade here ghosts the moving sails.
 window.addEventListener("message", event => {
     if (event.origin !== location.origin || event.source !== frame.contentWindow || event.data !== "duxel-windmill") return;
     const runtime = frame.contentWindow.duxel;
@@ -75,6 +75,7 @@ window.addEventListener("message", event => {
         $("#backend").textContent = runtime.stats.renderer.backend === "webgpu" ? "WebGPU" : "WebGL 2";
         for (const control of document.querySelectorAll(".controls :disabled")) control.disabled = false;
         $("#scene").classList.add("ready");
+        $("#scene canvas")?.remove();
         update();
     };
     firstFrame();
