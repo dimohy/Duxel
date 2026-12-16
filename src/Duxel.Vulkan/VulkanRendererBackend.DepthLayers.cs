@@ -115,17 +115,18 @@ public sealed unsafe partial class VulkanRendererBackend
         return true;
     }
 
-    private RenderingAttachmentInfo PrepareDepthLayerAttachment(CommandBuffer commandBuffer)
-        => PrepareDepthLayerAttachment(commandBuffer, _depthLayerImages[0], _depthLayerViews[0]);
+    private RenderingAttachmentInfo PrepareDepthLayerAttachment(CommandBuffer commandBuffer, bool resume = false)
+        => PrepareDepthLayerAttachment(commandBuffer, _depthLayerImages[0], _depthLayerViews[0], resume, _hasBackdropFilters);
 
-    private RenderingAttachmentInfo PrepareDepthLayerAttachment(CommandBuffer commandBuffer, Image image, ImageView view)
+    private RenderingAttachmentInfo PrepareDepthLayerAttachment(CommandBuffer commandBuffer, Image image, ImageView view,
+        bool resume = false, bool preserve = false)
     {
         var barrier = new ImageMemoryBarrier
         {
             SType = StructureType.ImageMemoryBarrier,
             SrcAccessMask = AccessFlags.DepthStencilAttachmentReadBit | AccessFlags.DepthStencilAttachmentWriteBit,
             DstAccessMask = AccessFlags.DepthStencilAttachmentReadBit | AccessFlags.DepthStencilAttachmentWriteBit,
-            OldLayout = ImageLayout.Undefined,
+            OldLayout = resume ? ImageLayout.DepthStencilAttachmentOptimal : ImageLayout.Undefined,
             NewLayout = ImageLayout.DepthStencilAttachmentOptimal,
             SrcQueueFamilyIndex = Vk.QueueFamilyIgnored,
             DstQueueFamilyIndex = Vk.QueueFamilyIgnored,
@@ -144,8 +145,8 @@ public sealed unsafe partial class VulkanRendererBackend
             SType = StructureType.RenderingAttachmentInfo,
             ImageView = view,
             ImageLayout = ImageLayout.DepthStencilAttachmentOptimal,
-            LoadOp = AttachmentLoadOp.Clear,
-            StoreOp = AttachmentStoreOp.DontCare,
+            LoadOp = resume ? AttachmentLoadOp.Load : AttachmentLoadOp.Clear,
+            StoreOp = preserve ? AttachmentStoreOp.Store : AttachmentStoreOp.DontCare,
             ClearValue = new ClearValue { DepthStencil = new ClearDepthStencilValue { Depth = 1f } },
         };
     }

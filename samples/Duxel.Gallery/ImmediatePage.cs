@@ -160,10 +160,17 @@ internal sealed class WindmillScene
             }
         }
         var gleam = C(0xFFFCE4, 0xFFF6B3, 0xFFF3D1);
-        Round(lightX,lightY,18,new UiColor(255,227,150,27));
+        void DrawLight(UiVector2 center, float radius, int segments)
+        {
+            // Cut only the disk so the sky, stars and both halos stay visible.
+            var cutout = new UiVector2(center.X + .4f * radius, center.Y - .3f * radius);
+            using (moon ? draw.CircleCutout(cutout, .9f * radius) : default)
+                draw.AddCircleFilled(center, radius, gleam, white, segments);
+        }
+        const float haloRadius = 18, lightRadius = 10;
+        Round(lightX,lightY,haloRadius,new UiColor(255,227,150,27));
         Round(lightX,lightY,14,new UiColor(255,244,191,46));
-        Round(lightX,lightY,10,gleam);
-        if (moon) Round(lightX+4,lightY-3,9,C(0x758BD0,0xAF90BB,0x2A3867));
+        DrawLight(P(lightX, lightY), lightRadius * s, 40);
         var cloud = C(0xFFFEF9, 0xFFDEC3, 0x6C73A2);
         var shade = C(0xBCE7EF, 0xEEA497, 0x4F578E);
         for (int i = 0; i < 6; i++)
@@ -361,10 +368,21 @@ internal sealed class WindmillScene
         if (w>165)
         {
             var clock = new UiRect(origin.X+16,origin.Y+16,106,34);
+            // Keep the 17:00 layout in sync with the homepage's loading frame.
+            float limit = P(lightX - lightRadius, lightY).X - 4;
+            bool compactClock = clock.X + clock.Width > limit;
+            if (compactClock)
+            {
+                clock = clock with { X = origin.X + 8, Width = 52 };
+                if (clock.X + clock.Width > limit)
+                    clock = clock with { Y = P(lightX, lightY + haloRadius).Y + 4 };
+            }
             draw.AddRectFilledRounded(clock, new UiColor(16,37,48,220),white,9,draw.GetClipRect());
-            draw.AddCircleFilled(new(clock.X+18,clock.Y+17),6,gleam,white,18);
+            if (!compactClock)
+                DrawLight(new(clock.X+18,clock.Y+17), 6, 18);
             int minutes = (int)MathF.Round(hour*60);
-            ui.DrawTextAligned(new(clock.X+28,clock.Y,68,34), $"{minutes/60:00}:{minutes%60:00}",
+            var timeRect = compactClock ? clock : new UiRect(clock.X+28,clock.Y,68,34);
+            ui.DrawTextAligned(timeRect, $"{minutes/60:00}:{minutes%60:00}",
                 new UiColor(255,255,240), UiItemHorizontalAlign.Center, UiItemVerticalAlign.Center, 16);
         }
         ui.PopClipRect();

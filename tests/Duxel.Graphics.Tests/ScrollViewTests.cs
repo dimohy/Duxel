@@ -168,6 +168,26 @@ internal static class ScrollViewTests
         using var unstable = Dux.ScrollView(new UnstableProbe(), new(Width : 100, Height : 60));
         Frame(ui => check(Throws<InvalidOperationException>(() => unstable.MeasureConstrained(ui, new())),
             "nonconverging content geometry fails explicitly without rendering or inventing a fallback size"));
+        using var responsive = Dux.ScrollView(new UnstableProbe(), new(Width: 100, Height: 60) { StableScrollbarGutter = true });
+        Frame(ui => check(responsive.MeasureConstrained(ui, new()) == new UiVector2(100, 60),
+            "a stable gutter lets a responsive child shrink below the overflow threshold"));
+        var fitted = new Probe(new(40, 40));
+        using var stable = Dux.ScrollView(fitted, new(Width: 100, Height: 60) { StableScrollbarGutter = true });
+        stable.Offset = new(0, 100);
+        Frame(stable.Render);
+        check(fitted.Bounds.Width == 100 - thickness && fitted.Clip.Height == 60 && stable.Offset == default,
+            "a stable vertical gutter preserves content width without enabling an empty scroll range");
+        fitted.Change(new(40, 100));
+        stable.Offset = new(0, 100);
+        Frame(stable.Render);
+        check(fitted.Bounds.Width == 100 - thickness && stable.Offset.Y == 40,
+            "the same content width is used when the vertical scrollbar appears");
+        var stableRow = new Probe(new(140, 30));
+        using var horizontalGutter = Dux.ScrollView(stableRow, new(UiScrollAxis.Horizontal, 100, 60) { StableScrollbarGutter = true });
+        horizontalGutter.Offset = new(100, 10);
+        Frame(horizontalGutter.Render);
+        check(stableRow.Bounds.Height == 60 - thickness && horizontalGutter.Offset == new UiVector2(40, 0),
+            "a stable horizontal gutter reserves only the enabled axis");
         var largeChild = new Probe(new(20, 1_000_000_000));
         using var large = Dux.ScrollView(largeChild, new(Width : 100, Height : 60));
         Frame(large.Render);

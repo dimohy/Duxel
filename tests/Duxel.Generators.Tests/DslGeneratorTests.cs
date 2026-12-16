@@ -535,8 +535,16 @@ internal static class DslGeneratorTests
             }
             [Duxel.Core.UiDslOptions]
             public sealed record ExampleNested(bool Enabled = true, Duxel.Core.UiColor? Tint = null);
+            [Duxel.Core.UiDslOptions]
+            public sealed record PlatformOptions(
+                [Duxel.Core.UiDslIgnore] System.Func<bool>? Probe = null, bool Enabled = true);
             public static class ExampleWidgets
             {
+                public static Duxel.Core.UiWidget Platform(
+                    [Duxel.Core.UiDslIgnore] System.Func<bool>? probe = null, PlatformOptions? options = null)
+                    => Duxel.Core.Dux.SizedBox();
+                public static Duxel.Core.UiWidget Required([Duxel.Core.UiDslIgnore] int count)
+                    => Duxel.Core.Dux.SizedBox();
                 public static Duxel.Core.UiWidget OptionalAction(System.Action? onActivate = null) => Duxel.Core.Dux.SizedBox();
                 public static Duxel.Core.UiWidget OptionalMark(ExampleMark? mark = null) => Duxel.Core.Dux.SizedBox();
                 public static Duxel.Core.UiWidget OptionalWidth(float width) => Duxel.Core.Dux.SizedBox(width: width);
@@ -550,6 +558,35 @@ internal static class DslGeneratorTests
                     => Duxel.Core.Dux.SizedBox();
             }
             """;
+        const string platform = """
+            schema: 1
+            screen: PlatformView
+            using: [Example]
+            view:
+              Platform: { options: { enabled: false } }
+            """;
+        var platformResult = Generate(optionalFactory, new ViewFile("Platform.duxel", platform));
+        check(platformResult.Result.Diagnostics.Length == 0 &&
+            !platformResult.Compilation.GetDiagnostics().Any(d => d.Severity == DiagnosticSeverity.Error) &&
+            platformResult.Result.GeneratedTrees.Any(tree => tree.GetText().ToString()
+                .Contains("Platform(@options: new global::PlatformOptions(@Enabled: false)")),
+            "An ignored optional parameter keeps the declared C# default in factories and nested options");
+        var required = Generate(optionalFactory, new ViewFile("Platform.duxel",
+            platform.Replace("Platform: { options: { enabled: false } }", "Required: { count: 1 }", StringComparison.Ordinal)));
+        check(required.Result.Diagnostics.Length == 0 &&
+            required.Result.GeneratedTrees.Any(tree => tree.GetText().ToString().Contains("Required(@count: 1)")),
+            "A required argument remains available even with an ignore annotation");
+        foreach (var invalid in new[] { "Platform: { probe: true }", "Platform: { options: { probe: true } }", "Required: {}" })
+        {
+            var yaml = platform.Replace("Platform: { options: { enabled: false } }", invalid, StringComparison.Ordinal);
+            var invalidResult = Generate(optionalFactory, new ViewFile("Platform.duxel", yaml));
+            check(invalidResult.Result.Diagnostics.Any(d => d.Severity == DiagnosticSeverity.Error &&
+                d.GetMessage().Contains(invalid.StartsWith("Required", StringComparison.Ordinal) ? "supported signature of 'Example.Required'" : "probe",
+                    StringComparison.Ordinal)),
+                "YAML cannot supply an ignored value or omit a required argument: " + invalid + " " +
+                string.Join(", ", invalidResult.Result.Diagnostics));
+        }
+
         const string callbacks = """
             schema: 1
             screen: OptionalCallback
@@ -1003,6 +1040,16 @@ internal static class DslGeneratorTests
         var badAxis = Generate("", new ViewFile("Scroll.duxel", horizontalScroll.Replace("Horizontal", "Diagonal", StringComparison.Ordinal)));
         check(badAxis.Result.Diagnostics.Any(diagnostic => diagnostic.Id == "DUXFD001" && diagnostic.GetMessage().Contains("'axis' must be")),
             "a DSL scroll view reports invalid axes at build time");
+        var stableScroll = scrollView.Replace("    child:", "    stableScrollbarGutter: true\n    child:", StringComparison.Ordinal);
+        var withGutter = Generate("", new ViewFile("Scroll.duxel", stableScroll));
+        check(withGutter.Result.Diagnostics.Length == 0
+            && !withGutter.Compilation.GetDiagnostics().Any(d => d.Severity == DiagnosticSeverity.Error)
+            && withGutter.Result.GeneratedTrees.Any(tree => tree.GetText().ToString().Contains("StableScrollbarGutter = true")),
+            "a DSL scroll view can reserve space for responsive content before it overflows");
+        var invalidGutter = stableScroll.Replace("stableScrollbarGutter: true", "stableScrollbarGutter: off", StringComparison.Ordinal);
+        check(Generate("", new ViewFile("Scroll.duxel", invalidGutter)).Result.Diagnostics.Any(d =>
+                d.Id == "DUXFD001" && d.GetMessage().Contains("'stableScrollbarGutter' requires a bool literal.")),
+            "a non-boolean scroll gutter is rejected before rendering");
         var reversedScroll = scrollView.Replace("    child:", "    reverseVertical: true\n    child:", StringComparison.Ordinal);
         var reverseWithOptions = Generate("", new ViewFile("Scroll.duxel", reversedScroll));
         check(reverseWithOptions.Result.Diagnostics.Length == 0

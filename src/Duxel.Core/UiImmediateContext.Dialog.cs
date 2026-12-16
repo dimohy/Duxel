@@ -4,6 +4,35 @@ namespace Duxel.Core;
 
 public sealed partial class UiImmediateContext
 {
+    // Keep the captured text on the framebuffer grid when an animated surface
+    // settles. The input and the transform still use the unrounded dialog bounds.
+    private UiRect DialogCaptureBounds(UiRect bounds)
+    {
+        var scale = ContentScale;
+        float x = MathF.Floor(bounds.X * scale), y = MathF.Floor(bounds.Y * scale);
+        static float Extent(float pixels, float scale)
+        {
+            float size = Math.Max(1, pixels) / scale;
+            // Paint groups round fractional extents up to a full pixel.
+            return (double)size * scale > Math.Max(1, pixels) ? MathF.BitDecrement(size) : size;
+        }
+        return new(x / scale, y / scale,
+            Extent(MathF.Ceiling((bounds.X + bounds.Width) * scale) - x, scale),
+            Extent(MathF.Ceiling((bounds.Y + bounds.Height) * scale) - y, scale));
+    }
+
+    internal void ReplayDialogContent(UiDialogContentLayer layer)
+    {
+        if (!IsPresentationPass || layer.Opacity <= 0)
+            return;
+        var binding = layer.Paint.For(this);
+        if (binding.Content is not { } content)
+            return;
+        var r = content.Bounds;
+        var scaled = layer.Resolve(r);
+        CompositeInteractivePaintGroup(binding, UiWidgetAffineLayout.MapBounds(r, scaled), layer.Opacity);
+    }
+
     internal void RenderDialog<TCloseBehavior, TPresentation>(UiDialog<TCloseBehavior, TPresentation> widget, string id, bool? controlled, bool? pending,
         UiControlActivationOrigin? origin)
         where TCloseBehavior : IUiPointerActivationBehavior
@@ -71,8 +100,10 @@ public sealed partial class UiImmediateContext
     {
         var input = widget.Input;
         using var screen = BeginWidgetScreenSpace();
-        bool Dismiss()
+        var effect = widget.SurfaceEffect;
+        bool Dismiss(UiDialogDismissReason reason)
         {
+            if (effect is not null && !effect.Dismiss(reason)) return false;
             if (widget.DismissRequested is { } callback)
             {
                 callback();
@@ -83,13 +114,21 @@ public sealed partial class UiImmediateContext
         }
         if (!opened && (!options.SuppressEscapeDismissal || widget.DismissOnBack) && OverlayOwnsEscape(input, includeTrigger: false)
             && string.IsNullOrEmpty(_imeHandler?.GetCompositionText())
-            && _keyEvents.Any(key => !options.SuppressEscapeDismissal && key.IsDown && key.Key == UiKey.Escape && key.Modifiers == 0
+            && _keyEvents.Any(key => !options.SuppressEscapeDismissal && key.IsDown &&
+                (key.Key == UiKey.Escape && key.Modifiers == 0 || effect is { AcceptCommandPeriod: true }
+                    && key.Key == UiKey.Period && (key.Modifiers & KeyModifiers.Super) != 0)
                 || widget.DismissOnBack && UiDrawerBackGesture.IsBackKey(key))
-            && Dismiss())
+            && Dismiss(UiDialogDismissReason.Escape))
             return;
-        var viewport = GetOverlayViewport();
-        var width = MathF.Min(options.Width, viewport.Width);
-        var maximumHeight = MathF.Min(options.MaximumHeight ?? viewport.Height, viewport.Height);
+        if (!opened && effect is { DismissOnBlur: true } && input.HadFocusWithin &&
+            !OverlayContains(input, _state.FocusedId) && _state.FocusedId is not null && !_leftMouseDown &&
+            Dismiss(UiDialogDismissReason.FocusLeft)) return;
+        var screenRect = GetOverlayViewport();
+        var viewport = effect?.Viewport(screenRect) ?? screenRect;
+        float margin = MathF.Min(effect?.WindowMargin ?? 0,
+            .5f * MathF.Max(0, MathF.Min(viewport.Width, viewport.Height) - 1));
+        var width = MathF.Min(options.Width, MathF.Max(0, viewport.Width - margin * 2));
+        var maximumHeight = MathF.Min(options.MaximumHeight ?? viewport.Height, MathF.Max(0, viewport.Height - margin * 2));
         var padding = metrics.Padding + metrics.BorderWidth;
         var innerWidth = MathF.Max(0, width - 2 * padding);
         var innerMaximumHeight = MathF.Max(0, maximumHeight - 2 * padding);
@@ -112,6 +151,7 @@ public sealed partial class UiImmediateContext
         var bodyHeight = MathF.Min(innerMaximumHeight, natural.Y);
         var height = MathF.Min(maximumHeight, bodyHeight + 2 * padding);
         var bounds = new UiRect(viewport.X + (viewport.Width - width) / 2, viewport.Y + (viewport.Height - height) / 2, width, height);
+        if (effect is not null) bounds = effect.Arrange(bounds, viewport);
         var bodyBounds = new UiRect(bounds.X + padding, bounds.Y + padding, innerWidth, bodyHeight);
         context.MeasureParentDataChild(widget.Viewport, null, UiBoxConstraints.Tight(new(bodyBounds.Width, bodyBounds.Height)));
         if (opened && options.MotionEnabled && input.EntryFrom != new UiOverlayMotionSample(1, 1, 1))
@@ -132,6 +172,7 @@ public sealed partial class UiImmediateContext
         var focusOnActivation = opened || exclusive && !input.WasExclusive && !OverlayContains(input, _state.FocusedId);
         input.AdditionalBlockingBounds = exclusive ? viewport : null;
         if (!opened && options.LightDismiss && (options.Type == UiDialogType.Modal
+            || options.Type == UiDialogType.NonModal && effect is not null
             || options.Type == UiDialogType.Alert && widget.AllowAlertLightDismiss))
         {
             var inside = OverlayPointerInside(input);
@@ -140,7 +181,7 @@ public sealed partial class UiImmediateContext
             var dismiss = _leftMouseReleased && input.BackdropPressed && !inside;
             if (!_leftMouseDown || _leftMouseReleased)
                 input.BackdropPressed = false;
-            if (dismiss && Dismiss())
+            if (dismiss && Dismiss(UiDialogDismissReason.OutsidePress))
                 return;
         }
         _state.ReleasePreviousPopupKeyboard(surfaceId);
@@ -167,8 +208,8 @@ public sealed partial class UiImmediateContext
                 _state.AddPopupBlockingRect(backdrop, input.Tier, UiPopupInputMode.NonModal, surfaceId);
             input.RegisteredFrame = GetFrameCount();
             _blockingKeyboardTier = Math.Max(_blockingKeyboardTier, _state.CurrentPopupKeyboardTier);
-            input.BackdropColor = exclusive ? TPresentation.Backdrop(context) : default;
-            if (exclusive)
+            input.BackdropColor = exclusive && effect is null ? TPresentation.Backdrop(context) : default;
+            if (exclusive && effect is null)
             {
                 var color = input.BackdropColor;
                 color = new((color.Rgba & 0x00ffffff) | ((uint)MathF.Round((color.Rgba >> 24) * motion.BackdropOpacity) << 24));
@@ -182,7 +223,21 @@ public sealed partial class UiImmediateContext
                 motionCapture = BeginInteractivePaintGroup(input.SurfacePaint ??= new(), shadow.Options.PaintBounds(bounds));
             if (motionActive)
                 motionCoordinates = BeginWidgetAffineSpace(matrix, motion.Scale, viewport, rasterScale: 1);
-            if (style is { } surface)
+            if (effect is not null)
+            {
+                effect.Paint(context, bounds, viewport);
+                if (effect.ContentLayer is { } layer && bounds.Width > 0 && bounds.Height > 0)
+                {
+                    if (options.MotionEnabled)
+                        throw new InvalidOperationException("A dialog cannot combine surface and content motion.");
+                    motionCapture = BeginInteractivePaintGroup(layer.Paint, DialogCaptureBounds(bounds));
+                    motion = new(layer.Scale, layer.Opacity, 1);
+                    matrix = layer.Resolve(bounds);
+                    if (!matrix.IsIdentity)
+                        motionCoordinates = BeginWidgetAffineSpace(matrix, layer.Scale, viewport, rasterScale: 1);
+                }
+            }
+            else if (style is { } surface)
             {
                 surface.PaintShadow(context, bounds, shadow);
                 surface.Paint(context, bounds);
@@ -208,7 +263,8 @@ public sealed partial class UiImmediateContext
                 RenderParentDataChild(widget.Viewport, null, bodyBounds, bodyBounds);
             }
             finally { PopStyleColor(); }
-            CompleteOverlayFocus(input, surfaceId, bounds, start, focusOnActivation, true, exclusive, previousFocus);
+            CompleteOverlayFocus(input, surfaceId, bounds, start, focusOnActivation, true,
+                exclusive || effect is { TrapFocus: true }, previousFocus, initialFocus: effect?.InitialFocus ?? 0);
             paintCompleted = true;
         }
         finally

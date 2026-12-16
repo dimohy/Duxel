@@ -43,6 +43,8 @@ public readonly record struct UiInputOptions(UiInputTextFlags Flags = UiInputTex
     public Action? OnTextLayout { get; init; }
     internal UiBinding<bool>? ValidationState { get; init; }
     internal string? ValidationMessage { get; init; }
+    internal bool Required { get; init; }
+    internal UiAccessibilityRole? EditorRole { get; init; }
     internal string? AccessibilityHint { get; init; }
     internal bool BeginEditing { get; init; }
     internal Func<bool>? Submit { get; init; }
@@ -86,6 +88,16 @@ public readonly record struct UiInputOptions(UiInputTextFlags Flags = UiInputTex
             throw new ArgumentOutOfRangeException(nameof(ObfuscationCharacter), "Use one printable, non-combining BMP character.");
         if (!ObscuredText && (ObfuscationMode != UiTextObfuscationMode.System || ObfuscationCharacter.HasValue || ShowSecureText is not null))
             throw new ArgumentException("Obfuscation settings require password semantics.");
+    }
+}
+
+internal static class UiInputValue
+{
+    internal static string Validate(string? text, int maxLength, bool preserveLineBreaks)
+    {
+        if (text is null || text.Length > maxLength || UiAccessibilityTree.ContainsControl(text, preserveLineBreaks))
+            throw new InvalidOperationException("The editor value must be non-null and satisfy its length and control-character rules.");
+        return text;
     }
 }
 

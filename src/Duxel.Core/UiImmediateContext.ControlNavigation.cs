@@ -95,6 +95,9 @@ public sealed partial class UiImmediateContext
         {
             _pointerPressPreservesEditorFocus = false;
         }
+        // Completion is a one-frame lease held only by the editor displaying a candidate.
+        var completionOwner = _tabCompletionOwner;
+        _tabCompletionOwner = null;
         var sourceKeys = _keyEvents;
         List<UiKeyEvent>? remainingKeys = null;
         for (var keyIndex = 0; keyIndex < sourceKeys.Count; keyIndex++)
@@ -120,6 +123,9 @@ public sealed partial class UiImmediateContext
                 _menuEnteringThroughTab = menu;
                 continue;
             }
+            if (completionOwner is not null && _state.FocusedId == completionOwner &&
+                input.Modifiers == KeyModifiers.None && string.IsNullOrEmpty(_imeHandler?.GetCompositionText()))
+                continue;
             var reverse = (input.Modifiers & KeyModifiers.Shift) != 0;
             if (TryNavigateTooltipAction(reverse))
                 continue;
@@ -337,13 +343,21 @@ public sealed partial class UiImmediateContext
                 continue;
             }
             if (TKeys.Enter && input.Key == UiKey.Enter && input.IsDown)
+            {
+                if (_state.LastPressWasKey)
+                    _state.NavCursorVisible = true;
                 activated = true;
+            }
             else if (TKeys.Space && input.Key == UiKey.Space)
             {
                 if (input.IsDown)
                 {
                     if (!_spaceCanceled)
+                    {
+                        if (_state.LastPressWasKey)
+                            _state.NavCursorVisible = true;
                         _spacePressOwner = id;
+                    }
                 }
                 else
                 {

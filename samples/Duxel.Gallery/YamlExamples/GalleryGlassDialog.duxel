@@ -1,0 +1,12 @@
+schema: 1
+screen: GalleryGlassDialog
+using: [Dux, Glass]
+view:
+  Dialog:
+    trigger: "Close draft"
+    title: "Save changes before closing?"
+    actions:
+      - { label: "Cancel" }
+      - { label: "Discard", style: Destructive, onClick: Discard }
+      - { label: "Save", style: Primary, onClick: Save }
+    options: { stack: true, dim: 0.3 }

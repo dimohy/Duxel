@@ -1,0 +1,36 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFrameworks>$(DuxelTargetFrameworks)</TargetFrameworks>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>true</IsPackable>
+    <PackageId>Duxel.LiquidGlass</PackageId>
+    <Version>$(DuxelVersion)</Version>
+    <Authors>dimohy</Authors>
+    <Description>Optional Liquid Glass controls, optical effects and interaction for Duxel. Use Glass in C# or import Glass in a .duxel view.</Description>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <RepositoryUrl>https://github.com/dimohy/Duxel</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Duxel.App/Duxel.App.csproj" />
+    <ProjectReference Include="../Duxel.Core/Duxel.Core.csproj" PrivateAssets="all" />
+    <None Include="../../docs/nuget-liquid-glass-readme.md" Pack="true" PackagePath="README.md" />
+    <Content Include="ThirdParty/*-LICENSE.txt" Pack="true" PackagePath="third-party/" />
+  </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="Shaders/*.glsl;Shaders/*.wgsl"
+                      LogicalName="DuxelResources/Duxel.LiquidGlass.%(Filename)%(Extension)" />
+    <Compile Include="$(IntermediateOutputPath)GlassSpirV.g.cs" />
+  </ItemGroup>
+  <!-- A direct static reference lets NativeAOT trim the Vulkan program from a browser build. -->
+  <Target Name="GlassSpirV" BeforeTargets="CoreCompile" Inputs="Shaders/glass.spv;Shaders/wave.spv;$(MSBuildProjectFullPath)"
+          Outputs="$(IntermediateOutputPath)GlassSpirV.g.cs">
+    <PropertyGroup>
+      <_SpirV>$([System.Convert]::ToBase64String($([System.IO.File]::ReadAllBytes('$(MSBuildProjectDirectory)/Shaders/glass.spv'))))</_SpirV>
+      <_WaveSpirV>$([System.Convert]::ToBase64String($([System.IO.File]::ReadAllBytes('$(MSBuildProjectDirectory)/Shaders/wave.spv'))))</_WaveSpirV>
+    </PropertyGroup>
+    <WriteLinesToFile File="$(IntermediateOutputPath)GlassSpirV.g.cs" Overwrite="true"
+      Lines="namespace Duxel.LiquidGlass { internal static partial class GlassLens { private static byte[] ReadSpirV() => System.Convert.FromBase64String(&quot;$(_SpirV)&quot;)%3B } internal static partial class GlassPageEffect { private static byte[] ReadWaveSpirV() => System.Convert.FromBase64String(&quot;$(_WaveSpirV)&quot;)%3B } }" />
+  </Target>
+</Project>

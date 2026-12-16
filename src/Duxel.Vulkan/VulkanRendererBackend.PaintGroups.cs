@@ -344,6 +344,12 @@ public sealed unsafe partial class VulkanRendererBackend
                     var target = _textures[whitePass == 0 ? entry.Black : entry.White];
                     var clear = new ClearValue { Color = new((float)whitePass, (float)whitePass, (float)whitePass, (float)whitePass) };
                     var attachment = PrepareSampledColorTarget(commandBuffer, target, entry.Initialized, entry.Msaa, entry.MsaaView, clear);
+                    if ((entry.View!.GetCommandFeatures() & UiDrawCommandFeatures.BackdropFilter) != 0)
+                    {
+                        attachment.StoreOp = AttachmentStoreOp.Store;
+                        _backdropGroupSource = target.Image;
+                        _backdropGroupAttachment = attachment;
+                    }
                     var rendering = new RenderingInfo
                     {
                         SType = StructureType.RenderingInfo,
@@ -368,13 +374,14 @@ public sealed unsafe partial class VulkanRendererBackend
                     _framePaintGroupDrawCalls += state.DrawDispatch.DrawCallCount;
                     _framePaintGroupPasses++;
                     FinishSampledColorTarget(commandBuffer, target.Image);
+                    _backdropGroupSource = default;
                 }
                 entry.Initialized = true;
                 entry.Dirty = false;
                 entry.ContentChanged = false;
             }
         }
-        finally { _damagePartial = damagePartial; _projectedPaintCapture = projectedCapture; }
+        finally { _backdropGroupSource = default; _damagePartial = damagePartial; _projectedPaintCapture = projectedCapture; }
     }
 
     private static string PaintGeometryTag(UiPaintGroupContent content, int index) => "duxel.paint:" + content.Identity + ":" + index;

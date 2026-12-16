@@ -74,13 +74,24 @@ internal static class ObserverNarrowNavigationTests
             && GalleryNavigation.IsNewMenu(added, added.AddDays(7).AddTicks(-1))
             && !GalleryNavigation.IsNewMenu(added, added.AddDays(7))
             && !GalleryNavigation.IsNewMenu(null, added), "NEW badge lasts seven days from registration");
-        var navigation = tree.CaptureSnapshot().Elements;
         var fluentWidgets = required.Keys.Count(name => name != "FluentProvider" && !missing.Contains(name));
         var materialWidgets = MaterialWidgetExamples.All.Count(example => example.IsWidget);
-        bool Displays(string label) => navigation.Any(element => !element.Node.Offscreen && element.Node.Name == label);
-        check(Displays(GalleryText.Format("{0} Fluent 2 widgets", fluentWidgets)) &&
-            Displays(GalleryText.Format("{0} Material 3 widgets", materialWidgets)),
-            $"gallery shows separate widget catalog counts (Fluent 2={fluentWidgets}, Material 3={materialWidgets})");
+        var glassWidgets = GlassGallery.All.Count(example => example.IsWidget);
+        var effects = GlassGallery.All.Length - glassWidgets;
+        var themeLabel = GalleryText.Get("Widget theme");
+        Click(Find(themeLabel, UiAccessibilityRole.ComboBox) ?? throw new InvalidOperationException(themeLabel));
+        for (int step = 0; step < 6; step++) Frame();
+        string? CountHint(string name) => Find(name, UiAccessibilityRole.Option) is { Node.Offscreen: false } item
+            ? item.Node.Hint : null;
+        check(CountHint("Fluent 2") == GalleryText.Format("{0} widgets", fluentWidgets) &&
+            CountHint("Material 3") == GalleryText.Format("{0} widgets", materialWidgets) &&
+            CountHint("Liquid Glass") == GalleryText.Format("{0} widgets · {1} effect", glassWidgets, effects) &&
+            CountHint(GalleryText.Get("All themes")) == GalleryText.Format("{0} widgets across three themes",
+                fluentWidgets + materialWidgets + glassWidgets),
+            $"compact theme selector exposes all catalog counts ({fluentWidgets}, {materialWidgets}, {glassWidgets} and {effects} effect)");
+        Click(Find(GalleryText.Get("All themes"), UiAccessibilityRole.Option) ?? throw new InvalidOperationException(themeLabel));
+        for (int step = 0; step < 6; step++) Frame();
+        var navigation = tree.CaptureSnapshot().Elements;
         var fluentGroups = new[] { "Actions and navigation", "Input and selection", "Content and lists", "People",
             "Alerts and progress", "Text and graphics", "Themes and settings" }.Select(GalleryText.Get).ToHashSet(StringComparer.Ordinal);
         var componentTabs = navigation.Where(element => element.Node.Role == UiAccessibilityRole.Link && required.ContainsKey(element.Node.Name)
@@ -123,9 +134,9 @@ internal static class ObserverNarrowNavigationTests
             var names = group.Select(element => required[element.Node.Name]).ToArray();
             check(names.SequenceEqual(names.Order(StringComparer.Ordinal)), "gallery canonical component names are alphabetic inside their group : " + group.Key);
         }
-        UiAccessibilityNode NavigationBrand() => tree.CaptureSnapshot().Elements.Single(element =>
-            element.Node.Name == "Duxel 갤러리" && element.Node.Role == UiAccessibilityRole.Label).Node;
-        var brandBefore = NavigationBrand().Bounds;
+        UiAccessibilityNode ThemePicker() => tree.CaptureSnapshot().Elements.Single(element =>
+            element.Node.Name == GalleryText.Get("Widget theme") && element.Node.Role == UiAccessibilityRole.ComboBox).Node;
+        var pickerBefore = ThemePicker().Bounds;
         check(Find("갤러리 탐색", UiAccessibilityRole.Navigation) is { } start && !start.Node.Offscreen
             && start.Node.Bounds.X < 120,
             "gallery narrow viewport exposes its grouped vertical navigation on the left");
@@ -173,9 +184,9 @@ internal static class ObserverNarrowNavigationTests
             check(screen.SelectedPage == component && tree.CaptureSnapshot().Elements.Any(static element => element.Node.Name == "아직 미구현됨"),
                 "gallery planned component is navigable and explicitly reports no implementation : " + component);
         }
-        var brandAfter = NavigationBrand();
-        check(!brandAfter.Offscreen && brandAfter.Bounds == brandBefore,
-            "gallery brand and summary header stay fixed while the navigation scrolls through every planned component");
+        var pickerAfter = ThemePicker();
+        check(!pickerAfter.Offscreen && pickerAfter.Bounds == pickerBefore,
+            "gallery theme picker stays fixed while the navigation scrolls through every planned component");
         var visibleDestination = tree.CaptureSnapshot().Elements.First(element => element.Node.Role == UiAccessibilityRole.Link
             && !element.Node.Offscreen && element.Node.Bounds.X < 120);
         check(tree.RequestAction(visibleDestination.Node.Id, visibleDestination.RuntimeId, UiAccessibilityAction.Focus, wait: false) == UiAccessibilityResult.Success,

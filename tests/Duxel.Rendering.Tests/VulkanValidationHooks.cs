@@ -134,7 +134,7 @@ public sealed unsafe partial class VulkanRendererBackend
     {
         if (_damageCurrent.Count != 0 || _damageSnapshotPrepared || _damageSnapshotUsable)
             return false;
-        var readers = new Dictionary<DamageCommand, int>();
+        var readers = new Dictionary<UiDamageCommand, int>();
         foreach (var image in _damageImages)
             foreach (var command in image.Commands)
                 readers[command] = readers.GetValueOrDefault(command) + 1;
@@ -143,7 +143,7 @@ public sealed unsafe partial class VulkanRendererBackend
         foreach (var pair in readers)
             if (pair.Key.Readers != pair.Value)
                 return false;
-        var free = new HashSet<DamageCommand>();
+        var free = new HashSet<UiDamageCommand>();
         foreach (var command in _damageFree)
             if (command.Readers != 0 || readers.ContainsKey(command) || !free.Add(command))
                 return false;
@@ -294,10 +294,10 @@ public sealed unsafe partial class VulkanRendererBackend
     internal int ValidationSwapchainImageCount => _swapchainImages.Length;
     internal bool ValidationFullRepaint;
     internal long ValidationRepaintBorderPixels => CountRepaintBorderPixels();
-    partial void OverrideValidationDamage(ref UiRect dirty, in UiRect full)
+    partial void OverrideValidationDamage(ref UiRepaintRegions dirty, in UiRect full)
     {
         if (ValidationFullRepaint)
-            dirty = full;
+            dirty = new(full);
         ValidationFullRepaint = false;
     }
     internal ulong ValidationStagingCapacity => (ulong)_stagingBufferSize;
@@ -305,7 +305,7 @@ public sealed unsafe partial class VulkanRendererBackend
         => (_damagePartial, _damageEmpty, _damageArea.Extent.Width, _damageArea.Extent.Height);
     internal (int Commands, long Bytes, bool ReadersValid) ValidationDamageMemory()
     {
-        var nodes = new HashSet<DamageCommand>(_damageLatest);
+        var nodes = new HashSet<UiDamageCommand>(_damageLatest);
         foreach (var image in _damageImages)
             nodes.UnionWith(image.Commands);
         nodes.UnionWith(_damageFree);

@@ -293,6 +293,9 @@ public sealed partial class UiState
         set => _wantCaptureMouseNextFrame = value;
     }
 
+    // A pointer can hover during keyboard use. Only presses change the input modality.
+    internal bool LastPressWasKey { get; set; }
+
     public bool NavCursorVisible
     {
         get => _navCursorVisible;
@@ -659,6 +662,7 @@ public sealed partial class UiState
             var keyEvent = keyEvents[i];
             if (keyEvent.IsDown)
             {
+                LastPressWasKey = true;
                 _keysDown.Add(keyEvent.Key);
             }
             else

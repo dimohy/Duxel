@@ -1,0 +1,13 @@
+schema: 1
+screen: GalleryGlassCheckbox
+using: [Dux, Glass]
+state:
+  Remember: true
+view:
+  Column:
+    - $spacing: 12
+    - Checkbox: { label: "Remember this device", value: { bind: Remember } }
+    - Checkbox:
+        label: "Circle"
+        value: { bind: Remember }
+        options: { shape: Circle }

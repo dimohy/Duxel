@@ -19,11 +19,15 @@ public sealed partial class UiImmediateContext
     private bool MenuContainsPoint(UiMenuInputState? menu, UiVector2 screenPoint) => menu is { Open: true }
         && (Contains(menu.BlockingRect, screenPoint) || MenuChildrenContainPoint(menu, screenPoint));
 
+    private static bool MenuContainsControl(UiMenuInputState? menu, string id) => menu is { Open: true }
+        && (menu.Root == id || menu.ContentFocusStops?.Contains(id) == true ||
+            MenuContainsControl(menu.Child, id) || MenuContainsControl(menu.EmbeddedChild, id));
+
     private UiMenuInputState? FindMenuInOverlay(UiMenuInputState? menu, UiOverlayInputState overlay)
     {
         if (menu is not { Open: true })
             return null;
-        if (ReferenceEquals(menu.ContainingOverlay, overlay) || OverlayContains(overlay, menu.TriggerId))
+        if (ReferenceEquals(menu.ContainingOverlay, overlay) || OverlayOwnsControl(overlay, menu.TriggerId))
             return menu;
         return FindMenuInOverlay(menu.EmbeddedChild, overlay) ?? FindMenuInOverlay(menu.Child, overlay);
     }

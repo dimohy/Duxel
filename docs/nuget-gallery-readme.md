@@ -2,17 +2,19 @@
 
 Explore Duxel's controls, SVG and Markdown examples, layout tools, and C# samples in a Windows desktop app. The gallery supports English, Korean, Japanese, and Simplified Chinese.
 
+Choose Liquid Glass above the search box to explore 20 widgets and the SweepPage transition. [Try the ActionButton example](https://duxel.slogs.dev/gallery/?lang=en&page=Liquid%20Glass%20%2F%20ActionButton).
+
 Race through the eight gates in Moonlake or orbit the islands in Windpost 3D. Gallery restores `Duxel.Game` and `Duxel.Scenes` automatically. [Open the editor and the game sources](https://github.com/dimohy/Duxel.Game).
 
-To run the app without installing .NET, [download the 0.5.2 Windows x64 ZIP](https://github.com/dimohy/Duxel/releases/download/v0.5.2/Duxel.Gallery-0.5.2-win-x64-nativeaot.zip), extract it and open `Duxel.Gallery.exe`. Both launch options need Vulkan.
+To try this version with a Vulkan driver, use the .NET 11 SDK. You can also [open the web Gallery](https://duxel.slogs.dev/gallery/?lang=en).
 
-To use the package with the .NET 11 SDK, save this file as `duxel_gallery.cs`.
+Save this file as `duxel_gallery.cs`.
 
 ```csharp
 #:property TargetFramework=net11.0-windows
 #:property PublishAot=false
 #:property SelfContained=false
-#:package Duxel.Gallery@0.5.2
+#:package Duxel.Gallery@0.5.9
 
 Duxel.Gallery.GalleryApp.Run(args);
 ```

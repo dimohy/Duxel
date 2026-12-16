@@ -17,7 +17,13 @@ public sealed partial class UiImmediateContext
                 owner.TriggerSeenFrame = GetFrameCount();
     }
 
+    // Menu controls belong to a separate popup tier. Modal focus must not move back to
+    // the drawer or dialog between pressing a menu option and releasing it.
     private bool OverlayContains(UiOverlayInputState owner, string? id)
+        => id is not null && (OverlayOwnsControl(owner, id) ||
+            MenuContainsControl(FindMenuInOverlay(_activeMenu, owner), id));
+
+    private bool OverlayOwnsControl(UiOverlayInputState owner, string? id)
     {
         if (id is null)
             return false;
@@ -252,7 +258,7 @@ public sealed partial class UiImmediateContext
         return true;
     }
     private void CompleteOverlayFocus(UiOverlayInputState input, string surfaceId, UiRect bounds, int start, bool opened, bool autoFocus,
-        bool retainFocus = false, string? previousFocus = null, bool allowSurfaceFocus = true)
+        bool retainFocus = false, string? previousFocus = null, bool allowSurfaceFocus = true, int initialFocus = 0)
     {
         if (!input.Open)
         {
@@ -274,7 +280,7 @@ public sealed partial class UiImmediateContext
         if (opened && autoFocus || retainFocus && !OverlayContains(input, _state.FocusedId))
         {
             var target = retainFocus && previousFocus is not null && input.Members.Contains(previousFocus) ? previousFocus
-                : input.Members.Count > 0 ? input.Members[0] : surfaceId;
+                : input.Members.Count > 0 ? input.Members[Math.Clamp(initialFocus, 0, input.Members.Count - 1)] : surfaceId;
             // Modal keyboard focus must stay inside the surface, independently of a held scroll thumb.
             var holdingThumb = !opened && _leftMouseDown && _state.PreciseScrollbarDrag is { } drag
                 && _state.ActiveId == drag.Id;

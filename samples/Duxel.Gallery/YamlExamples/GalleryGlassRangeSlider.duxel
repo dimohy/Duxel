@@ -1,0 +1,10 @@
+schema: 1
+screen: GalleryGlassRangeSlider
+using: [Dux, Glass]
+state:
+  Light: { type: float, initial: 40 }
+view:
+  RangeSlider:
+    label: "Brightness"
+    value: { bind: Light }
+    options: { minimum: 0, maximum: 100, step: 5, width: 320, refraction: 37 }

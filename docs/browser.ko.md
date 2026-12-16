@@ -33,6 +33,7 @@ python -m http.server 51879 --bind 127.0.0.1 --directory artifacts/gallery-brows
 [풍차 언덕](http://127.0.0.1:51879/?lang=ko&page=Windmill%20Hill)에서 풍속과 시간대를 바꿔 보세요. [윈드포스트 3D](http://127.0.0.1:51879/?lang=ko&page=Windpost%203D)에서는 하늘을 끌어 시점을 옮긴 뒤 그림자와 후처리를 켜고 끌 수 있습니다. 서버를 종료하려면 터미널에서 Ctrl+C를 누릅니다.
 
 - 주소의 `lang`에는 `ko`(기본값), `en`, `ja`, `zh-Hans`를 쓸 수 있습니다. 밝은 테마로 시작하려면 `theme=light`를 추가하세요.
+- 소스에서 빌드한 웹 갤러리는 [Liquid Glass](liquid-glass.ko.md)를 지원합니다. [결제 예제](http://127.0.0.1:51879/?lang=ko&page=Liquid%20Glass%20%2F%20SweepPage)를 열어 파동이 퍼지는 모습을 확인하세요.
 - 메뉴에서 한글이나 영문으로 검색하고 Enter를 누르면 첫 결과가 열립니다. 창이 좁으면 버튼으로 탐색 메뉴를 엽니다. 코드 보기에서 손가락을 밀면 내용이 움직이고, 단어를 길게 누르면 복사 메뉴가 열립니다.
 - WebAssembly와 WebGPU 또는 WebGL 2, ES 모듈, `Intl.Segmenter`를 지원하는 브라우저가 필요합니다. WebGL 2로 입자 예제를 실행하려면 부동 소수점 렌더 타깃이 필요합니다.
 - 탐색기에서 배포 폴더의 `index.html`을 열면 같은 폴더의 `preview.html`로 이동합니다. HTTP나 HTTPS로 서비스할 때는 `preview.html`을 생략해도 됩니다. 웹 서버가 `.wasm`은 `application/wasm`으로, `.js`는 `text/javascript`로 보내도록 설정하세요. `_framework/`, `duxel/`, `fonts/`를 포함해 폴더 구조를 유지합니다. 미리 압축한 파일을 보낼 때는 압축 형식에 맞는 응답 헤더도 보내야 합니다. 이를 지원하지 않는 서버에서는 원본 파일을 그대로 보내면 됩니다.
@@ -40,7 +41,7 @@ python -m http.server 51879 --bind 127.0.0.1 --directory artifacts/gallery-brows
 
 ## C# 화면 연결하기
 
-[브라우저 호스트 패키지](https://www.nuget.org/packages/Duxel.Browser.App/0.5.2)를 쓰면 NuGet이 [빌드 설정](../src/Duxel.Browser.App/buildTransitive/Duxel.Browser.App.targets)을 자동으로 가져옵니다. 프로젝트를 직접 참조한다면 [갤러리 예제](../samples/Duxel.Gallery.Browser/Duxel.Gallery.Browser.csproj)처럼 해당 파일을 명시적으로 가져오세요. `RuntimeIdentifier`나 `PublishReadyToRun`은 설정하지 않습니다.
+[브라우저 호스트 패키지](https://www.nuget.org/packages/Duxel.Browser.App/0.5.9)를 쓰면 NuGet이 [빌드 설정](../src/Duxel.Browser.App/buildTransitive/Duxel.Browser.App.targets)을 자동으로 가져옵니다. 프로젝트를 직접 참조한다면 [갤러리 예제](../samples/Duxel.Gallery.Browser/Duxel.Gallery.Browser.csproj)처럼 해당 파일을 명시적으로 가져오세요. `RuntimeIdentifier`나 `PublishReadyToRun`은 설정하지 않습니다.
 
 ```xml
 <Project Sdk="Microsoft.NET.Sdk">
@@ -56,7 +57,7 @@ python -m http.server 51879 --bind 127.0.0.1 --directory artifacts/gallery-brows
   </PropertyGroup>
   <ItemGroup>
     <SupportedPlatform Include="browser" />
-    <PackageReference Include="Duxel.Browser.App" Version="0.5.2" />
+    <PackageReference Include="Duxel.Browser.App" Version="0.5.9" />
     <Content Include="wwwroot/index.html" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

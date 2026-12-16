@@ -14,6 +14,9 @@ public readonly record struct UiScrollOptions(UiScrollAxis Axis = UiScrollAxis.V
     public bool ReverseVertical { get; init; }
     /// <summary>Allows mouse drags to scroll vertical content, in addition to touch gestures.</summary>
     public bool AllowMouseContentDrag { get; init; }
+    /// <summary>Reserve space for each configured scrollbar even when the content fits.
+    /// Use this for responsive content whose height can shrink when the viewport narrows.</summary>
+    public bool StableScrollbarGutter { get; init; }
     internal bool HideScrollbars { get; init; }
     internal bool Vertical => Axis != UiScrollAxis.Horizontal;
     internal bool Horizontal => Axis != UiScrollAxis.Vertical;

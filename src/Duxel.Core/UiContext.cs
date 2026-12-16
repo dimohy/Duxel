@@ -166,6 +166,8 @@ public sealed partial class UiContext(
         _hasInput = true;
         _state.SetKeyRepeatSource(input.KeyRepeatSettings.Source);
         _state.UpdateInput(input.KeyEvents, input.Modifiers);
+        if (input.LeftMousePressed || input.RightMousePressed || input.MiddleMousePressed)
+            _state.LastPressWasKey = false;
         _keyRepeatSettings = input.KeyRepeatSettings;
     }
 
@@ -1075,6 +1077,7 @@ public sealed partial class UiContext(
         ui.HostIdleWaitSeconds = _frameInfo.IdleWaitSeconds;
         ui.SystemColorScheme = _frameInfo.SystemColorScheme;
         ui.HostPrefersReducedMotion = _frameInfo.PrefersReducedMotion;
+        ui.SupportsBackdropFilters = _frameInfo.SupportsBackdropFilters;
         ui.InputDevices = _frameInfo.InputDevices;
         ui.HostScreenReaderEnabled = _frameInfo.ScreenReaderEnabled;
         ui.MinimumNotificationDurationSeconds = _frameInfo.MinimumNotificationDurationSeconds;

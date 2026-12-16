@@ -57,6 +57,10 @@ internal static partial class GallerySite
                 if (!node.IsPassword) json.WriteString("value", node.Value);
                 json.WriteBoolean("focus", node.Focused);
                 json.WriteBoolean("enabled", node.Enabled);
+                if (node.Selected is { } selected) json.WriteBoolean("selected", selected);
+                if (node.Checked is { } check) json.WriteBoolean("checked", check);
+                if (node.Expansion is { } expansion) json.WriteString("expansion", expansion.ToString());
+                if (!node.IsPassword && node.Range is { } range) json.WriteNumber("range", range.Value);
                 if (node.Scroll is { } scroll)
                 {
                     json.WriteNumber("scrollX", scroll.Offset.X);

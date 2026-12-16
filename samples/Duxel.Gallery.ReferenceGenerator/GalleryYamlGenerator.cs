@@ -132,7 +132,8 @@ public sealed class GalleryYamlGenerator : IIncrementalGenerator
         private string Arguments(DslFactory factory, bool options) =>
             string.Join(", ", factory.Parameters.Where(p => !p.IsInitializer).Select((p, index) =>
             {
-                var symbol = factory.Declaration!.Parameters[index];
+                // C#-only arguments can occur between two YAML parameters.
+                var symbol = factory.Declaration!.Parameters.Single(candidate => candidate.Name == p.Name);
                 var key = Literal(options ? p.OptionKey : p.Name);
                 var variable = "p" + index;
                 var value = Read(p, p.Optional ? variable : $"map.Required({key})");

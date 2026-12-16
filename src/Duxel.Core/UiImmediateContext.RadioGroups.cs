@@ -73,10 +73,18 @@ public sealed partial class UiImmediateContext
     internal UiRadioGroupInteraction ProcessRadioGroup(string id, UiRect bounds, ReadOnlySpan<UiRadioOption> items,
         ReadOnlySpan<UiRadioOptionLayout> layouts, string? selected, UiRadioGroupInputState state, UiButtonActivation activation,
         bool rightToLeft = false, bool suppressPointerActivation = false, Func<UiVector2, UiVector2, int, int>? dragHitTest = null,
-        bool dragSelectionActive = true, bool explicitKeyboardSelection = false, int gridColumns = 0)
+        bool dragSelectionActive = true, bool explicitKeyboardSelection = false, int gridColumns = 0, UiScrollAxis? dragAxis = null,
+        bool commitDragOnRelease = false)
     {
         EnsureNotMeasuring();
         state.Begin(selected);
+        // A touch press is provisional. Let the viewport take a perpendicular swipe.
+        bool touchAxis = IsTouchContact && dragHitTest is not null && dragAxis.HasValue;
+        // Some segmented controls preview a drag while keeping the current
+        // selection until drop. Keep immediate drag selection for existing callers.
+        bool preview = commitDragOnRelease && dragHitTest is not null && dragAxis.HasValue;
+        if (touchAxis || preview)
+            activation = UiButtonActivation.Release;
         var spaceActive = _spacePressOwner == ResolveId(id) && !_spaceCanceled;
         var first = -1;
         for (var i = 0; i < items.Length; i++)
@@ -94,6 +102,7 @@ public sealed partial class UiImmediateContext
         finally { EndDisabled(); }
         if (!IsControlEnabled || first < 0)
         {
+            state.DragOrigin = null;
             state.PressedValue = null;
             return new(control, -1, -1, -1);
         }
@@ -112,7 +121,8 @@ public sealed partial class UiImmediateContext
             if (_mousePosition.X >= clip.X && _mousePosition.X < clip.X + clip.Width && _mousePosition.Y >= clip.Y && _mousePosition.Y < clip.Y + clip.Height)
                 hit = i;
         }
-        if (dragHitTest is not null && (control.Hovered || control.Held))
+        bool releasedCapture = preview && _leftMouseReleased && state.PressedValue is not null && !DirectContactCancelled;
+        if (dragHitTest is not null && (control.Hovered || control.Held || releasedCapture))
         {
             var mapped = dragHitTest(new(_mousePosition.X - bounds.X, _mousePosition.Y - bounds.Y), new(bounds.Width, bounds.Height), items.Length);
             if ((uint)mapped < (uint)items.Length && items[mapped].Enabled)
@@ -129,14 +139,41 @@ public sealed partial class UiImmediateContext
             state.AccessibilityFocusedValue = null;
         if (_leftMousePressed)
             state.PressedValue = hit < 0 ? null : items[hit].Value;
+        bool dropped = false;
+        if (touchAxis || preview)
+        {
+            if (_leftMousePressed)
+                state.DragOrigin = ScreenDragPointer;
+            if (DirectContactCancelled || !control.Held && !control.Activated && !releasedCapture)
+                state.PressedValue = null;
+            if (state.DragOrigin is { } origin && state.PressedValue is not null)
+            {
+                var pointer = ScreenDragPointer;
+                var delta = new UiVector2(pointer.X - origin.X, pointer.Y - origin.Y);
+                if (!IsTouchContact && Math.Abs(dragAxis == UiScrollAxis.Vertical ? delta.Y : delta.X) >= 4)
+                    state.DragOrigin = null;
+                else if (IsTouchContact && UiAxisDragTracker.Intent(delta) is { } intent)
+                {
+                    state.DragOrigin = null;
+                    if (intent != dragAxis)
+                        state.PressedValue = null;
+                }
+            }
+            dragSelectionActive &= state.DragOrigin is null && state.PressedValue is not null;
+            dropped = releasedCapture && dragSelectionActive;
+            if (_leftMouseReleased && dragSelectionActive && hit >= 0)
+                state.PressedValue = items[hit].Value;
+        }
+        else
+            state.DragOrigin = null;
         var pointerActivation = activation == UiButtonActivation.Press ? _leftMousePressed : _leftMouseReleased;
-        if (!suppressPointerActivation && control.Activated && pointerActivation && hit >= 0 && state.PressedValue == items[hit].Value)
+        if (!suppressPointerActivation && (control.Activated || dropped) && pointerActivation && hit >= 0 && state.PressedValue == items[hit].Value)
         {
             state.Select(items[hit].Value);
             focused = hit;
             state.ActivatedIndex = hit;
         }
-        if (dragHitTest is not null && dragSelectionActive && !suppressPointerActivation && control.Held && _leftMouseDown && hit >= 0)
+        if (!preview && dragHitTest is not null && dragSelectionActive && !suppressPointerActivation && control.Held && _leftMouseDown && hit >= 0)
         {
             state.Select(items[hit].Value);
             state.PressedValue = items[hit].Value;
@@ -181,6 +218,13 @@ public sealed partial class UiImmediateContext
                 var direction = key.Key is UiKey.LeftArrow or UiKey.UpArrow ? -1 : key.Key is UiKey.RightArrow or UiKey.DownArrow ? 1 : 0;
                 if (rightToLeft && key.Key is UiKey.LeftArrow or UiKey.RightArrow)
                     direction = -direction;
+                // A pointer click may have focused the group with a hidden ring.
+                // Show the ring on the first keyboard traversal, including this frame.
+                if (direction != 0 || gridColumns > 0 && key.Key is UiKey.Home or UiKey.End)
+                {
+                    _state.NavCursorVisible = true;
+                    control = control with { FocusVisible = true };
+                }
                 if (gridColumns > 0 && key.Key is UiKey.Home or UiKey.End)
                 {
                     focused = key.Key == UiKey.Home ? first : items.Length - 1;
@@ -220,7 +264,10 @@ public sealed partial class UiImmediateContext
         if (control.Focused && spaceActive)
             state.KeyboardHeldIndex = focused;
         if (!_leftMouseDown)
+        {
             state.PressedValue = null;
+            state.DragOrigin = null;
+        }
         _lastItemEdited = state.Changes.Length != 0;
         _lastItemToggledSelection = _lastItemEdited;
         if (control.Focused && state.AccessibilityFocusedValue is not null)

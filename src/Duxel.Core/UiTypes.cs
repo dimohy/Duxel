@@ -78,6 +78,13 @@ public readonly record struct UiLayer3D(Matrix4x4 Transform, bool WriteDepth = t
         get; init;
     }
 
+    // Built-in foreground and popup layers only change Z for ordering.
+    // Their X/Y bounds are already measured in screen space.
+    internal bool IsPixelAlignedPresentation =>
+        IsScreenSpacePresentation && !WriteDepth && DepthScopeId == PresentationDepthScopeId &&
+        Transform.M43 is >= 0 and <= 1 && Viewport is null && PlaneModel is null &&
+        Transform == Matrix4x4.CreateTranslation(0, 0, Transform.M43);
+
     public Matrix4x4 GetEffectiveTransform(UiRect displayBounds)
     {
         if (PlaneModel is not { } model)
@@ -1856,6 +1863,7 @@ public enum UiKey
     ContextMenu,
     BrowserBack,
     BrowserForward,
+    Period,
 }
 
 public readonly record struct UiKeyEvent(UiKey Key, bool IsDown, KeyModifiers Modifiers)
@@ -3261,6 +3269,8 @@ public readonly record struct UiFrameInfo(
 {
     /// <summary>Input device types reported by the native host for this frame.</summary>
     public UiInputDevices InputDevices { get; init; }
+    /// <summary>The active renderer samples earlier draws directly on the GPU.</summary>
+    public bool SupportsBackdropFilters { get; init; }
     internal bool SupportsOwnedMenuPopups { get; init; }
     internal bool SupportsOwnedMenuPopupMotion { get; init; }
     internal bool SupportsBitmapPopups { get; init; }

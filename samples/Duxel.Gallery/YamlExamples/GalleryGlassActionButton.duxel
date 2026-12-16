@@ -1,0 +1,14 @@
+schema: 1
+screen: GalleryGlassActionButton
+using: [Dux, Glass]
+view:
+  Column:
+    - $crossAxisAlignment: Center
+    - ActionButton:
+        label: "Deploy"
+        onAction: Deploy
+        options:
+          successLabel: "Deployed"
+          resetAfter: 1800
+          size: Large
+          appearance: { material: Tinted, color: "#0A6CFF" }

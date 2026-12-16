@@ -33,7 +33,12 @@ internal sealed partial class ObserverScreen : UiScreen, IDisposable
     internal string? SelectedPage
     {
         get => _navigation.ResolvePage(_selection.Value);
-        set => _selection.Value = value is null ? null : _navigation.KeyForPage(value);
+        set
+        {
+            var key = value is null ? null : _navigation.KeyForPage(value);
+            _navigation.MatchTheme(key, direct: true);
+            _selection.Value = key;
+        }
     }
     internal string SelectedNavigationLabel => _navigation.SelectedLabel;
     internal (int Measure, int Paint, int Parse) CodeDiagnostics
@@ -54,11 +59,12 @@ internal sealed partial class ObserverScreen : UiScreen, IDisposable
         return page is IGallerySourcePage { HasInlineSamples: true } ? "inline"
             : page is ComponentExamplePage ? "factory" : "full-page";
     }
-    internal int SourceCountForPage(string title)
+    internal int SourceCountForPage(string title, bool displayedOnly = false)
     {
         var page = _pages.Single(item => item.Title == title);
-        return page is IGallerySourcePage { HasInlineSamples : true } source ? source.Samples.Count
-            : GalleryPageFrame.HasSource(title) ? 1 : 0;
+        if (page is IGallerySourcePage { HasInlineSamples: true } source)
+            return displayedOnly ? source.DisplayedSourceCount : source.Samples.Count;
+        return GalleryPageFrame.HasSource(title) ? 1 : 0;
     }
     internal RenderLabPage RenderLabForPage(string page) => _pages.OfType<RenderLabPage>().Single(item => item.Title == page);
     internal string DescriptionForPage(string page) => _pages.Single(item => item.Title == page).Description;
@@ -227,7 +233,7 @@ internal sealed partial class ObserverScreen : UiScreen, IDisposable
         }
         if (controlsInTitleBar)
         {
-            _windowTitle = Fluent.Body1(GalleryText.Get("Duxel Gallery"));
+            _windowTitle = Fluent.Body1(GalleryNavigation.LocalizedTitle);
             _options = Dux.Wrap(new(Spacing : 14, RunSpacing : 8, CrossAlignment : UiWrapCrossAlignment.Center),
                 VSync(), EventMode(), Repaint(), headerActions);
             _pageStatus = status;
@@ -257,6 +263,7 @@ internal sealed partial class ObserverScreen : UiScreen, IDisposable
             new FluentProviderPage(services.TypographyFonts),
             new Material3Page(),
             .. MaterialWidgetExamples.All.Select(static example => new MaterialWidgetPage(example)),
+            .. GlassGallery.All.Select(static example => new GlassWidgetPage(example)),
             new ShimmerPage(),
             new ProgressIndicatorPage(),
             new ActivityIndicatorPage(),
@@ -336,8 +343,8 @@ internal sealed partial class ObserverScreen : UiScreen, IDisposable
                     Fluent.Body1(GalleryText.Get("The official component catalog guides this roadmap. Design and accessibility checks continue for the available examples.")))))
         ];
         _navigation = new(PageTitles, Fluent.MissingComponentNames.ToArray(), new UiBinding<string?>(() => _selection.Value, SelectRoute),
-            showBrand : !controlsInTitleBar, layoutComponents : layoutExamples.Select(static page => page.Title),
-            openSearchResult: OpenSearchResult);
+            layoutComponents : layoutExamples.Select(static page => page.Title),
+            openSearchResult: OpenSearchResult, showLanding: key => _selection.Value = key);
         catalog.Connect(_navigation.Destinations, SelectRoute);
         _navigationDrawer = Fluent.Drawer(GalleryText.Get("Gallery navigation"), _navigation.Content,
             options : new(Extent : GalleryNavigation.PaneWidth, CloseLabel : GalleryText.Get("Close navigation"), ScrollBody : false));
@@ -416,6 +423,7 @@ internal sealed partial class ObserverScreen : UiScreen, IDisposable
 
     private void SelectRoute(string? value)
     {
+        _navigation.MatchTheme(value);
         var changed = _selection.Value != value;
         _selection.Value = value;
         if (changed && _compactNavigation && _navigationDrawer.IsOpen) _navigationDrawer.Close();

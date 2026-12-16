@@ -1,8 +1,12 @@
 # Use Duxel Gallery
 
-[Launch Gallery on Windows or Linux](../README.md#run-the-gallery). Try the immediate-mode GUI, Fluent 2 and Material 3, then inspect their C# examples.
+[Launch Gallery on Windows or Linux](../README.md#run-the-gallery). Try the immediate-mode GUI, Fluent 2, Material 3 and Liquid Glass, then inspect their C# examples.
 
-To run from source, use `./run-gallery.ps1` from this checkout. Gallery 0.5.2 displays 60 Fluent 2 widgets and 159 Material 3 widgets. [Gallery navigation](../samples/Duxel.Gallery/GalleryNavigation.cs) counts registered widget examples. The [Material 3 inventory](material3-coverage.md) counts 152 public AndroidX 1.5.0 component names.
+From the repository root, run `./run-gallery.ps1` on Windows or `./run-gallery-linux.ps1` on Linux. Above the search box, choose **All themes**, **Shared controls**, **Fluent 2**, **Material 3** or **Liquid Glass**. On phones the menu stays open while you switch themes so you can choose a page.
+
+In the browser, look for the Gallery logo, name and version above the theme selector. On desktop, the window title includes the version, leaving more room for the menu.
+
+The Gallery has 60 Fluent 2 widgets, 159 Material 3 widgets and [Liquid Glass](liquid-glass.md) with 20 widgets and one transition. [Gallery navigation](../samples/Duxel.Gallery/GalleryNavigation.cs) counts registered widget examples. The [Material 3 inventory](material3-coverage.md) counts 152 public AndroidX 1.5.0 component names.
 
 Try [color selection](widget-sets.md#choosing-a-color-in-fluent-2) under **Fluent controls → Input and selection**. In **Carousel**, move the pointer away from the slides and move keyboard focus outside the carousel to allow autoplay. Switching to another window pauses the timer.
 

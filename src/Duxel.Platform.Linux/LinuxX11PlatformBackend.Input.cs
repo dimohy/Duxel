@@ -150,6 +150,7 @@ public sealed unsafe partial class LinuxX11PlatformBackend
                 0xffff or 0xff9f => UiKey.Delete,
                 0xff08 => UiKey.Backspace,
                 0x20 or 0xff80 => UiKey.Space,
+                0x2e => UiKey.Period,
                 0xff0d or 0xff8d => UiKey.Enter,
                 0xff1b => UiKey.Escape,
                 0xff67 => UiKey.ContextMenu,
@@ -182,7 +183,7 @@ public sealed unsafe partial class LinuxX11PlatformBackend
             _left = _right = _middle = false;
             _leftPressed = _rightPressed = _middlePressed = false;
             Modifiers = default;
-            for (var key = UiKey.Tab; key <= UiKey.BrowserForward; key++)
+            for (var key = UiKey.Tab; key <= UiKey.Period; key++)
                 if ((_held & (1UL << (int)key)) != 0)
                     Keys.Add(new(key, false, default));
             _held = 0;

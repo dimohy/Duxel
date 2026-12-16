@@ -334,6 +334,8 @@ public sealed partial class UiImmediateContext
                 if (selection is { Editable: true })
                     selection.Navigated = openKey;
                 state.FocusOnOpen = expandRequested || openKey || (focusOnOpen ?? (controlledOpen == true || !button.Hovered));
+                if (options.RovingHighlight && selection is null && !state.FocusOnOpen)
+                    state.Focused = -1;
                 state.LastPointer = WidgetScreenPoint(_mousePosition);
                 state.KeyboardPressed = false;
                 state.PressedValue = null;
@@ -414,9 +416,10 @@ public sealed partial class UiImmediateContext
             }
             // Group surfaces keep room for their independent shadows.
             var horizontalPadding = options.VerticalPaddingOnly && !hasVisualGroups ? 0 : horizontalMenuPadding;
-            var hasContent = hasCheckmarks || hasIcons || hasSupportingText || hasSubmenus || hasVisualGroups || hasStyledItems;
+            var hasContent = options.SurfaceEffect is not null || hasCheckmarks || hasIcons || hasSupportingText || hasSubmenus || hasVisualGroups || hasStyledItems;
             UiMenuItemContent Content(int index) => new(items[index].Label, state.Checked[index], hasCheckmarks)
             {
+                Value = items[index].Value,
                 Icon = items[index].Icon,
                 HasIcons = hasIcons,
                 SecondaryContent = items[index].SecondaryContent,
@@ -532,6 +535,8 @@ public sealed partial class UiImmediateContext
                 ? arrange(trigger, menuSize, window, options.RightToLeft)
                 : UiPopupPlacement.Arrange(trigger, menuSize, window,
                     positioning with { RightToLeft = options.RightToLeft || positioning.RightToLeft }).Bounds;
+            if (state.Parent?.ChildValue is { } childValue && options.SurfaceEffect is { } childEffect)
+                bounds = childEffect.ArrangeChild(childValue, trigger, menuSize, window, bounds);
             var definition = options.Surface ?? TPresentation.DefaultOptions.Surface;
             var usesGroupSurfaces = allStyledGroups && TPresentation.StyledGroupsSupplySurface && definition?.PaintBehindGroups != true;
             var popupSurface = usesGroupSurfaces ? null : definition?.Resolve(context, bounds, options.RightToLeft);
@@ -687,6 +692,8 @@ public sealed partial class UiImmediateContext
                     ? BeginWidgetAffineSpace(transform, 1, paintWindow, rasterScale: 1) : (WidgetAffineSpaceScope?)null;
                 if (popupSurface is { } paintedSurface)
                     state.PaintSurface(context, bounds, ownedPopup.HasValue ? paintedSurface.Style with { Shadow = default } : paintedSurface.Style);
+                else if (options.SurfaceEffect is { } effect)
+                    effect.Paint(context, trigger, bounds, state);
                 else if (!usesGroupSurfaces)
                     TPresentation.PaintSurface(context, bounds);
                 using var popupClip = popupSurface is { } clippedSurface ? clippedSurface.Style.ClipContents(context, bounds) : default;
@@ -781,7 +788,8 @@ public sealed partial class UiImmediateContext
                     (opened ? !openKey : state.RevealFocused && !revealAfterResize));
                 if (keepScrollPosition)
                     KeepVisibleMenuFocus(state, items, viewportHeight);
-                else if (((uint)state.Focused >= (uint)items.Length || !items[state.Focused].Enabled) &&
+                else if (!(options.RovingHighlight && selection is null && state.Focused == -1) &&
+                    ((uint)state.Focused >= (uint)items.Length || !items[state.Focused].Enabled) &&
                     (!options.RememberScrollOffset || opened || state.RevealFocused))
                 {
                     state.Focused = first;
@@ -875,6 +883,12 @@ public sealed partial class UiImmediateContext
                             interaction = interaction with { FocusVisible = false };
                         }
                     }
+                    else if (options.RovingHighlight && selection is null && childIndex < 0 && !opened && !IsTouchContact &&
+                        hit < 0 && state.LastPointer != screenPointer && Contains(viewport, state.LastPointer))
+                    {
+                        state.Focused = -1;
+                        state.KeyboardPressed = false;
+                    }
                     if (interaction.Focused && !opened && first >= 0)
                         foreach (var key in _keyEvents)
                         {
@@ -933,7 +947,7 @@ public sealed partial class UiImmediateContext
                                 var direction = key.Key == UiKey.UpArrow ? -1 : 1;
                                 if (!hasFocusedItem)
                                     next = direction > 0 ? first : last;
-                                else if (selection is null)
+                                else if (selection is null || options.RovingHighlight)
                                     do
                                     {
                                         next = (next + direction + items.Length) % items.Length;
@@ -1196,11 +1210,14 @@ public sealed partial class UiImmediateContext
                                     if (ReferenceEquals(items[j].RadioGroup, radio))
                                         state.Checked[j] = items[j].Value == items[i].Value;
                             }
+                            if (invoked is not null && options.SurfaceEffect is { } behavior)
+                                keepOpen = behavior.KeepOpen(invoked);
                             state.KeyboardPressed = false;
                             _requestFrame?.Invoke();
                             break;
                         }
-                    if (hasSubmenus && invoked is null && openSubmenu < 0 && !_leftMouseDown && _keyEvents.Count == 0
+                    // A touch ends with pointerleave. It is not a mouse moving away from the open branch.
+                    if (hasSubmenus && !IsTouchContact && invoked is null && openSubmenu < 0 && !_leftMouseDown && _keyEvents.Count == 0
                         && (options.SubmenuPointerProtectionSeconds is null || !_leftMousePressed && !_leftMouseReleased))
                     {
                         var branch = childIndex >= 0 ? WidgetScreenBounds(IntersectRect(viewport, Row(childIndex))) : default;
@@ -1295,8 +1312,11 @@ public sealed partial class UiImmediateContext
                         if (items[i].IsSeparator)
                         {
                             using var shape = visualStyle is { } style ? style.ClipContents(context, visualBounds!.Value) : default;
-                            context.Frame(new(row.X + 4, row.Y + 4, MathF.Max(0, row.Width - 8), 1),
-                                context.Theme.Border, default, 0, 0);
+                            if (options.SurfaceEffect is not null)
+                                TPresentation.PaintItem(context, Content(i), row, default, options);
+                            else
+                                context.Frame(new(row.X + 4, row.Y + 4, MathF.Max(0, row.Width - 8), 1),
+                                    context.Theme.Border, default, 0, 0);
                             continue;
                         }
                         if (items[i].Content is { } widget)
@@ -1331,7 +1351,8 @@ public sealed partial class UiImmediateContext
                         {
                             var pressed = held && state.PressedValue == items[i].Value;
                             var touchActivated = touchItemFeedback && touchActivation == i;
-                            var visual = new UiButtonInteraction(touchActivated, hit == i || childIndex == i ||
+                            var hovered = options.RovingHighlight ? state.Focused == i : hit == i;
+                            var visual = new UiButtonInteraction(touchActivated, hovered || childIndex == i ||
                                 state.HighlightEditorSelection && state.Focused == i,
                                 pressed || state.KeyboardPressed && state.Focused == i)
                             {
@@ -1381,6 +1402,8 @@ public sealed partial class UiImmediateContext
                         finally { EndDisabled(); }
                     }
                 }
+                if (context.IsPresentationPass)
+                    options.SurfaceEffect?.PaintRows(context, viewport);
                 contentScroll?.Capture(this, clickRevision, touchPress, stoppingFling);
                 if (paintFocus)
                 {

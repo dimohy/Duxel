@@ -1,14 +1,14 @@
-using System.Text;
 using Duxel.Core;
 
 namespace Duxel.Gallery;
 
-internal sealed class GalleryMenuSearch : UiArrangedChildrenWidget
+internal sealed class GalleryMenuSearch : GalleryChoice
 {
     private readonly Entry[] _index;
     private readonly Rows _rows;
     private string _query = string.Empty;
     private bool _searching;
+    private GalleryTheme _theme;
 
     internal GalleryMenuSearch(UiWidget navigation, IReadOnlyList<GalleryDestination> destinations,
         IReadOnlyDictionary<string, string> apiNames, Action<string> open)
@@ -25,23 +25,37 @@ internal sealed class GalleryMenuSearch : UiArrangedChildrenWidget
     }
 
     internal string Query => _query;
-    internal bool IsSearching => _searching;
+    internal bool NavigationVisible => ArrangedIndex == 0;
+
+    internal void SetTheme(GalleryTheme theme)
+    {
+        if (_theme == theme) return;
+        _theme = theme;
+        if (_searching) RefreshMatches();
+    }
 
     internal void SetQuery(string query)
     {
         if (query == _query)
             return;
         _query = query;
-        var search = NormalizeForSearch(query).Trim();
+        RefreshMatches();
+    }
+
+    private void RefreshMatches()
+    {
+        var search = UiTextNormalization.Compatibility(_query).Trim();
         var terms = search.Split(null as char[], StringSplitOptions.RemoveEmptyEntries);
         _searching = terms.Length > 0;
-        _rows.Matches = _searching ? _index.Where(entry => terms.All(term => entry.Searchable.Contains(term, StringComparison.OrdinalIgnoreCase)))
+        _rows.Matches = _searching ? _index.Where(entry =>
+            (_theme == GalleryTheme.All || _theme == entry.Destination.Theme) &&
+            terms.All(term => entry.Searchable.Contains(term, StringComparison.OrdinalIgnoreCase)))
             .OrderBy(entry => entry.Rank(search)).ToArray() : [];
         var results = (UiVirtualList<Rows>)Children[1];
         results.ItemCount = _rows.Matches.Length;
         results.Refresh();
         results.Offset = 0;
-        RequestRebuild();
+        Select(!_searching ? 0 : _rows.Matches.Length > 0 ? 1 : 2);
     }
 
     internal void OpenFirst(string query)
@@ -51,34 +65,10 @@ internal sealed class GalleryMenuSearch : UiArrangedChildrenWidget
             _rows.Open(0);
     }
 
-    private int ActiveIndex => !_searching ? 0 : _rows.Matches.Length > 0 ? 1 : 2;
-
-    protected override bool ShouldRenderChild(int index) => index == ActiveIndex;
-
-    protected override UiVector2 ArrangeChildren(UiControlContext context, Span<UiRect> bounds)
-    {
-        bounds.Clear();
-        var active = ActiveIndex;
-        var size = context.MeasureConstrained(Children[active], context.LayoutConstraints);
-        bounds[active] = new(0, 0, size.X, size.Y);
-        return size;
-    }
-
-    private static string NormalizeForSearch(string text)
-    {
-#if DUXEL_BROWSER
-        // The .NET browser runtime supports canonical normalization. Use native NFKC
-        // for compatibility characters (including full-width API names) on the web.
-        return GallerySite.Normalize(text);
-#else
-        return text.Normalize(NormalizationForm.FormKC);
-#endif
-    }
-
     private sealed class Entry(GalleryDestination destination, string? apiText)
     {
         internal GalleryDestination Destination => destination;
-        internal string Searchable { get; } = NormalizeForSearch(string.Join(' ', destination.Label, destination.Key, destination.Page,
+        internal string Searchable { get; } = UiTextNormalization.Compatibility(string.Join(' ', destination.Label, destination.Key, destination.Page,
             destination.Section, destination.Category, apiText));
 
         internal int Rank(string query)

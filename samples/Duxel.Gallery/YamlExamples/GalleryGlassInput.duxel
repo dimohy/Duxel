@@ -1,0 +1,10 @@
+schema: 1
+screen: GalleryGlassInput
+using: [Dux, Glass]
+state:
+  Address: ""
+view:
+  Input:
+    label: "Email"
+    value: { bind: Address }
+    options: { type: Email, required: true, clearable: true, placeholder: "you@example.com" }

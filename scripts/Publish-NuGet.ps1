@@ -87,6 +87,7 @@ $projects = [ordered]@{
 if ($PackageSet -in @("All", "Runtime")) {
     $projects['Duxel.Fluent2'] = 'src/Duxel.Fluent2/Duxel.Fluent2.csproj'
     $projects['Duxel.Material3'] = 'src/Duxel.Material3/Duxel.Material3.csproj'
+    $projects['Duxel.LiquidGlass'] = 'src/Duxel.LiquidGlass/Duxel.LiquidGlass.csproj'
     if ($GameRepository) {
         # Both repositories opt in explicitly. Place the game libraries before Gallery consumers.
         foreach ($id in 'Duxel.Game','Duxel.Game.Content','Duxel.Game.Server','Duxel.Scenes','Duxel.GameHost','Duxel.GameStudio') {
@@ -146,6 +147,18 @@ function Assert-ReleasePackage([string]$Path, [string]$Id, [hashtable]$Origin) {
             throw "Check the Apache-2.0 license and copyright in $Path"
         }
 
+        if ($Id -eq 'Duxel.LiquidGlass') {
+            foreach ($name in 'LiquidGlass-LICENSE.txt', 'DistortionWaves-LICENSE.txt', 'Glisse-LICENSE.txt') {
+                $notice = $archive.GetEntry("third-party/$name")
+                if (!$notice) { throw "Missing $name in $Path" }
+                $stream = $notice.Open()
+                try { $hash = (Get-FileHash -InputStream $stream -Algorithm SHA256).Hash }
+                finally { $stream.Dispose() }
+                if ($hash -ne (Get-FileHash -LiteralPath "$repoRoot/src/Duxel.LiquidGlass/ThirdParty/$name").Hash) {
+                    throw "Third-party notice mismatch for $name in $Path"
+                }
+            }
+        }
         foreach ($name in 'LICENSE', 'NOTICE') {
             $entry = $archive.GetEntry($name)
             if (-not $entry) { throw "Missing $name in $Path" }

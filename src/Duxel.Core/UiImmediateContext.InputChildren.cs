@@ -337,6 +337,42 @@ public sealed partial class UiImmediateContext
             Builder = owner.BeginInputSlotCapture();
         }
 
+        // Defer only inline paint. Nested popups still use their own presentation layers.
+        internal readonly CaptureScope Capture() => new(_owner, Builder);
+
+        internal readonly ref struct CaptureScope
+        {
+            private readonly UiImmediateContext _ui;
+            private readonly UiDrawListBuilder _parent;
+
+            internal CaptureScope(UiImmediateContext ui, UiDrawListBuilder builder)
+            {
+                _ui = ui;
+                _parent = ui._builder;
+                ui._builder = builder;
+            }
+
+            public void Dispose() => _ui._builder = _parent;
+        }
+
+        internal void Append(UiVector2 offset, float opacity)
+        {
+            if (opacity <= 0)
+                return;
+            if (offset == default && opacity == 1)
+            {
+                Append();
+                return;
+            }
+            Append(System.Numerics.Matrix3x2.CreateTranslation(offset.X, offset.Y), opacity);
+        }
+
+        internal void Append(System.Numerics.Matrix3x2 matrix, float opacity = 1)
+        {
+            _owner._builder.AppendTransformedWidget(Builder, matrix, _owner._displaySize, _owner.ResolveItemClipRect(), opacity);
+            _appended = true;
+        }
+
         internal void Append()
         {
             _owner._builder.AppendDeferredFrom(Builder);

@@ -23,6 +23,7 @@ public sealed unsafe partial class VulkanRendererBackend
         out CommandRecordStats recordStats)
     {
         var usesDepth = _frameUsesDepthLayers;
+        BeginBackdropFrame(drawData);
         PrepareCompiledLayerGroups(drawData, staticBindings);
         BeginCommandBufferRecording(commandBuffer);
         RecordPendingTextureShaderReadTransitions(commandBuffer);
@@ -49,8 +50,13 @@ public sealed unsafe partial class VulkanRendererBackend
         var contentPartial = _damagePartial;
         // A matching acquired image already contains the resolved pixels. A render
         // pass here would only load and resolve one unchanged pixel.
-        if (!contentEmpty)
+        for (int i = 0; i < _contentRepairs.Count; i++)
+        {
+            if (i > 0)
+                SynchronizeRepairAttachments(commandBuffer);
+            _damageArea = RepaintRectToRenderArea(_contentRepairs[i]);
             RecordRepairArea();
+        }
         foreach (var strip in _repaintBorderRepairs)
         {
             SynchronizeRepairAttachments(commandBuffer);
@@ -156,7 +162,7 @@ public sealed unsafe partial class VulkanRendererBackend
             PipelineStageFlags.ColorAttachmentOutputBit, 0, 1, &barrier, 0, null, 0, null);
     }
 
-    private void BeginRenderArea(CommandBuffer commandBuffer, uint imageIndex, bool usesDepth)
+    private void BeginRenderArea(CommandBuffer commandBuffer, uint imageIndex, bool usesDepth, bool resume = false)
     {
         var usesMsaa = _msaaSampleCount != SampleCountFlags.Count1Bit;
         var clearValue = new ClearValue
@@ -172,12 +178,12 @@ public sealed unsafe partial class VulkanRendererBackend
             ResolveMode = usesMsaa ? ResolveModeFlags.AverageBit : ResolveModeFlags.None,
             ResolveImageView = usesMsaa ? _swapchainImageViews[imageIndex] : default,
             ResolveImageLayout = usesMsaa ? ImageLayout.ColorAttachmentOptimal : ImageLayout.Undefined,
-            LoadOp = AttachmentLoadOp.Clear,
-            StoreOp = usesMsaa && !_damageEnabled ? AttachmentStoreOp.DontCare : AttachmentStoreOp.Store,
+            LoadOp = resume ? AttachmentLoadOp.Load : AttachmentLoadOp.Clear,
+            StoreOp = usesMsaa && !_damageEnabled && !_hasBackdropFilters ? AttachmentStoreOp.DontCare : AttachmentStoreOp.Store,
             ClearValue = clearValue,
         };
 
-        var depthAttachment = usesDepth ? PrepareDepthLayerAttachment(commandBuffer) : default;
+        var depthAttachment = usesDepth ? PrepareDepthLayerAttachment(commandBuffer, resume) : default;
         var renderingInfo = new RenderingInfo
         {
             SType = StructureType.RenderingInfo,
@@ -732,6 +738,13 @@ public sealed unsafe partial class VulkanRendererBackend
             in frameContext,
             ref state.Scissor))
         {
+            return;
+        }
+
+        if (command.UserData is UiBackdropFilterDraw filter && !state.Pipeline.Layer3DEnabled
+            && !_projectedPaintCapture && command.CircleCutoutIndexPlusOne == 0)
+        {
+            RecordBackdropFilter(filter, in command, imageIndex, in frameContext, ref state);
             return;
         }
 

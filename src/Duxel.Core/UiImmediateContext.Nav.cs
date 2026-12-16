@@ -47,7 +47,7 @@ public sealed partial class UiImmediateContext
         NavigateNav(nav, layout.Rows);
         // Collapsing a category retains its destination and moves hidden focus to the disclosure.
         for (var g = 0; g < nav.Groups.Length; g++)
-            if (!nav.IsGroupExpanded(g) && NavGroupContainsFocus(nav, g))
+            if (nav.IsGroupVisible(g) && !nav.IsGroupExpanded(g) && NavGroupContainsFocus(nav, g))
                 FocusGroupControl(nav.GroupIds[g], true);
         layout = nav.Prepare(context, true);
         var tabStart = _currentTabStops.Count;
@@ -110,7 +110,7 @@ public sealed partial class UiImmediateContext
             nav.CommitDestination(invoked);
         var selected = nav.Value.Value;
         for (var g = 0; g < nav.Groups.Length; g++)
-            if (!nav.IsGroupExpanded(g) && NavGroupContainsFocus(nav, g))
+            if (nav.IsGroupVisible(g) && !nav.IsGroupExpanded(g) && NavGroupContainsFocus(nav, g))
                 FocusGroupControl(nav.GroupIds[g], true);
         layout = nav.Prepare(context, true);
         origin = AllocateLayoutBox(ConstrainToLayout(layout.Size));

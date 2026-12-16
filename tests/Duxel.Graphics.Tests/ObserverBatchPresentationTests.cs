@@ -72,7 +72,7 @@ internal static class ObserverBatchPresentationTests
                 YamlComponentsPage.Title => node.Name is "StatusCard.duxel" or "GalleryYamlComponents.duxel",
                 _ => node.Name == csharpSourceName || node.Name == switchableSourceName
             }).ToArray();
-            check(GalleryPageFrame.HasSource(title) ? sources.Length == screen.SourceCountForPage(title) &&
+            check(GalleryPageFrame.HasSource(title) ? sources.Length == screen.SourceCountForPage(title, displayedOnly: true) &&
                 sources.All(source => source.ReadOnly != editable && source.Value is { Length: > 0 } &&
                     (!editable || source.Value == screen.YamlPage.Editor.Source))
                 : sources.Length == 0, "Gallery page source policy matches its functional or informational role : " + title);

@@ -1,10 +1,10 @@
 # Duxel
 
-> Duxel is a C# desktop UI library for Windows (Win32) and Linux (X11 or Xwayland). It renders with Vulkan. Build a shared UI in C# or compile YAML .duxel views with Duxel.Dsl. Fluent 2 and Material 3 are separate packages.
+> Duxel is a C# desktop UI library for Windows (Win32) and Linux (X11 or Xwayland). It renders with Vulkan. Build a shared UI in C# or compile YAML .duxel views with Duxel.Dsl. Fluent 2, Material 3 and Liquid Glass are separate packages.
 
 Base URL: https://raw.githubusercontent.com/dimohy/Duxel/main/
 
-These links track main. Match the consuming app's resolved package version before copying APIs. For NuGet 0.5.2 use the repository commit recorded in the package's .nuspec file in place of main. The shared and desktop libraries support .NET 8–11. Duxel.Game 0.5.2 and Duxel.Browser.App target .NET 11. Only native WebAssembly export uses the pinned .NET 12 development compiler and browser runtime on Windows x64. The file-based examples below use the .NET 11 SDK and a graphical session with Vulkan.
+These links track main. Match the consuming app's resolved package version before copying APIs. For NuGet 0.5.9 use the repository commit recorded in the package's .nuspec file in place of main. The shared and desktop libraries support .NET 8–11. Duxel.Game 0.5.2 and Duxel.Browser.App target .NET 11. Only native WebAssembly export uses the pinned .NET 12 development compiler and browser runtime on Windows x64. The file-based examples below use the .NET 11 SDK and a graphical session with Vulkan.
 
 ## License and attribution
 
@@ -15,6 +15,7 @@ These links track main. Match the consuming app's resolved package version befor
 
 - [AI guide and source map](https://raw.githubusercontent.com/dimohy/Duxel/main/docs/duxel-agent-reference.md): Version matching, API lookup, YAML menu example and troubleshooting.
 - [Package selection](https://raw.githubusercontent.com/dimohy/Duxel/main/docs/widget-sets.md): Choose a host, theme, Fluent 2 density and resizable pane layout.
+- [Liquid Glass](https://raw.githubusercontent.com/dimohy/Duxel/main/docs/liquid-glass.md) Duxel.LiquidGlass 0.5.9, 20 widgets, one transition and 76 Gallery examples.
 - [Gallery and Quick Note](https://raw.githubusercontent.com/dimohy/Duxel/main/README.md): Published Gallery launchers, two-file app, Hot Reload and expected results.
 - [C# without YAML](https://raw.githubusercontent.com/dimohy/Duxel/main/docs/getting-started-fba.md): Current NuGet example. Copy the two Host files below.
 - [Windows startup file](https://raw.githubusercontent.com/dimohy/Duxel/main/samples/fba/Host/Windows.cs): Save as Host/Windows.cs.
@@ -66,5 +67,6 @@ These links track main. Match the consuming app's resolved package version befor
 - [렌더링 실험](https://raw.githubusercontent.com/dimohy/Duxel/main/docs/rendering.ko.md) — 앱 간 글꼴·Vulkan 캐시 공유 방법과 장면 재사용, 렌더링 측정값 해석.
 - [게임과 에디터](https://raw.githubusercontent.com/dimohy/Duxel/main/docs/game.ko.md) — 갤러리와 게임 스튜디오에서 같은 장면을 실행하는 방법.
 - [위젯 세트](https://raw.githubusercontent.com/dimohy/Duxel/main/docs/widget-sets.ko.md): 패키지, 테마, Fluent 2 밀도, 분할선 선택.
+- [Liquid Glass](https://raw.githubusercontent.com/dimohy/Duxel/main/docs/liquid-glass.ko.md) Duxel.LiquidGlass 0.5.9, 위젯 20개, 전환 효과와 예제 76개.
 - [YAML 안내](https://raw.githubusercontent.com/dimohy/Duxel/main/docs/dsl.ko.md): 상태, 바인딩과 C# 동작.
 - [Material 3 구현 현황](https://raw.githubusercontent.com/dimohy/Duxel/main/docs/material3-coverage.ko.md): 구성요소별 동작과 사용법.

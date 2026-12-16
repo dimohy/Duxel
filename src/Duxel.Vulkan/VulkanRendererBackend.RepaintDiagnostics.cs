@@ -5,9 +5,9 @@ namespace Duxel.Vulkan;
 
 public sealed unsafe partial class VulkanRendererBackend
 {
-    private UiRect _repaintContentBounds, _repaintOutline;
-    private UiRect[] _repaintImageOutlines = [];
-    private UiRect _repaintMsaaOutline;
+    private UiRepaintRegions _repaintOutline;
+    private UiRepaintRegions[] _repaintImageOutlines = [];
+    private UiRepaintRegions _repaintMsaaOutline;
     private long _repaintUntil;
     private bool _repaintHighlightActive, _repaintDiagnosticRedraw;
     private readonly List<UiRect> _repaintBorderRepairs = [];
@@ -15,8 +15,6 @@ public sealed unsafe partial class VulkanRendererBackend
     private void PrepareRepaintHighlight(UiDrawData data, uint imageIndex)
     {
         _repaintBorderRepairs.Clear();
-        _repaintContentBounds = _damageEmpty ? default : new(_damageArea.Offset.X, _damageArea.Offset.Y,
-            _damageArea.Extent.Width, _damageArea.Extent.Height);
         _repaintDiagnosticRedraw = false;
         if (!data.RepaintHighlights && _repaintImageOutlines.Length == 0)
         {
@@ -25,27 +23,29 @@ public sealed unsafe partial class VulkanRendererBackend
         }
         if (_repaintImageOutlines.Length != _damageImages.Length)
         {
-            _repaintImageOutlines = new UiRect[_damageImages.Length];
+            _repaintImageOutlines = new UiRepaintRegions[_damageImages.Length];
             _repaintMsaaOutline = default;
         }
         var now = Stopwatch.GetTimestamp();
-        if (data.RepaintHighlights && !data.RepaintDiagnosticCleanup && _repaintContentBounds.Width > 0)
+        if (data.RepaintHighlights && !data.RepaintDiagnosticCleanup && _contentRepairs.Count > 0)
         {
-            _repaintOutline = _repaintContentBounds;
+            _repaintOutline = _contentRepairs;
             _repaintUntil = now + Stopwatch.Frequency / 5;
         }
         _repaintHighlightActive = data.RepaintHighlights && now < _repaintUntil;
         var current = _repaintHighlightActive ? _repaintOutline : default;
-        var previous = _repaintImageOutlines[imageIndex];
-        var previousMsaa = _msaaSampleCount != SampleCountFlags.Count1Bit ? _repaintMsaaOutline : previous;
-        if (previous != current || previousMsaa != current)
-        {
-            if (previous != current)
-                AddBorderRepair(previous);
-            if (previousMsaa != previous && previousMsaa != current)
-                AddBorderRepair(previousMsaa);
-            AddBorderRepair(current);
-        }
+        ref readonly var previous = ref _repaintImageOutlines[imageIndex];
+        bool msaa = _msaaSampleCount != SampleCountFlags.Count1Bit;
+        for (int i = 0; i < previous.Count; i++)
+            if (!current.Contains(previous[i]))
+                AddBorderRepair(previous[i]);
+        if (msaa)
+            for (int i = 0; i < _repaintMsaaOutline.Count; i++)
+                if (!current.Contains(_repaintMsaaOutline[i]) && !previous.Contains(_repaintMsaaOutline[i]))
+                    AddBorderRepair(_repaintMsaaOutline[i]);
+        for (int i = 0; i < current.Count; i++)
+            if (!previous.Contains(current[i]) || msaa && !_repaintMsaaOutline.Contains(current[i]))
+                AddBorderRepair(current[i]);
         _repaintImageOutlines[imageIndex] = current;
         _repaintMsaaOutline = current;
         _repaintDiagnosticRedraw = _repaintBorderRepairs.Count != 0;
@@ -57,23 +57,26 @@ public sealed unsafe partial class VulkanRendererBackend
         // Split any strip crossing the content repair so we do not redraw that work.
         Span<UiRect> strips = stackalloc UiRect[4];
         foreach (var strip in strips[..GetRepaintBorder(outline, strips)])
-        {
-            var overlap = IntersectRepaintRects(strip, _repaintContentBounds);
-            if (overlap.Width <= 0 || overlap.Height <= 0)
-            {
-                Add(strip);
-                continue;
-            }
-            var right = overlap.X + overlap.Width;
-            var bottom = overlap.Y + overlap.Height;
-            Add(new(strip.X, strip.Y, strip.Width, overlap.Y - strip.Y));
-            Add(new(strip.X, bottom, strip.Width, strip.Y + strip.Height - bottom));
-            Add(new(strip.X, overlap.Y, overlap.X - strip.X, overlap.Height));
-            Add(new(right, overlap.Y, strip.X + strip.Width - right, overlap.Height));
-        }
+            Add(strip, 0);
 
-        void Add(UiRect strip)
+        void Add(UiRect strip, int start)
         {
+            if (strip.Width <= 0 || strip.Height <= 0)
+                return;
+            for (int i = start; i < _contentRepairs.Count; i++)
+            {
+                var overlap = IntersectRepaintRects(strip, _contentRepairs[i]);
+                if (overlap.Width <= 0 || overlap.Height <= 0)
+                    continue;
+                var right = overlap.X + overlap.Width;
+                var bottom = overlap.Y + overlap.Height;
+                Add(new(strip.X, strip.Y, strip.Width, overlap.Y - strip.Y), i + 1);
+                Add(new(strip.X, bottom, strip.Width, strip.Y + strip.Height - bottom), i + 1);
+                Add(new(strip.X, overlap.Y, overlap.X - strip.X, overlap.Height), i + 1);
+                Add(new(right, overlap.Y, strip.X + strip.Width - right, overlap.Height), i + 1);
+                return;
+            }
+            _damageTracker.ExpandBackdropRepair(ref strip);
             if (strip.Width > 0 && strip.Height > 0 && !_repaintBorderRepairs.Contains(strip))
                 _repaintBorderRepairs.Add(strip);
         }
@@ -121,13 +124,16 @@ public sealed unsafe partial class VulkanRendererBackend
             return;
         Span<UiRect> strips = stackalloc UiRect[4];
         var area = new UiRect(_damageArea.Offset.X, _damageArea.Offset.Y, _damageArea.Extent.Width, _damageArea.Extent.Height);
-        var rectangles = stackalloc ClearRect[4];
+        var rectangles = stackalloc ClearRect[4 * UiRepaintRegions.Capacity];
         var count = 0u;
-        foreach (var strip in strips[..GetRepaintBorder(_repaintOutline, strips)])
+        for (int i = 0; i < _repaintOutline.Count; i++)
         {
-            var clipped = IntersectRepaintRects(strip, area);
-            if (clipped.Width > 0 && clipped.Height > 0)
-                rectangles[count++] = new() { Rect = RepaintRectToRenderArea(clipped), LayerCount = 1 };
+            foreach (var strip in strips[..GetRepaintBorder(_repaintOutline[i], strips)])
+            {
+                var clipped = IntersectRepaintRects(strip, area);
+                if (clipped.Width > 0 && clipped.Height > 0)
+                    rectangles[count++] = new() { Rect = RepaintRectToRenderArea(clipped), LayerCount = 1 };
+            }
         }
         if (count == 0)
             return;

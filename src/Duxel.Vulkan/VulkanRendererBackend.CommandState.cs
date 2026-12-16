@@ -120,13 +120,7 @@ public sealed unsafe partial class VulkanRendererBackend
     private const uint PremultipliedImageModeBit = 0x40000000u;
     private const uint TintFromTextureAlphaModeBit = 0x20000000u;
 
-    private static bool IsPixelAlignedPlane(System.Numerics.Matrix4x4 transform)
-        => transform == System.Numerics.Matrix4x4.CreateTranslation(0, 0, transform.M43);
-
-    private static bool IsScreenAlignedScene(UiLayer3D scene)
-        => scene.IsScreenSpacePresentation && !scene.WriteDepth && scene.DepthScopeId == UiLayer3D.PresentationDepthScopeId
-            && scene.Transform.M43 is >= 0 and <= 1
-            && scene.Viewport is null && scene.PlaneModel is null && IsPixelAlignedPlane(scene.Transform);
+    private static bool IsScreenAlignedScene(UiLayer3D scene) => scene.IsPixelAlignedPresentation;
 
     private struct CommandDescriptorState
     {

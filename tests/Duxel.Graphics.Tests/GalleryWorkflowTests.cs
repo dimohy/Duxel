@@ -93,10 +93,11 @@ internal static class GalleryWorkflowTests
                 "colored runs mix with C# syntax and Korean Markdown without additional whitespace");
         var known = gallery.PageTitles.ToArray();
         var missing = known.Where(page => (gallery.NavigationKindForPage(page) == GalleryDestinationKind.Fluent ||
-            page.StartsWith("Material 3 / ", StringComparison.Ordinal)) && gallery.ApisForPage(page).Length == 0).ToArray();
+            page.StartsWith("Material 3 / ", StringComparison.Ordinal) || page.StartsWith(GlassGallery.Prefix, StringComparison.Ordinal)) &&
+            gallery.ApisForPage(page).Length == 0).ToArray();
         var broken = known.SelectMany(gallery.ApisForPage).Where(k => GalleryApiIndex.Find(k) is null).ToArray();
         check(missing.Length == 0 && broken.Length == 0,
-            $"All Fluent and Material routes map to public APIs ({known.Count(p => gallery.ApisForPage(p).Length > 0)} reference pages). Missing: " +
+            $"All Fluent, Material and Liquid Glass routes map to public APIs ({known.Count(p => gallery.ApisForPage(p).Length > 0)} reference pages). Missing: " +
             string.Join(", ", missing) + ". Unresolved: " + string.Join(", ", broken));
         var sceneApis = new[] { "Moonlake", "Sprite throughput", "Layers and caching", "Camera and picking",
             "GPU particle simulation", "Motion and easing", BezierPage.PageTitle, WindpostPage.PageTitle, "렌더링" }

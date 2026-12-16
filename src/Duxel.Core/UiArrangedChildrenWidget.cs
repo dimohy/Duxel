@@ -78,7 +78,8 @@ public abstract class UiArrangedChildrenWidget : UiMultiChildWidget
                 };
                 var child = Children[i];
                 var paint = ui.SiblingPaint(child.WillPaintAboveSiblings(ui), ref raised);
-                ui.RenderParentDataChild(child, null, bounds, root, paint: paint);
+                var clip = AllowsContentOverflow && child.AllowsVisualOverflow ? ui.ControlClipRect : root;
+                ui.RenderParentDataChild(child, null, bounds, clip, paint: paint);
             }
             UiImmediateContext.AppendSiblingPaint(ref raised);
         }

@@ -43,13 +43,50 @@ export async function start(canvas, status, contacts = null) {
     const renderer = gpu ?? createRenderer(canvas, runtime);
     // BrowserRenderer.DrawRecord uses 16 consecutive 32-bit words. Refresh
     // views for every batch because Wasm memory can grow between imports.
-    const { state, draw } = renderer;
+    const { state, draw, target } = renderer;
+    // Outlines are a diagnostic layer. Never copy their green pixels back
+    // into a lens or leave them in the retained multisample attachment.
+    const outlines = [];
+    let canvasBounds;
+    renderer.highlight = (pointer, count) => {
+        if (count || outlines.length) {
+            const values = runtime.localHeapViewF32();
+            while (outlines.length > count) outlines.pop().remove();
+            const sx = canvasBounds.width / canvas.width, sy = canvasBounds.height / canvas.height;
+            for (let i = 0, at = pointer >>> 2; i < count; i++, at += 4) {
+                if (i === outlines.length) {
+                    const frame = document.createElement("div");
+                    frame.setAttribute("aria-hidden", "true");
+                    frame.style.cssText = "position:fixed;pointer-events:none;box-sizing:border-box;z-index:2147483647";
+                    document.body.appendChild(frame);
+                    outlines.push(frame);
+                }
+                const style = outlines[i].style;
+                style.left = canvasBounds.left + values[at] * sx + "px";
+                style.top = canvasBounds.top + values[at+1] * sy + "px";
+                style.width = values[at+2] * sx + "px";
+                style.height = values[at+3] * sy + "px";
+                style.boxShadow = "inset 0 0 0 " + (2 * sx) + "px #1aff4d";
+            }
+        }
+    };
+    renderer.target = (id,x,y,w,h,width,height,areas,count) => {
+        if (!id) {
+            const values = runtime.localHeapViewF32();
+            let pixels = count ? 0 : canvas.width * canvas.height;
+            for (let i = 0, at = areas >>> 2; i < count; i++, at += 4)
+                pixels += values[at+2] * values[at+3];
+            renderer.statistics.repaintRegions = count || 1;
+            renderer.statistics.repaintPixels = pixels;
+        }
+        target(id,x,y,w,h,width,height,areas,count);
+    };
     renderer.batch = (pointer, count) => {
         const f = runtime.localHeapViewF32(), i = runtime.localHeapViewI32();
         for (let at = pointer >>> 2, end = at + count * 16; at < end; at += 16) {
             const flags = i[at + 9];
             state(f[at], f[at + 1], f[at + 2], f[at + 3], f[at + 4], f[at + 5], f[at + 6],
-                i[at + 7], i[at + 8], (flags & 1) !== 0, i[at + 10], (flags & 2) !== 0);
+                i[at + 7], i[at + 8], (flags & 1) !== 0, i[at + 10], (flags & 2) !== 0, flags >>> 2);
             draw(i[at + 11], i[at + 12], i[at + 13], i[at + 14], i[at + 15]);
         }
     };
@@ -120,6 +157,8 @@ export async function start(canvas, status, contacts = null) {
         try {
             const idle = parked ? Math.max(0, time - parked) * .001 : 0;
             parked = 0;
+            canvasBounds = bounds;
+            renderer.statistics.repaintRegions = renderer.statistics.repaintPixels = 0;
             const wait = host.Frame(time, bounds.width, bounds.height, scale, idle, !document.hasFocus(), reducedMotion.matches);
             if (gpu && !synced && ++submitted % groupSize === 0) {
                 const through = submitted;
@@ -175,8 +214,9 @@ export async function start(canvas, status, contacts = null) {
         returnText: value => { response = value; },
         reportError: message => { failure = message; },
         ...text, unicode, gl: renderer, requestFrame,
-        normalize: text => text.normalize("NFKC"),
+        normalize: (text, decompose) => text.normalize(decompose ? "NFKD" : "NFKC"),
         query: key => query.get(key) || "",
+        setTitle(title) { document.title = title; },
         navigate(lang, page) {
             const next = new URL(location.href);
             next.searchParams.set("lang", lang);
@@ -220,6 +260,7 @@ export async function start(canvas, status, contacts = null) {
         observer.disconnect();
         events.abort();
         host.Close();
+        for (const frame of outlines) frame.remove();
         renderer.dispose();
     }, { signal });
     window.duxel = { stats, requestFrame };

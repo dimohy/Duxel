@@ -276,7 +276,11 @@ public sealed partial class UiImmediateContext
                 if (RequestOverlayChange(input, false, false))
                     return;
             }
-            if (options.TrapFocus && !focusableTooltip && input.HadFocusWithin && !within && _state.FocusedId != root && !opened)
+            // Pointer down clears the old focus before the child (including a menu
+            // in a higher popup tier) processes the press. It hasn't left the trap.
+            var transferringFocus = _state.FocusedId is null && !outsidePress && (_leftMousePressed || _rightMousePressed);
+            if (options.TrapFocus && !focusableTooltip && input.HadFocusWithin && !within && _state.FocusedId != root &&
+                !opened && !transferringFocus)
             {
                 if (RequestOverlayChange(input, false, false))
                     return;

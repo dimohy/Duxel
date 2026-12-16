@@ -55,7 +55,8 @@ public sealed partial class UiImmediateContext
 {
     private Dictionary<string, UiFluentSwitchMotion>? _switchMotion;
     private int _switchMotionSweepFrame;
-    internal bool HostPrefersReducedMotion { get; set; }
+    /// <summary>Indicates that the host requests reduced movement for this frame.</summary>
+    public bool HostPrefersReducedMotion { get; internal set; }
 
     internal UiSwitchMotionFrame SampleSwitchMotion(string id, bool on, UiSwitchPaint paint, bool reducedMotion)
     {

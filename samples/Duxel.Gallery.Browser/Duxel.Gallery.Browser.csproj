@@ -18,7 +18,8 @@
   <ItemGroup>
     <SupportedPlatform Include="browser" />
     <Compile Include="../../tests/GalleryBrowserVerification.cs" Condition="'$(DuxelGalleryVerification)' == 'true'" />
-    <Content Include="wwwroot/index.html" CopyToPublishDirectory="Always" />
+    <!-- Publish only. Explicit output metadata prevents a second target path in the .NET 11 SDK. -->
+    <Content Include="wwwroot/index.html" CopyToOutputDirectory="Never" CopyToPublishDirectory="Always" />
     <Compile Include="../Shared/DemoTextAutofill.cs" Link="Shared/DemoTextAutofill.cs" />
     <Compile Include="../Shared/DemoTextClassification.cs" Link="Shared/DemoTextClassification.cs" />
     <Compile Include="../Shared/DemoHorizontalScroll.cs" Link="Shared/DemoHorizontalScroll.cs" />
@@ -31,6 +32,7 @@
     <ProjectReference Include="../../src/Duxel.Vulkan/Duxel.Vulkan.csproj" PrivateAssets="all" />
     <ProjectReference Include="../../src/Duxel.Fluent2/Duxel.Fluent2.csproj" />
     <ProjectReference Include="../../src/Duxel.Material3/Duxel.Material3.csproj" />
+    <ProjectReference Include="../../src/Duxel.LiquidGlass/Duxel.LiquidGlass.csproj" />
     <PackageReference Include="Duxel.Game" Version="$(DuxelGameVersion)" GeneratePathProperty="true" />
     <PackageReference Include="Duxel.Scenes" Version="$(DuxelGameVersion)" GeneratePathProperty="true" />
     <ProjectReference Include="../../src/Duxel.Browser.App/Duxel.Browser.App.csproj" />
@@ -44,18 +46,18 @@
     <EmbeddedResource Include="../../tests/Duxel.Svg.Managed.Tests/Fixtures/Browser/**/*.svg;../../tests/Duxel.Svg.Managed.Tests/Fixtures/Browser/**/*.browser.png;../../tests/Duxel.Svg.Managed.Tests/Fixtures/Browser/**/*.json"
                       LogicalName="DuxelAssets/Assets/Svg/Browser/%(RecursiveDir)%(Filename)%(Extension)" />
     <DuxelPreviewAsset Include="fonts/NotoSansCJKsc-Regular.otf" />
-    <Content Include="../../LICENSE" Link="wwwroot/ThirdParty/Duxel.LICENSE.txt" CopyToPublishDirectory="PreserveNewest" />
-    <Content Include="../../NOTICE" Link="wwwroot/ThirdParty/Duxel.NOTICE.txt" CopyToPublishDirectory="PreserveNewest" />
-    <Content Include="../../src/Duxel.Material3/Duxel.Material3.LICENSE.txt;../../src/Duxel.Material3/ThirdParty/AndroidX-LICENSE.txt;../../src/Duxel.Fluent2/Assets/FluentIcons/FluentSystemIcons-LICENSE.txt;../Duxel.Gallery/Assets/Fonts/NotoSansThai/OFL.txt"
-             Link="wwwroot/ThirdParty/%(Filename)%(Extension)" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="../../LICENSE" Link="wwwroot/ThirdParty/Duxel.LICENSE.txt" CopyToOutputDirectory="Never" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="../../NOTICE" Link="wwwroot/ThirdParty/Duxel.NOTICE.txt" CopyToOutputDirectory="Never" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="../../src/Duxel.LiquidGlass/ThirdParty/*-LICENSE.txt;../../src/Duxel.Material3/Duxel.Material3.LICENSE.txt;../../src/Duxel.Material3/ThirdParty/AndroidX-LICENSE.txt;../../src/Duxel.Fluent2/Assets/FluentIcons/FluentSystemIcons-LICENSE.txt;../Duxel.Gallery/Assets/Fonts/NotoSansThai/OFL.txt"
+             Link="wwwroot/ThirdParty/%(Filename)%(Extension)" CopyToOutputDirectory="Never" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="../../src/Duxel.Material3/ThirdParty/Hyphenation/*/*.lic.txt"
-             Link="wwwroot/ThirdParty/Hyphenation/%(Filename)%(Extension)" CopyToPublishDirectory="PreserveNewest" />
+             Link="wwwroot/ThirdParty/Hyphenation/%(Filename)%(Extension)" CopyToOutputDirectory="Never" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="../../src/Duxel.Material3/ThirdParty/Hyphenation/**/NOTICE"
-             Link="wwwroot/ThirdParty/Hyphenation/%(RecursiveDir)NOTICE.txt" CopyToPublishDirectory="PreserveNewest" />
-    <Content Include="../Duxel.Gallery/Assets/Fonts/NotoSansCJK/LICENSE.txt" Link="wwwroot/ThirdParty/NotoSansCJK-LICENSE.txt" CopyToPublishDirectory="PreserveNewest" />
-    <Content Include="../../src/Duxel.Core/Duxel.Core.ThirdPartyNotices.txt" Link="wwwroot/ThirdParty/Duxel.Core.ThirdPartyNotices.txt" CopyToPublishDirectory="PreserveNewest" />
+             Link="wwwroot/ThirdParty/Hyphenation/%(RecursiveDir)NOTICE.txt" CopyToOutputDirectory="Never" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="../Duxel.Gallery/Assets/Fonts/NotoSansCJK/LICENSE.txt" Link="wwwroot/ThirdParty/NotoSansCJK-LICENSE.txt" CopyToOutputDirectory="Never" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="../../src/Duxel.Core/Duxel.Core.ThirdPartyNotices.txt" Link="wwwroot/ThirdParty/Duxel.Core.ThirdPartyNotices.txt" CopyToOutputDirectory="Never" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="../Duxel.Gallery/Assets/Fonts/NotoSansCJK/*.otf"
-             Link="wwwroot/fonts/%(Filename)%(Extension)" CopyToPublishDirectory="PreserveNewest" />
+             Link="wwwroot/fonts/%(Filename)%(Extension)" CopyToOutputDirectory="Never" CopyToPublishDirectory="PreserveNewest" />
     <EmbeddedResource Include="../Duxel.Gallery/Assets/Localization/GalleryLocalization.tsv" LogicalName="$(GalleryResourcePrefix)GalleryLocalization.tsv" />
     <EmbeddedResource Include="$(PkgDuxel_Game)/game-sources/*.cs;$(PkgDuxel_Scenes)/scene-sources/*.cs;../../src/Duxel.Core/UiImmediateContext.Layers.cs;../../src/Duxel.Core/UiImmediateContext.Animation.cs;../../src/Duxel.Core/UiGpuParticles.cs;../../src/Duxel.Core/UiCamera2D.cs;../../src/Duxel.Core/UiParallaxCamera.cs;../../src/Duxel.Core/UiDrawListBuilder.Sprites.cs" LogicalName="$(GalleryResourcePrefix)GallerySource.%(Filename)%(Extension)" />
     <EmbeddedResource Include="../../src/Duxel.Material3/ThirdParty/Hyphenation/Dictionaries/*.hyb;../../src/Duxel.Material3/ThirdParty/Hyphenation/manifest.json"

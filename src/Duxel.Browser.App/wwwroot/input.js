@@ -3,7 +3,7 @@ const keys = {
     ArrowUp: "UpArrow", ArrowLeft: "LeftArrow", ArrowRight: "RightArrow", ArrowDown: "DownArrow",
     NumpadEnter: "Enter", Backspace: "Backspace", Delete: "Delete", Enter: "Enter", Escape: "Escape", Space: "Space",
     Tab: "Tab", End: "End", Home: "Home", PageUp: "PageUp", PageDown: "PageDown", Insert: "Insert",
-    ContextMenu: "ContextMenu"
+    ContextMenu: "ContextMenu", Period: "Period"
 };
 const mods = e => Number(e.ctrlKey || e.metaKey) | (e.shiftKey << 1) | (e.altKey << 2) | (e.metaKey << 3);
 

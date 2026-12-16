@@ -43,14 +43,14 @@ public sealed unsafe partial class VulkanRendererBackend
         if (!_presentationReuseEnabled || invalidationSequence is not { } sequence || !_presentedDamageValid || !_damageEnabled
             || _presentedInvalidationSequence != sequence || _platform.IsInteractingResize
             || HasPendingPresentationWork || data.TextureUpdates.Count != 0
-            || _repaintHighlightActive || _repaintMsaaOutline.Width > 0 || HasDirtyPaintGroups())
+            || _repaintHighlightActive || _repaintMsaaOutline.Count > 0 || HasDirtyPaintGroups())
             return false;
         var allowed = true;
         SelectValidationPresentationReuse(ref allowed);
         if (!allowed)
             return false;
         foreach (var outline in _repaintImageOutlines)
-            if (outline.Width > 0)
+            if (outline.Count > 0)
                 return false;
         // Scene-generated/depth work must retain its execution contract even when
         // its CPU command bytes are unchanged.
@@ -63,7 +63,7 @@ public sealed unsafe partial class VulkanRendererBackend
             || _damageCurrent.Count != _damageLatest.Count)
             return false;
         for (var i = 0; i < _damageCurrent.Count; i++)
-            if (!EquivalentDamageSnapshot(_damageCurrent[i], _damageLatest[i]))
+            if (!UiDamageTracker.EquivalentDamageSnapshot(_damageCurrent[i], _damageLatest[i]))
                 return false;
 
         // No image or acquire semaphore has been taken. Acknowledge CPU work

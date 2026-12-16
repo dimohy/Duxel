@@ -1,0 +1,21 @@
+schema: 1
+screen: GalleryGlassSearch
+using: [Dux, Glass]
+state:
+  Choice: { type: 'string?', initial: null }
+view:
+  Search:
+    label: "Search"
+    selected: { bind: Choice }
+    layers:
+      - value: apps
+        label: "Apps"
+        items:
+          - { value: maps, label: "Maps" }
+          - { value: calendar, label: "Calendar" }
+      - value: people
+        label: "People"
+        items:
+          - { value: nora, label: "Nora" }
+          - { value: min, label: "Min" }
+    options: { limit: 3, layersAfter: 500, placeholder: "Search" }

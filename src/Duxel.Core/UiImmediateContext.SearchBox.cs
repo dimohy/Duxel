@@ -168,7 +168,7 @@ public sealed partial class UiImmediateContext
         finally { _accessibilityWidget = widget; }
     }
 
-    private UiInputEditResult ReconcileInputEdit(string id, string text, UiInputEditResult edit, in UiInputLayout layout,
+    internal UiInputEditResult ReconcileInputEdit(string id, string text, UiInputEditResult edit, in UiInputLayout layout,
         bool preserveHistory = false, string? editedSource = null, bool clearedComposition = false)
     {
         editedSource ??= edit.Text;

@@ -29,6 +29,33 @@ public readonly record struct UiDialogMetrics(float Padding, float Gap, float Co
 
 public interface IUiDialogPresentation : IUiSurfacePresentation;
 
+internal enum UiDialogDismissReason { Escape, OutsidePress, FocusLeft }
+
+/// <summary>Optional live portal presentation. The dialog still owns its scroll viewport and input lifetime.</summary>
+internal interface IUiDialogSurfaceEffect
+{
+    UiRect Viewport(UiRect display);
+    UiRect Arrange(UiRect centered, UiRect viewport);
+    void Paint(UiControlContext context, UiRect bounds, UiRect viewport);
+    UiDialogContentLayer? ContentLayer => null;
+    float WindowMargin => 0;
+    bool AcceptCommandPeriod => false;
+    bool Dismiss(UiDialogDismissReason reason);
+    bool DismissOnBlur { get; }
+    bool TrapFocus { get; }
+    int InitialFocus { get; }
+}
+
+// A live surface samples the current backdrop. Capture just the foreground so its exit
+// can continue after the widget releases focus, without rendering an input a second time.
+internal readonly record struct UiDialogContentLayer(UiPaintGroup Paint, float Scale, float Opacity,
+    System.Numerics.Matrix3x2? Transform = null)
+{
+    internal System.Numerics.Matrix3x2 Resolve(UiRect bounds) => Transform ??
+        System.Numerics.Matrix3x2.CreateScale(Scale, new System.Numerics.Vector2(
+            bounds.X + bounds.Width / 2, bounds.Y + bounds.Height / 2));
+}
+
 internal sealed class UiDialogInputState : UiOverlayInputState
 {
     internal UiDialogInputState() => EndsTextInputOnClose = true;
@@ -74,6 +101,7 @@ public class UiDialog<TCloseBehavior, TPresentation> : UiControlWidget
     internal Action<float>? ConfigureBodyHeight { get; init; }
     internal Func<UiControlContext, UiRect, UiRoundedSurfaceStyle>? ResolveSurfaceStyle { get; init; }
     internal Action? DismissRequested { get; init; }
+    internal IUiDialogSurfaceEffect? SurfaceEffect { get; init; }
     internal bool DismissOnBack { get; init; }
     internal bool AllowAlertLightDismiss { get; init; }
     internal float MinimumBodyWidth { get; init; }

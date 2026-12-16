@@ -1,0 +1,15 @@
+schema: 1
+screen: GalleryGlassTabs
+using: [Dux, Glass]
+state:
+  Period: { type: 'string?', initial: week }
+view:
+  Tabs:
+    label: "Range"
+    value: { bind: Period }
+    items:
+      - { value: day, label: "Day" }
+      - { value: week, label: "Week" }
+      - { value: month, label: "Month" }
+      - { value: year, label: "Year" }
+    options: { size: Medium, vertical: false }

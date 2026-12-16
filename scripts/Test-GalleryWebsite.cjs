@@ -64,23 +64,38 @@ async function verify(browser, width, deviceScaleFactor, lang, rotate) {
         assert.equal(await scene.locator("canvas").count(), 0, "Release the poster after the first frame");
         assert.equal(await page.locator("#backend").textContent(), renderer === "webgpu" ? "WebGPU" : "WebGL 2");
         const clockExpected = view.width * 112 / view.height > 165;
-        assert(result.clock.every(n => clockExpected ? n > 2250 : n < 200), id + " clock cropped");
+        const compact = view.width * .298 - 10 * view.height / 112 < 126;
+        assert(result.clock.every(n => !clockExpected ? n < 200 : compact ? n > 960 && n < 1500 : n > 2250),
+            id + " clock cropped or misplaced");
         assert.deepEqual(result.gaps, [0, 0], id + " one-pixel gaps in adjacent blocks");
         // Antialiasing differs on rotated sails and text. A cropped or shifted scene fails this limit.
         assert(result.changed < .075 && result.mae < 4, id + " poster does not match WindmillScene");
         assert.deepEqual(errors, []);
-        const night = page.locator('[data-hour="21"]');
-        await night.click();
-        assert.equal(await night.getAttribute("aria-pressed"), "true");
+        async function showHour(hour, name) {
+            const button = page.locator(`[data-hour="${hour}"]`);
+            const frame = await page.evaluate(() => document.querySelector("#scene iframe").contentWindow.duxel.stats.frames);
+            await button.click();
+            assert.equal(await button.getAttribute("aria-pressed"), "true");
+            await page.waitForFunction(previous =>
+                document.querySelector("#scene iframe").contentWindow.duxel.stats.frames > previous, frame);
+            return page.evaluate(comparePixels, { sky: await capture(name), hour, view });
+        }
+        const moon = await showHour(21, "night");
         assert.equal(await page.locator("#motion").isEnabled(), true);
-        return { id, ...result };
+        console.log(id, "night", JSON.stringify(moon));
+        assert(moon.lit > 60 && moon.lit < 155, id + " crescent hidden or full");
+        assert(moon.halo > .85, id + " opaque disk or clock obscures the halo inside the crescent");
+        const sun = await showHour(12, "noon");
+        assert(sun.lit > 235, id + " sun obscured after returning to daylight");
+        assert.deepEqual(errors, []);
+        return { id, ...result, moon, sun };
     } finally {
         resume();
         await context.close();
     }
 }
 
-function comparePixels({ frozen, live, view }) {
+function comparePixels({ frozen, live, sky, hour, view }) {
     async function frame(encoded) {
         const raw = Uint8Array.from(atob(encoded), c => c.charCodeAt(0));
         const image = await createImageBitmap(new Blob([raw], { type: "image/png" }));
@@ -94,16 +109,32 @@ function comparePixels({ frozen, live, view }) {
             let n = 0;
             for (let y = Math.floor(top * sy); y < bottom * sy; y++)
                 for (let x = Math.ceil(left * sx); x < right * sx; x++)
-                    if (test((y * width + x) * 4)) n++;
+                    if (test((y * width + x) * 4, x / sx, y / sy)) n++;
             return n;
         };
-        const clock = count(19, 19, 119, 47, i => data[i] < 70 && data[i+1] < 88 && data[i+2] < 95) / (sx * sy);
+        if (sky) {
+            // Positions in WindmillScene's 112-unit sky at noon and at 21:00.
+            const unit = view.height / 112, cx = view.width * (hour === 12 ? .253 : .334);
+            const cy = (hour === 12 ? 14 : 23) * unit;
+            const disk = (x, y, radius, test) => count(x - radius, y - radius, x + radius, y + radius,
+                (i, px, py) => (px - x) ** 2 + (py - y) ** 2 <= radius ** 2 && test(i));
+            const bright = disk(cx, cy, 10 * unit, i => data[i] > 230 && data[i + 1] > 215 && data[i + 2] > 160);
+            const lit = Math.round(bright / (sx * sy * unit ** 2));
+            if (hour === 12) return { lit };
+            // The hollow side should show the translucent glow over the sky. A solid
+            // navy circle erases it, while an uncut full moon is too bright here.
+            const inner = test => disk(cx + 4 * unit, cy - 2 * unit, 3 * unit, test);
+            const halo = inner(i => data[i] > 70 && data[i] < 160 && data[i + 2] > data[i]);
+            return { lit, halo: halo / inner(() => true) };
+        }
+        const clock = count(11, 19, 119, 47, i => data[i] < 70 && data[i+1] < 88 && data[i+2] < 95) / (sx * sy);
         const ridge = i => (data[i] === 168 && data[i+1] === 132 && data[i+2] === 154)
             || (data[i] === 113 && data[i+1] === 110 && data[i+2] === 137);
         const gaps = count(2, .4 * view.height, view.width - 4, .6 * view.height,
             i => !ridge(i) && ridge(i-4) && ridge(i+4) && data[i-4] === data[i+4]);
         return { data, clock: Math.round(clock), gaps };
     }
+    if (sky) return frame(sky);
     return Promise.all([frame(frozen), frame(live)]).then(([a, b]) => {
         if (a.data.length !== b.data.length) throw Error("The preview dimensions changed on startup");
         let changed = 0, sum = 0;

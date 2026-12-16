@@ -91,7 +91,7 @@ public sealed unsafe partial class VulkanRendererBackend
         order = null;
         var isStaticLayerReplay = !string.IsNullOrWhiteSpace(drawList.StaticGeometryKey)
             && IsStaticLayerGeometryTag(drawList.StaticGeometryKey, out _);
-        if (!CanScheduleDrawList(isStaticLayerReplay))
+        if (!CanScheduleDrawList(isStaticLayerReplay) || (drawList.GetCommandFeatures() & UiDrawCommandFeatures.BackdropFilter) != 0)
         {
             return CommandScheduleResult.Disabled;
         }

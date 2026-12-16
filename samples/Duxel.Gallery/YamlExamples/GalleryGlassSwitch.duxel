@@ -1,0 +1,10 @@
+schema: 1
+screen: GalleryGlassSwitch
+using: [Dux, Glass]
+state:
+  Enabled: true
+view:
+  Switch:
+    label: "Notifications"
+    value: { bind: Enabled }
+    options: { description: "Banners and sounds", size: Large, labelFirst: false }

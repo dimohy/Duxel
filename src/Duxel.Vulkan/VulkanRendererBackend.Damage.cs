@@ -7,29 +7,11 @@ namespace Duxel.Vulkan;
 
 public sealed unsafe partial class VulkanRendererBackend
 {
-    // Preserve each acquired image independently: it may be several frames old.
-    // Snapshots own only changing command bytes; resident geometry uses its revision contract.
-    private sealed class DamageCommand
-    {
-        public UiDrawCommand Command;
-        public UiWidgetDrawTransform? WidgetTransform;
-        public UiLayer3D? ProjectedPlane;
-        public long RetainedCommandRevision;
-        public string? Key;
-        public ulong Revision;
-        public ulong TextureRevision, SecondaryTextureRevision;
-        public uint IndexOrigin;
-        public byte[] Geometry = [], Indices = [];
-        public int GeometryLength, IndexLength, Readers;
-        public UiRect Bounds;
-        public UiRectFilledPrimitive[] PaintMasks = [];
-        public int PaintMaskCount;
-    }
     private sealed class DamageImage
     {
         public bool Initialized;
         public ulong Epoch;
-        public readonly List<DamageCommand> Commands = [];
+        public readonly List<UiDamageCommand> Commands = [];
         public readonly List<DamageCamera> Cameras = [];
     }
     private readonly bool _damageEnabled = Environment.GetEnvironmentVariable("DUXEL_VK_DAMAGE") != "0";
@@ -39,13 +21,14 @@ public sealed unsafe partial class VulkanRendererBackend
     private readonly List<DamageCamera> _nextDamageCameras = [];
     private sealed record RetainedDamageLayer(bool CanGroup, UiTextureId Texture, UiRect Bounds);
     private readonly ConditionalWeakTable<UiPooledList<UiDrawCommand>, RetainedDamageLayer> _retainedDamageLayers = new();
-    private readonly bool _sparseDamageEnabled = Environment.GetEnvironmentVariable("DUXEL_VK_SPARSE_DAMAGE") != "0";
+    private readonly UiDamageTracker _damageTracker = new(Environment.GetEnvironmentVariable("DUXEL_VK_SPARSE_DAMAGE") != "0");
+    private UiRepaintRegions _contentRepairs;
     private DamageImage[] _damageImages = [];
     // The last repaired image owns this history, including for the shared MSAA attachment.
     private DamageImage _damageLatestImage = new();
-    private List<DamageCommand> _damageLatest => _damageLatestImage.Commands;
-    private readonly List<DamageCommand> _damageCurrent = [];
-    private readonly Stack<DamageCommand> _damageFree = [];
+    private List<UiDamageCommand> _damageLatest => _damageLatestImage.Commands;
+    private readonly List<UiDamageCommand> _damageCurrent = [];
+    private readonly Stack<UiDamageCommand> _damageFree = [];
     private ulong _damageEpoch;
     private (UiVector2 Position, UiVector2 Size, UiVector2 Scale) _damageDisplay;
     private bool _damageMsaaInitialized, _damagePartial, _damageEmpty;
@@ -55,52 +38,6 @@ public sealed unsafe partial class VulkanRendererBackend
     private Extent2D _logicalDamageFullExtent;
     private UiVector2 _damagePixelOffset, _damagePixelScale;
 
-    private static int NextPaintMask(ReadOnlySpan<UiRectFilledPrimitive> records, int index)
-    {
-        var record = records[index];
-        if (record.BorderThickness >= 0 || record.Color.Rgba == 0)
-            return -1;
-        var delta = unchecked((int)record.Color.Rgba);
-        var parent = checked(index + delta);
-        if (delta >= 0 || parent < 0)
-            throw new InvalidOperationException("Paint mask parent must precede its child.");
-        return parent;
-    }
-    private static bool PaintMasksEqual(DamageCommand snapshot, UiDrawList list, UiDrawCommand command)
-    {
-        var records = list.RectFilledPrimitives is { } primitives ? primitives.AsSpan() : ReadOnlySpan<UiRectFilledPrimitive>.Empty;
-        var count = 0;
-        for (var index = checked((int)command.CircleCutoutIndexPlusOne - 1); index >= 0; index = NextPaintMask(records, index))
-        {
-            var length = PaintMaskRecordCount(records[index]);
-            if (length > snapshot.PaintMaskCount - count
-                || !snapshot.PaintMasks.AsSpan(count, length).SequenceEqual(records.Slice(index, length)))
-                return false;
-            count += length;
-        }
-        return count == snapshot.PaintMaskCount;
-    }
-    private static int PaintMaskRecordCount(UiRectFilledPrimitive head)
-        // Matrices and polygon vertices participate in visual damage detection.
-        => 1 + UiDrawListBuilder.MaskPayloadLength(head);
-
-    private static void CapturePaintMasks(DamageCommand snapshot, UiDrawList list, UiDrawCommand command)
-    {
-        var records = list.RectFilledPrimitives is { } primitives ? primitives.AsSpan() : ReadOnlySpan<UiRectFilledPrimitive>.Empty;
-        var count = 0;
-        for (var index = checked((int)command.CircleCutoutIndexPlusOne - 1); index >= 0; index = NextPaintMask(records, index))
-            count += PaintMaskRecordCount(records[index]);
-        if (snapshot.PaintMasks.Length < count)
-            snapshot.PaintMasks = new UiRectFilledPrimitive[count];
-        snapshot.PaintMaskCount = count;
-        count = 0;
-        for (var index = checked((int)command.CircleCutoutIndexPlusOne - 1); index >= 0; index = NextPaintMask(records, index))
-        {
-            var length = PaintMaskRecordCount(records[index]);
-            records.Slice(index, length).CopyTo(snapshot.PaintMasks.AsSpan(count, length));
-            count += length;
-        }
-    }
     private void ResetDamageImages(int count)
     {
         _presentedDamageValid = false;
@@ -135,6 +72,7 @@ public sealed unsafe partial class VulkanRendererBackend
         _damageEmpty = _damagePartial = false;
         _damageSnapshotPrepared = true;
         _damageSnapshotUsable = false;
+        _damageTracker.BeginFrame(_logicalDamageFullBounds, _damagePixelOffset, _damagePixelScale);
         _damagePlanReason = "disabled";
         if (!_damageEnabled)
             return;
@@ -178,7 +116,7 @@ public sealed unsafe partial class VulkanRendererBackend
                 }
             }
             foreach (ref readonly var command in list.Commands.AsSpan())
-                if (command.Callback is not null || command.UserData is not null)
+                if (command.Callback is not null || command.UserData is not (null or UiBackdropFilterDraw))
                 {
                     _damagePlanReason = command.Callback is not null ? "callback" : "command-user-data";
                     InvalidateLogicalDamage();
@@ -265,7 +203,7 @@ public sealed unsafe partial class VulkanRendererBackend
             return;
         }
         var view = GetLayerViewportTransform(plane, in context);
-        var snapshot = _damageFree.TryPop(out var reusable) ? reusable : new DamageCommand();
+        var snapshot = _damageFree.TryPop(out var reusable) ? reusable : new UiDamageCommand();
         snapshot.Command = default;
         snapshot.WidgetTransform = null;
         snapshot.ProjectedPlane = plane;
@@ -283,87 +221,24 @@ public sealed unsafe partial class VulkanRendererBackend
     private void AppendDamageCommand(UiDrawList list, in UiDrawCommand command, string? key, ulong revision,
         UiWidgetDrawTransform? widget, UiLayer3D? plane, in CommandFrameContext context)
     {
+        if (command.UserData is UiBackdropFilterDraw backdrop && plane is null && widget is null && command.CircleCutoutIndexPlusOne == 0)
+        {
+            var source = BackdropSourcePixels(backdrop, in command, in context, out _);
+            _damageTracker.AddBackdropSource(source);
+        }
         var slot = _damageCurrent.Count;
         var textureRevision = _paintTextureRevisions.GetValueOrDefault(command.TextureId);
         var secondaryRevision = command.SecondaryTextureId is { } secondary ? _paintTextureRevisions.GetValueOrDefault(secondary) : 0;
         var previous = slot < _damageLatest.Count ? _damageLatest[slot] : null;
-        ReadOnlySpan<byte> geometry = [], indices = [];
-        uint indexOrigin = 0;
-        if (key is null)
-            ReadStreamedDamageGeometry(list, in command, out geometry, out indices, out indexOrigin);
-
-        if (previous is not null && previous.WidgetTransform == widget && previous.ProjectedPlane == plane && previous.Key == key
-            && previous.Revision == revision && previous.TextureRevision == textureRevision
-            && previous.SecondaryTextureRevision == secondaryRevision && EquivalentDamageCommand(previous.Command, command, key is null)
-            && PaintMasksEqual(previous, list, command) && geometry.SequenceEqual(previous.Geometry.AsSpan(0, previous.GeometryLength))
-            && EquivalentDamageIndices(previous.Indices.AsSpan(0, previous.IndexLength), previous.IndexOrigin, indices, indexOrigin))
-        {
-            _damageCurrent.Add(previous);
-            return;
-        }
-
-        var bounds = ScreenDamageBounds(in command, widget);
-        // Include analytic coverage and fractional pixel rounding at both edges.
-        var pixels = widget is null || bounds is { Width: > 0, Height: > 0 } ? new UiRect(
-            (bounds.X - _damagePixelOffset.X) * _damagePixelScale.X - 2,
-            (bounds.Y - _damagePixelOffset.Y) * _damagePixelScale.Y - 2,
-            bounds.Width * _damagePixelScale.X + 4, bounds.Height * _damagePixelScale.Y + 4) : default;
-        if (plane is { } projection)
+        var snapshot = _damageTracker.Capture(list, in command, key, revision, widget, plane,
+            textureRevision, secondaryRevision, previous, _damageFree);
+        if (plane is { } projection && !ReferenceEquals(previous, snapshot))
         {
             var view = GetLayerViewportTransform(projection, in context);
-            pixels = command.HasBounds
+            snapshot.Bounds = command.HasBounds
                 ? ProjectDamageBounds(command.Bounds, command.Translation, in view, in context) : view.PixelViewport;
         }
-        var snapshot = _damageFree.TryPop(out var reusable) ? reusable : new DamageCommand();
-        snapshot.Command = command;
-        snapshot.WidgetTransform = widget;
-        snapshot.ProjectedPlane = plane;
-        snapshot.RetainedCommandRevision = 0;
-        snapshot.Key = key;
-        snapshot.Revision = revision;
-        snapshot.Bounds = pixels;
-        snapshot.TextureRevision = textureRevision;
-        snapshot.SecondaryTextureRevision = secondaryRevision;
-        snapshot.IndexOrigin = indexOrigin;
-        CapturePaintMasks(snapshot, list, command);
-        if (snapshot.Geometry.Length < geometry.Length)
-            snapshot.Geometry = new byte[geometry.Length];
-        if (snapshot.Indices.Length < indices.Length)
-            snapshot.Indices = new byte[indices.Length];
-        geometry.CopyTo(snapshot.Geometry);
-        indices.CopyTo(snapshot.Indices);
-        snapshot.GeometryLength = geometry.Length;
-        snapshot.IndexLength = indices.Length;
         _damageCurrent.Add(snapshot);
-    }
-
-    private static void ReadStreamedDamageGeometry(UiDrawList list, scoped in UiDrawCommand command,
-        out ReadOnlySpan<byte> geometry, out ReadOnlySpan<byte> indices, out uint indexOrigin)
-    {
-        var offset = checked((int)command.IndexOffset);
-        var count = checked((int)command.ElementCount);
-        indices = [];
-        indexOrigin = 0;
-        if (command.Kind == UiDrawCommandKind.Triangles)
-        {
-            var source = list.Indices.AsSpan().Slice(offset, count);
-            uint min = uint.MaxValue, max = 0;
-            foreach (var index in source)
-            {
-                min = Math.Min(min, index);
-                max = Math.Max(max, index);
-            }
-            indices = MemoryMarshal.AsBytes(source);
-            indexOrigin = min;
-            geometry = MemoryMarshal.AsBytes(list.Vertices.AsSpan().Slice(
-                checked((int)(min + command.VertexOffset)), checked((int)(max - min + 1))));
-        }
-        else
-        {
-            geometry = command.Kind == UiDrawCommandKind.RectFilledPrimitives
-                ? MemoryMarshal.AsBytes(list.RectFilledPrimitives!.AsSpan().Slice(offset, count))
-                : MemoryMarshal.AsBytes(list.CircleFilledPrimitives!.AsSpan().Slice(offset, count));
-        }
     }
 
     private void InvalidateLogicalDamage()
@@ -396,12 +271,15 @@ public sealed unsafe partial class VulkanRendererBackend
         _damageArea = new(new(0, 0), _logicalDamageFullExtent);
         _damageEmpty = _damagePartial = false;
         if (!_damageSnapshotUsable)
+        {
+            _contentRepairs = new(full);
             return;
-        var dirty = default(UiRect);
+        }
+        var dirty = default(UiRepaintRegions);
         if (!image.Initialized || image.Epoch != _damageEpoch)
         {
             _damagePlanReason = !image.Initialized ? "uninitialized-image" : "image-epoch";
-            dirty = full;
+            dirty = new(full);
         }
         else
         {
@@ -412,15 +290,12 @@ public sealed unsafe partial class VulkanRendererBackend
             if (_msaaSampleCount != SampleCountFlags.Count1Bit && !ReferenceEquals(image, _damageLatestImage))
                 CompareDamageHistory(_damageLatestImage, ref dirty);
         }
+        _damageTracker.FinalizeRepairs(ref dirty);
         OverrideValidationDamage(ref dirty, in full);
-        var left = (int)Math.Clamp(Math.Floor(dirty.X), 0, full.Width);
-        var top = (int)Math.Clamp(Math.Floor(dirty.Y), 0, full.Height);
-        var rightEdge = (int)Math.Clamp(Math.Ceiling(dirty.X + dirty.Width), 0, full.Width);
-        var bottomEdge = (int)Math.Clamp(Math.Ceiling(dirty.Y + dirty.Height), 0, full.Height);
-        _damageEmpty = rightEdge <= left || bottomEdge <= top;
-        _damageArea = _damageEmpty ? new(new(0, 0), new(1, 1))
-            : new(new(left, top), new((uint)(rightEdge - left), (uint)(bottomEdge - top)));
-        _damagePartial = dirty != full;
+        _contentRepairs = dirty;
+        _damageEmpty = dirty.Count == 0;
+        _damageArea = _damageEmpty ? new(new(0, 0), new(1, 1)) : RepaintRectToRenderArea(dirty.Bounds);
+        _damagePartial = dirty.Count != 1 || dirty[0] != full;
         // Acquire new readers before releasing old ones: unchanged nodes may be shared.
         foreach (var command in _damageCurrent)
             command.Readers++;
@@ -434,9 +309,9 @@ public sealed unsafe partial class VulkanRendererBackend
         TrimDamageSnapshotPool();
     }
 
-    private void CompareDamageHistory(DamageImage image, ref UiRect dirty)
+    private void CompareDamageHistory(DamageImage image, ref UiRepaintRegions dirty)
     {
-        CompareDamageCommands(image.Commands, _damageCurrent, ref dirty);
+        _damageTracker.CompareDamageCommands(image.Commands, _damageCurrent, ref dirty);
         var previous = CollectionsMarshal.AsSpan(image.Cameras);
         var current = CollectionsMarshal.AsSpan(_damageCameras);
         if (previous.SequenceEqual(current))
@@ -453,9 +328,9 @@ public sealed unsafe partial class VulkanRendererBackend
             current = current[..^1];
         }
         foreach (ref readonly var camera in previous[first..])
-            IncludeDamageBounds(ref dirty, DamageViewport(camera.Viewport));
+            _damageTracker.IncludeDamageBounds(ref dirty, DamageViewport(camera.Viewport));
         foreach (ref readonly var camera in current[first..])
-            IncludeDamageBounds(ref dirty, DamageViewport(camera.Viewport));
+            _damageTracker.IncludeDamageBounds(ref dirty, DamageViewport(camera.Viewport));
     }
 
     private UiRect DamageViewport(UiRect? viewport) => viewport is { } bounds
@@ -464,104 +339,6 @@ public sealed unsafe partial class VulkanRendererBackend
             bounds.Width * _damagePixelScale.X, bounds.Height * _damagePixelScale.Y)
         : _logicalDamageFullBounds;
 
-    private void CompareDamageCommands(List<DamageCommand> previous, List<DamageCommand> current, ref UiRect dirty)
-    {
-        var first = 0;
-        var beforeEnd = previous.Count;
-        var afterEnd = current.Count;
-        while (first < beforeEnd && first < afterEnd && EquivalentDamageSnapshot(previous[first], current[first]))
-            first++;
-        // Insertions must not shift the identity of an unchanged suffix.
-        while (beforeEnd > first && afterEnd > first && EquivalentDamageSnapshot(previous[beforeEnd - 1], current[afterEnd - 1]))
-        {
-            beforeEnd--;
-            afterEnd--;
-        }
-
-        if (_sparseDamageEnabled)
-        {
-            // Compare aligned slots before extending the union for inserted or deleted tails.
-            var pairedEnd = Math.Min(beforeEnd, afterEnd);
-            for (; first < pairedEnd; first++)
-                IncludeChangedDamage(previous[first], current[first], ref dirty);
-        }
-        for (var i = first; i < beforeEnd; i++)
-            IncludeDamageBounds(ref dirty, previous[i].Bounds);
-        for (var i = first; i < afterEnd; i++)
-            IncludeDamageBounds(ref dirty, current[i].Bounds);
-    }
-
-    private void IncludeChangedDamage(DamageCommand before, DamageCommand after, ref UiRect dirty)
-    {
-        if (EquivalentDamageSnapshot(before, after))
-            return;
-        if (before.ProjectedPlane is null && after.ProjectedPlane is null
-            && TryGetPrimitiveDamage(before, after, out var primitiveDamage))
-            IncludeDamageBounds(ref dirty, primitiveDamage);
-        else
-        {
-            IncludeDamageBounds(ref dirty, before.Bounds);
-            IncludeDamageBounds(ref dirty, after.Bounds);
-        }
-    }
-
-    private static void IncludeDamageBounds(ref UiRect dirty, UiRect bounds)
-    {
-        if (bounds.Width <= 0 || bounds.Height <= 0)
-            return;
-        if (dirty.Width == 0 || dirty.Height == 0)
-        {
-            dirty = bounds;
-            return;
-        }
-        var x = Math.Min(dirty.X, bounds.X);
-        var y = Math.Min(dirty.Y, bounds.Y);
-        dirty = new(x, y, Math.Max(dirty.X + dirty.Width, bounds.X + bounds.Width) - x,
-            Math.Max(dirty.Y + dirty.Height, bounds.Y + bounds.Height) - y);
-    }
-
-    private static bool EquivalentDamageCommand(in UiDrawCommand before, in UiDrawCommand after, bool streamed)
-    {
-        // Only streamed buffer offsets can move without changing what is drawn.
-        if (!streamed || (before.IndexOffset == after.IndexOffset && before.VertexOffset == after.VertexOffset))
-            return before.Equals(after);
-        var aligned = before with
-        {
-            IndexOffset = after.IndexOffset,
-            VertexOffset = before.Kind == UiDrawCommandKind.Triangles ? after.VertexOffset : before.VertexOffset
-        };
-        return aligned.Equals(after);
-    }
-
-    private static bool EquivalentDamageIndices(ReadOnlySpan<byte> before, uint beforeOrigin, ReadOnlySpan<byte> after, uint afterOrigin)
-    {
-        if (beforeOrigin == afterOrigin)
-            return before.SequenceEqual(after);
-        if (before.Length != after.Length)
-            return false;
-        var left = MemoryMarshal.Cast<byte, uint>(before);
-        var right = MemoryMarshal.Cast<byte, uint>(after);
-        for (var i = 0; i < left.Length; i++)
-            if (left[i] - beforeOrigin != right[i] - afterOrigin)
-                return false;
-        return true;
-    }
-
-    private static bool EquivalentDamageSnapshot(DamageCommand before, DamageCommand after)
-    {
-        if (ReferenceEquals(before, after))
-            return true;
-        return before.Key == after.Key && before.Revision == after.Revision
-            && before.RetainedCommandRevision == after.RetainedCommandRevision
-            && before.WidgetTransform == after.WidgetTransform && before.ProjectedPlane == after.ProjectedPlane
-            && before.TextureRevision == after.TextureRevision && before.SecondaryTextureRevision == after.SecondaryTextureRevision
-            && EquivalentDamageCommand(before.Command, after.Command, before.Key is null)
-            && before.Geometry.AsSpan(0, before.GeometryLength).SequenceEqual(after.Geometry.AsSpan(0, after.GeometryLength))
-            && EquivalentDamageIndices(before.Indices.AsSpan(0, before.IndexLength), before.IndexOrigin, after.Indices.AsSpan(0, after.IndexLength), after.IndexOrigin)
-            && before.PaintMaskCount == after.PaintMaskCount
-            && before.PaintMasks.AsSpan(0, before.PaintMaskCount).SequenceEqual(after.PaintMasks.AsSpan(0, after.PaintMaskCount));
-    }
-
     private void TrimDamageSnapshotPool()
     {
         var spareLimit = (long)_damageLatest.Count * (_damageImages.Length + 1);
@@ -569,7 +346,7 @@ public sealed unsafe partial class VulkanRendererBackend
             _damageFree.Pop();
     }
 
-    private void ReleaseDamageCommands(List<DamageCommand> commands)
+    private void ReleaseDamageCommands(List<UiDamageCommand> commands)
     {
         foreach (var command in commands)
             if (--command.Readers == 0)
@@ -577,7 +354,7 @@ public sealed unsafe partial class VulkanRendererBackend
         commands.Clear();
     }
 
-    partial void OverrideValidationDamage(ref UiRect dirty, in UiRect full);
+    partial void OverrideValidationDamage(ref UiRepaintRegions dirty, in UiRect full);
 
     private static bool SupportsPartialDamage(UiLayer3D scene, UiVector2 displayPosition) =>
         IsScreenAlignedScene(scene) || (displayPosition == default
@@ -618,27 +395,6 @@ public sealed unsafe partial class VulkanRendererBackend
         || pixels.Y >= _damageArea.Offset.Y + _damageArea.Extent.Height
         || pixels.X + pixels.Width <= _damageArea.Offset.X || pixels.Y + pixels.Height <= _damageArea.Offset.Y;
 
-    private static UiRect ScreenDamageBounds(in UiDrawCommand command, UiWidgetDrawTransform? widget)
-    {
-        var clip = command.ClipRect;
-        var local = command.HasBounds ? Intersect(command.Bounds, clip) : clip;
-        var moved = local with { X = local.X + command.Translation.X, Y = local.Y + command.Translation.Y };
-        if (widget is null)
-            return moved;
-        if (local.Width <= 0 || local.Height <= 0)
-            return default;
-        return Intersect(UiWidgetAffineLayout.MapBounds(moved, widget.ToParent), widget.ParentClip);
-
-        static UiRect Intersect(UiRect first, UiRect second)
-        {
-            var x = MathF.Max(first.X, second.X);
-            var y = MathF.Max(first.Y, second.Y);
-            var right = MathF.Min(first.X + first.Width, second.X + second.Width);
-            var bottom = MathF.Min(first.Y + first.Height, second.Y + second.Height);
-            return new(x, y, MathF.Max(0, right - x), MathF.Max(0, bottom - y));
-        }
-    }
-
     private bool IsOutsideFrameDamage(in UiDrawCommand command, in CommandFrameContext context, UiLayer3D? scene)
     {
         if (!_damagePartial)
@@ -653,8 +409,8 @@ public sealed unsafe partial class VulkanRendererBackend
             return IsOutsideDamageArea(ProjectDamageBounds(command.Bounds, command.Translation, in view, in context));
         }
         var widget = scene?.WidgetTransform;
-        var bounds = widget is null ? command.HasBounds ? command.Bounds : command.ClipRect
-            : ScreenDamageBounds(in command, widget);
+        var bounds = widget is null ? command.HasBounds && command.UserData is not UiBackdropFilterDraw ? command.Bounds : command.ClipRect
+            : UiDamageTracker.ScreenDamageBounds(in command, widget);
         if (widget is not null && (bounds.Width <= 0 || bounds.Height <= 0))
             return true;
         if (widget is null)

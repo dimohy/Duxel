@@ -33,6 +33,7 @@ python -m http.server 51879 --bind 127.0.0.1 --directory artifacts/gallery-brows
 Open [Windmill Hill](http://127.0.0.1:51879/?lang=en&page=Windmill%20Hill). Drag the wind speed slider and change the time of day. In [Windpost 3D](http://127.0.0.1:51879/?lang=en&page=Windpost%203D), drag the sky and try the shadow and post-processing switches. Stop the server with Ctrl+C.
 
 - Set `lang` to `ko` (default), `en`, `ja` or `zh-Hans`. Use `theme=light` for a light start.
+- For [Liquid Glass](liquid-glass.md) in a source build, open the [payment example](http://127.0.0.1:51879/?lang=en&page=Liquid%20Glass%20%2F%20SweepPage) to try a page transition.
 - Search with the keyboard or an IME. Enter opens the first match. A narrow window moves the menu behind a button. Swipe to scroll code. Hold a word to select it and open the copy menu.
 - Use a browser with WebAssembly, WebGPU or WebGL 2, ES modules and `Intl.Segmenter`. The WebGL 2 particle path also requires floating-point render targets.
 - Opening the published `index.html` from disk redirects to the adjacent `preview.html`. Over HTTP or HTTPS you can omit `preview.html`. Serve `.wasm` as `application/wasm` and `.js` as `text/javascript`. Keep relative paths intact, including `_framework/`, `duxel/` and `fonts/`. If a server selects a precompressed file, it must also send the matching content encoding. Serve the original files on servers without compression support.
@@ -40,7 +41,7 @@ Open [Windmill Hill](http://127.0.0.1:51879/?lang=en&page=Windmill%20Hill). Drag
 
 ## Host a C# screen
 
-NuGet imports the [build targets](../src/Duxel.Browser.App/buildTransitive/Duxel.Browser.App.targets) with the [browser package](https://www.nuget.org/packages/Duxel.Browser.App/0.5.2). For a project reference, import the same file explicitly as shown in the [Gallery project](../samples/Duxel.Gallery.Browser/Duxel.Gallery.Browser.csproj). Leave `RuntimeIdentifier` and `PublishReadyToRun` unset.
+NuGet imports the [build targets](../src/Duxel.Browser.App/buildTransitive/Duxel.Browser.App.targets) with the [browser package](https://www.nuget.org/packages/Duxel.Browser.App/0.5.9). For a project reference, import the same file explicitly as shown in the [Gallery project](../samples/Duxel.Gallery.Browser/Duxel.Gallery.Browser.csproj). Leave `RuntimeIdentifier` and `PublishReadyToRun` unset.
 
 ```xml
 <Project Sdk="Microsoft.NET.Sdk">
@@ -56,7 +57,7 @@ NuGet imports the [build targets](../src/Duxel.Browser.App/buildTransitive/Duxel
   </PropertyGroup>
   <ItemGroup>
     <SupportedPlatform Include="browser" />
-    <PackageReference Include="Duxel.Browser.App" Version="0.5.2" />
+    <PackageReference Include="Duxel.Browser.App" Version="0.5.9" />
     <Content Include="wwwroot/index.html" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

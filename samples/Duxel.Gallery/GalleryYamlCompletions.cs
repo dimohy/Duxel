@@ -143,7 +143,7 @@ internal static class GalleryYamlCompletions
             "onClick" or "onValueChangeFinished" or "onTextLayout" => "Action",
             "child" => "UiWidget",
             "children" => "UiWidget[]",
-            "preserveLineBreaks" or "reverseVertical" or "allowMouseContentDrag" or "clipToBounds" => "bool",
+            "preserveLineBreaks" or "reverseVertical" or "allowMouseContentDrag" or "stableScrollbarGutter" or "clipToBounds" => "bool",
             _ => widget
         };
 
@@ -296,7 +296,7 @@ internal static class GalleryYamlCompletions
                 "axis" => Enum.GetNames<UiScrollAxis>(),
                 "fit" => Enum.GetNames<UiStackFit>(),
                 "easing" => Sets.AnimationEasings,
-                "reverseVertical" or "allowMouseContentDrag" or "preserveLineBreaks" or "clipToBounds" => ["true", "false"],
+                "reverseVertical" or "allowMouseContentDrag" or "stableScrollbarGutter" or "preserveLineBreaks" or "clipToBounds" => ["true", "false"],
                 _ when field is { Kind: DslParameterKind.Enum } => field.EnumValues,
                 _ when field?.Type == DslType.Bool => ["true", "false"],
                 _ => []

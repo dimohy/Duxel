@@ -1,0 +1,11 @@
+schema: 1
+screen: GalleryGlassPopover
+using: [Dux, Glass]
+view:
+  Popover:
+    trigger: "Remind me"
+    title: "Remind me"
+    actions:
+      - { label: "In an hour", onClick: Later }
+      - { label: "Tomorrow morning", onClick: Tomorrow }
+    options: { stack: true, width: 290 }

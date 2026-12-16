@@ -1,0 +1,13 @@
+schema: 1
+screen: GalleryGlassCard
+using: [Dux, Glass]
+state:
+  Enabled: true
+view:
+  Card:
+    options: { padding: 24, width: 240 }
+    content:
+      Switch:
+        label: "Notifications"
+        value: { bind: Enabled }
+        options: { description: "Banners and sounds" }

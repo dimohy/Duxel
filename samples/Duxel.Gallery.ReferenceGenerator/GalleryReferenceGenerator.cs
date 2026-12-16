@@ -51,6 +51,9 @@ public sealed class GalleryReferenceGenerator : IIncrementalGenerator
         Add("Duxel.Core.Dux");
         Add("Duxel.Core.UiInlineTextRun", "Code", "Markdown");
         Add("Duxel.Material3.Material");
+        Add("Duxel.LiquidGlass.Glass");
+        Add("Duxel.LiquidGlass.GlassSweepController", "SweepPage", "WarmSweep", "PullPage", "Stop");
+        Add("Duxel.LiquidGlass.GlassToaster", "Show", "Success", "Error", "Info", "Warning", "Loading", "Promise", "Update", "Dismiss");
         Add("Duxel.Material3.Material3Theme", "Scope");
         Add("Duxel.Core.UiDrawListBuilder", "AddSprites", "AddSpriteInstances", "AddImage", "AddGpuParticles", "AddMesh", "AddRectFilled", "AddLine", "AddBezierCubic", "AddPolyline");
         Add("Duxel.Core.UiAnimationCurve", "Evaluate");
@@ -84,7 +87,7 @@ public sealed class GalleryReferenceGenerator : IIncrementalGenerator
                 if (type.OriginalDefinition.SpecialType == SpecialType.System_Nullable_T ||
                     type.Name is "ReadOnlyMemory" or "ReadOnlySpan" or "IReadOnlyList")
                     type = type.TypeArguments[0] as INamedTypeSymbol ?? type;
-                if (type.ContainingNamespace.ToDisplayString() is not ("Duxel.Core" or "Duxel.Material3") ||
+                if (type.ContainingNamespace.ToDisplayString() is not ("Duxel.Core" or "Duxel.Material3" or "Duxel.LiquidGlass") ||
                     type.TypeKind is not (TypeKind.Struct or TypeKind.Class) || type.Name is "UiBinding" or "UiWidget")
                     return;
                 var key = Display(type.WithNullableAnnotation(NullableAnnotation.NotAnnotated));
@@ -112,7 +115,8 @@ public sealed class GalleryReferenceGenerator : IIncrementalGenerator
                 .Append(Literal(string.Join(" ", names))).AppendLine(",");
         }
         var editorMembers = factories.Keys.Where(key => key.StartsWith("Fluent.", StringComparison.Ordinal)
-            || key.StartsWith("Dux.", StringComparison.Ordinal) || key.StartsWith("Material.", StringComparison.Ordinal));
+            || key.StartsWith("Dux.", StringComparison.Ordinal) || key.StartsWith("Material.", StringComparison.Ordinal)
+            || key.StartsWith("Glass.", StringComparison.Ordinal));
         source.AppendLine("        _ => null\n    };")
             .Append("    internal static readonly string[] EditorMembers = ").Append(ArrayOf(editorMembers.Select(Literal))).AppendLine(";")
             .AppendLine("    internal static string Keywords(string key) => key switch\n    {")
@@ -137,7 +141,7 @@ public sealed class GalleryReferenceGenerator : IIncrementalGenerator
 
     private static IEnumerable<ISymbol> Properties(INamedTypeSymbol type)
     {
-        for (var current = type; current is not null && current.ContainingNamespace.ToDisplayString() is "Duxel.Core" or "Duxel.Material3";
+        for (var current = type; current is not null && current.ContainingNamespace.ToDisplayString() is "Duxel.Core" or "Duxel.Material3" or "Duxel.LiquidGlass";
              current = current.BaseType)
         {
             if (current.Name is "UiControlWidget" or "UiWidget") break;

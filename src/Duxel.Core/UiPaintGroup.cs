@@ -91,6 +91,18 @@ public sealed partial class UiImmediateContext
     private UiPaintGroupTextMode _capturedPaintTextMode;
     private UiPaintGroup.Binding? _capturingPaintGroup;
     private readonly HashSet<UiPaintGroup.Binding> _paintGroupBindings = [];
+
+    private UiDrawListBuilder PreparePaintGroupBuilder(UiPaintGroup.Binding binding, UiRect bounds)
+    {
+        var builder = binding.Builder ??= new(bounds, retainScratchCapacity: true, poolScratchBuffers: false);
+        builder._ResetForNewFrame();
+        builder._SetDrawListSharedData(GetDrawListSharedData());
+        builder._SetClipRect(bounds);
+        // Like the base layer, untextured paths (e.g. stroke icons) sample the
+        // white texel. A paint group has no texture stack inherited from its parent.
+        builder.PushTexture(_whiteTexture);
+        return builder;
+    }
     private readonly List<(UiTextureId Black, UiTextureId White)> _pendingPaintGroupDestroys = [];
     internal void DeferPaintGroupDestroy(UiTextureId black, UiTextureId white) => _pendingPaintGroupDestroys.Add((black, white));
     private void FlushPendingPaintGroupDestroys()
@@ -178,10 +190,7 @@ public sealed partial class UiImmediateContext
             _capturingPaintGroup = binding;
             _contentScale = effectiveScale;
             _capturedPaintTextMode = mode;
-            var builder = binding.Builder ??= new(bounds, retainScratchCapacity: true, poolScratchBuffers: false);
-            builder._ResetForNewFrame();
-            builder._SetDrawListSharedData(GetDrawListSharedData());
-            builder._SetClipRect(bounds);
+            var builder = PreparePaintGroupBuilder(binding, bounds);
             binding.Capturing = true;
             _builder = builder;
             PushClipRect(bounds, false);

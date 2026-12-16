@@ -74,9 +74,12 @@ public sealed partial class UiToastController
     public IReadOnlyList<UiToastSnapshot> Visible => _visible;
     public IReadOnlyList<UiToastSnapshot> Queued => _queued;
     public event Action? Changed;
-    public UiToastController(int limit = 4, TimeProvider? clock = null)
+    public UiToastController(int limit = 4, TimeProvider? clock = null) : this(limit, clock, 4) { }
+
+    // Custom hosts can measure their own stack and restrict it to the viewport.
+    internal UiToastController(int limit, TimeProvider? clock, int maximumVisible)
     {
-        if (limit is < 1 or > 4) throw new ArgumentOutOfRangeException(nameof(limit));
+        if (limit < 1 || limit > maximumVisible) throw new ArgumentOutOfRangeException(nameof(limit));
         Limit = limit;
         _viewportCapacity = limit;
         _clock = clock ?? TimeProvider.System;
@@ -189,6 +192,11 @@ public sealed partial class UiToastController
                 if (entry.Deadline is { } value && (deadline is null || value < deadline)) deadline = value;
             return deadline is { } next ? TimeSpan.FromTicks((long)Math.Max(0, next - now)) : null;
         }
+    }
+    internal bool HasElapsed(string id)
+    {
+        var entry = _entries.Find(e => e.Id == id);
+        return entry is { Status: UiToastStatus.Visible, Deadline: { } deadline } && deadline <= ReadTime();
     }
     public bool Advance()
     {

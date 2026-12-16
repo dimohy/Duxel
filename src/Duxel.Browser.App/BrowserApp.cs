@@ -61,6 +61,7 @@ public static partial class BrowserApp
         context.SetClipboard(Input);
         context.SetImeHandler(Input);
         context.SetRequestFrameCallback(RequestFrame);
+        context.State.PendingBackdropFilters = [];
         configure?.Invoke(context);
         _screen = screen;
         _context = context;
@@ -83,6 +84,7 @@ public static partial class BrowserApp
         var frame = new UiFrameInfo(delta, size, new(scale, scale))
         {
             InputDevices = UiInputDevices.Keyboard | UiInputDevices.Mouse, IsWindowInactive = inactive,
+            SupportsBackdropFilters = true,
             IdleWaitSeconds = Math.Clamp(idle, 0, delta), PrefersReducedMotion = reduceMotion
         };
         Input.BeginFrame(context, frame, new(0, 0, size.X, size.Y));
@@ -94,7 +96,12 @@ public static partial class BrowserApp
         }
         using var draw = context.GetDrawData();
         var state = context.State;
-        state.RendererFrameMetrics = BrowserRenderer.Draw(draw, context.GetStyle().WindowBg, state.VSync);
+        // Use exactly the integer pixel extent chosen for the HTML canvas.
+        var pixels = new UiVector2(Math.Max(1, (float)Math.Floor(width * density + .5)),
+            Math.Max(1, (float)Math.Floor(height * density + .5)));
+        state.RendererFrameMetrics = BrowserRenderer.Draw(draw, context.GetStyle().WindowBg, state.VSync, pixels);
+        if (state.PendingBackdropFilters is { Count: > 0 } pending)
+            BrowserRenderer.PrepareFilters(pending);
         SetCursor((int)state.MouseCursor, Input.Editing && state.HasActiveTextInput(), state.VSync);
         return _continuous || _animate?.Invoke() == true ? 0 : state.GetScheduledFrameWaitMilliseconds(state.TimeSeconds);
     }

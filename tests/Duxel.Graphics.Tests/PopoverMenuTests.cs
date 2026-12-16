@@ -107,12 +107,17 @@ internal static class PopoverMenuTests
             LeftMouseDown = true,
             LeftMousePressed = true
         });
+        check(popover.IsOpen && menu.IsOpen && calls == 1,
+            $"Pressing the owned action keeps the menu and Popover open (trap={trapFocus}, motion={motionEnabled})");
+        Frame(click with { LeftMouseDown = true });
+        check(popover.IsOpen && menu.IsOpen && calls == 1,
+            $"Holding the owned action preserves pointer capture (trap={trapFocus}, motion={motionEnabled})");
         Frame(click with
         {
             LeftMouseReleased = true
         });
         check(popover.IsOpen && !menu.IsOpen && calls == 2,
-            "A real click in an owned menu portal invokes once without outside-dismissing its Popover");
+            $"Owned menu click invokes once and keeps the Popover open (trap={trapFocus}, motion={motionEnabled}, calls={calls})");
         OpenMenu();
         popover.Close();
         Frame();

@@ -1710,8 +1710,10 @@ public sealed partial class UiDrawListBuilder
             && a.UserData is not (UiGpuParticleFrame or UiMeshBatch) && b.UserData is not (UiGpuParticleFrame or UiMeshBatch)
             && Equals(a.UserData, b.UserData);
 
+    // Reapplying the same clip or texture can append an empty state marker.
+    // It draws no pixels and must not discard the neighbouring geometry's bounds.
     private static UiDrawCommand MergeCommands(in UiDrawCommand a, in UiDrawCommand b)
-        => a with
+        => a.ElementCount == 0 ? b : b.ElementCount == 0 ? a : a with
         {
             ElementCount = a.ElementCount + b.ElementCount,
             OpaqueAnalyticRange = a.OpaqueAnalyticRange && b.OpaqueAnalyticRange,

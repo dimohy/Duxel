@@ -51,7 +51,7 @@ internal sealed partial class DslCompiler(DslWidgetSets widgetSets, IReadOnlyDic
         ["Dux.SizedBox"] = new(Body.Child, ["width", "height"]),
         ["Dux.Expanded"] = new(Body.Child, ["flex"]),
         ["Dux.Flexible"] = new(Body.Child, ["flex"]),
-        ["Dux.ScrollView"] = new(Body.Child, ["axis", "width", "height", "allowMouseContentDrag", "reverseVertical"]),
+        ["Dux.ScrollView"] = new(Body.Child, ["axis", "width", "height", "allowMouseContentDrag", "reverseVertical", "stableScrollbarGutter"]),
         ["Fluent.Card"] = new(Body.Child, ["title"]),
         ["Dux.FlexSpacer"] = new(Body.Properties, ["flex"]),
         ["Fluent.Text"] = new(Body.Properties, ["style", "text", "options"]),
@@ -274,20 +274,27 @@ internal sealed partial class DslCompiler(DslWidgetSets widgetSets, IReadOnlyDic
                     throw new DslError(axis.Start, "'axis' must be Vertical, Horizontal, or Both.");
                 var scrollWidth = properties.Optional("width");
                 var scrollHeight = properties.Optional("height");
-                var mouseDrag = properties.Optional("allowMouseContentDrag")?.Scalar();
-                if (mouseDrag is not null && mouseDrag is not { Plain: true, Text: "true" or "false" })
-                    throw new DslError(mouseDrag.Start, "'allowMouseContentDrag' requires a bool literal.");
-                var reverseVertical = properties.Optional("reverseVertical")?.Scalar();
-                if (reverseVertical is not null && reverseVertical is not { Plain: true, Text: "true" or "false" })
-                    throw new DslError(reverseVertical.Start, "'reverseVertical' requires a bool literal.");
+                DslValue? ScrollFlag(string key)
+                {
+                    var flag = properties.Optional(key)?.Scalar();
+                    if (flag is not null && flag is not { Plain: true, Text: "true" or "false" })
+                        throw new DslError(flag.Start, "'{0}' requires a bool literal.", key);
+                    return flag;
+                }
+                var mouseDrag = ScrollFlag("allowMouseContentDrag");
+                var reverseVertical = ScrollFlag("reverseVertical");
+                var stableGutter = ScrollFlag("stableScrollbarGutter");
                 if (reverseVertical?.Text == "true" && axis?.Text == "Horizontal")
                     throw new DslError(reverseVertical.Start, "'reverseVertical' requires a vertical scroll axis.");
                 var scrollChild = Child(properties);
-                return axis is null && scrollWidth is null && scrollHeight is null && mouseDrag is null && reverseVertical is null ? Factory(name, scrollChild)
+                var flags = new List<string>(3);
+                if (mouseDrag is not null) flags.Add($"AllowMouseContentDrag = {mouseDrag.Text}");
+                if (reverseVertical is not null) flags.Add($"ReverseVertical = {reverseVertical.Text}");
+                if (stableGutter is not null) flags.Add($"StableScrollbarGutter = {stableGutter.Text}");
+                return axis is null && scrollWidth is null && scrollHeight is null && flags.Count == 0 ? Factory(name, scrollChild)
                     : Factory(name, $"{scrollChild}, new global::Duxel.Core.UiScrollOptions(global::Duxel.Core.UiScrollAxis.{axis?.Text ?? "Vertical"}, "
                         + $"{Number(scrollWidth, "null")}, {Number(scrollHeight, "null")})"
-                        + (mouseDrag is null && reverseVertical is null ? ""
-                            : $" {{ AllowMouseContentDrag = {mouseDrag?.Text ?? "false"}, ReverseVertical = {reverseVertical?.Text ?? "false"} }}"));
+                        + (flags.Count == 0 ? "" : " { " + string.Join(", ", flags) + " }"));
             case "Dux.Animate":
                 return Animate(properties);
             case "Fluent.Text":

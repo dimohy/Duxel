@@ -198,7 +198,7 @@ public sealed partial class UiImmediateContext
         UiAccessibilityTextLayout? textLayout = null, UiAccessibilityImageInfo? imageInfo = null, bool busy = false,
         string? hint = null, bool disabledFocusable = false, bool isPassword = false, bool? selected = null, string? longPressLabel = null,
         string? validationMessage = null, bool inheritsExpansionAction = false, bool acceptsLineBreaks = false,
-        string? itemStatus = null)
+        string? itemStatus = null, bool required = false)
     {
         if (_accessibility is not { } tree)
             return;
@@ -214,7 +214,7 @@ public sealed partial class UiImmediateContext
         tree.Add(new(id, parent, role, name, clip, IsControlEnabled && _popupTierDepth >= _blockingKeyboardTier,
             clip.Width <= 0 || clip.Height <= 0, focusable && _state.FocusedId == id, value, readOnly, maxLength,
             field?.Hint is { Length: > 0 } fieldHint && hint is not null ? hint + " " + fieldHint : hint ?? field?.Hint,
-            validationMessage ?? field?.ValidationMessage, (field?.Required ?? false) || (standalone?.Options.Required ?? false), invalid || (field?.Invalid ?? false),
+            validationMessage ?? field?.ValidationMessage, required || (field?.Required ?? false) || (standalone?.Options.Required ?? false), invalid || (field?.Invalid ?? false),
             focusable, valuePattern)
         {
             Multiline = multiline,

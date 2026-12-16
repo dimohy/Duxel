@@ -1,0 +1,11 @@
+schema: 1
+screen: GalleryGlassButtonGroup
+using: [Dux, Glass]
+view:
+  ButtonGroup:
+    label: "Message actions"
+    items:
+      - { value: archive, label: "Archive", onClick: Archive }
+      - { value: report, label: "Report", onClick: Report }
+      - { value: snooze, label: "Snooze", onClick: Snooze }
+    options: { separate: false, vertical: false }

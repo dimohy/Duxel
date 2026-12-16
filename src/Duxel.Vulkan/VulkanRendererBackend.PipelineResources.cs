@@ -148,7 +148,7 @@ public sealed unsafe partial class VulkanRendererBackend
             AddressModeV = SamplerAddressMode.ClampToEdge,
             AddressModeW = SamplerAddressMode.ClampToEdge,
             MinLod = 0,
-            MaxLod = 0,
+            MaxLod = UiBackdropFilterDraw.MaxLevel,
             AnisotropyEnable = false,
             MaxAnisotropy = 1,
         };
@@ -198,7 +198,7 @@ public sealed unsafe partial class VulkanRendererBackend
         }
     }
 
-    private enum DepthPass { Glyph, Mesh, Shadow, Composite }
+    private enum DepthPass { Glyph, Mesh, Shadow, Composite, Filter }
 
     private void CreateCustomDepthPipeline(ReadOnlySpan<byte> vertexCode, ReadOnlySpan<byte> fragmentCode, Pipeline* pipeline, DepthPass pass = DepthPass.Glyph)
     {
@@ -425,7 +425,7 @@ public sealed unsafe partial class VulkanRendererBackend
                 SType = StructureType.PipelineRenderingCreateInfo,
                 ColorAttachmentCount = 1,
                 PColorAttachmentFormats = &swapchainFormat,
-                DepthAttachmentFormat = Format.D32Sfloat,
+                DepthAttachmentFormat = customStages?.Pass == DepthPass.Filter ? Format.Undefined : Format.D32Sfloat,
             };
 
             var pipelineInfo = new GraphicsPipelineCreateInfo
@@ -444,7 +444,7 @@ public sealed unsafe partial class VulkanRendererBackend
                 PDynamicState = &dynamicState,
                 Layout = _pipelineLayout,
                 RenderPass = _legacyRenderPasses?.GetPipelinePass(swapchainFormat, multisampling.RasterizationSamples,
-                    createDepthVariants || customStages.HasValue || flatWithDepth) ?? default,
+                    createDepthVariants || customStages is { Pass: not DepthPass.Filter } || flatWithDepth) ?? default,
                 Subpass = 0,
             };
 
@@ -467,8 +467,8 @@ public sealed unsafe partial class VulkanRendererBackend
                     colorBlendAttachment.DstColorBlendFactor = BlendFactor.OneMinusSrcAlpha;
                     colorBlendAttachment.DstAlphaBlendFactor = BlendFactor.OneMinusSrcAlpha;
                 }
-                depthStencil.DepthTestEnable = custom.Pass != DepthPass.Composite;
-                depthStencil.DepthWriteEnable = custom.Pass != DepthPass.Composite;
+                depthStencil.DepthTestEnable = custom.Pass is not (DepthPass.Composite or DepthPass.Filter);
+                depthStencil.DepthWriteEnable = custom.Pass is not (DepthPass.Composite or DepthPass.Filter);
                 depthStencil.DepthCompareOp = CompareOp.LessOrEqual;
                 Check(_vk.CreateGraphicsPipelines(_device, _pipelineCache, 1, &pipelineInfo, null, customPipeline));
                 return;

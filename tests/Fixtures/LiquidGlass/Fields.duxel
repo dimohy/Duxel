@@ -1,0 +1,28 @@
+schema: 1
+screen: Listening
+using: [Dux, Glass]
+state:
+  Volume: { type: float, initial: 40 }
+  Alerts: true
+view:
+  Column:
+    - spacing: 12
+    - RangeSlider:
+        label: "Volume"
+        value: { bind: Volume }
+        options: { width: 320, step: 5, refraction: 37 }
+    - Switch:
+        label: "Notifications"
+        value: { bind: Alerts }
+        options: { description: "Banners and sounds", size: Large }
+    - Button:
+        label: "Reset volume"
+        onClick: Reset
+        options:
+          size: Large
+          appearance:
+            tint: 0.2
+            bend: Bezel
+            refraction: -0.8
+            dispersion: 0.12
+            optics: { zoom: 1.1, rimShine: 0.4, cursorLight: false }
