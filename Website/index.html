@@ -8,6 +8,7 @@
     <meta name="description" content="Windows, Linux와 웹에서 실행하는 C# UI 라이브러리 Duxel. WebAssembly 갤러리에서 Fluent 2, Material 3, 즉시 모드 GUI와 3D 예제를 직접 조작해 보세요.">
     <link rel="icon" href="mark.svg">
     <link rel="stylesheet" href="site.css">
+    <script type="module" src="windmill-poster.js"></script>
     <script type="module" src="site.js"></script>
 </head>
 <body>
@@ -44,6 +45,8 @@
     </div>
     <section class="preview" aria-labelledby="sceneTitle">
         <div id="scene">
+            <canvas aria-hidden="true"></canvas>
+            <noscript><img src="windmill.png" alt="" width="1180" height="332"></noscript>
             <iframe title="풍차 언덕" tabindex="-1" data-en-title="Windmill Hill"></iframe>
         </div>
         <div class="console">

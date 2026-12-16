@@ -112,6 +112,19 @@ node scripts/Test-GalleryBrowser.cjs artifacts/gallery-verification/wwwroot arti
 
 검사 도구는 Wasm 파일 수와 네이티브 함수, 모바일 스크롤과 길게 누르기, 복사와 메뉴 이동을 확인합니다. 검사 도구가 하위 경로에서 갤러리를 열고 모든 화면의 브라우저 오류와 누락된 텍스처를 확인합니다. 한글 조합 입력, 버튼, 창 크기 변경, 여러 영역을 겹쳐 자르는 효과, 입자, 3D 그림자와 후처리도 검사합니다. 결과 폴더에는 화면 캡처와 페이지 전환 시간이 남습니다. 기본 검사는 브라우저의 그래픽 설정을 따르고 선택된 렌더러를 출력합니다. `DUXEL_RENDERER=webgpu`로 기본 WebGPU 선택을 검증하고 `DUXEL_RENDERER=webgl2`로 호환 경로를 검사하세요. Edge로 검사할 때는 `DUXEL_BROWSER=msedge`를 지정하세요. Playwright 버전에 맞는 브라우저를 설치하면 `firefox`와 `webkit`도 지정할 수 있습니다. 두 엔진에서는 한글 입력을 확인하고, Chrome과 Edge에서는 글자가 조합되는 중간 과정까지 확인합니다. Chromium 계열에서는 `DUXEL_WEBGL=software`를 설정하면 SwiftShader로 같은 검사를 실행합니다. 셰이더를 변경할 때는 GPU와 소프트웨어 렌더링을 모두 확인하세요.
 
+## 로딩 화면 확인하기
+
+브라우저가 WebAssembly 파일을 받는 동안 [풍차 언덕 배경](../Website/windmill-poster.js)이 화면 크기에 맞춰 노을 풍경을 한 번 그립니다. C#이 첫 화면을 그리면 그 장면으로 전환합니다. `WindmillScene`의 첫 장면에서 배치나 색을 바꿀 때는 이 배경도 함께 고치세요. 자바스크립트를 끈 경우에 표시할 `Website/windmill.png`는 정지한 장면을 1180 × 332 크기로 캡처해 교체하세요.
+
+[홈페이지 검사](../scripts/Test-GalleryWebsite.cjs)는 WebAssembly 다운로드를 잠시 멈춰 시계와 산등성이의 틈을 확인하고, 휴대폰 화면을 회전한 뒤 배경과 첫 실행 화면을 비교합니다. Chrome이나 Edge를 사용하고 검사할 때마다 새 결과 폴더를 지정하세요. 아래 주소는 확인할 사이트에 맞게 바꾸세요. 해당 사이트의 갤러리에 로컬 홈페이지 파일만 연결해 보려면 명령 끝에 `--local-landing`을 덧붙이세요.
+
+```powershell
+$env:DUXEL_RENDERER = "webgpu"
+node scripts/Test-GalleryWebsite.cjs https://duxel.slogs.dev/ artifacts/website-gpu
+$env:DUXEL_RENDERER = "webgl2"
+node scripts/Test-GalleryWebsite.cjs https://duxel.slogs.dev/ artifacts/website-gl
+```
+
 ## 홈페이지와 함께 배포하기
 
 저장소 루트에서 PowerShell 7.4 이상으로 다음 명령을 실행하세요. [배포 스크립트](../scripts/Publish-GalleryWebsite.ps1)는 홈페이지를 루트에, 갤러리를 `/gallery/`에 복사합니다. 배포 스크립트가 검증용 빌드를 차단합니다. [Caddy 설정](../ops/Caddyfile)에 맞춰 시작 코드를 같은 도메인의 `/gallery/launch.js`로 분리하며, 오프라인 전용 파일은 제외합니다.

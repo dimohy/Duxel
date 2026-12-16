@@ -112,6 +112,19 @@ node scripts/Test-GalleryBrowser.cjs artifacts/gallery-verification/wwwroot arti
 
 The test checks for a single Wasm module with native exports. It exercises touch scrolling, long press, copy and menu navigation in Chromium. The test serves the app below a subpath, opens every Gallery page, checks for browser errors and missing textures, and exercises text composition, buttons, resizing, nested clips, particles, 3D shadows and post-processing. It saves screenshots and page timings. By default the test uses the browser’s graphics configuration and prints the active renderer. Use `DUXEL_RENDERER=webgpu` to require automatic selection of WebGPU and `DUXEL_RENDERER=webgl2` to force the compatibility pass. Set `DUXEL_BROWSER=msedge` for Edge. With Playwright's matching browser downloads installed, `firefox` and `webkit` run the same tests with Korean text insertion. The composition preview uses the Chromium DevTools protocol on Chrome and Edge. Set `DUXEL_WEBGL=software` on Chromium to check SwiftShader as well. Verify both rendering paths when changing shaders.
 
+## Check the loading screen
+
+While the native module downloads, a [static canvas poster](../Website/windmill-poster.js) places the sunset scene at the current frame size. The first C# frame replaces it. If you change the opening composition or colors of `WindmillScene`, update the poster and use a 1180 × 332 capture of the paused scene for `Website/windmill.png` (scripting disabled).
+
+The [homepage test](../scripts/Test-GalleryWebsite.cjs) pauses the Wasm request, checks the clock and ridge seams, resizes a phone viewport and compares the poster to the first frame. Use Chrome or Edge and a fresh output directory for each run. Replace the URL with the site you are testing. To preview only the checkout’s homepage files against that site’s Gallery, append `--local-landing`.
+
+```powershell
+$env:DUXEL_RENDERER = "webgpu"
+node scripts/Test-GalleryWebsite.cjs https://duxel.slogs.dev/ artifacts/website-gpu
+$env:DUXEL_RENDERER = "webgl2"
+node scripts/Test-GalleryWebsite.cjs https://duxel.slogs.dev/ artifacts/website-gl
+```
+
 ## Publish the homepage with the Gallery
 
 From the repository root, use PowerShell 7.4 or later. The [site script](../scripts/Publish-GalleryWebsite.ps1) stages the homepage at the root and the Gallery at `/gallery/`. It rejects verification builds, serves the startup module from `/gallery/launch.js` under the [same-origin Caddy policy](../ops/Caddyfile) and omits the offline preview.
