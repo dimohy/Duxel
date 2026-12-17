@@ -20,6 +20,7 @@
 | [Linux와 WSLg 준비하기](linux-platform.ko.md) | X11, Vulkan, 글꼴과 입력기 |
 | [NativeAOT로 배포하기](native-aot.ko.md) | 게시 명령과 x64 실행 파일 크기 측정 결과 |
 | [장면 그리기](rendering.ko.md) | Vulkan 요구 사항, 카메라, 스프라이트와 Moonlake 예제 |
+| [창을 열지 않고 화면 그리기](offscreen.ko.md) | 메시와 장면 전환 효과를 그려 색과 깊이 값을 얻고 PNG로 저장하는 방법 |
 | [다른 앱에서 캐시 재사용하기](rendering.ko.md#다른-앱에서-캐시-재사용하기) | 글꼴과 Vulkan 캐시를 공유하거나 앱별로 분리하는 방법 |
 | [게임과 에디터](game.ko.md) | Moonlake와 윈드포스트 체험, 게임 패키지 참조, 게임 스튜디오 실행 |
 | [데스크톱 프레임워크 비교하기](desktop-comparison.ko.md) | 같은 조건에서 측정한 시작 시간, 배포 크기와 렌더링 속도 |

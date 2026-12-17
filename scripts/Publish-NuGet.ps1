@@ -76,6 +76,17 @@ if ($GameRepository) {
     if (-not (Test-Path -LiteralPath (Join-Path $GameRepository 'Duxel.Game.slnx') -PathType Leaf)) {
         throw "Expected the Duxel.Game repository root."
     }
+    # The Game and UI patch numbers may advance independently. Each repository
+    # must consume exactly the version being released from the other.
+    $gameProps = [xml](Get-Content -LiteralPath (Join-Path $GameRepository 'Directory.Build.props') -Raw)
+    $uiProps = [xml](Get-Content -LiteralPath (Join-Path $repoRoot 'Directory.Build.props') -Raw)
+    $gameVersion = $gameProps.SelectSingleNode('/Project/PropertyGroup/DuxelVersion').InnerText
+    $runtime = $gameProps.SelectSingleNode('/Project/PropertyGroup/DuxelRuntimeVersion').InnerText
+    $galleryGameVersion = $uiProps.SelectSingleNode('/Project/PropertyGroup/DuxelGameVersion').InnerText
+    if ($gameVersion -notmatch '^\d+\.\d+\.\d+(?:[-+][\w.-]+)?$' -or
+        $galleryGameVersion -cne $gameVersion -or $runtime -cne $Version) {
+        throw "Coordinated release mismatch. Gallery requires Game $galleryGameVersion (found $gameVersion), Game requires Duxel $runtime (found $Version)."
+    }
 }
 
 $projects = [ordered]@{
@@ -127,7 +138,7 @@ function Assert-DistributionContent([IO.Compression.ZipArchive]$Archive) {
     }
 }
 
-function Assert-ReleasePackage([string]$Path, [string]$Id, [hashtable]$Origin) {
+function Assert-ReleasePackage([string]$Path, [string]$Id, [hashtable]$Origin, [string]$ExpectedVersion) {
     $archive = [IO.Compression.ZipFile]::OpenRead($Path)
     try {
         Assert-DistributionContent $archive
@@ -136,7 +147,7 @@ function Assert-ReleasePackage([string]$Path, [string]$Id, [hashtable]$Origin) {
         $reader = [IO.StreamReader]::new($manifest[0].Open())
         try { $metadata = ([xml]$reader.ReadToEnd()).package.metadata }
         finally { $reader.Dispose() }
-        if ($metadata.id -cne $Id -or $metadata.version -cne $Version) {
+        if ($metadata.id -cne $Id -or $metadata.version -cne $ExpectedVersion) {
             throw "Package ID or version mismatch in $Path"
         }
         if ($Origin.Commit -and ($metadata.repository.commit -cne $Origin.Commit -or $metadata.repository.url -cne $Origin.Url)) {
@@ -205,17 +216,19 @@ foreach ($project in $projects.GetEnumerator()) {
         if ($LASTEXITCODE -ne 0) { throw "Could not pack $($project.Key)." }
     }
 
-    $package = Join-Path $output "$($project.Key).$Version.nupkg"
+    $expected = if ($null -eq $project.Value) { $gameVersion } else { $Version }
+    $package = Join-Path $output "$($project.Key).$expected.nupkg"
     if (-not (Test-Path -LiteralPath $package -PathType Leaf)) {
         throw "Package not found: $package"
     }
     $origin = if ($null -eq $project.Value) { $game } else { $duxel }
-    Assert-ReleasePackage $package $project.Key $origin
+    Assert-ReleasePackage $package $project.Key $origin $expected
     $packages += $package
 }
 
 if ($PackOnly -or $VerifyOnly) {
-    Write-Output "Verified $($packages.Count) packages at $Version."
+    $label = if ($GameRepository) { "Duxel $Version and Duxel.Game $gameVersion" } else { "Duxel $Version" }
+    Write-Output "Verified $($packages.Count) packages for $label."
     return
 }
 

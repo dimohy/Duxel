@@ -1,6 +1,6 @@
 namespace Duxel.Core;
 
-public enum UiCodeLanguage { CSharp, Yaml }
+public enum UiCodeLanguage { CSharp, Yaml, PlainText }
 
 internal enum UiCodeToken { None, Plain, Property, Keyword, String, Comment, Number, Type, Directive, Punctuation, Interpolation, Escape, Method, Operator }
 
@@ -25,7 +25,13 @@ internal sealed partial class UiCodeDocument(UiCodeLanguage language = UiCodeLan
         if (_source == source && ParseCount != 0) return;
         _source = source;
         _runs.Clear();
-        var spans = language == UiCodeLanguage.Yaml ? new Tokenizer(source).ScanYaml() : new Tokenizer(source).Scan();
+        List<TokenSpan> spans = language switch
+        {
+            UiCodeLanguage.CSharp => new Tokenizer(source).Scan(),
+            UiCodeLanguage.Yaml => new Tokenizer(source).ScanYaml(),
+            UiCodeLanguage.PlainText => source.Length == 0 ? [] : [new(0, source.Length, UiCodeToken.Plain)],
+            _ => throw new ArgumentOutOfRangeException(nameof(language))
+        };
         foreach (var span in spans)
         {
             var begin = span.Start;

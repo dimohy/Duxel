@@ -20,6 +20,7 @@ Start at the [Gallery launch commands](../README.md#run-the-gallery) to try a wi
 | [Set up Linux or WSLg](linux-platform.md) | X11, Vulkan, fonts and text input |
 | [Publish with NativeAOT](native-aot.md) | Publish commands and measured x64 executable sizes |
 | [Draw a scene](rendering.md) | Vulkan requirements, cameras, sprites and the Moonlake sample |
+| [Draw without a window](offscreen.md) | Render meshes and transitions to color and depth buffers, then save a PNG |
 | [Share startup caches across apps](rendering.md#share-startup-caches-across-apps) | Reuse font atlases, individual glyphs and Vulkan pipelines, or isolate the cache |
 | [Games and the editor](game.md) | Run Moonlake and Windpost, use the game packages and open Game Studio |
 | [Compare desktop frameworks](desktop-comparison.md) | Startup, deployment and rendering under specified test conditions |
