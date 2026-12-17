@@ -444,6 +444,16 @@ public sealed partial class WindowsPlatformBackend : IPlatformBackend, IWin32Pla
             createHeight = createRect.bottom - createRect.top;
         }
 
+        try
+        {
+            LoadCompanionCursors(options.IconPath);
+        }
+        catch
+        {
+            CleanupRegistrationOnly();
+            throw;
+        }
+
         _windowHandle = CreateWindowExW(
             0,
             _classNamePtr,
@@ -814,6 +824,7 @@ public sealed partial class WindowsPlatformBackend : IPlatformBackend, IWin32Pla
 
     private void CleanupRegistrationOnly()
     {
+        ReleaseCompanionCursors();
         if (_selfHandle.IsAllocated)
         {
             _selfHandle.Free();
