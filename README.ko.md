@@ -40,11 +40,11 @@ Linux의 Bash에서 실행합니다. X11/Xwayland와 Vulkan이 준비된 WSLg에
 curl -fsSLO https://raw.githubusercontent.com/dimohy/Duxel/a30515c77debe9015b1c226f109845b761b4e44c/samples/fba/duxel_gallery_linux.cs && dotnet run --file duxel_gallery_linux.cs
 ~~~
 
-| Windows · 0.4.786 | Linux · 0.4.786 · Ubuntu 24.04, WSLg |
+| Windows · 0.5.10 | Linux · 0.5.10 · Ubuntu 24.04, WSL의 X11 환경 |
 | --- | --- |
-| ![Windows 갤러리의 SizedBox 예제와 C# 코드](docs/images/gallery-windows.ko.png) | ![Ubuntu 24.04 WSLg에서 실행한 Linux 갤러리의 개요 화면](docs/images/gallery-linux.ko.png) |
+| ![Windows에서 실행한 Duxel 갤러리의 개요 화면](docs/images/gallery-windows.ko.png) | ![WSL의 Ubuntu 24.04에서 X11로 실행한 Duxel 갤러리의 개요 화면](docs/images/gallery-linux.ko.png) |
 
-두 명령 모두 갤러리 0.5.10을 실행합니다. 왼쪽은 Windows의 SizedBox 예제이고 오른쪽은 Linux의 갤러리 첫 화면입니다. 각 화면을 캡처한 버전은 표에 표시했습니다. [갤러리 사용법과 소스 실행](docs/gallery-navigation.ko.md)
+두 명령 모두 갤러리의 개요 화면을 엽니다. **기능 찾아보기**에서 원하는 컨트롤을 찾거나 **YAML 실습실**에서 코드를 바꿔 가며 화면을 확인해 보세요. [갤러리 사용법과 소스 실행](docs/gallery-navigation.ko.md)
 
 ## Duxel로 만든 앱 · DiskCanopy
 

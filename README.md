@@ -40,11 +40,11 @@ Use Bash on Linux or WSLg with X11/Xwayland and Vulkan. [Linux setup](docs/linux
 curl -fsSLO https://raw.githubusercontent.com/dimohy/Duxel/a30515c77debe9015b1c226f109845b761b4e44c/samples/fba/duxel_gallery_linux.cs && dotnet run --file duxel_gallery_linux.cs
 ~~~
 
-| Windows · 0.4.786 | Linux · 0.4.786 · Ubuntu 24.04 on WSLg |
+| Windows · 0.5.10 | Linux · 0.5.10 · Ubuntu 24.04 on WSL (X11) |
 | --- | --- |
-| ![Windows Duxel Gallery showing the SizedBox demo and C# source](docs/images/gallery-windows.png) | ![Linux Duxel Gallery showing the overview in Ubuntu 24.04 on WSLg](docs/images/gallery-linux.png) |
+| ![Duxel Gallery overview on Windows](docs/images/gallery-windows.png) | ![Duxel Gallery overview on Ubuntu 24.04 running in WSL with X11](docs/images/gallery-linux.png) |
 
-Both commands launch 0.5.10. The screenshots show the SizedBox demo on Windows and the overview on Linux in the versions indicated above. [Browse the examples and run from source](docs/gallery-navigation.md).
+Both launchers open the overview. Select **Feature index** to find a control or **YAML playground** to edit a view. [Browse the examples and run from source](docs/gallery-navigation.md).
 
 ## Built with Duxel · DiskCanopy
 
