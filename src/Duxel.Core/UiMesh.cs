@@ -6,7 +6,19 @@ namespace Duxel.Core;
 /// <summary>Indexed triangle vertex. Joints packs four palette indices, low byte first. Zero weights select rigid geometry.</summary>
 [StructLayout(LayoutKind.Sequential)]
 public readonly record struct UiMeshVertex(
-    Vector3 Position, Vector3 Normal, Vector2 UV, UiColor Color, uint Joints = 0, Vector4 Weights = default);
+    Vector3 Position, Vector3 Normal, Vector2 UV, UiColor Color, uint Joints = 0, Vector4 Weights = default)
+{
+    /// <summary>Same joint blend for the camera, physical intersections and accessory tracking.</summary>
+    public Matrix4x4 SkinTransform(ReadOnlySpan<Matrix4x4> joints)
+    {
+        if (Weights == default) return Matrix4x4.Identity;
+        var pose = default(Matrix4x4);
+        for (int j = 0; j < 4; ++j)
+            if (Weights[j] > 0)
+                pose += joints[(int)((Joints >> (8 * j)) & 255)] * Weights[j];
+        return pose;
+    }
+}
 
 /// <summary>Immutable local-space triangles. Reuse this object across frames to keep its GPU buffers resident.</summary>
 public sealed class UiMeshGeometry
@@ -135,10 +147,7 @@ public sealed class UiMeshBatch
             (shadow.Resolution is < 128 or > 4096 || !BitOperations.IsPow2(shadow.Resolution))) ||
             (shadow.Enabled && (shadow.Resolution == 0 || !Matrix4x4.Invert(shadow.ViewProjection, out _))))
             throw new ArgumentException("Invalid shadow projection, strength, bias or resolution.", nameof(view));
-        var post = view.PostEffects;
-        if (!float.IsFinite(post.Exposure) || MathF.Abs(post.Exposure) > 4 ||
-            !float.IsFinite(post.Saturation) || MathF.Abs(post.Saturation) > 1 ||
-            !Unit(post.Vignette) || !Unit(post.Glow))
+        if (!ValidEffects(view.PostEffects))
             throw new ArgumentException("Invalid mesh post-processing settings.", nameof(view));
         foreach (ref readonly var instance in instances)
         {
@@ -179,6 +188,8 @@ public sealed class UiMeshBatch
         => Finite(new Vector4(m.M11, m.M12, m.M13, m.M14)) && Finite(new Vector4(m.M21, m.M22, m.M23, m.M24))
             && Finite(new Vector4(m.M31, m.M32, m.M33, m.M34)) && Finite(new Vector4(m.M41, m.M42, m.M43, m.M44));
     private static bool Nonnegative(float v) => v >= 0 && float.IsFinite(v);
+    internal static bool ValidEffects(UiMeshPostEffects post) =>
+        MathF.Abs(post.Exposure) <= 4 && MathF.Abs(post.Saturation) <= 1 && Unit(post.Vignette) && Unit(post.Glow);
     private static bool Unit(float v) => v is >= 0 and <= 1;
 }
 

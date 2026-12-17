@@ -151,7 +151,8 @@ public interface IPlatformTextBackend
     bool TryRasterize(in PlatformTextRasterizeRequest request, out PlatformTextRasterizeResult result);
 }
 
-internal interface IPlatformTextGlyphCoverageBackend
+/// <summary>Check glyph availability in the selected fonts before preparing text for a long offline render.</summary>
+public interface IPlatformTextGlyphCoverageBackend
 {
     bool ContainsGlyph(string fontPath, string? secondaryFontPath, float fontSize, Rune glyph);
     string MaskMissingGlyphs(in PlatformTextMeasureRequest request, char preferredMask);

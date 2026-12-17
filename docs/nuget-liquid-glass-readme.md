@@ -5,7 +5,7 @@ Add 20 glass controls and the Sweep page transition to a Duxel app. Buttons can 
 Use the same version of the Windows or Linux host and the optional widget package. You can mix design systems within one screen. Liquid Glass has no dependency on Fluent 2 or Material 3.
 
 ```sh
-dotnet add package Duxel.LiquidGlass --version 0.5.9
+dotnet add package Duxel.LiquidGlass --version 0.5.10
 ```
 
 ```csharp

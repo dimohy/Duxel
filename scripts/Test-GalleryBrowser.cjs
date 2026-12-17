@@ -1081,6 +1081,8 @@ async function run() {
         }
         await exercise(page, base);
         await page.close();
+        await require("./Test-GalleryBrowser.Controls.cjs")(browser,
+            rendererQuery(base + "?lang=ko&page=" + encodeURIComponent("가상 목록")));
         if (engine === chromium) {
             await mobile(browser, base);
             for (const scale of [1, 1.25]) await sceneAndInputChecks(browser, base, scale);

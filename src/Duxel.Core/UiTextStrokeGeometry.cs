@@ -49,27 +49,7 @@ internal sealed class UiTextStrokeGeometry(PlatformTextMeshResult mesh)
     private static UiVectorCurve[] StrokeGlyph(ReadOnlySpan<UiVectorCurve> curves, UiTextDrawStyle style,
         float width, float effectScale, UiTextGeometricTransform? transform)
     {
-        var contours = new List<UiStrokePathGeometry.Contour>();
-        var contour = new PathD();
-        foreach (var curve in curves)
-        {
-            var start = Position(curve.Start);
-            var end = Position(curve.End);
-            if (contour.Count == 0)
-                contour.Add(start);
-            if (curve.IsCubic)
-                Flatten(contour, start, Position(curve.Control1), Position(curve.Control2), end);
-            else
-                contour.Add(end);
-            if (end == contour[0])
-            {
-                contour.RemoveAt(contour.Count - 1);
-                if (contour.Count >= 2)
-                    contours.Add(new(contour, true));
-                contour = new();
-            }
-        }
-
+        var contours = FlattenContours(curves, transform);
         var join = style.Join switch
         {
             UiTextStrokeJoin.Round => JoinType.Round,
@@ -98,6 +78,32 @@ internal sealed class UiTextStrokeGeometry(PlatformTextMeshResult mesh)
             }
         }
         return result.ToArray();
+    }
+
+    internal static List<UiStrokePathGeometry.Contour> FlattenContours(ReadOnlySpan<UiVectorCurve> curves,
+        UiTextGeometricTransform? transform = null)
+    {
+        var contours = new List<UiStrokePathGeometry.Contour>();
+        var contour = new PathD();
+        foreach (var curve in curves)
+        {
+            var start = Position(curve.Start);
+            var end = Position(curve.End);
+            if (contour.Count == 0)
+                contour.Add(start);
+            if (curve.IsCubic)
+                Flatten(contour, start, Position(curve.Control1), Position(curve.Control2), end);
+            else
+                contour.Add(end);
+            if (end == contour[0])
+            {
+                contour.RemoveAt(contour.Count - 1);
+                if (contour.Count >= 2)
+                    contours.Add(new(contour, true));
+                contour = new();
+            }
+        }
+        return contours;
 
         PointD Position(UiVector2 point)
         {

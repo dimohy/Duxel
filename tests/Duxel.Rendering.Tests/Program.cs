@@ -7,6 +7,20 @@ using Duxel.App;
 using Duxel.Platform.Windows;
 using Duxel.Vulkan;
 
+OffscreenLightingTests.Run();
+TextCoverageTests.Run();
+const string prose = "잠든 시각/*새벽 4시*\n또 깼나요? 🌙";
+var plainRuns = UiInlineTextRun.Code(prose, UiCodeLanguage.PlainText);
+if (string.Concat(plainRuns.Select(run => run.Text)) != prose ||
+    plainRuns.Any(run => run.Token != UiCodeToken.Plain) ||
+    UiInlineTextRun.Code("", UiCodeLanguage.PlainText).Length != 0)
+    throw new InvalidOperationException("The plain text editor changed the script or parsed it as code.");
+if (args is ["--offscreen-lighting"])
+{
+    Console.WriteLine("Offscreen lighting tests passed.");
+    return;
+}
+
 var output = args.Length > 0 ? Path.GetFullPath(args[0]) : Path.GetFullPath("artifacts/rendering-validation");
 ButtonAppearanceTests.ValidateReferences();
 FluentIconRenderingTests.ValidateAssets();

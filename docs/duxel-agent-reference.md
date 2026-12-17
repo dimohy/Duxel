@@ -5,7 +5,7 @@
 ## Match the app version first
 
 1. Read the app's `#:package` directives, `PackageReference` entries or project references. For floating versions, inspect the restored `project.assets.json`. Note the target framework, Windows or Linux host, widget set and whether the UI uses YAML, C# or both.
-2. For **NuGet 0.5.9**, check signatures at the repository commit in the package’s .nuspec file. When building from source, check the local files and [build properties](../Directory.Build.props).
+2. For **NuGet 0.5.10**, check signatures at the repository commit in the package’s .nuspec file. When building from source, check the local files and [build properties](../Directory.Build.props).
 3. For a web-only lookup, take the repository-relative path from the table below and append it to `https://raw.githubusercontent.com/dimohy/Duxel/main/`. For example, [read the actual button overloads](https://raw.githubusercontent.com/dimohy/Duxel/main/src/Duxel.Material3/Buttons.cs). If a path is absent at an older tag, search that tag for the symbol. For a specific version, replace main with the commit hash.
 
 ## Pick a starting point
@@ -19,14 +19,14 @@
 | Add a second YAML screen | [Multi-screen entry](../samples/fba/fluent_dsl/app.cs), [views](../samples/fba/fluent_dsl/Views) and [actions](../samples/fba/fluent_dsl/Actions) | Follow the entry file's `DuxelViewFiles` and `#:include` paths. |
 | Build a Material 3 screen | [Filters YAML](../samples/Duxel.Material3.Sample/MaterialFilters.duxel), [Program.cs](../samples/Duxel.Material3.Sample/Program.cs) and [project](../samples/Duxel.Material3.Sample/Duxel.Material3.Sample.csproj) | Check theme, event handlers and custom widgets before extracting a fragment. |
 | Write C# without YAML | [Current package example](getting-started-fba.md) and [host files](../samples/fba/Host) | Include the correct host and [widget package](widget-sets.md). A copied Gallery fragment may rely on local helpers. |
-| Follow the system theme | [Host preference](../src/Duxel.Core/UiImmediateContext.cs) · [Circular transition tests](../tests/Duxel.Graphics.Tests/ThemeTransitionRenderingTests.cs) | In 0.5.9, track `ui.SystemColorScheme` separately from the chosen mode. Start the reveal at the button center when the colors change. |
-| Resize adjacent panes | [Density and splitters](widget-sets.md#fluent-2-density-and-resizable-panes) · [Gallery containers](../samples/Duxel.Gallery/LayoutPage.cs) | Use Duxel 0.5.9 for `Fluent2Density` and `Dux.SplitView`. For a custom canvas use the rectangles returned by `ui.Splitter`. |
+| Follow the system theme | [Host preference](../src/Duxel.Core/UiImmediateContext.cs) · [Circular transition tests](../tests/Duxel.Graphics.Tests/ThemeTransitionRenderingTests.cs) | In 0.5.10, track `ui.SystemColorScheme` separately from the chosen mode. Start the reveal at the button center when the colors change. |
+| Resize adjacent panes | [Density and splitters](widget-sets.md#fluent-2-density-and-resizable-panes) · [Gallery containers](../samples/Duxel.Gallery/LayoutPage.cs) | Use Duxel 0.5.10 for `Fluent2Density` and `Dux.SplitView`. For a custom canvas use the rectangles returned by `ui.Splitter`. |
 
 ## Material 3
 
 Find the AndroidX name in [the inventory](material3-coverage.tsv). Read the **DuxelApi** column and look up that name in [the Gallery](../samples/Duxel.Gallery/MaterialWidgetExamples.cs). For example, `MultiChoiceSegmentedButtonRowScope.SegmentedButton` maps to `MultiChoiceSegmentedButton`. The [behavior guide](material3-coverage.md) explains what each control does.
 
-In 0.5.9 all 152 entries have a public C# method. YAML exposes 145 directly. These seven use a parent widget.
+In 0.5.10 all 152 entries have a public C# method. YAML exposes 145 directly. These seven use a parent widget.
 
 | C# method after `Material.` | YAML location |
 | --- | --- |
@@ -70,8 +70,8 @@ view:
 **`app.cs`**
 
 ~~~csharp
-#:package Duxel.Dsl@0.5.9
-#:package Duxel.Material3@0.5.9
+#:package Duxel.Dsl@0.5.10
+#:package Duxel.Material3@0.5.10
 
 using Duxel.App;
 using Duxel.Generated.Views;

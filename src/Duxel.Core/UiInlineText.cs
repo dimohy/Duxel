@@ -41,7 +41,7 @@ public readonly record struct UiInlineTextRun(string Text, UiInlineTextWeight We
     public static UiInlineTextRun[] Code(string source, UiCodeLanguage language = UiCodeLanguage.CSharp)
     {
         ArgumentNullException.ThrowIfNull(source);
-        if (language is not (UiCodeLanguage.CSharp or UiCodeLanguage.Yaml))
+        if (!Enum.IsDefined(language))
             throw new ArgumentOutOfRangeException(nameof(language));
         var code = new UiCodeDocument(language);
         code.Prepare(source, -1);

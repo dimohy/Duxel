@@ -1,6 +1,7 @@
 using System;
 using System.Globalization;
 using System.IO;
+using System.Numerics;
 using System.Text;
 
 namespace Duxel.Core;
@@ -21,7 +22,34 @@ public readonly record struct UiImageEffects(
         => MathF.Round(value * 1000f) / 1000f;
 }
 
-public readonly record struct UiImageData(int Width, int Height, byte[] RgbaPixels);
+public readonly record struct UiImageData(int Width, int Height, byte[] RgbaPixels)
+{
+    /// <summary>Sample normalized RGBA at UV, clamped to edge texels. Channels retain their stored color space.</summary>
+    public Vector4 SampleClamped(Vector2 uv, bool bilinear = true)
+    {
+        int width = Width, height = Height;
+        var pixels = RgbaPixels;
+        if (width <= 0 || height <= 0 || pixels == null || (long)width * height > pixels.Length / 4)
+            throw new InvalidOperationException("Sampling requires a complete RGBA image.");
+        if (!float.IsFinite(uv.X) || !float.IsFinite(uv.Y))
+            throw new ArgumentOutOfRangeException(nameof(uv));
+        static Vector4 Texel(byte[] p, int i) => new(p[i], p[i + 1], p[i + 2], p[i + 3]);
+        if (!bilinear)
+        {
+            int x = Math.Clamp((int)(Math.Clamp(uv.X, 0, 1) * width), 0, width - 1);
+            int y = Math.Clamp((int)(Math.Clamp(uv.Y, 0, 1) * height), 0, height - 1);
+            return Texel(pixels, (y * width + x) * 4) / 255;
+        }
+        var size = new Vector2(width, height);
+        var at = Vector2.Clamp(uv * size - new Vector2(.5f), Vector2.Zero, size - Vector2.One);
+        int left = (int)at.X, top = (int)at.Y;
+        int start = (top * width + left) * 4;
+        int next = top + 1 == height ? start : start + width * 4;
+        int dx = left + 1 == width ? 0 : 4;
+        return Vector4.Lerp(Vector4.Lerp(Texel(pixels, start), Texel(pixels, start + dx), at.X - left),
+            Vector4.Lerp(Texel(pixels, next), Texel(pixels, next + dx), at.X - left), at.Y - top) / 255;
+    }
+}
 
 public interface IUiImageDecoder
 {

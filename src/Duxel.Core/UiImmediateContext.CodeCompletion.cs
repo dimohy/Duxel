@@ -74,7 +74,8 @@ public sealed partial class UiImmediateContext
         line = line[(line.LastIndexOf('\n') + 1)..];
         var indent = line.Length - line.TrimStart(' ').Length;
         var last = line.TrimEnd();
-        if (!last.IsEmpty && (last[^1] == '{' || editor.Options.Language == UiCodeLanguage.Yaml && last[^1] is ':' or '['))
+        if (editor.Options.Language != UiCodeLanguage.PlainText &&
+            !last.IsEmpty && (last[^1] == '{' || editor.Options.Language == UiCodeLanguage.Yaml && last[^1] is ':' or '['))
             indent += editor.Options.IndentSize;
         var insert = "\n" + new string(' ', indent);
         changed |= InsertText(ref buffer, ref text, ref caret, ref selection, insert, editor.Options.MaxLength);

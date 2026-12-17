@@ -8,6 +8,8 @@ public sealed class UiMeshInstanceBuffer
 {
     internal PooledBuffer<UiMeshInstance> Storage = new();
     public int Count => Storage.Count;
+    /// <summary>Borrow the instances until the next mutation or submission of this buffer.</summary>
+    public ReadOnlySpan<UiMeshInstance> AsSpan() => Storage.AsSpan();
     public void Add(UiMeshInstance instance) => Storage.Add(instance);
     public void Clear() => Storage.Clear();
 }

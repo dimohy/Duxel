@@ -7,6 +7,19 @@ const keys = {
 };
 const mods = e => Number(e.ctrlKey || e.metaKey) | (e.shiftKey << 1) | (e.altKey << 2) | (e.metaKey << 3);
 
+// Let the browser and OS decide which of these shortcuts are available.
+// In particular, forwarding Alt+Left/Right also navigates Gallery detail views.
+function browserShortcut(e) {
+    if (e.key === "BrowserBack" || e.key === "BrowserForward" ||
+        ["F5", "F6", "F11", "F12"].includes(e.code)) return true;
+    if (e.altKey)
+        return !e.ctrlKey && !e.metaKey && !e.getModifierState("AltGraph") &&
+            ["KeyD", "ArrowLeft", "ArrowRight", "Home", "F4"].includes(e.code);
+    if (e.metaKey && (e.code === "BracketLeft" || e.code === "BracketRight")) return true;
+    return (e.ctrlKey || e.metaKey) &&
+        (/^Key[DEFGHJKLNOPRSTUW]$/.test(e.code) || ["Tab", "PageUp", "PageDown", "F4"].includes(e.code));
+}
+
 export function connectInput(canvas, host, requestFrame, signal, flush, contacts) {
     const ime = document.createElement("textarea");
     ime.className = "duxel-ime";
@@ -80,6 +93,8 @@ export function connectInput(canvas, host, requestFrame, signal, flush, contacts
     function pointer(e) {
         if (contacts && e.pointerType === "touch" && contact(e)) return;
         if (!e.isPrimary || (active !== null && e.pointerId !== active)) return;
+        // Side buttons belong to session history, including when it has no next entry.
+        if (e.pointerType === "mouse" && (e.button === 3 || e.button === 4)) return;
         if (e.type === "pointercancel" || e.type === "lostpointercapture") {
             if (active === null) return;
             active = null;
@@ -107,7 +122,7 @@ export function connectInput(canvas, host, requestFrame, signal, flush, contacts
             else if (e.type === "pointermove") host.MoveRelative(Math.round(e.movementX), Math.round(e.movementY));
         }
         const outside = e.type === "pointerleave" && active === null;
-        host.Pointer(outside ? -1000 : x, outside ? -1000 : y, e.buttons,
+        host.Pointer(outside ? -1000 : x, outside ? -1000 : y, e.buttons & 7,
             0, 0, mods(e), e.pointerType === "touch" || e.pointerType === "pen");
         // Commit focus within the gesture. Mobile keyboards may ignore focus
         // deferred until the next animation frame.
@@ -118,23 +133,28 @@ export function connectInput(canvas, host, requestFrame, signal, flush, contacts
         canvas.addEventListener(type, pointer, { signal });
     canvas.addEventListener("contextmenu", e => e.preventDefault(), { signal });
     canvas.addEventListener("wheel", e => {
+        if (e.ctrlKey || e.metaKey) return; // browser zoom, including trackpad pinch
         const unit = e.deltaMode === 1 ? 1 / 3 : e.deltaMode === 2 ? 8 : .01;
         const bounds = canvas.getBoundingClientRect();
-        host.Pointer(e.clientX - bounds.left, e.clientY - bounds.top, e.buttons, -e.deltaX * unit, -e.deltaY * unit, mods(e), false);
+        host.Pointer(e.clientX - bounds.left, e.clientY - bounds.top, e.buttons & 7, -e.deltaX * unit, -e.deltaY * unit, mods(e), false);
         requestFrame();
         e.preventDefault();
     }, { passive: false, signal });
 
+    const held = new Set();
     function key(e) {
         if (e.target !== canvas && e.target !== ime) return;
         if (editing && (e.isComposing || composing || e.keyCode === 229)) return;
+        const down = e.type === "keydown";
+        // Release a key delivered to the app even if modifiers changed in the meantime.
+        if (down ? browserShortcut(e) : !held.delete(e.code)) return;
         const code = keys[e.code] || (/^Key[A-Z]$/.test(e.code) ? e.code.slice(3) :
             /^F([1-9]|1[0-2])$/.test(e.code) ? e.code : "");
         const shortcut = (e.ctrlKey || e.metaKey) && !e.altKey;
-        if (shortcut && ["V", "X", "C"].includes(code) && editing) return;
-        if (shortcut && ["R", "L", "T", "W", "N"].includes(code)) return;
+        if (down && shortcut && ["V", "X", "C"].includes(code) && editing) return;
         if (code || /^(Shift|Control|Alt|Meta)/.test(e.code)) {
-            host.Key(code, e.type === "keydown", mods(e), e.repeat);
+            if (down) held.add(e.code);
+            host.Key(code, down, mods(e), e.repeat);
             requestFrame();
         }
         // Text comes from beforeinput/input, with one commit per IME composition.
@@ -211,6 +231,7 @@ export function connectInput(canvas, host, requestFrame, signal, flush, contacts
     }
     function releaseInput() {
         claimed.clear();
+        held.clear();
         contacts?.cancel();
         active = null;
         endDrag(true);

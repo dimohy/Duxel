@@ -1,5 +1,14 @@
 # Duxel version history
 
+## 0.5.10
+
+- Supply `game.arrow.cur`, `game.hand.cur` and `game.text.cur` next to `game.ico` to customize the Windows cursor for that window. The host releases each loaded cursor when the window closes.
+- The .NET 11 Gallery now loads Duxel.Game and Duxel.Scenes 0.5.3. The joint NuGet preflight checks both projects' dependency versions and the source commit in every package.
+
+- [Draw without a window](offscreen.md) using RGBA and depth buffers, animated meshes, custom materials, shadows and row-based transitions. Text backends can check glyph coverage before a long render.
+- Enlarge backgrounds in linear light without tinting transparent edges. Fixed missing pixels when one camera-facing layer moves over another at the same depth.
+- Web apps leave history navigation, address bar shortcuts and zoom gestures to the browser. Mouse back and forward buttons no longer capture the pointer on the canvas.
+
 ## 0.5.9
 
 - [Duxel.LiquidGlass](liquid-glass.md) is now on NuGet. Try its 20 widgets and page transition in 76 Gallery examples.
