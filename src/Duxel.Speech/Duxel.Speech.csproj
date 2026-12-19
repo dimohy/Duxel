@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <IsPackable>true</IsPackable>
+    <Version>$(DuxelVersion)</Version>
+    <Authors>dimohy</Authors>
+    <Description>On-device Moonshine Tiny speech recognition for Duxel applications. Model weights are acquired separately.</Description>
+    <RepositoryUrl>https://github.com/dimohy/Duxel</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Duxel.Speech.Tests" />
+    <ProjectReference Include="../Duxel.App/Duxel.App.csproj" PrivateAssets="contentfiles;build" />
+    <!-- Duxel.App carries this assembly in the package. -->
+    <ProjectReference Include="../Duxel.Vulkan/Duxel.Vulkan.csproj" PrivateAssets="all" />
+    <EmbeddedResource Include="Kernels/*.spv" LogicalName="Duxel.Speech.%(Filename).spv" />
+    <None Include="../../docs/speech.md" Pack="true" PackagePath="README.md" />
+    <None Update="buildTransitive/Duxel.Speech.targets" Pack="true" PackagePath="buildTransitive/Duxel.Speech.targets" />
+    <None Update="Web/*.js;Web/*.wasm" Pack="true" PackagePath="speech/%(Filename)%(Extension)" />
+  </ItemGroup>
+</Project>

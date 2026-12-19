@@ -19,6 +19,7 @@
     <Project Path="src/Duxel.Linux.App/Duxel.Linux.App.csproj" />
     <Project Path="src/Duxel.Platform.Linux/Duxel.Platform.Linux.csproj" />
     <Project Path="src/Duxel.Platform.Windows/Duxel.Platform.Windows.csproj" />
+    <Project Path="src/Duxel.Speech/Duxel.Speech.csproj" />
     <Project Path="src/Duxel.Svg/Duxel.Svg.csproj" />
     <Project Path="src/Duxel.Vulkan/Duxel.Vulkan.csproj" />
     <Project Path="src/Duxel.Windows.App/Duxel.Windows.App.csproj" />

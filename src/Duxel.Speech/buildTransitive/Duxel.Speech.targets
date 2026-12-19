@@ -1,0 +1,8 @@
+<Project>
+  <!-- Only web exports that explicitly reference the speech package carry these workers. -->
+  <ItemGroup Condition="'$(DuxelBrowserNativeAot)' == 'true'">
+    <Content Include="$(MSBuildThisFileDirectory)../speech/*"
+             Link="wwwroot/duxel/speech/%(Filename)%(Extension)"
+             CopyToOutputDirectory="Never" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>
