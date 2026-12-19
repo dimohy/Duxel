@@ -9,11 +9,12 @@ if (!names.length || !['wasm','webgpu'].includes(backend)) throw Error('Missing 
 const web = path.resolve(__dirname, '../../src/Duxel.Speech/Web');
 const pack = fs.readFileSync(path.join(root,lang,'tiny.dat'));
 const hash = crypto.createHash('sha256').update(pack).digest('hex');
+let downloads=0;
 const server = http.createServer((req, res) => {
     assert.equal(req.method,'GET');
     res.setHeader('Cache-Control','no-store');
     if (req.url === '/') { res.setHeader('Content-Type','text/html'); return res.end('<title>Duxel.Speech test</title>'); }
-    if (req.url === '/tiny.dat') return res.end(pack);
+    if (req.url === '/tiny.dat') { ++downloads; return res.end(pack); }
     if (req.url === '/favicon.ico') { res.writeHead(204); return res.end(); }
     if (!/^\/(speech|speech-worker|moonshine)\.js$|^\/speech\.wasm$/.test(req.url)) { res.writeHead(404); return res.end(); }
     res.setHeader('Content-Type',req.url.endsWith('js') ? 'text/javascript' : 'application/wasm');
@@ -68,6 +69,24 @@ async function check(browser) {
     ]);
     assert.deepEqual(external,[]);
     assert.equal(page.workers().length,0);
+    const reopen=bad=>page.evaluate(async ({bad,bytes,hash})=>{
+        const cache=await caches.open('duxel-speech-v1');
+        const keys=await cache.keys();
+        if(keys.length!==1 || !keys[0].url.endsWith('/tiny.dat')) throw Error('Expected just the model in storage');
+        if(bad) await cache.put(keys[0],new Response('corrupt'));
+        const api=await import('./speech.js'),id=api.create();
+        try { return (await api.open(id,'./tiny.dat',bytes,hash)).split('\n')[0]; }
+        finally { api.close(id); }
+    },{bad,bytes:pack.length,hash});
+    assert.equal(downloads,1);
+    assert.equal(await reopen(false),backend);
+    assert.equal(downloads,1,'Repeated warm download');
+    assert.equal(await reopen(true),backend);
+    assert.equal(downloads,2,'Did not replace a corrupt cache entry');
+    assert.equal(await reopen(false),backend);
+    assert.equal(downloads,2);
+    assert.deepEqual(external,[]);
+    console.error('PASS cached reopen, corrupt model recovery and reuse');
 }
 
 server.listen(0,'127.0.0.1',async ()=>{

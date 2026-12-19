@@ -2,23 +2,65 @@
 // pinned by Duxel.Speech, not supplied by the downloaded file.
 let runtime;
 
+async function verified(response, size, digest) {
+    if (!response?.ok || !response.body) return null;
+    const reader = response.body.getReader();
+    const bytes = new Uint8Array(size);
+    let pos = 0;
+    for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        if (pos + value.length > size) { await reader.cancel(); return null; }
+        bytes.set(value, pos);
+        pos += value.length;
+    }
+    if (pos !== size) return null;
+    const hash = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
+    return Array.from(hash, v => v.toString(16).padStart(2, "0")).join("") === digest ? bytes : null;
+}
+
+// The HTTP cache can be disabled, short-lived, or revalidated on every load.
+// Store only verified public weights, never samples, plans or transcripts.
+// Stream the existing array into Cache Storage to avoid another full model copy.
+async function save(cache, url, bytes) {
+    let at = 0;
+    const stream = new ReadableStream({
+        pull(out) {
+            const end = Math.min(at + 65536, bytes.length);
+            out.enqueue(bytes.subarray(at, end));
+            if ((at = end) === bytes.length) out.close();
+        }
+    });
+    await cache.put(url, new Response(stream, { headers: { "Content-Type": "application/octet-stream" } }));
+}
+
 async function model({ url, size, digest }) {
-    for (const cache of ["force-cache", "reload"]) {
+    let storage;
+    try {
+        storage = await self.caches?.open("duxel-speech-v1");
+        if (storage) {
+            const saved = await storage.match(url);
+            if (saved) {
+                const valid = await verified(saved, size, digest);
+                if (valid) return valid;
+                await storage.delete(url);
+            }
+        }
+    } catch (error) {
+        // Private browsing or disabled site storage must not disable dictation.
+        console.warn("Duxel.Speech model storage unavailable.", error.name);
+        storage = null;
+    }
+    for (const cache of [storage ? "no-store" : "force-cache", "reload"]) {
         const response = await fetch(url, { cache, credentials: "omit", redirect: "error", referrerPolicy: "no-referrer" });
         if (!response.ok) throw new Error("Speech model request failed (" + response.status + ")");
-        const reader = response.body.getReader();
-        const bytes = new Uint8Array(size);
-        let pos = 0;
-        for (;;) {
-            const { done, value } = await reader.read();
-            if (done) break;
-            if (pos + value.length > size) { await reader.cancel(); break; }
-            bytes.set(value, pos);
-            pos += value.length;
+        const bytes = await verified(response, size, digest);
+        if (!bytes) continue;
+        if (storage) {
+            try { await save(storage, url, bytes); }
+            catch (error) { console.warn("Duxel.Speech could not cache the model.", error.name); }
         }
-        if (pos !== size) continue;
-        const hash = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
-        if (Array.from(hash, v => v.toString(16).padStart(2, "0")).join("") === digest) return bytes;
+        return bytes;
     }
     throw new Error("The speech model is incomplete or has the wrong version.");
 }
