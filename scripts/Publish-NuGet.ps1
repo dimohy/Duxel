@@ -96,6 +96,7 @@ $projects = [ordered]@{
     'Duxel.Browser.App' = 'src/Duxel.Browser.App/Duxel.Browser.App.csproj'
 }
 if ($PackageSet -in @("All", "Runtime")) {
+    $projects['Duxel.Speech'] = 'src/Duxel.Speech/Duxel.Speech.csproj'
     $projects['Duxel.Fluent2'] = 'src/Duxel.Fluent2/Duxel.Fluent2.csproj'
     $projects['Duxel.Material3'] = 'src/Duxel.Material3/Duxel.Material3.csproj'
     $projects['Duxel.LiquidGlass'] = 'src/Duxel.LiquidGlass/Duxel.LiquidGlass.csproj'
@@ -158,6 +159,16 @@ function Assert-ReleasePackage([string]$Path, [string]$Id, [hashtable]$Origin, [
             throw "Check the Apache-2.0 license and copyright in $Path"
         }
 
+        if ($Id -eq 'Duxel.Speech') {
+            foreach ($name in @('speech/moonshine.js','speech/speech-worker.js','speech/speech.js','speech/speech.wasm',
+                    'buildTransitive/Duxel.Speech.targets') + @('net8.0','net9.0','net10.0','net11.0' |
+                    ForEach-Object { "lib/$_/Duxel.Speech.dll" })) {
+                if (!$archive.GetEntry($name).Length) { throw "Missing $name in $Path" }
+            }
+            if ($archive.Entries.Where({ $_.FullName -match '\.(dat|onnx|bin|safetensors)$' -or $_.Length -ge 8MB })) {
+                throw "Model data must be served separately from $Path"
+            }
+        }
         if ($Id -eq 'Duxel.LiquidGlass') {
             foreach ($name in 'LiquidGlass-LICENSE.txt', 'DistortionWaves-LICENSE.txt', 'Glisse-LICENSE.txt') {
                 $notice = $archive.GetEntry("third-party/$name")

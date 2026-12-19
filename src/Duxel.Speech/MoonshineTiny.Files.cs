@@ -29,7 +29,7 @@ public sealed partial class MoonshineTiny
             var data = GC.AllocateUninitializedArray<byte>(size);
             await body.ReadExactlyAsync(data, request.Token).ConfigureAwait(false);
             if (await body.ReadAsync(new byte[1], request.Token).ConfigureAwait(false) != 0 ||
-                Convert.ToHexStringLower(SHA256.HashData(data)) != sha)
+                !MatchesDigest(data, sha))
                 throw new InvalidDataException("Unknown Moonshine Tiny model.");
             return Upload(language, data, cancel);
         }
@@ -58,6 +58,9 @@ public sealed partial class MoonshineTiny
         finally { File.Delete(temp); }
     }
 
+    private static bool MatchesDigest(ReadOnlySpan<byte> data, string sha)
+        => Convert.ToHexString(SHA256.HashData(data)).Equals(sha, StringComparison.OrdinalIgnoreCase);
+
     // Hash and upload the same read-only mapping, then unmap immediately.
     // The GPU owns the matrices. No 27 MB managed copy survives initialization.
     private static unsafe MoonshineTiny? Map(SpeechLanguage language, string path, int size, string sha, CancellationToken cancel)
@@ -71,7 +74,7 @@ public sealed partial class MoonshineTiny
         try
         {
             ReadOnlySpan<byte> data = new(pointer + view.PointerOffset, size);
-            return Convert.ToHexStringLower(SHA256.HashData(data)) == sha ? Upload(language, data, cancel) : null;
+            return MatchesDigest(data, sha) ? Upload(language, data, cancel) : null;
         }
         finally { view.SafeMemoryMappedViewHandle.ReleasePointer(); }
     }

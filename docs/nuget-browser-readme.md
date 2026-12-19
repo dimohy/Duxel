@@ -8,7 +8,7 @@ Build on Windows x64 with .NET SDK 11.0.101 and its wasm-tools 11.0.1 workload. 
 
 ```sh
 dotnet workload install wasm-tools
-dotnet add package Duxel.Browser.App --version 0.5.10
+dotnet add package Duxel.Browser.App --version 0.5.11
 ```
 
 Follow the [browser guide](https://github.com/dimohy/Duxel/blob/main/docs/browser.md) to configure the project, screen and canvas. The [Gallery](https://duxel.slogs.dev/gallery/?lang=en) and its [source](https://github.com/dimohy/Duxel/tree/main/samples/Duxel.Gallery.Browser) demonstrate both renderers. [한국어](https://github.com/dimohy/Duxel/blob/main/docs/browser.ko.md)

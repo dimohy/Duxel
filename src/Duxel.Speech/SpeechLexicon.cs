@@ -64,16 +64,23 @@ public sealed class SpeechLexicon
         return output == null ? text : output.Append(text, copied, text.Length - copied).ToString();
     }
 
+    private static bool Find<T>(Dictionary<string,T> values, ReadOnlySpan<char> key,
+        [System.Diagnostics.CodeAnalysis.MaybeNullWhen(false)] out T result)
+#if NET9_0_OR_GREATER
+        => values.GetAlternateLookup<ReadOnlySpan<char>>().TryGetValue(key, out result);
+#else
+        => values.TryGetValue(key.ToString(), out result);
+#endif
+
     private string? Match(ReadOnlySpan<char> word, out int length)
     {
         length = word.Length;
-        var exact = _words.GetAlternateLookup<ReadOnlySpan<char>>();
-        if (exact.TryGetValue(word, out var match)) return match;
+        if (Find(_words, word, out var match)) return match;
         if (word.Length < 2 || word[0] is < '가' or > '힣') return null;
         foreach (var suffix in Particles)
         {
             if (word.Length <= suffix.Length || !word.EndsWith(suffix, StringComparison.Ordinal)) continue;
-            if (!exact.TryGetValue(word[..^suffix.Length], out match)) continue;
+            if (!Find(_words, word[..^suffix.Length], out match)) continue;
             length -= suffix.Length;
             return match;
         }
@@ -119,8 +126,7 @@ public sealed class SpeechLexicon
     private string? Nearest(ReadOnlySpan<char> word)
     {
         Span<char> key = stackalloc char[MaxLength];
-        if (!Signature(word, key) || !_buckets.GetAlternateLookup<ReadOnlySpan<char>>()
-            .TryGetValue(key[..word.Length], out int index)) return null;
+        if (!Signature(word, key) || !Find(_buckets, key[..word.Length], out int index)) return null;
         string? best = null;
         int searched = 0;
         float first = 0, second = 0;

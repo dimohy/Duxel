@@ -6,9 +6,9 @@ Build screens with **C# and .NET**. Duxel uses Vulkan on Windows and Linux, and 
 
 [한국어](README.ko.md) · [Documentation](docs/README.md) · [Examples](docs/fba-run-samples.md) · [Release history](docs/version-history.md) · [AI guide](docs/duxel-agent-reference.md)
 
-**[NuGet 0.5.10](https://www.nuget.org/packages/Duxel.App/0.5.10)** · .NET 8–11 libraries · .NET 11 SDK for these file-based apps. Start with the [Gallery](#run-the-gallery), [YAML](#yaml-quickstart-with-fluent-2) or [C#](docs/getting-started-fba.md). To adapt a Gallery example with an AI assistant, [try this prompt](#build-with-an-ai-assistant).
+**[NuGet 0.5.11](https://www.nuget.org/packages/Duxel.App/0.5.11)** · .NET 8–11 libraries · .NET 11 SDK for these file-based apps. Start with the [Gallery](#run-the-gallery), [YAML](#yaml-quickstart-with-fluent-2) or [C#](docs/getting-started-fba.md). To adapt a Gallery example with an AI assistant, [try this prompt](#build-with-an-ai-assistant).
 
-[New in 0.5.10](docs/version-history.md#0510) · [Frame time and memory](docs/rendering.md#frame-time-and-memory) · Play Moonlake, orbit the Windpost islands and inspect the engine code in [Gallery](docs/game.md). Build or edit a game in [Duxel.Game](https://github.com/dimohy/Duxel.Game).
+[New in 0.5.11](docs/version-history.md#0511) · [Local speech recognition](docs/speech.md) · [Frame time and memory](docs/rendering.md#frame-time-and-memory) · Play Moonlake, orbit the Windpost islands and inspect the engine code in [Gallery](docs/game.md). Build or edit a game in [Duxel.Game](https://github.com/dimohy/Duxel.Game).
 
 In the Gallery, choose [Liquid Glass](docs/liquid-glass.md) above the search box to explore 20 widgets and a page transition.
 
@@ -20,7 +20,7 @@ In the Gallery, choose [Liquid Glass](docs/liquid-glass.md) above the search box
 
 **[Download Duxel Gallery for Windows x64 (0.5.2 ZIP)](https://github.com/dimohy/Duxel/releases/download/v0.5.2/Duxel.Gallery-0.5.2-win-x64-nativeaot.zip)**. Extract the whole archive and open `Duxel.Gallery.exe` in the extracted folder. This NativeAOT build needs a Vulkan driver. You can run it without installing .NET.
 
-Download the [0.5.2 local packages](https://github.com/dimohy/Duxel/releases/download/v0.5.2/Duxel-0.5.2-packages.zip) from GitHub. The file-based examples below use 0.5.10 from NuGet.org.
+Download the [0.5.2 local packages](https://github.com/dimohy/Duxel/releases/download/v0.5.2/Duxel-0.5.2-packages.zip) from GitHub. The file-based examples below use 0.5.11 from NuGet.org.
 
 To run a file-based launcher instead, install the [.NET 11 SDK](https://dotnet.microsoft.com/en-us/download/dotnet/11.0) and use a graphical desktop with Vulkan. Run the command in an empty directory to avoid overwriting an existing launcher.
 
@@ -62,7 +62,7 @@ For YAML, pair `Duxel.Dsl` with the widget packages you use. For C#, select a pl
 | --- | --- | --- |
 | Fluent 2 | `Duxel.Fluent2` | `using: [Fluent, Dux]` |
 | Material 3 | `Duxel.Material3` | `using: [Material, Dux]` |
-| [Liquid Glass](docs/liquid-glass.md) | [`Duxel.LiquidGlass`](https://www.nuget.org/packages/Duxel.LiquidGlass/0.5.10) | `using: [Glass, Dux]` |
+| [Liquid Glass](docs/liquid-glass.md) | [`Duxel.LiquidGlass`](https://www.nuget.org/packages/Duxel.LiquidGlass/0.5.11) | `using: [Glass, Dux]` |
 
 The [Material 3 inventory](docs/material3-coverage.md) covers 152 public component names in AndroidX Compose Material 3 1.5.0. Try the [filters example](docs/widget-sets.md#run-material-3-filters).
 
@@ -98,8 +98,8 @@ view:
 
 ~~~csharp
 #!/usr/bin/env dotnet
-#:package Duxel.Dsl@0.5.10
-#:package Duxel.Fluent2@0.5.10
+#:package Duxel.Dsl@0.5.11
+#:package Duxel.Fluent2@0.5.11
 
 using Duxel.App;
 using Duxel.Generated.Views;
@@ -180,7 +180,7 @@ The heading and spacing change in the same window. The input and its preview kee
 
 Open **Fluent controls** in the Gallery, try a button and copy its C# from CodeView. Give the assistant that snippet, the two [Quick Note files](samples/fba/fluent_dsl_quickstart) and the [raw documentation index](https://raw.githubusercontent.com/dimohy/Duxel/main/llms.txt).
 
-> Keep Quick Note on Duxel 0.5.10. Use the Gallery button as a reference. Add a Clear button below Preview note. Clear both the input and the preview in its C# action. Keep the YAML binding and existing host. Show the two changed files and the commands to test them.
+> Keep Quick Note on Duxel 0.5.11. Use the Gallery button as a reference. Add a Clear button below Preview note. Clear both the input and the preview in its C# action. Keep the YAML binding and existing host. Show the two changed files and the commands to test them.
 
 [Run Quick Note on Windows and Linux](docs/dsl.md#run-quick-note). Enter `test`, preview it, then clear it. Both fields should be empty. Preview another note to check the original action. [API and source map](docs/duxel-agent-reference.md) · [Repository instructions](AGENTS.md)
 
