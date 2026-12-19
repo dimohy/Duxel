@@ -10,6 +10,7 @@
 | [C# 앱 만들기](getting-started-fba.ko.md) | 같은 화면을 Windows와 Linux에서 실행하는 방법 |
 | [패키지 선택하기](widget-sets.ko.md) | 호스트, Fluent 2, Material 3, Liquid Glass 선택과 혼합 사용 |
 | [브라우저에서 실행하기](browser.ko.md) | [웹 갤러리](https://duxel.slogs.dev/gallery/?lang=ko)와 HTML 실행, WebGPU와 WebGL 2 검증 |
+| [기기에서 음성 인식하기](speech.ko.md) | Vulkan, WebGPU 또는 WebAssembly SIMD로 한국어와 영어를 인식하는 방법 |
 | [갤러리 둘러보기](gallery-navigation.ko.md) | 즉시 모드 GUI 체험, 위젯 사용법 확인과 예제 코드 복사 |
 | [갤러리에서 YAML 편집하기](dsl.ko.md#갤러리에서-yaml-편집하기) | 실시간 미리보기, 바인딩, 오류 복구와 NativeAOT |
 | [코드 편집기와 서식 있는 라벨](widget-sets.ko.md#코드-편집기와-서식-있는-라벨) | 자동 완성, 인자 안내, 마크다운과 글자색 지정 |

@@ -54,11 +54,7 @@ public sealed unsafe partial class VulkanRendererBackend
 
     internal static (Instance Handle, bool MaintenanceEnabled, uint ApiVersion) CreateInstance(Vk vk, IReadOnlyList<string> surfaceExtensions)
     {
-        var availableVersion = vk.GetSupportedInstanceVersion();
-        if (availableVersion < Vk.Version12)
-            throw new InvalidOperationException("Duxel requires a Vulkan 1.2 or later loader.");
-
-        uint apiVersion = Math.Min(availableVersion & ~0xfffu, (uint)Vk.Version14);
+        uint apiVersion = vk.GetInstanceApiVersion();
         LimitValidationInstanceVersion(ref apiVersion);
         const string capabilitiesExtension = "VK_KHR_get_surface_capabilities2";
         const string maintenanceExtension = "VK_EXT_surface_maintenance1";

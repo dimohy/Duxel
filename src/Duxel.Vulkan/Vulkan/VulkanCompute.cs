@@ -3,6 +3,14 @@ using System.Runtime.InteropServices;
 namespace Duxel.Vulkan;
 
 [StructLayout(LayoutKind.Sequential)]
+public struct DescriptorBufferInfo
+{
+    public Buffer Buffer;
+    public ulong Offset;
+    public ulong Range;
+}
+
+[StructLayout(LayoutKind.Sequential)]
 public unsafe struct ComputePipelineCreateInfo
 {
     public StructureType SType;

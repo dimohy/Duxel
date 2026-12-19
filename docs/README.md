@@ -10,6 +10,7 @@ Start at the [Gallery launch commands](../README.md#run-the-gallery) to try a wi
 | [Build a C# app](getting-started-fba.md) | A shared UI with platform-specific hosts |
 | [Select packages](widget-sets.md) | Hosts, Fluent 2, Material 3, Liquid Glass and mixed views |
 | [Run in a browser](browser.md) | Open the [web Gallery](https://duxel.slogs.dev/gallery/?lang=en), publish HTML and test WebGPU and WebGL 2 |
+| [Local speech recognition](speech.md) | Transcribe short Korean and English utterances with Vulkan, WebGPU or WebAssembly SIMD |
 | [Explore the Gallery](gallery-navigation.md) | Try the immediate-mode GUI, explore widget APIs and copy working examples |
 | [Edit YAML in the Gallery](dsl.md#edit-yaml-in-the-gallery) | Live preview, binding, error recovery and NativeAOT |
 | [Build a code editor or formatted label](widget-sets.md#code-editor-and-formatted-labels) | Completion, parameter help, Markdown and colored text |

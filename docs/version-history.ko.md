@@ -1,5 +1,9 @@
 # Duxel 버전 이력
 
+## 0.5.11
+
+- [Duxel.Speech](speech.ko.md)로 짧은 한국어나 영어 음성을 기기에서 글로 바꿀 수 있습니다. 데스크톱의 Vulkan과 브라우저의 WebGPU가 같은 연산 코드를 사용합니다. WebGPU가 없는 브라우저에서는 별도 작업 스레드에서 WebAssembly SIMD로 인식합니다. 모델은 선택한 언어에 맞춰 따로 받습니다.
+
 ## 0.5.10
 
 - Windows에서 `game.ico`와 같은 폴더에 `game.arrow.cur`, `game.hand.cur`, `game.text.cur`를 두면 해당 창에서 쓸 화살표, 손 모양, 텍스트 입력 커서를 바꿀 수 있습니다. 창을 닫을 때 불러온 커서도 함께 해제합니다.

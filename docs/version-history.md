@@ -1,5 +1,9 @@
 # Duxel version history
 
+## 0.5.11
+
+- [Duxel.Speech](speech.md) transcribes short English or Korean utterances locally. Vulkan and WebGPU share the same compute kernels. Browsers without WebGPU run a small SIMD WebAssembly worker. Apps download the selected model separately.
+
 ## 0.5.10
 
 - Supply `game.arrow.cur`, `game.hand.cur` and `game.text.cur` next to `game.ico` to customize the Windows cursor for that window. The host releases each loaded cursor when the window closes.

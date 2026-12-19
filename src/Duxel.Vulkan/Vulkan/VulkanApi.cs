@@ -18,6 +18,15 @@ public sealed unsafe partial class Vk
         return enumerateVersion != null && enumerateVersion(&version) == Result.Success ? version : 0;
     }
 
+    /// <summary>Highest core version supported by the loader and Duxel, before device selection.</summary>
+    public uint GetInstanceApiVersion()
+    {
+        uint version = GetSupportedInstanceVersion();
+        if (version < Version12)
+            throw new InvalidOperationException("Duxel requires a Vulkan 1.2 or later loader.");
+        return Math.Min(version & ~0xfffu, (uint)Version14);
+    }
+
     public static Vk GetApi() => new();
 
     public nint GetInstanceProcAddr(Instance instance, string name)
