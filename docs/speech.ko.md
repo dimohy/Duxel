@@ -32,6 +32,8 @@ python scripts/Prepare-Speech.py --origin $modelCache --output "$site/speech/v1"
 
 - 데스크톱에서는 파일 URI 또는 `https://example.org/speech/v1/ko/tiny.dat` 같은 HTTPS 주소를 사용합니다. 로컬 테스트에서는 루프백 HTTP 주소도 쓸 수 있습니다. 캐시 폴더를 지정하면 검증한 모델을 기기에 저장합니다. GPU에 가중치를 올리고 나면 읽기 전용 파일 매핑을 해제합니다.
 - 웹에서는 게임과 같은 출처에서 파일을 제공합니다. `new Uri("speech/v1/ko/tiny.dat", UriKind.Relative)`처럼 상대 경로를 넘길 수 있습니다. HTTPS나 localhost에서 `duxel/speech/` 폴더의 자바스크립트 모듈과 WebAssembly 파일을 제공하세요. 별도 작업 스레드에서 WebGPU를 우선 사용하며, GPU를 쓸 수 없을 때는 WebAssembly SIMD로 인식합니다. 단일 HTML 오프라인 미리보기에서는 모델을 내려받을 수 없으므로 웹 서버에서 확인하세요.
+
+받아쓰기를 켤 때 선택한 언어의 모델만 불러오세요. 웹은 브라우저의 Cache Storage에 검증한 모델 파일만 저장하고 다시 열 때마다 해시를 확인합니다. 음성이나 인식한 문장은 저장하지 않습니다. 사이트 데이터를 지웠거나 저장소를 쓸 수 없으면 모델을 다시 내려받을 수 있습니다. 작업 스레드를 종료하면 실행 중인 모델을 해제합니다.
 - 대화 중에는 같은 모델을 재사용하고, 대화가 끝나거나 언어를 바꿀 때, 마이크를 끄거나 앱을 닫을 때는 `DisposeAsync`로 정리하세요. `Backend`와 `DeviceName`에서 실제 연산 방식과 장치를 확인할 수 있습니다.
 
 ## 모델 이용 조건

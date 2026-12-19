@@ -32,6 +32,8 @@ The script checks each upstream file against a pinned SHA-256 digest. Serve each
 
 - On desktop pass a local file URI or an HTTPS URL such as `https://example.org/speech/v1/en/tiny.dat`. HTTP is accepted for loopback tests. The optional cache stores only verified models. The GPU keeps its own matrices after the read-only file mapping closes.
 - On the web, publish the standard Duxel browser host and serve the pack from the same origin. Use a relative URI such as `new Uri("speech/v1/en/tiny.dat", UriKind.Relative)`. Serve `duxel/speech/` as JavaScript modules and WebAssembly over HTTPS or localhost. A dedicated worker selects WebGPU when available and falls back to local WebAssembly SIMD. Use the hosted app for recognition. A standalone offline preview cannot download models.
+
+Open only the selected language when the user starts dictation. Web players reuse verified files from Cache Storage and recheck their hashes before each load. Clearing site data removes the cache. If storage is unavailable the browser can fetch the model again. No audio or text is stored there. Closing the worker releases the active model.
 - Keep one recognizer for a short conversation, then await `DisposeAsync`. Release it when switching language, muting or leaving the app. Check `Backend` and `DeviceName` for the active compute path. The Vulkan queue is separate from the rendering queue.
 
 ## Model terms
