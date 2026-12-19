@@ -29,7 +29,7 @@ To run a file-based launcher instead, install the [.NET 11 SDK](https://dotnet.m
 Paste this line into PowerShell to download and launch Gallery.
 
 ~~~powershell
-curl.exe -fsSLO https://raw.githubusercontent.com/dimohy/Duxel/a30515c77debe9015b1c226f109845b761b4e44c/samples/fba/duxel_gallery.cs; if ($?) { dotnet run --file duxel_gallery.cs }
+curl.exe -fsSLO https://raw.githubusercontent.com/dimohy/Duxel/70749f3316167fb36c39558a3d44eec3e7b66285/samples/fba/duxel_gallery.cs; if ($?) { dotnet run --file duxel_gallery.cs }
 ~~~
 
 ### Linux · Bash
@@ -37,7 +37,7 @@ curl.exe -fsSLO https://raw.githubusercontent.com/dimohy/Duxel/a30515c77debe9015
 Use Bash on Linux or WSLg with X11/Xwayland and Vulkan. [Linux setup](docs/linux-platform.md)
 
 ~~~bash
-curl -fsSLO https://raw.githubusercontent.com/dimohy/Duxel/a30515c77debe9015b1c226f109845b761b4e44c/samples/fba/duxel_gallery_linux.cs && dotnet run --file duxel_gallery_linux.cs
+curl -fsSLO https://raw.githubusercontent.com/dimohy/Duxel/70749f3316167fb36c39558a3d44eec3e7b66285/samples/fba/duxel_gallery_linux.cs && dotnet run --file duxel_gallery_linux.cs
 ~~~
 
 | Windows · 0.5.10 | Linux · 0.5.10 · Ubuntu 24.04 on WSL (X11) |
@@ -129,7 +129,7 @@ Without a checkout, use one of these commands. It downloads both files from a fi
 ~~~powershell
 & {
     $ErrorActionPreference = 'Stop'
-    $source = "https://raw.githubusercontent.com/dimohy/Duxel/a30515c77debe9015b1c226f109845b761b4e44c/samples/fba/fluent_dsl_quickstart"
+    $source = "https://raw.githubusercontent.com/dimohy/Duxel/70749f3316167fb36c39558a3d44eec3e7b66285/samples/fba/fluent_dsl_quickstart"
     $folder = Join-Path ([IO.Path]::GetTempPath()) "duxel-quick-note-$([guid]::NewGuid())"
     New-Item -ItemType Directory -Path $folder | Out-Null
     foreach ($file in 'app.cs', 'QuickNote.duxel') {
@@ -147,7 +147,7 @@ Without a checkout, use one of these commands. It downloads both files from a fi
 ~~~bash
 (
     set -e
-    source="https://raw.githubusercontent.com/dimohy/Duxel/a30515c77debe9015b1c226f109845b761b4e44c/samples/fba/fluent_dsl_quickstart"
+    source="https://raw.githubusercontent.com/dimohy/Duxel/70749f3316167fb36c39558a3d44eec3e7b66285/samples/fba/fluent_dsl_quickstart"
     folder=$(mktemp -d "${TMPDIR:-/tmp}/duxel-quick-note.XXXXXXXX")
     curl -fsSL "$source/app.cs" -o "$folder/app.cs"
     curl -fsSL "$source/QuickNote.duxel" -o "$folder/QuickNote.duxel"
