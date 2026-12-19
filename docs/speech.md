@@ -4,7 +4,7 @@
 
 **Powered by Moonshine AI**
 
-Reference `Duxel.Speech` at the same version as your Duxel host. The .NET 11 API accepts mono signed 16-bit PCM at 16 kHz, from 250 ms to 8 seconds per utterance. The application owns the microphone, silence detection, model lifetime and delivery of the resulting text. No model weights or recording service are included in the package.
+Reference `Duxel.Speech` at the same version as your Duxel host. The .NET 8–11 API accepts mono signed 16-bit PCM at 16 kHz, from 250 ms to 8 seconds per utterance. The application owns the microphone, silence detection, model lifetime and delivery of the resulting text. No model weights or recording service are included in the package.
 
 ```csharp
 using Duxel.Speech;
