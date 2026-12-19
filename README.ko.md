@@ -29,7 +29,7 @@
 아래 한 줄을 PowerShell에 붙여넣으면 갤러리를 내려받아 실행합니다.
 
 ~~~powershell
-curl.exe -fsSLO https://raw.githubusercontent.com/dimohy/Duxel/a30515c77debe9015b1c226f109845b761b4e44c/samples/fba/duxel_gallery.cs; if ($?) { dotnet run --file duxel_gallery.cs }
+curl.exe -fsSLO https://raw.githubusercontent.com/dimohy/Duxel/70749f3316167fb36c39558a3d44eec3e7b66285/samples/fba/duxel_gallery.cs; if ($?) { dotnet run --file duxel_gallery.cs }
 ~~~
 
 ### Linux · Bash
@@ -37,7 +37,7 @@ curl.exe -fsSLO https://raw.githubusercontent.com/dimohy/Duxel/a30515c77debe9015
 Linux의 Bash에서 실행합니다. X11/Xwayland와 Vulkan이 준비된 WSLg에서도 실행할 수 있습니다. [Linux 설치 안내](docs/linux-platform.ko.md)
 
 ~~~bash
-curl -fsSLO https://raw.githubusercontent.com/dimohy/Duxel/a30515c77debe9015b1c226f109845b761b4e44c/samples/fba/duxel_gallery_linux.cs && dotnet run --file duxel_gallery_linux.cs
+curl -fsSLO https://raw.githubusercontent.com/dimohy/Duxel/70749f3316167fb36c39558a3d44eec3e7b66285/samples/fba/duxel_gallery_linux.cs && dotnet run --file duxel_gallery_linux.cs
 ~~~
 
 | Windows · 0.5.10 | Linux · 0.5.10 · Ubuntu 24.04, WSL의 X11 환경 |
@@ -129,7 +129,7 @@ dotnet run --file samples/fba/fluent_dsl_quickstart/app.cs
 ~~~powershell
 & {
     $ErrorActionPreference = 'Stop'
-    $source = "https://raw.githubusercontent.com/dimohy/Duxel/a30515c77debe9015b1c226f109845b761b4e44c/samples/fba/fluent_dsl_quickstart"
+    $source = "https://raw.githubusercontent.com/dimohy/Duxel/70749f3316167fb36c39558a3d44eec3e7b66285/samples/fba/fluent_dsl_quickstart"
     $folder = Join-Path ([IO.Path]::GetTempPath()) "duxel-quick-note-$([guid]::NewGuid())"
     New-Item -ItemType Directory -Path $folder | Out-Null
     foreach ($file in 'app.cs', 'QuickNote.duxel') {
@@ -147,7 +147,7 @@ dotnet run --file samples/fba/fluent_dsl_quickstart/app.cs
 ~~~bash
 (
     set -e
-    source="https://raw.githubusercontent.com/dimohy/Duxel/a30515c77debe9015b1c226f109845b761b4e44c/samples/fba/fluent_dsl_quickstart"
+    source="https://raw.githubusercontent.com/dimohy/Duxel/70749f3316167fb36c39558a3d44eec3e7b66285/samples/fba/fluent_dsl_quickstart"
     folder=$(mktemp -d "${TMPDIR:-/tmp}/duxel-quick-note.XXXXXXXX")
     curl -fsSL "$source/app.cs" -o "$folder/app.cs"
     curl -fsSL "$source/QuickNote.duxel" -o "$folder/QuickNote.duxel"
