@@ -55,9 +55,10 @@ public sealed partial class UiImmediateContext
     {
         var scale = labelScale / _contentScale;
         var sigma = shadow.ScaledSigma(_contentScale);
-        var key = sourceKey with { ShadowSigma = sigma };
+        var maskSource = sourceKey with { RasterTone = _textToneBackend?.GetRasterTone(shadow.Color) ?? 0 };
+        var key = maskSource with { ShadowSigma = sigma };
         if (!_directTextCache.TryGetValue(key, out var entry))
-            entry = CreateTextShadowMask(sourceKey, key, sigma);
+            entry = CreateTextShadowMask(maskSource, key, sigma);
         if (entry.Width == 0 || entry.Height == 0)
             return;
 
@@ -97,15 +98,13 @@ public sealed partial class UiImmediateContext
 
         if (sourceKey.ParagraphRun is { } run && _platformTextBackend is IPlatformTextParagraphBackend paragraphBackend)
         {
-            var raster = paragraphBackend.RasterizeParagraphRun(run);
+            var raster = RasterizeTextRun(paragraphBackend, run, sourceKey.RasterTone);
             using var pixels = raster.PixelOwner;
             source = new(null, raster.Width, raster.Height, 0, -raster.Origin.Y, 0, _state.FrameCount, raster.RgbaPixels,
                 OriginX: raster.Origin.X, ParagraphOrigin: run.Origin);
             return StoreTextShadowMask(key, source, sigma);
         }
-        var request = new PlatformTextRasterizeRequest(sourceKey.FontPath, sourceKey.SecondaryFontPath,
-            sourceKey.Text, sourceKey.FontSize) { RightToLeft = sourceKey.RightToLeft, LetterSpacing = sourceKey.LetterSpacing };
-        if (!_platformTextBackend!.TryRasterize(request, out var direct))
+        if (!TryRasterizeDirectText(sourceKey, out var direct))
             throw new NotSupportedException("A text shadow requires a raster mask from the active text backend.");
         using var owner = direct.PixelOwner;
         source = new(null, direct.Width, direct.Height, 0, direct.Baseline, direct.FontAscent, _state.FrameCount,
@@ -124,8 +123,8 @@ public sealed partial class UiImmediateContext
 
         var pixels = UiTextShadowMask.Create(source.PendingPixels.Span, source.Width, source.Height, sigma);
         var entry = new DirectTextCacheEntry(null, pixels.Width, pixels.Height, 0, source.Baseline + pixels.Padding,
-            source.FontAscent, _state.FrameCount, pixels.Rgba, OriginX: source.OriginX - pixels.Padding,
-            ParagraphOrigin: source.ParagraphOrigin);
+            source.FontAscent, _state.FrameCount, pixels.Coverage, OriginX: source.OriginX - pixels.Padding,
+            ParagraphOrigin: source.ParagraphOrigin, TextureFormat: UiTextureFormat.R8CoverageUnorm);
         StoreDirectTextEntry(key, entry);
         return entry;
     }
@@ -133,7 +132,7 @@ public sealed partial class UiImmediateContext
 
 internal static class UiTextShadowMask
 {
-    internal static (int Width, int Height, int Padding, byte[] Rgba) Create(ReadOnlySpan<byte> rgba,
+    internal static (int Width, int Height, int Padding, byte[] Coverage) Create(ReadOnlySpan<byte> rgba,
         int width, int height, float sigma)
     {
         if (!float.IsFinite(sigma) || sigma < 0 || sigma > 512)
@@ -156,7 +155,7 @@ internal static class UiTextShadowMask
         if ((long)outputWidth * outputHeight > 16 * 1024 * 1024)
             throw new NotSupportedException("The text shadow mask exceeds the glyph-mask renderer's size limit.");
         var count = checked(outputWidth * outputHeight);
-        var output = new byte[checked(count * 4)];
+        var output = new byte[count];
         var values = ArrayPool<float>.Shared.Rent(count);
         var scratch = ArrayPool<float>.Shared.Rent(count);
         try
@@ -174,10 +173,7 @@ internal static class UiTextShadowMask
                 Blur(scratch, values, outputWidth, outputHeight, radius, vertical: true);
             }
             for (var i = 0; i < count; i++)
-            {
-                var coverage = (byte)Math.Clamp((int)MathF.Round(values[i]), 0, 255);
-                output.AsSpan(i * 4, 4).Fill(coverage);
-            }
+                output[i] = (byte)Math.Clamp((int)MathF.Round(values[i]), 0, 255);
         }
         finally
         {

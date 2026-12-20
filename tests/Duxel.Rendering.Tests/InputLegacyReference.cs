@@ -1,8 +1,10 @@
-// Frozen pre-extraction reference, compiled only with DuxelValidationHooks.
+// Pre-extraction reference, compiled only with DuxelValidationHooks.
+// The original behavior remains the default. Pixel parity opts into the
+// new placement of the ink and line box without using the new input kernel.
 namespace Duxel.Core;
 public sealed partial class UiImmediateContext
 {
-    internal bool InputTextLegacyReference(string label, ref string value, int maxLength)
+    internal bool InputTextLegacyReference(string label, ref string value, int maxLength, bool centerInk = false)
     {
         label ??= "Input";
         value ??= string.Empty;
@@ -34,7 +36,9 @@ public sealed partial class UiImmediateContext
 
         if (hasLabel)
         {
-            var labelPos = new UiVector2(cursor.X, cursor.Y + (height - textSize.Y) * 0.5f);
+            var labelPos = new UiVector2(cursor.X, centerInk
+                ? MeasureAlignedInk(displayLabel).CenteredOrigin(cursor.Y + height * .5f)
+                : cursor.Y + (height - textSize.Y) * .5f);
             AddTextInternal(_builder,
 
                 displayLabel,
@@ -357,8 +361,13 @@ public sealed partial class UiImmediateContext
             _state.SetScrollX(id, scrollX);
         }
 
-        var singleLineTextOffsetY = MathF.Min(3f, MathF.Max(1f, _designTokens.ControlBorderWidth + 1f));
-        var textPos = new UiVector2(inputRect.X + 6f - scrollX, inputRect.Y + ((inputRect.Height - inputTextLineHeight) * 0.5f) + singleLineTextOffsetY);
+        var lineY = inputRect.Y + (inputRect.Height - inputTextLineHeight) * .5f;
+        if (!centerInk)
+            lineY += MathF.Min(3f, MathF.Max(1f, _designTokens.ControlBorderWidth + 1f));
+        var run = string.IsNullOrEmpty(compositionText) ? text : compositionText;
+        var textPos = new UiVector2(inputRect.X + 6f - scrollX, centerInk
+            ? MeasureAlignedInk(run).CenteredOrigin(inputRect.Y + inputRect.Height * .5f)
+            : lineY);
         if (active && selection.HasSelection)
         {
             var (start, end) = GetSelectionRange(selection);
@@ -390,13 +399,13 @@ public sealed partial class UiImmediateContext
             var caretX = MathF.Round(textPos.X + MeasureTextWidth(text, caretIndex));
             var drawCaretX = caretX;
             var caretWidth = MathF.Max(0.75f, 1f / MathF.Max(1f, _textSettings.Scale));
-            var caretTop = MathF.Round(textPos.Y + 1f);
+            var caretTop = MathF.Round(lineY + 1f);
             var caretHeight = MathF.Max(1f, inputTextLineHeight - 2f);
             GetImeFontMetrics(text, caretIndex, out var fontPixelHeight, out var fontPixelWidth);
-            _imeHandler?.SetCaretRect(new UiRect(caretX, textPos.Y, caretWidth, inputTextLineHeight), inputRect, fontPixelHeight, fontPixelWidth);
+            _imeHandler?.SetCaretRect(new UiRect(caretX, lineY, caretWidth, inputTextLineHeight), inputRect, fontPixelHeight, fontPixelWidth);
             if (!string.IsNullOrEmpty(compositionText))
             {
-                DrawImeCompositionInline(compositionText, caretX, textPos.Y, inputRect, inputClip);
+                DrawImeCompositionInline(compositionText, caretX, textPos.Y, lineY, inputRect, inputClip, _theme.InputText);
                 drawCaretX = MathF.Round(caretX + compositionWidth);
             }
 

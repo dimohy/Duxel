@@ -5,6 +5,7 @@ namespace Duxel.Vulkan;
 public sealed unsafe partial class VulkanRendererBackend : IRendererBackend
 {
     private readonly Vk _vk = Vk.GetApi();
+    private readonly PlatformTextBlendSettings? _textBlend;
 
     public VulkanRendererBackend(IPlatformBackend platform, VulkanRendererOptions options)
         : this(platform, options, null, ReadProjectedGlyphsRequested())
@@ -22,6 +23,7 @@ public sealed unsafe partial class VulkanRendererBackend : IRendererBackend
         _fontTextureIdValue = options.FontTextureId.Value is 0 ? 1 : options.FontTextureId.Value;
         _whiteTextureIdValue = options.WhiteTextureId.Value is 0 ? 2 : options.WhiteTextureId.Value;
         _platform = platform;
+        _textBlend = (platform.TextBackend as IPlatformTextBlendBackend)?.GetTextBlendSettings();
         _surfaceSource = platform.VulkanSurface ?? throw new InvalidOperationException(
             "Platform backend does not provide a Vulkan surface."
         );
@@ -372,6 +374,7 @@ public sealed unsafe partial class VulkanRendererBackend : IRendererBackend
     private VulkanRendererOptions _options;
     private ClearColorValue _clearColorValue = new(0f, 0f, 0f, 1f);
     private UiColor? _damageClearColor;
+    private uint _textBackground;
 
     public void SetClearColor(UiColor color)
     {
@@ -379,6 +382,11 @@ public sealed unsafe partial class VulkanRendererBackend : IRendererBackend
         {
             _damageEpoch++;
             _damageClearColor = color;
+            // Opaque window luminance is a useful hint for high-contrast text.
+            // Zero means unknown. A single-texture draw has a free upper slot.
+            uint rgb = color.Rgba;
+            uint luminance = (77 * (rgb & 255) + 150 * ((rgb >> 8) & 255) + 29 * ((rgb >> 16) & 255) + 128) >> 8;
+            _textBackground = _textBlend.HasValue && (rgb >> 24) == 255 ? (luminance + 1) << 16 : 0;
         }
         _clearColorValue = ToClearColorValue(color);
     }

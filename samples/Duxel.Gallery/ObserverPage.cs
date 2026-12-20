@@ -34,23 +34,29 @@ internal sealed class WidgetPage(string title, string description, UiWidget cont
     public void Dispose() => _scroll.Dispose();
 }
 
-internal sealed class ImmediateControlsPage : IObserverPage, IGallerySourcePage
+internal sealed class ImmediateControlsPage : IObserverDocumentPage, IGallerySourcePage
 {
-    private readonly SampleScreen _screen = new() { UseEmbeddedMenuBar = true };
+    internal SampleScreen Screen { get; } = new() { UseEmbeddedMenuBar = true };
     private readonly List<IGallerySample> _visible = [];
     private readonly Dictionary<ImmediateSampleSection, ImmediateSourceBlock> _sources = [];
     public IReadOnlyList<IGallerySample> Samples => _visible;
     internal IReadOnlyCollection<ImmediateSourceBlock> CreatedSources => _sources.Values;
-    public ImmediateControlsPage() => _screen.ShowSource = RenderSource;
+    public bool SynchronizesOwnSources => true;
+    public ImmediateControlsPage() => Screen.ShowSource = RenderSource;
     public string Title => "기존 API";
     public string Description => "Try immediate-mode widgets and see the C# code change as you interact.";
+    public void RenderDocument(UiImmediateContext ui, UiWidget header)
+    {
+        ui.RenderNaturalHeight(header);
+        Render(ui);
+    }
     public void Render(UiImmediateContext ui)
     {
         _visible.Clear();
         using var style = ui.UseImmediateStyle();
         var available = ui.GetContentRegionAvail();
-        if (ui.BeginChild("observer-legacy-page", new(available.X, MathF.Max(120, available.Y - 8)), true))
-            _screen.Render(ui);
+        if (ui.BeginChild(GalleryText.Get("Live preview"), new(available.X, MathF.Max(120, available.Y - 8)), true, false, false))
+            Screen.Render(ui);
         ui.EndChild();
     }
     private void RenderSource(UiImmediateContext ui, ImmediateSampleSection section)
@@ -64,6 +70,7 @@ internal sealed class ImmediateControlsPage : IObserverPage, IGallerySourcePage
     public void Dispose()
     {
         foreach (var block in _sources.Values) block.Dispose();
+        Screen.Dispose();
     }
 }
 

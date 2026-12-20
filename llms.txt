@@ -4,7 +4,7 @@
 
 Base URL: https://raw.githubusercontent.com/dimohy/Duxel/main/
 
-These links track main. Match the consuming app's resolved package version before copying APIs. For NuGet 0.6.1 use the repository commit recorded in the package's .nuspec file in place of main. The shared and desktop libraries support .NET 8–11. Duxel.Game 0.5.3 and Duxel.Browser.App target .NET 11. Only native WebAssembly export uses the pinned .NET 12 development compiler and browser runtime on Windows x64. The file-based examples below use the .NET 11 SDK and a graphical session with Vulkan.
+These links track main. Match the consuming app's resolved package version before copying APIs. For NuGet 0.6.2 use the repository commit recorded in the package's .nuspec file in place of main. The shared and desktop libraries support .NET 8–11. Duxel.Game 0.6.0 and Duxel.Browser.App target .NET 11. Only native WebAssembly export uses the pinned .NET 12 development compiler and browser runtime on Windows x64. The file-based examples below use the .NET 11 SDK and a graphical session with Vulkan.
 
 ## License and attribution
 
@@ -15,7 +15,7 @@ These links track main. Match the consuming app's resolved package version befor
 
 - [AI guide and source map](https://raw.githubusercontent.com/dimohy/Duxel/main/docs/duxel-agent-reference.md): Version matching, API lookup, YAML menu example and troubleshooting.
 - [Package selection](https://raw.githubusercontent.com/dimohy/Duxel/main/docs/widget-sets.md): Choose a host, theme, Fluent 2 density and resizable pane layout.
-- [Liquid Glass](https://raw.githubusercontent.com/dimohy/Duxel/main/docs/liquid-glass.md) Duxel.LiquidGlass 0.6.1, 20 widgets, one transition and 76 Gallery examples.
+- [Liquid Glass](https://raw.githubusercontent.com/dimohy/Duxel/main/docs/liquid-glass.md) Duxel.LiquidGlass 0.6.2, 20 widgets, one transition and 76 Gallery examples.
 - [Gallery and Quick Note](https://raw.githubusercontent.com/dimohy/Duxel/main/README.md): Published Gallery launchers, two-file app, Hot Reload and expected results.
 - [C# without YAML](https://raw.githubusercontent.com/dimohy/Duxel/main/docs/getting-started-fba.md): Current NuGet example. Copy the two Host files below.
 - [Windows startup file](https://raw.githubusercontent.com/dimohy/Duxel/main/samples/fba/Host/Windows.cs): Save as Host/Windows.cs.
@@ -73,6 +73,6 @@ These links track main. Match the consuming app's resolved package version befor
 - [게임과 에디터](https://raw.githubusercontent.com/dimohy/Duxel/main/docs/game.ko.md) — 갤러리와 게임 스튜디오에서 같은 장면을 실행하는 방법.
 - [창을 열지 않고 화면 그리기](https://raw.githubusercontent.com/dimohy/Duxel/main/docs/offscreen.ko.md) — CPU에서 색과 깊이를 계산하고 장면을 합성해 PNG 파일로 저장하는 방법.
 - [위젯 세트](https://raw.githubusercontent.com/dimohy/Duxel/main/docs/widget-sets.ko.md): 패키지, 테마, Fluent 2 밀도, 분할선 선택.
-- [Liquid Glass](https://raw.githubusercontent.com/dimohy/Duxel/main/docs/liquid-glass.ko.md) Duxel.LiquidGlass 0.6.1, 위젯 20개, 전환 효과와 예제 76개.
+- [Liquid Glass](https://raw.githubusercontent.com/dimohy/Duxel/main/docs/liquid-glass.ko.md) Duxel.LiquidGlass 0.6.2, 위젯 20개, 전환 효과와 예제 76개.
 - [YAML 안내](https://raw.githubusercontent.com/dimohy/Duxel/main/docs/dsl.ko.md): 상태, 바인딩과 C# 동작.
 - [Material 3 구현 현황](https://raw.githubusercontent.com/dimohy/Duxel/main/docs/material3-coverage.ko.md): 구성요소별 동작과 사용법.

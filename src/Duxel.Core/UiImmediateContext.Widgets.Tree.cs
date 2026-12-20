@@ -61,8 +61,8 @@ public sealed partial class UiImmediateContext
             AddRectFilled(rect, ApplyAlpha(accent, headerBlend), _whiteTexture);
         }
 
-        var textTop = rect.Y + (height - textSize.Y) * 0.5f;
-        var arrowCenterY = GetTextVisualCenterY(textTop);
+        var arrowCenterY = rect.Y + height * .5f;
+        var textTop = ControlTextY(label, arrowCenterY);
         var arrowRect = new UiRect(rect.X + ButtonPaddingX, arrowCenterY - arrowSize * 0.5f, arrowSize, arrowSize);
         DrawTreeArrow(arrowRect, isOpen, id, _theme.TreeNodeText);
 
@@ -147,8 +147,8 @@ public sealed partial class UiImmediateContext
             AddRectFilled(rect, ApplyAlpha(_theme.TreeNodeBgHovered, hoverBlend * 0.75f), _whiteTexture);
         }
 
-        var textTop = rect.Y + (height - textSize.Y) * 0.5f;
-        var arrowCenterY = GetTextVisualCenterY(textTop);
+        var arrowCenterY = rect.Y + height * .5f;
+        var textTop = ControlTextY(label, arrowCenterY);
         var arrowRect = new UiRect(rect.X + ButtonPaddingX, arrowCenterY - arrowSize * 0.5f, arrowSize, arrowSize);
         DrawTreeArrow(arrowRect, isOpen, id, _theme.TreeNodeText);
 

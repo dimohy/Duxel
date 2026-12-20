@@ -32,7 +32,7 @@ public sealed partial class UiImmediateContext
 
         if (!string.IsNullOrWhiteSpace(text))
         {
-            var textPos = new UiVector2(leftEnd + 6f, cursor.Y + (frameHeight - textSize.Y) * 0.5f);
+            var textPos = new UiVector2(leftEnd + 6f, ControlTextY(text, cursor.Y + frameHeight * .5f));
             AddTextInternal(_builder,
 
                 text,

@@ -6,7 +6,7 @@ Duxel 0.6 accepts precompressed DDS images, ordinary RGBA maps and a subset of [
 
 ## Compare formats in the Gallery
 
-Launch [Gallery 0.6.1](../README.md#run-the-gallery) and open **Rendering experiments → Texture compression**. The example includes a 512 × 256 glaze. You can reproduce both assets with [Make-GalleryMaterial.cs](../scripts/Make-GalleryMaterial.cs). Its BC7 encoder is an authoring dependency. The Gallery reads the resulting DDS directly.
+Launch [Gallery 0.6.2](../README.md#run-the-gallery) and open **Rendering experiments → Texture compression**. The example includes a 512 × 256 glaze. You can reproduce both assets with [Make-GalleryMaterial.cs](../scripts/Make-GalleryMaterial.cs). Its BC7 encoder is an authoring dependency. The Gallery reads the resulting DDS directly.
 
 1. Choose **RGBA8**. Rotate the sphere and check **Color only** or **Show normals** to isolate surface details.
 2. Choose **Measure GPU** and then **Set baseline** when the rotation stops. Switch to **BC1**, **BC7** or **TSNC** and measure again. Keep the same window size, view and shading settings. The median covers the entire Gallery frame, including the controls. Renderers without timestamps report that the measurement is unavailable.

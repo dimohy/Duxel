@@ -39,7 +39,7 @@ internal static class InputKernelRenderingTests
                                 {
                                     var value=mode==4?"A long input value that scrolls to the caret":"alpha beta";
                                     var label=mode==6?"Value":"##input";
-                                    if(reference)ui.InputTextLegacyReference(label,ref value,256);else ui.InputText(label,ref value,256);
+                                    if(reference)ui.InputTextLegacyReference(label,ref value,256,centerInk:true);else ui.InputText(label,ref value,256);
                                 }
                                 finally{ui.PopItemWidth();ui.PopID();ui.PopID();}
                             }
@@ -48,7 +48,7 @@ internal static class InputKernelRenderingTests
                     }
                     var before=Draw(true);var after=Draw(false);
                     check(before.Where((_,i)=>i%4!=3).Distinct().Count()>3,$"legacy input reference contains actual frame and text pixels: mode{mode}/{scheme}/{msaa}/{vector}");
-                    check(before.AsSpan().SequenceEqual(after),$"extracted input equals frozen legacy pixels: mode{mode}/{scheme}/{msaa}/{vector}");
+                    check(before.AsSpan().SequenceEqual(after),$"input matches the reference with centered ink: mode{mode}/{scheme}/{msaa}/{vector}");
                 }
             }
             setInput(idle);setTheme(original);

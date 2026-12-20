@@ -25,7 +25,7 @@ public sealed partial class UiImmediateContext
     {
         label ??= "SliderFloat2";
 
-        BeginRow();
+        BeginNumericRow();
         var changedX = SliderFloat($"{label} X", ref x, min, max);
         var changedY = SliderFloat($"{label} Y", ref y, min, max);
         EndRow();
@@ -37,7 +37,7 @@ public sealed partial class UiImmediateContext
     {
         label ??= "SliderFloat3";
 
-        BeginRow();
+        BeginNumericRow();
         var changedX = SliderFloat($"{label} X", ref x, min, max);
         var changedY = SliderFloat($"{label} Y", ref y, min, max);
         var changedZ = SliderFloat($"{label} Z", ref z, min, max);
@@ -50,7 +50,7 @@ public sealed partial class UiImmediateContext
     {
         label ??= "SliderFloat4";
 
-        BeginRow();
+        BeginNumericRow();
         var changedX = SliderFloat($"{label} X", ref x, min, max);
         var changedY = SliderFloat($"{label} Y", ref y, min, max);
         var changedZ = SliderFloat($"{label} Z", ref z, min, max);
@@ -88,7 +88,7 @@ public sealed partial class UiImmediateContext
     {
         label ??= "SliderInt2";
 
-        BeginRow();
+        BeginNumericRow();
         var changedX = SliderInt($"{label} X", ref x, min, max);
         var changedY = SliderInt($"{label} Y", ref y, min, max);
         EndRow();
@@ -100,7 +100,7 @@ public sealed partial class UiImmediateContext
     {
         label ??= "SliderInt3";
 
-        BeginRow();
+        BeginNumericRow();
         var changedX = SliderInt($"{label} X", ref x, min, max);
         var changedY = SliderInt($"{label} Y", ref y, min, max);
         var changedZ = SliderInt($"{label} Z", ref z, min, max);
@@ -113,7 +113,7 @@ public sealed partial class UiImmediateContext
     {
         label ??= "SliderInt4";
 
-        BeginRow();
+        BeginNumericRow();
         var changedX = SliderInt($"{label} X", ref x, min, max);
         var changedY = SliderInt($"{label} Y", ref y, min, max);
         var changedZ = SliderInt($"{label} Z", ref z, min, max);
@@ -129,7 +129,7 @@ public sealed partial class UiImmediateContext
         format ??= "0.00";
         ArgumentNullException.ThrowIfNull(values);
 
-        BeginRow();
+        BeginNumericRow();
         var changed = false;
         for (var i = 0; i < values.Length; i++)
         {
@@ -145,7 +145,7 @@ public sealed partial class UiImmediateContext
         label ??= "SliderScalarN";
         ArgumentNullException.ThrowIfNull(values);
 
-        BeginRow();
+        BeginNumericRow();
         var changed = false;
         for (var i = 0; i < values.Length; i++)
         {
@@ -162,7 +162,7 @@ public sealed partial class UiImmediateContext
         format ??= "0.00";
         ArgumentNullException.ThrowIfNull(values);
 
-        BeginRow();
+        BeginNumericRow();
         var changed = false;
         for (var i = 0; i < values.Length; i++)
         {
@@ -244,7 +244,10 @@ public sealed partial class UiImmediateContext
 
         var backColor = hovered || active ? _theme.SliderBgHovered : _theme.SliderBg;
         var barWidth = skin.TrackHeight ?? MathF.Max(6f, rect.Width * 0.35f);
-        var barX = rect.X + (rect.Width - barWidth) * 0.5f;
+        var grabWidth = skin.HandleHeight ?? barWidth + 4f;
+        var readout = MathF.Min(skin.ValueWidth, rect.Width - MathF.Max(barWidth, grabWidth) - 6);
+        if (readout < frame) readout = 0;
+        var barX = rect.X + (rect.Width - readout - barWidth) * 0.5f;
         var barRect = new UiRect(barX, rect.Y, barWidth, rect.Height);
         AddRectFilledRounded(barRect, backColor, _whiteTexture, skin.TrackCornerRadius ?? 0);
 
@@ -256,14 +259,21 @@ public sealed partial class UiImmediateContext
             ?? MathF.Max(12f, barRect.Width + 6f);
         grabHeight = MathF.Min(grabHeight, barRect.Height);
         var grabY = barRect.Y + (barRect.Height - fillHeight) - grabHeight * 0.5f;
-        var grabWidth = skin.HandleHeight ?? barRect.Width + 4f;
         var grabRect = new UiRect(barRect.X + (barRect.Width - grabWidth) / 2,
             Math.Clamp(grabY, barRect.Y, barRect.Y + barRect.Height - grabHeight), grabWidth, grabHeight);
         AddRectFilledRounded(grabRect, active ? _theme.SliderGrabActive : _theme.SliderGrab, _whiteTexture, skin.HandleCornerRadius ?? 0);
 
         var valueText = value.ToString(format, System.Globalization.CultureInfo.InvariantCulture);
         var valueSize = MeasureTextInternal(valueText, _textSettings, _lineHeight);
-        var valuePos = new UiVector2(rect.X + (rect.Width - valueSize.X) * 0.5f, rect.Y + (rect.Height - valueSize.Y) * 0.5f);
+        var valueY = ControlTextY(valueText, rect.Y + rect.Height * .5f);
+        if (readout > 0)
+        {
+            var box = new UiRect(rect.X + rect.Width - readout, rect.Y, readout, rect.Height);
+            AddTextInternal(_builder, valueText, new(box.X + (readout - valueSize.X) * .5f, valueY),
+                _theme.SliderText, IntersectRect(CurrentClipRect, box), _textSettings, _lineHeight);
+            return changed;
+        }
+        var valuePos = new UiVector2(rect.X + (rect.Width - valueSize.X) * 0.5f, valueY);
         var parentClip = CurrentClipRect;
         var grabTop = grabRect.Y;
         var grabBottom = grabRect.Y + grabRect.Height;
@@ -348,7 +358,7 @@ public sealed partial class UiImmediateContext
 
         if (!string.IsNullOrEmpty(displayLabel))
         {
-            var labelPos = new UiVector2(cursor.X, cursor.Y + (height - textSize.Y) * 0.5f);
+            var labelPos = new UiVector2(cursor.X, ControlTextY(displayLabel, cursor.Y + height * .5f));
             AddTextInternal(_builder,
 
                 displayLabel,
@@ -461,7 +471,7 @@ public sealed partial class UiImmediateContext
         if (readoutWidth > 0)
         {
             var box = new UiRect(sliderX + sliderRect.Width, sliderRect.Y, readoutWidth, frameHeight);
-            var position = new UiVector2(box.X + box.Width - valueSize.X, box.Y + (frameHeight - valueSize.Y) * .5f);
+            var position = new UiVector2(box.X + box.Width - valueSize.X, ControlTextY(valueText, box.Y + box.Height * .5f));
             AddTextInternal(_builder, valueText, position, _theme.SliderText,
                 IntersectRect(CurrentClipRect, box), _textSettings, _lineHeight);
             return changed;
@@ -471,7 +481,7 @@ public sealed partial class UiImmediateContext
         {
             valueX = sliderRect.X + ButtonPaddingX;
         }
-        var valuePos = new UiVector2(valueX, sliderRect.Y + (sliderRect.Height - valueSize.Y) * 0.5f);
+        var valuePos = new UiVector2(valueX, ControlTextY(valueText, sliderRect.Y + sliderRect.Height * .5f));
         var parentClip = CurrentClipRect;
         var grabLeft = grabRect.X;
         var grabRight = grabRect.X + grabRect.Width;

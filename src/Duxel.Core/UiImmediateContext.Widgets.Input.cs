@@ -1,3 +1,6 @@
+using System.Globalization;
+using System.Numerics;
+
 namespace Duxel.Core;
 
 public sealed partial class UiImmediateContext
@@ -26,58 +29,33 @@ public sealed partial class UiImmediateContext
         return changed;
     }
 
-    public bool InputTextWithHint(string label, string hint, ref string value, int maxLength)
+    public bool InputTextWithHint(string label, string hint, ref string value, int maxLength) =>
+        InputText<UiLegacyTextInputBehavior, UiContextInputPresentation>(label ?? "Input", ref value, maxLength,
+            new UiInputOptions(Placeholder: hint));
+
+    private void BeginNumericRow()
     {
-        label ??= "Input";
-        hint ??= string.Empty;
+        // Keep component widths and labels intact when a vector needs another line.
+        var origin = _layouts.Peek().Cursor;
+        _layouts.Push(new(origin, true, 0, origin.X, GetContentRegionAvail().X));
+    }
 
-        var changed = InputText(label, ref value, maxLength);
-        if (string.IsNullOrEmpty(value) && _state.ActiveId != label && !string.IsNullOrWhiteSpace(hint))
-        {
-            var textSize = MeasureTextInternal(label, _textSettings, _lineHeight);
-            var frameHeight = GetFrameHeight();
-            var height = MathF.Max(textSize.Y, frameHeight);
-            var cursor = _lastItemPos;
-            var inputWidth = MathF.Max(0f, _lastItemSize.X - (textSize.X + ItemSpacingX));
-            var inputRect = new UiRect(cursor.X + textSize.X + ItemSpacingX, cursor.Y + (height - frameHeight) * 0.5f, inputWidth, frameHeight);
-
-            var hintSize = MeasureTextInternal(hint, _textSettings, _lineHeight);
-            var singleLineTextOffsetY = MathF.Min(3f, MathF.Max(1f, _designTokens.ControlBorderWidth + 1f));
-            var hintPos = new UiVector2(inputRect.X + 6f, inputRect.Y + ((inputRect.Height - hintSize.Y) * 0.5f) + singleLineTextOffsetY);
-            AddTextInternal(_builder,
-
-                hint,
-                hintPos,
-                _theme.TextDisabled,
-                IntersectRect(CurrentClipRect, inputRect),
-                _textSettings,
-                _lineHeight
-            );
-        }
-
+    private bool InputNumber<T>(string label, ref T value, int maxLength, string? format, NumberStyles style)
+        where T : struct, INumber<T>
+    {
+        // Only the focused editor owns a draft (such as "-" or "1."). Otherwise
+        // show the caller's value, including edits made via another component.
+        var draft = HasTextInputLayoutFocus(label) ? _state.EditingText(ResolveId(label)) : null;
+        var text = draft ?? value.ToString(format, CultureInfo.InvariantCulture);
+        var changed = InputText(label, ref text, maxLength);
+        if (changed && T.TryParse(text, style, CultureInfo.InvariantCulture, out var parsed)
+            && T.IsFinite(parsed) && parsed != value)
+            value = parsed;
         return changed;
     }
 
-    public bool InputInt(string label, ref int value)
-    {
-        label ??= "InputInt";
-
-        var buffer = _state.GetTextBuffer(label, FormattableString.Invariant($"{value}"));
-        var changed = InputText(label, ref buffer, 16);
-        if (changed)
-        {
-            if (int.TryParse(buffer, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var parsed))
-            {
-                if (parsed != value)
-                {
-                    value = parsed;
-                }
-            }
-        }
-
-        _state.SetTextBuffer(label, buffer);
-        return changed;
-    }
+    public bool InputInt(string label, ref int value) =>
+        InputNumber(label ?? "InputInt", ref value, 16, null, NumberStyles.Integer);
 
     public bool InputScalar(string label, ref int value)
     {
@@ -88,7 +66,7 @@ public sealed partial class UiImmediateContext
     {
         label ??= "InputInt2";
 
-        BeginRow();
+        BeginNumericRow();
         var changedX = InputInt($"{label} X", ref x);
         var changedY = InputInt($"{label} Y", ref y);
         EndRow();
@@ -100,7 +78,7 @@ public sealed partial class UiImmediateContext
     {
         label ??= "InputInt3";
 
-        BeginRow();
+        BeginNumericRow();
         var changedX = InputInt($"{label} X", ref x);
         var changedY = InputInt($"{label} Y", ref y);
         var changedZ = InputInt($"{label} Z", ref z);
@@ -113,7 +91,7 @@ public sealed partial class UiImmediateContext
     {
         label ??= "InputInt4";
 
-        BeginRow();
+        BeginNumericRow();
         var changedX = InputInt($"{label} X", ref x);
         var changedY = InputInt($"{label} Y", ref y);
         var changedZ = InputInt($"{label} Z", ref z);
@@ -123,54 +101,16 @@ public sealed partial class UiImmediateContext
         return changedX || changedY || changedZ || changedW;
     }
 
-    public bool InputFloat(string label, ref float value, string format = "0.###")
-    {
-        label ??= "InputFloat";
-        format ??= "0.###";
-
-        var buffer = _state.GetTextBuffer(label, FormattableString.Invariant($"{value.ToString(format, System.Globalization.CultureInfo.InvariantCulture)}"));
-        var changed = InputText(label, ref buffer, 32);
-        if (changed)
-        {
-            if (float.TryParse(buffer, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var parsed))
-            {
-                if (!float.IsNaN(parsed) && !float.IsInfinity(parsed) && parsed != value)
-                {
-                    value = parsed;
-                }
-            }
-        }
-
-        _state.SetTextBuffer(label, buffer);
-        return changed;
-    }
+    public bool InputFloat(string label, ref float value, string format = "0.###") =>
+        InputNumber(label ?? "InputFloat", ref value, 32, format ?? "0.###", NumberStyles.Float);
 
     public bool InputScalar(string label, ref float value, string format = "0.###")
     {
         return InputFloat(label, ref value, format);
     }
 
-    public bool InputDouble(string label, ref double value, string format = "0.###")
-    {
-        label ??= "InputDouble";
-        format ??= "0.###";
-
-        var buffer = _state.GetTextBuffer(label, FormattableString.Invariant($"{value.ToString(format, System.Globalization.CultureInfo.InvariantCulture)}"));
-        var changed = InputText(label, ref buffer, 32);
-        if (changed)
-        {
-            if (double.TryParse(buffer, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var parsed))
-            {
-                if (!double.IsNaN(parsed) && !double.IsInfinity(parsed) && parsed != value)
-                {
-                    value = parsed;
-                }
-            }
-        }
-
-        _state.SetTextBuffer(label, buffer);
-        return changed;
-    }
+    public bool InputDouble(string label, ref double value, string format = "0.###") =>
+        InputNumber(label ?? "InputDouble", ref value, 32, format ?? "0.###", NumberStyles.Float);
 
     public bool InputScalar(string label, ref double value, string format = "0.###")
     {
@@ -182,7 +122,7 @@ public sealed partial class UiImmediateContext
         label ??= "InputScalarN";
         ArgumentNullException.ThrowIfNull(values);
 
-        BeginRow();
+        BeginNumericRow();
         var changed = false;
         for (var i = 0; i < values.Length; i++)
         {
@@ -199,7 +139,7 @@ public sealed partial class UiImmediateContext
         format ??= "0.###";
         ArgumentNullException.ThrowIfNull(values);
 
-        BeginRow();
+        BeginNumericRow();
         var changed = false;
         for (var i = 0; i < values.Length; i++)
         {
@@ -216,7 +156,7 @@ public sealed partial class UiImmediateContext
         format ??= "0.###";
         ArgumentNullException.ThrowIfNull(values);
 
-        BeginRow();
+        BeginNumericRow();
         var changed = false;
         for (var i = 0; i < values.Length; i++)
         {
@@ -232,7 +172,7 @@ public sealed partial class UiImmediateContext
         label ??= "InputDouble2";
         format ??= "0.###";
 
-        BeginRow();
+        BeginNumericRow();
         var changedX = InputDouble($"{label} X", ref x, format);
         var changedY = InputDouble($"{label} Y", ref y, format);
         EndRow();
@@ -245,7 +185,7 @@ public sealed partial class UiImmediateContext
         label ??= "InputDouble3";
         format ??= "0.###";
 
-        BeginRow();
+        BeginNumericRow();
         var changedX = InputDouble($"{label} X", ref x, format);
         var changedY = InputDouble($"{label} Y", ref y, format);
         var changedZ = InputDouble($"{label} Z", ref z, format);
@@ -259,7 +199,7 @@ public sealed partial class UiImmediateContext
         label ??= "InputDouble4";
         format ??= "0.###";
 
-        BeginRow();
+        BeginNumericRow();
         var changedX = InputDouble($"{label} X", ref x, format);
         var changedY = InputDouble($"{label} Y", ref y, format);
         var changedZ = InputDouble($"{label} Z", ref z, format);
@@ -274,7 +214,7 @@ public sealed partial class UiImmediateContext
         label ??= "InputFloat2";
         format ??= "0.###";
 
-        BeginRow();
+        BeginNumericRow();
         var changedX = InputFloat($"{label} X", ref x, format);
         var changedY = InputFloat($"{label} Y", ref y, format);
         EndRow();
@@ -287,7 +227,7 @@ public sealed partial class UiImmediateContext
         label ??= "InputFloat3";
         format ??= "0.###";
 
-        BeginRow();
+        BeginNumericRow();
         var changedX = InputFloat($"{label} X", ref x, format);
         var changedY = InputFloat($"{label} Y", ref y, format);
         var changedZ = InputFloat($"{label} Z", ref z, format);
@@ -301,7 +241,7 @@ public sealed partial class UiImmediateContext
         label ??= "InputFloat4";
         format ??= "0.###";
 
-        BeginRow();
+        BeginNumericRow();
         var changedX = InputFloat($"{label} X", ref x, format);
         var changedY = InputFloat($"{label} Y", ref y, format);
         var changedZ = InputFloat($"{label} Z", ref z, format);
@@ -368,17 +308,15 @@ public sealed partial class UiImmediateContext
         return InputTextMultiline(label, ref value, maxLength, height);
     }
 
-    private void DrawImeCompositionInline(string compositionText, float startX, float startY, UiRect inputRect, UiRect inputClip)
-        =>DrawImeCompositionInline(compositionText,startX,startY,inputRect,inputClip,_theme.InputText);
-
-    private void DrawImeCompositionInline(string compositionText,float startX,float startY,UiRect inputRect,UiRect inputClip,UiColor color)
+    private void DrawImeCompositionInline(string compositionText, float startX, float inkY, float lineY,
+        UiRect inputRect, UiRect inputClip, UiColor color)
     {
         if (string.IsNullOrEmpty(compositionText))
         {
             return;
         }
 
-        var textPos = new UiVector2(startX, startY);
+        var textPos = new UiVector2(startX, inkY);
         var compositionTextSettings = new UiTextSettings(
             _textSettings.Scale,
             _textSettings.LineHeightScale,
@@ -397,7 +335,7 @@ public sealed partial class UiImmediateContext
             _lineHeight
         );
 
-        DrawImeCompositionUnderline(compositionText, startX, startY, inputRect, inputClip, _lineHeight,color);
+        DrawImeCompositionUnderline(compositionText, startX, lineY, inputRect, inputClip, _lineHeight, color);
     }
 
     private void DrawImeCompositionUnderline(string compositionText, float startX, float startY, UiRect inputRect, UiRect inputClip, float lineHeight)

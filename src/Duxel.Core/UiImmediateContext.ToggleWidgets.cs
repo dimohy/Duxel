@@ -153,7 +153,7 @@ public sealed partial class UiImmediateContext
         var diameter = interaction.Held ? skin.PressedThumbSize ?? 28 : offDiameter + (onDiameter - offDiameter) * progress;
         var center = new UiVector2(rect.X + rect.Height / 2 + (rect.Width - rect.Height) * progress, rect.Y + rect.Height / 2);
         _builder.AddCircleFilled(center,diameter/2,value?_theme.ButtonText:_theme.CheckboxText,_whiteTexture,CurrentClipRect);
-        PaintButtonText(text,new(bounds.X+layout.LabelOffset.X,bounds.Y+(bounds.Height-textSize.Y)/2),_theme.CheckboxText);
+        PaintButtonText(text, new(bounds.X + layout.LabelOffset.X, ControlTextY(text, bounds.Y + bounds.Height * .5f)), _theme.CheckboxText);
     }
     internal void PaintLegacyCheckbox(string text,UiVector2 textSize,UiRect bounds,UiToggleLayout layout,UiButtonInteraction interaction,bool? value)
     {
@@ -176,8 +176,7 @@ public sealed partial class UiImmediateContext
         }
         if(text.Length!=0)
         {
-            var textRect=new UiRect(bounds.X+layout.LabelOffset.X,bounds.Y,textSize.X,bounds.Height);
-            PaintButtonText(text,AlignRect(textRect,textSize,UiItemHorizontalAlign.Left,UiItemVerticalAlign.Center),_theme.CheckboxText);
+            PaintButtonText(text, new(bounds.X + layout.LabelOffset.X, ControlTextY(text, box.Y + box.Height * .5f)), _theme.CheckboxText);
         }
     }
 }

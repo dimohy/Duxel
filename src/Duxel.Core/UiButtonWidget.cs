@@ -244,7 +244,7 @@ public readonly struct UiDefaultButtonPresentation : IUiButtonPresentation
         var radius = interaction.Held ? skin.PressedCornerRadius ?? skin.CornerRadius : skin.CornerRadius;
         context.Frame(bounds, fill, border, radius ?? tokens.ControlCornerRadius, skin.BorderWidth ?? tokens.ControlBorderWidth);
         context.Text(text, new(bounds.X + (bounds.Width - textSize.X) / 2,
-            bounds.Y + (bounds.Height - textSize.Y) / 2 + (interaction.Held ? skin.PressedOffsetY ?? tokens.ControlPressedOffsetY : 0)), theme.ButtonText);
+            context.ControlTextY(text, bounds.Y + bounds.Height * .5f) + (interaction.Held ? skin.PressedOffsetY ?? tokens.ControlPressedOffsetY : 0)), theme.ButtonText);
     }
 }
 

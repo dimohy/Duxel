@@ -2,6 +2,8 @@ namespace Duxel.Core;
 
 public readonly partial struct UiControlContext
 {
+    internal float ControlTextY(string text, float centerY) => _ui.ControlTextY(text, centerY);
+
     internal void TypographyIndicatorText(string text, UiRect bounds, UiVector2 textSize, UiColor color) =>
         _ui.PaintTypographyIndicatorText(text, bounds, textSize, color);
 
@@ -47,15 +49,24 @@ public sealed partial class UiImmediateContext
     private TextInk IndicatorTextInk(string text) =>
         DirectTextInk(text, _pushedFontSize) ?? throw new InvalidOperationException("Indicator glyph metrics are unavailable.");
 
-    private TextInk MeasureAlignedInk(string text)
+    // Single-line controls center the visible ink. The measured line box still
+    // determines layout, hit testing and the caret, even for empty labels.
+    internal float ControlTextY(string text, float centerY) =>
+        IsPresentationPass && !string.IsNullOrEmpty(text) ? MeasureAlignedInk(text, measureAdvance: false).CenteredOrigin(centerY) : centerY;
+
+    private TextInk MeasureAlignedInk(string text, bool measureAdvance = true)
     {
         var settings = GetEffectiveTextSettings(_textSettings, _lineHeight);
+        // A vertical-only lookup is in addition to normal measurement and paint.
+        // It must not report missing glyphs a second time.
+        if (!measureAdvance)
+            settings = settings with { MissingGlyphObserver = null };
         if (ShouldUseDirectTextForText(text, settings) && DirectTextInk(text, ResolveDirectTextFontSize(settings)) is { } ink)
             return ink;
 
         // Mirror the atlas renderer's baseline, line spacing and pixel snapping.
         // Empty glyphs contribute to the advance but not to the vertical bounds.
-        var size = MeasureAtlasText(text, settings, _lineHeight);
+        var size = measureAdvance ? MeasureAtlasText(text, settings, _lineHeight) : default;
         float Snap(float value) => settings.PixelSnap ? MathF.Round(value) : value;
         float baseline = settings.UseBaseline ? Snap(_fontAtlas.Ascent * settings.Scale) : 0;
         float line = Snap(_lineHeight * settings.LineHeightScale * settings.Scale);
@@ -73,7 +84,7 @@ public sealed partial class UiImmediateContext
             top = MathF.Min(top, y);
             bottom = MathF.Max(bottom, Snap(y + glyph.Height * settings.Scale));
         }
-        return float.IsFinite(top) ? new(size.X, top, bottom - top, 0) : new(size.X, 0, size.Y, 0);
+        return float.IsFinite(top) ? new(size.X, top, bottom - top, 0) : new(size.X, 0, measureAdvance ? size.Y : line, 0);
     }
 
     private TextInk? DirectTextInk(string text, float fontSize)

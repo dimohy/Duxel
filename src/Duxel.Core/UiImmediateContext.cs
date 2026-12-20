@@ -65,6 +65,7 @@ public sealed partial class UiImmediateContext
     private string? _directTextPrimaryFontPath;
     private string? _directTextSecondaryFontPath;
     private IPlatformTextBackend? _platformTextBackend;
+    private IPlatformTextToneBackend? _textToneBackend;
     private IWindowTitleBarPlatform? _windowTitleBar;
 
     /// <summary>Whether the native host window is configured for exclusion from operating-system capture.</summary>
@@ -201,6 +202,7 @@ public sealed partial class UiImmediateContext
     {
         internal bool ShortLived { get; init; }
         internal bool RightToLeft { get; init; }
+        internal byte RasterTone { get; init; }
         internal float LetterSpacing { get; init; }
         internal float? ShadowSigma { get; init; }
         internal int MaxIdleFrames => ShortLived ? ShortDirectTextCacheMaxIdleFrames : DirectTextCacheMaxIdleFrames;
@@ -219,16 +221,16 @@ public sealed partial class UiImmediateContext
         public bool Equals(DirectTextCacheKey other) => FontPath == other.FontPath && SecondaryFontPath == other.SecondaryFontPath
             && Text == other.Text && FontSize == other.FontSize && BackendGeneration == other.BackendGeneration
             && ShortLived == other.ShortLived && RightToLeft == other.RightToLeft && LetterSpacing == other.LetterSpacing
-            && ShadowSigma == other.ShadowSigma
+            && RasterTone == other.RasterTone && ShadowSigma == other.ShadowSigma
             && (ReferenceEquals(ParagraphIdentity, other.ParagraphIdentity)
                 || ParagraphRun is { } run && other.ParagraphRun is { } otherRun && run.RasterEquals(otherRun)
                 || WholeParagraph is { } paragraph && other.WholeParagraph is { } otherParagraph
                     && paragraph.RasterEquals(otherParagraph));
         public override int GetHashCode() => ParagraphRun is { } run
             // The immutable raster hash already includes the font path and size.
-            ? HashCode.Combine(run.RasterHash, BackendGeneration, ShortLived, ShadowSigma)
+            ? HashCode.Combine(run.RasterHash, BackendGeneration, ShortLived, ShadowSigma, RasterTone)
             : HashCode.Combine(FontPath, SecondaryFontPath, Text, FontSize, BackendGeneration,
-                WholeParagraph?.RasterHash ?? 0, ShortLived, HashCode.Combine(RightToLeft, LetterSpacing, ShadowSigma));
+                WholeParagraph?.RasterHash ?? 0, ShortLived, HashCode.Combine(RightToLeft, LetterSpacing, ShadowSigma, RasterTone));
     }
     private long _directTextBackendGeneration;
     private ulong _directTextBackendRevision;
@@ -627,6 +629,7 @@ public sealed partial class UiImmediateContext
                 MarkAllLayersDirty();
         }
         _platformTextBackend = platformTextBackend;
+        _textToneBackend = platformTextBackend as IPlatformTextToneBackend;
         _directTextBackendRevision = textRevision;
         _fontTexture = _baseFontTexture;
         TrimDirectTextCache();
@@ -1308,8 +1311,10 @@ public sealed partial class UiImmediateContext
     }
 
     private bool TryGetOrCreateDirectText(string text, float fontSize, out DirectTextCacheEntry entry)
+        => TryGetOrCreateDirectText(CreateDirectTextCacheKey(text, fontSize) with { ShortLived = _useShortDirectTextCache }, out entry);
+
+    private bool TryGetOrCreateDirectText(in DirectTextCacheKey key, out DirectTextCacheEntry entry)
     {
-        var key = CreateDirectTextCacheKey(text, fontSize) with { ShortLived = _useShortDirectTextCache };
         TrackLayerTextDependency(key);
         _capturingPaintGroup?.PendingTextKeys.Add(key);
         if (_lastDirectTextCacheValid && _lastDirectTextCacheKey.Equals(key))
@@ -1347,7 +1352,7 @@ public sealed partial class UiImmediateContext
         if (_platformTextBackend is IPlatformTextLayoutBackend layoutBackend)
         {
             var layout = default(PlatformTextLayoutResult);
-            var request = new PlatformTextMeasureRequest(key.FontPath, key.SecondaryFontPath, text, fontSize)
+            var request = new PlatformTextMeasureRequest(key.FontPath, key.SecondaryFontPath, key.Text, key.FontSize)
             {
                 RightToLeft = key.RightToLeft, LetterSpacing = key.LetterSpacing,
             };
@@ -1366,10 +1371,7 @@ public sealed partial class UiImmediateContext
             StoreDirectTextEntry(key, entry, retainInContext: !retained);
             return true;
         }
-        if (!_platformTextBackend!.TryRasterize(
-                new PlatformTextRasterizeRequest(key.FontPath, key.SecondaryFontPath, text, fontSize)
-                { RightToLeft = key.RightToLeft, LetterSpacing = key.LetterSpacing },
-                out var result))
+        if (!TryRasterizeDirectText(key, out var result))
         {
             return false;
         }
@@ -1572,7 +1574,12 @@ public sealed partial class UiImmediateContext
             return true;
         }
 
-        if (!TryGetOrCreateDirectText(text, fontSize, out var entry))
+        var renderKey = CreateDirectTextCacheKey(text, fontSize) with
+        {
+            ShortLived = _useShortDirectTextCache,
+            RasterTone = _textToneBackend?.GetRasterTone(color) ?? 0
+        };
+        if (!TryGetOrCreateDirectText(renderKey, out var entry))
         {
             return false;
         }
@@ -1596,10 +1603,9 @@ public sealed partial class UiImmediateContext
             return true;
         }
 
-        var renderKey = CreateDirectTextCacheKey(text, fontSize) with { ShortLived = _useShortDirectTextCache };
         if (shadow is { IsVisible: true } rasterShadow)
         {
-            entry = EnsureDirectTextPixels(renderKey, entry, fontSize);
+            entry = EnsureDirectTextPixels(renderKey, entry);
             PaintTextShadow(drawList, renderKey, rasterShadow, position, clipRect, geometry, null);
         }
         // Clip check: skip GPU texture creation and rendering if entirely outside clipRect
@@ -1620,7 +1626,7 @@ public sealed partial class UiImmediateContext
             _directTextPaintedKeys.Add(renderKey);
             return true;
         }
-        entry = EnsureDirectTextPixels(renderKey, entry, fontSize);
+        entry = EnsureDirectTextPixels(renderKey, entry);
         entry = EnsureDirectTextTexture(renderKey, entry, codeRun: _retainCodeLineNumbers);
 
         if (entry.TextureId is { } texId && entry.Width > 0 && entry.Height > 0)
@@ -1856,6 +1862,12 @@ public sealed partial class UiImmediateContext
         UiVector2 next;
         if (current.IsRow)
         {
+            if (current.WrapWidth > 0 && current.RowMaxHeight > 0 &&
+                cursor.X - current.LineStartX + size.X > current.WrapWidth)
+            {
+                cursor = new(current.LineStartX, cursor.Y + current.RowMaxHeight + RowSpacing);
+                current = current with { RowMaxHeight = 0 };
+            }
             next = new UiVector2(cursor.X + size.X + ItemSpacingX, cursor.Y);
             current = current with
             {
@@ -4100,7 +4112,7 @@ public sealed partial class UiImmediateContext
         return _clipboard ?? throw new InvalidOperationException("Clipboard is not configured.");
     }
 
-    private readonly record struct UiLayoutState(UiVector2 Cursor, bool IsRow, float RowMaxHeight, float LineStartX);
+    private readonly record struct UiLayoutState(UiVector2 Cursor, bool IsRow, float RowMaxHeight, float LineStartX, float WrapWidth = 0);
     private readonly record struct UiListBoxState(string Id, UiRect Rect, float ScrollY);
     private bool HasCurrentChild => _childStack.Count > 0 &&
         string.Equals(_childStack.Peek().WindowId, _currentWindowId, StringComparison.Ordinal);

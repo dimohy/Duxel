@@ -1,5 +1,13 @@
 # Duxel version history
 
+## 0.6.2
+
+- WebGPU and WebGL 2 use the text color to select a Canvas antialiasing mask. Dark text on light backgrounds has finer edges. Changes in opacity reuse the same mask.
+- Windows Vulkan apps use DirectWrite gamma and contrast settings when blending text. This applies to both .NET and NativeAOT builds.
+- Explore 48 interactive examples in [Widgets and input](gallery-navigation.md#immediate-mode-gui). Search by widget name or API and copy C# with the values you changed.
+- Single-line controls such as buttons, checkboxes, inputs and sliders center the visible glyphs vertically. The caret and IME underline retain a stable line position.
+- Numeric fields keep separate drafts per widget. Multi-component fields, sliders and drag controls wrap when their row runs out of space.
+
 ## 0.6.1
 
 - Compare [texture compression and font atlases](texture-compression.md) in the Gallery. Turn a textured sphere, measure a whole frame on a supported GPU and inspect individual glyphs. The examples include their assets.

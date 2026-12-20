@@ -112,7 +112,7 @@ public sealed partial class UiImmediateContext
         var bg = isActive ? _theme.TabActive : held ? _theme.ButtonActive : hovered ? _theme.TabHovered : _theme.Tab;
         AddRectFilled(rect, bg, _whiteTexture);
 
-        var textPos = new UiVector2(rect.X + ButtonPaddingX, rect.Y + (rect.Height - textSize.Y) * 0.5f);
+        var textPos = new UiVector2(rect.X + ButtonPaddingX, ControlTextY(label, rect.Y + rect.Height * .5f));
         AddTextInternal(_builder,
 
             label,
@@ -176,7 +176,7 @@ public sealed partial class UiImmediateContext
         var bg = held ? _theme.ButtonActive : hovered ? _theme.ButtonHovered : _theme.Button;
         AddRectFilled(rect, bg, _whiteTexture);
 
-        var textPos = new UiVector2(rect.X + ButtonPaddingX, rect.Y + (rect.Height - textSize.Y) * 0.5f);
+        var textPos = new UiVector2(rect.X + ButtonPaddingX, ControlTextY(label, rect.Y + rect.Height * .5f));
         AddTextInternal(_builder,
 
             label,

@@ -173,7 +173,7 @@ internal static class ObserverGalleryTests
         Frame("갱신 관찰");
         check(!context.InputProfilingEnabled && !context.InputProcessingMetrics.ProfilingEnabled, "observer can disable timing and allocation sampling again");
         Frame("기존 API");
-        var legacyFloat = Find("float", UiAccessibilityRole.Slider);
+        var legacyFloat = Find(GalleryText.Get("Health"), UiAccessibilityRole.Slider);
         if (!tree.TryGet(legacyFloat.Id, out var legacyEntry))
             throw new InvalidOperationException("Legacy observer Slider is missing.");
         var originalLegacyValue = legacyFloat.Range!.Value.Value;
@@ -182,34 +182,39 @@ internal static class ObserverGalleryTests
         Frame("기존 API");
         Frame("Fluent");
         Frame("기존 API");
-        check(Find("float", UiAccessibilityRole.Slider).Range?.Value == (double).42f,
+        check(Find(GalleryText.Get("Health"), UiAccessibilityRole.Slider).Range?.Value == (double).42f,
             "observer Existing API Slider commits its caller value and retains it across page visits");
         if (!tree.TryGet(legacyFloat.Id, out var restoredLegacyEntry))
             throw new InvalidOperationException("Restored legacy Slider is missing.");
         if (tree.RequestRangeValue(legacyFloat.Id, restoredLegacyEntry.RuntimeId, originalLegacyValue, wait: false) != UiAccessibilityResult.Success)
             throw new InvalidOperationException("Restoring the original legacy Slider value failed.");
         Frame("기존 API");
-        var immediateTab = Find("Immediate", UiAccessibilityRole.Tab);
+        void FilterImmediate(string text)
+        {
+            var field = Find(GalleryText.Get("Find widget"), UiAccessibilityRole.Edit);
+            if (!tree.TryGet(field.Id, out var editor)
+                || tree.RequestAction(field.Id, editor.RuntimeId, UiAccessibilityAction.SetValue, text, wait: false) != UiAccessibilityResult.Success)
+                throw new InvalidOperationException("Cannot set the widget search field");
+            Frame("기존 API");
+            Frame("기존 API");
+        }
+        FilterImmediate("BeginTabBar");
+        var immediateTab = Find("Level", UiAccessibilityRole.Tab);
         if (!tree.TryGet(immediateTab.Id, out var immediateEntry))
-            throw new InvalidOperationException("Immediate header is missing.");
+            throw new InvalidOperationException("Tab example header is missing.");
         check(tree.RequestAction(immediateTab.Id, immediateEntry.RuntimeId, UiAccessibilityAction.Select, wait: false) == UiAccessibilityResult.Success,
-            "observer actual legacy Immediate header accepts semantic selection");
+            "The immediate tab example accepts semantic selection");
         Frame("기존 API");
-        check(Find("Hello", UiAccessibilityRole.Tab).Selected == true && Find("Immediate", UiAccessibilityRole.Tab).Selected == false,
-            "observer legacy selection keeps the current body consistent during its deferred frame");
+        check(Find("Scale", UiAccessibilityRole.Tab).Selected == true && Find("Level", UiAccessibilityRole.Tab).Selected == false,
+            "The current tab and body remain consistent during the deferred frame");
         Frame("기존 API");
-        var immediatePanel = Find("Immediate", UiAccessibilityRole.TabPanel);
-        check(Find("Immediate", UiAccessibilityRole.Tab).ControlledElementId == immediatePanel.Id &&
-            Find("Scale", UiAccessibilityRole.Slider).ParentId == immediatePanel.Id,
-            "observer actual Immediate panel links its header and owns the legacy numeric controls");
-        var hello = Find("Hello", UiAccessibilityRole.Tab);
-        if (!tree.TryGet(hello.Id, out var helloEntry))
-            throw new InvalidOperationException("Hello header is missing.");
-        tree.RequestAction(hello.Id, helloEntry.RuntimeId, UiAccessibilityAction.Select, wait: false);
-        Frame("기존 API");
-        Frame("기존 API");
-        check(Find("float", UiAccessibilityRole.Slider).Range?.Value == originalLegacyValue,
-            "observer semantic legacy return restores Hello with its retained caller value");
+        var immediatePanel = Find("Level", UiAccessibilityRole.TabPanel);
+        check(Find("Level", UiAccessibilityRole.Tab).ControlledElementId == immediatePanel.Id &&
+            Find("Level", UiAccessibilityRole.Slider).ParentId == immediatePanel.Id,
+            "The example tab controls its panel and numeric input");
+        FilterImmediate("");
+        check(Find(GalleryText.Get("Health"), UiAccessibilityRole.Slider).Range?.Value == originalLegacyValue,
+            "Clearing the catalog search recovers the first example and its retained caller value");
         Frame("Fluent");
         var mixedCheckbox = Find("혼합 상태에서 시작", UiAccessibilityRole.Checkbox);
         check(!context.State.HasActiveAnimations && context.State.NextScheduledFrameTimeSeconds is null,

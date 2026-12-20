@@ -24,10 +24,12 @@ internal sealed partial class ObserverScreen : UiScreen, IDisposable
     private readonly IObserverPage[] _pages;
     private readonly MaterialLabPage _materials = new();
     private readonly FontAtlasPage _atlas = new();
+    private readonly ImmediateControlsPage _immediateControls = new();
     internal void ReleaseLabTextures(UiImmediateContext ui, string? active = null)
     {
         if (active != MaterialLabPage.PageTitle) _materials.Release(ui);
         if (active != FontAtlasPage.PageTitle) _atlas.Release(ui);
+        if (active != _immediateControls.Title) _immediateControls.Screen.ReleaseImage(ui);
     }
     private readonly GalleryPageFrame?[] _pageFrames;
     private readonly UiState<string?> _selection = new("개요");
@@ -266,7 +268,7 @@ internal sealed partial class ObserverScreen : UiScreen, IDisposable
             new SupportInboxPage(),
             new OrderDeskPage(),
             ImmediatePage,
-            new ImmediateControlsPage(),
+            _immediateControls,
             new FluentProviderPage(services.TypographyFonts),
             new Material3Page(),
             .. MaterialWidgetExamples.All.Select(static example => new MaterialWidgetPage(example)),

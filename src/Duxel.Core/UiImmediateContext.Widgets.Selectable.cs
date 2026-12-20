@@ -70,7 +70,7 @@ public sealed partial class UiImmediateContext
             AddRectFilled(rect, _theme.SelectableBgHovered, _whiteTexture);
         }
 
-        var textPos = new UiVector2(rect.X + ButtonPaddingX, rect.Y + (height - textSize.Y) * 0.5f);
+        var textPos = new UiVector2(rect.X + ButtonPaddingX, ControlTextY(label, rect.Y + rect.Height * .5f));
         AddTextInternal(_builder,
 
             label,
@@ -112,7 +112,7 @@ public sealed partial class UiImmediateContext
             AddRectFilled(rect, _theme.SelectableBgHovered, _whiteTexture);
         }
 
-        var textPos = new UiVector2(rect.X + ButtonPaddingX, rect.Y + (height - textSize.Y) * 0.5f);
+        var textPos = new UiVector2(rect.X + ButtonPaddingX, ControlTextY(label, rect.Y + rect.Height * .5f));
         AddTextInternal(_builder,
 
             label,

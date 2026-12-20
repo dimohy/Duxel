@@ -40,11 +40,59 @@ layout(push_constant) uniform PushConstants
 layout(constant_id = 0) const bool EnableLayer3D = false;
 layout(constant_id = 1) const bool EnableCompiledLayers = false;
 layout(constant_id = 4) const bool EnableOpaqueCoverage = false;
+layout(constant_id = 5) const float TextGammaX = 0.0;
+layout(constant_id = 6) const float TextGammaY = 0.0;
+layout(constant_id = 7) const float TextGammaZ = 0.0;
+layout(constant_id = 8) const float TextGammaW = 0.0;
+layout(constant_id = 9) const float TextContrast = 0.0;
+layout(constant_id = 10) const float TextSubpixelLevel = -1.0;
+layout(constant_id = 11) const bool TextBgr = false;
+layout(constant_id = 12) const float TextGamma = 1.0;
 
 const uint SubpixelCoverageModeBit = 0x80000000u;
 const uint PremultipliedImageModeBit = 0x40000000u;
 const uint TintFromTextureAlphaModeBit = 0x20000000u;
-const uint TextureIndexMask = 0x1FFFFFFFu;
+const uint TextureIndexMask = 0xFFFFu;
+
+// DirectWrite coverage on an encoded target. Apply foreground-dependent
+// contrast and gamma before opacity (Microsoft Terminal, dwrite_helpers.hlsl).
+vec3 TextCoverage(vec3 samples, vec3 ink)
+{
+    if (TextBgr) samples = samples.bgr;
+    if (TextSubpixelLevel < 1.0)
+        samples = mix(vec3(dot(samples, vec3(1.0 / 3.0))), samples, TextSubpixelLevel);
+    float lightness = dot(ink, vec3(0.30, 0.59, 0.11));
+    float contrast = TextContrast * clamp(3.0 - 4.0 * lightness, 0.0, 1.0);
+    vec3 a = samples * (1.0 + contrast) / (1.0 + samples * contrast);
+
+    // The window only estimates the surface under a glyph. Fade to the
+    // foreground-only curve when ink and window are close (e.g. an inverted button).
+    const float highContrast = 0.60;
+    uint hint = (pc.texIndexAndMode >> 16) & 0x1FFu;
+    float bg = (float(hint) - 1.0) / 255.0;
+    float difference = hint == 0u ? 0.0 : abs(lightness - bg);
+
+    // Neutral text needs one gamma conversion of the ink for all three channels.
+    if (difference >= highContrast && ink.r == ink.g && ink.g == ink.b)
+    {
+        vec3 linear = mix(vec3(pow(bg, TextGamma)), vec3(pow(ink.r, TextGamma)), a);
+        return clamp((pow(linear, vec3(1.0 / TextGamma)) - bg) / (ink.r - bg), 0.0, 1.0);
+    }
+
+    float weight = smoothstep(0.25, highContrast, difference);
+    vec3 correction = (ink * TextGammaX + TextGammaY) * a + (ink * TextGammaZ + TextGammaW);
+    vec3 coverage = a + (a * (1.0 - a)) * correction;
+    if (weight > 0.0)
+    {
+        vec3 linear = mix(vec3(pow(bg, TextGamma)), pow(ink, vec3(TextGamma)), a);
+        vec3 encoded = pow(linear, vec3(1.0 / TextGamma));
+        vec3 delta = ink - bg;
+        bvec3 distinct = greaterThan(abs(delta), vec3(1.0 / 255.0));
+        vec3 opacity = (encoded - bg) / mix(vec3(1.0), delta, distinct);
+        coverage = mix(coverage, mix(a, opacity, distinct), weight);
+    }
+    return clamp(coverage, 0.0, 1.0);
+}
 
 float RoundedRectDistance(vec2 point, vec2 halfSize, float radius)
 {
@@ -224,8 +272,7 @@ void main()
 #else
     // The push-constant index is dynamically uniform, so no nonuniformEXT is needed.
     bool shaderText = fragPrimitiveKind == 12u;
-    uint mask = shaderText ? 0xFFFFu : TextureIndexMask;
-    vec4 texel = texture(uTextures[pc.texIndexAndMode & mask], fragUV);
+    vec4 texel = texture(uTextures[pc.texIndexAndMode & TextureIndexMask], fragUV);
     // Color images interpolate premultiplied texels. Decode after filtering for the shared tint/coverage path.
     if ((pc.texIndexAndMode & TintFromTextureAlphaModeBit) != 0u)
         texel.rgb = vec3(1.0);
@@ -323,8 +370,12 @@ void main()
     }
     else if ((pc.texIndexAndMode & SubpixelCoverageModeBit) != 0u)
     {
-        // ClearType subpixel rendering with per-channel coverage.
-        // Coverage values from DWrite ClearType represent per-subpixel opacity.
+        if (TextSubpixelLevel >= 0.0 && (pc.texIndexAndMode & PremultipliedImageModeBit) == 0u)
+        {
+            if (all(lessThanEqual(texel.rgb, vec3(0.0)))) discard;
+            texel.rgb = TextCoverage(texel.rgb, fragColor.rgb);
+            texel.a = dot(texel.rgb, vec3(1.0 / 3.0));
+        }
         vec3 coverage = texel.rgb * fragColor.a;
         float alphaCoverage = texel.a * fragColor.a;
 #ifdef DUXEL_SINGLE_SOURCE_BLEND

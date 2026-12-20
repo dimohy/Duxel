@@ -23,5 +23,7 @@ internal static class ParagraphRasterKeyTests
             "paragraph texture cache reuses equal glyph content across new layout instances");
         check(!dictionary.ContainsKey(moved with { BackendGeneration = 2 }),
             "text backend generation still invalidates a matching paragraph raster");
+        check(!dictionary.ContainsKey(moved with { RasterTone = 7 }),
+            "a translated paragraph cannot reuse a mask prepared for the opposite text tone");
     }
 }

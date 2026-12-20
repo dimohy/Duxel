@@ -253,47 +253,37 @@ public sealed unsafe partial class VulkanRendererBackend
 
         try
         {
-            var specializationValues = stackalloc uint[5] { createDepthVariants ? 1u : 0u, compiledLayers ? 1u : 0u, sharedBasis ? 1u : 0u, sharedCamera ? 1u : 0u, 0u };
-            var specializationEntries = stackalloc SpecializationMapEntry[5];
-            specializationEntries[0] = new()
+            // IDs 0..4 select geometry and coverage modes. IDs 5..12 specialize
+            // LCD text blending. Backends without raw LCD samples use level -1.
+            const int count = 13;
+            var blend = _textBlend.GetValueOrDefault();
+            var gamma = blend.GammaRatios;
+            var specializationValues = stackalloc uint[count]
             {
-                ConstantID = 0,
-                Size = sizeof(uint)
+                createDepthVariants ? 1u : 0u, compiledLayers ? 1u : 0u,
+                sharedBasis ? 1u : 0u, sharedCamera ? 1u : 0u, 0u,
+                BitConverter.SingleToUInt32Bits(gamma.X), BitConverter.SingleToUInt32Bits(gamma.Y),
+                BitConverter.SingleToUInt32Bits(gamma.Z), BitConverter.SingleToUInt32Bits(gamma.W),
+                BitConverter.SingleToUInt32Bits(blend.EnhancedContrast),
+                BitConverter.SingleToUInt32Bits(_textBlend?.SubpixelLevel ?? -1f), blend.Bgr ? 1u : 0u,
+                BitConverter.SingleToUInt32Bits(_textBlend?.Gamma ?? 1f)
             };
-            specializationEntries[1] = new()
-            {
-                ConstantID = 1,
-                Offset = sizeof(uint),
-                Size = sizeof(uint)
-            };
-            specializationEntries[2] = new()
-            {
-                ConstantID = 2,
-                Offset = 2 * sizeof(uint),
-                Size = sizeof(uint)
-            };
-            specializationEntries[3] = new()
-            {
-                ConstantID = 3,
-                Offset = 3 * sizeof(uint),
-                Size = sizeof(uint)
-            };
-            specializationEntries[4] = new()
-            {
-                ConstantID = 4,
-                Offset = 4 * sizeof(uint),
-                Size = sizeof(uint)
-            };
+            var specializationEntries = stackalloc SpecializationMapEntry[count];
+            for (uint id = 0; id < count; id++)
+                specializationEntries[id] = new() { ConstantID = id, Offset = id * sizeof(uint), Size = sizeof(uint) };
             var specialization = new SpecializationInfo
             {
-                MapEntryCount = 5,
+                MapEntryCount = count,
                 PMapEntries = specializationEntries,
-                DataSize = 5 * sizeof(uint),
+                DataSize = count * sizeof(uint),
                 PData = specializationValues,
             };
             // A flat capture keeps the ordinary vertex transform while its fragment
-            // stage uses the existing projected-text coverage contract.
-            var captureFragmentValues = stackalloc uint[5] { 1, 0, 0, 0, 0 };
+            // stage uses projected text with the same platform settings.
+            var captureFragmentValues = stackalloc uint[count];
+            new ReadOnlySpan<uint>(specializationValues, count).CopyTo(new Span<uint>(captureFragmentValues, count));
+            captureFragmentValues[0] = 1;
+            new Span<uint>(captureFragmentValues + 1, 4).Clear();
             var captureFragmentSpecialization = specialization;
             captureFragmentSpecialization.PData = captureFragmentValues;
             var vertexStage = new PipelineShaderStageCreateInfo

@@ -9,7 +9,7 @@ namespace Duxel.Browser;
 // advance separately from the ink bounds so that spaces and italic overhangs survive round trips.
 internal sealed partial class BrowserText : IPlatformTextBackend, IPlatformTextLayoutBackend,
     IPlatformFontMetricsBackend, IPlatformTextGeometryBackend, IPlatformTextParagraphBackend,
-    IPlatformFontVariantBackend, IPlatformVectorTextBackend, IPlatformTextParagraphOutlineBackend
+    IPlatformFontVariantBackend, IPlatformVectorTextBackend, IPlatformTextParagraphOutlineBackend, IPlatformTextToneBackend
 {
     // Cross the WASM boundary only on misses. Keep long documents out of this
     // cache and include shaping options and size in the key.
@@ -29,7 +29,7 @@ internal sealed partial class BrowserText : IPlatformTextBackend, IPlatformTextL
 
     [JSImport("text.coverage", "duxel")]
     private static partial byte[] Coverage(string font, double size, string text, double spacing, bool rtl,
-        int width, int height, double baseline, double offset);
+        int width, int height, double baseline, double offset, int tone);
 
     [JSImport("text.advances", "duxel")]
     private static partial double[] Advances(string font, double size, string text, double spacing, bool rtl);
@@ -75,12 +75,28 @@ internal sealed partial class BrowserText : IPlatformTextBackend, IPlatformTextL
         return true;
     }
 
+    public byte GetRasterTone(UiColor foreground)
+    {
+        // Match Skia's eight grayscale mask buckets. Quantize each channel before
+        // computing luminance so saturated colors pick the same mask as Canvas.
+        static int Expand(uint channel)
+        {
+            int high = (int)(channel >> 5) & 7;
+            return (high << 5) | (high << 2) | (high >> 1);
+        }
+        var rgb = foreground.Rgba;
+        return (byte)((54 * Expand(rgb) + 183 * Expand(rgb >> 8) + 19 * Expand(rgb >> 16)) >> 13);
+    }
+
     public bool TryRasterize(in PlatformTextRasterizeRequest request, out PlatformTextRasterizeResult result)
+        => TryRasterize(request, 7, out result);
+
+    public bool TryRasterize(in PlatformTextRasterizeRequest request, byte tone, out PlatformTextRasterizeResult result)
     {
         TryLayout(new(request.FontPath, request.SecondaryFontPath, request.Text, request.FontSize)
             { RightToLeft = request.RightToLeft, LetterSpacing = request.LetterSpacing }, out var layout);
         var rgba = Coverage(request.FontPath, request.FontSize, request.Text, request.LetterSpacing, request.RightToLeft,
-            layout.Width, layout.Height, layout.Baseline, -layout.OriginX);
+            layout.Width, layout.Height, layout.Baseline, -layout.OriginX, tone);
         result = new(layout.Width, layout.Height, rgba, layout.Baseline, layout.FontAscent, layout.Advance)
             { OriginX = layout.OriginX };
         return true;
@@ -113,13 +129,16 @@ internal sealed partial class BrowserText : IPlatformTextBackend, IPlatformTextL
     }
 
     public PlatformTextParagraphRaster RasterizeParagraphRun(PlatformTextParagraphRun run)
+        => RasterizeParagraphRun(run, 7);
+
+    public PlatformTextParagraphRaster RasterizeParagraphRun(PlatformTextParagraphRun run, byte tone)
     {
         var text = new StringBuilder();
         var glyphs = run.Glyphs.Span;
         foreach (var glyph in glyphs) text.Append(new Rune((int)glyph.Index));
         var rtl = (run.BidiLevel & 1) != 0;
         var source = text.ToString();
-        TryRasterize(new(run.FontPath, null, source, run.FontSize) { RightToLeft = rtl }, out var result);
+        TryRasterize(new(run.FontPath, null, source, run.FontSize) { RightToLeft = rtl }, tone, out var result);
         var left = run.Origin.X - (rtl ? result.Advance : 0);
         return new(result.Width, result.Height, result.RgbaPixels, new(left + result.OriginX, run.Origin.Y - result.Baseline));
     }

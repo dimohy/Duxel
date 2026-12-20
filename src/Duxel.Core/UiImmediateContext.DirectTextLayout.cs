@@ -25,12 +25,23 @@ public sealed partial class UiImmediateContext
         _lastDirectTextCacheValid = true;
     }
 
-    private DirectTextCacheEntry EnsureDirectTextPixels(DirectTextCacheKey key, DirectTextCacheEntry entry, float fontSize)
+    private bool TryRasterizeDirectText(in DirectTextCacheKey key, out PlatformTextRasterizeResult pixels)
+    {
+        var request = new PlatformTextRasterizeRequest(key.FontPath, key.SecondaryFontPath, key.Text, key.FontSize)
+            { RightToLeft = key.RightToLeft, LetterSpacing = key.LetterSpacing };
+        return _textToneBackend is { } backend
+            ? backend.TryRasterize(request, key.RasterTone, out pixels)
+            : _platformTextBackend!.TryRasterize(request, out pixels);
+    }
+
+    private PlatformTextParagraphRaster RasterizeTextRun(IPlatformTextParagraphBackend backend, PlatformTextParagraphRun run, byte tone)
+        => _textToneBackend?.RasterizeParagraphRun(run, tone) ?? backend.RasterizeParagraphRun(run);
+
+    private DirectTextCacheEntry EnsureDirectTextPixels(DirectTextCacheKey key, DirectTextCacheEntry entry)
     {
         if (entry.HasRasterPixels)
             return entry;
-        if (!_platformTextBackend!.TryRasterize(new(key.FontPath, key.SecondaryFontPath, key.Text, fontSize)
-            { RightToLeft = key.RightToLeft, LetterSpacing = key.LetterSpacing }, out var pixels))
+        if (!TryRasterizeDirectText(key, out var pixels))
             throw new InvalidOperationException("The text backend could lay out visible text but could not rasterize it.");
         var transferred = false;
         try

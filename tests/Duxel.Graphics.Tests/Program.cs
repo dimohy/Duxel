@@ -647,19 +647,21 @@ if (args is [var hudOutput, "hud-gallery-only"])
     return;
 }
 
-if (args is [var galleryOutput, "gallery-visual-only"])
+if (args is [var galleryOutput, "gallery-visual-only" or "gallery-immediate-visual-only"])
 {
     Directory.CreateDirectory(galleryOutput);
     var passed = new List<string>();
     var failed = new List<string>();
-    GalleryVisualTests.Run(galleryOutput, (condition, name) =>
+    void CheckGallery(bool condition, string name)
     {
         (condition ? passed : failed).Add(name);
         Console.WriteLine((condition ? "PASS " : "FAIL ") + name);
-    });
+    }
+    if (args[1] == "gallery-immediate-visual-only") GalleryVisualTests.RunImmediate(galleryOutput, CheckGallery);
+    else GalleryVisualTests.Run(galleryOutput, CheckGallery);
     File.WriteAllLines(Path.Combine(galleryOutput, "failures.txt"), failed);
     File.WriteAllText(Path.Combine(galleryOutput, "result.json"), JsonSerializer.Serialize(new GraphicsResult(
-        RuntimeInformation.FrameworkDescription, "gallery-visual-only", passed.Count, passed.ToArray(), 0, 0, 0, 0), GraphicsJson.Default.GraphicsResult));
+        RuntimeInformation.FrameworkDescription, args[1], passed.Count, passed.ToArray(), 0, 0, 0, 0), GraphicsJson.Default.GraphicsResult));
     if (failed.Count != 0) throw new InvalidOperationException("Gallery GPU checks failed : " + failed.Count);
     return;
 }
@@ -1160,7 +1162,7 @@ if ((args.Length == 2 || args is [_, "gallery-component-source-only", _]) && arg
     else if (args[1] == "gallery-component-source-only")
         GallerySampleTests.RunComponentSources(CheckComposite, destination, args.Length == 3 ? args[2] : null);
     else if (args[1] == "gallery-legacy-source-only")
-        GallerySampleTests.RunLegacySources(CheckComposite);
+        GallerySampleTests.RunLegacySources(CheckComposite, destination);
     else if (args[1] == "gallery-samples-only")
         GallerySampleTests.Run(CheckComposite, destination);
     else if (args[1] == "tag-picker-only")
@@ -1180,6 +1182,7 @@ if ((args.Length == 2 || args is [_, "gallery-component-source-only", _]) && arg
     {
         PaintGroupTests.Run(CheckComposite);
         PaintGroupTextRetentionTests.Run(CheckComposite);
+        TextCoverageTests.Run(CheckComposite);
     }
     else if (args[1] == "backdrop-only")
         BackdropCompositeTests.Run(CheckComposite);
@@ -4123,8 +4126,25 @@ if (args.Length >= 2 && args[1] is "observer-gallery" or "observer-rendering" or
         "observer actual editing panel paints every focus edge within its padded viewport");
     observer.SelectedPage = "기존 API";
     Capture("observer-before-immediate", observer.Render);
+    void OpenImmediatePreview(string api)
+    {
+        var field = observerAccessibility.CaptureSnapshot().Elements.Single(element =>
+            element.Node.Name == Duxel.Gallery.GalleryText.Get("Find widget") && element.Node.Role == UiAccessibilityRole.Edit);
+        if (observerAccessibility.RequestAction(field.Node.Id, field.RuntimeId, UiAccessibilityAction.SetValue, api, wait: false)
+            != UiAccessibilityResult.Success) throw new InvalidOperationException("Immediate catalog search failed for " + api);
+        Capture("observer-search-" + api, observer.Render);
+        Capture("observer-preview-" + api, observer.Render);
+    }
+    OpenImmediatePreview("VSliderFloat");
+    var ranges = observerAccessibility.CaptureSnapshot().Elements.Where(element => element.Node.Range is not null)
+        .Select(element => element.Node).ToArray();
+    Check(ranges.Any(node => node.Name == "Angle" && node.Range is { Vertical: false }) &&
+        ranges.Any(node => node.Name == "VSliderFloat" && node.Range is { Vertical: true }) &&
+        ranges.Any(node => node.Name == "VSliderInt" && node.Range is { Vertical: true, SmallChange: 1 }),
+        "The immediate slider preview publishes horizontal, vertical and integer controls");
+    OpenImmediatePreview("BeginTabBar");
     var immediateTab = observerAccessibility.CaptureSnapshot().Elements.Single(element =>
-        element.Node.Role == UiAccessibilityRole.Tab && element.Node.Name == "Immediate" && !element.Node.Offscreen).Node.Bounds;
+        element.Node.Role == UiAccessibilityRole.Tab && element.Node.Name == "Level" && !element.Node.Offscreen).Node.Bounds;
     input = input with
     {
         MousePosition = new(immediateTab.X + immediateTab.Width / 2, immediateTab.Y + immediateTab.Height / 2),
@@ -4140,43 +4160,20 @@ if (args.Length >= 2 && args[1] is "observer-gallery" or "observer-rendering" or
     };
     Capture("observer-immediate-up", observer.Render);
     Check(context.State.NextScheduledFrameTimeSeconds == context.State.TimeSeconds,
-        "observer legacy Immediate requests its deferred body frame in event-wait mode");
+        "observer tab example requests its deferred body frame in event-wait mode");
     input = input with
     {
         LeftMouseReleased = false
     };
     var immediate = Capture("observer-immediate", observer.Render);
     Check(observerAccessibility.CaptureSnapshot().Elements.Any(element =>
-        element.Node is { Name : "Immediate", Role : UiAccessibilityRole.Tab, Selected : true, Offscreen : false }),
-        "observer legacy Immediate publishes selection after actual pointer press and release");
-    var legacyRanges = new Dictionary<string, UiAccessibilityNode>(StringComparer.Ordinal);
-    void CollectLegacyRanges(string? id)
-    {
-        while (id is not null && observerAccessibility.TryGet(id, out var element))
-        {
-            if (element.Node.Range is not null)
-                legacyRanges.Add(element.Node.Name, element.Node);
-            CollectLegacyRanges(element.FirstChild);
-            id = element.Next;
-        }
-    }
-    CollectLegacyRanges(observerAccessibility.Root.First);
-    Check(legacyRanges["Scale"].Range is { Minimum: 0, Maximum: 1 } &&
-        legacyRanges["VSliderFloat"].Range is { Vertical: true } && legacyRanges["VSliderInt"].Range is { Vertical: true, SmallChange: 1 },
-        "actual pointer-selected Immediate body publishes horizontal, vertical and integer legacy numeric controls");
-    var immediatePanel = observerAccessibility.CaptureSnapshot().Elements.Single(element =>
-        element.Node.Role == UiAccessibilityRole.TabPanel && element.Node.Name == "Immediate").Node.Bounds;
-    bool BasicsHeaderColor(int x, int y)
-    {
-        var pixel = (y * size.Width + x) * 4;
-        return immediate[pixel] == 22 && immediate[pixel + 1] == 54 && immediate[pixel + 2] == 73;
-    }
-    var headerVisible = Enumerable.Range((int)immediatePanel.Y,
-        (int)legacyRanges["Scale"].Bounds.Y - (int)immediatePanel.Y).Any(y =>
-            BasicsHeaderColor((int)immediatePanel.X + 12, y) &&
-            BasicsHeaderColor((int)(immediatePanel.X + immediatePanel.Width / 2), y));
-    Check(headerVisible,
-        "first selected Immediate frame contains the expected expanded Basics header");
+        element.Node is { Name : "Level", Role : UiAccessibilityRole.Tab, Selected : true, Offscreen : false }),
+        "observer tab example publishes selection after actual pointer press and release");
+    var levelPanel = observerAccessibility.CaptureSnapshot().Elements.Single(element =>
+        element.Node.Role == UiAccessibilityRole.TabPanel && element.Node.Name == "Level").Node;
+    Check(!levelPanel.Offscreen && observerAccessibility.CaptureSnapshot().Elements.Any(element =>
+        element.Node.Role == UiAccessibilityRole.Slider && element.Node.ParentId == levelPanel.Id && !element.Node.Offscreen),
+        "First selected frame displays the requested example and its slider");
     for (var frame = 0; frame < 4; frame++)
     {
         var replay = Capture("observer-immediate-settle-" + frame, observer.Render);
