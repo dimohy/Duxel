@@ -151,6 +151,25 @@ public interface IPlatformTextBackend
     bool TryRasterize(in PlatformTextRasterizeRequest request, out PlatformTextRasterizeResult result);
 }
 
+// Some rasterizers bake foreground-dependent antialiasing into the mask.
+// Only the mask depends on the tone. Shaping, metrics and opacity do not.
+internal interface IPlatformTextToneBackend
+{
+    byte GetRasterTone(UiColor foreground);
+    bool TryRasterize(in PlatformTextRasterizeRequest request, byte tone, out PlatformTextRasterizeResult result);
+    PlatformTextParagraphRaster RasterizeParagraphRun(PlatformTextParagraphRun run, byte tone);
+}
+
+// Raw LCD samples stay color-independent in the atlas. A renderer can specialize
+// the blend for the active platform once, without invalidating any glyphs.
+internal readonly record struct PlatformTextBlendSettings(
+    float Gamma, System.Numerics.Vector4 GammaRatios, float EnhancedContrast, float SubpixelLevel, bool Bgr);
+
+internal interface IPlatformTextBlendBackend
+{
+    PlatformTextBlendSettings GetTextBlendSettings();
+}
+
 /// <summary>Check glyph availability in the selected fonts before preparing text for a long offline render.</summary>
 public interface IPlatformTextGlyphCoverageBackend
 {

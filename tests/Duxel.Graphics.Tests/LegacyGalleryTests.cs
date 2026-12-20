@@ -6,9 +6,8 @@ internal static class LegacyGalleryTests
     {
         using var context = new UiContext(new(1, 1, UiTextureFormat.Rgba8Unorm, [255, 255, 255, 255]), new(1), new(2));
         ControlFontFixture.Configure(context);
-        var sample = new SampleScreen { UseEmbeddedMenuBar = true };
+        using var sample = new SampleScreen { UseEmbeddedMenuBar = true };
         var idle = new UiInputState(new(-100, -100), false, false, false, false, false, false, 0, 0, [], [], default, default);
-        context.State.SetTextBuffer("sample-pages##active", "Immediate");
         for (var frame = 0; frame < 3; frame++)
         {
             context.NewFrame(new(1f / 60, new(1280, 900), new(1, 1)), idle, new(0, 0, 1280, 900), UiTextSettings.Default);
@@ -46,7 +45,7 @@ internal static class LegacyGalleryTests
                 if (ui.BeginTabItem("Legacy"))
                 {
                     ui.BeginChild("observer-page", new(1200, 700), true);
-                    sample.Render(ui);
+                    sample.Examples.Single(example => example.Section.Title == "Menu commands").Section.Render(ui);
                     check(ui.GetMainViewport().WorkPos.Y == 0,
                         "embedded Immediate menu does not change the application viewport inset, frame " + frame);
                     ui.EndChild();

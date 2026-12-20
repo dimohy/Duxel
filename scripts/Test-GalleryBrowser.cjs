@@ -249,6 +249,19 @@ async function exercise(page, base) {
     assert(!firstGlyph.equals(await page.screenshot({ clip: glyph })), "The grid and filtered texture must differ");
     await snapshot("font-atlas");
 
+    await open("?lang=ko&theme=light&page=Widgets%20and%20input");
+    await waitFor(() => duxel.semantics().some(n => n.name === "물약 사용" && n.role === "Button"));
+    await snapshot("immediate-player");
+    await click("물약 사용", "Button");
+    await waitFor(() => duxel.semantics().some(n => n.value?.includes("int uses = 1;")));
+    await click("위젯 찾기", "Edit");
+    await waitFor(() => document.activeElement.tagName === "TEXTAREA");
+    await page.keyboard.insertText("InputDouble4");
+    await waitFor(() => duxel.semantics().some(n => n.name === "4 X" && n.value === "0.125"));
+    await snapshot("immediate-number");
+    await click("지우기", "Button");
+    await waitFor(() => duxel.semantics().some(n => n.value?.includes("int uses = 1;")));
+
     // A new page resets demo state and clears the search filter for the complete navigation run.
     await open("?lang=en&theme=light");
     await checkWebHeader(page, false);
@@ -1036,6 +1049,57 @@ async function assertPublicPlayer(page) {
     assert(available.draws > 0);
 }
 
+// Compare the final WebAssembly output against a direct Canvas draw. The
+// enlarged bitmap on this page is an example asset, not the body text.
+async function checkTextCoverage(browser, base) {
+    const page = await browser.newPage({
+        viewport: { width: 1600, height: 1000 }, deviceScaleFactor: 1.14, locale: "ko-KR", reducedMotion: "reduce"
+    });
+    try {
+        await page.addInitScript(() => {
+            const draw = CanvasRenderingContext2D.prototype.fillText;
+            CanvasRenderingContext2D.prototype.fillText = function (text, x, y, ...options) {
+                if (text.startsWith("글자 모양을 확대하고"))
+                    window.bodySample = { text, font: this.font, spacing: this.letterSpacing, x, y };
+                return draw.call(this, text, x, y, ...options);
+            };
+        });
+        for (const [theme, bg, fg] of [["light", 247, 31], ["dark", 32, 243]]) {
+            await page.goto(rendererQuery(base + "?lang=ko&page=Font%20atlas&theme=" + theme), { waitUntil: "domcontentloaded" });
+            await page.waitForFunction(() => window.duxel?.stats?.frames >= 2 && window.bodySample, null, { timeout: 60000 });
+            const png = await page.screenshot({ clip: { x: 393, y: 100, width: 900, height: 34 }, scale: "device" });
+            const [actual, reference] = await page.evaluate(async ({ png, bg, fg }) => {
+                const image = await createImageBitmap(new Blob([Uint8Array.from(atob(png), c => c.charCodeAt(0))]));
+                const canvas = document.createElement("canvas");
+                canvas.width = image.width;
+                canvas.height = image.height;
+                const ctx = canvas.getContext("2d", { willReadFrequently: true });
+                function contrast() {
+                    const rgba = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+                    let sum = 0;
+                    for (let i = 0; i < rgba.length; i += 4) sum += Math.abs(rgba[i] - bg);
+                    return sum;
+                }
+                ctx.drawImage(image, 0, 0);
+                image.close();
+                const actual = contrast();
+                const { text, font, spacing, x, y } = window.bodySample;
+                ctx.fillStyle = `rgb(${bg},${bg},${bg})`;
+                ctx.fillRect(0, 0, canvas.width, canvas.height);
+                ctx.font = font;
+                ctx.letterSpacing = spacing;
+                ctx.fillStyle = `rgb(${fg},${fg},${fg})`;
+                ctx.fillText(text, x, y);
+                return [actual, contrast()];
+            }, { png: png.toString("base64"), bg, fg });
+            assert(reference > 0 && Math.abs(actual / reference - 1) < .01,
+                `Body text contrast on ${theme} background differs from Canvas (${actual} vs ${reference})`);
+        }
+    } finally {
+        await page.close();
+    }
+}
+
 async function publicDrawer(browser, base) {
     const page = await browser.newPage({
         viewport: { width: 390, height: 844 }, deviceScaleFactor: 3, hasTouch: true, locale: "ko-KR"
@@ -1103,6 +1167,7 @@ async function run() {
         const base = "http://127.0.0.1:" + server.address().port + "/demo/";
         if (!verify) {
             await page.close();
+            if (engine === chromium) await checkTextCoverage(browser, base);
             await publicDrawer(browser, base);
             return;
         }

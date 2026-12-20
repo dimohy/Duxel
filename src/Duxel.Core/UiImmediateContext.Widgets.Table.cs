@@ -135,7 +135,7 @@ public sealed partial class UiImmediateContext
                 var available = MathF.Max(0f, columnWidth - (ButtonPaddingX * 2f));
                 var align = i < _tableColumnAlign.Length ? _tableColumnAlign[i] : 0f;
                 cellX += MathF.Max(0f, available - textSize.X) * align;
-                var cellY = _tableRowY + (headerHeight - textSize.Y) * 0.5f;
+                var cellY = ControlTextY(label, _tableRowY + headerHeight * .5f);
                 AddTextInternal(_builder,
 
                     label,
@@ -174,7 +174,7 @@ public sealed partial class UiImmediateContext
             var align = _tableColumnAlign.Length > _tableColumn ? _tableColumnAlign[_tableColumn] : 0f;
             var available = MathF.Max(0f, columnWidth - (ButtonPaddingX * 2f));
             var cellX = cellRect.X + ButtonPaddingX + MathF.Max(0f, available - textSize.X) * align;
-            var cellY = cellRect.Y + (headerHeight - textSize.Y) * 0.5f;
+            var cellY = ControlTextY(label, cellRect.Y + headerHeight * .5f);
             AddTextInternal(_builder,
 
                 label,
@@ -307,7 +307,7 @@ public sealed partial class UiImmediateContext
 
                 var available = MathF.Max(0f, columnWidth - ButtonPaddingX - reservedRight);
                 var cellX = cellRect.X + ButtonPaddingX + MathF.Max(0f, available - textSize.X) * align;
-                var cellY = cellRect.Y + (headerHeight - textSize.Y) * 0.5f;
+                var cellY = ControlTextY(label, cellRect.Y + headerHeight * .5f);
                 AddTextInternal(_builder,
 
                     label,
@@ -329,7 +329,7 @@ public sealed partial class UiImmediateContext
                 if (hasSortOrder)
                 {
                     var orderX = iconRect.X - orderSize.X - 4f;
-                    var orderY = cellRect.Y + (headerHeight - orderSize.Y) * 0.5f;
+                    var orderY = ControlTextY(orderText, cellRect.Y + headerHeight * .5f);
                     AddTextInternal(_builder,
 
                         orderText,

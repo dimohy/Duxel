@@ -128,7 +128,7 @@ internal static class GallerySampleTests
         RunSvgTabDrag(check);
         RunPrimarySvgSources(check);
         RunSvgBrowserSources(check);
-        RunLegacySources(check);
+        RunLegacySources(check, output);
     }
 
     private static void ExportSources(string? output, string name, params UiAccessibilityNode[] sources)
@@ -2815,147 +2815,194 @@ internal static class GallerySampleTests
         public void SetText(string text) => Text = text;
     }
 
-    internal static void RunLegacySources(Action<bool, string> check)
+    internal static void RunLegacySources(Action<bool, string> check, string? output)
     {
         CheckWindmill(check);
         CheckLegacyMenuIndicator(check);
         using var context = new UiContext(new(1, 1, UiTextureFormat.Rgba8Unorm, [255, 255, 255, 255]), new(1), new(2));
         ControlFontFixture.Configure(context);
         using var tree = new UiAccessibilityTree();
-        using var wake = new ManualResetEventSlim();
         context.SetAccessibilityTree(tree);
-        tree.SetRequestFrameCallback(wake.Set);
         using var page = new ImmediateControlsPage();
         using var frame = new GalleryPageFrame(page);
         var idle = new UiInputState(new(-100, -100), false, false, false, false, false, false, 0, 0, [], [], default, default);
-        var trace = false;
+        int width = 1280;
         void Frame()
         {
-            context.NewFrame(new(.016f, new(1280, 900), new(1, 1)), idle, new(0, 0, 1280, 900), UiTextSettings.Default);
-            context.Render(new Screen(ui => { ui.EnableRootViewportContentLayout(contentPadding : 0); frame.Render(ui); }));
+            context.NewFrame(new(.016f, new(width, 900), new(1, 1)), idle, new(0, 0, width, 900), UiTextSettings.Default);
+            context.Render(new Screen(ui => { ui.EnableRootViewportContentLayout(contentPadding: 0); frame.Render(ui); }));
             using var draw = context.GetDrawData();
-            if (trace)
-            {
-                var target = tree.CaptureSnapshot().Elements.Single(element => element.Node.Name == "Scale");
-                for (var current = target; ;)
-                {
-                    Console.WriteLine($"Legacy reveal trace : {current.Node.Name}/{current.Node.Role}; bounds : {current.Node.Bounds}; scroll : {current.Node.Scroll}");
-                    if (!tree.TryGet(current.Node.ParentId, out current)) break;
-                }
-            }
         }
         UiAccessibilityElement Find(string name, UiAccessibilityRole role) => tree.CaptureSnapshot().Elements
             .Single(element => element.Node.Name == name && element.Node.Role == role);
-        UiAccessibilityResult Execute(Func<UiAccessibilityResult> command)
-        {
-            wake.Reset();
-            var task = Task.Run(command);
-            if (WaitHandle.WaitAny([wake.WaitHandle, ((IAsyncResult)task).AsyncWaitHandle], 1000) == WaitHandle.WaitTimeout)
-                throw new TimeoutException("Legacy source request was neither queued nor rejected.");
-            for (var i = 0; i < 8 && !task.IsCompleted; i++) Frame();
-            if (!task.Wait(1000)) throw new TimeoutException("Legacy source request did not complete after publication.");
-            return task.Result;
-        }
-        void Reveal(string name, UiAccessibilityRole role)
+
+        void Act(string name, UiAccessibilityRole role = UiAccessibilityRole.Button,
+            UiAccessibilityAction action = UiAccessibilityAction.Invoke, string? value = null)
         {
             var target = Find(name, role);
-            trace = name == "Scale";
-            check(Execute(() => tree.RequestAction(target.Node.Id, target.RuntimeId, UiAccessibilityAction.ScrollIntoView)) == UiAccessibilityResult.Success,
-                "legacy target reveals through its actual child scroll owner : " + name);
-            Frame(); Frame(); Frame();
-            trace = false;
-            check(!Find(name, role).Node.Offscreen, "legacy target is visible after its scroll publication : " + name);
-        }
-        void Action(string name, UiAccessibilityRole role, UiAccessibilityAction action)
-        {
-            Reveal(name, role);
-            var target = Find(name, role);
-            var result = Execute(() => tree.RequestAction(target.Node.Id, target.RuntimeId, action));
-            Console.WriteLine($"Legacy action {name} : {result}; offscreen : {target.Node.Offscreen}; bounds : {target.Node.Bounds}");
-            check(result == UiAccessibilityResult.Success,
-                "legacy sample accepts its visible action : " + name);
+            if (target.Node.Offscreen)
+            {
+                check(tree.RequestAction(target.Node.Id, target.RuntimeId, UiAccessibilityAction.ScrollIntoView, wait: false)
+                    == UiAccessibilityResult.Success, "Immediate index can reveal " + name);
+                Frame(); Frame(); Frame();
+                target = Find(name, role);
+            }
+            check(!target.Node.Offscreen && tree.RequestAction(target.Node.Id, target.RuntimeId, action, value, wait: false)
+                == UiAccessibilityResult.Success, "Immediate example accepts " + action + " for " + name);
             Frame(); Frame();
         }
+        void Search(string text) => Act(GalleryText.Get("Find widget"), UiAccessibilityRole.Edit, UiAccessibilityAction.SetValue, text);
+        string Source() => page.Samples.Single().Source;
+        var examples = page.Screen.Examples;
         Frame(); Frame();
-        check(page.Samples.Count == 1 && page.Samples[0].Source.Contains("ui.SliderFloat(\"float\"", StringComparison.Ordinal)
-            && !page.Samples[0].Source.Contains("SampleScreen", StringComparison.Ordinal),
-            "Hello owns its actual captured callback rather than a whole-page wrapper");
+        check(Source().Contains("ui.SliderFloat(" + GallerySample.String(GalleryText.Get("Health")), StringComparison.Ordinal)
+            && !Source().Contains("SampleScreen", StringComparison.Ordinal), "The first example shows its actual callback");
         var code = Find("C# 예제 소스", UiAccessibilityRole.Edit).Node;
-        var disabled = Find("Disabled Button", UiAccessibilityRole.Button).Node;
+        var disabled = Find(GalleryText.Get("Use potion"), UiAccessibilityRole.Button).Node;
         check(code.ReadOnly && code.Bounds.Y - disabled.Bounds.Y - disabled.Bounds.Height is >= 0 and <= 24,
-            "legacy Hello source follows its actual controls at ordinary spacing in a finite viewport");
-        Action("Button", UiAccessibilityRole.Button, UiAccessibilityAction.Invoke);
-        check(page.Samples[0].Source.Contains("int _counter = 1;", StringComparison.Ordinal),
-            "the Hello source records the actual incremented counter initializer");
-        var helloSource = page.Samples[0].Source;
-        var parses = page.Samples[0].Metrics.SyntaxParses;
+            "The source immediately follows the controls inside the preview");
+        Act(GalleryText.Get("Use potion"));
+        check(Source().Contains("int uses = 1;", StringComparison.Ordinal)
+            && Source().Contains("float health = 0.6f;", StringComparison.Ordinal), "Using a potion updates both the health and counter");
+        var initial = Source();
+        var parses = page.Samples.Single().Metrics.SyntaxParses;
         Frame(); Frame();
-        check(ReferenceEquals(helloSource, page.Samples[0].Source) && page.Samples[0].Metrics.SyntaxParses == parses,
-            "unchanged legacy state reuses its source string and parsed code");
-        Action("Immediate", UiAccessibilityRole.Tab, UiAccessibilityAction.Select);
-        check(page.Samples.Count == 8 && page.Samples.Select(sample => sample.Source).Count(source => source.Contains("void Render(", StringComparison.Ordinal)) == 8,
-            "Immediate owns separate Menu,Basics,Sliders,Inputs,Drag,Color,Lists and Selection sources");
-        check(page.CreatedSources.Single(block => block.Title == "Menu").Source.Contains("bool UseEmbeddedMenuBar = true;", StringComparison.Ordinal),
-            "menu source includes its actual embedded-menu setting");
-        Reveal("Scale", UiAccessibilityRole.Slider);
+        check(ReferenceEquals(initial, Source()) && page.Samples.Single().Metrics.SyntaxParses == parses,
+            "Idle immediate frames reuse the source and parsed code");
+
+        var displayed = new List<UiAccessibilityNode>();
+        var indexed = new HashSet<string>(StringComparer.Ordinal);
+        var titles = new HashSet<string>(StringComparer.Ordinal);
+        for (int i = 0; i < examples.Count; i++)
+        {
+            var example = examples[i];
+            check(page.Screen.Current == example && titles.Add(example.Title) && page.Samples.Count == 1,
+                "Next reaches exactly one distinct preview " + example.Title);
+            var source = Source();
+            check(source.Contains("void Render(UiImmediateContext ui)", StringComparison.Ordinal)
+                && !source.Contains("GalleryText.", StringComparison.Ordinal) && !source.Contains("SampleScreen", StringComparison.Ordinal)
+                && !source.Contains("GallerySample.", StringComparison.Ordinal),
+                "Visible source stands alone with localized labels " + example.Title);
+            foreach (string member in example.Members)
+            {
+                indexed.Add(member);
+                check(example.Matches(member) && (source.Contains("ui." + member + "(", StringComparison.Ordinal)
+                    || source.Contains("ui." + member + "<", StringComparison.Ordinal)),
+                    "The preview calls each advertised API " + example.Title + " / " + member);
+            }
+            displayed.Add(Find("C# 예제 소스", UiAccessibilityRole.Edit).Node);
+            check(displayed[^1].Value == source,
+                "The rendered and copied code agree " + example.Title);
+            Act(GalleryText.Get("Next"));
+        }
+        check(page.CreatedSources.Count == examples.Count && ReferenceEquals(initial, Source()),
+            "Cycling through the catalog preserves the original state and code");
+        ExportSources(output, "Immediate", [.. displayed]);
+        CheckImmediateCoverage(indexed, check);
+        var all = GalleryPageSource.FullImplementation(page);
+        check(examples.All(example => example.Members.All(member => all.Contains("ui." + member, StringComparison.Ordinal))),
+            "Copy full page contains all immediate implementation files");
+
+        Search("ui.InputDouble4()");
+        check(Source().Contains("ui.InputDouble4(", StringComparison.Ordinal), "Qualified API search finds the vector editor");
+        Act("4 X", UiAccessibilityRole.Edit, UiAccessibilityAction.SetValue, "0.875");
+        check(new[] { "1", "2 X", "3 X", "4 X" }.All(name => Find(name, UiAccessibilityRole.Edit).Node.Value == "0.875")
+              && Source().Contains("double x = 0.875", StringComparison.Ordinal),
+            "Editing X in the four-component field updates all projections and the copied C#");
+        Search("InputFloat4");
+        check(Find("4 X", UiAccessibilityRole.Edit).Node.Value == "0.125",
+            "A float editor with the same label keeps its own draft");
+        Search("InputDouble4");
+        check(Find("4 X", UiAccessibilityRole.Edit).Node.Value == "0.875",
+            "Returning to the double example preserves its edited X value");
+        Search("zzz no such widget");
+        check(page.Screen.Current is null && page.Samples.Count == 0, "Empty search removes stale code");
+        Act(GalleryText.Get("Clear"));
+        check(page.Screen.Current == examples[0], "Clear restores the complete list");
+        Act(GalleryText.Get("Tabs and actions"));
         var scale = Find("Scale", UiAccessibilityRole.Slider);
-        var panel = Find("Immediate", UiAccessibilityRole.TabPanel).Node;
+        var panel = Find("Scale", UiAccessibilityRole.TabPanel).Node;
         check(!panel.Offscreen && panel.Bounds.Width > 0 && panel.Bounds.Height > 0
             && panel.Bounds.X <= scale.Node.Bounds.X && panel.Bounds.Y <= scale.Node.Bounds.Y
             && panel.Bounds.X + panel.Bounds.Width >= scale.Node.Bounds.X + scale.Node.Bounds.Width
             && panel.Bounds.Y + panel.Bounds.Height >= scale.Node.Bounds.Y + scale.Node.Bounds.Height,
-            "deeply scrolled legacy panel contains its visible Scale descendant on all four sides");
-        var scaleResult = Execute(() => tree.RequestRangeValue(scale.Node.Id, scale.RuntimeId, .75));
-        Console.WriteLine($"Legacy Scale : {scaleResult}; offscreen : {scale.Node.Offscreen}; bounds : {scale.Node.Bounds}");
-        check(scaleResult == UiAccessibilityResult.Success,
-            "legacy Scale accepts its actual numeric update after reveal");
+            "The selected tab contains its active slider on all four sides");
+        check(tree.RequestRangeValue(scale.Node.Id, scale.RuntimeId, .75, wait: false) == UiAccessibilityResult.Success,
+            "The tab slider accepts a range change");
         Frame(); Frame();
-        var sliderSource = page.CreatedSources.Single(block => block.Title == "Sliders").Source;
-        var actualScale = (float)Find("Scale", UiAccessibilityRole.Slider).Node.Range!.Value.Value;
-        Console.WriteLine($"Legacy current Scale : {actualScale:R}");
-        check(MathF.Abs(actualScale - .75f) < .000001f
-            && sliderSource.Contains("float _scale = " + ImmediateSampleSection.Number(actualScale) + ";", StringComparison.Ordinal)
-            && sliderSource.Contains("ui.SliderScalarN(", StringComparison.Ordinal)
-            && sliderSource.Contains("float[] _scalarFloats = [", StringComparison.Ordinal),
-            "slider source follows current scalar state and includes its array initializer");
-        Action("Widget Gallery", UiAccessibilityRole.Tab, UiAccessibilityAction.Select);
-        check(page.Samples.Count == 3 && page.CreatedSources.Count == 12,
-            "all twelve actual legacy sections have independent reusable code widgets");
-        check(page.Samples.Any(sample => sample.Source.Contains("ui.BeginTable(", StringComparison.Ordinal)
-                && sample.Source.Contains("bool[] _tableEnabled = [", StringComparison.Ordinal))
-            && page.Samples.Any(sample => sample.Source.Contains("ui.BeginPopupModal(", StringComparison.Ordinal)),
-            "table and popup source blocks retain the real editable array and popup implementations");
+        var actual = (float)Find("Scale", UiAccessibilityRole.Slider).Node.Range!.Value.Value;
+        check(MathF.Abs(actual - .75f) < .000001f && Source().Contains("float scale = " + ImmediateSampleSection.Number(actual) + ";", StringComparison.Ordinal),
+            "The slider source reflects the value accepted by the live control");
+
+        Search(GalleryText.Get("Sortable table"));
         var firstRow = tree.CaptureSnapshot().Elements.Single(element => element.Node.Role == UiAccessibilityRole.Checkbox
             && element.Node.Id.Contains("##row0", StringComparison.Ordinal));
-        var popupSource = page.CreatedSources.Single(block => block.Title == "Popups/Tooltips").Source;
-        check(Execute(() => tree.RequestAction(firstRow.Node.Id, firstRow.RuntimeId, UiAccessibilityAction.ScrollIntoView)) == UiAccessibilityResult.Success,
-            "legacy editable table row accepts reveal through the child viewport");
-        Frame(); Frame(); Frame();
-        firstRow = tree.CaptureSnapshot().Elements.Single(element => element.Node.Id == firstRow.Node.Id);
-        check(!firstRow.Node.Offscreen && Execute(() => tree.RequestAction(firstRow.Node.Id, firstRow.RuntimeId, UiAccessibilityAction.Toggle)) == UiAccessibilityResult.Success,
-            "legacy editable table row accepts its actual visible toggle");
+        var popup = page.CreatedSources.Single(block => block.Title == "Pop-up and modal").Source;
+        check(!firstRow.Node.Offscreen && tree.RequestAction(firstRow.Node.Id, firstRow.RuntimeId, UiAccessibilityAction.Toggle, wait: false)
+            == UiAccessibilityResult.Success, "Editable table row accepts a real toggle");
         Frame(); Frame();
-        Console.WriteLine("Legacy table source state : " + page.CreatedSources.Single(block => block.Title == "Table").Source.Split('\n')[1]);
-        Console.WriteLine("Legacy actual table state : " + tree.CaptureSnapshot().Elements.Single(element => element.Node.Id == firstRow.Node.Id).Node.Checked);
-        check(page.CreatedSources.Single(block => block.Title == "Table").Source.Contains("bool[] _tableEnabled = [true, false", StringComparison.Ordinal)
-            && ReferenceEquals(popupSource, page.CreatedSources.Single(block => block.Title == "Popups/Tooltips").Source),
-            "legacy array changes update the matching source without rebuilding unrelated popup source");
-        Action("Hello", UiAccessibilityRole.Tab, UiAccessibilityAction.Select);
-        check(page.Samples.Count == 1 && page.Samples[0].Source == helloSource,
-            "switching legacy tabs restores the original source and caller state");
+        check(Source().Contains("bool[] enabled = [true, false", StringComparison.Ordinal)
+            && ReferenceEquals(popup, page.CreatedSources.Single(block => block.Title == "Pop-up and modal").Source),
+            "Row toggles update the array without rebuilding unrelated samples");
+
+        Search("InputTextWithHint");
+        const string edited = "한글 \"Duxel\" \\ demo";
+        Act("Name", UiAccessibilityRole.Edit, UiAccessibilityAction.SetValue, edited);
+        check(Source().Contains(ImmediateSampleSection.Text(edited), StringComparison.Ordinal),
+            "The edited string is escaped as C# including Korean, quotes and backslashes");
+        width = 390;
+        Frame(); Frame();
+        check(!Find("Name", UiAccessibilityRole.Edit).Node.Offscreen, "Narrow preview keeps the edited field visible");
+        Act(GalleryText.Get("Clear"));
+        Act(GalleryText.Get("Browse"));
+        Act(GalleryText.Get("Button sizes"));
+        check(Source().Contains("ui.ArrowButton(", StringComparison.Ordinal), "Narrow list opens the button example");
+        Act(GalleryText.Get("Previous"));
+        check(ReferenceEquals(initial, Source()), "Narrow previous returns to the retained first example");
+        Search("InputTextWithHint");
+        check(Find("Name", UiAccessibilityRole.Edit).Node.Value == edited, "The text value survives switching preview and width");
         check(page.CreatedSources.All(block => !block.Source.Contains("using Duxel.Core;", StringComparison.Ordinal)
-            && !block.Code.Options.ShowToolbar && block.Code.Options.MaximumVisibleLines is null
-            && block.Source == block.Code.Code),
-            "legacy examples keep their complete source inline without limiting its height");
-        var sourceBlocks = page.CreatedSources.ToArray();
-        for (var i = 0; i < 2; i++)
-            foreach (var block in sourceBlocks) block.SynchronizeSource();
+            && !block.Code.Options.ShowToolbar && block.Code.Options.MaximumVisibleLines is null && block.Source == block.Code.Code),
+            "Each example keeps its complete source inline without height limits");
+        var blocks = page.CreatedSources.ToArray();
+        for (int i = 0; i < 2; i++)
+            foreach (var block in blocks) block.SynchronizeSource();
         var before = GC.GetAllocatedBytesForCurrentThread();
-        for (var i = 0; i < 128; i++)
-            foreach (var block in sourceBlocks) block.SynchronizeSource();
+        for (int i = 0; i < 128; i++)
+            foreach (var block in blocks) block.SynchronizeSource();
         var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
-        Console.WriteLine($"Legacy twelve-section unchanged source synchronization : {allocated}B / 128 repetitions");
-        check(allocated == 0, "all twelve legacy source bindings allocate no managed memory when unchanged");
+        Console.WriteLine($"Immediate catalog {blocks.Length} examples / {indexed.Count} indexed calls / idle source sync {allocated}B in 128 passes");
+        check(allocated == 0, "All unchanged bindings allocate no managed memory");
+    }
+
+    private static void CheckImmediateCoverage(HashSet<string> indexed, Action<bool, string> check)
+    {
+        // Use the shipped widget declarations as the independent inventory. Pair ends,
+        // measurements, settings and state queries are not additional widgets.
+        var assembly = typeof(GallerySampleTests).Assembly;
+        var expected = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var file in assembly.GetManifestResourceNames().Where(name => name.StartsWith("WidgetContract.", StringComparison.Ordinal)))
+        {
+            using var reader = new StreamReader(assembly.GetManifestResourceStream(file)!);
+            foreach (System.Text.RegularExpressions.Match match in System.Text.RegularExpressions.Regex.Matches(reader.ReadToEnd(),
+                @"(?m)^    public \w+\?? (\w+)(?:<[^>\r\n]+>)?\("))
+            {
+                var method = match.Groups[1].Value;
+                if (method.StartsWith("End", StringComparison.Ordinal) || method.StartsWith("Get", StringComparison.Ordinal)
+                    || method.StartsWith("Set", StringComparison.Ordinal) || method.StartsWith("TableGet", StringComparison.Ordinal)
+                    || method.StartsWith("TableSet", StringComparison.Ordinal) || method is "CalcTextSize" or "ListBoxFooter"
+                        or "TreePop" or "IsPopupOpen" or "TableColumnIsHovered" or "OpenPopupOnItemClick")
+                    continue;
+                expected.Add(method);
+            }
+        }
+        check(expected.Contains("InputDouble4") && expected.Contains("ImageButton") && expected.Contains("BeginPopupModal"),
+            "The public widget inventory is embedded in the test assembly");
+        expected.UnionWith(["Badge", "CounterBadge", "Toggle", "ToggleButton", "Divider", "Link", "Field", "AutoField",
+            "RadioGroup", "ButtonAt", "Slider", "Spinner", "Splitter", "Separator", "BeginPanel", "BeginWindow", "BeginGroup",
+            "BeginRow", "BeginMultiSelect", "BeginDragDropSource", "BeginDragDropTarget", "Shortcut", "SetKeyboardFocusHere"]);
+        var missing = expected.Except(indexed).Order().ToArray();
+        check(missing.Length == 0, "Every public immediate widget has an accessible example. Missing " + string.Join(", ", missing));
     }
     private static void CheckWindmill(Action<bool, string> check)
     {

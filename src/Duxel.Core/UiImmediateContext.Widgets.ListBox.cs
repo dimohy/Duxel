@@ -69,8 +69,7 @@ public sealed partial class UiImmediateContext
             }
 
             var itemText = itemsGetter(i) ?? string.Empty;
-            var itemSize = MeasureTextInternal(itemText, _textSettings, _lineHeight);
-            var itemPos = new UiVector2(itemRect.X + ButtonPaddingX, itemRect.Y + (frameHeight - itemSize.Y) * 0.5f);
+            var itemPos = new UiVector2(itemRect.X + ButtonPaddingX, ControlTextY(itemText, itemRect.Y + frameHeight * .5f));
             AddTextInternal(_builder,
 
                 itemText,
@@ -165,8 +164,7 @@ public sealed partial class UiImmediateContext
             }
 
             var itemText = items[i];
-            var itemSize = MeasureTextInternal(itemText, _textSettings, _lineHeight);
-            var itemPos = new UiVector2(itemRect.X + ButtonPaddingX, itemRect.Y + (frameHeight - itemSize.Y) * 0.5f);
+            var itemPos = new UiVector2(itemRect.X + ButtonPaddingX, ControlTextY(itemText, itemRect.Y + frameHeight * .5f));
             AddTextInternal(_builder,
 
                 itemText,

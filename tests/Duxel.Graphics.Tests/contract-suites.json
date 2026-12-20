@@ -223,6 +223,10 @@
       "id": "gallery-header-only"
     },
     {
+      "reason": "Vulkan readback of immediate controls and glyph bounds at three viewport sizes, run separately",
+      "id": "gallery-immediate-visual-only"
+    },
+    {
       "reason": "Vulkan readback of the localized Gallery overview and settings; run separately",
       "id": "gallery-localization-only"
     },

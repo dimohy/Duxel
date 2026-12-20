@@ -76,7 +76,6 @@ export function createTextServices() {
         ctx.textBaseline = "alphabetic";
         ctx.direction = rtl ? "rtl" : "ltr";
         ctx.letterSpacing = spacing + "px";
-        ctx.fillStyle = "#fff";
     }
 
     function metrics(font, size, text, spacing, rtl) {
@@ -91,9 +90,12 @@ export function createTextServices() {
         return [width, height, baseline, ascent, m.width, x, descent];
     }
 
-    function coverage(font, size, text, spacing, rtl, w, h, baseline, offset) {
+    // Both renderers take only alpha from the mask and tint it at draw time.
+    const maskTones = ["#000", "#242424", "#494949", "#6d6d6d", "#929292", "#b6b6b6", "#dbdbdb", "#fff"];
+    function coverage(font, size, text, spacing, rtl, w, h, baseline, offset, tone = 7) {
         resize(w, h);
         configure(font, size, spacing, rtl);
+        ctx.fillStyle = maskTones[tone];
         ctx.clearRect(0, 0, w, h);
         ctx.fillText(text, offset, baseline);
         return new Uint8Array(ctx.getImageData(0, 0, w, h).data.buffer);

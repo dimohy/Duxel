@@ -904,6 +904,9 @@ public sealed partial class UiState
         return history;
     }
 
+    internal string? EditingText(string key) =>
+        _editBuffers.TryGetValue(key, out var buffer) ? buffer.Text : null;
+
     public UiTextEditBuffer GetEditBuffer(string key, string initialValue)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(key);

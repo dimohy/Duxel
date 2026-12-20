@@ -10,6 +10,7 @@ public abstract class ImmediateSampleSection(string title)
 {
     public string Title { get; } = title;
     public abstract string Source { get; }
+    internal virtual string RenderSource => Source;
     public abstract void Render(UiImmediateContext ui);
 
     public static ImmediateSampleSection Define<T>(string title, Action<UiImmediateContext> render,
@@ -52,6 +53,7 @@ public abstract class ImmediateSampleSection(string title)
         private T? _previous;
         private string _source = "";
         private readonly string _renderSource = Normalize(expression);
+        internal override string RenderSource => _renderSource;
         public override void Render(UiImmediateContext ui) => render(ui);
         public override string Source
         {

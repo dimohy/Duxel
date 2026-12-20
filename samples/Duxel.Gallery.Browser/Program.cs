@@ -56,7 +56,12 @@ internal static partial class GallerySite
         ]);
         _gallery = new(new ObserverServices(BrowserApp.Images, svg, BrowserApp.Typography), language: language,
             requestLanguage: locale => Navigate(GalleryText.Tag(locale), _gallery!.SelectedPage ?? ""));
-        var page = Query("page");
+        // Keep saved Gallery routes valid alongside the public, language-neutral link.
+        var page = Query("page") switch
+        {
+            "Widgets and input" or "위젯과 입력" => "기존 API",
+            var route => route
+        };
         if (!string.IsNullOrEmpty(page) && _gallery.PageTitles.Contains(page))
             _gallery.SelectedPage = page;
         BrowserApp.Run(_gallery, configure: context =>

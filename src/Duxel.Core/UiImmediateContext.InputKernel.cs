@@ -165,8 +165,7 @@ public sealed partial class UiImmediateContext
         var inputWidth = ResolveItemWidth(requestedWidth > 0 ? requestedWidth : defaultInputWidth);
         var totalSize = new UiVector2(labelWidth + inputWidth, height);
         var field = new UiRect(labelWidth, (height - frameHeight) * .5f, inputWidth, frameHeight);
-        var offset = MathF.Min(3f, MathF.Max(1f, _designTokens.ControlBorderWidth + 1f));
-        return new(totalSize, field, new(field.X + 6, field.Y + (frameHeight - inputTextLineHeight) * .5f + offset, inputWidth - 12, inputTextLineHeight),
+        return new(totalSize, field, new(field.X + 6, field.Y + (frameHeight - inputTextLineHeight) * .5f, MathF.Max(0, inputWidth - 12), inputTextLineHeight),
             new(0, (height - textSize.Y) * .5f), inputTextLineHeight);
     }
     internal UiInputLayout ArrangeContextInput(in UiInputLayout local, UiVector2 allocatedSize)
@@ -177,28 +176,19 @@ public sealed partial class UiImmediateContext
             Width = MathF.Max(0, allocatedSize.X - local.Field.X),
             Height = allocatedSize.Y
         };
-        var offset = MathF.Min(3f, MathF.Max(1f, _designTokens.ControlBorderWidth + 1f));
         return local with
         {
             Size = allocatedSize,
             Field = field,
-            Content = new(field.X + 6, (field.Height - local.LineHeight) / 2 + offset, MathF.Max(0, field.Width - 12), local.LineHeight),
+            Content = new(field.X + 6, (field.Height - local.LineHeight) / 2, MathF.Max(0, field.Width - 12), local.LineHeight),
             LabelPosition = local.LabelPosition with
             {
                 Y = local.LabelPosition.Y + (allocatedSize.Y - local.Size.Y) / 2
             }
         };
     }
-    internal UiInputLayout PlaceContextInput(in UiInputLayout local, UiVector2 origin)
-    {
-        var placed = local.At(origin);
-        var field = placed.Field;
-        var offset = MathF.Min(3f, MathF.Max(1f, _designTokens.ControlBorderWidth + 1f));
-        return placed with
-        {
-            Content = new(field.X + 6f, field.Y + ((field.Height - local.LineHeight) * .5f) + offset, field.Width - 12f, local.LineHeight)
-        };
-    }
+    internal UiInputLayout PlaceContextInput(in UiInputLayout local, UiVector2 origin) => local.At(origin);
+
     internal UiInputEditResult EditSingleLineInput(string id, ref string value, int maxLength, in UiInputLayout layout, bool selectAllOnFocus)
         => EditSingleLineInput(id, ref value, maxLength, layout, selectAllOnFocus, false);
 
@@ -921,7 +911,8 @@ public sealed partial class UiImmediateContext
     internal void PaintContextInputLabel(string label, in UiInputLayout layout)
     {
         if (label.Length != 0)
-            AddTextInternal(_builder, label, layout.LabelPosition, _theme.InputText, CurrentClipRect, _textSettings, _lineHeight);
+            AddTextInternal(_builder, label, new(layout.LabelPosition.X, ControlTextY(label, layout.Field.Y + layout.Field.Height * .5f)),
+                _theme.InputText, CurrentClipRect, _textSettings, _lineHeight);
     }
     internal void PaintContextInput(in UiInputLayout layout, in UiInputEditResult edit)
     {
@@ -934,11 +925,16 @@ public sealed partial class UiImmediateContext
             AddFocusRing(inputRect, _theme.InputBorderActive, _designTokens.InputCornerRadius);
         }
 
-        var innerInputRect = DrawTextFieldFrame(inputRect, borderColor, active);
-
-        PaintEditableInputText(layout, edit, new(_theme.InputText, _theme.InputSelectionBg, _theme.InputText));
+        DrawTextFieldFrame(inputRect, borderColor, active);
+        if (!active && edit.Text.Length == 0 && !string.IsNullOrWhiteSpace(layout.Options.Placeholder))
+        {
+            var hint = layout.Options.Placeholder;
+            var origin = new UiVector2(layout.Content.X, ControlTextY(hint, inputRect.Y + inputRect.Height * .5f));
+            AddTextInternal(_builder, hint, origin, _theme.TextDisabled, IntersectRect(CurrentClipRect, inputRect), _textSettings, _lineHeight);
+        }
+        PaintEditableInputText(layout, edit, new(_theme.InputText, _theme.InputSelectionBg, _theme.InputText), centerInk: true);
     }
-    internal void PaintEditableInputText(in UiInputLayout layout, in UiInputEditResult edit, in UiInputTextPaint paint)
+    internal void PaintEditableInputText(in UiInputLayout layout, in UiInputEditResult edit, in UiInputTextPaint paint, bool centerInk = false)
     {
         if (edit.AccessibilityText is { } info && string.IsNullOrEmpty(edit.CompositionText))
         {
@@ -997,29 +993,37 @@ public sealed partial class UiImmediateContext
             }
         }
 
+        // Keep the caret, selection, IME anchor and touch handles on a stable line box.
+        // Prefix, composition and suffix share a single ink origin.
+        var inkPos = textPos;
+        if (centerInk && styledLines is null)
+        {
+            string run = composition is null && !string.IsNullOrEmpty(compositionText) ? compositionText : displayText;
+            inkPos = textPos with { Y = ControlTextY(run, layout.Field.Y + layout.Field.Height * .5f) };
+        }
         if (styledLines is not null)
-            PaintVisualLines(styledLines, textPos, inputTextLineHeight, paint.Text, inputClip, paint.Typography,
+            PaintVisualLines(styledLines, inkPos, inputTextLineHeight, paint.Text, inputClip, paint.Typography,
                 displaySelection, selectedForeground, UiStyledTextPaintPhase.Content);
         else if (selectedForeground is { } selectedColor)
-            PaintSelectedInputRun(displayText, textPos, paint.Text, selectedColor, inputClip, paint.Typography,
+            PaintSelectedInputRun(displayText, inkPos, paint.Text, selectedColor, inputClip, paint.Typography,
                 selectedFragments, selectedScale);
         else if (composition is not null)
-            PaintEditableRun(displayText, textPos, paint.Text, inputClip, paint.Typography);
+            PaintEditableRun(displayText, inkPos, paint.Text, inputClip, paint.Typography);
         else if (!string.IsNullOrEmpty(compositionText))
         {
             if (caretIndex > 0)
             {
-                PaintEditableRun(text[..caretIndex], textPos, paint.Text, inputClip, paint.Typography);
+                PaintEditableRun(text[..caretIndex], inkPos, paint.Text, inputClip, paint.Typography);
             }
             if (caretIndex < text.Length)
             {
-                var afterX = InputCompositionSuffixX(textPos.X, text, caretIndex, compositionWidth);
-                PaintEditableRun(text[caretIndex..], new(afterX, textPos.Y), paint.Text, inputClip, paint.Typography);
+                var afterX = InputCompositionSuffixX(inkPos.X, text, caretIndex, compositionWidth);
+                PaintEditableRun(text[caretIndex..], new(afterX, inkPos.Y), paint.Text, inputClip, paint.Typography);
             }
         }
         else
         {
-            PaintEditableRun(text, textPos, paint.Text, inputClip, paint.Typography);
+            PaintEditableRun(text, inkPos, paint.Text, inputClip, paint.Typography);
         }
 
         if (active)
@@ -1068,7 +1072,7 @@ public sealed partial class UiImmediateContext
                         paint.Typography ? layout.LineHeight : _lineHeight, paint.Text);
                 }
                 else
-                    DrawImeCompositionInline(compositionText, caretX, textPos.Y, inputRect, inputClip, paint.Text);
+                    DrawImeCompositionInline(compositionText, caretX, inkPos.Y, textPos.Y, inputRect, inputClip, paint.Text);
             }
 
             caretWidth = MathF.Min(caretWidth, inputRect.Width);

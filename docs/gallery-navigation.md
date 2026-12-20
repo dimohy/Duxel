@@ -16,7 +16,11 @@ The status line shows the presentation sequence (**P**), draw calls (**D**), dyn
 
 ## Immediate-mode GUI
 
-Open **Immediate-mode GUI → Windmill Hill** in the source build. Change the wind speed, switch to moonlight and pause the scene. Watch the values in the C# example below the controls. Use **Copy full page C#** for the [drawing code](../samples/Duxel.Gallery/ImmediatePage.cs), including the sails, lighting and river. **Widgets and input** demonstrates text editing, menus, tables and pop-ups.
+Open **Immediate-mode GUI → Windmill Hill** in the source build. Change the wind speed, switch to moonlight and pause the scene. Watch the values in the C# example below the controls. Use **Copy full page C#** for the [drawing code](../samples/Duxel.Gallery/ImmediatePage.cs), including the sails, lighting and river.
+
+[Widgets and input](https://duxel.slogs.dev/gallery/?lang=en&page=Widgets%20and%20input) has 48 interactive examples. Type `button` or `InputDouble4` in **Find widget**. On narrow screens, use **Browse** to pick an example or step through them with **Previous** and **Next**.
+
+In **Player status**, choose **Use potion** to increase health and the potion count. Select **Lock healing** to disable the button. Copy the C# below the preview to keep the current values.
 
 ![Windmill Hill and its live controls](images/gallery-immediate.png)
 

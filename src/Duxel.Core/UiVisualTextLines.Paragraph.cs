@@ -630,7 +630,8 @@ public sealed partial class UiImmediateContext
             var paintRun = run.NativePaintRun ?? run;
             var key = new DirectTextCacheKey(run.FontPath, null, string.Empty, run.FontSize, _directTextBackendGeneration)
             {
-                ParagraphRun = paintRun
+                ParagraphRun = paintRun,
+                RasterTone = _textToneBackend?.GetRasterTone(foreground) ?? 0
             };
             if (gradient is null && IsVectorTextLayer())
             {
@@ -653,7 +654,7 @@ public sealed partial class UiImmediateContext
             {
                 long started = 0;
                 BeginValidationParagraphTiming(ref started);
-                var raster = backend.RasterizeParagraphRun(paintRun);
+                var raster = RasterizeTextRun(backend, paintRun, key.RasterTone);
                 EndValidationParagraphTiming(started, raster: true);
                 entry = StoreParagraphRaster(key, raster, paintRun.Origin);
             }

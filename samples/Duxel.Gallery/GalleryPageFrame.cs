@@ -237,6 +237,8 @@ internal static class GalleryPageSource
                 nameof(GalleryYamlRuntime), "GalleryYamlBuiltIns", "GalleryYamlDocument", nameof(GalleryYamlCursor), nameof(GalleryYamlCompletions)],
             _ when page is WindpostPage wind => [main, wind.SceneSource, "SceneEffects", "Camera3D", "MeshBatch", "MeshBuilder", nameof(RenderLabPage)],
             _ when page is RenderLabPage lab => [main, lab.SceneSource, nameof(RenderLabPage)],
+            _ when page is ImmediateControlsPage => [main, nameof(SampleScreen), "SampleScreen.Basics", "SampleScreen.Numbers",
+                "SampleScreen.Choices", "SampleScreen.Containers", "SampleScreen.Input", nameof(ImGuiExamples), nameof(ImmediateSampleSection)],
             "Animation" => [main, nameof(MotionPreview), nameof(RotationMotionPreview),
                 nameof(ScrollbarMotionPreview), nameof(PresenceMotionPreview)],
             "갱신 관찰" => [main, nameof(RepaintExperiment)],

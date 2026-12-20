@@ -74,7 +74,7 @@ public sealed partial class UiImmediateContext
         PushClipRect(IntersectRect(_clipRect, rect), false);
         AddRectFilled(rect, _theme.TooltipBg, _whiteTexture);
 
-        var textPos = new UiVector2(rect.X + padding, rect.Y + padding);
+        var textPos = new UiVector2(rect.X + padding, ControlTextY(text, rect.Y + rect.Height * .5f));
         AddTextInternal(_builder,
 
             text,

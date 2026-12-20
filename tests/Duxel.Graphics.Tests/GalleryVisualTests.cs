@@ -3,6 +3,141 @@ using Duxel.Gallery;
 
 internal static class GalleryVisualTests
 {
+    private static void CheckImmediateText(PresentationReuseTests.Fixture fixture, string output, Action<bool, string> check)
+    {
+        int width = (int)fixture.FrameInfo.DisplaySize.X, height = (int)fixture.FrameInfo.DisplaySize.Y;
+        var areas = new List<(string Name, UiRect Box, int Left, int Right)>();
+        string value = "Duxel 한글", empty = "";
+        bool flag = false;
+        float number = .5f;
+        void Draw(UiImmediateContext ui)
+        {
+            areas.Clear();
+            ui.EnableRootViewportContentLayout(contentPadding: 0);
+            using var style = ui.UseImmediateStyle();
+            ui.GetWindowDrawList().AddRectFilled(new(0, 0, width, height), ui.GetStyle().WindowBg, ui.WhiteTextureId);
+            ui.SetCursorScreenPos(new(12, 10));
+            void Record(string name, int left = 8, int right = 8)
+            {
+                var p = ui.GetItemRectMin();
+                var size = ui.GetItemRectSize();
+                areas.Add((name, new(p.X, p.Y, size.X, size.Y), left, right));
+            }
+            ui.Button("지우기"); Record("button-ko");
+            ui.Button("Use potion", new(170, 48)); Record("button-en");
+            ui.SmallButton("작게 Small"); Record("small", 5, 5);
+            ui.Checkbox("설정 확인", ref flag); Record("checkbox", 24, 1);
+            ui.Toggle("음악 켜기", ref flag); Record("switch", 56, 1);
+            ui.RadioButton("선택 Alpha", false); Record("radio", 24, 1);
+            ui.PushItemWidth(168);
+            ui.InputText("입력", ref value, 48); Record("value", 55);
+            ui.InputTextWithHint("찾기", "위젯 이름 또는 API", ref empty, 48); Record("hint", 55);
+            ui.SliderFloat("체력", ref number, 0, 1); Record("slider-label", 1, 175);
+            ui.PopItemWidth();
+            ui.ProgressBar(.8f, new(250, 38), "HP 80 / 100"); Record("progress", 60, 65);
+            ui.Button("한글 ABC 42", new(200, 58)); Record("mixed");
+        }
+        var pixels = fixture.Capture(Draw);
+        BrowserPng.Write(Path.Combine(output, $"immediate-alignment-{width}.png"), width, height, pixels);
+        foreach (var (name, rect, left, right) in areas)
+        {
+            int x0 = (int)MathF.Round(rect.X) + left, x1 = (int)MathF.Round(rect.X + rect.Width) - right;
+            int y0 = (int)MathF.Round(rect.Y), y1 = (int)MathF.Round(rect.Y + rect.Height);
+            int bg = ((y0 + 2) * width + (x0 + x1) / 2) * 4;
+            int first = y1, last = y0;
+            for (int y = y0 + 2; y < y1 - 2; y++)
+            for (int x = x0; x < x1; x++)
+            {
+                int p = (y * width + x) * 4;
+                int delta = Math.Abs(pixels[p] - pixels[bg]) + Math.Abs(pixels[p + 1] - pixels[bg + 1])
+                    + Math.Abs(pixels[p + 2] - pixels[bg + 2]);
+                if (delta < 168) continue;
+                first = Math.Min(first, y);
+                last = Math.Max(last, y);
+            }
+            int above = first - y0, below = y1 - 1 - last;
+            check(last - first >= 6 && above >= 2 && below >= 2 && Math.Abs(above - below) <= 2,
+                $"Ink {width} {name} top={above} bottom={below} height={y1-y0}");
+        }
+    }
+
+    // A focused capture set for reviewing every preview at desktop and phone widths.
+    internal static void RunImmediate(string output, Action<bool, string> check)
+    {
+        Capture(1280, 900, GalleryLanguage.Korean, UiCompiledDesign.Windows11Dark);
+        Capture(390, 844, GalleryLanguage.Korean, UiCompiledDesign.Windows11);
+        Capture(360, 760, GalleryLanguage.English, UiCompiledDesign.Windows11Dark);
+
+        void Capture(int width, int height, GalleryLanguage language, UiCompiledDesign design)
+        {
+            using var locale = GalleryText.Use(language);
+            using var fixture = new PresentationReuseTests.Fixture(1, true, PresentationTestPlatform.Create(width, height));
+            using var tree = new UiAccessibilityTree();
+            using var gallery = new ObserverScreen(ObserverServices.CreateWindows())
+                { SelectedPage = "기존 API", FreezeDiagnosticText = true };
+            using var catalog = new SampleScreen();
+            fixture.Context.SetDesign(design);
+            fixture.Context.State.VSync = false;
+            fixture.Context.SetAccessibilityTree(tree);
+            var fonts = GalleryText.ConfigureFonts(new());
+            fixture.Context.SetDirectTextSecondaryFontPath(fonts.DirectTextSecondaryFontPath);
+            fixture.Context.SetTypographyFonts(fonts.Typography);
+            fixture.Context.SetClipboard(new CodeClipboard());
+            CheckImmediateText(fixture, output, check);
+            var idle = new UiInputState(new(-100, -100), false, false, false, false, false, false, 0, 0, [], [], default, default);
+            void Draw(UiImmediateContext ui)
+            {
+                ui.GetWindowDrawList().AddRectFilled(new(0, 0, width, height), design.Theme.WindowBg, ui.WhiteTextureId);
+                gallery.Render(ui);
+            }
+            UiAccessibilityNode Button(string label) => tree.CaptureSnapshot().Elements.Single(e =>
+                e.Node.Name == GalleryText.Get(label) && e.Node.Role == UiAccessibilityRole.Button).Node;
+            void Click(UiAccessibilityNode target)
+            {
+                var r = target.Bounds;
+                var point = new UiVector2(r.X + r.Width / 2, r.Y + r.Height / 2);
+                check(!target.Offscreen && point.X > 0 && point.X < width && point.Y > 0 && point.Y < height,
+                    $"{width} visible action {target.Name}");
+                var pointer = idle with { MousePosition = point, IsTouchContact = width < 500 };
+                fixture.Capture(Draw, pointer with { LeftMouseDown = true, LeftMousePressed = true });
+                fixture.Capture(Draw, pointer with { LeftMouseReleased = true });
+            }
+            string Source() => tree.CaptureSnapshot().Elements.Single(e => e.Node.Role == UiAccessibilityRole.Edit &&
+                e.Node.ReadOnly && e.Node.Value?.Contains("void Render(UiImmediateContext ui)", StringComparison.Ordinal) == true).Node.Value!;
+            fixture.Capture(Draw, idle);
+            fixture.Capture(Draw, idle);
+            Clip("player", fixture.Capture(Draw, idle));
+            Click(Button("Use potion"));
+            fixture.Capture(Draw, idle);
+            check(Source().Contains("int uses = 1;", StringComparison.Ordinal), $"{width} real pointer changes health");
+            for (int i = 0; i < catalog.Examples.Count; i++)
+            {
+                var example = catalog.Examples[i];
+                var pixels = fixture.Capture(Draw, idle);
+                Clip($"{i:00}-{example.Section.Title}", pixels);
+                var source = Source();
+                check(example.Members.All(member => source.Contains("ui." + member, StringComparison.Ordinal)),
+                    $"{width} rendered {example.Title}");
+                if (example.Section.Title is "Integer input" or "Float input" or "Double input")
+                {
+                    var fields = tree.CaptureSnapshot().Elements.Where(e => e.Node.Role == UiAccessibilityRole.Edit &&
+                        e.Node.Name is "1" or "2 X" or "3 X" or "4 X" or "4 Y" or "4 Z" or "4 W")
+                        .Select(e => e.Node).ToArray();
+                    var expected = example.Section.Title == "Integer input" ? "12" : "0.125";
+                    check(fields.Length == 7 && fields.Where(n => n.Name == "1" || n.Name.EndsWith(" X", StringComparison.Ordinal)).All(n => n.Value == expected),
+                        $"{width} {example.Title} starts with its own value in every X field [{string.Join(", ", fields.Select(n => n.Name + "=" + n.Value))}]");
+                    check(fields.All(n => n.Bounds.Width >= 64 && n.Bounds.X + n.Bounds.Width <= width),
+                        $"{width} {example.Title} keeps all components readable");
+                }
+                Click(Button("Next"));
+            }
+            fixture.Capture(Draw, idle);
+            check(Source().Contains("int uses = 1;", StringComparison.Ordinal), $"{width} full navigation retains game state");
+            void Clip(string id, byte[] pixels) =>
+                BrowserPng.Write(Path.Combine(output, $"{width}-{id}.png"), width, height, pixels);
+        }
+    }
+
     internal static void Run(string output, Action<bool, string> check)
     {
         NavSectionHeaderTests.RunGpu(Path.Combine(output, "nav-sections"), check);
@@ -17,6 +152,7 @@ internal static class GalleryVisualTests
         fixture.Context.SetTypographyFonts(fonts.Typography);
         var clipboard = new CodeClipboard();
         fixture.Context.SetClipboard(clipboard);
+        CheckImmediateText(fixture, output, check);
         var adornmentPreservesCursor = false;
         using (var adornment = fixture.Build(ui =>
         {
@@ -259,28 +395,27 @@ internal static class GalleryVisualTests
         var breadcrumbCode = breadcrumbNodes.Single(element => element.Node.Name == "C# 예제 소스" && element.Node.Role == UiAccessibilityRole.Edit).Node;
         check(breadcrumbCode.Bounds.Y < 750,
             "Short Breadcrumb content places its source immediately below the example instead of after a viewport-sized gap");
-        Capture("기존 API", "gallery-legacy-hello-source");
+        Capture("기존 API", "gallery-immediate-player");
         var helloCode = tree.CaptureSnapshot().Elements.Single(element => element.Node.Name == "C# 예제 소스").Node;
-        var helloEnd = tree.CaptureSnapshot().Elements.Single(element => element.Node.Name == "Disabled Button").Node;
-        check(helloCode.Value!.Contains("ui.SliderFloat(\"float\"", StringComparison.Ordinal)
+        var helloEnd = tree.CaptureSnapshot().Elements.Single(element => element.Node.Name == GalleryText.Get("Use potion")).Node;
+        check(helloCode.Value!.Contains("ui.SliderFloat(" + GallerySample.String(GalleryText.Get("Health")), StringComparison.Ordinal)
             && helloCode.Bounds.Y - helloEnd.Bounds.Y - helloEnd.Bounds.Height is >= 0 and <= 24,
-            "actual GPU Hello source immediately follows its real controls");
-        void LegacyTab(string name)
+            "The actual player status source immediately follows its controls");
+        void ImmediatePreview(string api, string name)
         {
-            RevealBodyTarget(name, UiAccessibilityRole.Tab);
-            var target = tree.CaptureSnapshot().Elements.Single(element => element.Node.Name == name && element.Node.Role == UiAccessibilityRole.Tab);
-            if (tree.RequestAction(target.Node.Id, target.RuntimeId, UiAccessibilityAction.Select, wait : false) != UiAccessibilityResult.Success)
-                throw new InvalidOperationException("Legacy GPU tab selection failed : " + name);
+            var editor = tree.CaptureSnapshot().Elements.Single(element =>
+                element.Node.Name == GalleryText.Get("Find widget") && element.Node.Role == UiAccessibilityRole.Edit);
+            if (tree.RequestAction(editor.Node.Id, editor.RuntimeId, UiAccessibilityAction.SetValue, api, wait: false) != UiAccessibilityResult.Success)
+                throw new InvalidOperationException("Widget search failed for " + api);
             for (var frame = 0; frame < 3; frame++) fixture.Capture(Draw);
+            Capture("기존 API", name);
+            var actual = tree.CaptureSnapshot().Elements.Single(element => element.Node.Name == "C# 예제 소스").Node;
+            check(actual.Value!.Contains("ui." + api + "(", StringComparison.Ordinal), "Vulkan shows the matching immediate source " + api);
         }
-        LegacyTab("Immediate");
-        Capture("기존 API", "gallery-legacy-immediate-source", "Scale", UiAccessibilityRole.Slider);
-        check(tree.CaptureSnapshot().Elements.Count(element => element.Node.Name == "C# 예제 소스") == 8,
-            "actual GPU Immediate page owns eight inline source blocks");
-        LegacyTab("Widget Gallery");
-        Capture("기존 API", "gallery-legacy-widget-source");
-        check(tree.CaptureSnapshot().Elements.Count(element => element.Node.Name == "C# 예제 소스") == 3,
-            "actual GPU Widget Gallery owns distinct plot,table and popup source blocks");
+        ImmediatePreview("InputDouble4", "gallery-immediate-vectors");
+        ImmediatePreview("ImageButton", "gallery-immediate-images");
+        ImmediatePreview("BeginTable", "gallery-immediate-table");
+        ImmediatePreview("BeginPopupModal", "gallery-immediate-modal");
         Capture("Markdown", "gallery-markdown-smart-source");
         UiAccessibilityNode SourceNode() => tree.CaptureSnapshot().Elements.Single(element =>
             element.Node.Name == "C# 예제 소스" && element.Node.Role == UiAccessibilityRole.Edit).Node;

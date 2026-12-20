@@ -15,7 +15,7 @@ public sealed partial class UiImmediateContext
         var totalSize = new UiVector2(textSize.X + ItemSpacingX + dragWidth, height);
         var cursor = AdvanceCursor(totalSize);
 
-        var labelPos = new UiVector2(cursor.X, cursor.Y + (height - textSize.Y) * 0.5f);
+        var labelPos = new UiVector2(cursor.X, ControlTextY(label, cursor.Y + height * .5f));
         AddTextInternal(_builder,
 
             label,
@@ -68,14 +68,13 @@ public sealed partial class UiImmediateContext
         AddRectFilled(innerDragRect, bg, _whiteTexture);
 
         var valueText = value.ToString(format, System.Globalization.CultureInfo.InvariantCulture);
-        var valueSize = MeasureTextInternal(valueText, _textSettings, _lineHeight);
-        var valuePos = new UiVector2(dragRect.X + 6f, dragRect.Y + (dragRect.Height - valueSize.Y) * 0.5f);
+        var valuePos = new UiVector2(dragRect.X + 6f, ControlTextY(valueText, dragRect.Y + dragRect.Height * .5f));
         AddTextInternal(_builder,
 
             valueText,
             valuePos,
             _theme.DragText,
-            CurrentClipRect,
+            IntersectRect(CurrentClipRect, dragRect),
             _textSettings,
             _lineHeight
         );
@@ -88,7 +87,7 @@ public sealed partial class UiImmediateContext
         label ??= "DragFloat2";
         format ??= "0.###";
 
-        BeginRow();
+        BeginNumericRow();
         var changedX = DragFloat($"{label} X", ref x, speed, min, max, format);
         var changedY = DragFloat($"{label} Y", ref y, speed, min, max, format);
         EndRow();
@@ -101,7 +100,7 @@ public sealed partial class UiImmediateContext
         label ??= "DragFloat3";
         format ??= "0.###";
 
-        BeginRow();
+        BeginNumericRow();
         var changedX = DragFloat($"{label} X", ref x, speed, min, max, format);
         var changedY = DragFloat($"{label} Y", ref y, speed, min, max, format);
         var changedZ = DragFloat($"{label} Z", ref z, speed, min, max, format);
@@ -115,7 +114,7 @@ public sealed partial class UiImmediateContext
         label ??= "DragFloat4";
         format ??= "0.###";
 
-        BeginRow();
+        BeginNumericRow();
         var changedX = DragFloat($"{label} X", ref x, speed, min, max, format);
         var changedY = DragFloat($"{label} Y", ref y, speed, min, max, format);
         var changedZ = DragFloat($"{label} Z", ref z, speed, min, max, format);
@@ -131,7 +130,7 @@ public sealed partial class UiImmediateContext
         format ??= "0.###";
         formatMax ??= format;
 
-        BeginRow();
+        BeginNumericRow();
         var changedMin = DragFloat($"{label} Min", ref minValue, speed, min, max, format);
         var changedMax = DragFloat($"{label} Max", ref maxValue, speed, min, max, formatMax);
         EndRow();
@@ -183,7 +182,7 @@ public sealed partial class UiImmediateContext
     {
         label ??= "DragInt2";
 
-        BeginRow();
+        BeginNumericRow();
         var changedX = DragInt($"{label} X", ref x, speed, min, max);
         var changedY = DragInt($"{label} Y", ref y, speed, min, max);
         EndRow();
@@ -195,7 +194,7 @@ public sealed partial class UiImmediateContext
     {
         label ??= "DragInt3";
 
-        BeginRow();
+        BeginNumericRow();
         var changedX = DragInt($"{label} X", ref x, speed, min, max);
         var changedY = DragInt($"{label} Y", ref y, speed, min, max);
         var changedZ = DragInt($"{label} Z", ref z, speed, min, max);
@@ -208,7 +207,7 @@ public sealed partial class UiImmediateContext
     {
         label ??= "DragInt4";
 
-        BeginRow();
+        BeginNumericRow();
         var changedX = DragInt($"{label} X", ref x, speed, min, max);
         var changedY = DragInt($"{label} Y", ref y, speed, min, max);
         var changedZ = DragInt($"{label} Z", ref z, speed, min, max);
@@ -224,7 +223,7 @@ public sealed partial class UiImmediateContext
         _ = formatMax;
         label ??= "DragIntRange2";
 
-        BeginRow();
+        BeginNumericRow();
         var changedMin = DragInt($"{label} Min", ref minValue, speed, min, max);
         var changedMax = DragInt($"{label} Max", ref maxValue, speed, min, max);
         EndRow();
@@ -237,7 +236,7 @@ public sealed partial class UiImmediateContext
         label ??= "DragScalarN";
         ArgumentNullException.ThrowIfNull(values);
 
-        BeginRow();
+        BeginNumericRow();
         var changed = false;
         for (var i = 0; i < values.Length; i++)
         {
@@ -254,7 +253,7 @@ public sealed partial class UiImmediateContext
         format ??= "0.###";
         ArgumentNullException.ThrowIfNull(values);
 
-        BeginRow();
+        BeginNumericRow();
         var changed = false;
         for (var i = 0; i < values.Length; i++)
         {
@@ -271,7 +270,7 @@ public sealed partial class UiImmediateContext
         format ??= "0.###";
         ArgumentNullException.ThrowIfNull(values);
 
-        BeginRow();
+        BeginNumericRow();
         var changed = false;
         for (var i = 0; i < values.Length; i++)
         {

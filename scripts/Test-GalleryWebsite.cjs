@@ -44,6 +44,14 @@ async function verify(browser, width, deviceScaleFactor, lang, rotate) {
         url.searchParams.set("lang", lang);
         await Promise.all([page.goto(url.href, { waitUntil: "domcontentloaded" }), loading]);
         await page.evaluate(() => document.fonts.ready);
+        const examples = page.getByRole("link", { name: lang === "ko"
+            ? "즉시 모드 GUI 예제 48개 체험하기" : "Try 48 immediate-mode GUI examples" });
+        const destination = new URL(await examples.getAttribute("href"), url);
+        assert.equal(destination.origin, url.origin);
+        assert.equal(destination.pathname, new URL("gallery/", url).pathname);
+        assert.equal(destination.searchParams.get("page"), "Widgets and input");
+        assert.equal(destination.searchParams.get("lang"), lang);
+        if (renderer === "webgl2") assert.equal(destination.searchParams.get("renderer"), renderer);
         const scene = page.locator("#scene");
         const capture = async phase => (await scene.screenshot({
             path: path.join(output, id + "-" + phase + ".png"), scale: "device"

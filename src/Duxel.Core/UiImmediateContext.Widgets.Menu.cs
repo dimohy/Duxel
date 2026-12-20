@@ -144,7 +144,7 @@ public sealed partial class UiImmediateContext
             AddRectFilled(buttonRect, bg, _whiteTexture);
         }
 
-        var textPos = new UiVector2(buttonRect.X + ButtonPaddingX, buttonRect.Y + (buttonRect.Height - textSize.Y) * 0.5f);
+        var textPos = new UiVector2(buttonRect.X + ButtonPaddingX, ControlTextY(label, buttonRect.Y + buttonRect.Height * .5f));
         AddTextInternal(_builder,
 
             label,
@@ -276,7 +276,7 @@ public sealed partial class UiImmediateContext
         }
 
         var textColor = enabled ? _theme.MenuItemText : _theme.MenuItemTextDisabled;
-        var textPos = new UiVector2(rect.X + ButtonPaddingX + checkSpace, rect.Y + (rect.Height - textSize.Y) * 0.5f);
+        var textPos = new UiVector2(rect.X + ButtonPaddingX + checkSpace, ControlTextY(label, rect.Y + rect.Height * .5f));
         if (selected)
         {
             var checkBounds = new UiRect(rect.X + ButtonPaddingX, rect.Y + (rect.Height - checkSize) * 0.5f,

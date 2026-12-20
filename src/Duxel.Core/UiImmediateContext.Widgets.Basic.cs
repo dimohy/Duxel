@@ -41,7 +41,7 @@ public sealed partial class UiImmediateContext
 
         var textPos = new UiVector2(
             rect.X + (rect.Width - textSize.X) * 0.5f,
-            rect.Y + (rect.Height - textSize.Y) * 0.5f + (held ? skin.PressedOffsetY ?? _designTokens.ControlPressedOffsetY : 0f)
+            ControlTextY(displayLabel, rect.Y + rect.Height * .5f) + (held ? skin.PressedOffsetY ?? _designTokens.ControlPressedOffsetY : 0f)
         );
         if (!string.IsNullOrEmpty(displayLabel))
         {
@@ -93,7 +93,7 @@ public sealed partial class UiImmediateContext
         var textSize = MeasureTextInternal(arrow, _textSettings, _lineHeight);
         var textPos = new UiVector2(
             rect.X + (rect.Width - textSize.X) * 0.5f,
-            rect.Y + (rect.Height - textSize.Y) * 0.5f + (held ? skin.PressedOffsetY ?? _designTokens.ControlPressedOffsetY : 0f)
+            ControlTextY(arrow, rect.Y + rect.Height * .5f) + (held ? skin.PressedOffsetY ?? _designTokens.ControlPressedOffsetY : 0f)
         );
         AddTextInternal(_builder,
 
@@ -510,7 +510,7 @@ public sealed partial class UiImmediateContext
             key,
             keyColor ?? _theme.Text,
             UiItemHorizontalAlign.Left,
-            UiItemVerticalAlign.Center,
+            UiItemVerticalAlign.InkCenter,
             fontSize: null,
             clipToContainer: clipToRow);
 
@@ -519,7 +519,7 @@ public sealed partial class UiImmediateContext
             value,
             valueColor ?? _theme.TextDisabled,
             UiItemHorizontalAlign.Left,
-            UiItemVerticalAlign.Center,
+            UiItemVerticalAlign.InkCenter,
             fontSize: null,
             clipToContainer: clipToRow);
     }
@@ -848,58 +848,6 @@ public sealed partial class UiImmediateContext
         Text(FormatValue(prefix, value.ToString(format, CultureInfo.InvariantCulture)));
     }
 
-    /// <summary>
-    /// Returns the Y coordinate of the visual text center relative to a given text top position.
-    /// Uses the font's cap height ('H' glyph) to determine the center of visible Latin text,
-    /// rather than the mathematical center of ascender-descender bounds.
-    /// </summary>
-    private float GetTextVisualCenterY(float textPositionY)
-    {
-        if (TryGetDirectTextGlyphCenterOffset('H', out var directTextCenterOffset))
-        {
-            return textPositionY + directTextCenterOffset;
-        }
-
-        if (_fontAtlas.TryGetGlyph('H', out var hGlyph))
-        {
-            var effectiveSettings = GetEffectiveTextSettings(_textSettings, _lineHeight);
-            var glyphTop = (_fontAtlas.Ascent + hGlyph.OffsetY) * effectiveSettings.Scale;
-            var glyphHeight = hGlyph.Height * effectiveSettings.Scale;
-            return textPositionY + glyphTop + (glyphHeight * 0.5f);
-        }
-
-        return textPositionY + (GetTextLineHeight() * 0.5f);
-    }
-
-    private bool TryGetDirectTextGlyphCenterOffset(char glyph, out float centerOffset)
-    {
-        centerOffset = 0f;
-        if (!_directTextEnabled || _platformTextBackend is null || string.IsNullOrWhiteSpace(_directTextPrimaryFontPath))
-        {
-            return false;
-        }
-
-        var fontSize = _pushedFontSize > 0f
-            ? MathF.Max(1f, _pushedFontSize)
-            : _directTextBaseFontSize > 0f
-                ? MathF.Max(1f, _directTextBaseFontSize * _textSettings.Scale)
-                : MathF.Max(1f, _lineHeight * _textSettings.Scale);
-        if (!TryGetOrCreateDirectText(glyph.ToString(), fontSize, out var entry) || entry.Height <= 0)
-        {
-            return false;
-        }
-
-        var logicalScale = 1f / _contentScale;
-        var topOffset = (entry.FontAscent - entry.Baseline) * logicalScale;
-        centerOffset = topOffset + (entry.Height * logicalScale * 0.5f);
-        if (_textSettings.PixelSnap)
-        {
-            centerOffset = MathF.Round(centerOffset);
-        }
-
-        return true;
-    }
-
     private void RenderText(string? text, UiColor color)
     {
         Text<UiContextTextPresentation>(text, color);
@@ -1080,7 +1028,7 @@ public sealed partial class UiImmediateContext
         if (!string.IsNullOrEmpty(displayLabel))
         {
             var textRect = new UiRect(cursor.X + radioSize + CheckboxSpacing, totalRect.Y, textSize.X, totalRect.Height);
-            var textPos = AlignRect(textRect, textSize, UiItemHorizontalAlign.Left, UiItemVerticalAlign.Center);
+            var textPos = new UiVector2(textRect.X, ControlTextY(displayLabel, textRect.Y + textRect.Height * .5f));
             AddTextInternal(_builder,
 
                 displayLabel,
@@ -1133,7 +1081,7 @@ public sealed partial class UiImmediateContext
             var textSize = MeasureTextInternal(text, _textSettings, _lineHeight);
             var textPos = new UiVector2(
                 innerRect.X + (innerRect.Width - textSize.X) * 0.5f,
-                innerRect.Y + (innerRect.Height - textSize.Y) * 0.5f
+                ControlTextY(text, innerRect.Y + innerRect.Height * .5f)
             );
             var parentClip = CurrentClipRect;
 
@@ -1250,7 +1198,7 @@ public sealed partial class UiImmediateContext
         if (!string.IsNullOrWhiteSpace(overlayText))
         {
             var overlaySize = MeasureTextInternal(overlayText, _textSettings, _lineHeight);
-            var overlayPos = new UiVector2(plotRect.X + (plotRect.Width - overlaySize.X) * 0.5f, plotRect.Y + (plotRect.Height - overlaySize.Y) * 0.5f);
+            var overlayPos = new UiVector2(plotRect.X + (plotRect.Width - overlaySize.X) * 0.5f, ControlTextY(overlayText, plotRect.Y + plotRect.Height * .5f));
             AddTextInternal(_builder,
 
                 overlayText,

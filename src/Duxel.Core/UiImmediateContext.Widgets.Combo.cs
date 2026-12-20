@@ -31,8 +31,7 @@ public sealed partial class UiImmediateContext
         var innerComboRect = new UiRect(comboRect.X + 1f, comboRect.Y + 1f, MathF.Max(0f, comboRect.Width - 2f), MathF.Max(0f, comboRect.Height - 2f));
         AddRectFilled(innerComboRect, bg, _whiteTexture);
 
-        var valueSize = MeasureTextInternal(previewValue, _textSettings, _lineHeight);
-        var valuePos = new UiVector2(comboRect.X + 6f, comboRect.Y + (comboRect.Height - valueSize.Y) * 0.5f);
+        var valuePos = new UiVector2(comboRect.X + 6f, ControlTextY(previewValue, comboRect.Y + comboRect.Height * .5f));
         AddTextInternal(_builder,
 
             previewValue,
@@ -117,8 +116,7 @@ public sealed partial class UiImmediateContext
         AddRectFilled(innerComboRect, bg, _whiteTexture);
 
         var currentText = items.Count > 0 ? items[currentIndex] : string.Empty;
-        var valueSize = MeasureTextInternal(currentText, _textSettings, _lineHeight);
-        var valuePos = new UiVector2(comboRect.X + 6f, comboRect.Y + (comboRect.Height - valueSize.Y) * 0.5f);
+        var valuePos = new UiVector2(comboRect.X + 6f, ControlTextY(currentText, comboRect.Y + comboRect.Height * .5f));
         AddTextInternal(_builder,
 
             currentText,
@@ -195,8 +193,7 @@ public sealed partial class UiImmediateContext
                 }
 
                 var itemText = items[i];
-                var itemSize = MeasureTextInternal(itemText, _textSettings, _lineHeight);
-                var itemPos = new UiVector2(itemRect.X + 6f, itemRect.Y + (itemRect.Height - itemSize.Y) * 0.5f);
+                var itemPos = new UiVector2(itemRect.X + 6f, ControlTextY(itemText, itemRect.Y + itemRect.Height * .5f));
                 AddTextInternal(_builder,
 
                     itemText,
@@ -255,8 +252,7 @@ public sealed partial class UiImmediateContext
         AddRectFilled(innerComboRect, bg, _whiteTexture);
 
         var currentText = itemsCount > 0 ? itemsGetter(currentIndex) ?? string.Empty : string.Empty;
-        var valueSize = MeasureTextInternal(currentText, _textSettings, _lineHeight);
-        var valuePos = new UiVector2(comboRect.X + 6f, comboRect.Y + (comboRect.Height - valueSize.Y) * 0.5f);
+        var valuePos = new UiVector2(comboRect.X + 6f, ControlTextY(currentText, comboRect.Y + comboRect.Height * .5f));
         AddTextInternal(_builder,
 
             currentText,
@@ -333,8 +329,7 @@ public sealed partial class UiImmediateContext
                 }
 
                 var itemText = itemsGetter(i) ?? string.Empty;
-                var itemSize = MeasureTextInternal(itemText, _textSettings, _lineHeight);
-                var itemPos = new UiVector2(itemRect.X + 6f, itemRect.Y + (itemRect.Height - itemSize.Y) * 0.5f);
+                var itemPos = new UiVector2(itemRect.X + 6f, ControlTextY(itemText, itemRect.Y + itemRect.Height * .5f));
                 AddTextInternal(_builder,
 
                     itemText,

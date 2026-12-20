@@ -15,6 +15,8 @@
     <Watch Include="@(AdditionalFiles->WithMetadataValue('Extension', '.duxel'))" />
     <EmbeddedResource Include="@(AdditionalFiles->WithMetadataValue('Extension', '.duxel'))"
                       LogicalName="$(GalleryResourcePrefix)GallerySource.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="$(MSBuildThisFileDirectory)Immediate/*.cs"
+                      LogicalName="$(GalleryResourcePrefix)GallerySource.%(Filename)%(Extension)" />
     <EmbeddedResource Include="$(MSBuildThisFileDirectory)Assets/Shaders/text_bands.comp.spv"
                       LogicalName="$(GalleryResourcePrefix)GalleryShaders.text_bands.comp.spv" />
   </ItemGroup>

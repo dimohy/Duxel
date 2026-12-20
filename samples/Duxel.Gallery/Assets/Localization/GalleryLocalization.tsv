@@ -456,6 +456,82 @@ Immediate-mode GUI	즉시 모드 GUI	即時モード GUI	即时模式 GUI
 Draw and update controls in C# each frame	C#으로 매 프레임 그리기와 입력 처리	フレームごとに C# で描画と入力を処理	每帧用 C# 绘制控件并处理输入
 Windmill Hill	풍차 언덕	風車の丘	风车山丘
 Widgets and input	위젯과 입력	ウィジェットと入力	控件与输入
+Find widget	위젯 찾기	ウィジェット検索	查找控件
+Widget or API	위젯 이름 또는 API	ウィジェット名または API	控件名或 API
+No matching examples. Clear the search to see all widgets.	일치하는 예제가 없습니다. 검색어를 지우면 모든 위젯이 보입니다.	一致する例がありません。検索欄を空にするとすべてのウィジェットが表示されます。	没有匹配的示例。清空搜索框即可查看所有控件。
+Browse	목록	一覧	列表
+Integer input	정수 입력	整数の入力	整数输入
+Float input	실수 입력	単精度の入力	单精度输入
+Double input	배정밀도 실수 입력	倍精度の入力	双精度输入
+Input scalars	숫자와 배열 입력	数値と配列の入力	数值与数组输入
+Float sliders	실수 슬라이더	浮動小数点スライダー	浮点滑块
+Integer sliders	정수 슬라이더	整数スライダー	整数滑块
+Slider scalars	숫자와 배열 슬라이더	数値と配列のスライダー	数值与数组滑块
+Angle and vertical sliders	각도와 세로 슬라이더	角度と縦スライダー	角度和垂直滑块
+Float drag	실수 끌기	小数値のドラッグ	拖动浮点数
+Integer drag	정수 끌기	整数値のドラッグ	拖动整数
+Drag scalars	숫자와 배열 끌기	数値と配列のドラッグ	拖动数值与数组
+Range endpoints	최솟값과 최댓값	最小値と最大値	最小值和最大值
+Button sizes	기본·작은·화살표 버튼	通常・小型・矢印ボタン	常规、小型和箭头按钮
+Custom hit areas	투명 버튼과 클릭 영역	透明ボタンとクリック領域	透明按钮和点击区域
+Checks and toggles	체크박스와 토글	チェックと切り替え	复选框和开关
+Text styles	텍스트 스타일	文字のスタイル	文本样式
+Formatted values	값의 표시 형식	数値の書式	数值格式
+Bullets and dividers	글머리표와 구분선	箇条書きと区切り線	项目符号和分隔线
+Text links	텍스트 링크	テキストリンク	文本链接
+Open Duxel website	Duxel 홈페이지 열기	Duxel サイトを開く	打开 Duxel 网站
+Images and image buttons	이미지와 이미지 버튼	画像と画像ボタン	图片和图片按钮
+Badge counts	숫자 배지	数値バッジ	数字徽章
+Progress and activity	진행 막대와 스피너	進捗バーとスピナー	进度条和加载指示器
+Lines and histograms	꺾은선과 히스토그램	折れ線とヒストグラム	折线图和直方图
+Radio choices	라디오 버튼과 그룹	ラジオボタンとグループ	单选按钮和按钮组
+Multiple selection	여러 항목 선택	複数選択	多选
+Drop-down lists	드롭다운과 콤보 상자	ドロップダウンリスト	下拉列表和组合框
+Scrollable lists	스크롤 목록	スクロールリスト	滚动列表
+Custom list rows	목록 행 직접 그리기	リスト行の描画	自绘列表行
+RGB and alpha	RGB와 투명도	RGB と透明度	RGB 与透明度
+Color pickers	색 선택기	カラーピッカー	颜色选择器
+Menu commands	메뉴와 명령	メニューとコマンド	菜单和命令
+Trees and sections	트리와 접기·펼치기	ツリーと折りたたみ	树和折叠区域
+Tabs and actions	탭 추가와 닫기	タブの追加と削除	添加和关闭选项卡
+Rows and columns	행과 열 배치	行と列の配置	行列布局
+Scrolling and windows	스크롤 영역과 창	スクロール領域とウィンドウ	滚动区域和窗口
+Resizable panes	크기 조절 구분선	ペインのサイズ変更	可调分隔条
+Sortable table	정렬 가능한 표	並べ替えできる表	可排序表格
+Headers and cells	표 머리글과 셀	表の見出しとセル	表头和单元格
+Canvas and cards	캔버스와 카드	キャンバスとカード	画布和卡片
+Single and multiple lines	한 줄·여러 줄 입력	単一行と複数行	单行和多行输入
+Type here	여기에 입력하세요	ここに入力	在此输入
+Labels and hints	레이블과 도움말	ラベルとヒント	标签和提示
+Focus and shortcuts	포커스와 단축키	フォーカスとショートカット	焦点和快捷键
+Focus text box	입력란에 포커스 주기	入力欄にフォーカス	聚焦输入框
+Mouse and touch	마우스와 터치	マウスとタッチ	鼠标和触摸
+Click or drag here	여기를 누르거나 끌어 보세요	クリックまたはドラッグ	点击或拖动此处
+Drag and drop	끌어서 놓기	ドラッグ＆ドロップ	拖放
+Drag from here	여기서 끌기	ここからドラッグ	从这里拖动
+Drop here	여기에 놓기	ここにドロップ	放到这里
+Pop-up and modal	팝업과 모달	ポップアップとモーダル	弹窗和模态框
+Context menus	바로 가기 메뉴	コンテキストメニュー	上下文菜单
+Right-click the target or press the button to open its menu.	대상을 마우스 오른쪽 단추로 클릭하거나 아래 버튼을 누르세요.	対象を右クリックするか、下のボタンを押してください。	右键点击目标或按下方按钮即可打开菜单。
+Hover tips	마우스를 올려 보는 툴팁	ホバー時のヒント	悬停提示
+Sliders	슬라이더	スライダー	滑块
+Drag to edit	끌어서 값 바꾸기	ドラッグで値を変更	拖动调整数值
+Buttons and switches	버튼과 스위치	ボタンとスイッチ	按钮和开关
+Text and images	텍스트와 이미지	テキストと画像	文本和图片
+Status and plots	상태 표시와 그래프	状態表示とグラフ	状态和图表
+Selection and lists	선택과 목록	選択とリスト	选择和列表
+Color controls	색상	色の調整	颜色控件
+Menus and navigation	메뉴와 탐색	メニューとナビゲーション	菜单与导航
+Layout and tables	배치와 표	配置と表	布局与表格
+Text input	문자 입력	文字入力	文本输入
+Keyboard and pointer	키보드와 포인터	キーボードとポインター	键盘和指针
+Pop-ups and tips	팝업과 툴팁	ポップアップとヒント	弹窗与提示
+Player status	플레이어 상태창	プレイヤーの状態	玩家状态
+Health	체력	体力	生命值
+Lock healing	회복 잠금	回復をロック	锁定治疗
+Potions used	사용한 물약	使用した薬	已用药水
+Use potion	물약 사용	薬を使う	使用药水
+Getting started	시작하기	はじめに	入门
 Try immediate-mode widgets and see the C# code change as you interact.	즉시 모드 위젯을 조작하면 아래 C# 예제에도 바뀐 값이 표시됩니다.	即時モードのウィジェットを操作すると、下の C# コードに値が反映されます。	操作即时模式控件时，下方 C# 示例也会显示更新后的值。
 Adjust the wind and time of day. The same C# callback handles input and draws the scene.	바람과 시간을 바꿔 보세요. 하나의 C# 함수가 입력을 처리하고 장면을 그립니다.	風の強さや時刻を変えてみましょう。ひとつの C# 関数が入力を処理して風景を描きます。	试着调整风速和时间。一个 C# 函数即可处理输入并绘制场景。
 Time of day	시간대	時刻	时间

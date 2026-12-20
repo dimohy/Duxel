@@ -82,8 +82,10 @@ public sealed unsafe partial class VulkanRendererBackend
     private uint CommandTextureIndex(in Duxel.Core.UiDrawCommand command, in TextureResource black, bool font)
     {
         if (command.SecondaryTextureId is not { } secondaryId)
-            return black.SlotIndex | (command.TintFromTextureAlpha ? TintFromTextureAlphaModeBit
-                : (font ? SubpixelCoverageModeBit : 0u)
+            // Scalar masks (including blurred shadows) already carry final coverage.
+            return black.SlotIndex | (command.TintFromTextureAlpha || (font && black.Format == Format.R8Unorm && !black.GlyphAlpha)
+                ? TintFromTextureAlphaModeBit
+                : (font ? SubpixelCoverageModeBit | _textBackground : 0u)
                     // With nearest sampling R8/R8 restores RGB=1 for nonzero alpha, zero otherwise.
                     | (black.GlyphAlpha || _colorImageTextures.Contains(command.TextureId) ? PremultipliedImageModeBit : 0u));
         if (!_textures.TryGetValue(secondaryId, out var secondary))
