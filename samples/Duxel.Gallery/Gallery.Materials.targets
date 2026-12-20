@@ -1,0 +1,9 @@
+<Project>
+  <ItemGroup>
+    <Compile Include="$(MSBuildThisFileDirectory)../Shared/MaterialSphere.cs" Link="Shared/MaterialSphere.cs" />
+    <EmbeddedResource Include="$(MSBuildThisFileDirectory)../Shared/MaterialSphere.cs"
+                      LogicalName="$(GalleryResourcePrefix)GallerySource.MaterialSphere.cs" />
+    <EmbeddedResource Include="$(MSBuildThisFileDirectory)Materials/Celadon.tsnc;$(MSBuildThisFileDirectory)Materials/Celadon.dds"
+                      LogicalName="$(GalleryResourcePrefix)Materials.%(Filename)%(Extension)" />
+  </ItemGroup>
+</Project>

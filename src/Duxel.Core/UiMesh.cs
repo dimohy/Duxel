@@ -114,6 +114,7 @@ public sealed class UiMeshBatch
     public UiMeshGeometry Geometry => _geometry ?? throw new ObjectDisposedException(nameof(UiMeshBatch));
     public UiMeshView View { get; private set; }
     public UiTextureId Texture { get; private set; }
+    public UiMeshMaterial? Material { get; private set; }
     public ReadOnlySpan<UiMeshInstance> Instances => _transferred is { Count: > 0 }
         ? _transferred.AsSpan() : _instances.AsSpan(0, _instanceCount);
     public ReadOnlySpan<Matrix4x4> Joints => _joints.AsSpan(0, _jointCount);
@@ -125,8 +126,12 @@ public sealed class UiMeshBatch
         UiTextureId texture = default, ReadOnlySpan<Matrix4x4> joints = default)
         => Set(geometry, view, instances, texture, joints);
 
+    internal UiMeshBatch(UiMeshGeometry geometry, UiMeshView view, ReadOnlySpan<UiMeshInstance> instances,
+        UiTextureId texture, ReadOnlySpan<Matrix4x4> joints, UiMeshMaterial? material)
+        => Set(geometry, view, instances, texture, joints, material: material);
+
     internal void Set(UiMeshGeometry geometry, in UiMeshView view, ReadOnlySpan<UiMeshInstance> instances,
-        UiTextureId texture, ReadOnlySpan<Matrix4x4> joints, UiMeshInstanceBuffer? source = null)
+        UiTextureId texture, ReadOnlySpan<Matrix4x4> joints, UiMeshInstanceBuffer? source = null, UiMeshMaterial? material = null)
     {
         ArgumentNullException.ThrowIfNull(geometry);
         if (instances.IsEmpty) throw new ArgumentException("At least one instance is required.", nameof(instances));
@@ -160,6 +165,7 @@ public sealed class UiMeshBatch
         _geometry = geometry;
         View = view;
         Texture = texture;
+        Material = material;
         UiFrameStreams.Copy(joints, ref _joints, FrameOwned);
         if (source is null)
         {
@@ -178,6 +184,7 @@ public sealed class UiMeshBatch
     internal void Reset()
     {
         _geometry = null;
+        Material = null;
         _transferred?.Clear();
         _instanceCount = _jointCount = 0;
     }

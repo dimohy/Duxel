@@ -16,11 +16,38 @@ public sealed unsafe partial class VulkanRendererBackend
     private readonly nuint _fontTextureIdValue;
     private readonly nuint _whiteTextureIdValue;
 
+    /// <summary>True when the selected Vulkan device can sample BC1, BC5 and BC7.</summary>
+    public bool SupportsBcTextures { get; private set; }
+    public UiTextureFeatures TextureFeatures => new(SupportsBcTextures, MaterialMaps: true);
+
+    private static nuint UploadAlignment(UiTextureFormat format) =>
+        format.IsBlockCompressed() ? (nuint)format.BlockBytes() : 4u;
+
+    // Reconstructing white RGB after interpolation changes the edge of a glyph.
+    // Store the nonzero mask alongside alpha for linear sampling, and swizzle in the image view.
+    private bool NeedsGlyphMask(in UiTextureUpdate update) => update.Format == UiTextureFormat.R8GlyphAlpha
+        && (_options.FontLinearSampling || !IsFontTextureId(update.TextureId));
+
+    private Format StorageFormat(in UiTextureUpdate update) =>
+        NeedsGlyphMask(update) ? Format.R8G8Unorm : ToVkFormat(update.Format);
+
+    private nuint StagingBytes(in UiTextureUpdate update) =>
+        (nuint)update.RgbaPixels.Length * (NeedsGlyphMask(update) ? 2u : 1u);
+
     private void ApplyTextureUpdates(ReadOnlySpan<UiTextureUpdate> updates)
     {
         if (updates.Length is 0)
         {
             return;
+        }
+
+        // Check new formats before changing descriptors or destroying an existing image.
+        foreach (ref readonly var update in updates)
+        {
+            if (!update.Format.IsBlockCompressed() || update.Kind == UiTextureUpdateKind.Destroy) continue;
+            if (!SupportsBcTextures)
+                throw new NotSupportedException("This Vulkan device does not support BC textures. Supply uncompressed maps.");
+            UiTextureLayout.ValidateBlockUpdate(update);
         }
 
         var hostUploadIndex = FindStartupHostUpload(updates);
@@ -77,7 +104,8 @@ public sealed unsafe partial class VulkanRendererBackend
                 hasLast = true;
                 lastId = update.TextureId;
                 lastKind = update.Kind;
-                var expectedFormat = ToVkFormat(update.Format);
+                var expectedFormat = StorageFormat(update);
+                var glyphAlpha = expectedFormat == Format.R8Unorm && update.Format == UiTextureFormat.R8GlyphAlpha;
 
                 switch (update.Kind)
                 {
@@ -86,7 +114,7 @@ public sealed unsafe partial class VulkanRendererBackend
                         {
                             if (existing.Width != update.Width
                                 || existing.Height != update.Height
-                                || existing.Format != expectedFormat || samplingChanged)
+                                || existing.Format != expectedFormat || samplingChanged || existing.GlyphAlpha != glyphAlpha)
                             {
                                 DestroyTexture(update.TextureId);
                                 lastHasExisting = false;
@@ -108,11 +136,15 @@ public sealed unsafe partial class VulkanRendererBackend
                         }
                         break;
                     case UiTextureUpdateKind.Update:
+                        if (update.Format.IsBlockCompressed() && !update.CoversEntireTexture &&
+                            (!hasExisting || existing.Width != update.Width || existing.Height != update.Height
+                                || existing.Format != expectedFormat || samplingChanged))
+                            throw new InvalidOperationException("A partial BC update requires an existing matching image.");
                         if (hasExisting)
                         {
                             if (existing.Width != update.Width
                                 || existing.Height != update.Height
-                                || existing.Format != expectedFormat || samplingChanged)
+                                || existing.Format != expectedFormat || samplingChanged || existing.GlyphAlpha != glyphAlpha)
                             {
                                 DestroyTexture(update.TextureId);
                                 lastHasExisting = false;
@@ -177,12 +209,12 @@ public sealed unsafe partial class VulkanRendererBackend
             ref readonly var update = ref updates[i];
             if (update.Kind is not (UiTextureUpdateKind.Create or UiTextureUpdateKind.Update))
                 continue;
-            var bytes = (nuint)update.RgbaPixels.Length;
+            var bytes = StagingBytes(update);
             // A larger upload will size the buffer itself. A bounded reservation
             // keeps startup and mixed image batches from inflating staging memory.
             if (bytes > reservationLimit)
                 return;
-            size = AlignStagingUploadOffset(size) + bytes;
+            size = AlignStagingUploadOffset(size, UploadAlignment(update.Format)) + bytes;
             if (size >= reservationLimit)
             {
                 size = reservationLimit;
@@ -219,7 +251,7 @@ public sealed unsafe partial class VulkanRendererBackend
             throw new InvalidOperationException("Texture update requested for missing texture.");
         }
 
-        if (existing.Width != update.Width || existing.Height != update.Height || existing.Format != ToVkFormat(update.Format))
+        if (existing.Width != update.Width || existing.Height != update.Height || existing.Format != StorageFormat(update))
         {
             throw new InvalidOperationException("Texture update size/format mismatch.");
         }
@@ -291,9 +323,10 @@ public sealed unsafe partial class VulkanRendererBackend
 
     private TextureResource AcquireTextureResource(UiTextureUpdate update, bool preferHostTransfer, out ImageLayout uploadLayout, out bool hostTransfer)
     {
-        var format = ToVkFormat(update.Format);
+        var format = StorageFormat(update);
         var isFontTexture = IsFontTextureId(update.TextureId);
-        var reusableText = isFontTexture && update.Width <= 1024 && update.Height <= 128;
+        var glyphAlpha = format == Format.R8Unorm && update.Format == UiTextureFormat.R8GlyphAlpha;
+        var reusableText = !glyphAlpha && isFontTexture && update.Width <= 1024 && update.Height <= 128;
         if (reusableText && update.CoversEntireTexture && TryReuseTextTexture(update.Width, update.Height, format, out var recycled))
         {
             uploadLayout = ImageLayout.ShaderReadOnlyOptimal;
@@ -323,13 +356,14 @@ public sealed unsafe partial class VulkanRendererBackend
         try
         {
             BeforeValidationTextureImageView();
-            var components = update.Format == UiTextureFormat.R8CoverageUnorm
-                ? new ComponentMapping(ComponentSwizzle.Red, ComponentSwizzle.Red, ComponentSwizzle.Red, ComponentSwizzle.Red)
+            var components = format is Format.R8Unorm or Format.R8G8Unorm
+                ? new ComponentMapping(ComponentSwizzle.Red, ComponentSwizzle.Red, ComponentSwizzle.Red,
+                    format == Format.R8Unorm ? ComponentSwizzle.Red : ComponentSwizzle.Green)
                 : default;
             view = CreateImageView(image, format, components);
             var slotIndex = AllocateBindlessTextureSlot(view, isFontTexture);
             return new TextureResource(image, memory, view, slotIndex, update.Width, update.Height,
-                format, allocationBytes, reusableText, textMemory);
+                format, allocationBytes, reusableText, textMemory, glyphAlpha);
         }
         catch
         {
@@ -581,10 +615,7 @@ public sealed unsafe partial class VulkanRendererBackend
         {
             ValidateTextureUpdateRegion(updates[i]);
             totalSize = (ulong)AlignStagingUploadOffset(checked((nuint)totalSize));
-            totalSize = checked(totalSize + (ulong)GetExpectedTextureDataSize(
-                updates[i].Format,
-                updates[i].EffectiveRegionWidth,
-                updates[i].EffectiveRegionHeight));
+            totalSize = checked(totalSize + (ulong)StagingBytes(updates[i]));
         }
 
         if (totalSize > nuint.MaxValue)
@@ -592,7 +623,7 @@ public sealed unsafe partial class VulkanRendererBackend
             throw new InvalidOperationException("Texture update batch is too large.");
         }
 
-        var commandBuffer = BeginStagingUpload((nuint)totalSize, out var stagingOffset);
+        var commandBuffer = BeginStagingUpload((nuint)totalSize, out var stagingOffset, UploadAlignment(updates[0].Format));
         var regions = new BufferImageCopy[updates.Length];
         var relativeOffset = 0UL;
         for (var i = 0; i < updates.Length; i++)
@@ -600,7 +631,7 @@ public sealed unsafe partial class VulkanRendererBackend
             var update = updates[i];
             var regionWidth = update.EffectiveRegionWidth;
             var regionHeight = update.EffectiveRegionHeight;
-            var expectedBytes = GetExpectedTextureDataSize(update.Format, regionWidth, regionHeight);
+            var expectedBytes = StagingBytes(update);
             relativeOffset = (ulong)AlignStagingUploadOffset(checked((nuint)relativeOffset));
             var destination = new Span<byte>((byte*)_stagingMappedPtr + stagingOffset + (nuint)relativeOffset, (int)expectedBytes);
             CopyTexturePixels(update, destination);
@@ -656,10 +687,10 @@ public sealed unsafe partial class VulkanRendererBackend
         ValidateTextureUpdateRegion(update);
         var regionWidth = update.EffectiveRegionWidth;
         var regionHeight = update.EffectiveRegionHeight;
-        var expectedBytes = GetExpectedTextureDataSize(update.Format, regionWidth, regionHeight);
+        var expectedBytes = StagingBytes(update);
 
         var bufferSize = expectedBytes;
-        var commandBuffer = BeginStagingUpload(bufferSize, out var stagingOffset);
+        var commandBuffer = BeginStagingUpload(bufferSize, out var stagingOffset, UploadAlignment(update.Format));
 
         CopyTexturePixels(update, new Span<byte>((byte*)_stagingMappedPtr + stagingOffset, checked((int)expectedBytes)));
 
@@ -697,34 +728,28 @@ public sealed unsafe partial class VulkanRendererBackend
         }
     }
 
-    private static bool RequiresPremultiplication(in UiTextureUpdate update, bool isColorImage) => update.Format != UiTextureFormat.R8CoverageUnorm
+    private static bool RequiresPremultiplication(in UiTextureUpdate update, bool isColorImage) => update.Format is UiTextureFormat.Rgba8Unorm or UiTextureFormat.Rgba8Srgb
         && isColorImage && !update.PreserveColorChannels;
 
     private void CopyTexturePixels(in UiTextureUpdate update, Span<byte> destination)
     {
-        if (RequiresPremultiplication(update, _colorImageTextures.Contains(update.TextureId)))
+        if (NeedsGlyphMask(update))
+        {
+            var coverage = update.RgbaPixels.Span;
+            for (int i = 0; i < coverage.Length; i++)
+            {
+                destination[i * 2] = coverage[i] == 0 ? (byte)0 : (byte)255;
+                destination[i * 2 + 1] = coverage[i];
+            }
+        }
+        else if (RequiresPremultiplication(update, _colorImageTextures.Contains(update.TextureId)))
             UiRgba8.Premultiply(update.RgbaPixels.Span, destination);
         else
             update.RgbaPixels.Span.CopyTo(destination);
     }
 
     private static nuint GetExpectedTextureDataSize(UiTextureFormat format, int width, int height)
-    {
-        if (width <= 0 || height <= 0)
-        {
-            return 0;
-        }
-
-        var bytesPerPixel = format switch
-        {
-            UiTextureFormat.Rgba8Unorm => 4,
-            UiTextureFormat.Rgba8Srgb => 4,
-            UiTextureFormat.R8CoverageUnorm => 1,
-            _ => throw new InvalidOperationException($"Unsupported texture format: {format}.")
-        };
-
-        return checked((nuint)width * (nuint)height * (nuint)bytesPerPixel);
-    }
+        => (nuint)UiTextureLayout.ByteCount(format, width, height);
 
     private uint AllocateBindlessTextureSlot(ImageView view, bool isFontTexture)
     {

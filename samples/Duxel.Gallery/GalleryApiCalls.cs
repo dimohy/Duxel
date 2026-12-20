@@ -185,6 +185,61 @@ internal static class GalleryApiCalls
             draw.AddPolyline([start, handle.Value, bend, end], false, new(121, 148, 180));
             draw.AddBezierCubic(start, handle.Value, bend, end, new(255, 190, 74), 2, 32);
         }),
+        "UiTsncTextureSet.Read" or "UiTsncTextureSet.Prepare" => Draw((UiImmediateContext ui, byte[] bundle, UiState<UiMeshMaterial?> binding) =>
+        {
+            if (ui.IsPresentationPass && binding.Value is null)
+            {
+                var source = UiTsncTextureSet.Read(bundle);
+                var prepared = source.Prepare(ui.TextureFeatures, UiTsncMode.Inline);
+                binding.Value = prepared.Upload(ui);
+            }
+        }),
+        "UiTsncTextureSet.TranscodeAtLoad" or "UiTsncTextureSet.DecodeAtLoad" or "UiMeshMaterial.UploadBlocks" or
+            "UiMeshMaterial.UploadDecoded" or "UiBlockTexture.ReadDds" =>
+            Draw((UiImmediateContext ui, UiTsncTextureSet source, byte[]? colorDds, UiState<UiMeshMaterial?> binding) =>
+        {
+            if (!ui.IsPresentationPass || binding.Value != null) return;
+            var features = ui.TextureFeatures;
+            if (features.MaterialMaps && features.BlockCompression)
+            {
+                var maps = source.TranscodeAtLoad();
+                if (colorDds != null) maps = maps with { BaseColor = UiBlockTexture.ReadDds(colorDds) };
+                binding.Value = UiMeshMaterial.UploadBlocks(ui, maps);
+            }
+            else
+                binding.Value = UiMeshMaterial.UploadDecoded(ui, source.DecodeAtLoad(!features.MaterialMaps));
+        }),
+        "UiMeshMaterial.Release" => Draw((UiImmediateContext ui, UiState<UiMeshMaterial?> binding, bool leaving) =>
+        {
+            if (!leaving || !ui.IsPresentationPass) return;
+            binding.Value?.Release(ui);
+            binding.Value = null;
+        }),
+        "UiImmediateContext.SubmitMaterialMesh" => Draw((UiImmediateContext ui, UiMeshGeometry mesh, UiMeshView view, UiMeshInstance[] instances, UiMeshMaterial material, UiRect area) =>
+        {
+            var scene = new UiLayer3D(System.Numerics.Matrix4x4.Identity) { Viewport = area, DepthScopeId = 1 };
+            if (ui.BeginLayer("surface", new UiLayerOptions(false, 1, default) { Scene3D = scene }))
+                ui.SubmitMaterialMesh(mesh, view, instances, material);
+            ui.EndLayer();
+        }),
+        "UiImmediateContext.GetRendererFrameMetrics" => Draw((UiImmediateContext ui, System.Action<double> record) =>
+        {
+            var metrics = ui.GetRendererFrameMetrics();
+            if (ui.IsPresentationPass && !metrics.PresentationReused && metrics.GpuRenderMicroseconds > 0)
+                record(metrics.GpuRenderMicroseconds);
+        }),
+        "UiImmediateContext.GetFont" or "UiFontAtlasBuilder.MeasureCachePixels" or "UiDrawListBuilder.AddRectFilled" =>
+            Draw((UiImmediateContext ui, UiRect area, UiState<UiFontAtlas?> last, UiState<float> ratio) =>
+        {
+            var atlas = ui.GetFont();
+            if (!object.ReferenceEquals(last.Value, atlas))
+            {
+                var (raw, saved) = UiFontAtlasBuilder.MeasureCachePixels(atlas);
+                ratio.Value = raw > 0 ? saved / (float)raw : 0;
+                last.Value = atlas;
+            }
+            ui.GetWindowDrawList().AddRectFilled(area with { Width = area.Width * ratio.Value }, new(106, 229, 201));
+        }),
         "UiImmediateContext.SubmitMeshBuffer" => Draw((UiImmediateContext ui, UiMeshGeometry mesh, UiMeshView view, UiMeshInstanceBuffer instances, UiRect area) =>
         {
             var scene = new UiLayer3D(System.Numerics.Matrix4x4.Identity) { Viewport = area, DepthScopeId = 1 };

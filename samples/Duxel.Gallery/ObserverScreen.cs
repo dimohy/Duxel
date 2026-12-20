@@ -22,6 +22,13 @@ internal sealed partial class ObserverScreen : UiScreen, IDisposable
     }
 
     private readonly IObserverPage[] _pages;
+    private readonly MaterialLabPage _materials = new();
+    private readonly FontAtlasPage _atlas = new();
+    internal void ReleaseLabTextures(UiImmediateContext ui, string? active = null)
+    {
+        if (active != MaterialLabPage.PageTitle) _materials.Release(ui);
+        if (active != FontAtlasPage.PageTitle) _atlas.Release(ui);
+    }
     private readonly GalleryPageFrame?[] _pageFrames;
     private readonly UiState<string?> _selection = new("개요");
     private readonly GalleryNavigation _navigation;
@@ -306,6 +313,8 @@ internal sealed partial class ObserverScreen : UiScreen, IDisposable
             new MotionCurvesPage(),
             new BezierPage(),
             new WindpostPage(),
+            _materials,
+            _atlas,
             new ParticleSimulationPage(),
             SvgPage,
             WidgetLayoutPage,
@@ -487,6 +496,7 @@ internal sealed partial class ObserverScreen : UiScreen, IDisposable
         if (!statusInTitleBar)
             _pageStatus?.Render(ui);
         ui.SetRepaintHighlights(_repaintHighlights.Value);
+        if (ui.IsPresentationPass) ReleaseLabTextures(ui, SelectedPage);
         BeginPageProfile();
         for (var index = 0; index < _pages.Length; index++)
         {

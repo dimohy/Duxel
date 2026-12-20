@@ -132,6 +132,12 @@ if (args is [var svgCodeScrollOutput, "gallery-svg-code-scroll"])
     return;
 }
 
+if (args is [var compressionOutput, "texture-compression", .. var bundles])
+{
+    TextureCompressionTests.Run(compressionOutput, bundles);
+    return;
+}
+
 if (args is [var meshPassOutput, "mesh-pass-benchmark", .. var meshOptions] && meshOptions is [] or ["vsync"])
 {
     MeshPassBenchmark.Run(meshPassOutput, meshOptions.Length != 0);

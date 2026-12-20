@@ -499,7 +499,7 @@ public static partial class UiFontAtlasBuilder
 
 	internal static UiFontAtlas CreateFromTtfMerged(
 		IReadOnlyList<UiFontSource> sources, int fontSize, int atlasWidth, int atlasHeight,
-		int padding, int oversample, bool includeKerning, bool persist, bool allowMissing = false)
+		int padding, int oversample, bool includeKerning, bool persist, bool allowMissing = false, bool compactHeight = false)
 	{
 		if (sources.Count == 0)
 		{
@@ -511,9 +511,10 @@ public static partial class UiFontAtlasBuilder
 			throw new InvalidOperationException("Oversample must be >= 1.");
 		}
 
+		ArgumentOutOfRangeException.ThrowIfNegative(padding);
 		var glyphRasterizer = ResolveGlyphRasterizer();
 		var request = PrepareRequest(sources, fontSize, atlasWidth, atlasHeight, padding, oversample,
-			includeKerning, glyphRasterizer.CacheKeyTag);
+			includeKerning, glyphRasterizer.CacheKeyTag, compactHeight);
 		var orderedSources = request.Sources;
 		var directory = GetCacheDirectory();
 		if (TryGetAtlas(request, directory, out var cached))
@@ -526,8 +527,13 @@ public static partial class UiFontAtlasBuilder
 		var descent = primary.Descent * primaryScale;
 		var lineGap = primary.LineGap * primaryScale;
 
-		var pixels = new byte[checked(atlasWidth * atlasHeight * 4)];
-		EnsureAtlasHasWhitePixel(atlasWidth, atlasHeight, pixels);
+		if (atlasWidth <= 0 || atlasHeight <= 0)
+			throw new InvalidOperationException("Font atlas size must be positive.");
+		// Scalar glyphs need only alpha. Promote once on the first subpixel glyph,
+		// including earlier sources in a merged atlas.
+		byte[]? pixels = null;
+		var storageHeight = compactHeight ? 0 : atlasHeight;
+		var format = UiTextureFormat.R8GlyphAlpha;
 		var glyphs = new Dictionary<int, UiGlyphInfo>(orderedSources[0].Codepoints.Count);
 		var kerning = new Dictionary<uint, float>();
 		var x = padding;
@@ -579,7 +585,34 @@ public static partial class UiFontAtlasBuilder
 					throw new InvalidOperationException("Font atlas size is insufficient for glyph set.");
 				}
 
-				BlitAlpha(pixels, atlasWidth, atlasHeight, x, y, bitmap);
+				// App atlases grow by whole powers of two. A guard row prevents linear
+				// sampling from clamping to the last glyph. Explicit builder sizes stay exact.
+				int required = Math.Min(atlasHeight, y + bitmap.Height + 1);
+				if (storageHeight < required)
+				{
+					storageHeight = CompactHeight(atlasHeight, required);
+					if (pixels != null) Array.Resize(ref pixels, format.ByteCount(atlasWidth, storageHeight));
+				}
+				if (pixels is null)
+				{
+					if (bitmap.HasRgb) format = UiTextureFormat.Rgba8Unorm;
+					pixels = new byte[format.ByteCount(atlasWidth, storageHeight)];
+					pixels.AsSpan(0, format.BlockBytes()).Fill(255);
+				}
+				else if (format == UiTextureFormat.R8GlyphAlpha && bitmap.HasRgb)
+				{
+					pixels = UiTextureLayout.ExpandGlyphAlpha(pixels);
+					format = UiTextureFormat.Rgba8Unorm;
+				}
+				if (format == UiTextureFormat.R8GlyphAlpha)
+				{
+					for (int row = 0; row < bitmap.Height; row++)
+						bitmap.Alpha.AsSpan(row * bitmap.Width, bitmap.Width).CopyTo(pixels.AsSpan((y + row) * atlasWidth + x));
+					// A transparent first texel at zero padding leaves the reserved white pixel untouched.
+					if (x == 0 && y == 0 && pixels[0] == 0) pixels[0] = 255;
+				}
+				else
+					BlitAlpha(pixels, atlasWidth, storageHeight, x, y, bitmap);
 
 				var uv = new UiRect(
 					x / (float)atlasWidth,
@@ -616,7 +649,22 @@ public static partial class UiFontAtlasBuilder
 		}
 
 		var fallback = ResolveFallbackCodepoint(glyphs);
-		var atlas = new UiFontAtlas(atlasWidth, atlasHeight, UiTextureFormat.Rgba8Unorm, pixels, glyphs, kerning, ascent, descent, lineGap, fallback);
+		if (pixels is null)
+		{
+			if (storageHeight == 0) storageHeight = CompactHeight(atlasHeight, 1);
+			pixels = new byte[format.ByteCount(atlasWidth, storageHeight)];
+			pixels[0] = 255;
+		}
+		if (storageHeight != atlasHeight)
+		{
+			float scale = atlasHeight / storageHeight;
+			foreach (var (code, glyph) in glyphs)
+			{
+				var uv = glyph.UvRect;
+				glyphs[code] = glyph with { UvRect = new(uv.X, uv.Y * scale, uv.Width, uv.Height * scale) };
+			}
+		}
+		var atlas = new UiFontAtlas(atlasWidth, storageHeight, format, pixels, glyphs, kerning, ascent, descent, lineGap, fallback);
 		if (unavailable != 0)
 		{
 			// Do not publish a partial result for an explicit request for the same set.
@@ -627,6 +675,12 @@ public static partial class UiFontAtlasBuilder
 		if (persist && directory is not null)
 			WriteAtlas(directory, request.Key, atlas);
 		return atlas;
+	}
+
+	private static int CompactHeight(int height, int required)
+	{
+		while (height % 2 == 0 && height / 2 >= required) height /= 2;
+		return height;
 	}
 
 	private static IPlatformGlyphBitmapRasterizer ResolveGlyphRasterizer() =>
@@ -726,7 +780,7 @@ public static partial class UiFontAtlasBuilder
 		var atlasWidth = cellWidth * columns;
 		var atlasHeight = cellHeight * rows;
 
-		var pixels = new byte[atlasWidth * atlasHeight * 4];
+		var pixels = new byte[checked(atlasWidth * atlasHeight)];
 		var glyphs = new Dictionary<int, UiGlyphInfo>(glyphCount);
 		var kerning = new Dictionary<uint, float>();
 		var glyphPixelWidth = glyphWidth * scale;
@@ -755,25 +809,7 @@ public static partial class UiFontAtlasBuilder
 		}
 
 		var fallback = ResolveFallbackCodepoint(glyphs);
-		return new UiFontAtlas(atlasWidth, atlasHeight, UiTextureFormat.Rgba8Unorm, pixels, glyphs, kerning, glyphPixelHeight, 0, padding, fallback);
-	}
-
-	private static void EnsureAtlasHasWhitePixel(int width, int height, byte[] pixels)
-	{
-		if (width <= 0 || height <= 0)
-		{
-			throw new InvalidOperationException("Font atlas size must be positive.");
-		}
-
-		if (pixels.Length < 4)
-		{
-			throw new InvalidOperationException("Font atlas buffer must contain at least one pixel.");
-		}
-
-		pixels[0] = 255;
-		pixels[1] = 255;
-		pixels[2] = 255;
-		pixels[3] = 255;
+		return new UiFontAtlas(atlasWidth, atlasHeight, UiTextureFormat.R8CoverageUnorm, pixels, glyphs, kerning, glyphPixelHeight, 0, padding, fallback);
 	}
 
 	private static int ResolveFallbackCodepoint(IReadOnlyDictionary<int, UiGlyphInfo> glyphs)
@@ -819,11 +855,7 @@ public static partial class UiFontAtlasBuilder
 							continue;
 						}
 
-						var index = (py * width + px) * 4;
-						pixels[index + 0] = 255;
-						pixels[index + 1] = 255;
-						pixels[index + 2] = 255;
-						pixels[index + 3] = 255;
+						pixels[py * width + px] = 255;
 					}
 				}
 			}

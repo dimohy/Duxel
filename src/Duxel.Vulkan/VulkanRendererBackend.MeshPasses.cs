@@ -37,19 +37,17 @@ public sealed unsafe partial class VulkanRendererBackend
     }
 
     private Pipeline _meshShadowPipeline, _meshPostPipeline;
-    private readonly Dictionary<UiMeshBatch, MeshPass> _meshPassByBatch = [];
     private readonly List<MeshPass> _meshPasses = [];
     private int _meshPassCount, _meshOffscreenCalls, _meshShadowCalls, _meshPostPasses;
     private ulong _meshEffectTargetBytes;
 
     private void ResetMeshPasses()
     {
-        _meshPassByBatch.Clear();
         _meshPassCount = _meshOffscreenCalls = _meshShadowCalls = _meshPostPasses = 0;
         _meshEffectTargetBytes = 0;
     }
 
-    private void PrepareMeshPass(UiDrawList list, UiVector2 scale)
+    private MeshPass? PrepareMeshPass(UiDrawList list, UiVector2 scale)
     {
         var commands = list.Commands.AsSpan();
         UiMeshBatch? first = null;
@@ -63,7 +61,7 @@ public sealed unsafe partial class VulkanRendererBackend
                 break;
             }
         }
-        if (first == null) return;
+        if (first == null) return null;
 
         var post = first.View.PostEffects.Enabled;
         if (_meshPasses.Count == _meshPassCount) _meshPasses.Add(new());
@@ -81,8 +79,6 @@ public sealed unsafe partial class VulkanRendererBackend
             }
             if (batch.View != first.View || (post && command.ClipRect != clip))
                 throw new InvalidOperationException("Mesh effects require a shared view and clip within a layer.");
-            if (!_meshPassByBatch.TryAdd(batch, pass))
-                throw new InvalidOperationException("A mesh batch with effects can belong to only one draw in the frame.");
         }
 
         if (first.View.ShadowMap.Enabled)
@@ -108,6 +104,7 @@ public sealed unsafe partial class VulkanRendererBackend
             EnsureMeshTarget(ref pass.Post, width, height, _swapchainFormat, _msaaSampleCount);
         }
         else ReleaseMeshTarget(ref pass.Post, true);
+        return pass;
     }
 
     private void EnsureMeshTarget(ref MeshTarget? target, int width, int height, Format format, SampleCountFlags samples)
@@ -230,7 +227,7 @@ public sealed unsafe partial class VulkanRendererBackend
         };
         BeginRendering(cb, &info, extent, color.Format, target.Samples);
         BindGlobalBindlessTextureSet(cb);
-        _vk.CmdBindPipeline(cb, PipelineBindPoint.Graphics, shadow ? _meshShadowPipeline : _meshPipeline);
+        Pipeline activePipeline = default;
         _vk.CmdSetViewport(cb, 0, 1, &viewport);
         _vk.CmdSetScissor(cb, 0, 1, &scissor);
         // Offscreen passes have their own binding state. Reuse repeated
@@ -242,14 +239,22 @@ public sealed unsafe partial class VulkanRendererBackend
             if (command.UserData is not UiMeshBatch batch || command.Opacity <= 0) continue;
             if (!_textures.TryGetValue(command.TextureId, out var texture))
                 throw new InvalidOperationException("Missing texture for mesh effect pass.");
-            var mesh = _meshCache[batch.Geometry];
+            var pipeline = shadow ? _meshShadowPipeline : SelectMeshPipeline(batch);
+            if (activePipeline.Handle != pipeline.Handle)
+            {
+                _vk.CmdBindPipeline(cb, PipelineBindPoint.Graphics, pipeline);
+                activePipeline = pipeline;
+            }
+            var draw = _meshDraws[batch];
+            var mesh = draw.Geometry;
             var push = new MeshPush
             {
-                Opacity = command.Opacity, Vertices = mesh.Vertices.Address, Frame = _meshFrameAddress + _meshAddresses[batch]
+                Opacity = command.Opacity, Vertices = mesh.Vertices.Address, Frame = _meshFrameAddress + draw.Offset
             };
             var textureIndex = CommandTextureIndex(command, texture, false);
             _vk.CmdPushConstants(cb, _pipelineLayout, ShaderStageFlags.VertexBit, 16, (uint)sizeof(MeshPush), &push);
             PushTextureIndexIfNeeded(cb, textureIndex, false, ref descriptor);
+            if (!shadow && batch.Material is { } material) PushMaterial(cb, material);
             if (lastIndices.Handle != mesh.Indices.Buffer.Handle)
             {
                 _vk.CmdBindIndexBuffer(cb, mesh.Indices.Buffer, 0, IndexType.Uint32);

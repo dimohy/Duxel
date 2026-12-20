@@ -259,13 +259,13 @@ public sealed unsafe partial class VulkanRendererBackend
             && _transferQueueFamily != _graphicsQueueFamily;
     }
 
-    private CommandBuffer BeginStagingUpload(nuint size, out nuint stagingOffset)
+    private CommandBuffer BeginStagingUpload(nuint size, out nuint stagingOffset, nuint alignment = 4)
     {
         _stagingLastUsedFrame = _frameIndex;
         RecordUploadStagingBytes(size);
         EnsureStagingBuffer(size);
 
-        var nextOffset = AlignStagingUploadOffset(_stagingBatchOffset);
+        var nextOffset = AlignStagingUploadOffset(_stagingBatchOffset, alignment);
         if (_uploadBatchingEnabled
             && _uploadBatchDepth > 0
             && _uploadBatchRecording
@@ -277,7 +277,7 @@ public sealed unsafe partial class VulkanRendererBackend
         var commandBuffer = BeginSingleTimeCommands();
         if (_uploadBatchingEnabled && _uploadBatchDepth > 0)
         {
-            nextOffset = AlignStagingUploadOffset(_stagingBatchOffset);
+            nextOffset = AlignStagingUploadOffset(_stagingBatchOffset, alignment);
             if (nextOffset + size > _stagingBufferSize)
             {
                 throw new InvalidOperationException("Staging upload range exceeds the staging buffer size.");
@@ -293,9 +293,8 @@ public sealed unsafe partial class VulkanRendererBackend
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static nuint AlignStagingUploadOffset(nuint offset)
+    private static nuint AlignStagingUploadOffset(nuint offset, nuint alignment = 4)
     {
-        const nuint alignment = 4;
         return (offset + alignment - 1) & ~(alignment - 1);
     }
 

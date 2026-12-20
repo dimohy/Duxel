@@ -137,6 +137,8 @@ internal static class GalleryText
         var cjk = Path.Combine(AppContext.BaseDirectory, "Assets", "Fonts", "NotoSansCJK", "NotoSansCJKsc-Regular.otf");
         return fonts with
         {
+            // Keep the fast startup atlas unchanged. Include two Hangul examples in the final bitmap atlas.
+            InitialRanges = [.. fonts.InitialRanges, new('한', '한'), new('글', '글')],
             DirectTextSecondaryFontPath = cjk,
             Typography = fonts.Typography with { SecondaryRegular = cjk, SecondarySemibold = cjk, SecondaryBold = cjk }
         };
@@ -243,9 +245,10 @@ internal sealed class GalleryLocalizedScreen : UiScreen, IDisposable
 
     public override void Render(UiImmediateContext ui)
     {
-        if (_requested != _active)
+        if (_requested != _active && ui.IsPresentationPass)
         {
             var previous = _observer;
+            previous.ReleaseLabTextures(ui);
             _active = _requested;
             _observer = CreateObserver();
             _observer.SelectedPage = previous.SelectedPage;

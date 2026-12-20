@@ -222,6 +222,33 @@ async function exercise(page, base) {
     await waitFor(() => duxel.stats.renderer.postPasses === 0);
     assert(!noShadows.equals(await page.screenshot({ clip })), "The post-process switch should change the scene");
 
+    const material = await select("Texture compression");
+    assert(material.meshes > 0, "A direct-text browser should draw the fallback material");
+    const centerCrop = async name => {
+        const bounds = await element(name + " 미리 보기", "Pane");
+        return { x: Math.round(bounds.x + bounds.w * .23) - 36, y: Math.round(bounds.y + (bounds.h - 36) / 2) - 36,
+            width: 72, height: 72 };
+    };
+    const glaze = await centerCrop("텍스처 압축");
+    const litGlaze = await page.screenshot({ clip: glaze });
+    for (const mode of ["RGBA8", "BC1", "BC7", "TSNC"]) {
+        await click(mode, "Button");
+        await waitFor(value => duxel.semantics().some(n => n.name.includes(value + " 선택") && n.name.includes("RGBA8 기본 색상")), mode);
+    }
+    await click("색상만 보기", "Switch");
+    assert(!litGlaze.equals(await page.screenshot({ clip: glaze })), "A lit sphere and its base color should differ");
+    await snapshot("compression");
+    await select("Font atlas");
+    const glyph = await centerCrop("글꼴 아틀라스");
+    const firstGlyph = await page.screenshot({ clip: glyph });
+    await click("다음 글자", "Button");
+    assert(!firstGlyph.equals(await page.screenshot({ clip: glyph })), "The displayed glyph must change");
+    await click("이전 글자", "Button");
+    assert(firstGlyph.equals(await page.screenshot({ clip: glyph })), "Selecting the same glyph restores its pixels");
+    await click("픽셀 격자", "Switch");
+    assert(!firstGlyph.equals(await page.screenshot({ clip: glyph })), "The grid and filtered texture must differ");
+    await snapshot("font-atlas");
+
     // A new page resets demo state and clears the search filter for the complete navigation run.
     await open("?lang=en&theme=light");
     await checkWebHeader(page, false);

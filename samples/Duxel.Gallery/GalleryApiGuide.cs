@@ -69,6 +69,8 @@ internal static class GalleryApiGuide
             "Layers and caching" => ["UiImmediateContext.BeginLayer", "UiImmediateContext.TryReplayLayer", "UiImmediateContext.EndLayer"],
             "Camera and picking" => ["UiCamera2D", "UiCamera2D.WithZoomAt", "UiCamera2D.PanByScreenDelta", "UiCamera2D.ScreenToWorld"],
             "GPU particle simulation" => ["UiDrawListBuilder.AddGpuParticles"],
+            MaterialLabPage.PageTitle => ["UiTsncTextureSet.Read", "UiTsncTextureSet.Prepare", "UiTsncTextureSet.TranscodeAtLoad", "UiTsncTextureSet.DecodeAtLoad", "UiBlockTexture.ReadDds", "UiMeshMaterial.UploadBlocks", "UiMeshMaterial.UploadDecoded", "UiImmediateContext.SubmitMaterialMesh", "UiImmediateContext.GetRendererFrameMetrics", "UiMeshMaterial.Release"],
+            FontAtlasPage.PageTitle => ["UiImmediateContext.GetFont", "UiFontAtlasBuilder.MeasureCachePixels", "UiDrawListBuilder.AddImage", "UiDrawListBuilder.AddRectFilled"],
             WindpostPage.PageTitle => ["UiImmediateContext.SubmitMeshBuffer", "UiImmediateContext.SubmitMesh", "UiDrawListBuilder.AddMesh", "UiImmediateContext.BeginLayer", "UiImmediateContext.EndLayer"],
             "Motion and easing" => ["UiImmediateContext.AnimateFloat", "UiAnimationCurve.Evaluate"],
             BezierPage.PageTitle => ["UiDrawListBuilder.AddBezierCubic", "UiDrawListBuilder.AddPolyline", "UiImmediateContext.CaptureLeftPointer"],

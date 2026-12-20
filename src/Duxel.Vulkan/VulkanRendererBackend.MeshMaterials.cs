@@ -1,0 +1,116 @@
+using System.Runtime.InteropServices;
+using Duxel.Core;
+
+namespace Duxel.Vulkan;
+
+public sealed unsafe partial class VulkanRendererBackend
+{
+    // Mesh shaders use their own camera. Borrow the layer transform range for these
+    // per-draw constants so every lane sees the same slots and decoder address.
+    [StructLayout(LayoutKind.Sequential)]
+    private struct MaterialBinding
+    {
+        public uint Second, Third, Fourth, Activation;
+        public ulong Model;
+        public uint SecondOffset, LastOffset;
+    }
+
+    private readonly Pipeline[] _materialPipelines = new Pipeline[5];
+    private struct ResidentModel
+    {
+        public MeshBuffer Buffer;
+        public long LastUse;
+        public uint SecondOffset, LastOffset;
+    }
+
+    private readonly Dictionary<UiTsncDecoder, ResidentModel> _models = [];
+
+    private int MaterialIndex(UiMeshMaterial material) => material.Decoder is not { } model
+        ? 0 : (model.Width == 16 ? 1 : 2) + (UseVectorDecoder(model) ? 2 : 0);
+
+    private Pipeline SelectMeshPipeline(UiMeshBatch batch) => batch.Material is { } m
+        ? _materialPipelines[MaterialIndex(m)] : _meshPipeline;
+
+    private void PrepareMaterial(UiMeshMaterial material)
+    {
+        int index = MaterialIndex(material);
+        if (_materialPipelines[index].Handle == 0)
+        {
+            var name = index switch
+            {
+                0 => "mesh_maps", 1 => "mesh_tsnc16", 2 => "mesh_tsnc32",
+                3 => "mesh_tsnc16_nv", _ => "mesh_tsnc32_nv"
+            };
+            fixed (Pipeline* target = &_materialPipelines[index])
+                CreateCustomDepthPipeline(LoadEmbeddedShader("Duxel.Vulkan.Shaders.mesh.vert.spv"),
+                    LoadEmbeddedShader($"Duxel.Vulkan.Shaders.{name}.frag.spv"), target, DepthPass.Mesh);
+        }
+        if (material.Decoder is not { } model) return;
+        if (!_models.TryGetValue(model, out var cached))
+        {
+            if (UseVectorDecoder(model))
+                cached.Buffer = UploadVectorModel(model, out cached.SecondOffset, out cached.LastOffset);
+            else
+            {
+                cached.Buffer = AllocateMeshBuffer(model.ModelBytes);
+                model.Weights.AsSpan().CopyTo(new Span<float>(cached.Buffer.Data, model.Weights.Length));
+                _meshGeometryBytes += (ulong)model.ModelBytes;
+            }
+        }
+        cached.LastUse = _meshFrameId;
+        _models[model] = cached;
+    }
+
+    private const ShaderStageFlags MeshStages = ShaderStageFlags.VertexBit | ShaderStageFlags.FragmentBit;
+
+    private void PushMaterial(CommandBuffer cb, UiMeshMaterial material)
+    {
+        var binding = BindMaterial(material);
+        _vk.CmdPushConstants(cb, _pipelineLayout, MeshStages, 48, (uint)sizeof(MaterialBinding), &binding);
+    }
+
+    private MaterialBinding BindMaterial(UiMeshMaterial material)
+    {
+        var model = material.Decoder;
+        uint Slot(UiTextureId id)
+        {
+            if (!_textures.TryGetValue(id, out var resource))
+                throw new InvalidOperationException($"Missing mesh material texture {id.Value}.");
+            if (model != null && resource.Format != Format.Bc1RgbUnormBlock)
+                throw new InvalidOperationException("TSNC requires four linear BC1 surfaces.");
+            return resource.SlotIndex;
+        }
+        _ = Slot(material.PrimaryTexture);
+        var resident = model == null ? default : _models[model];
+        return new()
+        {
+            Second = Slot(material.Second),
+            Third = Slot(material.Third),
+            Fourth = model == null ? 0 : Slot(material.Fourth),
+            Activation = (uint)(model?.Activation ?? 0),
+            Model = resident.Buffer.Address,
+            SecondOffset = resident.SecondOffset,
+            LastOffset = resident.LastOffset
+        };
+    }
+
+    private void TrimModels()
+    {
+        if (_models.Count == 0 || _meshFrameId % 30 != 0) return;
+        foreach (var (model, resident) in _models)
+        {
+            if (_meshFrameId - resident.LastUse <= 120) continue;
+            ReleaseMeshBuffer(resident.Buffer, true);
+            _models.Remove(model);
+        }
+    }
+
+    private void DestroyMaterials()
+    {
+        foreach (var resident in _models.Values) ReleaseMeshBuffer(resident.Buffer, false);
+        _models.Clear();
+        foreach (var pipeline in _materialPipelines)
+            if (pipeline.Handle != 0) _vk.DestroyPipeline(_device, pipeline, null);
+        Array.Clear(_materialPipelines);
+    }
+}

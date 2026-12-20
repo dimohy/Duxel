@@ -18,6 +18,14 @@ internal static class FontAtlasCacheTests
             float sourceScale, float renderScale, out GlyphRasterizationResult result)
         {
             Calls.Enqueue(code);
+            if (code == 'Z')
+            {
+                // Cross bit 31 and the last partial mask word. Change only the atlas
+                // width to exercise packed and dense storage with the same pixels.
+                var rgb = Enumerable.Range(0, 63 * 23 * 3).Select(i => (byte)(1 + i % 255)).ToArray();
+                result = new(63, 23, Enumerable.Repeat((byte)255, 63 * 23).ToArray(), true, 0, -23, 63, rgb);
+                return true;
+            }
             result = new(2, 1, [(byte)code, 125], true, 1, -4, 6,
                 code == 'B' ? [45, 65, 100, 30, 50, 70] : null);
             return true;
@@ -79,7 +87,16 @@ internal static class FontAtlasCacheTests
             .Single(file => Path.GetFileName(Path.GetDirectoryName(file)) != "glyphs");
         var glyphFile = Directory.GetFiles(Path.Combine(Path.GetDirectoryName(atlasFile)!, "glyphs"), "*.bin").Single();
         check(probe.Calls.Count == 2 && log.Count(v => v == "FontAtlasCache[Saved]") == 1
-            && new FileInfo(atlasFile).Length < original.Pixels.Length, "Font cache compacts a sparse atlas and records a successful write");
+            && new FileInfo(atlasFile).Length < original.Pixels.AsSpan().LastIndexOfAnyExcept((byte)0),
+            "Mixed grayscale and subpixel glyphs use less space than the populated RGBA prefix");
+        void CheckPayload(UiFontAtlas atlas, string file)
+        {
+            var (pixels, cached) = UiFontAtlasBuilder.MeasureCachePixels(atlas);
+            long metadata = 40 + 7 * sizeof(int) + 40L * atlas.Glyphs.Count + 8L * atlas.Kerning.Count + sizeof(ulong);
+            check(pixels == atlas.Pixels.Length && cached == new FileInfo(file).Length - metadata,
+                $"Reported cache payload equals the serialized pixels including the mask at width {atlas.Width}");
+        }
+        CheckPayload(original, atlasFile);
         check(ReferenceEquals(original, Build(second, "B AA")), "Identical font files share the in-process atlas");
 
         Reset();
@@ -158,6 +175,11 @@ internal static class FontAtlasCacheTests
         var options = new DuxelFontOptions { PrimaryFontPath = Path.Combine(fonts, "malgun.ttf"), SecondaryFontPath = null };
         var app = DuxelApp.BuildFontAtlas(options, ['a', '한'], useStartupSettings: false);
         check(app.Glyphs.ContainsKey('한') && app.Glyphs.ContainsKey('a'), "A single primary font includes both Korean and ASCII in the app atlas");
+        check(app.Height < options.AtlasHeight, "The app packs unused atlas rows");
+        Reset();
+        var compact = DuxelApp.BuildFontAtlas(options, ['한', 'a'], useStartupSettings: false);
+        check(log.Contains("FontAtlasCache[DiskHit]") && Same(app, compact) && compact.Height == app.Height,
+            "A compact app atlas retains its height and coordinates on disk");
         Reset();
         var partial = DuxelApp.BuildFontAtlas(options, ['a', 0xFFFF], useStartupSettings: false);
         check(!partial.Glyphs.ContainsKey(0xFFFF) && partial.Glyphs.ContainsKey('a') && probe.Calls.IsEmpty
@@ -187,6 +209,17 @@ internal static class FontAtlasCacheTests
         check(Same(swapped, UiFontAtlasBuilder.CreateFromTtfMerged(mixed, 16, 256, 128, includeKerning: false)),
             "A secondary glyph uses the new primary baseline when repacked");
         Environment.SetEnvironmentVariable(Enabled, "1");
+
+        foreach (int width in new[] { 65, 97, 192, 257 })
+        {
+            Reset();
+            var files = Directory.GetFiles(Path.GetDirectoryName(atlasFile)!, "*.bin");
+            var rgb = Build(first, "Z", width, kerning: false);
+            CheckPayload(rgb, Directory.GetFiles(Path.GetDirectoryName(atlasFile)!, "*.bin").Except(files).Single());
+            Reset();
+            check(Same(rgb, Build(first, "Z", width, kerning: false)) && probe.Calls.IsEmpty
+                && log.Contains("FontAtlasCache[DiskHit]"), $"Lossless RGB atlas reload at width {width}");
+        }
 
         Reset();
         Environment.SetEnvironmentVariable(Cache, "relative-cache");

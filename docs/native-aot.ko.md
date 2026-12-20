@@ -58,7 +58,7 @@ wc -c out/native/duxel_hello
 
 ## YAML 실습실을 포함한 갤러리 배포하기
 
-[Windows x64용 ZIP 파일](https://github.com/dimohy/Duxel/releases/download/v0.5.2/Duxel.Gallery-0.5.2-win-x64-nativeaot.zip)을 내려받아 압축을 모두 풀고 `Duxel.Gallery.exe`를 실행하세요. DLL과 글꼴, 데이터 폴더는 압축을 푼 위치에 그대로 두세요. Vulkan을 지원하는 드라이버가 필요합니다.
+[Windows x64용 ZIP 파일](https://github.com/dimohy/Duxel/releases/download/v0.6.1/Duxel.Gallery-0.6.1-win-x64-nativeaot.zip)을 내려받아 압축을 모두 풀고 `Duxel.Gallery.exe`를 실행하세요. DLL과 글꼴, 데이터 폴더는 압축을 푼 위치에 그대로 두세요. Vulkan을 지원하는 드라이버가 필요합니다.
 
 직접 ZIP을 만들려면 Windows에 [NativeAOT 빌드 도구](https://learn.microsoft.com/ko-kr/dotnet/core/deploying/native-aot/)와 `global.json`에서 지정한 SDK를 설치합니다. 저장소 루트에서 PowerShell 7.4 이상으로 다음 명령을 실행하세요. 실행할 때마다 새 출력 폴더를 지정합니다.
 

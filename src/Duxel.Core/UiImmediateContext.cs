@@ -59,6 +59,8 @@ public sealed partial class UiImmediateContext
     private readonly Action? _requestFrame;
     internal Action? FrameRequestCallback => _requestFrame;
     internal bool UseR8ParagraphCoverage { get; init; }
+    internal Func<UiTextureFeatures>? QueryTextureFeatures { get; init; }
+    public UiTextureFeatures TextureFeatures => QueryTextureFeatures?.Invoke() ?? default;
     private Func<float, UiFontResource?>? _resolveFontResource;
     private string? _directTextPrimaryFontPath;
     private string? _directTextSecondaryFontPath;

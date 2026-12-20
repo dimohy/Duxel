@@ -57,7 +57,11 @@ public sealed class GalleryReferenceGenerator : IIncrementalGenerator
         Add("Duxel.Material3.Material3Theme", "Scope");
         Add("Duxel.Core.UiDrawListBuilder", "AddSprites", "AddSpriteInstances", "AddImage", "AddGpuParticles", "AddMesh", "AddRectFilled", "AddLine", "AddBezierCubic", "AddPolyline");
         Add("Duxel.Core.UiAnimationCurve", "Evaluate");
-        Add("Duxel.Core.UiImmediateContext", "BeginLayer", "EndLayer", "TryReplayLayer", "SubmitMeshBuffer", "SubmitMesh", "AnimateFloat", "PushClipRect", "PopClipRect", "CaptureLeftPointer");
+        Add("Duxel.Core.UiImmediateContext", "BeginLayer", "EndLayer", "TryReplayLayer", "SubmitMeshBuffer", "SubmitMesh", "SubmitMaterialMesh", "GetFont", "GetRendererFrameMetrics", "AnimateFloat", "PushClipRect", "PopClipRect", "CaptureLeftPointer");
+        Add("Duxel.Core.UiFontAtlasBuilder", "MeasureCachePixels");
+        Add("Duxel.Core.UiTsncTextureSet", "Read", "Prepare", "TranscodeAtLoad", "DecodeAtLoad");
+        Add("Duxel.Core.UiBlockTexture", "ReadDds");
+        Add("Duxel.Core.UiMeshMaterial", "UploadBlocks", "UploadDecoded", "Release");
         Add("Duxel.Core.UiCamera2D", "WithZoomAt", "PanByScreenDelta", "ScreenToWorld");
         foreach (var name in new[] { "UiSvg", "UiLocalization", "UiCodeView", "UiCodeCompletionRequest", "UiCodeCompletionList", "UiCodeCompletion", "UiCodeSignatureHelp", "UiCodeSignature", "UiCodeParameter", "UiCSharpCall", "UiCamera2D", "UiInlineText", "UiParallaxCamera" })
             Constructors(name);

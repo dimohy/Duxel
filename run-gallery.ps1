@@ -9,6 +9,7 @@ param(
     [string[]]$VerifyPages,
     [string]$VerificationOutput,
     [string]$SourceRoot,
+    [string]$BuildId,
     [ValidateSet('net8.0-windows', 'net9.0-windows', 'net10.0-windows', 'net11.0-windows')]
     [string]$TargetFramework = 'net11.0-windows',
     [switch]$NoRestore
@@ -35,7 +36,7 @@ foreach ($requiredPath in @($project, $buildScript)) {
         throw "Gallery source is missing $requiredPath"
     }
 }
-$cacheRoot = Join-Path $source 'artifacts/gallery-launcher'
+$cacheRoot = Get-GalleryCacheRoot -Source $source -BuildId $BuildId
 $artifacts = Join-Path $cacheRoot 'source-build'
 if ($verificationMode -or $env:DUXEL_SAMPLE_AUTO_EXIT_SECONDS) { $artifacts = Join-Path $cacheRoot 'verification-build' }
 $buildOutput = Join-Path $artifacts "gallery/$TargetFramework"

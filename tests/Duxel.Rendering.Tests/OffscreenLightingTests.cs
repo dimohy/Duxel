@@ -10,6 +10,36 @@ internal static class OffscreenLightingTests
             if (!condition) throw new InvalidOperationException(reason);
         }
 
+        var relief = new UiRelief();
+        var sheet = new UiOffscreenSurface(267, 257);
+        var paper = new UiColor(180, 140, 100, 196);
+        int left = 16 + 19 * sheet.Width;
+        sheet.Clear(paper);
+        sheet.Depth[left] = 0;
+        sheet.Depth[left + 1] = 0;
+        sheet.Colors[left + 1] = default;
+        relief.Shade(sheet, new(-3, 0), .5f, radius: 0);
+        Check(sheet.Colors[left - 3] == new UiColor(90, 70, 50, 196) && sheet.Colors[left - 2] == paper &&
+            sheet.Colors[left] == paper && sheet.Depth[left - 3] == 1 && sheet.Depth[left] == 0,
+            "A visible near surface casts across a tile edge while transparent pixels, alpha and depth are preserved.");
+        void ReliefPass(bool parallel)
+        {
+            sheet.Clear(paper);
+            for (int i = 0; i < sheet.Depth.Length; i += 997) sheet.Depth[i] = .25f;
+            relief.Shade(sheet, new(7.5f, -9.5f), radius: 8, parallel: parallel);
+        }
+        ReliefPass(false);
+        var reference = sheet.View.Snapshot();
+        ReliefPass(true);
+        Check(sheet.RgbaPixels.SequenceEqual(reference.RgbaPixels),
+            "Parallel filtered shadows match the serial output on odd dimensions and partial tiles.");
+        sheet.Clear(paper);
+        relief.Shade(sheet, new(7.5f, -9.5f), radius: 8);
+        Check(sheet.Colors.IndexOfAnyExcept(paper) < 0, "Reusing the shadow map leaves no old silhouettes.");
+        sheet.Depth[2] = float.NaN;
+        try { relief.Shade(sheet, Vector2.UnitX); throw new InvalidOperationException("Accepted NaN relief depth."); }
+        catch (ArgumentException) { }
+
         var up = new UiOffscreenSurface(5, 3);
         up.Clear(default, .1f);
         var pair = new UiImageData(2, 1, [255, 255, 255, 255, 0, 0, 0, 255]);

@@ -169,6 +169,8 @@ public sealed class UiFontAtlasState
             return Array.Empty<byte>();
         }
 
+        if (_atlas.Format is UiTextureFormat.R8CoverageUnorm or UiTextureFormat.R8GlyphAlpha)
+            return _atlas.Pixels.ToArray();
         var rgba = _atlas.Pixels;
         var alpha = new byte[rgba.Length / 4];
         for (var i = 0; i < alpha.Length; i++)
@@ -181,7 +183,14 @@ public sealed class UiFontAtlasState
 
     public byte[] GetTexDataAsRGBA32()
     {
-        return _atlas?.Pixels ?? Array.Empty<byte>();
+        if (_atlas is null) return [];
+        if (_atlas.Format == UiTextureFormat.R8GlyphAlpha)
+            return UiTextureLayout.ExpandGlyphAlpha(_atlas.Pixels);
+        if (_atlas.Format != UiTextureFormat.R8CoverageUnorm) return _atlas.Pixels;
+        var rgba = new byte[checked(_atlas.Pixels.Length * 4)];
+        for (int i = 0; i < _atlas.Pixels.Length; i++)
+            rgba.AsSpan(i * 4, 4).Fill(_atlas.Pixels[i]);
+        return rgba;
     }
 
     public IReadOnlyList<UiFontRange> GetGlyphRangesDefault() =>

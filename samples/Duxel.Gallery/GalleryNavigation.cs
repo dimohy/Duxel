@@ -219,7 +219,11 @@ internal sealed class GalleryNavigation : IDisposable
              new(BezierPage.PageTitle, BezierPage.PageTitle, BezierPage.PageTitle,
                  new(2026, 12, 12, 21, 8, 0, TimeSpan.FromHours(9))),
              new(WindpostPage.PageTitle, WindpostPage.PageTitle, WindpostPage.PageTitle,
-                 new(2026, 12, 13, 9, 12, 0, TimeSpan.FromHours(9)))],
+                 new(2026, 12, 13, 9, 12, 0, TimeSpan.FromHours(9))),
+             new(MaterialLabPage.PageTitle, MaterialLabPage.PageTitle, MaterialLabPage.PageTitle,
+                 new(2026, 12, 20, 21, 14, 0, TimeSpan.FromHours(9))),
+             new(FontAtlasPage.PageTitle, FontAtlasPage.PageTitle, FontAtlasPage.PageTitle,
+                 new(2026, 12, 20, 21, 14, 0, TimeSpan.FromHours(9)))],
             preferredPage: true, kind: GalleryDestinationKind.Duxel);
         AddSection("Clipping, masks and projection", "Inspect coverage, grouping and compositing", media,
             [new("렌더링", "Rendering", "렌더링")],

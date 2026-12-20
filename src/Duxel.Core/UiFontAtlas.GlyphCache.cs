@@ -111,7 +111,7 @@ public static partial class UiFontAtlasBuilder
 		var key = PageKey(face, page);
 		try
 		{
-			using var reader = ReadEntry(Path.Combine(directory, "glyphs", key + ".bin"), key, GlyphMagic, MaxPageBytes, 0, out _);
+			using var reader = ReadEntry(Path.Combine(directory, "glyphs", key + ".bin"), key, GlyphMagic, MaxPageBytes, 0, out _, out _);
 			if (reader is null)
 				return [];
 

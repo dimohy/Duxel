@@ -84,9 +84,13 @@ internal static unsafe partial class BrowserRenderer
                 RenderLists(id, group.Bounds, group.PixelWidth, group.PixelHeight, group.DrawLists);
                 continue;
             }
-            fixed (byte* pixels = update.RgbaPixels.Span)
-                Texture(id, (int)update.Kind, (int)update.Format, update.Width, update.Height,
-                    update.X, update.Y, update.RegionWidth, update.RegionHeight, (int)pixels, update.RgbaPixels.Length,
+            if (update.Kind != UiTextureUpdateKind.Destroy && update.Format.IsBlockCompressed())
+                throw new NotSupportedException("Use the uncompressed texture variant on browser renderers.");
+            bool glyph = update.Format == UiTextureFormat.R8GlyphAlpha;
+            var payload = glyph ? UiTextureLayout.ExpandGlyphAlpha(update.RgbaPixels.Span) : update.RgbaPixels;
+            fixed (byte* pixels = payload.Span)
+                Texture(id, (int)update.Kind, (int)(glyph ? UiTextureFormat.Rgba8Unorm : update.Format), update.Width, update.Height,
+                    update.X, update.Y, update.RegionWidth, update.RegionHeight, (int)pixels, payload.Length,
                     update.IsColorImage, update.PreserveColorChannels);
         }
         if (_repairs.Count != 0)
@@ -268,6 +272,8 @@ internal static unsafe partial class BrowserRenderer
 
     private static void DrawMesh(UiMeshBatch mesh)
     {
+        if (mesh.Material is not null)
+            throw new NotSupportedException("Select the base color mesh on this renderer.");
         int id = Models.GetValue(mesh.Geometry, static _ => new()).Id;
         if (!HasModel(id))
         {

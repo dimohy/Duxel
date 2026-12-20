@@ -4,6 +4,8 @@
 
 From the repository root, run `./run-gallery.ps1` on Windows or `./run-gallery-linux.ps1` on Linux. Above the search box, choose **All themes**, **Shared controls**, **Fluent 2**, **Material 3** or **Liquid Glass**. On phones the menu stays open while you switch themes so you can choose a page.
 
+Open **Rendering experiments** to [compare texture formats and inspect individual glyphs](texture-compression.md#compare-formats-in-the-gallery). To isolate concurrent builds, pass a distinct `-BuildId` to each source launcher, for example `./run-gallery.ps1 -BuildId review1`. The default launcher cache stays separate.
+
 In the browser, look for the Gallery logo, name and version above the theme selector. On desktop, the window title includes the version, leaving more room for the menu.
 
 The Gallery has 60 Fluent 2 widgets, 159 Material 3 widgets and [Liquid Glass](liquid-glass.md) with 20 widgets and one transition. [Gallery navigation](../samples/Duxel.Gallery/GalleryNavigation.cs) counts registered widget examples. The [Material 3 inventory](material3-coverage.md) counts 152 public AndroidX 1.5.0 component names.

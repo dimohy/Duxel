@@ -95,6 +95,11 @@ public enum StructureType : int
     PhysicalDeviceDescriptorIndexingFeatures = 1000161001,
     BufferDeviceAddressInfo = 1000244001,
     PhysicalDeviceBufferDeviceAddressFeatures = 1000257000,
+    PhysicalDeviceShaderFloat16Int8Features = 1000082000,
+    PhysicalDeviceVulkanMemoryModelFeatures = 1000211000,
+    PhysicalDeviceCooperativeVectorFeaturesNV = 1000491000,
+    PhysicalDeviceCooperativeVectorPropertiesNV = 1000491001,
+    ConvertCooperativeVectorMatrixInfoNV = 1000491004,
 }
 
 [Flags]
@@ -348,6 +353,7 @@ public enum ComponentSwizzle : int
     Identity = 0,
     One = 2,
     Red = 3,
+    Green = 4,
 }
 
 [Flags]
@@ -409,10 +415,16 @@ public enum Format : int
     R32G32B32Sfloat = 106,
     R32G32B32A32Sfloat = 109,
     R8Unorm = 9,
+    R8G8Unorm = 16,
     R8G8B8A8Unorm = 37,
     R8G8B8A8Srgb = 43,
     B8G8R8A8Unorm = 44,
     B8G8R8A8Srgb = 50,
+    Bc1RgbUnormBlock = 131,
+    Bc1RgbSrgbBlock = 132,
+    Bc5UnormBlock = 141,
+    Bc7UnormBlock = 145,
+    Bc7SrgbBlock = 146,
 }
 
 public enum FrontFace : int

@@ -84,7 +84,8 @@ public sealed unsafe partial class VulkanRendererBackend
         if (command.SecondaryTextureId is not { } secondaryId)
             return black.SlotIndex | (command.TintFromTextureAlpha ? TintFromTextureAlphaModeBit
                 : (font ? SubpixelCoverageModeBit : 0u)
-                    | (_colorImageTextures.Contains(command.TextureId) ? PremultipliedImageModeBit : 0u));
+                    // With nearest sampling R8/R8 restores RGB=1 for nonzero alpha, zero otherwise.
+                    | (black.GlyphAlpha || _colorImageTextures.Contains(command.TextureId) ? PremultipliedImageModeBit : 0u));
         if (!_textures.TryGetValue(secondaryId, out var secondary))
             throw new InvalidOperationException(command.IsBackdropComposite
                 ? "Backdrop composition white reference texture is missing."

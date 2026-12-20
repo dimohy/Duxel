@@ -24,6 +24,7 @@ internal static class PresentationTestPlatform
             throw new InvalidOperationException("Explicit native16px font preflight has insufficient visible ink.");
     }
 
+    internal static IPlatformBackend CreatePixelSized(int width, int height) => Create(width, height);
     internal static IPlatformBackend Create() => Create(320, 240);
 
     internal static IPlatformBackend Create(int width, int height) => new LinuxX11PlatformBackend(new(width, height,

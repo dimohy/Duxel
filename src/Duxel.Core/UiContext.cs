@@ -255,6 +255,8 @@ public sealed partial class UiContext(
     }
 
     internal bool UseR8ParagraphCoverage { get; init; }
+    /// <summary>Optional lazy renderer capability query for custom hosts. Unset hosts use the portable path.</summary>
+    public Func<UiTextureFeatures>? QueryTextureFeatures { get; init; }
     internal bool UseProjectedGlyphText { get; set; }
 
     public void SetPlatformTextBackend(IPlatformTextBackend? textBackend)
@@ -1028,7 +1030,7 @@ public sealed partial class UiContext(
                 directTextEnabled: _directTextEnabled,
                 directTextFallbackEnabled: _directTextFallbackEnabled,
                 platformTextBackend: _platformTextBackend
-            ) { UseR8ParagraphCoverage = UseR8ParagraphCoverage };
+            ) { UseR8ParagraphCoverage = UseR8ParagraphCoverage, QueryTextureFeatures = QueryTextureFeatures };
             _immediateContext = ui;
             ui.TextureContentRevision = _textureContentRevision;
             ui.TextureContentVersions = _textureContentVersions;

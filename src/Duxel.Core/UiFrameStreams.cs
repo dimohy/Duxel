@@ -66,7 +66,7 @@ internal sealed class UiFrameStreams(Stack<UiFrameStreams> pool)
     // A public copy of a draw list can outlive its original draw data.
     internal static object? Detach(object? payload) => payload switch
     {
-        UiMeshBatch { FrameOwned: true } m => new UiMeshBatch(m.Geometry, m.View, m.Instances, m.Texture, m.Joints),
+        UiMeshBatch { FrameOwned: true } m => new UiMeshBatch(m.Geometry, m.View, m.Instances, m.Texture, m.Joints, m.Material),
         _ => payload
     };
 }
@@ -107,19 +107,27 @@ public sealed partial class UiImmediateContext
         instances.Clear();
     }
 
+    /// <summary>Submit a mapped material. Roughness and metallic instance values multiply the corresponding channels.</summary>
+    public void SubmitMaterialMesh(UiMeshGeometry geometry, in UiMeshView view, ReadOnlySpan<UiMeshInstance> instances,
+        UiMeshMaterial material, ReadOnlySpan<Matrix4x4> joints = default)
+    {
+        ArgumentNullException.ThrowIfNull(material);
+        SubmitMeshCore(geometry, view, instances, material.PrimaryTexture, joints, null, material.Resolve(this));
+    }
+
     private void SubmitMeshCore(UiMeshGeometry geometry, in UiMeshView view, ReadOnlySpan<UiMeshInstance> instances,
-        UiTextureId texture, ReadOnlySpan<Matrix4x4> joints, UiMeshInstanceBuffer? source)
+        UiTextureId texture, ReadOnlySpan<Matrix4x4> joints, UiMeshInstanceBuffer? source, UiMeshMaterial? material = null)
     {
         if (!IsPresentationPass) return;
         var draw = GetWindowDrawList();
         var viewport = draw.RequireMeshViewport();
         if (IsRetainedDrawing())
         {
-            draw.AppendMesh(new(geometry, view, instances, texture, joints), viewport);
+            draw.AppendMesh(new(geometry, view, instances, texture, joints, material), viewport);
             return;
         }
         var batch = FrameStreams.NextMesh();
-        batch.Set(geometry, view, instances, texture, joints, source);
+        batch.Set(geometry, view, instances, texture, joints, source, material);
         draw.AppendMesh(batch, viewport);
     }
 }

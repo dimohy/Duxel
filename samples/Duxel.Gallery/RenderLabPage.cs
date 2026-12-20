@@ -58,6 +58,22 @@ internal abstract class RenderLabPage : IObserverPage, IObserverNaturalPage, IGa
     protected static UiWidget Switch(string label, Func<bool> read, Action<bool> write) =>
         Fluent.Switch(label, new UiBinding<bool>(read, write));
 
+    protected static void DrawBar(UiImmediateContext ui, UiRect row, string name, int bytes, int maximum, bool selected)
+    {
+        if (row.Width < 1) return;
+        var ink = selected ? new UiColor(124, 246, 218) : new UiColor(218, 232, 249);
+        string value = bytes < 1024 ? $"{bytes} B" : $"{bytes / 1024d:0.#} KiB";
+        float length = ui.CalcTextSize(value).X;
+        var text = row with { Height = row.Height - 7 };
+        ui.DrawTextAligned(text with { Width = row.Width - length - 4 }, name, ink);
+        ui.DrawTextAligned(text, value, ink, UiItemHorizontalAlign.Right);
+        var bar = new UiRect(row.X, row.Y + row.Height - 7, row.Width, 4);
+        var draw = ui.GetWindowDrawList();
+        draw.AddRectFilled(bar, new(55, 78, 102));
+        if (bytes > 0 && maximum > 0)
+            draw.AddRectFilled(bar with { Width = row.Width * bytes / maximum }, selected ? ink : new(115, 167, 226));
+    }
+
     private GallerySample<UiWidget> CreateSample()
     {
         var example = GetType().Name;

@@ -9,7 +9,9 @@ public sealed unsafe partial class VulkanRendererBackend
     private Pipeline _meshPipeline;
     private readonly Dictionary<UiMeshGeometry, ResidentMesh> _meshCache = [];
     private readonly List<UiMeshGeometry> _idleMeshes = [];
-    private readonly Dictionary<UiMeshBatch, ulong> _meshAddresses = [];
+    // Resolve each batch once. Shadow, offscreen and main draws share the same frame record.
+    private readonly record struct MeshDraw(ResidentMesh Geometry, MeshPass? Pass, ulong Offset);
+    private readonly Dictionary<UiMeshBatch, MeshDraw> _meshDraws = [];
     private MeshBuffer[] _meshFrames = [];
     private ulong _meshFrameAddress;
     private long _meshFrameId;
@@ -52,7 +54,7 @@ public sealed unsafe partial class VulkanRendererBackend
         return result;
     }
 
-    private void UseMesh(UiMeshGeometry geometry)
+    private ResidentMesh UseMesh(UiMeshGeometry geometry)
     {
         if (!_meshCache.TryGetValue(geometry, out var resident))
         {
@@ -75,6 +77,7 @@ public sealed unsafe partial class VulkanRendererBackend
             }
         }
         resident.LastUse = _meshFrameId;
+        return resident;
     }
 
     // The selected slot has passed its fence. Other slots can still read their own frame records.
@@ -83,9 +86,10 @@ public sealed unsafe partial class VulkanRendererBackend
         _meshCalls = _meshInstances = 0;
         _meshTriangles = 0;
         _meshGeometryBytes = _meshFrameBytes = 0;
-        _meshAddresses.Clear();
+        _meshDraws.Clear();
         ResetMeshPasses();
         _meshFrameId++;
+        TrimModels();
         if (_meshCache.Count != 0 && _meshFrameId % 30 == 0)
         {
             foreach (var (key, value) in _meshCache)
@@ -107,7 +111,7 @@ public sealed unsafe partial class VulkanRendererBackend
         }
         if (_meshPipeline.Handle == 0)
         {
-            if (sizeof(UiMeshVertex) != 56 || sizeof(UiMeshInstance) != 96 || sizeof(MeshHeader) != 272)
+            if (sizeof(UiMeshVertex) != 56 || sizeof(UiMeshInstance) != 96 || sizeof(MeshHeader) != 272 || sizeof(MaterialBinding) != 32)
                 throw new InvalidOperationException("Incompatible mesh shader layout.");
             fixed (Pipeline* pipeline = &_meshPipeline)
                 CreateCustomDepthPipeline(LoadEmbeddedShader("Duxel.Vulkan.Shaders.mesh.vert.spv"),
@@ -119,11 +123,19 @@ public sealed unsafe partial class VulkanRendererBackend
             if ((list.GetCommandFeatures() & UiDrawCommandFeatures.Mesh) == 0) continue;
             if (list.Scene3D is not { WriteDepth: true, Viewport: not null })
                 throw new InvalidOperationException("Meshes require an explicit viewport and depth writes.");
-            PrepareMeshPass(list, data.FramebufferScale);
+            var pass = PrepareMeshPass(list, data.FramebufferScale);
             foreach (ref readonly var command in list.Commands.AsSpan())
             {
-                if (command.UserData is not UiMeshBatch batch || !_meshAddresses.TryAdd(batch, (ulong)size)) continue;
-                UseMesh(batch.Geometry);
+                if (command.UserData is not UiMeshBatch batch) continue;
+                ref var draw = ref CollectionsMarshal.GetValueRefOrAddDefault(_meshDraws, batch, out var exists);
+                if (exists)
+                {
+                    if (pass != null || draw.Pass != null)
+                        throw new InvalidOperationException("A mesh batch with effects can belong to only one draw in the frame.");
+                    continue;
+                }
+                draw = new(UseMesh(batch.Geometry), pass, (ulong)size);
+                if (batch.Material is { } material) PrepareMaterial(material);
                 size = checked(size + sizeof(MeshHeader) + batch.Instances.Length * sizeof(UiMeshInstance)
                     + batch.Joints.Length * sizeof(Matrix4x4));
             }
@@ -138,18 +150,21 @@ public sealed unsafe partial class VulkanRendererBackend
             ReleaseMeshBuffer(frame, true);
             frame = replacement;
         }
-        foreach (var (batch, offset) in _meshAddresses)
+        foreach (var (batch, draw) in _meshDraws)
         {
-            var start = (byte*)frame.Data + offset;
-            _meshPassByBatch.TryGetValue(batch, out var pass);
+            var start = (byte*)frame.Data + draw.Offset;
+            var pass = draw.Pass;
+            var instances = batch.Instances;
+            var joints = batch.Joints;
             *(MeshHeader*)start = new MeshHeader
             {
-                View = batch.View, InstanceCount = batch.Instances.Length, JointCount = batch.Joints.Length,
+                View = batch.View, InstanceCount = instances.Length, JointCount = joints.Length,
                 ShadowSlot = pass?.Shadow?.Color.SlotIndex ?? 0, PostSlot = pass?.Post?.Color.SlotIndex ?? 0
             };
-            var instances = (UiMeshInstance*)(start + sizeof(MeshHeader));
-            batch.Instances.CopyTo(new Span<UiMeshInstance>(instances, batch.Instances.Length));
-            batch.Joints.CopyTo(new Span<Matrix4x4>(instances + batch.Instances.Length, batch.Joints.Length));
+            var instanceData = (UiMeshInstance*)(start + sizeof(MeshHeader));
+            instances.CopyTo(new Span<UiMeshInstance>(instanceData, instances.Length));
+            var jointData = (Matrix4x4*)(instanceData + instances.Length);
+            if (!joints.IsEmpty) joints.CopyTo(new Span<Matrix4x4>(jointData, joints.Length));
         }
         _meshFrameAddress = frame.Address;
         _meshFrameBytes = (ulong)size;
@@ -165,6 +180,7 @@ public sealed unsafe partial class VulkanRendererBackend
     private void DestroyMeshResources()
     {
         DestroyMeshPasses();
+        DestroyMaterials();
         foreach (var mesh in _meshCache.Values)
         {
             ReleaseMeshBuffer(mesh.Vertices, false);
@@ -173,7 +189,7 @@ public sealed unsafe partial class VulkanRendererBackend
         foreach (var frame in _meshFrames) ReleaseMeshBuffer(frame, false);
         _meshFrames = [];
         _meshCache.Clear();
-        _meshAddresses.Clear();
+        _meshDraws.Clear();
         if (_meshPipeline.Handle != 0) _vk.DestroyPipeline(_device, _meshPipeline, null);
         _meshPipeline = default;
     }

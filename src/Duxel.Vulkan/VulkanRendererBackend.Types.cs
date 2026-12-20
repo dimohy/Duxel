@@ -62,6 +62,7 @@ public sealed unsafe partial class VulkanRendererBackend
         public readonly int Height;
         public readonly Format Format;
         public readonly bool ReusableText;
+        public readonly bool GlyphAlpha;
         public readonly ulong AllocationBytes;
         public readonly StaticMemorySlice TextMemory;
 
@@ -75,7 +76,8 @@ public sealed unsafe partial class VulkanRendererBackend
             Format format,
             ulong allocationBytes,
             bool reusableText = false,
-            StaticMemorySlice textMemory = default
+            StaticMemorySlice textMemory = default,
+            bool glyphAlpha = false
         )
         {
             Image = image;
@@ -86,6 +88,7 @@ public sealed unsafe partial class VulkanRendererBackend
             Height = height;
             Format = format;
             ReusableText = reusableText;
+            GlyphAlpha = glyphAlpha;
             AllocationBytes = allocationBytes;
             TextMemory = textMemory;
         }

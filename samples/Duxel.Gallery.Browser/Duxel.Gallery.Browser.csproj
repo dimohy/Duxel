@@ -67,6 +67,7 @@
     <EmbeddedResource Include="../../src/Duxel.Fluent2/Assets/FluentIcons/*.json" LogicalName="$(GalleryResourcePrefix)GalleryIcons.%(Filename)%(Extension)" />
     <EmbeddedResource Include="../Duxel.Gallery/*.cs" LogicalName="$(GalleryResourcePrefix)GallerySource.%(Filename)%(Extension)" />
   </ItemGroup>
+  <Import Project="../Duxel.Gallery/Gallery.Materials.targets" />
   <Import Project="../Duxel.Gallery/Gallery.Yaml.targets" />
   <Import Project="../Duxel.Gallery/Gallery.Verification.targets" />
   <Import Project="../../src/Duxel.Browser.App/buildTransitive/Duxel.Browser.App.targets" />
