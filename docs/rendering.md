@@ -2,6 +2,8 @@
 
 [한국어](rendering.ko.md) · [Gallery](gallery-navigation.md) · [Measurements](desktop-comparison.md#vulkan-rendering-benchmark)
 
+See [compressed textures and mesh materials](texture-compression.md) for BC1/5/7, TSNC and a Vulkan sample.
+
 ## Vulkan support
 
 Duxel prefers a compatible GPU over a CPU-based Vulkan driver, then uses the highest Vulkan version supported by the chosen device and loader, up to Vulkan 1.4. It uses core dynamic rendering on 1.3 and newer. On 1.4, it can also supply the default graphics shaders directly at pipeline creation through core `maintenance5`. On 1.2, Duxel uses `VK_KHR_dynamic_rendering` when available and the Vulkan 1.2 render-pass API otherwise.
@@ -18,7 +20,7 @@ CodeView packs syntax-highlighted text and line numbers into a shared texture, s
 
 Two Duxel apps running under the same user account can reuse font and Vulkan data without exchanging files themselves. For example, if one app prepares 95 Latin characters and 511 Hangul syllables, a second app that needs one more syllable can reuse all 606 glyphs and render just the extra one. This applies to the TrueType bitmap atlas. Direct text layout, application state and game saves stay separate.
 
-Both apps need a build that supports `FontAtlasCache/v6`. Duxel 0.4.786 uses the older format. The first v6 run creates new entries and leaves older files intact.
+Both apps need a build that supports `FontAtlasCache/v6`. Duxel 0.6 reuses compatible glyph pages and writes [compact atlases](texture-compression.md#fonts) under distinct keys. Older files remain intact.
 
 - Duxel identifies fonts by their contents. A different installation path, file name, timestamp or display language does not prevent reuse. Keep the font size, scale, oversampling and rasterizer settings consistent. Custom rasterizers must change `IPlatformGlyphBitmapRasterizer.CacheKeyTag` when their output changes.
 - An exact match also requires the same characters, font priorities, atlas dimensions, padding and kerning settings. If these differ, Duxel can still pack compatible glyphs into a new atlas. It stores only requested glyphs in pages of 256 code points.
@@ -58,7 +60,7 @@ For a pannable scene, use [`UiCamera2D`](../src/Duxel.Core/UiCamera2D.cs) from `
 
 In Gallery, open **Combined examples → Moonlake** to play or pause the scene, read the API notes and switch between the exact C# files used by the build. **Project board · Fluent 2** follows a release checklist from a sortable task table and editor to progress and recent activity. **Document library · Material 3** lets you organize a weekend trip, search and sort documents, edit notes, and prepare the whole travel pack for offline use with undo. The document library uses sample data.
 
-Add [Duxel.Scenes](https://www.nuget.org/packages/Duxel.Scenes/0.5.2) to your app. Keep one `MoonlakeScene` per view and pass the drawing area and time. See [games and the editor](game.md) for the 3D mesh API.
+Add [Duxel.Scenes](https://www.nuget.org/packages/Duxel.Scenes/0.6.0) to your app. Keep one `MoonlakeScene` per view and pass the drawing area and time. See [games and the editor](game.md) for the 3D mesh API.
 
 ```csharp
 private readonly Duxel.Scenes.MoonlakeScene _lake = new();

@@ -1,10 +1,11 @@
 using Duxel.Core;
 using Duxel.Platform.Linux;
 
+var textures = args is [_, _, _, _, _, _, _, "texture-compression", ..];
 var glyphReplay = args is [_, _, _, _, _, _, _, "glyph-texture-replay", _, _, _];
 var outlineProbe = args is [_, _, _, _, _, _, _, "glyph-outline-projected-gpu", _];
-if ((!glyphReplay && !outlineProbe && args.Length is not (7 or 8)) || !int.TryParse(args[1], out var slots) || slots is not (1 or 3)
-    || args.Length == 8 && args[7] is not ("skeleton" or "text-baseline" or "paragraph-geometry" or "styled-paragraph" or "styled-paragraph-raster" or "inline-paragraph-cache"
+if ((!textures && !glyphReplay && !outlineProbe && args.Length is not (7 or 8)) || !int.TryParse(args[1], out var slots) || slots is not (1 or 3)
+    || !textures && args.Length == 8 && args[7] is not ("skeleton" or "text-baseline" or "paragraph-geometry" or "styled-paragraph" or "styled-paragraph-raster" or "inline-paragraph-cache"
         or "host-pixels" or "tree-gpu" or "tree-label-gpu" or "container-pixels" or "virtual-list-pixels" or "virtual-list-host-pixels"
         or "virtual-list-rtl-pixels" or "virtual-grid-pixels" or "virtual-grid-host-pixels" or "clip-host-pixels"
         or "projected-clip-bench" or "projected-image-clip-bench" or "early-init-cleanup" or "svg-replacement-pressure"
@@ -20,7 +21,9 @@ Environment.SetEnvironmentVariable("DUXEL_VK_PROFILE", "1");
 Environment.SetEnvironmentVariable("DUXEL_VK_PROFILE_EVERY", "100000");
 try
 {
-    if (args.Length == 8 && args[7] == "text-image-memory")
+    if (textures)
+        TextureCompressionTests.Run(args[0], args[8..]);
+    else if (args.Length == 8 && args[7] == "text-image-memory")
         TextImageMemoryTests.Run(args[0]);
     else if (glyphReplay)
         GlyphTextureReplayTests.Run(args[0], slots, args[8], args[9], args[10]);

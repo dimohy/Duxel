@@ -1,4 +1,6 @@
+using System.Buffers;
 using System.Buffers.Binary;
+using System.Numerics;
 using System.IO.Hashing;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
@@ -41,10 +43,12 @@ public static partial class UiFontAtlasBuilder
 	}
 
 	private static AtlasRequest PrepareRequest(IReadOnlyList<UiFontSource> sources, int fontSize, int width,
-		int height, int padding, int oversample, bool includeKerning, string rasterizer)
+		int height, int padding, int oversample, bool includeKerning, string rasterizer, bool compactHeight = false)
 	{
 		using var bytes = new MemoryStream();
 		using var writer = new BinaryWriter(bytes);
+		writer.Write(AtlasMagic);
+		writer.Write(compactHeight);
 		writer.Write(width);
 		writer.Write(height);
 		writer.Write(padding);
@@ -117,7 +121,9 @@ public static partial class UiFontAtlasBuilder
 
 	// Both file types use a versioned header, the requested key and a checksum.
 	// Reject a torn file or a valid entry copied to the wrong key before parsing counts.
-	private const uint AtlasMagic = 0x36415844; // DXA6
+	private const uint AtlasMagic = 0x38415844; // DXA8
+	private const uint AlphaAtlasMagic = 0x38535844; // DXS8
+	private const uint SparseAtlasMagic = 0x38505844; // DXP8
 	private const uint GlyphMagic = 0x36475844; // DXG6
 	private const int HeaderSize = sizeof(uint) + 32 + sizeof(int);
 	private const int ChecksumSize = sizeof(ulong);
@@ -149,9 +155,10 @@ public static partial class UiFontAtlasBuilder
 		return DuxelRuntimeCache.TryWrite(path, buffer, category, EmitDiagnostics, tail: pixels);
 	}
 
-	private static BinaryReader? ReadEntry(string path, string key, uint magic, long maxBytes, int textureSize, out byte[] pixels)
+	private static BinaryReader? ReadEntry(string path, string key, uint magic, long maxBytes, int textureSize, out byte[] pixels, out bool alphaOnly, int maxHeight = 0)
 	{
 		pixels = [];
+		alphaOnly = false;
 		if (!File.Exists(path))
 			return null;
 
@@ -159,7 +166,12 @@ public static partial class UiFontAtlasBuilder
 			bufferSize: 4096, FileOptions.SequentialScan);
 		Span<byte> header = stackalloc byte[HeaderSize];
 		stream.ReadExactly(header);
-		if (BinaryPrimitives.ReadUInt32LittleEndian(header) != magic
+		var storedMagic = BinaryPrimitives.ReadUInt32LittleEndian(header);
+		alphaOnly = magic == AtlasMagic && storedMagic == AlphaAtlasMagic;
+		if (alphaOnly) textureSize /= 4;
+		bool sparse = magic == AtlasMagic && storedMagic == SparseAtlasMagic;
+		if (sparse) maxBytes += MaskBytes(textureSize / 4) + sizeof(int);
+		if ((!alphaOnly && !sparse && storedMagic != magic)
 			|| !header.Slice(sizeof(uint), 32).SequenceEqual(Convert.FromHexString(key)))
 			throw new InvalidDataException("Cache version or key mismatch.");
 
@@ -170,27 +182,118 @@ public static partial class UiFontAtlasBuilder
 		var data = GC.AllocateUninitializedArray<byte>((int)length);
 		header.CopyTo(data);
 		stream.ReadExactly(data.AsSpan(HeaderSize));
+		if (maxHeight > 0)
+		{
+			if (length < HeaderSize + sizeof(int) + ChecksumSize)
+				throw new InvalidDataException("Missing atlas height.");
+			int height = BinaryPrimitives.ReadInt32LittleEndian(data.AsSpan(HeaderSize));
+			if (height <= 0 || height > maxHeight || CompactHeight(maxHeight, height) != height)
+				throw new InvalidDataException("Invalid atlas height.");
+			textureSize = textureSize / maxHeight * height;
+			if (used > textureSize) throw new InvalidDataException("Atlas data exceeds its height.");
+		}
 		pixels = new byte[textureSize];
 		stream.ReadExactly(pixels.AsSpan(0, used));
 		var payload = data.AsSpan(0, data.Length - ChecksumSize);
 		if (Checksum(payload, pixels.AsSpan(0, used)) != BinaryPrimitives.ReadUInt64LittleEndian(data.AsSpan(payload.Length)))
 			throw new InvalidDataException("Cache checksum mismatch.");
 
+		if (sparse)
+		{
+			// The mask table ends the checksummed metadata. Expand the dense prefix
+			// backwards inside the final pixel array, with no second bitmap on reads.
+			int count = BinaryPrimitives.ReadInt32LittleEndian(payload[^sizeof(int)..]);
+			if (count <= 0 || count > MaskBytes(textureSize / 4)
+				|| count > payload.Length - HeaderSize - 2 * sizeof(int) || ((count | used) & 3) != 0)
+				throw new InvalidDataException("Invalid atlas mask length.");
+			payload = payload[..^sizeof(int)];
+			ExpandAtlas(MemoryMarshal.Cast<byte, uint>(pixels.AsSpan()), used / 4, payload[^count..]);
+			payload = payload[..^count];
+		}
 		return new BinaryReader(new MemoryStream(data, HeaderSize, payload.Length - HeaderSize, writable: false));
+	}
+
+	private static int MaskBytes(int pixelCount) => ((pixelCount + 31) / 32) * sizeof(uint);
+
+	private static void ExpandAtlas(Span<uint> pixels, int remaining, ReadOnlySpan<byte> masks)
+	{
+		for (int offset = masks.Length - sizeof(uint); offset >= 0; offset -= sizeof(uint))
+		{
+			uint mask = BinaryPrimitives.ReadUInt32LittleEndian(masks[offset..]);
+			while (mask != 0)
+			{
+				int bit = BitOperations.Log2(mask);
+				int index = offset * 8 + bit;
+				if (--remaining < 0 || index < remaining || index >= pixels.Length)
+					throw new InvalidDataException("Invalid atlas mask.");
+				uint value = pixels[remaining];
+				pixels[remaining] = 0;
+				pixels[index] = value;
+				mask ^= 1u << bit;
+			}
+		}
+		if (remaining != 0) throw new InvalidDataException("Unused atlas pixels.");
+	}
+
+	// Preserve all four bytes, including mixed grayscale and subpixel glyphs.
+	// A mask bit marks each nonzero texel. Dense atlases keep their raw prefix.
+	private static void PackAtlas(ReadOnlySpan<uint> pixels, Span<uint> packed, BinaryWriter writer)
+	{
+		int count = 0;
+		for (int i = 0; i < pixels.Length; i += 32)
+		{
+			uint mask = 0;
+			int end = Math.Min(pixels.Length, i + 32);
+			for (int j = i; j < end; j++)
+			{
+				uint value = pixels[j];
+				if (value == 0) continue;
+				mask |= 1u << (j - i);
+				packed[count++] = value;
+			}
+			writer.Write(mask);
+		}
+		writer.Write(MaskBytes(pixels.Length));
+	}
+
+	/// <summary>
+	/// Compare the original pixel buffer with the lossless pixel payload of a TrueType atlas
+	/// cache entry, including its mask if present. Excludes font metrics and file headers.
+	/// Scans the pixels. Query once when the atlas changes, outside the hot draw path.
+	/// </summary>
+	public static (int PixelBytes, int CachedPixelBytes) MeasureCachePixels(UiFontAtlas atlas)
+	{
+		ArgumentNullException.ThrowIfNull(atlas);
+		var (used, retained) = AtlasLayout(atlas);
+		return (atlas.Pixels.Length, retained == used ? used : retained + MaskBytes(used / 4) + sizeof(int));
+	}
+
+	private static (int Used, int Retained) AtlasLayout(UiFontAtlas atlas)
+	{
+		int used = atlas.Pixels.AsSpan().LastIndexOfAnyExcept((byte)0) + 1;
+		if (atlas.Format == UiTextureFormat.Rgba8Unorm && used >= 128 && (used & 3) == 0)
+		{
+			var pixels = MemoryMarshal.Cast<byte, uint>(atlas.Pixels.AsSpan(0, used));
+			int retained = used - pixels.Count(0u) * 4;
+			if (retained + (long)MaskBytes(pixels.Length) + sizeof(int) < used * 7L / 8)
+				return (used, retained);
+		}
+		return (used, used);
 	}
 
 	private static void WriteAtlas(string directory, string key, UiFontAtlas atlas)
 	{
 		// Most of a default 1024 x 1024 atlas is transparent. Store the populated
 		// prefix and reconstruct the tail with the freshly allocated zeroed array.
-		int used = atlas.Pixels.AsSpan().LastIndexOfAnyExcept((byte)0) + 1;
-		long length = HeaderSize + 6 * sizeof(int)
+		var (used, retained) = AtlasLayout(atlas);
+		long length = HeaderSize + 7 * sizeof(int)
 			+ atlas.Glyphs.Count * (long)GlyphRecordSize + atlas.Kerning.Count * 8L + ChecksumSize;
 		if (length > Array.MaxLength)
 			return;
 		using var bytes = new MemoryStream((int)length);
 		bytes.Position = HeaderSize;
 		using var writer = new BinaryWriter(bytes);
+		writer.Write(atlas.Height);
 		writer.Write(atlas.Ascent);
 		writer.Write(atlas.Descent);
 		writer.Write(atlas.LineGap);
@@ -215,7 +318,23 @@ public static partial class UiFontAtlasBuilder
 			writer.Write(pair);
 			writer.Write(value);
 		}
-		if (WriteEntry(Path.Combine(directory, key + ".bin"), key, AtlasMagic, bytes, "FontAtlasCache", atlas.Pixels.AsSpan(0, used)))
+		var path = Path.Combine(directory, key + ".bin");
+		var prefix = atlas.Pixels.AsSpan(0, used);
+		bool alpha = atlas.Format == UiTextureFormat.R8GlyphAlpha;
+		if (retained < used)
+		{
+			var buffer = ArrayPool<byte>.Shared.Rent(retained);
+			try
+			{
+				var packed = buffer.AsSpan(0, retained);
+				PackAtlas(MemoryMarshal.Cast<byte, uint>(prefix), MemoryMarshal.Cast<byte, uint>(packed), writer);
+				if (WriteEntry(path, key, SparseAtlasMagic, bytes, "FontAtlasCache", packed))
+					EmitDiagnostics("FontAtlasCache[Saved]");
+			}
+			finally { ArrayPool<byte>.Shared.Return(buffer); }
+			return;
+		}
+		if (WriteEntry(path, key, alpha ? AlphaAtlasMagic : AtlasMagic, bytes, "FontAtlasCache", prefix))
 			EmitDiagnostics("FontAtlasCache[Saved]");
 	}
 
@@ -230,10 +349,11 @@ public static partial class UiFontAtlasBuilder
 		try
 		{
 			using var reader = ReadEntry(Path.Combine(directory, request.Key + ".bin"), request.Key, AtlasMagic,
-				128 + maxGlyphs * GlyphRecordSize + maxPairs * 8, (int)pixelCount * 4, out var pixels);
+				128 + maxGlyphs * GlyphRecordSize + maxPairs * 8, (int)pixelCount * 4, out var pixels, out var alphaOnly, request.Height);
 			if (reader is null)
 				return false;
 
+			var height = reader.ReadInt32();
 			var ascent = reader.ReadSingle();
 			var descent = reader.ReadSingle();
 			var lineGap = reader.ReadSingle();
@@ -260,7 +380,7 @@ public static partial class UiFontAtlasBuilder
 				if (!kerning.TryAdd(reader.ReadUInt32(), reader.ReadSingle()))
 					throw new InvalidDataException("Duplicate kerning entry.");
 
-			atlas = new UiFontAtlas(request.Width, request.Height, UiTextureFormat.Rgba8Unorm,
+			atlas = new UiFontAtlas(request.Width, height, alphaOnly ? UiTextureFormat.R8GlyphAlpha : UiTextureFormat.Rgba8Unorm,
 				pixels, glyphs, kerning, ascent, descent, lineGap, fallback);
 			return true;
 		}

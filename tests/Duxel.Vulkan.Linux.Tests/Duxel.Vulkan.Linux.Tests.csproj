@@ -15,6 +15,8 @@
     <ProjectReference Include="../../src/Duxel.Core.Dsl.Generator/Duxel.Core.Dsl.Generator.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
     <ProjectReference Include="../../src/Duxel.Platform.Linux/Duxel.Platform.Linux.csproj" />
     <ProjectReference Include="../../src/Duxel.Vulkan/Duxel.Vulkan.csproj" />
+    <Compile Include="../Duxel.Graphics.Tests/TextureCompressionTests.cs" Link="TextureCompressionTests.cs" />
+    <Compile Include="../Duxel.Graphics.Tests/TsncMaterialTests.cs" Link="TsncMaterialTests.cs" />
     <Compile Include="../Duxel.Graphics.Tests/PresentationReuseTests.cs" Link="PresentationReuseTests.cs" />
     <Compile Include="../Duxel.Graphics.Tests/ThemeTransitionRenderingTests.cs" Link="ThemeTransitionRenderingTests.cs" />
     <Compile Include="../Duxel.Graphics.Tests/ViewportClippingTests.cs" Link="ViewportClippingTests.cs" />

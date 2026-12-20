@@ -19,6 +19,7 @@ public sealed unsafe partial class VulkanRendererBackend
         {
             ref readonly var update = ref updates[i];
             if (update.Kind == UiTextureUpdateKind.Create && update.CoversEntireTexture
+                && update.Format != UiTextureFormat.R8GlyphAlpha
                 && update.RgbaPixels.Length >= MinimumHostUploadBytes
                 && !RequiresPremultiplication(update, update.IsColorImage)
                 && !_textures.ContainsKey(update.TextureId) && SupportsHostUpload(update))

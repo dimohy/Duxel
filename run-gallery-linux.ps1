@@ -8,6 +8,7 @@ param(
     [string]$PublishedExecutable,
     [string]$LinuxDotnet,
     [string]$SourceRoot,
+    [string]$BuildId,
     [ValidateSet('net8.0', 'net9.0', 'net10.0', 'net11.0')]
     [string]$TargetFramework = 'net11.0',
     [switch]$Managed,
@@ -124,7 +125,7 @@ cp -a -- "$1/." "$2/"
     $distroKey = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData(
         [Text.Encoding]::UTF8.GetBytes($Distribution))).Substring(0, 12)
     $publishMode = if ($Managed) { 'managed' } else { 'aot' }
-    $cacheRoot = Join-Path $source 'artifacts/gallery-launcher'
+    $cacheRoot = Get-GalleryCacheRoot -Source $source -BuildId $BuildId
     $cache = Join-Path $cacheRoot "linux-build/$distroKey"
     if ($SampleArguments -match '^--(verify|capture-pages)') { $publishMode += '-verification' }
     $output = Join-Path $cache "$TargetFramework-$runtimeIdentifier-$publishMode"

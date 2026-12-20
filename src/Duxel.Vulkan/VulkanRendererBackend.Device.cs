@@ -347,6 +347,9 @@ public sealed unsafe partial class VulkanRendererBackend
             extensions.Add(DynamicRenderingExtension);
         if (_swapchainMaintenanceEnabled)
             extensions.Add("VK_EXT_swapchain_maintenance1");
+        _cooperativeVector = SupportsVectorDecoder();
+        SelectValidationCooperativeVector(ref _cooperativeVector);
+        if (_cooperativeVector) extensions.Add(VectorExtension);
         var extensionPtr = VulkanMarshaling.StringArrayToPtr(extensions.ToArray());
 
         try
@@ -357,8 +360,10 @@ public sealed unsafe partial class VulkanRendererBackend
             SelectValidationViewportClipPlanes(ref _viewportClipPlanesEnabled);
             _dualSourceBlendEnabled = availableFeatures.Features.DualSrcBlend != 0;
             SelectValidationDualSourceBlend(ref _dualSourceBlendEnabled);
+            SupportsBcTextures = availableFeatures.Features.TextureCompressionBC != 0;
             var enabledFeatures = new PhysicalDeviceFeatures
             {
+                TextureCompressionBC = availableFeatures.Features.TextureCompressionBC,
                 DualSrcBlend = _dualSourceBlendEnabled ? 1u : 0u,
                 ShaderSampledImageArrayDynamicIndexing = 1,
                 ShaderClipDistance = _viewportClipPlanesEnabled ? 1u : 0u,
@@ -413,10 +418,22 @@ public sealed unsafe partial class VulkanRendererBackend
                 RuntimeDescriptorArray = 1,
             };
 
+            var memoryModel = new PhysicalDeviceVulkanMemoryModelFeatures
+            {
+                SType = StructureType.PhysicalDeviceVulkanMemoryModelFeatures, PNext = &descriptorIndexingFeatures, VulkanMemoryModel = 1
+            };
+            var half = new PhysicalDeviceShaderFloat16Int8Features
+            {
+                SType = StructureType.PhysicalDeviceShaderFloat16Int8Features, PNext = &memoryModel, ShaderFloat16 = 1
+            };
+            var vector = new PhysicalDeviceCooperativeVectorFeaturesNV
+            {
+                SType = StructureType.PhysicalDeviceCooperativeVectorFeaturesNV, PNext = &half, CooperativeVector = 1
+            };
             var deviceCreateInfo = new DeviceCreateInfo
             {
                 SType = StructureType.DeviceCreateInfo,
-                PNext = &descriptorIndexingFeatures,
+                PNext = _cooperativeVector ? (void*)&vector : &descriptorIndexingFeatures,
                 QueueCreateInfoCount = queueCreateInfoCount,
                 PQueueCreateInfos = queueCreateInfos,
                 EnabledExtensionCount = (uint)extensions.Count,

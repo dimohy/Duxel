@@ -10,6 +10,11 @@ namespace Duxel.Vulkan;
 
 public sealed unsafe partial class VulkanRendererBackend
 {
+    internal string ValidationGpu => _devicePolicy.DeviceName;
+    internal bool ValidationVectorDecoder(UiTsncDecoder decoder) => UseVectorDecoder(decoder);
+    internal int ValidationModelBytes(UiTsncDecoder decoder) => _models[decoder].Buffer.Capacity;
+    partial void SelectValidationCooperativeVector(ref bool enabled)
+        => enabled &= Environment.GetEnvironmentVariable("DUXEL_TEST_DISABLE_COOPERATIVE_VECTOR") != "1";
     internal long? ValidationNativePresentationSequence;
     internal bool ValidationReuseReadback;
     internal bool ValidationViewportClipPlanes => _viewportClipPlanesEnabled;

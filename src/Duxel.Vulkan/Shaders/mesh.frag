@@ -1,9 +1,30 @@
 #version 460
 #extension GL_EXT_nonuniform_qualifier : require
+#ifdef DUXEL_MATERIAL
+#extension GL_GOOGLE_include_directive : require
+#ifdef TSNC_WIDTH
+#extension GL_EXT_buffer_reference_uvec2 : require
+#extension GL_EXT_control_flow_attributes : require
+#ifdef TSNC_COOPERATIVE
+#extension GL_EXT_shader_explicit_arithmetic_types_float16 : require
+#extension GL_NV_cooperative_vector : require
+#endif
+#endif
+#endif
 
 // One bindless slot per view, uniform across every instance of the draw.
 layout(set = 0, binding = 0) uniform sampler2D textures[];
+#ifdef DUXEL_MATERIAL
+layout(push_constant) uniform MeshPush
+{
+    layout(offset = 40) uint textureIndex;
+    layout(offset = 48) uvec4 maps;
+    layout(offset = 64) uvec2 model;
+    layout(offset = 72) uvec2 offsets;
+} pc;
+#else
 layout(push_constant) uniform MeshPush { layout(offset = 40) uint textureIndex; } pc;
+#endif
 layout(location = 0) in vec2 uv;
 layout(location = 1) in vec4 color;
 layout(location = 2) in vec3 position;
@@ -19,6 +40,9 @@ layout(location = 11) flat in vec4 pointColor;
 layout(location = 12) in vec4 shadowClip;
 layout(location = 13) flat in vec2 shadowStrengthBias;
 layout(location = 14) flat in uint shadowSlot;
+#ifdef DUXEL_MATERIAL
+#include "mesh_material.glsl"
+#endif
 layout(location = 0) out vec4 result;
 
 // A 3x3 percentage-closer filter. Texel fetches compare unfiltered light depths.
@@ -52,22 +76,36 @@ void main()
 {
     vec4 texel = texture(textures[pc.textureIndex & 0x1fffffffu], uv);
     if ((pc.textureIndex & 0x40000000u) != 0u && texel.a > 0.0) texel.rgb /= texel.a;
+#ifdef DUXEL_MATERIAL
+    vec3 n = dot(normal, normal) < 1e-12 ? vec3(0, 1, 0) : normalize(normal);
+    vec2 normalXY;
+    vec3 arm;
+    decodeMaterial(texel, normalXY, arm);
+    n = materialNormal(n, normalXY * 2.0 - 1.0);
+    vec2 factors = surface.xy * arm.gb;
+    float ambient = eyeAmbient.w * arm.r;
+#else
+#define factors surface
+#define ambient eyeAmbient.w
+#endif
     float coverage = clamp(color.a * texel.a, 0.0, 1.0);
     float alpha = surface.w * (mode == 3u ? clamp(color.a, 0.0, 1.0) : 1.0);
     if (alpha <= 0.0 || coverage < surface.z) discard;
     vec3 base = mode == 3u ? color.rgb : color.rgb * texel.rgb;
     vec3 ray = eyeAmbient.xyz - position;
     float distanceToEye = length(ray);
+#ifndef DUXEL_MATERIAL
     vec3 n = dot(normal, normal) < 1e-12 ? vec3(0, 1, 0) : normalize(normal);
+#endif
     if (mode == 0u)
     {
         vec3 l = normalize(sunlight.xyz);
         float diffuse = max(0.0, dot(n, l));
         vec3 h = ray / max(distanceToEye, 1e-5) + l;
-        float specular = pow(max(0.0, dot(n, h / max(length(h), 1e-5))), mix(96.0, 4.0, surface.x));
-        vec3 f0 = mix(vec3(0.10), base, surface.y);
-        vec3 direct = (base * (1.0 - 0.5 * surface.y) + f0 * specular * (1.0 - surface.x)) * diffuse;
-        vec3 lit = base * eyeAmbient.w * (0.84 + 0.16 * n.y) + direct * lightFog.xyz * sunlight.w * sunlightVisibility();
+        float specular = pow(max(0.0, dot(n, h / max(length(h), 1e-5))), mix(96.0, 4.0, factors.x));
+        vec3 f0 = mix(vec3(0.10), base, factors.y);
+        vec3 direct = (base * (1.0 - 0.5 * factors.y) + f0 * specular * (1.0 - factors.x)) * diffuse;
+        vec3 lit = base * ambient * (0.84 + 0.16 * n.y) + direct * lightFog.xyz * sunlight.w * sunlightVisibility();
         if (pointColor.w > 0.0)
         {
             vec3 toPoint = pointRange.xyz - position;

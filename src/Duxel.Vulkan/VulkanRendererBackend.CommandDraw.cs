@@ -31,17 +31,19 @@ public sealed unsafe partial class VulkanRendererBackend
         // shared with the other paint pipelines, so the usual push-state cache
         // remains valid until an actual change of material or depth mode.
         Pipeline meshPipeline = default;
+        MeshDraw prepared = default;
         if (command.UserData is UiMeshBatch item)
         {
             if (pipelineState.DepthMode != 2 || command.CircleCutoutIndexPlusOne != 0 || command.IsBackdropComposite)
                 throw new InvalidOperationException("A mesh requires an unmasked depth-writing viewport.");
-            if (item.View.PostEffects.Enabled)
+            prepared = _meshDraws[item];
+            if (prepared.Pass?.Post != null)
             {
                 // The offscreen pass already drew all the batches in this layer.
-                if (!ReferenceEquals(item, _meshPassByBatch[item].First)) return;
+                if (!ReferenceEquals(item, prepared.Pass.First)) return;
                 meshPipeline = _meshPostPipeline;
             }
-            else meshPipeline = _meshPipeline;
+            else meshPipeline = SelectMeshPipeline(item);
         }
         var textureIndexAndMode = CommandTextureIndex(command, texture, classification.IsFontCommand);
         var opaqueMaterial = pipelineState.DepthMode == 2 && CanUseDepthMask4ForViewport(pipelineState.ViewportPixels)
@@ -92,22 +94,30 @@ public sealed unsafe partial class VulkanRendererBackend
             if (command.UserData is UiMeshBatch batch)
             {
                 var cb = frameContext.CommandBuffer;
-                if (batch.View.PostEffects.Enabled)
+                if (prepared.Pass?.Post != null)
                 {
-                    PushPrimitiveAddressIfNeeded(cb, _meshFrameAddress + _meshAddresses[batch], frameContext.ProfileEnabled, ref bufferBindingState);
+                    PushPrimitiveAddressIfNeeded(cb, _meshFrameAddress + prepared.Offset, frameContext.ProfileEnabled, ref bufferBindingState);
                     var compositeStart = BeginFrameProfileTiming(frameContext.ProfileEnabled);
                     _vk.CmdDraw(cb, 3, 1, 0, 0);
                     RecordDrawCallProfile(frameContext.ProfileEnabled, compositeStart, ref drawDispatchState);
                     _meshPostPasses++;
                     return;
                 }
-                var mesh = _meshCache[batch.Geometry];
+                var mesh = prepared.Geometry;
                 BindTriangleGeometryIfNeeded(cb, mesh.Vertices.Address, mesh.Indices.Buffer,
                     frameContext.ProfileEnabled, ref bufferBindingState);
-                PushPrimitiveAddressIfNeeded(cb, _meshFrameAddress + _meshAddresses[batch], frameContext.ProfileEnabled, ref bufferBindingState);
+                PushPrimitiveAddressIfNeeded(cb, _meshFrameAddress + prepared.Offset, frameContext.ProfileEnabled, ref bufferBindingState);
+                var material = batch.Material;
+                if (material != null) PushMaterial(cb, material);
                 var start = BeginFrameProfileTiming(frameContext.ProfileEnabled);
                 _vk.CmdDrawIndexed(cb, (uint)batch.Geometry.Indices.Length, (uint)batch.Instances.Length, 0, 0, 0);
                 RecordDrawCallProfile(frameContext.ProfileEnabled, start, ref drawDispatchState);
+                if (material != null)
+                {
+                    // The following draw may reuse the current layer without changing the transform.
+                    var transform = pipelineState.PushedLayerTransform;
+                    _vk.CmdPushConstants(cb, _pipelineLayout, MeshStages, 48, (uint)sizeof(MaterialBinding), &transform);
+                }
                 CountMeshDraw(batch);
                 return;
             }

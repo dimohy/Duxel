@@ -1902,6 +1902,16 @@ public enum UiTextureFormat
     Rgba8Srgb,
     /// <summary>One linear coverage byte per texel, sampled as (coverage, coverage, coverage, coverage).</summary>
     R8CoverageUnorm,
+    /// <summary>Opaque RGB, 8 bytes per 4×4 block.</summary>
+    Bc1RgbUnorm,
+    /// <summary>Two independent linear channels, 16 bytes per 4×4 block.</summary>
+    Bc5Unorm,
+    /// <summary>RGBA, 16 bytes per 4×4 block. Supply opaque or premultiplied color for UI images.</summary>
+    Bc7Unorm,
+    Bc1RgbSrgb,
+    Bc7Srgb,
+    /// <summary>One alpha byte. Reconstruct a white glyph at each nonzero texel, transparent black elsewhere.</summary>
+    R8GlyphAlpha,
 }
 
 public enum UiTextureUpdateKind
@@ -2047,7 +2057,7 @@ public enum UiTableBgTarget
     CellBg,
 }
 
-/// <remarks><c>RgbaPixels</c> contains packed texels in <c>Format</c>. RGBA8 uses four bytes and R8 coverage uses one.</remarks>
+/// <remarks><c>RgbaPixels</c> contains packed texels in <c>Format</c>. Use UiTextureLayout.ByteCount for uncompressed texels and complete BC blocks.</remarks>
 public readonly record struct UiTextureUpdate(
     UiTextureUpdateKind Kind,
     UiTextureId TextureId,
@@ -2061,7 +2071,8 @@ public readonly record struct UiTextureUpdate(
     int RegionHeight = 0
 )
 {
-    /// <summary>Marks RGBA8 image sampling rather than font coverage. Straight-alpha input is premultiplied unless PreserveColorChannels is set.</summary>
+    /// <summary>Marks image sampling. Straight-alpha RGBA8 is premultiplied unless PreserveColorChannels is set.
+    /// For BC formats, set this to true and supply complete blocks in RgbaPixels.</summary>
     public bool IsColorImage
     {
         get; init;

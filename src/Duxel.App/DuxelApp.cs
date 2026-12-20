@@ -233,7 +233,7 @@ public static class DuxelApp
             ? [new(options.PrimaryFontPath, primary)]
             : [new(options.PrimaryFontPath, primary), new(options.SecondaryFontPath!, nonAscii, 1, options.SecondaryScale)];
         return UiFontAtlasBuilder.CreateFromTtfMerged(sources, fontSize, atlasWidth, atlasHeight, padding,
-            oversample, includeKerning: false, persist, allowMissing: !hasSecondary || !persist);
+            oversample, includeKerning: false, persist, allowMissing: !hasSecondary || !persist, compactHeight: true);
     }
 
     internal static void ConfigureContext(UiContext context, DuxelAppOptions options, IPlatformBackend platform)

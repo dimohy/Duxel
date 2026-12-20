@@ -1,5 +1,16 @@
 # Duxel version history
 
+## 0.6.1
+
+- Compare [texture compression and font atlases](texture-compression.md) in the Gallery. Turn a textured sphere, measure a whole frame on a supported GPU and inspect individual glyphs. The examples include their assets.
+- Use `UiFontAtlasBuilder.MeasureCachePixels` to compare the in-memory pixel buffer with the lossless cache payload. `UiRelief.Shade` adds depth-based shadows to layered offscreen surfaces.
+- The .NET 11 Gallery uses Duxel.Game and Duxel.Scenes 0.6.0.
+
+## 0.6.0
+
+- [Load compressed textures and mesh materials](texture-compression.md) on Vulkan. Upload BC1, BC5 or BC7 blocks, prepare ordinary maps, or open compatible Intel TSNC v2 bundles. The default conversion trades a small loss of detail for fast sampling. Inline decoding uses less GPU texture memory on the reference assets.
+- Duxel apps trim unused TrueType atlas rows and store grayscale glyphs in one channel. The disk cache packs sparse RGBA atlases losslessly, preserving subpixel coverage. Inspect the atlas format before reading raw bytes.
+
 ## 0.5.11
 
 - [Duxel.Speech](speech.md) transcribes short English or Korean utterances locally. Vulkan and WebGPU share the same compute kernels. Browsers without WebGPU run a small SIMD WebAssembly worker. Apps download the selected model separately.

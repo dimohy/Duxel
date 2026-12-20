@@ -1206,6 +1206,8 @@ internal static class GalleryLocalizationTests
                     "Camera and picking" => "Pan left",
                     "GPU particle simulation" => "Single step",
                     WindpostPage.PageTitle => "Show normals",
+                    MaterialLabPage.PageTitle => "Measure GPU",
+                    FontAtlasPage.PageTitle => "Next glyph",
                     "Motion and easing" => "Reverse direction",
                     "Moonlake" => "2D regatta",
                     _ => null
@@ -1213,7 +1215,8 @@ internal static class GalleryLocalizationTests
                 if (exampleLabel is not null)
                 {
                     var label = GalleryText.Get(exampleLabel);
-                    if (!nodes.Any(node => node.Role == UiAccessibilityRole.Button && node.Name == label)
+                    var role = page == WindpostPage.PageTitle ? UiAccessibilityRole.Switch : UiAccessibilityRole.Button;
+                    if (!nodes.Any(node => node.Role == role && node.Name == label)
                         || !snippets.Any(snippet => snippet!.Contains(GallerySample.String(label), StringComparison.Ordinal)))
                         failures.Add($"{result.Language} / {page}: the visible action and C# must both use {label}.");
                 }

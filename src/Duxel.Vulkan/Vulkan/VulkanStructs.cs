@@ -899,8 +899,59 @@ public unsafe struct DebugUtilsMessengerCallbackDataEXT
 public struct PhysicalDeviceFeatures
 {
     [FieldOffset(28)] public uint DualSrcBlend;
+    [FieldOffset(88)] public uint TextureCompressionBC;
     [FieldOffset(136)] public uint ShaderSampledImageArrayDynamicIndexing;
     [FieldOffset(148)] public uint ShaderClipDistance;
+}
+
+[StructLayout(LayoutKind.Sequential)]
+internal unsafe struct PhysicalDeviceShaderFloat16Int8Features
+{
+    public StructureType SType;
+    public void* PNext;
+    public uint ShaderFloat16, ShaderInt8;
+}
+
+[StructLayout(LayoutKind.Sequential)]
+internal unsafe struct PhysicalDeviceVulkanMemoryModelFeatures
+{
+    public StructureType SType;
+    public void* PNext;
+    public uint VulkanMemoryModel, VulkanMemoryModelDeviceScope, VulkanMemoryModelAvailabilityVisibilityChains;
+}
+
+[StructLayout(LayoutKind.Sequential)]
+internal unsafe struct ConvertCooperativeVectorMatrixInfoNV
+{
+    public StructureType SType;
+    public void* PNext;
+    public nuint SrcSize;
+    public void* Source;
+    public nuint* DstSize;
+    public void* Destination;
+    public uint SrcComponent, DstComponent;
+    public uint Rows, Columns;
+    public uint SrcLayout;
+    public nuint SrcStride;
+    public uint DstLayout;
+    public nuint DstStride;
+}
+
+[StructLayout(LayoutKind.Sequential)]
+internal unsafe struct PhysicalDeviceCooperativeVectorFeaturesNV
+{
+    public StructureType SType;
+    public void* PNext;
+    public uint CooperativeVector, CooperativeVectorTraining;
+}
+
+[StructLayout(LayoutKind.Sequential)]
+internal unsafe struct PhysicalDeviceCooperativeVectorPropertiesNV
+{
+    public StructureType SType;
+    public void* PNext;
+    public ShaderStageFlags CooperativeVectorSupportedStages;
+    public uint TrainingFloat16Accumulation, TrainingFloat32Accumulation, MaxCooperativeVectorComponents;
 }
 
 [StructLayout(LayoutKind.Sequential)]

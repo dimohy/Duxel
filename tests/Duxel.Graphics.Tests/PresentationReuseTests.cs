@@ -602,11 +602,12 @@ internal static class PresentationReuseTests
         { WindowInsets = WindowInsets };
 
         internal Fixture(int frameSlots, bool reuse, IPlatformBackend? platform = null, int msaaSamples = 1,
-            bool useR8ParagraphCoverage = false, bool useProjectedGlyphText = false, bool fontLinearSampling = false)
+            bool useR8ParagraphCoverage = false, bool useProjectedGlyphText = false, bool fontLinearSampling = false, bool metrics = false)
         {
             Context = new(new(1, 1, UiTextureFormat.Rgba8Unorm, [255, 255, 255, 255],
                 new Dictionary<int, UiGlyphInfo>(), new Dictionary<uint, float>(), 16, 0, 0, -1), new(1), new(2))
             {
+                QueryTextureFeatures = () => Renderer.TextureFeatures,
                 UseR8ParagraphCoverage = useR8ParagraphCoverage,
                 UseProjectedGlyphText = useProjectedGlyphText
             };
@@ -614,7 +615,7 @@ internal static class PresentationReuseTests
             _platform = platform ?? PresentationTestPlatform.Create();
             try
             {
-                _renderer = new(_platform, new(2, EnableVSync: false, MsaaSamples: msaaSamples, MaxFramesInFlight: frameSlots, FontLinearSampling: fontLinearSampling));
+                _renderer = new(_platform, new(2, EnableVSync: false, MsaaSamples: msaaSamples, MaxFramesInFlight: frameSlots, FontLinearSampling: fontLinearSampling) { CollectFrameMetrics = metrics });
                 _renderer.ValidationNativePresentationSequence = reuse ? 0 : null;
                 _renderer.ValidationReuseReadback = reuse;
                 _renderer.CreateDeviceObjects();

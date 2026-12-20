@@ -4,6 +4,8 @@
 
 저장소 루트에서 Windows는 `./run-gallery.ps1`, Linux는 `./run-gallery-linux.ps1`을 실행하세요. 왼쪽 검색창 위에서 **모든 테마**, **공통 항목**, **Fluent 2**, **Material 3**, **Liquid Glass** 중 하나를 선택하세요. 휴대폰에서는 테마를 바꾼 뒤 바로 페이지를 고를 수 있도록 메뉴가 열린 상태로 유지됩니다.
 
+**렌더링 실험**에서 [텍스처 형식과 글꼴 아틀라스를 비교](texture-compression.ko.md#갤러리에서-비교하기)할 수 있습니다. 동시에 빌드할 때는 `./run-gallery.ps1 -BuildId review1`처럼 각 소스 실행기에 서로 다른 `-BuildId`를 지정하세요. 기본 실행기의 캐시와 구분해 저장합니다.
+
 웹에서는 테마 선택기 위에 갤러리 로고와 이름, 버전이 보입니다. 데스크톱에서는 창 제목에 버전이 표시돼 메뉴를 더 넓게 쓸 수 있습니다.
 
 갤러리에는 Fluent 2 위젯 60개, Material 3 위젯 159개와 [Liquid Glass](liquid-glass.ko.md) 위젯 20개 및 전환 효과 1개가 있습니다. [갤러리 메뉴 코드](../samples/Duxel.Gallery/GalleryNavigation.cs)는 위젯으로 등록된 예제를 집계합니다. [Material 3 구현 현황](material3-coverage.ko.md)의 152개는 AndroidX 1.5.0의 공개 구성요소 이름을 센 결과입니다.

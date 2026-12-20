@@ -1,0 +1,58 @@
+namespace Duxel.Core;
+
+/// <summary>Tightly packed, single-level texture payloads. Dimensions and region offsets are in texels.</summary>
+public static class UiTextureLayout
+{
+    public static bool IsBlockCompressed(this UiTextureFormat format) =>
+        format is >= UiTextureFormat.Bc1RgbUnorm and <= UiTextureFormat.Bc7Srgb;
+
+    public static int BlockBytes(this UiTextureFormat format) => format switch
+    {
+        UiTextureFormat.Bc1RgbUnorm or UiTextureFormat.Bc1RgbSrgb => 8,
+        UiTextureFormat.Bc5Unorm or UiTextureFormat.Bc7Unorm or UiTextureFormat.Bc7Srgb => 16,
+        UiTextureFormat.Rgba8Unorm or UiTextureFormat.Rgba8Srgb => 4,
+        UiTextureFormat.R8CoverageUnorm or UiTextureFormat.R8GlyphAlpha => 1,
+        _ => throw new ArgumentOutOfRangeException(nameof(format))
+    };
+
+    public static int ByteCount(this UiTextureFormat format, int width, int height)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(width);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(height);
+        if (format.IsBlockCompressed())
+        {
+            width = 1 + (width - 1) / 4;
+            height = 1 + (height - 1) / 4;
+        }
+        return checked(width * height * format.BlockBytes());
+    }
+
+    /// <summary>Restore the original white-on-transparent RGBA atlas before linear filtering.</summary>
+    public static byte[] ExpandGlyphAlpha(ReadOnlySpan<byte> alpha)
+    {
+        var pixels = new byte[checked(alpha.Length * 4)];
+        for (int i = 0; i < alpha.Length; i++)
+        {
+            if (alpha[i] == 0) continue;
+            pixels[4 * i] = pixels[4 * i + 1] = pixels[4 * i + 2] = 255;
+            pixels[4 * i + 3] = alpha[i];
+        }
+        return pixels;
+    }
+
+    /// <summary>BC updates must begin at block boundaries. Only the right and bottom edges may end inside a block.</summary>
+    public static void ValidateBlockUpdate(in UiTextureUpdate update)
+    {
+        int w = update.EffectiveRegionWidth, h = update.EffectiveRegionHeight;
+        if (!update.Format.IsBlockCompressed() || update.Kind is not (UiTextureUpdateKind.Create or UiTextureUpdateKind.Update)
+            || !update.IsColorImage || update.RegionWidth < 0 || update.RegionHeight < 0
+            || update.Width <= 0 || update.Height <= 0 || update.X < 0 || update.Y < 0
+            || update.X > update.Width - w || update.Y > update.Height - h
+            || (update.Kind == UiTextureUpdateKind.Create && !update.CoversEntireTexture)
+            || ((update.X | update.Y) & 3) != 0
+            || ((w & 3) != 0 && update.X != update.Width - w)
+            || ((h & 3) != 0 && update.Y != update.Height - h)
+            || update.RgbaPixels.Length != update.Format.ByteCount(w, h))
+            throw new ArgumentException("Expected complete, tightly packed BC blocks for a color image.", nameof(update));
+    }
+}

@@ -92,3 +92,22 @@ Assert-State 8 8 'latest' 'New ignored C# included by MSBuild invalidates build'
 Move-Item -LiteralPath $ignored -Destination (Join-Path $fixture 'removed-source.tmp.cs')
 Start-TestBuild
 Assert-State 9 9 'latest' 'Removing an input also invalidates build'
+$shared = [IO.Directory]::CreateDirectory((Join-Path $source 'samples/Shared')).FullName
+$sphere = Join-Path $shared 'MaterialSphere.cs'
+[IO.File]::WriteAllText($sphere, 'new scene')
+Start-TestBuild
+Assert-State 10 10 'latest' 'Adding the shared material preview invalidates the Gallery'
+[IO.File]::WriteAllText($sphere, 'new light')
+Start-TestBuild
+Assert-State 11 11 'latest' 'Editing just the shared sphere invalidates the Gallery'
+if ((Get-GalleryCacheRoot $source) -ne (Join-Path $source 'artifacts/gallery-launcher') -or
+    (Get-GalleryCacheRoot $source 'review-1') -eq (Get-GalleryCacheRoot $source 'review-2')) {
+    throw 'Gallery build IDs must isolate caches without changing the default.'
+}
+try {
+    Get-GalleryCacheRoot $source '../outside'
+    throw 'Invalid build ID was accepted.'
+}
+catch {
+    if ($_.Exception.Message -ne 'Invalid Gallery build ID.') { throw }
+}

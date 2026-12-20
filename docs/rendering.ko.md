@@ -2,6 +2,8 @@
 
 [English](rendering.md) · [갤러리](gallery-navigation.ko.md) · [측정 결과](desktop-comparison.ko.md#vulkan-렌더링-실험)
 
+BC1·5·7과 TSNC를 다루는 방법과 Vulkan 예제는 [압축 텍스처와 메시 재질](texture-compression.ko.md)을 참고하세요.
+
 ## Vulkan 지원
 
 Duxel은 호환되는 GPU를 CPU 기반 Vulkan 드라이버보다 우선합니다. 선택한 장치와 Vulkan 로더가 함께 지원하는 가장 높은 API 버전을 최대 1.4까지 사용합니다. 1.3 이상에서는 Vulkan 코어 API로 동적 렌더링을 사용합니다. 1.4의 `maintenance5`를 지원하면 기본 그래픽 셰이더 코드도 파이프라인을 만들 때 직접 전달합니다. 1.2에서는 `VK_KHR_dynamic_rendering` 확장을 사용할 수 있으면 쓰고, 그 외에는 Vulkan 1.2의 렌더 패스 API로 그립니다.
@@ -18,7 +20,7 @@ CodeView는 구문 강조 텍스트와 줄 번호를 한 텍스처에 담습니�
 
 같은 사용자 계정에서 실행하는 Duxel 앱은 별도 설정 없이 글꼴과 Vulkan 캐시를 함께 씁니다. 예를 들어 첫 앱이 영문과 기호 95자, 한글 511자를 준비했다면 두 번째 앱에서 한글 한 자를 더 쓸 때는 기존 606자를 재사용하고 새 글자만 그립니다. 글꼴 캐시는 TrueType 글자를 한 장의 이미지에 모은 비트맵 아틀라스에 적용됩니다. 앱별 텍스트 배치 결과나 설정, 게임 저장 파일은 공유하지 않습니다.
 
-두 앱 모두 `FontAtlasCache/v6`를 지원하는 빌드를 사용해야 합니다. Duxel 0.4.786은 이전 형식을 사용합니다. 새 형식으로 처음 실행하면 이전 파일을 그대로 두고 캐시를 새로 만듭니다.
+두 앱 모두 `FontAtlasCache/v6`를 지원해야 합니다. Duxel 0.6은 호환되는 글리프 페이지를 재사용하고 [크기를 줄인 아틀라스](texture-compression.ko.md#글꼴)는 별도 키로 저장합니다. 이전 파일은 그대로 둡니다.
 
 - Duxel은 글꼴 파일의 내용으로 같은 글꼴인지 판단합니다. 설치 경로, 파일명, 수정 시각, 표시 언어가 달라도 글꼴 크기와 배율, 오버샘플링, 래스터화 설정이 같으면 글자를 재사용합니다. 직접 구현한 래스터라이저의 출력이 달라졌다면 `IPlatformGlyphBitmapRasterizer.CacheKeyTag`도 바꿔 주세요.
 - 글자 목록, 글꼴 우선순위, 아틀라스 크기, 여백, 글자 쌍의 간격 조정 방식까지 같으면 이미지 전체를 불러옵니다. 하나라도 다르면 호환되는 글자를 가져와 새 이미지에 배치합니다. 캐시 파일 하나는 유니코드 코드 포인트 256개 범위에서 실제로 요청한 글자만 담습니다.
@@ -58,7 +60,7 @@ dotnet run --project samples/Duxel.Moonlake -c Release -- --split
 
 갤러리의 **종합 예제 → Moonlake**에서 장면을 재생하거나 일시 정지할 수 있습니다. 장면 아래에 사용한 API가 설명되어 있으며, 파일 이름을 선택하면 빌드에 사용한 C# 원문이 열립니다. **프로젝트 보드 · Fluent 2**에서는 릴리스 작업을 정렬하고 상세 패널에서 수정할 수 있습니다. 변경 내용은 진행률과 최근 활동에 반영됩니다. **문서 보관함 · Material 3**에서는 예제 문서를 검색하고 정렬할 수 있습니다. 여행 준비 목록을 만들고 문서에 메모를 남기거나, 목록 전체의 오프라인 사용을 설정한 뒤 되돌릴 수도 있습니다.
 
-직접 만든 앱에 [Duxel.Scenes](https://www.nuget.org/packages/Duxel.Scenes/0.5.2) 패키지를 추가하세요. 뷰마다 `MoonlakeScene` 하나를 만들고 장면을 표시할 영역과 시간을 전달합니다. 3D 메시 사용법은 [게임과 에디터](game.ko.md)에 정리했습니다.
+직접 만든 앱에 [Duxel.Scenes](https://www.nuget.org/packages/Duxel.Scenes/0.6.0) 패키지를 추가하세요. 뷰마다 `MoonlakeScene` 하나를 만들고 장면을 표시할 영역과 시간을 전달합니다. 3D 메시 사용법은 [게임과 에디터](game.ko.md)에 정리했습니다.
 
 ```csharp
 private readonly Duxel.Scenes.MoonlakeScene _lake = new();

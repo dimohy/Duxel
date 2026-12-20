@@ -267,7 +267,8 @@ public sealed partial class DuxelAppSession
 
         var uiContext = new UiContext(fontAtlas, fontTextureId, whiteTextureId)
         {
-            UseR8ParagraphCoverage = true
+            UseR8ParagraphCoverage = true,
+            QueryTextureFeatures = () => rendererStartup.GetRenderer().TextureFeatures
         };
         using var contextLifetime = new UiContextLifetime(uiContext,
             startupLog is null ? null : () => EmitAppTiming("Shutdown", "UiContextDisposed"));

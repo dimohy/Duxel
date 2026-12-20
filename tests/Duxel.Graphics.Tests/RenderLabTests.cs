@@ -24,7 +24,7 @@ internal static class RenderLabTests
         try { _ = new UiCamera2D(default, default, float.NaN); throw new InvalidOperationException("NaN zoom accepted"); }
         catch (ArgumentOutOfRangeException) { }
 
-        using var fixture = new PresentationReuseTests.Fixture(3, false, PresentationTestPlatform.Create(1280, 900), msaaSamples: 4);
+        using var fixture = new PresentationReuseTests.Fixture(3, false, PresentationTestPlatform.Create(1280, 900), msaaSamples: 4, metrics: true);
         using var tree = new UiAccessibilityTree();
         using var gallery = new ObserverScreen(ObserverServices.CreateWindows());
         var fonts = GalleryText.ConfigureFonts(new());
@@ -40,7 +40,11 @@ internal static class RenderLabTests
             ui.GetWindowDrawList().AddRectFilled(new(0, 0, size.X, size.Y), ui.GetStyle().WindowBg);
             gallery.Render(ui);
         }
-        byte[] Frame(UiInputState? input = null) => fixture.Capture(Draw, input);
+        byte[] Frame(UiInputState? input = null)
+        {
+            fixture.Context.State.RendererFrameMetrics = fixture.Renderer.LastFrameMetrics;
+            return fixture.Capture(Draw, input);
+        }
         RenderLabPage Open(string id)
         {
             gallery.SelectedPage = id;
@@ -52,7 +56,7 @@ internal static class RenderLabTests
                 "comparison instructions and Duxel advantage on " + id);
             Act("Copy scene code");
             Check(clipboard.Text == GalleryPageSource.ReadRaw(page.SceneSource) &&
-                clipboard.Text.Contains("namespace Duxel.Scenes;") && !clipboard.Text.Contains("GalleryText."),
+                clipboard.Text.Contains(page is MaterialLabPage or FontAtlasPage ? "namespace Duxel.Samples;" : "namespace Duxel.Scenes;") && !clipboard.Text.Contains("GalleryText."),
                 "copied scene is the compiled, Gallery-independent C# for " + id);
             return page;
         }
@@ -81,6 +85,59 @@ internal static class RenderLabTests
             Frame(point with { LeftMouseDown = true, LeftMousePressed = true });
             Frame(point with { LeftMouseReleased = true });
         }
+
+        var material = (MaterialLabPage)Open(MaterialLabPage.PageTitle);
+        var surface = Canvas(material.Title);
+        var center = new UiRect(surface.X + surface.Width * .23f - 42, surface.Y + surface.Height / 2 - 42, 84, 84);
+        var neural = Frame();
+        fixture.WriteCapturePng(Path.Combine(output, "celadon.png"), neural);
+        Check(material.Inline && material.TextureBytes == 160 * 1024, "inline TSNC uploads four latent surfaces");
+        var target = Region(neural, center);
+        Act("RGBA8");
+        Check(!material.Inline && material.TextureBytes == 1536 * 1024, "decoded RGBA includes all three maps");
+        var rgba = Region(Frame(), center);
+        Check(rgba.Distinct().Count() > 50, "visible texture detail at the center of the rendered sphere");
+        foreach (var (label, kib) in new[] { ("BC1", 256), ("BC7", 320), ("TSNC", 160) })
+        {
+            Act(label);
+            var result = Region(Frame(), center);
+            var difference = rgba.Zip(result, (a, b) => Math.Abs(a - b)).Average();
+            Check(material.TextureBytes == kib * 1024 && difference < 12,
+                $"same celadon scene in {label} with mean channel error {difference:F2}");
+            if (label == "TSNC") Check(target.SequenceEqual(result), "re-uploaded neural material is identical");
+        }
+        Act("Color only", UiAccessibilityAction.Toggle);
+        Check(!target.SequenceEqual(Region(Frame(), center)), "unlit glaze hides the light");
+        Act("Show normals", UiAccessibilityAction.Toggle);
+        Check(!target.SequenceEqual(Region(Frame(), center)), "normal map view changes the sphere");
+        Frame(Pointer(surface, .23f) with { LeftMousePressed = true, LeftMouseDown = true });
+        Frame(Pointer(surface, .28f) with { LeftMouseDown = true });
+        Frame(Pointer(surface, .28f) with { LeftMouseReleased = true });
+        Check(MathF.Abs(material.Yaw) > .1f, "rotating the sphere changes its pose");
+        Act("Reset view");
+        Check(material.Yaw == 0 && target.SequenceEqual(Region(Frame(), center)), "restore the same pose and shader");
+        Act("Measure GPU");
+        for (int i = 0; i < 99 && material.Measuring; i++) Frame();
+        Check(!material.Measuring && (material.Observation.Contains("µs") ||
+            material.Observation.Contains(GalleryText.Get("GPU timing unavailable"))), "bounded GPU measurement");
+        Console.WriteLine(material.Observation);
+
+        var atlas = (FontAtlasPage)Open(FontAtlasPage.PageTitle);
+        Check(!material.Uploaded, "leaving the material page releases its textures");
+        var cells = Canvas(atlas.Title);
+        var initial = Frame();
+        fixture.WriteCapturePng(Path.Combine(output, "glyph.png"), initial);
+        int firstCode = atlas.Selected;
+        Check(firstCode >= 0 && atlas.CachedBytes > 0 && atlas.CachedBytes < atlas.PixelBytes,
+            "direct-text fixture exposes an embedded bitmap atlas and a lossless byte count");
+        Act("Next glyph");
+        Check(firstCode != atlas.Selected && !Region(initial, cells).SequenceEqual(Region(Frame(), cells)), "change glyph");
+        Act("Previous glyph");
+        Check(firstCode == atlas.Selected, "return to previous glyph");
+        Act("Pixel grid", UiAccessibilityAction.Toggle);
+        Check(!Region(initial, cells).SequenceEqual(Region(Frame(), cells)), "filtered texture replaces coverage grid");
+        ClickScene(Pointer(cells, .5f + 19 / cells.Width, 1 - 20 / cells.Height));
+        Check(firstCode != atlas.Selected, "click a glyph in the preview strip");
 
         var wind = (WindpostPage)Open(WindpostPage.PageTitle);
         Act("Turn windmill", UiAccessibilityAction.Toggle);
