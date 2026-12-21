@@ -31,6 +31,48 @@ internal static class ActivityTest
             Expect(!SpeechActivity.HasSpeech(pcm), "Impulses passed");
         }
 
+        // A decaying offset can dominate the autocorrelation of an impact.
+        // The fluctuations around that offset are noise, not a pitched vowel.
+        var impact = new short[10240];
+        var noise = new Random(381);
+        for (int i = 0; i < 4000; ++i)
+            impact[i + 2400] = (short)((10000 + noise.Next(-5000, 5001)) * Math.Exp(-i / 1600d));
+        Expect(!SpeechActivity.HasSpeech(impact), "Biased impact passed");
+
+        // A short reply is legitimate. Only demand stronger evidence when
+        // there is little periodicity or the transcript looks like a loop.
+        {
+            const int second = MoonshineTiny.SampleRate;
+            var brief = new SpeechActivity.Evidence(10240, false, true);
+            var faint = brief with { WeakPitch = true };
+            var sustained = new SpeechActivity.Evidence(2 * second, false, false);
+            var reply = new SpeechResult("네.", -.301f, true);
+            Expect(SpeechConfidence.Assess(reply, second, brief) == DraftDecision.Accept &&
+                SpeechConfidence.Assess(reply, second, faint) == DraftDecision.Reject,
+                "Weakly pitched impact and voiced reply scored alike");
+            Expect(SpeechConfidence.Assess(reply with { MeanLogProbability = -.1f }, second, faint) == DraftDecision.Accept &&
+                SpeechConfidence.Assess(new("Yes!", -.16f, true), second, brief) == DraftDecision.Accept,
+                "Confident short reply rejected");
+            Expect(SpeechConfidence.Assess(reply, 2 * second, brief) == DraftDecision.Confirm &&
+                SpeechConfidence.Assess(new("Okay.", -.12f, true), 3 * second, sustained) == DraftDecision.Confirm,
+                "Sparse draft accepted without confirmation");
+            Expect(SpeechConfidence.Assess(new("Yes, yes!", -.1f, true), 3 * second, sustained) == DraftDecision.Confirm &&
+                SpeechConfidence.Assess(new("안녕, 안녕.", -.1f, true), 2 * second, sustained) == DraftDecision.Confirm &&
+                SpeechConfidence.Assess(new("Yes, please.", -.1f, true), 2 * second, sustained) == DraftDecision.Accept &&
+                SpeechConfidence.Assess(new("가가가", -.15f, true), second, brief) == DraftDecision.Accept,
+                "Repeated word check ignored boundaries");
+            Expect(SpeechConfidence.SameLetters("네, 네!", "네네") && SpeechConfidence.SameLetters("Yes. 2", "y es2") &&
+                !SpeechConfidence.SameLetters("네, 네!", "네") && !SpeechConfidence.SameLetters("No.", "Now") &&
+                !SpeechConfidence.SameLetters("네.", "예.") && !SpeechConfidence.SameLetters("42", "43"),
+                "Confirmation changed letters or digits");
+            Expect(SpeechConfidence.Assess(new("", -.75f, true), second, brief) == DraftDecision.RetryEnd &&
+                SpeechConfidence.Assess(new("", -.75f, true), 3 * second, brief) == DraftDecision.Reject &&
+                SpeechConfidence.Assess(new("네", -.75f, false), second, brief) == DraftDecision.Reject &&
+                SpeechConfidence.Assess(new("...", -.1f, true), second, brief) == DraftDecision.Reject &&
+                SpeechConfidence.Assess(default, second, brief) == DraftDecision.Reject,
+                "Unusable draft accepted or retried outside the boundary");
+        }
+
         // A harmonic source with changing pitch, vowel colour and level.
         short[] voice = new short[16000];
         double phase = 0;
@@ -46,6 +88,12 @@ internal static class ActivityTest
         Expect(SpeechActivity.HasSpeech(voice.AsSpan(0, 4000)), "Short reply rejected");
         for (int i = 0; i < voice.Length; ++i) voice[i] /= 20;
         Expect(SpeechActivity.HasSpeech(voice), "Quiet speech rejected");
+        foreach (int bias in new[] { -22000, 22000 })
+        {
+            var shifted = Array.ConvertAll(voice, x => (short)(x + bias));
+            Expect(SpeechActivity.HasSpeech(shifted), "DC offset masked quiet speech");
+            Expect(SpeechActivity.HasSpeech(shifted.AsSpan(0, 4000)), "DC offset masked a short reply");
+        }
         voice[0] = short.MaxValue;
         Expect(SpeechActivity.HasSpeech(voice), "A tap masked the following speech");
 

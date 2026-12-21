@@ -60,7 +60,7 @@ For a pannable scene, use [`UiCamera2D`](../src/Duxel.Core/UiCamera2D.cs) from `
 
 In Gallery, open **Combined examples → Moonlake** to play or pause the scene, read the API notes and switch between the exact C# files used by the build. **Project board · Fluent 2** follows a release checklist from a sortable task table and editor to progress and recent activity. **Document library · Material 3** lets you organize a weekend trip, search and sort documents, edit notes, and prepare the whole travel pack for offline use with undo. The document library uses sample data.
 
-Add [Duxel.Scenes](https://www.nuget.org/packages/Duxel.Scenes/0.6.1) to your app. Keep one `MoonlakeScene` per view and pass the drawing area and time. See [games and the editor](game.md) for the 3D mesh API.
+Add [Duxel.Scenes](https://www.nuget.org/packages/Duxel.Scenes/0.6.2) to your app. Keep one `MoonlakeScene` per view and pass the drawing area and time. See [games and the editor](game.md) for the 3D mesh API.
 
 ```csharp
 private readonly Duxel.Scenes.MoonlakeScene _lake = new();
@@ -83,7 +83,7 @@ When permanently removing a scene from a long-lived view, call `_lake.Remove(ui)
 
 ## Scale 3D rendering independently
 
-In Duxel 0.6.3, set `UiMeshPostEffects.RenderScale` on a mesh view to a value between 0.5 and 1. The default is 1. A 0.5 setting halves both dimensions of the color and depth buffers, producing about a quarter of the pixels. The composite pass scales the scene back to the original viewport and sharpens edges. Text, controls and shadow maps retain their sizes. Use full resolution for precise surface inspection.
+In Duxel 0.6.4, set `UiMeshPostEffects.RenderScale` on a mesh view to a value between 0.5 and 1. The default is 1. A 0.5 setting halves both dimensions of the color and depth buffers, producing about a quarter of the pixels. The composite pass scales the scene back to the original viewport and sharpens edges. Text, controls and shadow maps retain their sizes. Use full resolution for precise surface inspection.
 
 To select a scale automatically, keep one [UiDynamicResolution](../src/Duxel.Core/UiDynamicResolution.cs) per scene. Enable renderer frame metrics on desktop. Use the following pattern in the corresponding sections of your screen.
 

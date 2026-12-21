@@ -62,27 +62,15 @@ public sealed partial class MoonshineTiny : IAsyncDisposable
         try
         {
             cancel.ThrowIfCancellationRequested();
-            bool speech = SpeechActivity.HasSpeech(samples.Span, out bool uncertain);
+            bool speech = SpeechActivity.HasSpeech(samples.Span, out var evidence);
             cancel.ThrowIfCancellationRequested();
             if (!speech) return new(string.Empty, float.NegativeInfinity, false);
             var result = await DecodeAsync(samples, cancel).ConfigureAwait(false);
             if (!result.Complete) return result;
-            int letters = 0;
-            foreach (char c in result.Text)
-                if (char.IsLetterOrDigit(c) && ++letters > 3) break;
-            if (letters is > 0 and <= 3 && result.MeanLogProbability < -.45f &&
-                (uncertain || samples.Length > 2 * SampleRate))
-                return result with { Text = string.Empty };
-            // A single low-confidence word can come from a bark or a cough.
-            // Accept a short, weak reply only if its letters survive a small
-            // change in the alignment. Clear replies need no second pass.
-            bool confirm = samples.Length > SampleRate && letters is > 0 and <= 3 &&
-                result.MeanLogProbability < (letters == 1 ? -.28f : -.4f);
-            // A short final syllable right at the input boundary can get a
-            // low score. Retry only borderline speech once with a quiet tail.
-            bool retryEnd = samples.Length <= 2 * SampleRate &&
-                result.MeanLogProbability is >= -.9f and < SpeechResult.MinimumMean;
-            if (!confirm && !retryEnd) return result;
+            var decision = SpeechConfidence.Assess(result, samples.Length, evidence);
+            if (decision == DraftDecision.Accept) return result;
+            if (decision == DraftDecision.Reject) return result with { Text = string.Empty };
+            bool confirm = decision == DraftDecision.Confirm;
             const int padding = SampleRate * 65 / 1000;
             if (samples.Length > MaxSamples - padding) return result with { Text = string.Empty };
             short[] padded = new short[samples.Length + padding];
@@ -91,17 +79,17 @@ public sealed partial class MoonshineTiny : IAsyncDisposable
                 samples.Span.CopyTo(padded.AsSpan(confirm ? padding : 0));
                 var retry = await DecodeAsync(padded, cancel).ConfigureAwait(false);
                 if (confirm)
-                    return retry.IsUsable() && SameLetters(result.Text, retry.Text) ? result : result with { Text = string.Empty };
-                return retry.IsUsable() ? retry : result;
+                    return retry.IsUsable() && SpeechConfidence.SameLetters(result.Text, retry.Text)
+                        ? result : result with { Text = string.Empty };
+                // A retry with trailing silence must still meet the original
+                // recording's requirements. Never start a third decode.
+                return SpeechConfidence.Assess(retry, samples.Length, evidence) == DraftDecision.Accept
+                    ? retry : result;
             }
             finally { Array.Clear(padded); }
         }
         finally { _gate.Release(); }
     }
-
-    private static bool SameLetters(string first, string second) =>
-        first.Where(char.IsLetterOrDigit).Select(char.ToLowerInvariant)
-            .SequenceEqual(second.Where(char.IsLetterOrDigit).Select(char.ToLowerInvariant));
 
     private async Task<SpeechResult> DecodeAsync(ReadOnlyMemory<short> samples, CancellationToken cancel)
     {
