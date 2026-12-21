@@ -115,9 +115,37 @@ public sealed partial class MoonshineTiny : IAsyncDisposable
         if (reading.Path(candidate.Length).Length > plan.Limit) return draft;
         var check = new MoonshinePlan(samples.Length, Language, reading.Path(candidate.Length));
         float[] scores = await EvaluateAsync(check, samples, cancel).ConfigureAwait(false);
-        var result = reading.Match(candidate, scores, draft);
-        if (result == draft || KoreanReading.HasLongTail(samples.Span, result.Text)) return draft;
-        if (!reading.NeedsCheck(result.Text.Length, scores)) return result;
+        var result = reading.Match(candidate, scores, draft, out bool provisional);
+        if (result != draft)
+        {
+            if (!KoreanReading.FitsAudio(samples.Span, result.Text, scores[3] < -3)) return draft;
+            if (!provisional && !reading.NeedsCheck(result.Text.Length, scores)) return result;
+        }
+        if (reading.WithSpaces(draft.Text, candidate, plan.Limit) is { } spaced)
+        {
+            var paused = new MoonshinePlan(samples.Length, Language, spaced.Path(candidate.Length));
+            float[] evidence = await EvaluateAsync(paused, samples, cancel).ConfigureAwait(false);
+            var match = spaced.Match(candidate, evidence, draft);
+            if (match != draft && match.Text.Length == candidate.Length &&
+                !spaced.NeedsCheck(candidate.Length, evidence) && KoreanReading.FitsAudio(samples.Span, match.Text, evidence[3] < -3))
+                return match;
+        }
+        if (result == draft) return draft;
+
+        // Change only the decoder alignment when the recording starts with
+        // silence. Never discard a real onset. No copy or new PCM buffer.
+        const int shift = SampleRate * 65 / 1000;
+        if (!provisional && samples.Length >= MinSamples + shift &&
+            samples.Span[..shift].IndexOfAnyExcept((short)0) < 0)
+        {
+            var trimmed = samples[shift..];
+            if (reading.Path(candidate.Length).Length <= MoonshinePlan.LengthLimit(trimmed.Length, Language))
+            {
+                var aligned = new MoonshinePlan(trimmed.Length, Language, reading.Path(candidate.Length));
+                float[] evidence = await EvaluateAsync(aligned, trimmed, cancel).ConfigureAwait(false);
+                if (reading.Corroborates(result.Text.Length, scores, evidence)) return result;
+            }
+        }
 
         // Slightly stretch the entire utterance to change the alignment
         // without losing the first consonant. Check the same syllables again.
@@ -137,7 +165,10 @@ public sealed partial class MoonshineTiny : IAsyncDisposable
             }
             var alternate = new MoonshinePlan(shifted.Length, Language, reading.Path(candidate.Length));
             float[] second = await EvaluateAsync(alternate, shifted, cancel).ConfigureAwait(false);
-            return reading.Corroborates(result.Text.Length, scores, second) ? result : draft;
+            if (!reading.Corroborates(result.Text.Length, scores, second)) return draft;
+            if (!provisional) return result;
+            var confirmed = reading.Match(candidate, second, draft);
+            return confirmed.Text == result.Text ? confirmed : draft;
         }
         finally { Array.Clear(shifted); }
     }

@@ -24,7 +24,7 @@ Use `SpeechLanguage.Korean` with the Korean pack. Choose one language at a time.
 
 `RecognizeAsync` looks for pitch and level changes before running the model. It returns empty text for clips with insufficient evidence of speech, such as a burst of clapping or typing. After decoding, it checks the mean score and the proportion of weak tokens. For a short, uncertain reply it may add brief leading silence and check whether the same letters recur.
 
-If a Korean draft resembles a recitation of consonants with the same vowel, such as “가나다라마바사”, the decoder scores each successive syllable against ending the sequence. It may check a weak syllable again at a slightly slower speed. Without enough evidence it keeps the original draft. These checks take extra inference time and use the same model.
+If a Korean draft resembles a recitation of consonants with the same vowel, such as “가나다라마바사”, the decoder scores each successive syllable against ending the sequence. To check an uncertain syllable, it can preserve spaces from the first pass, trim leading silence or slow the recording slightly. Without enough evidence it keeps the original draft. These checks take extra inference time and use the same model.
 
 `IsUsable()` requires a complete, readable result with sufficient confidence. `MeanLogProbability` is the mean log probability under the selected decoding grammar. It does not predict word accuracy. Quiet speech can be missed and a cough or a nearby conversation may still produce text. Apply `SpeechLexicon.Correct` only to accepted speech to match whole words, explicit aliases and unambiguous Korean pronunciations.
 
