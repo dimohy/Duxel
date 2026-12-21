@@ -15,7 +15,7 @@
 
 ## Choosing a color in Fluent 2
 
-Open **Input and selection** in Gallery 0.6.4 to try `SwatchPicker` and `ColorPicker`. Both examples use C# with `Duxel.Fluent2`.
+Open **Input and selection** in Gallery 0.6.5 to try `SwatchPicker` and `ColorPicker`. Both examples use C# with `Duxel.Fluent2`.
 
 ```csharp
 var selected = new UiState<string?>("sea");
@@ -35,7 +35,7 @@ Use `ColorPicker` for a custom color. Move horizontally to set saturation and ve
 
 ## Contextual help in Fluent 2
 
-In Gallery 0.6.4, open **Alerts and progress**. Use `Fluent.InfoButton("Opacity", new UiFluentWrappedText("Zero is transparent."))` beside a field. Give the button an accessible name that describes the information.
+In Gallery 0.6.5, open **Alerts and progress**. Use `Fluent.InfoButton("Opacity", new UiFluentWrappedText("Zero is transparent."))` beside a field. Give the button an accessible name that describes the information.
 
 For a walkthrough, pass a `UiTeachingStep[]` to `Fluent.TeachingPopover`. Each step has a title and a description. Pass translated button labels in `UiTeachingPopoverOptions`. Only **Done** on the final step calls `completed`. Escape closes the walkthrough and the next visit starts at the first step.
 
@@ -54,7 +54,9 @@ See the Fluent 2 guidance on [popover placement](https://fluent2.microsoft.desig
 
 ## Code editor and formatted labels
 
-In Gallery 0.6.4, open **CodeEditor** and type `Fluent.Button(`. The active parameter appears in bold with a description. Enter `"Save", ` to move to `activated`. The Gallery reads the public Fluent, Material and Dux declarations at build time. To supply your own signatures, register one parameter array per overload. This small example handles one method.
+In **CodeView** or **CodeEditor**, move to the start of the document and press **Shift+Down** to select one row at a time. At the start of the final row, press **Shift+Down** once more to include the closing brace when you copy. Press **Down** alone to clear the selection.
+
+In Gallery 0.6.5, open **CodeEditor** and type `Fluent.Button(`. The active parameter appears in bold with a description. Enter `"Save", ` to move to `activated`. The Gallery reads the public Fluent, Material and Dux declarations at build time. To supply your own signatures, register one parameter array per overload. This small example handles one method.
 
 ~~~csharp
 var source = new UiState<string>("Fluent.Button(");
@@ -99,15 +101,15 @@ var status = Dux.InlineText([
 
 [Example of an API reference with formatted labels](images/gallery-codeeditor-reference.png) · [Label implementation](../src/Duxel.Core/UiInlineText.cs)
 
-## Packages in 0.6.4
+## Packages in 0.6.5
 
 | Purpose | Package IDs |
 | --- | --- |
-| Shared runtime | [`Duxel.App`](https://www.nuget.org/packages/Duxel.App/0.6.4) |
-| Platform hosts | [`Duxel.Windows.App`](https://www.nuget.org/packages/Duxel.Windows.App/0.6.4), [`Duxel.Linux.App`](https://www.nuget.org/packages/Duxel.Linux.App/0.6.4), [`Duxel.Browser.App`](https://www.nuget.org/packages/Duxel.Browser.App/0.6.4) (.NET 11) |
-| Optional widget sets | [`Duxel.Fluent2`](https://www.nuget.org/packages/Duxel.Fluent2/0.6.4), [`Duxel.Material3`](https://www.nuget.org/packages/Duxel.Material3/0.6.4), [`Duxel.LiquidGlass`](https://www.nuget.org/packages/Duxel.LiquidGlass/0.6.4) |
-| Gallery apps | [`Duxel.Gallery`](https://www.nuget.org/packages/Duxel.Gallery/0.6.4), [`Duxel.Gallery.Linux`](https://www.nuget.org/packages/Duxel.Gallery.Linux/0.6.4) |
-| YAML compiler | [`Duxel.Dsl`](https://www.nuget.org/packages/Duxel.Dsl/0.6.4) |
+| Shared runtime | [`Duxel.App`](https://www.nuget.org/packages/Duxel.App/0.6.5) |
+| Platform hosts | [`Duxel.Windows.App`](https://www.nuget.org/packages/Duxel.Windows.App/0.6.5), [`Duxel.Linux.App`](https://www.nuget.org/packages/Duxel.Linux.App/0.6.5), [`Duxel.Browser.App`](https://www.nuget.org/packages/Duxel.Browser.App/0.6.5) (.NET 11) |
+| Optional widget sets | [`Duxel.Fluent2`](https://www.nuget.org/packages/Duxel.Fluent2/0.6.5), [`Duxel.Material3`](https://www.nuget.org/packages/Duxel.Material3/0.6.5), [`Duxel.LiquidGlass`](https://www.nuget.org/packages/Duxel.LiquidGlass/0.6.5) |
+| Gallery apps | [`Duxel.Gallery`](https://www.nuget.org/packages/Duxel.Gallery/0.6.5), [`Duxel.Gallery.Linux`](https://www.nuget.org/packages/Duxel.Gallery.Linux/0.6.5) |
+| YAML compiler | [`Duxel.Dsl`](https://www.nuget.org/packages/Duxel.Dsl/0.6.5) |
 
 Set `Design` to `Material3Theme.Light` or `Material3Theme.Dark`. Use `Material3Theme.Create` to change the color scheme or `Material3Theme.Scope` for a subtree. [Material 3 components and interactions](material3-coverage.md)
 
@@ -146,7 +148,7 @@ For a custom canvas, call `density.BeginRoot(ui)` before the first control. For 
 
 For a shortcut that opens a text box, call `ui.RequestFocus(target)` before rendering that widget in the same frame. Disabled and clipped inputs cannot take the request. Use `UiSearchBoxOptions.DisplayTransformation` to return a list of `UiTextDisplayEdit` changes while keeping the original query.
 
-Manage density and theme separately. In 0.6.4, [ui.SystemColorScheme](../src/Duxel.Core/UiImmediateContext.cs) reports the host preference even when the app selects a different theme. It returns `null` if the host provides no preference. Use this value in System mode and preserve explicit Dark or Light choices. On a visible change, call `ui.RequestTheme(design.Theme, new UiThemeTransition(center))` with the center of the theme button's actual bounds.
+Manage density and theme separately. In 0.6.5, [ui.SystemColorScheme](../src/Duxel.Core/UiImmediateContext.cs) reports the host preference even when the app selects a different theme. It returns `null` if the host provides no preference. Use this value in System mode and preserve explicit Dark or Light choices. On a visible change, call `ui.RequestTheme(design.Theme, new UiThemeTransition(center))` with the center of the theme button's actual bounds.
 
 The NuGet build of this version supplies the glyph maps for both `[UiFluentIcon]` faces. An explicit `AdditionalFiles` map for either face takes precedence for that face.
 

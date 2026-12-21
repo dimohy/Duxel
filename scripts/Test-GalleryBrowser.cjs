@@ -1157,6 +1157,26 @@ async function sceneAndInputChecks(browser, base, scale) {
             await paint(() => page.mouse.click(x + 206, y));
             await page.waitForFunction(name => duxel.semantics().some(n => n.name === name && n.caret === n.anchor), name);
             await clean("caret");
+            // Stop at the start of the last row, then include its closing brace.
+            const sampleSource = (await node(name)).value;
+            assert(sampleSource.endsWith("\n}"), title + " final code row");
+            const move = async (key, caret, anchor = caret) => {
+                await page.keyboard.press(key);
+                await page.waitForFunction(([name, caret, anchor]) => duxel.semantics().some(n =>
+                    n.name === name && n.caret === caret && n.anchor === anchor), [name, caret, anchor]);
+            };
+            await move("Control+End", sampleSource.length);
+            await move("Home", sampleSource.length - 1);
+            await paint(() => page.keyboard.press("ArrowUp"));
+            const start = (await node(name)).caret;
+            assert(start < sampleSource.length - 1, title + " preceding row");
+            await move("Shift+ArrowDown", sampleSource.length - 1, start);
+            await move("Shift+ArrowDown", sampleSource.length, start);
+            assert.equal(await word(), sampleSource.slice(start), title + " missing final brace");
+            await page.keyboard.press("ArrowDown");
+            await page.waitForFunction(name => duxel.semantics().some(n =>
+                n.name === name && n.caret === n.anchor), name);
+            await move("Control+Home", 0);
             if (title === "CodeEditor") {
                 const lines = ['    return Fluent.Button("Seve!");', '    return Fluent.Button("Save");'];
                 await page.keyboard.press("Control+a");

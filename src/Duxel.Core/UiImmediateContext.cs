@@ -4103,7 +4103,7 @@ public sealed partial class UiImmediateContext
         if (IsRepeatTriggered(UiKey.DownArrow))
         {
             navigated = true;
-            var next = visual is not null ? visual.MoveVertical(caretIndex, 1)
+            var next = visual is not null ? visual.MoveVertical(caretIndex, 1, extendSelection: shift)
                 : shift ? GetShiftLineDownTarget(text, caretIndex) : MoveCaretVertical(text, caretIndex, 1);
             ApplyCaretMove(ref caretIndex, ref selection, next, shift);
         }

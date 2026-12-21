@@ -1465,6 +1465,11 @@ if (args.Length == 2 && args[1] == "multiline-only")
         Console.WriteLine((condition ? "PASS " : "FAIL ") + name);
         (condition ? passed : failed).Add(name);
     });
+    CodeSelectionTests.Run((condition, name) =>
+    {
+        Console.WriteLine((condition ? "PASS " : "FAIL ") + name);
+        (condition ? passed : failed).Add(name);
+    });
     MultilineWrapTests.Run((condition, name) =>
     {
         Console.WriteLine((condition ? "PASS " : "FAIL ") + name);

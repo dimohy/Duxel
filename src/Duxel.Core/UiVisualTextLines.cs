@@ -409,7 +409,7 @@ internal sealed partial class UiVisualTextLines
         return row.End;
     }
 
-    internal int MoveVertical(int index, int delta)
+    internal int MoveVertical(int index, int delta, bool extendSelection = false)
     {
         var from = FindLine(index);
         var target = Math.Clamp((long)from + delta, 0, Count - 1);
@@ -417,7 +417,11 @@ internal sealed partial class UiVisualTextLines
             _verticalX = null;
         var x = _verticalX ?? X(index, from);
         _verticalX = x;
-        var result = HitLine(x, (int)target);
+        // Shift+Down on the last code row has no next row to hit. Include its
+        // remaining text without changing the preferred column for moving back.
+        var result = extendSelection && delta > 0 && from == Count - 1 && _styledSource is UiCodeDocument
+            ? _lines[from].End
+            : HitLine(x, (int)target);
         _verticalCaret = result;
         _affinityIndex = result == _lines[(int)target].End ? result : -1;
         return result;
