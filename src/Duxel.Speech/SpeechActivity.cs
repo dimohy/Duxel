@@ -14,40 +14,49 @@ internal static class SpeechActivity
 
     internal static bool HasSpeech(ReadOnlySpan<short> samples) => HasSpeech(samples, out _);
 
-    internal static bool HasSpeech(ReadOnlySpan<short> samples, out bool uncertain)
+    internal readonly record struct Evidence(int ActiveSamples, bool WeakPitch, bool Uneven);
+
+    internal static bool HasSpeech(ReadOnlySpan<short> samples, out Evidence evidence)
     {
         // Short utterances get two alignments per hop. A single vowel may
         // otherwise fall right across the boundary between two windows.
-        uncertain = false;
+        evidence = default;
         bool brief = samples.Length <= MoonshineTiny.SampleRate;
         int hop = brief ? Hop / 2 : Hop;
         int windows = (samples.Length - Window) / hop + 1;
-        Span<float> level = stackalloc float[MoonshineTiny.MaxSamples / Hop - 1];
+        Span<(float Rms, float Mean)> levels = stackalloc (float, float)[MoonshineTiny.MaxSamples / Hop - 1];
         float peak = 0;
+        int sum = 0;
         long power = 0;
-        foreach (short x in samples[..(Window - hop)]) power += x * x;
+        foreach (short x in samples[..(Window - hop)]) { sum += x; power += x * x; }
         for (int i = 0; i < windows; i++)
         {
-            foreach (short x in samples.Slice(i * hop + Window - hop, hop)) power += x * x;
-            level[i] = MathF.Sqrt((float)power / Window);
-            peak = MathF.Max(peak, level[i]);
-            foreach (short x in samples.Slice(i * hop, hop)) power -= x * x;
+            foreach (short x in samples.Slice(i * hop + Window - hop, hop)) { sum += x; power += x * x; }
+            // An offset in a ringing impact can look periodic at every lag.
+            // Centre both the level and the pitch estimate on the same window.
+            // Subtract in integer precision to retain quiet speech over a bias.
+            float rms = MathF.Sqrt(power * Window - (long)sum * sum) / Window;
+            levels[i] = (rms, (float)sum / Window);
+            peak = MathF.Max(peak, rms);
+            foreach (short x in samples.Slice(i * hop, hop)) { sum -= x; power -= x * x; }
         }
         float floor = MathF.Max(4, peak * .03f);
         if (peak <= floor) return false;
 
         Moments volume = default, colour = default, band = default;
         int previous = 0, run = 0, longest = 0, strong = 0;
+        int firstPitch = -1, lastPitch = -1;
         float brightness = 0, periodicity = 0, best = 0, activePower = 0, voicedPower = 0;
         for (int i = 0; i < windows; ++i)
         {
             int lag = 0;
-            float similarity = 0, rms = level[i];
+            float similarity = 0;
+            var (rms, bias) = levels[i];
             if (rms > floor)
             {
                 volume.Add(rms);
                 activePower += rms * rms;
-                lag = Period(samples.Slice(i * hop, Window), rms, brief, out similarity,
+                lag = Period(samples.Slice(i * hop, Window), rms, bias, brief, out similarity,
                     out float tilt, out float energy, out float high);
                 if (lag != 0)
                 {
@@ -64,6 +73,11 @@ internal static class SpeechActivity
             if (previous != 0 && lag != 0 && Math.Abs(previous - lag) <= 2 + .07f * Math.Min(previous, lag))
             {
                 longest = Math.Max(longest, ++run);
+                if (rms >= .15f * peak)
+                {
+                    if (firstPitch < 0) firstPitch = i;
+                    lastPitch = i;
+                }
                 if (similarity >= .66f)
                 {
                     strong++;
@@ -76,28 +90,43 @@ internal static class SpeechActivity
 
         // Allow short replies, but not a few accidental matches in a long
         // burst of claps. Continuous motors and tones lack syllable contrast.
-        if (colour.Count < 5 || longest < 2 || strong < 2 || best <= .80f ||
-            voicedPower < .20f * activePower || brightness >= .43f * colour.Count) return false;
+        if (colour.Count < 5 || longest < 2 || strong == 0 || voicedPower < .20f * activePower) return false;
         float variation = volume.Deviation / volume.Mean;
         if (variation <= .28f) return false;
         float contrast = variation + 1.5f * colour.Deviation;
         int active = volume.Count * hop;
-        // Sparse periodicity among impulses and a continuous motor-like
-        // pitch both need stronger decoder evidence for a short reply.
-        uncertain = voicedPower < .4f * activePower ||
+        bool consistent = strong >= 2 && best > .80f && brightness < .43f * colour.Count &&
+            (active < 2 * MoonshineTiny.SampleRate
+                ? periodicity > .72f * strong && band.Deviation > .012f &&
+                    (active < 4 * MoonshineTiny.SampleRate / 5 || contrast > .45f)
+                : periodicity > .75f * strong && brightness < (.34f + .5f * colour.Deviation) * colour.Count &&
+                    band.Deviation > .025f && contrast > .55f);
+        if (!consistent)
+        {
+            // Reflections weaken the pitch of each vowel. Require stable pitch in
+            // well separated, audible windows and changes in both level and timbre.
+            if ((lastPitch - firstPitch) * hop < MoonshineTiny.SampleRate / 3 ||
+                colour.Count < 8 || best <= .70f || periodicity <= .70f * strong ||
+                brightness >= .48f * colour.Count || variation <= .55f ||
+                band.Deviation <= .04f || colour.Deviation <= .06f) return false;
+        }
+
+        // An isolated clap can be louder than the entire reply. A steady
+        // vowel after it matters more than the fraction of voiced power.
+        bool vowel = longest >= 4 && best >= .90f && periodicity >= .82f * strong &&
+            brightness < .35f * colour.Count;
+        bool weakPitch = !consistent || (!vowel && voicedPower < .5f * activePower);
+        bool uneven = voicedPower < .4f * activePower ||
             (active >= 4 * MoonshineTiny.SampleRate / 5 &&
                 (colour.Count < .28f * volume.Count || colour.Count > .90f * volume.Count));
-        if (active < 2 * MoonshineTiny.SampleRate)
-            return periodicity > .72f * strong && band.Deviation > .012f &&
-                (active < 4 * MoonshineTiny.SampleRate / 5 || contrast > .45f);
-        return periodicity > .75f * strong && brightness < (.34f + .5f * colour.Deviation) * colour.Count &&
-            band.Deviation > .025f && contrast > .55f;
+        evidence = new(active, weakPitch, uneven);
+        return true;
     }
 
     // Estimate pitch at 4 kHz. Use differences for spectral tilt but retain
     // the low harmonics of deeper voices when estimating their period.
     // Normalize each lag over its actual overlap.
-    private static int Period(ReadOnlySpan<short> x, float rms, bool brief, out float similarity,
+    private static int Period(ReadOnlySpan<short> x, float rms, float bias, bool brief, out float similarity,
         out float tilt, out float energy, out float high)
     {
         Span<float> y = stackalloc float[Length];
@@ -116,7 +145,7 @@ internal static class SpeechActivity
                 last = value;
                 sum += value;
             }
-            float mean = (float)sum / Decimation;
+            float mean = (float)sum / Decimation - bias;
             if (i > 0)
             {
                 float delta = mean - prev;

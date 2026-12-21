@@ -22,7 +22,9 @@ Use `SpeechLanguage.Korean` with the Korean pack. Choose one language at a time.
 
 ## Check the sound and the draft
 
-`RecognizeAsync` looks for pitch and level changes before running the model. It returns empty text for clips with insufficient evidence of speech, such as a burst of clapping or typing. After decoding, it checks the mean score and the proportion of weak tokens. For a short, uncertain reply it may add brief leading silence and check whether the same letters recur.
+`RecognizeAsync` subtracts the mean from each 40 ms window before checking for a periodic vowel sound and changes in level and timbre. If the signal shows little evidence of speech, as can happen with a ringing clap or typing, it returns empty text without running the model.
+
+After decoding, the recognizer checks the mean score and the proportion of weak tokens. Brief replies need a stronger score when pitch is unclear. For an uncertain short reply, a single word over a long sound or a repeated word, it may add 65 ms of leading silence and decode again. Letters and digits must agree, ignoring case, spacing and punctuation. If a short utterance ends abruptly and scores just below the cutoff, the recognizer can instead retry once with trailing silence.
 
 If a Korean draft resembles a recitation of consonants with the same vowel, such as “가나다라마바사”, the decoder scores each successive syllable against ending the sequence. To check an uncertain syllable, it can preserve spaces from the first pass, trim leading silence or slow the recording slightly. Without enough evidence it keeps the original draft. These checks take extra inference time and use the same model.
 

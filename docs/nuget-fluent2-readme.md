@@ -5,12 +5,12 @@ Add Fluent 2 controls, themes, and icon fonts to a Duxel app on Windows or Linux
 For a C# project, use `Duxel.Windows.App` or `Duxel.Linux.App` as the host. Add the Fluent 2 package at the same release version.
 
 ```sh
-dotnet add package Duxel.Fluent2 --version 0.6.3
+dotnet add package Duxel.Fluent2 --version 0.6.4
 ```
 
 For a YAML app, also reference `Duxel.Dsl` and declare `using: [Fluent, Dux]` in the view. Apps upgrading from the earlier bundled Fluent 2 controls need this explicit package reference.
 
-[Quick Note sample](https://github.com/dimohy/Duxel/tree/v0.6.3/samples/fba/fluent_dsl_quickstart) · [Widget sets](https://github.com/dimohy/Duxel/blob/main/docs/widget-sets.md)
+[Quick Note sample](https://github.com/dimohy/Duxel/tree/v0.6.4/samples/fba/fluent_dsl_quickstart) · [Widget sets](https://github.com/dimohy/Duxel/blob/main/docs/widget-sets.md)
 
 ## License
 

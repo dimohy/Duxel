@@ -1,5 +1,10 @@
 # Duxel version history
 
+## 0.6.4
+
+- [Local dictation](speech.md) better distinguishes a ringing clap from a brief reply. When a long sound produces a sparse or repetitive draft, the recognizer checks the letters again with a different start time.
+- The .NET 11 Gallery uses Duxel.Game and Duxel.Scenes 0.6.2.
+
 ## 0.6.3
 
 - The [browser renderers](browser.md) apply camera transforms, viewport clips, stacking order and opacity to retained layers. Panning and zooming keep markers inside the preview. Reordering a cached panel also updates picking.
