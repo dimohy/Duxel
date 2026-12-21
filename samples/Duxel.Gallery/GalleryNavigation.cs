@@ -222,6 +222,8 @@ internal sealed class GalleryNavigation : IDisposable
                  new(2026, 12, 13, 9, 12, 0, TimeSpan.FromHours(9))),
              new(MaterialLabPage.PageTitle, MaterialLabPage.PageTitle, MaterialLabPage.PageTitle,
                  new(2026, 12, 20, 21, 14, 0, TimeSpan.FromHours(9))),
+             new(PortableTexturePage.PageTitle, PortableTexturePage.PageTitle, PortableTexturePage.PageTitle,
+                 new(2026, 12, 21, 9, 31, 0, TimeSpan.FromHours(9))),
              new(FontAtlasPage.PageTitle, FontAtlasPage.PageTitle, FontAtlasPage.PageTitle,
                  new(2026, 12, 20, 21, 14, 0, TimeSpan.FromHours(9)))],
             preferredPage: true, kind: GalleryDestinationKind.Duxel);

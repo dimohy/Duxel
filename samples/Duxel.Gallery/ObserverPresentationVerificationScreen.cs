@@ -124,7 +124,9 @@ internal sealed class ObserverPresentationVerificationScreen : UiScreen
     {
         using var locale = GalleryText.Use(_captureLanguage ?? GalleryLanguage.Korean);
         if (_clock.Elapsed.TotalSeconds > 90)
-            throw new TimeoutException("Observer page presentation exceeded the 90-second verification budget.");
+            throw new TimeoutException(Capture is null
+                ? "Observer page presentation exceeded the 90-second verification budget."
+                : $"Gallery capture did not finish '{_scenarios[_index].Name}' in 90 seconds.");
         var metrics = ui.GetRendererFrameMetrics();
         if (_pendingFrame != 0 && metrics.DrawDataFrameId >= _pendingFrame && metrics.PresentationSequence != 0
             && (Capture is null || Volatile.Read(ref _savedPages) > _index))
@@ -208,6 +210,9 @@ internal sealed class ObserverPresentationVerificationScreen : UiScreen
                 InputDevices = ui.InputDevices
             });
             Console.WriteLine("PASS Observer presentation : " + scenario.Name);
+            // Each capture must settle for at least 1.5 seconds. Only a presented
+            // frame with a saved image earns a new timeout for the next page.
+            if (Capture is not null) _clock.Restart();
             _index++;
             _pendingFrame = 0;
             _warmupFrames = 0;
@@ -229,7 +234,10 @@ internal sealed class ObserverPresentationVerificationScreen : UiScreen
             _session.Exit();
             return;
         }
-        _observer.SelectedPage = _scenarios[_index].Page;
+        // Selecting a themed destination requests a frame to reveal its row.
+        // Repeat only if navigation actually changed during the scenario.
+        if (_scenarioStarted is null || _observer.SelectedPage != _scenarios[_index].Page)
+            _observer.SelectedPage = _scenarios[_index].Page;
         if (_scenarios[_index].SvgFeatures)
             _observer.SvgPage.ConfigureFeaturePreview();
         if (_scenarios[_index].SvgArcs)
@@ -412,8 +420,8 @@ internal sealed class ObserverPresentationVerificationScreen : UiScreen
             }
             _pendingFrame = ui.GetDrawDataFrameId();
         }
-        if (Capture is null) ui.RequestFrameAt(ui.GetTime() + .05);
-        else _session.RequestFrame();
+        if (Capture is not null && _pendingFrame != 0) _session.RequestFrame();
+        else ui.RequestFrameAt(ui.GetTime() + .05);
     }
 
     private bool SvgBackgroundReady(bool included) => _observer.SvgPage.BrowserPreviews.Count == 2

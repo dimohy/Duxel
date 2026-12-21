@@ -6,7 +6,9 @@ import { rasterizeScene } from "./vector.js";
 export async function createWebGpu(canvas, loading, onFailure) {
     const adapter = await navigator.gpu.requestAdapter();
     if (!adapter) throw new Error("No WebGPU adapter");
-    const device = await adapter.requestDevice();
+    const optional = ["texture-compression-bc","texture-compression-astc","texture-compression-etc2",
+        "texture-compression-unaligned","texture-component-swizzle","timestamp-query"];
+    const device = await adapter.requestDevice({requiredFeatures:optional.filter(f=>adapter.features.has(f))});
     const format = navigator.gpu.getPreferredCanvasFormat();
     let renderer;
     try {
@@ -31,10 +33,78 @@ export async function createWebGpu(canvas, loading, onFailure) {
     return renderer;
 }
 
+// Query only requested frames. Read back two timestamps asynchronously, never stall the render thread.
+function frameTimer(device) {
+    const limit = 64;
+    let querySet, resolve, readback, count = 0, ready = 0, generation = 0, disposed = false;
+    const pool = [];
+    return {
+        begin(requested) {
+            readback = null;
+            count = 0;
+            if (!requested) {
+                generation++;
+                ready = 0;
+                return 0;
+            }
+            if (!querySet) {
+                querySet = device.createQuerySet({type:"timestamp",count:limit});
+                resolve = device.createBuffer({size:limit*8,usage:GPUBufferUsage.QUERY_RESOLVE|GPUBufferUsage.COPY_SRC});
+                for (let i=0;i<3;i++)
+                    pool.push(device.createBuffer({size:16,usage:GPUBufferUsage.MAP_READ|GPUBufferUsage.COPY_DST}));
+            }
+            readback = pool.find(b=>b.mapState==="unmapped");
+            const value = ready;
+            ready = 0;
+            return value;
+        },
+        writes() {
+            if (!readback) return undefined;
+            if (++count>=limit) { readback=null; return undefined; }
+            return count===1 ? {querySet,beginningOfPassWriteIndex:0,endOfPassWriteIndex:1}
+                : {querySet,endOfPassWriteIndex:count};
+        },
+        finish(encoder) {
+            if (!readback || !count) return;
+            encoder.resolveQuerySet(querySet,0,count+1,resolve,0);
+            encoder.copyBufferToBuffer(resolve,0,readback,0,8);
+            encoder.copyBufferToBuffer(resolve,count*8,readback,8,8);
+        },
+        read() {
+            if (!readback || !count) return;
+            const buffer=readback, token=generation;
+            buffer.mapAsync(GPUMapMode.READ).then(()=>{
+                const stamps = new BigUint64Array(buffer.getMappedRange());
+                const us = Math.round(Number(stamps[1]-stamps[0])/1000);
+                buffer.unmap();
+                if (generation===token && us>0 && us<1000000) ready=us;
+            },error=>{ if (!disposed) console.warn("GPU timing unavailable",error); });
+        },
+        dispose() {
+            disposed=true;
+            for (const buffer of pool) buffer.destroy();
+            querySet?.destroy();
+            resolve?.destroy();
+        }
+    };
+}
+
 function createRenderer(context, device, format, programs, runtime) {
+    const timer = device.features.has("timestamp-query") ? frameTimer(device) : null;
     const {TEXTURE_BINDING,RENDER_ATTACHMENT,COPY_DST} = GPUTextureUsage;
     const linear = device.createSampler({magFilter:"linear",minFilter:"linear"});
-    const stats = {backend:"webgpu",textures:0,models:0,variants:{}};
+    // Feature bits and format indices are shared with BrowserRenderer and UiTextureFormat.
+    const bc = device.features.has("texture-compression-bc");
+    const astc = device.features.has("texture-compression-astc");
+    const etc = device.features.has("texture-compression-etc2");
+    const aligned = !device.features.has("texture-compression-unaligned");
+    const textureFeatures = () => (bc?1:0) | (astc?2:0) | (etc?4:0) | (aligned?16:0);
+    const blocks = {
+        3:"bc1-rgba-unorm", 4:"bc5-rg-unorm", 5:"bc7-rgba-unorm", 6:"bc1-rgba-unorm-srgb", 7:"bc7-rgba-unorm-srgb",
+        9:"astc-4x4-unorm", 10:"astc-4x4-unorm-srgb", 11:"etc2-rgba8unorm", 12:"etc2-rgba8unorm-srgb",
+        13:"etc2-rgb8unorm", 14:"etc2-rgb8unorm-srgb", 15:"eac-rg11unorm"
+    };
+    const stats = {backend:"webgpu",textures:0,models:0,variants:{},textureFeatures:textureFeatures(),blockBytes:0};
     const textures = new Map(), models = new Map(), brushes = new Map();
     const retired = [];
     const retire = (...items) => retired.push(...items);
@@ -48,6 +118,7 @@ function createRenderer(context, device, format, programs, runtime) {
     let casting, offscreen, shadows, map, screen, effect, active;
     const matrix = new Float32Array(16), viewport = new Float32Array(4), shift = new Float32Array(4);
     const region = new Int32Array(4), scissor = new Int32Array(4);
+    const meshMapping = new Float32Array(4);
     const mapping = new Float32Array(4), post = new Float32Array(4);
     const identity = new Float32Array([1,1,0,0]);
     const buffers = [];
@@ -83,7 +154,11 @@ function createRenderer(context, device, format, programs, runtime) {
 
     function replace(id,item) {
         const old = textures.get(id);
-        if (old) retire(old.gpu);
+        if (old) {
+            retire(old.gpu);
+            if (old.network) retire(old.network);
+            stats.blockBytes -= old.blockBytes || 0;
+        }
         if (item) textures.set(id,item);
         else textures.delete(id);
         return item;
@@ -92,14 +167,30 @@ function createRenderer(context, device, format, programs, runtime) {
         if (kind===2) { replace(id,null); return; }
         const red = layout===2;
         let item = textures.get(id);
+        const block = blocks[layout];
+        if (block && kind===1 && (item?.layout!==layout || item.width!==width || item.height!==height))
+            throw new Error("Compressed update requires a matching WebGPU texture");
         if (!item || kind!==1) {
-            item = replace(id,image(width,height,red?"r8unorm":"rgba8unorm",TEXTURE_BINDING|COPY_DST));
+            item = replace(id,image(width,height,block || (red?"r8unorm":"rgba8unorm"),TEXTURE_BINDING|COPY_DST));
             item.flags = red ? 1 : color || raw ? 0 : 2;
+            if (block) {
+                item.layout = layout;
+                stats.blockBytes += item.blockBytes = length;
+                item.flags = 16;
+                if (layout===3 || layout===6) {
+                    // Duxel uses BC1 RGB. Preserve opaque black when a BC1 block uses its fourth index.
+                    if (device.features.has("texture-component-swizzle"))
+                        item.view = item.gpu.createView({swizzle:"rgb1"});
+                    else item.flags |= 32;
+                }
+            }
         }
         if (!length) return;
-        const stride = (w || width)*(red ? 1 : 4);
+        w ||= width; h ||= height;
+        // Copies use the physical (padded) block extent, even for an unaligned logical edge.
+        if (block) { w = (w+3)&~3; h = (h+3)&~3; }
         device.queue.writeTexture({texture:item.gpu,origin:[x,y]},bytes(ptr,length),
-            {bytesPerRow:stride},[w || width,h || height]);
+            {bytesPerRow:block ? length/(h/4) : w*(red ? 1 : 4)},[w,h]);
         stats.uploaded += length;
     }
     function vector(id,width,height,sceneWidth,sceneHeight,viewWidth,viewHeight,x,y,stretch,clear,ptr,length,commands) {
@@ -203,13 +294,14 @@ function createRenderer(context, device, format, programs, runtime) {
         stats.filters++;
     }
 
-    function begin(clear) {
+    function begin(clear,profile) {
+        stats.gpuMicroseconds = timer?.begin(profile) ?? -1;
         backgroundRgba = clear | 0xff000000;
         background = [(clear&255)/255,((clear>>>8)&255)/255,((clear>>>16)&255)/255,1];
         ++tick;
         meshTriangles = meshDraws = 0;
         Object.assign(stats,{draws:0,filters:0,triangles:0,meshes:0,uploaded:0,missing:0,variants:{},modelHits:0,streamHits:0,
-            modelCreates:0,particles:0,shadowDraws:0,postPasses:0,computePasses:0});
+            modelCreates:0,particles:0,shadowDraws:0,postPasses:0,meshColorPixels:0,computePasses:0});
         encoder = device.createCommandEncoder();
         casting = offscreen = shadows = false;
         surface = destination = active = null;
@@ -230,7 +322,7 @@ function createRenderer(context, device, format, programs, runtime) {
         active = to;
         const colorAttachments = to.msaa ? [{view:to.msaa.view,resolveTarget:to.output,
             loadOp:clear ? "clear" : "load",storeOp:"store",clearValue:clear || [0,0,0,0]}] : [];
-        pass = encoder.beginRenderPass({colorAttachments,depthStencilAttachment:{view:to.depth.view,
+        pass = encoder.beginRenderPass({colorAttachments,timestampWrites:timer?.writes(),depthStencilAttachment:{view:to.depth.view,
             depthLoadOp:clearDepth ? "clear" : "load",depthStoreOp:"store",depthClearValue:1}});
     }
     function target(id,x,y,w,h,width,height,areas=0,count=0) {
@@ -272,6 +364,10 @@ function createRenderer(context, device, format, programs, runtime) {
         // A scrolled scene can have negative coordinates. Keep the WebGPU viewport in bounds.
         mapping.set([region[2]/s.width,region[3]/s.height,(region[0]*2+region[2])/s.width-1,
             1-(region[1]*2+region[3])/s.height]);
+        // Mesh projections follow the exact viewport. Only the scissor is integral.
+        const px = (x-s.x)*s.sx, py = (y-s.y)*s.sy, pw = w*s.sx, ph = h*s.sy;
+        meshMapping[0] = pw/s.width; meshMapping[1] = ph/s.height;
+        meshMapping[2] = (px*2+pw)/s.width-1; meshMapping[3] = 1-(py*2+ph)/s.height;
         depth = writesDepth ? 1 : 0;
         if (writesDepth && depthScope!==scope) {
             if (depthScope!==null) render(destination,null,true);
@@ -300,10 +396,7 @@ function createRenderer(context, device, format, programs, runtime) {
         visible = l<r && t<b;
         if (!visible) return;
         scissor[0]=l; scissor[1]=t; scissor[2]=r-l; scissor[3]=b-t;
-        if (!casting) {
-            if (offscreen) clipTo(l-region[0],t-region[1],r-l,b-t);
-            else clipTo(l,t,r-l,b-t);
-        }
+        if (!casting && !offscreen) clipTo(l,t,r-l,b-t);
         source = textures.get(textureId);
         if (!source && textureId>2) stats.missing++;
         source ??= white;
@@ -362,7 +455,7 @@ function createRenderer(context, device, format, programs, runtime) {
         stats.modelHits++;
         return true;
     }
-    function mesh(id,viewPtr,instancePtr,count,joints,paletteSize) {
+    function mesh(id,viewPtr,instancePtr,count,joints,paletteSize,normal,arm,fourth,weights,size,width,activation) {
         if (!visible || !count) return;
         const m = models.get(id);
         m.last = tick;
@@ -373,10 +466,28 @@ function createRenderer(context, device, format, programs, runtime) {
         if (casting) u.floats.copyWithin(0,40,56);
         if (!shadows) u.floats[56] = 0;
         u.floats[59] = shift[2];
-        u.floats.set(casting || offscreen ? identity : mapping,60);
+        u.floats.set(casting || offscreen ? identity : meshMapping,60);
         if (offscreen) post.set(floats(viewPtr+240,4));
-        bind(pass,casting ? programs.shadow : programs.meshes[depth],u,bones,source.view,linear,
-            shadows && !casting ? map.view : neutralDepth.view);
+        const shadow = shadows && !casting ? map.view : neutralDepth.view;
+        if (fourth && !width && !casting) {
+            bind(pass,programs.paired[depth],u,bones,source.view,linear,shadow,
+                textures.get(normal).view,textures.get(arm).view,textures.get(fourth).view);
+        } else if (fourth && !casting) {
+            if (!source.network) {
+                const gpu = device.createBuffer({size:size+16,usage:GPUBufferUsage.STORAGE,mappedAtCreation:true});
+                const model = gpu.getMappedRange();
+                new Uint32Array(model,0,2).set([width/4,activation]);
+                new Uint8Array(model,16).set(bytes(weights,size));
+                gpu.unmap();
+                source.network = gpu;
+                stats.uploaded += size+16;
+            }
+            bind(pass,programs.neural[depth],u,bones,source.view,linear,shadow,
+                textures.get(normal).view,textures.get(arm).view,textures.get(fourth).view,source.network);
+        } else if (normal && !casting)
+            bind(pass,programs.mapped[depth],u,bones,source.view,linear,shadow,textures.get(normal).view,textures.get(arm).view);
+        else
+            bind(pass,casting ? programs.shadow : programs.meshes[depth],u,bones,source.view,linear,shadow);
         pass.setVertexBuffer(0,lastVertices = m.vertices);
         pass.setVertexBuffer(1,instances.buffer,instances.offset);
         pass.setIndexBuffer(lastIndices = m.indices,"uint32");
@@ -389,7 +500,7 @@ function createRenderer(context, device, format, programs, runtime) {
         stats.triangles += m.count*count/3;
         stats.meshes += count;
     }
-    function scene(phase,resolution,postEnabled) {
+    function scene(phase,resolution,postEnabled,scale) {
         casting = phase===0;
         offscreen = phase===1 && postEnabled;
         shadows = phase===1 && resolution>0;
@@ -400,7 +511,9 @@ function createRenderer(context, device, format, programs, runtime) {
             }
             render({depth:map},null,true);
         } else if (offscreen) {
-            effect = attachments(effect,Math.max(region[2],1),Math.max(region[3],1),true);
+            const width = Math.max(1,Math.round(region[2]*scale)), height = Math.max(1,Math.round(region[3]*scale));
+            effect = attachments(effect,width,height,true);
+            stats.meshColorPixels += width*height;
             effect.output = effect.color.view;
             render(effect,[0,0,0,0],true);
         } else {
@@ -410,6 +523,7 @@ function createRenderer(context, device, format, programs, runtime) {
                 const u = frame.constants();
                 u.floats.set(post);
                 u.floats.set(region,4);
+                u.floats[8] = scale;
                 bind(pass,programs.composite,u,effect.color.view,linear);
                 pass.draw(3);
                 stats.postPasses++;
@@ -470,7 +584,9 @@ function createRenderer(context, device, format, programs, runtime) {
         closePass();
         frame.flush();
         filterFrame?.flush();
+        timer?.finish(encoder);
         device.queue.submit([encoder.finish()]);
+        timer?.read();
         encoder = null;
         screen.output = screen.outputTexture = null;
         for (const g of groups) { retire(g.depth.gpu,g.msaa.gpu); }
@@ -487,9 +603,10 @@ function createRenderer(context, device, format, programs, runtime) {
         stats.textures = textures.size;
         stats.models = models.size;
         return [stats.uploaded,stats.draws,stats.variants[13] || 0,stats.meshes,meshTriangles,meshDraws,
-            stats.shadowDraws,stats.postPasses,stats.modelHits+stats.streamHits,stats.modelCreates];
+            stats.shadowDraws,stats.postPasses,stats.modelHits+stats.streamHits,stats.modelCreates,stats.meshColorPixels,stats.gpuMicroseconds];
     }
     function dispose() {
+        timer?.dispose();
         particles.dispose();
         frame.dispose();
         filterFrame?.dispose();
@@ -502,6 +619,6 @@ function createRenderer(context, device, format, programs, runtime) {
         models.clear();
         brushes.clear();
     }
-    return {isWebGpu:()=>true,workDone:()=>device.queue.onSubmittedWorkDone(),begin,end,brush,defineFilter,filter,vector,target,layer,upload,state,texture,draw,
+    return {isWebGpu:()=>true,textureFeatures,workDone:()=>device.queue.onSubmittedWorkDone(),begin,end,brush,defineFilter,filter,vector,target,layer,upload,state,texture,draw,
         model,hasModel,mesh,scene,particleFrame,dropParticles:particles.drop,dispose,statistics:stats};
 }

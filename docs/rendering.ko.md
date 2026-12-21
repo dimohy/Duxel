@@ -2,7 +2,7 @@
 
 [English](rendering.md) · [갤러리](gallery-navigation.ko.md) · [측정 결과](desktop-comparison.ko.md#vulkan-렌더링-실험)
 
-BC1·5·7과 TSNC를 다루는 방법과 Vulkan 예제는 [압축 텍스처와 메시 재질](texture-compression.ko.md)을 참고하세요.
+KTX 2와 BC, ASTC, ETC2·EAC, TSNC를 다루는 방법과 갤러리 예제는 [압축 텍스처와 메시 재질](texture-compression.ko.md)을 참고하세요.
 
 ## Vulkan 지원
 
@@ -60,7 +60,7 @@ dotnet run --project samples/Duxel.Moonlake -c Release -- --split
 
 갤러리의 **종합 예제 → Moonlake**에서 장면을 재생하거나 일시 정지할 수 있습니다. 장면 아래에 사용한 API가 설명되어 있으며, 파일 이름을 선택하면 빌드에 사용한 C# 원문이 열립니다. **프로젝트 보드 · Fluent 2**에서는 릴리스 작업을 정렬하고 상세 패널에서 수정할 수 있습니다. 변경 내용은 진행률과 최근 활동에 반영됩니다. **문서 보관함 · Material 3**에서는 예제 문서를 검색하고 정렬할 수 있습니다. 여행 준비 목록을 만들고 문서에 메모를 남기거나, 목록 전체의 오프라인 사용을 설정한 뒤 되돌릴 수도 있습니다.
 
-직접 만든 앱에 [Duxel.Scenes](https://www.nuget.org/packages/Duxel.Scenes/0.6.0) 패키지를 추가하세요. 뷰마다 `MoonlakeScene` 하나를 만들고 장면을 표시할 영역과 시간을 전달합니다. 3D 메시 사용법은 [게임과 에디터](game.ko.md)에 정리했습니다.
+직접 만든 앱에 [Duxel.Scenes](https://www.nuget.org/packages/Duxel.Scenes/0.6.1) 패키지를 추가하세요. 뷰마다 `MoonlakeScene` 하나를 만들고 장면을 표시할 영역과 시간을 전달합니다. 3D 메시 사용법은 [게임과 에디터](game.ko.md)에 정리했습니다.
 
 ```csharp
 private readonly Duxel.Scenes.MoonlakeScene _lake = new();
@@ -80,6 +80,28 @@ _lake.Draw(ui, new UiRect(20, 40, 640, 360), (float)ui.GetTime());
 `DuxelRendererOptions.CollectFrameMetrics`를 켜면 앱 창별로 메시, 그림자와 후처리 작업량을 확인할 수 있습니다. GPU 시간은 장치가 타임스탬프를 지원할 때만 표시합니다. [메시 조명과 화면 캡처](game.ko.md)도 참고하세요.
 
 뷰에서 장면을 영구히 제거할 때는 `_lake.Remove(ui)`로 보관 중인 레이어를 해제할 수 있습니다.
+
+## 3D 장면의 해상도만 조절하기
+
+Duxel 0.6.3에서 메시 뷰의 `UiMeshPostEffects.RenderScale`을 0.5~1로 지정합니다. 기본값은 1입니다. 0.5를 지정하면 색상 버퍼와 깊이 버퍼의 가로와 세로가 각각 절반이 되어 픽셀 수가 약 4분의 1로 줄어듭니다. 화면을 합성할 때 장면을 원래 표시 영역에 맞춰 확대하고 윤곽을 선명하게 보정합니다. 글자와 위젯, 그림자 맵은 원래 크기를 유지합니다. 표면을 자세히 확인할 때는 원래 해상도를 사용하세요.
+
+배율을 자동으로 조절하려면 장면마다 [UiDynamicResolution](../src/Duxel.Core/UiDynamicResolution.cs)을 하나씩 두세요. 데스크톱에서는 렌더러의 프레임 측정을 켜세요. 아래 예제에서 필드 선언과 그리기 코드를 구분해 화면에 적용합니다.
+
+```csharp
+// 계속 움직이는 장면마다 필드를 하나씩 둡니다.
+private readonly UiDynamicResolution resolution = new(targetFramesPerSecond: 60, minimumScale: .5f);
+
+// 프레임을 그릴 때 메시를 넘기기 전에 호출합니다.
+ui.RequestGpuTiming();
+float scale = resolution.Update(ui.GetRendererFrameMetrics());
+view = view with { PostEffects = view.PostEffects with { RenderScale = scale } };
+```
+
+장면이 움직일 때만 값을 갱신하고, 일시 정지 후나 카메라가 급격히 바뀔 때는 `Reset`을 호출하세요. GPU 시간을 우선 사용하며 측정할 수 없으면 화면을 표시한 시간 간격을 씁니다. 재사용한 프레임과 중복 측정값은 건너뜁니다. 연속 8프레임이 느리면 해상도를 낮추고, 48프레임 동안 여유가 이어지면 높입니다. CPU 병목이나 화면 주사율 제한도 표시 간격에 영향을 줍니다. 직접 측정한 GPU 시간을 `TimeSpan`으로 `Update`에 넘겨도 됩니다.
+
+[윈드포스트 3D](../samples/Duxel.Gallery/WindpostPage.cs)에서 풍차를 멈추고 같은 시점으로 100%, 75%, 50%를 비교하세요. 법선 보기에서는 원래 해상도로 직접 그립니다. `UiRendererFrameMetrics`의 `MeshColorPixels`와 GPU 시간을 비교하고, Vulkan에서는 `MeshEffectTargetBytes`도 확인하세요. 픽셀 수는 색상 버퍼 기준입니다. 메모리 사용량에는 깊이 버퍼와 다중 샘플링, 그림자 맵, 동시에 처리하는 프레임 수도 영향을 줍니다.
+
+![원래 해상도를 유지하는 윈드포스트 3D의 조작부와 장면 배율 설정](images/gallery-windpost-scale.ko.png)
 
 ## 프레임 처리 시간과 메모리
 

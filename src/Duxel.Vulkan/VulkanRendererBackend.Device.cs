@@ -360,10 +360,16 @@ public sealed unsafe partial class VulkanRendererBackend
             SelectValidationViewportClipPlanes(ref _viewportClipPlanesEnabled);
             _dualSourceBlendEnabled = availableFeatures.Features.DualSrcBlend != 0;
             SelectValidationDualSourceBlend(ref _dualSourceBlendEnabled);
-            SupportsBcTextures = availableFeatures.Features.TextureCompressionBC != 0;
+            TextureFeatures = new(availableFeatures.Features.TextureCompressionBC != 0, MaterialMaps: true)
+            {
+                AstcLdr = availableFeatures.Features.TextureCompressionASTC_LDR != 0,
+                Etc2 = availableFeatures.Features.TextureCompressionETC2 != 0
+            };
             var enabledFeatures = new PhysicalDeviceFeatures
             {
                 TextureCompressionBC = availableFeatures.Features.TextureCompressionBC,
+                TextureCompressionETC2 = availableFeatures.Features.TextureCompressionETC2,
+                TextureCompressionASTC_LDR = availableFeatures.Features.TextureCompressionASTC_LDR,
                 DualSrcBlend = _dualSourceBlendEnabled ? 1u : 0u,
                 ShaderSampledImageArrayDynamicIndexing = 1,
                 ShaderClipDistance = _viewportClipPlanesEnabled ? 1u : 0u,

@@ -29,7 +29,7 @@ mat4 meshTransform(uint v, uint instance)
     mat4 world = matrixAt(instance);
     if (dot(weights, vec4(1)) > 0.0)
     {
-        uint palette = headerWords + pc.frame.data[64] * instanceWords;
+        uint palette = headerWords + pc.frame.data[65] * instanceWords;
         uint joints = pc.vertices.data[v + 9u];
         mat4 skin = mat4(0);
         for (uint i = 0; i < 4; i++)

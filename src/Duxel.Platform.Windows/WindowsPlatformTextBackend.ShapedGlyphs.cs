@@ -38,18 +38,21 @@ public sealed partial class WindowsPlatformTextBackend : IPlatformShapedGlyphBac
             [new(glyph.Index, 0, glyph.Advance, 0, 0)], 0, glyph.PhaseX, glyph.PhaseY);
         if (!WindowsDirectWriteGlyphRasterizer.Instance.TryRasterizeTextRun(font, " ", rasterSize, 1, 1, 1, out var source, paragraphRun: run))
             return false;
+        using var coverage = source.Coverage;
         if (source.Width == 0 || source.Height == 0)
             return true;
-        if (source.Rgb is not { } rgb)
+        var rgb = coverage.Rgb.Span;
+        var alpha = coverage.Alpha.Span;
+        if (rgb.IsEmpty)
             return false;
 
         var pixels = new byte[source.Width * source.Height * 4];
-        for (var i = 0; i < source.Alpha.Length; i++)
+        for (var i = 0; i < alpha.Length; i++)
         {
-            if (source.Alpha[i] == 0)
+            if (alpha[i] == 0)
                 continue;
-            rgb.AsSpan(i * 3, 3).CopyTo(pixels.AsSpan(i * 4, 3));
-            pixels[i * 4 + 3] = source.Alpha[i];
+            rgb.Slice(i * 3, 3).CopyTo(pixels.AsSpan(i * 4, 3));
+            pixels[i * 4 + 3] = alpha[i];
         }
         mask = new(source.OffsetX, source.OffsetY, source.Width, source.Height, pixels);
         return true;

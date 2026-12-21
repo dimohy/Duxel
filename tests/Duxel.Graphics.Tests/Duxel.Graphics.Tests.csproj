@@ -348,6 +348,7 @@
     <Compile Include="../../samples/Duxel.Gallery/GalleryResource.cs" Link="Observer/GalleryResource.cs" />
     <Compile Include="../../samples/Duxel.Gallery/BezierPage.cs" Link="Observer/BezierPage.cs" />
     <Compile Include="../../samples/Duxel.Gallery/MaterialLabPage.cs" Link="Observer/MaterialLabPage.cs" />
+    <Compile Include="../../samples/Duxel.Gallery/PortableTexturePage.cs" Link="Observer/PortableTexturePage.cs" />
     <Compile Include="../../samples/Duxel.Gallery/FontAtlasPage.cs" Link="Observer/FontAtlasPage.cs" />
     <Compile Include="../../samples/Duxel.Gallery/FontAtlasInspector.cs" Link="Observer/FontAtlasInspector.cs" />
     <Compile Include="../../samples/Duxel.Gallery/WindpostPage.cs" Link="Observer/WindpostPage.cs" />

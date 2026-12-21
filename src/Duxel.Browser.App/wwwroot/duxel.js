@@ -1,5 +1,5 @@
 import { dotnet, duxelExports } from "../_framework/dotnet.js";
-import { fetchAssets, mountAssets } from "./assets.js";
+import { fetchAssets, mountAssets, resourceDownloads } from "./assets.js";
 import { createRenderer } from "./webgl.js";
 import { createWebGpu } from "./webgpu.js";
 import { createTextServices } from "./text.js";
@@ -214,6 +214,7 @@ export async function start(canvas, status, contacts = null) {
         returnText: value => { response = value; },
         reportError: message => { failure = message; },
         ...text, unicode, gl: renderer, requestFrame,
+        fetchResource: resourceDownloads(runtime.Module.FS, requestFrame, signal),
         normalize: (text, decompose) => text.normalize(decompose ? "NFKD" : "NFKC"),
         query: key => query.get(key) || "",
         setTitle(title) { document.title = title; },

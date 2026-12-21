@@ -123,10 +123,13 @@ internal static class ObserverNarrowNavigationTests
         var curvesAdded = new DateTimeOffset(2026, 12, 12, 21, 8, 0, TimeSpan.FromHours(9));
         check(curves is not null && curves.Value.Node.Hint == (GalleryNavigation.IsNewMenu(curvesAdded, now) ? GalleryText.Get("NEW") : null),
             "the Bézier experiment has its own registration date");
-        foreach (var lab in new[] { MaterialLabPage.PageTitle, FontAtlasPage.PageTitle })
+        foreach (var lab in new[] { MaterialLabPage.PageTitle, PortableTexturePage.PageTitle, FontAtlasPage.PageTitle })
         {
             var link = Find(GalleryText.Get(lab), UiAccessibilityRole.Link);
-            check(link is not null && link.Value.Node.Hint == (GalleryNavigation.IsNewMenu(new(2026, 12, 20, 21, 14, 0, TimeSpan.FromHours(9)), now)
+            var labAdded = lab == PortableTexturePage.PageTitle
+                ? new DateTimeOffset(2026, 12, 21, 9, 31, 0, TimeSpan.FromHours(9))
+                : new DateTimeOffset(2026, 12, 20, 21, 14, 0, TimeSpan.FromHours(9));
+            check(link is not null && link.Value.Node.Hint == (GalleryNavigation.IsNewMenu(labAdded, now)
                 ? GalleryText.Get("NEW") : null), lab + " has its own registration date");
         }
         var wind = Find(GalleryText.Get(WindpostPage.PageTitle), UiAccessibilityRole.Link);

@@ -8,6 +8,16 @@ import { meshVertex, meshFragment } from "./mesh-shaders.js";
 export function createRenderer(canvas, runtime) {
     const gl = canvas.getContext("webgl2", { alpha: false, depth: true, antialias: true, premultipliedAlpha: true, preserveDrawingBuffer: true });
     if (!gl) throw new Error("Duxel requires WebGL 2. Check your browser's graphics settings.");
+    // Enable only formats that this context really exposes. BPTC can exist without RGTC or S3TC.
+    const bptc = gl.getExtension("EXT_texture_compression_bptc");
+    const bc = bptc && gl.getExtension("EXT_texture_compression_rgtc")
+        && gl.getExtension("WEBGL_compressed_texture_s3tc") && gl.getExtension("WEBGL_compressed_texture_s3tc_srgb");
+    const astc = gl.getExtension("WEBGL_compressed_texture_astc");
+    const etc = gl.getExtension("WEBGL_compressed_texture_etc");
+    const textureFeatures = () => (bc?1:0) | (astc?2:0) | (etc?4:0) | (bptc && !bc?8:0) | 16;
+    // UiTextureFormat -> compressedTexImage2D internal format.
+    const blocks = {3:0x83f0,4:0x8dbd,5:0x8e8c,6:0x8c4c,7:0x8e8d,
+        9:0x93b0,10:0x93d0,11:0x9278,12:0x9279,13:0x9274,14:0x9275,15:0x9272};
     const programs = [];
     function link(vs, fs, prepare = false) {
         if (prepare) gl.getExtension("KHR_parallel_shader_compile");
@@ -42,6 +52,10 @@ export function createRenderer(canvas, runtime) {
         if (p.fields) gl.uniform1i(p.fields, 1);
         if (p.secondary) gl.uniform1i(p.secondary, 7);
         if (p.bones) gl.uniform1i(p.bones, 2);
+        // Units 3–5 belong to the integer textures used by the particle simulation.
+        if (p.normalMap) gl.uniform1i(p.normalMap, 8);
+        if (p.armMap) gl.uniform1i(p.armMap, 9);
+        if (p.latent3) gl.uniform1i(p.latent3, 10);
         if (p.shadowAtlas) gl.uniform1i(p.shadowAtlas, 6);
         return p;
     }
@@ -65,13 +79,24 @@ export function createRenderer(canvas, runtime) {
         gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, indices);
         return p;
     }
-    const meshes = program(meshVertex, meshFragment);
+    const basicMesh = program(meshVertex, meshFragment);
+    const decoders = new Map();
+    function neuralMesh(width) {
+        let shader = decoders.get(width);
+        if (!shader) {
+            shader = program(meshVertex, "#define TSNC_WIDTH " + width + "\n" + meshFragment);
+            gl.uniformBlockBinding(shader.id, gl.getUniformBlockIndex(shader.id, "TsncCoefficients"), 0);
+            decoders.set(width, shader);
+            current = null;
+        }
+        return shader;
+    }
     const effects = sceneEffects(gl, program, newTexture);
     const particles = particleRenderer(gl, program, newTexture, runtime);
     const textures = new Map(), models = new Map();
     const buffers = Array.from({ length: 6 }, () => gl.createBuffer());
     const [vertices, indices, rectangles, circles, corners, instances] = buffers;
-    const statistics = { backend: "webgl2", draws: 0, triangles: 0, meshes: 0, uploaded: 0, textures: 0, models: 0, missing: 0, variants: {} };
+    const statistics = { backend: "webgl2", textureFeatures: textureFeatures(), blockBytes: 0, draws: 0, triangles: 0, meshes: 0, uploaded: 0, textures: 0, models: 0, missing: 0, variants: {} };
     const data = (p, length) => runtime.localHeapViewU8().subarray(p >>> 0, (p >>> 0) + length);
     const floats = (p, count) => runtime.localHeapViewF32().subarray(p >>> 2, (p >>> 2) + count);
     const matrix = new Float32Array(16);
@@ -142,6 +167,7 @@ export function createRenderer(canvas, runtime) {
     }
 
     let clear, meshTriangles, meshDraws, targetBuffer, layerDepth;
+    const meshMapping = new Float32Array(4);
     const activeViewport = new Int32Array(4), screenClip = new Int32Array(4);
     let casting = false, offscreen = false;
     const filters = new Map();
@@ -198,7 +224,31 @@ export function createRenderer(canvas, runtime) {
         statistics.draws++;
         statistics.filters++;
     }
-    function begin(background) {
+    const timer = gl.getExtension("EXT_disjoint_timer_query_webgl2");
+    const pending = [], available = [];
+    let measuring;
+    function beginTiming(requested) {
+        if (!timer) return -1;
+        // A clock discontinuity invalidates every outstanding sample.
+        if (!requested || (pending.length && gl.getParameter(timer.GPU_DISJOINT_EXT))) {
+            while (pending.length) gl.deleteQuery(pending.pop());
+            if (!requested) return 0;
+        }
+        let us = 0;
+        while (pending.length && gl.getQueryParameter(pending[0], gl.QUERY_RESULT_AVAILABLE)) {
+            const query = pending.shift();
+            const value = Math.round(gl.getQueryParameter(query, gl.QUERY_RESULT) / 1000);
+            if (value > 0 && value < 1000000) us = value;
+            available.push(query);
+        }
+        if (pending.length < 4) {
+            measuring = available.pop() || gl.createQuery();
+            gl.beginQuery(timer.TIME_ELAPSED_EXT, measuring);
+        }
+        return us;
+    }
+    function begin(background, profile) {
+        statistics.gpuMicroseconds = beginTiming(profile);
         clear = background;
         meshDraws = meshTriangles = 0;
         ++tick;
@@ -206,9 +256,14 @@ export function createRenderer(canvas, runtime) {
         statistics.variants = {};
         statistics.modelHits = statistics.modelCreates = 0;
         current = null;
-        statistics.particles = statistics.shadowDraws = statistics.postPasses = 0;
+        statistics.particles = statistics.shadowDraws = statistics.postPasses = statistics.meshColorPixels = 0;
     }
     function end() {
+        if (measuring) {
+            gl.endQuery(timer.TIME_ELAPSED_EXT);
+            pending.push(measuring);
+            measuring = null;
+        }
         if (heldImage && heldTick!==tick) {
             gl.deleteTexture(heldImage.id);
             heldImage=heldKey=null;
@@ -221,19 +276,45 @@ export function createRenderer(canvas, runtime) {
         statistics.models = models.size;
         const error = gl.getError();
         if (error !== gl.NO_ERROR) throw new Error("WebGL error 0x" + error.toString(16));
-        return [statistics.uploaded, statistics.draws, statistics.variants[13] || 0, statistics.meshes, meshTriangles, meshDraws, statistics.shadowDraws, statistics.postPasses, statistics.modelHits, statistics.modelCreates];
+        return [statistics.uploaded, statistics.draws, statistics.variants[13] || 0, statistics.meshes, meshTriangles, meshDraws, statistics.shadowDraws, statistics.postPasses, statistics.modelHits, statistics.modelCreates, statistics.meshColorPixels, statistics.gpuMicroseconds];
     }
 
+    function releaseTexture(item) {
+        gl.deleteTexture(item.id);
+        if (item.network) gl.deleteBuffer(item.network);
+        statistics.blockBytes -= item.blockBytes || 0;
+    }
     function texture(id, kind, format, width, height, x, y, w, h, pointer, length, color, raw) {
         let item = textures.get(id);
         if (kind === 2) {
-            if (item) gl.deleteTexture(item.id);
+            if (item) releaseTexture(item);
             textures.delete(id);
             return;
         }
         if (width > limit || height > limit) throw new RangeError("Texture exceeds WebGL limit " + limit);
         const red = format === 2;
         const pixels = length > 0 ? data(pointer, length) : null;
+        const block = blocks[format];
+        if (kind === 0 && item && (item.blockBytes || block)) {
+            releaseTexture(item);
+            textures.delete(id);
+            item = null;
+        }
+        if (block) {
+            if (kind === 1) {
+                if (item?.format !== format || item.width !== width || item.height !== height)
+                    throw new Error("Compressed update requires a matching WebGL texture");
+                gl.bindTexture(gl.TEXTURE_2D, item.id);
+                gl.compressedTexSubImage2D(gl.TEXTURE_2D, 0, x, y, w || width, h || height, block, pixels);
+            } else {
+                item = {id:newTexture(), width, height, format, blockBytes:length, flags:16};
+                textures.set(id, item);
+                gl.compressedTexImage2D(gl.TEXTURE_2D, 0, block, width, height, 0, pixels);
+                statistics.blockBytes += length;
+            }
+            statistics.uploaded += length;
+            return;
+        }
         const channels = red ? gl.RED : gl.RGBA;
         if (kind === 1 && item) {
             gl.bindTexture(gl.TEXTURE_2D, item.id);
@@ -346,6 +427,11 @@ export function createRenderer(canvas, runtime) {
         activeViewport.set([Math.round((x - s.x) * s.sx), s.height - Math.round((y + h - s.y) * s.sy),
             Math.round(w * s.sx), Math.round(h * s.sy)]);
         gl.viewport(...activeViewport);
+        // gl.viewport rounds to whole pixels. Restore the fractional offset and scale in clip space.
+        const width = Math.max(1,activeViewport[2]), height = Math.max(1,activeViewport[3]);
+        meshMapping[0] = w*s.sx/width; meshMapping[1] = h*s.sy/height;
+        meshMapping[2] = (((x-s.x)*2+w)*s.sx-2*activeViewport[0])/width-1;
+        meshMapping[3] = (2*(s.height-activeViewport[1])-((y-s.y)*2+h)*s.sy)/height-1;
         layerDepth = writesDepth;
         if (writesDepth) {
             gl.enable(gl.DEPTH_TEST);
@@ -396,8 +482,8 @@ export function createRenderer(canvas, runtime) {
         visible = l < r && t < b;
         if (!visible) return;
         screenClip.set([l, s.height-b, r-l, b-t]);
-        if (offscreen) gl.scissor(l-activeViewport[0], s.height-b-activeViewport[1], r-l, b-t);
-        else gl.scissor(...screenClip);
+        // Composite with the screen clip. Filters need the neighboring texels outside it.
+        if (!offscreen) gl.scissor(...screenClip);
         dx = tx; dy = ty; opacity = alpha;
         source = textures.get(textureId);
         if (!source && textureId > 2) statistics.missing++;
@@ -417,17 +503,17 @@ export function createRenderer(canvas, runtime) {
         gl.bindTexture(gl.TEXTURE_2D, source.id);
     }
 
-    function use(p) {
+    function use(p, isMesh = false) {
         if (current !== p) {
             gl.useProgram(p.id);
             gl.bindVertexArray(p.vao);
-            if (p !== meshes) {
+            if (!isMesh) {
                 gl.uniform4fv(p.viewport, view);
                 gl.uniformMatrix4fv(p.transform, false, matrix);
             }
             current = p;
         }
-        if (p !== meshes) {
+        if (!isMesh) {
             gl.uniform2f(p.move, dx, dy);
             gl.uniform1i(p.flags, flags);
             if (p.clipInfo) setClip(p.clipInfo);
@@ -475,7 +561,7 @@ export function createRenderer(canvas, runtime) {
     }
 
     function model(id, vertexPtr, size, indexPtr, count) {
-        gl.bindVertexArray(meshes.vao);
+        gl.bindVertexArray(basicMesh.vao);
         current = null;
         const model = { vertices: gl.createBuffer(), indices: gl.createBuffer(), count, bytes: size + count * 4, last: tick };
         gl.bindBuffer(gl.ARRAY_BUFFER, model.vertices);
@@ -488,7 +574,7 @@ export function createRenderer(canvas, runtime) {
         modelBytes += model.bytes;
     }
 
-    function scene(phase, resolution, post) {
+    function scene(phase, resolution, post, scale) {
         current = null;
         casting = phase === 0;
         offscreen = phase === 1 && post;
@@ -503,22 +589,38 @@ export function createRenderer(canvas, runtime) {
         gl.enable(gl.BLEND);
         gl.enable(gl.SCISSOR_TEST);
         if (offscreen) {
-            effects.start(activeViewport[2], activeViewport[3]);
+            const w = Math.max(1, Math.round(activeViewport[2]*scale));
+            const h = Math.max(1, Math.round(activeViewport[3]*scale));
+            effects.start(w, h);
+            statistics.meshColorPixels += w*h;
             return;
         }
         gl.bindFramebuffer(gl.FRAMEBUFFER, targetBuffer);
         gl.viewport(...activeViewport);
         if (phase === 2 && post) {
             gl.scissor(...screenClip);
-            effects.finish();
+            effects.finish(scale);
             statistics.postPasses++;
             if (layerDepth) gl.enable(gl.DEPTH_TEST);
         }
     }
 
-    function mesh(id, viewPtr, instancePtr, count, joints, paletteSize) {
+    let boundNormal, boundArm, boundFourth;
+    function mesh(id, viewPtr, instancePtr, count, joints, paletteSize, normal, arm, fourth, weights, size, width, activation) {
         if (!visible || !count) return;
-        use(meshes);
+        const inline = fourth && width && !casting;
+        const meshes = inline ? neuralMesh(width) : basicMesh;
+        use(meshes, true);
+        if (inline) {
+            if (!source.network) {
+                source.network = gl.createBuffer();
+                gl.bindBuffer(gl.UNIFORM_BUFFER, source.network);
+                gl.bufferData(gl.UNIFORM_BUFFER, data(weights, size), gl.STATIC_DRAW);
+                statistics.uploaded += size;
+            }
+            gl.bindBufferBase(gl.UNIFORM_BUFFER, 0, source.network);
+            gl.uniform1i(meshes.activationType, activation);
+        }
         const m = models.get(id);
         m.last = tick;
         gl.bindBuffer(gl.ARRAY_BUFFER, m.vertices);
@@ -535,6 +637,22 @@ export function createRenderer(canvas, runtime) {
         attrib(11, 3, gl.FLOAT, 96, 80, 1);
         attrib(12, 1, gl.UNSIGNED_INT, 96, 92, 1, true);
         gl.uniform1i(meshes.casting, Number(casting));
+        const hasMaps = normal && !casting;
+        if (!inline) gl.uniform1i(meshes.mapped, hasMaps ? (fourth ? 2 : 1) : 0);
+        const n = hasMaps ? textures.get(normal).id : white.id;
+        const a = hasMaps ? textures.get(arm).id : white.id;
+        const d = hasMaps && fourth ? textures.get(fourth).id : white.id;
+        if (boundNormal !== n || boundArm !== a || boundFourth !== d) {
+            gl.activeTexture(gl.TEXTURE8);
+            gl.bindTexture(gl.TEXTURE_2D, boundNormal = n);
+            gl.activeTexture(gl.TEXTURE9);
+            gl.bindTexture(gl.TEXTURE_2D, boundArm = a);
+            gl.activeTexture(gl.TEXTURE10);
+            gl.bindTexture(gl.TEXTURE_2D, boundFourth = d);
+            gl.activeTexture(gl.TEXTURE0);
+        }
+        if (casting || offscreen) gl.uniform4f(meshes.projectionMap,1,1,0,0);
+        else gl.uniform4fv(meshes.projectionMap,meshMapping);
         gl.uniformMatrix4fv(meshes.camera, false, floats(viewPtr + (casting ? 160 : 0),16));
         gl.uniformMatrix4fv(meshes.lightCamera, false, floats(viewPtr + 160,16));
         gl.uniform3fv(meshes.shadow, floats(viewPtr + 224,3));
@@ -571,23 +689,24 @@ export function createRenderer(canvas, runtime) {
     }
 
     function dispose() {
+        for (const query of [...pending, ...available]) gl.deleteQuery(query);
         effects.dispose();
         particles.dispose();
-        for (const item of textures.values()) gl.deleteTexture(item.id);
+        for (const item of textures.values()) releaseTexture(item);
         if (heldImage) gl.deleteTexture(heldImage.id);
         if (scratchImage) gl.deleteTexture(scratchImage.id);
         for (const p of filters.values()) if (p.vao) gl.deleteVertexArray(p.vao);
         for (const [id, m] of models) releaseModel(id, m);
         for (const item of [bones, fields, white.id]) gl.deleteTexture(item);
         for (const b of buffers) gl.deleteBuffer(b);
-        for (const p of [triangles, quads, clippedTriangles, clippedQuads, meshes]) if (p) gl.deleteVertexArray(p.vao);
+        for (const p of [triangles, quads, clippedTriangles, clippedQuads, basicMesh, ...decoders.values()]) if (p) gl.deleteVertexArray(p.vao);
         for (const p of programs) gl.deleteProgram(p);
         gl.deleteFramebuffer(buffer);
         gl.deleteFramebuffer(brushBuffer);
         for (const p of brushPrograms.values()) gl.deleteVertexArray(p.vao);
         gl.deleteRenderbuffer(depth);
     }
-    return { isWebGpu: () => false, configure, begin, end, brush, defineFilter, filter, vector, target, layer, upload, state, texture, draw, model, hasModel(id) {
+    return { isWebGpu: () => false, textureFeatures, configure, begin, end, brush, defineFilter, filter, vector, target, layer, upload, state, texture, draw, model, hasModel(id) {
             if (!models.has(id)) return false;
             statistics.modelHits++;
             return true;

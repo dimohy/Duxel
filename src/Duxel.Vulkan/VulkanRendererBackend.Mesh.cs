@@ -34,14 +34,13 @@ public sealed unsafe partial class VulkanRendererBackend
         public long LastUse;
     }
 
-    // mesh_geometry.glsl reads a 256-byte view, counts and bindless texture indices,
+    // mesh_geometry.glsl reads a 260-byte view, instance count and bindless texture indices,
     // then 96-byte instances and 64-byte joint matrices.
     [StructLayout(LayoutKind.Sequential)]
     private struct MeshHeader
     {
         public UiMeshView View;
         public int InstanceCount;
-        public int JointCount;
         public uint ShadowSlot, PostSlot;
     }
 
@@ -111,7 +110,7 @@ public sealed unsafe partial class VulkanRendererBackend
         }
         if (_meshPipeline.Handle == 0)
         {
-            if (sizeof(UiMeshVertex) != 56 || sizeof(UiMeshInstance) != 96 || sizeof(MeshHeader) != 272 || sizeof(MaterialBinding) != 32)
+            if (sizeof(UiMeshVertex) != 56 || sizeof(UiMeshInstance) != 96 || sizeof(UiMeshView) != 260 || sizeof(MeshHeader) != 272 || sizeof(MaterialBinding) != 32)
                 throw new InvalidOperationException("Incompatible mesh shader layout.");
             fixed (Pipeline* pipeline = &_meshPipeline)
                 CreateCustomDepthPipeline(LoadEmbeddedShader("Duxel.Vulkan.Shaders.mesh.vert.spv"),
@@ -158,7 +157,7 @@ public sealed unsafe partial class VulkanRendererBackend
             var joints = batch.Joints;
             *(MeshHeader*)start = new MeshHeader
             {
-                View = batch.View, InstanceCount = instances.Length, JointCount = joints.Length,
+                View = batch.View, InstanceCount = instances.Length,
                 ShadowSlot = pass?.Shadow?.Color.SlotIndex ?? 0, PostSlot = pass?.Post?.Color.SlotIndex ?? 0
             };
             var instanceData = (UiMeshInstance*)(start + sizeof(MeshHeader));

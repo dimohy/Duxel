@@ -40,3 +40,39 @@ export async function mountAssets(fs, buffer, loadAsset) {
     }
     await Promise.all(pending);
 }
+
+// The application chooses a resource after querying the live renderer. Keep optional files out of startup.
+export function resourceDownloads(fs, requestFrame, signal) {
+    const state = new Map();
+    return name => {
+        if (state.has(name)) return state.get(name);
+        state.set(name, 0);
+        const controller = new AbortController();
+        const cancel = () => controller.abort();
+        signal.addEventListener("abort", cancel, {once:true});
+        const deadline = setTimeout(cancel, 15000);
+        async function download() {
+            try {
+                const preview = await globalThis.duxelPreview;
+                const url = preview ? preview("resources/" + name)
+                    : new URL("../resources/" + encodeURIComponent(name), import.meta.url);
+                const response = await fetch(url, {signal:controller.signal});
+                if (!response.ok) throw new Error("HTTP " + response.status);
+                const data = new Uint8Array(await response.arrayBuffer());
+                if (signal.aborted) return;
+                fs.mkdirTree("/.duxel");
+                fs.writeFile("/.duxel/" + name, data);
+                state.delete(name);
+            } catch (error) {
+                state.set(name, -1);
+                if (!signal.aborted) console.warn("Duxel resource", name, error);
+            } finally {
+                clearTimeout(deadline);
+                signal.removeEventListener("abort", cancel);
+                if (!signal.aborted) requestFrame();
+            }
+        }
+        void download();
+        return 0;
+    };
+}

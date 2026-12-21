@@ -7,6 +7,7 @@ internal static class RenderLabTests
     internal static void Run(string output)
     {
         Directory.CreateDirectory(output);
+        VerifyResolution();
         var camera = new UiCamera2D(new(10, 20, 200, 100), new(-20, 30), 2);
         var point = new UiVector2(-37, 42);
         Check(camera.ScreenToWorld(camera.WorldToScreen(point)) == point, "world/screen round trip");
@@ -56,7 +57,7 @@ internal static class RenderLabTests
                 "comparison instructions and Duxel advantage on " + id);
             Act("Copy scene code");
             Check(clipboard.Text == GalleryPageSource.ReadRaw(page.SceneSource) &&
-                clipboard.Text.Contains(page is MaterialLabPage or FontAtlasPage ? "namespace Duxel.Samples;" : "namespace Duxel.Scenes;") && !clipboard.Text.Contains("GalleryText."),
+                clipboard.Text.Contains(page is MaterialLabPage or PortableTexturePage or FontAtlasPage ? "namespace Duxel.Samples;" : "namespace Duxel.Scenes;") && !clipboard.Text.Contains("GalleryText."),
                 "copied scene is the compiled, Gallery-independent C# for " + id);
             return page;
         }
@@ -95,12 +96,17 @@ internal static class RenderLabTests
         var target = Region(neural, center);
         Act("RGBA8");
         Check(!material.Inline && material.TextureBytes == 1536 * 1024, "decoded RGBA includes all three maps");
-        var rgba = Region(Frame(), center);
+        var litFrame = Frame();
+        fixture.WriteCapturePng(Path.Combine(output, "celadon-rgba.png"), litFrame);
+        var rgba = Region(litFrame, center);
         Check(rgba.Distinct().Count() > 50, "visible texture detail at the center of the rendered sphere");
-        foreach (var (label, kib) in new[] { ("BC1", 256), ("BC7", 320), ("TSNC", 160) })
+        int deviceKib = fixture.Renderer.TextureFeatures.AstcLdr ? 384 : 512;
+        foreach (var (label, kib) in new[] { ("BC1", 256), ("BC7", 320), ("Device format", deviceKib), ("TSNC", 160) })
         {
             Act(label);
-            var result = Region(Frame(), center);
+            var shaded = Frame();
+            if (label == "Device format") fixture.WriteCapturePng(Path.Combine(output, "celadon-device.png"), shaded);
+            var result = Region(shaded, center);
             var difference = rgba.Zip(result, (a, b) => Math.Abs(a - b)).Average();
             Check(material.TextureBytes == kib * 1024 && difference < 12,
                 $"same celadon scene in {label} with mean channel error {difference:F2}");
@@ -109,11 +115,28 @@ internal static class RenderLabTests
         Act("Color only", UiAccessibilityAction.Toggle);
         Check(!target.SequenceEqual(Region(Frame(), center)), "unlit glaze hides the light");
         Act("Show normals", UiAccessibilityAction.Toggle);
-        Check(!target.SequenceEqual(Region(Frame(), center)), "normal map view changes the sphere");
+        var normals = Frame();
+        fixture.WriteCapturePng(Path.Combine(output, "celadon-normals.png"), normals);
+        Check(!target.SequenceEqual(Region(normals, center)), "normal map view changes the sphere");
+        Act("RGBA8");
+        var mapped = Frame();
+        fixture.WriteCapturePng(Path.Combine(output, "celadon-normals-rgba.png"), mapped);
+        var beforeTurn = Region(mapped, center);
+        Act("Device format");
+        var deviceNormals = Frame();
+        fixture.WriteCapturePng(Path.Combine(output, "celadon-normals-device.png"), deviceNormals);
+        Check(material.TextureBytes == deviceKib * 1024 &&
+            beforeTurn.Zip(Region(deviceNormals, center), (a, b) => Math.Abs(a - b)).Average() < 2,
+            "paired channel normals agree with the decoded texture");
+        Act("RGBA8");
         Frame(Pointer(surface, .23f) with { LeftMousePressed = true, LeftMouseDown = true });
         Frame(Pointer(surface, .28f) with { LeftMouseDown = true });
         Frame(Pointer(surface, .28f) with { LeftMouseReleased = true });
         Check(MathF.Abs(material.Yaw) > .1f, "rotating the sphere changes its pose");
+        var afterTurn = Region(Frame(), center);
+        Check(beforeTurn.Zip(afterTurn, (a, b) => Math.Abs(a - b)).Average() > 1,
+            "the pattern in the normal map turns with the material on a symmetric sphere");
+        Act("TSNC");
         Act("Reset view");
         Check(material.Yaw == 0 && target.SequenceEqual(Region(Frame(), center)), "restore the same pose and shader");
         Act("Measure GPU");
@@ -122,8 +145,39 @@ internal static class RenderLabTests
             material.Observation.Contains(GalleryText.Get("GPU timing unavailable"))), "bounded GPU measurement");
         Console.WriteLine(material.Observation);
 
-        var atlas = (FontAtlasPage)Open(FontAtlasPage.PageTitle);
+        var portable = (PortableTexturePage)Open(PortableTexturePage.PageTitle);
         Check(!material.Uploaded, "leaving the material page releases its textures");
+        var image = portable.Image;
+        Check(image.Format == UiTextureFormat.Bc7Unorm && image.Mip == 1 && image.Bytes == 6144,
+            "the 96 × 64 preview uses one BC7 mip");
+        var lakeView = Canvas(portable.Title);
+        var imageId = image.Id;
+        var half = Frame();
+        fixture.WriteCapturePng(Path.Combine(output, "lake-half.png"), half);
+        float slot = (lakeView.Width - Math.Min(360, lakeView.Width * .42f)) / 2;
+        var crop = new UiRect(MathF.Round(lakeView.X + slot * 1.5f) - 96, lakeView.Y + lakeView.Height * .5f - 76, 192, 128);
+        var hover = Frame(Pointer(lakeView, (slot * .5f - 26) / lakeView.Width));
+        Check(image.Id == imageId && !Region(half, crop).SequenceEqual(Region(hover, crop)),
+            "magnifying another part of the picture reuses the same texture");
+        Act("Quarter size");
+        Check(image.Width == 48 && image.Height == 32 && image.Mip == 2 && image.Bytes == 1536, "quarter-size BC7");
+        Act("Match display size", UiAccessibilityAction.Toggle);
+        Check(image.Width == 192 && image.Mip == 0 && image.Bytes == 24576, "force base level");
+        Act("Full size");
+        var compressed = Frame();
+        fixture.WriteCapturePng(Path.Combine(output, "lake-bc7.png"), compressed);
+        Act("GPU compression", UiAccessibilityAction.Toggle);
+        Check(image.Format == UiTextureFormat.Rgba8Unorm && image.Bytes == 98304, "original lake");
+        var uncompressed = Frame();
+        fixture.WriteCapturePng(Path.Combine(output, "lake-rgba.png"), uncompressed);
+        var tile = crop with { X = MathF.Round(lakeView.X + slot * .5f) - 96 };
+        var lakeReference = Region(uncompressed, tile);
+        double error = lakeReference.Zip(Region(compressed, tile), (a, b) => Math.Abs(a - b)).Average();
+        Check(lakeReference.Distinct().Count() > 160 && error is > 0 and < 8, $"full-size lake detail, mean error {error:F3}");
+        Act("GPU compression", UiAccessibilityAction.Toggle);
+        Check(Region(compressed, tile).SequenceEqual(Region(Frame(), tile)), "restore full-size compressed image");
+        var atlas = (FontAtlasPage)Open(FontAtlasPage.PageTitle);
+        Check(image.Id == default, "retire the portable texture when navigating away");
         var cells = Canvas(atlas.Title);
         var initial = Frame();
         fixture.WriteCapturePng(Path.Combine(output, "glyph.png"), initial);
@@ -141,9 +195,54 @@ internal static class RenderLabTests
 
         var wind = (WindpostPage)Open(WindpostPage.PageTitle);
         Act("Turn windmill", UiAccessibilityAction.Toggle);
+        // Let the windmill switch finish moving. The paused sky and the controls must both stay still
+        // across the subsequent resolution changes. Advance the fixture clock, never the real clock.
+        for (int i = 0; i < 24; i++) fixture.Submit(Draw);
         var sky = Canvas(wind.Title);
         var archipelago = Frame();
         fixture.WriteCapturePng(Path.Combine(output, "windpost.png"), archipelago);
+        var full = fixture.Renderer.LastFrameMetrics;
+        var landscape = Region(archipelago, sky);
+        // The toolbar above the title contains a live frame rate. Compare the static instructions and switches.
+        var top = tree.CaptureSnapshot().Elements.Single(e => e.Node.Name == GalleryText.Get("How to compare")).Node.Bounds.Y;
+        var heading = new UiRect(sky.X, top, sky.Width, sky.Y - top - 54);
+        Check(heading.Height > 40, "instructions and switches are visible above the mesh");
+        Check(full.MeshColorPixels > 0 && full.MeshEffectTargetBytes > 0 && full.MeshPostPasses == 1,
+            "native offscreen mesh targets are measured");
+        foreach (int percent in new[] { 75, 50, 100 })
+        {
+            Act($"3D {percent}%");
+            var screen = Frame();
+            fixture.WriteCapturePng(Path.Combine(output, $"windpost-{percent}.png"), screen);
+            var current = fixture.Renderer.LastFrameMetrics;
+            var scene = Region(screen, sky);
+            var scale = percent / 100f;
+            Check(wind.Lighting.PostEffects.RenderScale == scale &&
+                Math.Abs((double)current.MeshColorPixels / full.MeshColorPixels - scale * scale) < .01 &&
+                (percent == 100 || current.MeshEffectTargetBytes < full.MeshEffectTargetBytes) &&
+                current.MeshInstances == full.MeshInstances && current.ShadowDrawCalls == full.ShadowDrawCalls &&
+                current.MeshDrawCalls == full.MeshDrawCalls && current.MeshTriangles == full.MeshTriangles,
+                $"3D {percent}% changes the color and depth buffers only");
+            Check(sky == Canvas(wind.Title) && Region(screen, heading).SequenceEqual(Region(archipelago, heading)),
+                $"3D {percent}% preserves the viewport and full-resolution header");
+            long absoluteDifference = 0;
+            for (int i = 0; i < scene.Length; i++)
+                if ((i & 3) != 3) absoluteDifference += Math.Abs(landscape[i] - scene[i]);
+            var mean = absoluteDifference * 4d / (scene.Length * 3);
+            Check(percent == 100 ? absoluteDifference == 0 : mean is > .01 and < 8,
+                $"3D {percent}% preserves the paused view (RGB MAE {mean:F3})");
+            Console.WriteLine(FormattableString.Invariant(
+                $"Windpost {percent}%: {current.MeshColorPixels} color pixels, {current.MeshEffectTargetBytes} B targets, RGB MAE {mean:F4}"));
+        }
+        Act("3D 50%");
+        Act("Show normals", UiAccessibilityAction.Toggle);
+        Check(!wind.Lighting.PostEffects.Enabled && wind.Observation.StartsWith("3D 100%", StringComparison.Ordinal),
+            "the diagnostic normal view reports native resolution");
+        Act("Show normals", UiAccessibilityAction.Toggle);
+        Check(wind.Lighting.PostEffects.RenderScale == .5f, "return to the chosen scale after inspecting normals");
+        Act("Adaptive 3D", UiAccessibilityAction.Toggle);
+        Check(landscape.SequenceEqual(Region(Frame(), sky)), "automatic resolution stays at full size while paused");
+        Act("Adaptive 3D", UiAccessibilityAction.Toggle);
         int many = wind.InstanceCount;
         Check(many > 100 && wind.Batches is > 0 and < 20, "instanced islands share a small number of mesh draws");
         Act("More islands", UiAccessibilityAction.Toggle);
@@ -209,7 +308,9 @@ internal static class RenderLabTests
 
         var layers = (LayerCompositionPage)Open("Layers and caching");
         var area = Canvas(layers.Title);
-        var front = Region(Frame(), area);
+        var panels = Frame();
+        fixture.WriteCapturePng(Path.Combine(output, "layers-initial.png"), panels);
+        var front = Region(panels, area);
         int originalBuilds = layers.SceneFrame.TotalBuilds;
         Check(layers.SceneFrame.VisibleLayers == LayerCompositionScene.LayerCount && layers.Observation.Contains("216"),
             "three panels show 216 objects");
@@ -273,6 +374,11 @@ internal static class RenderLabTests
 
         var picking = (CameraPickingPage)Open("Camera and picking");
         area = Canvas(picking.Title);
+        fixture.WriteCapturePng(Path.Combine(output, "camera-initial.png"), Frame());
+        Act("Zoom in");
+        Act("Zoom in");
+        fixture.WriteCapturePng(Path.Combine(output, "camera-zoom4.png"), Frame());
+        Act("Reset camera");
         var mouse = Pointer(area);
         // Move away from the nearest culling boundary before measuring replay. Depending on
         // the preview width, even a short drag from the origin can cross a column of beacons.
@@ -452,6 +558,43 @@ internal static class RenderLabTests
             "dragging the gate changes the GPU simulation bounds");
         fixture.WriteCapturePng(Path.Combine(output, "particles.png"), enclosed);
     }
+    private static void VerifyResolution()
+    {
+        Check(default(UiMeshPostEffects).RenderScale == 1 &&
+            new UiMeshPostEffects { RenderScale = 1 } == default &&
+            new UiMeshPostEffects { RenderScale = .75f }.Enabled,
+            "a scaled view uses a separate target even without color grading");
+        foreach (float scale in new[] { float.NaN, float.NegativeInfinity, .49f, 1.01f })
+        {
+            try { _ = new UiMeshPostEffects { RenderScale = scale }; throw new InvalidOperationException("Invalid scale accepted"); }
+            catch (ArgumentOutOfRangeException) { }
+            try { _ = new UiDynamicResolution(minimumScale: scale); throw new InvalidOperationException("Invalid floor accepted"); }
+            catch (ArgumentOutOfRangeException) { }
+        }
+        var control = new UiDynamicResolution(60, .7f);
+        var slow = TimeSpan.FromMilliseconds(30);
+        for (int i = 0; i < 7; i++) control.Update(slow);
+        Check(control.Scale == 1 && control.Update(TimeSpan.FromSeconds(4)) == 1, "ignore short spikes and idle gaps");
+        var frame = new UiRendererFrameMetrics
+        {
+            MeshDrawCalls = 2, GpuRenderMicroseconds = 30000, PresentationSequence = 1, PresentationIntervalSeconds = .01
+        };
+        for (int i = 0; i < 10; i++) control.Update(frame);
+        for (ulong i = 2; i <= 8; i++) control.Update(frame with { PresentationSequence = i, PresentationReused = true });
+        Check(control.Scale == 1, "a repeated or retained frame cannot trigger a scale change");
+        for (ulong i = 9; i <= 15; i++) control.Update(frame with { PresentationSequence = i });
+        Check(control.Scale == .875f, "sustained GPU overload overrides fast CPU cadence");
+        for (int i = 0; i < 64; i++) control.Update(slow);
+        Check(control.Scale == .75f, "minimum rounded up to the nearest sixteenth");
+        for (int i = 0; i < 47; i++) control.Update(TimeSpan.FromMilliseconds(10));
+        Check(control.Scale == .75f && control.Update(TimeSpan.FromMilliseconds(10)) == .8125f,
+            "restore detail gradually after sustained spare capacity");
+        control.Reset();
+        frame = frame with { GpuRenderMicroseconds = double.NaN, PresentationIntervalSeconds = .022 };
+        for (ulong i = 1; i <= 8; i++) control.Update(frame with { PresentationSequence = i });
+        Check(control.Scale == .9375f, "presentation interval fallback without hardware timing");
+    }
+
     private sealed class SourceClipboard : IUiClipboard
     {
         public string Text { get; private set; } = string.Empty;

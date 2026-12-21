@@ -81,16 +81,19 @@ public sealed partial class UiImmediateContext
     /// <summary>The host's current light or dark preference, even while an app overrides its theme.</summary>
     public UiSystemColorScheme? SystemColorScheme { get; internal set; }
     public UiInputDevices InputDevices { get; internal set; }
-    internal UiVector2 DisplayFramebufferScale => _displayFramebufferScale;
+    /// <summary>Physical framebuffer pixels per layout unit on the currently rendered surface.</summary>
+    public UiVector2 DisplayFramebufferScale => _displayFramebufferScale;
     private readonly Dictionary<DirectTextCacheKey, DirectTextCacheEntry> _directTextCache = new();
     private readonly HashSet<DirectTextCacheKey> _directTextPaintedKeys = new();
     private bool _directTextCacheAllRetained;
     private ulong _directTextCacheRetentionRevision;
-    private static readonly IComparer<(DirectTextCacheKey Key, int LastUsedFrame, bool TextureResident)> DirectTextEvictionComparer =
-        Comparer<(DirectTextCacheKey Key, int LastUsedFrame, bool TextureResident)>.Create(
-            static (left, right) => left.TextureResident != right.TextureResident
-                ? left.TextureResident.CompareTo(right.TextureResident)
-                : left.LastUsedFrame.CompareTo(right.LastUsedFrame));
+    private int _directTextPaintFrame;
+    // Evict layout-only entries before resident textures, oldest first within each group.
+    private readonly record struct DirectTextEviction(DirectTextCacheKey Key, (bool Resident, int Frame) Priority)
+        : IComparable<DirectTextEviction>
+    {
+        public int CompareTo(DirectTextEviction other) => Priority.CompareTo(other.Priority);
+    }
     private DirectTextCacheKey _lastDirectTextCacheKey;
     private DirectTextCacheEntry _lastDirectTextCacheEntry;
     private bool _lastDirectTextCacheValid;
@@ -634,6 +637,7 @@ public sealed partial class UiImmediateContext
         _fontTexture = _baseFontTexture;
         TrimDirectTextCache();
         _directTextPaintedKeys.Clear();
+        _directTextPaintFrame = _state.FrameCount;
 
         var sharedData = GetDrawListSharedData();
         FlushPendingPaintGroupDestroys();
@@ -896,6 +900,9 @@ public sealed partial class UiImmediateContext
         if (_directTextCacheAllRetained && _directTextCacheRetentionRevision == revision)
             return;
 
+        var retained = _layerCacheStore?.RetainedTextKeys;
+        if (retained?.Count == 0)
+            retained = null;
         var currentFrame = _state.FrameCount;
         var currentTime = _state.TimeSeconds;
         var eligibleCount = 0;
@@ -904,24 +911,44 @@ public sealed partial class UiImmediateContext
         var nonParagraphCount = count;
         var activeLayoutCount = 0;
         long idleTextureBytes = 0;
-        foreach (var pair in _directTextCache)
+        var oldest = default(DirectTextEviction);
+        var second = default(DirectTextEviction);
+        foreach (var (key, entry) in _directTextCache)
         {
-            if (pair.Key.ParagraphRun is not null)
+            if (key.ParagraphRun is not null)
                 nonParagraphCount--;
-            if (_layerCacheStore?.RetainedTextKeys.ContainsKey(pair.Key) ?? false)
+            if (retained?.ContainsKey(key) ?? false)
                 continue;
             layerUnretainedCount++;
-            if (IsActiveLayout(pair.Key, pair.Value))
+            if (IsActiveLayout(key, entry))
             {
                 activeLayoutCount++;
                 continue;
             }
-            if (_directTextPaintedKeys.Contains(pair.Key))
+            if (IsPainted(key, entry))
                 continue;
             eligibleCount++;
-            idleTextureBytes += GetDedicatedTextTexturePayloadBytes(pair.Value);
-            if (IsStale(pair.Key, pair.Value))
+            idleTextureBytes += GetDedicatedTextTexturePayloadBytes(entry);
+            if (IsStale(key, entry))
+            {
                 staleCount++;
+                continue;
+            }
+
+            // A changing counter usually replaces one or two entries. Find that
+            // prefix of the eviction order while accounting for the working set.
+            if (count > DirectTextCacheMaxEntries)
+            {
+                int candidates = eligibleCount - staleCount;
+                var priority = (entry.TextureId.HasValue, entry.LastUsedFrame);
+                if (candidates == 1 || priority.CompareTo(oldest.Priority) < 0)
+                {
+                    second = oldest;
+                    oldest = new(key, priority);
+                }
+                else if (candidates == 2 || priority.CompareTo(second.Priority) < 0)
+                    second = new(key, priority);
+            }
         }
         // Counts alone cannot prove this: retained layout keys may live outside this cache.
         _directTextCacheAllRetained = layerUnretainedCount == 0;
@@ -936,13 +963,13 @@ public sealed partial class UiImmediateContext
             {
                 var staleIndex = 0;
 
-                foreach (var pair in _directTextCache)
+                foreach (var (key, entry) in _directTextCache)
                 {
-                    if (IsStale(pair.Key, pair.Value)
-                        && !(_layerCacheStore?.RetainedTextKeys.ContainsKey(pair.Key) ?? false)
-                        && !IsActive(pair.Key, pair.Value))
+                    if (IsStale(key, entry)
+                        && !(retained?.ContainsKey(key) ?? false)
+                        && !IsActive(key, entry))
                     {
-                        staleBuffer[staleIndex++] = pair.Key;
+                        staleBuffer[staleIndex++] = key;
                     }
                 }
 
@@ -968,57 +995,68 @@ public sealed partial class UiImmediateContext
         var overflow = _directTextCache.Count - activeLayoutCount - entryLimit;
         var nonParagraphOverflow = nonParagraphCount - activeLayoutCount - DirectTextCacheMaxEntries;
         var textureOverflow = idleTextureBytes - DirectTextCacheMaxIdleTextureBytes;
-        if (overflow <= 0 && nonParagraphOverflow <= 0 && textureOverflow <= 0)
-        {
+        var remainingEligible = eligibleCount - staleCount;
+        if (!OverBudget() || remainingEligible == 0)
             return;
+
+        if (count > DirectTextCacheMaxEntries)
+        {
+            EvictIfNeeded(oldest.Key);
+            if (!OverBudget() || remainingEligible == 1)
+                return;
+            EvictIfNeeded(second.Key);
+            if (!OverBudget() || remainingEligible == 2)
+                return;
         }
 
-        var remainingEligible = eligibleCount - staleCount;
-        if (remainingEligible == 0)
-            return;
-        // Rapidly changing counters can exceed the idle limit on every frame.
-        // Clear references to text and paragraph runs when returning the scratch space.
-        var pool = ArrayPool<(DirectTextCacheKey Key, int LastUsedFrame, bool TextureResident)>.Shared;
+        // Bulk pressure can involve separate paragraph, entry and byte limits.
+        var pool = ArrayPool<DirectTextEviction>.Shared;
         var lruBuffer = pool.Rent(remainingEligible);
         try
         {
             var lruCount = 0;
 
-            foreach (var pair in _directTextCache)
+            foreach (var (key, entry) in _directTextCache)
             {
-                if (_layerCacheStore?.RetainedTextKeys.ContainsKey(pair.Key) ?? false)
+                if (retained?.ContainsKey(key) ?? false)
                     continue;
-                if (IsActive(pair.Key, pair.Value))
+                if (IsActive(key, entry))
                     continue;
-                lruBuffer[lruCount++] = (pair.Key, pair.Value.LastUsedFrame, pair.Value.TextureId is not null);
+                lruBuffer[lruCount++] = new(key, (entry.TextureId.HasValue, entry.LastUsedFrame));
             }
 
-            // The previous frame's painted entries and layout results are active.
-            // Layout-only work does not count against the texture working set.
-            Array.Sort(lruBuffer, 0, lruCount, DirectTextEvictionComparer);
-            for (var i = 0; i < lruCount && (overflow > 0 || nonParagraphOverflow > 0 || textureOverflow > 0); i++)
-            {
-                var key = lruBuffer[i].Key;
-                var nonParagraph = key.ParagraphRun is null;
-                var textureBytes = GetDedicatedTextTexturePayloadBytes(_directTextCache[key]);
-                if (overflow <= 0 && (nonParagraphOverflow <= 0 || !nonParagraph) && (textureOverflow <= 0 || textureBytes == 0))
-                    continue;
-
-                RemoveDirectTextCacheEntry(key);
-                overflow--;
-                if (nonParagraph)
-                    nonParagraphOverflow--;
-                textureOverflow -= textureBytes;
-            }
+            Array.Sort(lruBuffer, 0, lruCount);
+            for (var i = 0; i < lruCount && OverBudget(); i++)
+                EvictIfNeeded(lruBuffer[i].Key);
         }
         finally { pool.Return(lruBuffer, clearArray: true); }
+
+        bool OverBudget() => overflow > 0 || nonParagraphOverflow > 0 || textureOverflow > 0;
+        void EvictIfNeeded(in DirectTextCacheKey key)
+        {
+            var nonParagraph = key.ParagraphRun is null;
+            var textureBytes = GetDedicatedTextTexturePayloadBytes(_directTextCache[key]);
+            if (overflow <= 0 && (nonParagraphOverflow <= 0 || !nonParagraph) && (textureOverflow <= 0 || textureBytes == 0))
+                return;
+
+            RemoveDirectTextCacheEntry(key);
+            overflow--;
+            if (nonParagraph)
+                nonParagraphOverflow--;
+            textureOverflow -= textureBytes;
+        }
+
+        // Drawing always touches its entry. Only entries used during the last
+        // paint can be in the set, even if the host skipped intermediate frames.
+        bool IsPainted(in DirectTextCacheKey key, in DirectTextCacheEntry entry)
+            => entry.LastUsedFrame == _directTextPaintFrame && _directTextPaintedKeys.Contains(key);
 
         // Repeated measurement can cover an entire document while painting only its viewport.
         // Keep last frame's layout-only results to avoid shaping the same hidden text every frame.
         bool IsActiveLayout(in DirectTextCacheKey key, in DirectTextCacheEntry entry)
             => key.ParagraphRun is null && !key.ShortLived && !entry.HasRasterPixels && entry.LastUsedFrame >= currentFrame - 1;
         bool IsActive(in DirectTextCacheKey key, in DirectTextCacheEntry entry)
-            => _directTextPaintedKeys.Contains(key) || IsActiveLayout(key, entry);
+            => IsPainted(key, entry) || IsActiveLayout(key, entry);
     }
 
     // Atlas entries share their page; removing a single entry does not reclaim a dedicated image.

@@ -396,6 +396,13 @@ public sealed unsafe partial class VulkanRendererBackend
         UiTextureFormat.Bc5Unorm => Format.Bc5UnormBlock,
         UiTextureFormat.Bc7Unorm => Format.Bc7UnormBlock,
         UiTextureFormat.Bc7Srgb => Format.Bc7SrgbBlock,
+        UiTextureFormat.Astc4x4Unorm => Format.Astc4x4UnormBlock,
+        UiTextureFormat.Astc4x4Srgb => Format.Astc4x4SrgbBlock,
+        UiTextureFormat.Etc2RgbaUnorm => Format.Etc2RgbaUnormBlock,
+        UiTextureFormat.Etc2RgbaSrgb => Format.Etc2RgbaSrgbBlock,
+        UiTextureFormat.Etc2RgbUnorm => Format.Etc2RgbUnormBlock,
+        UiTextureFormat.Etc2RgbSrgb => Format.Etc2RgbSrgbBlock,
+        UiTextureFormat.EacRg11Unorm => Format.EacR11G11UnormBlock,
         _ => throw new InvalidOperationException($"Unsupported texture format: {format}.")
     };
 

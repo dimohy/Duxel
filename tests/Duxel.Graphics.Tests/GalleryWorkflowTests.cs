@@ -101,7 +101,7 @@ internal static class GalleryWorkflowTests
             string.Join(", ", missing) + ". Unresolved: " + string.Join(", ", broken));
         var sceneApis = new[] { "Moonlake", "Sprite throughput", "Layers and caching", "Camera and picking",
             "GPU particle simulation", "Motion and easing", BezierPage.PageTitle, WindpostPage.PageTitle,
-            MaterialLabPage.PageTitle, FontAtlasPage.PageTitle, "렌더링" }
+            MaterialLabPage.PageTitle, PortableTexturePage.PageTitle, FontAtlasPage.PageTitle, "렌더링" }
             .SelectMany(gallery.ApisForPage).Distinct().ToArray();
         check(sceneApis.Length >= 16 && sceneApis.All(api => GalleryApiCalls.For(api) is { } code &&
             code.StartsWith("static void DrawExample(") && code.Contains(api.Split('.').Last()) && !code.Contains("Gallery")),

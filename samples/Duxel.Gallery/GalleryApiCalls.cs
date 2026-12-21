@@ -185,6 +185,25 @@ internal static class GalleryApiCalls
             draw.AddPolyline([start, handle.Value, bend, end], false, new(121, 148, 180));
             draw.AddBezierCubic(start, handle.Value, bend, end, new(255, 190, 74), 2, 32);
         }),
+        "UiDynamicResolution.Update" => Draw((UiImmediateContext ui, UiDynamicResolution controller,
+            UiMeshView view, UiMeshGeometry mesh, UiMeshInstanceBuffer instances) =>
+        {
+            ui.RequestGpuTiming();
+            var scale = controller.Update(ui.GetRendererFrameMetrics());
+            var effects = view.PostEffects with { RenderScale = scale };
+            ui.SubmitMeshBuffer(mesh, view with { PostEffects = effects }, instances);
+        }),
+        "UiTextureFeatures.PreferredColorFormat" or "UiBlockTexture.ReadKtx2" or "UiBlockTexture.CreateTextureUpdate" =>
+            Draw((UiImmediateContext ui, Func<UiTextureFormat, Stream> open, UiState<UiTextureId> image) =>
+        {
+            if (!ui.IsPresentationPass || image.Value != default) return;
+            var format = ui.TextureFeatures.PreferredColorFormat(opaque: true);
+            if (!format.IsBlockCompressed()) return;
+            using var file = open(format);
+            var level = UiBlockTexture.ReadKtx2(file, ui.TextureFeatures, 96, 64, out _);
+            image.Value = ui.AllocateOwnedTextureId();
+            ui.QueueTextureUpdate(level.CreateTextureUpdate(image.Value));
+        }),
         "UiTsncTextureSet.Read" or "UiTsncTextureSet.Prepare" => Draw((UiImmediateContext ui, byte[] bundle, UiState<UiMeshMaterial?> binding) =>
         {
             if (ui.IsPresentationPass && binding.Value is null)
@@ -193,6 +212,13 @@ internal static class GalleryApiCalls
                 var prepared = source.Prepare(ui.TextureFeatures, UiTsncMode.Inline);
                 binding.Value = prepared.Upload(ui);
             }
+        }),
+        "UiTsncTextureSet.TranscodePairsAtLoad" => Draw((UiImmediateContext ui, UiTsncTextureSet source, UiState<UiMeshMaterial?> binding) =>
+        {
+            if (!ui.IsPresentationPass || binding.Value != null) return;
+            binding.Value = source.SupportsInline(ui.TextureFeatures)
+                ? UiMeshMaterial.UploadBlocks(ui, source.TranscodePairsAtLoad())
+                : UiMeshMaterial.UploadDecoded(ui, source.DecodeAtLoad(!ui.TextureFeatures.MaterialMaps));
         }),
         "UiTsncTextureSet.TranscodeAtLoad" or "UiTsncTextureSet.DecodeAtLoad" or "UiMeshMaterial.UploadBlocks" or
             "UiMeshMaterial.UploadDecoded" or "UiBlockTexture.ReadDds" =>

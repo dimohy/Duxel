@@ -452,7 +452,25 @@ fn embedToken(@builtin(global_invocation_id) tid_1 : vec3<u32>)
     var _S26 : u32 = tid_1.x;
     if(_S26 < u32(288))
     {
-        var id_0 : u32 = u32(S_0[i32(0)]);
+        var _S27 : bool;
+        if((c_0.b_0.z) != u32(0))
+        {
+            _S27 = S_0[i32(1)] > 0.0f;
+        }
+        else
+        {
+            _S27 = false;
+        }
+        var _S28 : i32;
+        if(_S27)
+        {
+            _S28 = i32(5);
+        }
+        else
+        {
+            _S28 = i32(0);
+        }
+        var id_0 : u32 = u32(S_0[_S28]);
         S_0[c_0.b_0.y + _S26] = f32((i32((W_0[c_0.b_0.x + u32(64000) + id_0 * u32(72) + ((_S26 >> (u32(2))))] << ((u32(24) - _S26 % u32(4) * u32(8))))) >> (u32(24)))) * (bitcast<f32>((W_0[c_0.b_0.x + id_0])));
     }
     return;
@@ -477,27 +495,27 @@ fn bestOf128_0( i_9 : u32,  val_0 : f32,  id_1 : u32) -> vec2<f32>
         }
         if(i_9 < j_7)
         {
-            var _S27 : u32 = i_9 + j_7;
-            var _S28 : bool;
-            if((work_0[_S27]) > (work_0[i_9]))
+            var _S29 : u32 = i_9 + j_7;
+            var _S30 : bool;
+            if((work_0[_S29]) > (work_0[i_9]))
             {
-                _S28 = true;
+                _S30 = true;
             }
             else
             {
-                if((work_0[_S27]) == (work_0[i_9]))
+                if((work_0[_S29]) == (work_0[i_9]))
                 {
-                    _S28 = (ids_0[_S27]) < (ids_0[i_9]);
+                    _S30 = (ids_0[_S29]) < (ids_0[i_9]);
                 }
                 else
                 {
-                    _S28 = false;
+                    _S30 = false;
                 }
             }
-            if(_S28)
+            if(_S30)
             {
-                work_0[i_9] = work_0[_S27];
-                ids_0[i_9] = ids_0[_S27];
+                work_0[i_9] = work_0[_S29];
+                ids_0[i_9] = ids_0[_S29];
             }
         }
         workgroupBarrier();
@@ -512,27 +530,27 @@ fn bestOf128_0( i_9 : u32,  val_0 : f32,  id_1 : u32) -> vec2<f32>
 @workgroup_size(128, 1, 1)
 fn scoreBlock(@builtin(workgroup_id) group_5 : vec3<u32>, @builtin(local_invocation_index) i_10 : u32)
 {
-    var _S29 : u32 = group_5.x;
-    var t_4 : u32 = _S29 * u32(256) + u32(2) * i_10;
+    var _S31 : u32 = group_5.x;
+    var t_4 : u32 = _S31 * u32(256) + u32(2) * i_10;
     var a_2 : f32 = S_0[c_0.b_0.x + t_4];
     var b_2 : f32 = S_0[c_0.b_0.x + t_4 + u32(1)];
-    var _S30 : f32 = max(S_0[c_0.b_0.x + t_4], S_0[c_0.b_0.x + t_4 + u32(1)]);
-    var _S31 : u32;
+    var _S32 : f32 = max(S_0[c_0.b_0.x + t_4], S_0[c_0.b_0.x + t_4 + u32(1)]);
+    var _S33 : u32;
     if(S_0[c_0.b_0.x + t_4] >= S_0[c_0.b_0.x + t_4 + u32(1)])
     {
-        _S31 = t_4;
+        _S33 = t_4;
     }
     else
     {
-        _S31 = t_4 + u32(1);
+        _S33 = t_4 + u32(1);
     }
-    var best_0 : vec2<f32> = bestOf128_0(i_10, _S30, _S31);
-    var _S32 : f32 = best_0.x;
-    var density_0 : f32 = reduce128_0(i_10, exp(a_2 - _S32) + exp(b_2 - _S32), false);
+    var best_0 : vec2<f32> = bestOf128_0(i_10, _S32, _S33);
+    var _S34 : f32 = best_0.x;
+    var density_0 : f32 = reduce128_0(i_10, exp(a_2 - _S34) + exp(b_2 - _S34), false);
     if(i_10 == u32(0))
     {
-        var j_8 : u32 = c_0.b_0.y + _S29 * u32(3);
-        S_0[j_8] = _S32;
+        var j_8 : u32 = c_0.b_0.y + _S31 * u32(3);
+        S_0[j_8] = _S34;
         S_0[j_8 + u32(1)] = best_0.y;
         S_0[j_8 + u32(2)] = density_0;
     }
@@ -554,12 +572,42 @@ fn chooseToken(@builtin(local_invocation_index) i_11 : u32)
         score_0 = -1.00000002004087734e+20f;
     }
     var best_1 : vec2<f32> = bestOf128_0(i_11, score_0, u32(S_0[j_9 + u32(1)]));
-    var density_1 : f32 = reduce128_0(i_11, S_0[j_9 + u32(2)] * exp(score_0 - best_1.x), false);
+    var _S35 : f32 = best_1.x;
+    var density_1 : f32 = reduce128_0(i_11, S_0[j_9 + u32(2)] * exp(score_0 - _S35), false);
     if(i_11 == u32(0))
     {
-        S_0[i32(0)] = best_1.y;
+        if((c_0.b_0.y) != u32(0))
+        {
+            var step_0 : u32 = u32(S_0[i32(1)]);
+            var word_0 : u32 = u32(2) + ((step_0 >> (u32(1))));
+            var codes_0 : vec4<u32>;
+            if(word_0 < u32(4))
+            {
+                codes_0 = c_0.b_0;
+            }
+            else
+            {
+                if(word_0 < u32(8))
+                {
+                    codes_0 = c_0.d_0;
+                }
+                else
+                {
+                    codes_0 = c_0.pad_0;
+                }
+            }
+            var token_0 : u32 = ((((codes_0[(word_0 & (u32(3)))]) >> ((u32(16) * ((step_0 & (u32(1)))))))) & (u32(65535)));
+            var logSum_0 : f32 = _S35 + log(density_1);
+            S_0[i32(0)] = S_0[c_0.b_0.y + u32(2)] - logSum_0;
+            S_0[i32(2)] = S_0[c_0.b_0.y + token_0] - logSum_0;
+            S_0[i32(5)] = f32(token_0);
+        }
+        else
+        {
+            S_0[i32(0)] = best_1.y;
+            S_0[i32(2)] = - log(density_1);
+        }
         S_0[i32(1)] = S_0[i32(1)] + 1.0f;
-        S_0[i32(2)] = - log(density_1);
     }
     return;
 }

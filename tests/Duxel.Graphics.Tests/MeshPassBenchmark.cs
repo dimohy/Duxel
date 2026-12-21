@@ -3,6 +3,8 @@ using System.Globalization;
 using System.Numerics;
 using System.Security.Cryptography;
 using Duxel.Core;
+using Duxel.Game;
+using Duxel.Scenes;
 
 // A moving field of resident meshes. Keep the number of draws, rendered pixels
 // and render passes fixed when comparing changes to Vulkan command recording.
@@ -73,6 +75,62 @@ internal static class MeshPassBenchmark
             Array.Sort(times);
             Console.WriteLine(FormattableString.Invariant($"{mode} median={times[times.Length / 2]:F1}us p95={times[(int)(.95 * times.Length)]:F1}us sha256={Convert.ToHexString(SHA256.HashData(capture))}"));
         }
+    }
+
+    // Repeat the same camera path in all six orders. Capture outside the timed range.
+    internal static void RunScaling(string output)
+    {
+        const int width = 1920, height = 1080, frames = 180;
+        Directory.CreateDirectory(output);
+        using var fixture = new PresentationReuseTests.Fixture(3, false,
+            PresentationTestPlatform.CreatePixelSized(width, height), msaaSamples: 4, metrics: true);
+        var scene = new WindpostScene();
+        var size = new UiRect(0, 0, width, height);
+        int frame = 0;
+        float scale = 1;
+        void Draw(UiImmediateContext ui)
+        {
+            if (!ui.IsPresentationPass) return;
+            float time = frame / 60f;
+            var center = new Vector3(0, .35f, 0);
+            var eye = Vector3.Transform(new Vector3(0, 0, 12), Matrix4x4.CreateFromYawPitchRoll(.33f + .1f * time, -.32f, 0));
+            var camera = Camera3D.Perspective(size, eye + center, center, .96f);
+            var lighting = WindpostScene.Lighting(camera, time, SceneEffects.Default);
+            scene.Begin(ui, camera, time, lighting with { PostEffects = lighting.PostEffects with { RenderScale = scale } });
+            scene.Draw(WindpostProp.Mill, Matrix4x4.Identity);
+            scene.Draw(WindpostProp.Balloon, Matrix4x4.CreateTranslation(-5.8f, 3.4f, 1.3f));
+            scene.End(ui);
+        }
+
+        int[][] order = [[100,75,50], [50,75,100], [75,50,100], [100,50,75], [50,100,75], [75,100,50]];
+        var expected = new (int Draws, int Shadows, int Instances, long Triangles)[frames];
+        using var log = new StreamWriter(Path.Combine(output, "scales.tsv"));
+        log.WriteLine("round\tpercent\tframe\tgpu_us\thost_us\tpixels\tbytes\tdraws\tshadows\tinstances\ttriangles");
+        for (int round = 0; round < order.Length; round++)
+        foreach (int percent in order[round])
+        {
+            scale = percent * .01f;
+            for (frame = -60; frame < frames; frame++)
+            {
+                long start = Stopwatch.GetTimestamp();
+                using var data = fixture.Build(Draw);
+                if (!fixture.RenderSubmit(data)) throw new InvalidOperationException("Expected a new submission.");
+                var us = Stopwatch.GetElapsedTime(start).TotalMicroseconds;
+                if (frame < 0) continue;
+                var m = fixture.Renderer.LastFrameMetrics;
+                var workload = (m.MeshDrawCalls, m.ShadowDrawCalls, m.MeshInstances, m.MeshTriangles);
+                if (round == 0 && percent == 100) expected[frame] = workload;
+                if (workload != expected[frame] || m.MeshDrawCalls <= 0 || m.MeshPostPasses != 1 ||
+                    m.MeshColorPixels != (long)width * height * percent * percent / 10000 || m.VSyncEnabled ||
+                    m.PresentationReused || m.MeshGeometryUploadBytes != 0 || !(m.GpuRenderMicroseconds > 0))
+                    throw new InvalidOperationException($"Unexpected frame {frame} at {percent}%: {m}.");
+                log.WriteLine(FormattableString.Invariant(
+                    $"{round}\t{percent}\t{frame}\t{m.GpuRenderMicroseconds:F3}\t{us:F3}\t{m.MeshColorPixels}\t{m.MeshEffectTargetBytes}\t{m.MeshDrawCalls}\t{m.ShadowDrawCalls}\t{m.MeshInstances}\t{m.MeshTriangles}"));
+            }
+            if (round == 0)
+                fixture.WriteCapturePng(Path.Combine(output, $"{percent}.png"), fixture.Capture(Draw));
+        }
+        Console.WriteLine($"PASS Windpost {width}x{height} 4x MSAA, {frames * 3 * order.Length} frames");
     }
 
     private static UiMeshGeometry Quad()

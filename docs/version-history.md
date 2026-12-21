@@ -1,5 +1,16 @@
 # Duxel version history
 
+## 0.6.3
+
+- The [browser renderers](browser.md) apply camera transforms, viewport clips, stacking order and opacity to retained layers. Panning and zooming keep markers inside the preview. Reordering a cached panel also updates picking.
+- [Mesh materials](texture-compression.md) use normal and surface maps in WebGPU and WebGL 2. The Gallery reports the active format, can sample supported TSNC models and switches to ASTC, paired EAC or decoded maps on other hardware.
+- Load [KTX 2 textures](texture-compression.md#select-one-ktx-2-variant-and-mip-level) in BC, ASTC or ETC2/EAC formats. The Gallery compares GPU uploads by physical display size. The web host fetches a compatible asset on demand and refreshes the readings when idle.
+- Adjust [3D resolution](rendering.md#scale-3d-rendering-independently) manually or from frame timings. Windpost 3D keeps controls and text at full resolution. Compare color pixels, GPU render time and target memory separately.
+- The Windows DirectWrite backend reuses pixel buffers for single lines, including mixed scripts and changing numbers. Live counters keep their original glyphs and update cadence with fewer allocations.
+- When a changing label fills the text cache, Duxel can replace one or two old entries without sorting the full cache. Visible labels and text used by cached layers remain available.
+- [Local dictation](speech.md) checks for voiced speech before inference, rejects unreliable drafts and rescores individual syllables in Korean alphabet recitations.
+- The .NET 11 Gallery uses Duxel.Game and Duxel.Scenes 0.6.1.
+
 ## 0.6.2
 
 - WebGPU and WebGL 2 use the text color to select a Canvas antialiasing mask. Dark text on light backgrounds has finer edges. Changes in opacity reuse the same mask.

@@ -158,7 +158,7 @@ extern "C" void run(const float* w, float* s, const int* commands, int words) {
                 }
                 break;
             case 7: {
-                int token = int(s[0]);
+                int token = int(s[offset && s[1] > 0 ? 5 : 0]);
                 auto row = reinterpret_cast<const byte*>(w + a + 64000) + token * 288;
                 for (int j = 0; j < 288; ++j) s[b+j] = row[j] * w[a+token];
                 break;
@@ -173,7 +173,18 @@ extern "C" void run(const float* w, float* s, const int* commands, int words) {
                 s[2] = -logarithm(sum);
                 break;
             }
-            case 9: break; // CPU reduces the full vocabulary in the previous operation.
+            case 9: {
+                // The previous operation already reduced the full vocabulary.
+                if (b) {
+                    int step = int(s[1]) - 1;
+                    int token = (c[6 + step / 2] >> (16 * (step & 1))) & 65535;
+                    float logSum = s[b + int(s[0])] - s[2];
+                    s[0] = s[b + 2] - logSum;
+                    s[2] = s[b + token] - logSum;
+                    s[5] = float(token);
+                }
+                break;
+            }
             default: __builtin_trap();
         }
     }

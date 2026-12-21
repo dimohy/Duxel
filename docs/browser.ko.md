@@ -39,11 +39,11 @@ python -m http.server 51879 --bind 127.0.0.1 --directory artifacts/gallery-brows
 - 탐색기에서 배포 폴더의 `index.html`을 열면 같은 폴더의 `preview.html`로 이동합니다. HTTP나 HTTPS로 서비스할 때는 `preview.html`을 생략해도 됩니다. 웹 서버가 `.wasm`은 `application/wasm`으로, `.js`는 `text/javascript`로 보내도록 설정하세요. `_framework/`, `duxel/`, `fonts/`를 포함해 폴더 구조를 유지합니다. 미리 압축한 파일을 보낼 때는 압축 형식에 맞는 응답 헤더도 보내야 합니다. 이를 지원하지 않는 서버에서는 원본 파일을 그대로 보내면 됩니다.
 - `_framework/dotnet.native.wasm` 하나에 코드가 들어 있습니다. 빌드할 때 호출할 함수와 리소스를 지정하고 사용하지 않는 코드를 제거합니다. IL 인터프리터나 ReadyToRun 실행 경로는 없습니다. `_framework/duxel.assets`는 글꼴, 예제 등 공개 파일을 담습니다. `.br` 파일은 원본과 같은 URL에서 `Content-Encoding: br`로 전송하세요.
 
-0.6.2에서는 마우스의 뒤로 가기와 앞으로 가기 버튼, 방문 기록 이동 단축키와 화면 확대·축소를 브라우저가 처리합니다. 주소창으로 이동할 때는 브라우저에서 지원하는 **Alt+D**나 **Ctrl+L** 등을 사용하세요. 갤러리는 메뉴를 선택할 때마다 브라우저의 방문 기록을 추가하지 않습니다. 앞으로 갈 기록이 없으면 앞으로 가기 버튼을 눌러도 현재 페이지에 머뭅니다.
+0.6.3에서는 마우스의 뒤로 가기와 앞으로 가기 버튼, 방문 기록 이동 단축키와 화면 확대·축소를 브라우저가 처리합니다. 주소창으로 이동할 때는 브라우저에서 지원하는 **Alt+D**나 **Ctrl+L** 등을 사용하세요. 갤러리는 메뉴를 선택할 때마다 브라우저의 방문 기록을 추가하지 않습니다. 앞으로 갈 기록이 없으면 앞으로 가기 버튼을 눌러도 현재 페이지에 머뭅니다.
 
 ## C# 화면 연결하기
 
-[브라우저 호스트 패키지](https://www.nuget.org/packages/Duxel.Browser.App/0.6.2)를 쓰면 NuGet이 [빌드 설정](../src/Duxel.Browser.App/buildTransitive/Duxel.Browser.App.targets)을 자동으로 가져옵니다. 프로젝트를 직접 참조한다면 [갤러리 예제](../samples/Duxel.Gallery.Browser/Duxel.Gallery.Browser.csproj)처럼 해당 파일을 명시적으로 가져오세요. `RuntimeIdentifier`나 `PublishReadyToRun`은 설정하지 않습니다.
+[브라우저 호스트 패키지](https://www.nuget.org/packages/Duxel.Browser.App/0.6.3)를 쓰면 NuGet이 [빌드 설정](../src/Duxel.Browser.App/buildTransitive/Duxel.Browser.App.targets)을 자동으로 가져옵니다. 프로젝트를 직접 참조한다면 [갤러리 예제](../samples/Duxel.Gallery.Browser/Duxel.Gallery.Browser.csproj)처럼 해당 파일을 명시적으로 가져오세요. `RuntimeIdentifier`나 `PublishReadyToRun`은 설정하지 않습니다.
 
 ```xml
 <Project Sdk="Microsoft.NET.Sdk">
@@ -59,7 +59,7 @@ python -m http.server 51879 --bind 127.0.0.1 --directory artifacts/gallery-brows
   </PropertyGroup>
   <ItemGroup>
     <SupportedPlatform Include="browser" />
-    <PackageReference Include="Duxel.Browser.App" Version="0.6.2" />
+    <PackageReference Include="Duxel.Browser.App" Version="0.6.3" />
     <Content Include="wwwroot/index.html" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>
@@ -98,6 +98,20 @@ python -m http.server 51879 --bind 127.0.0.1 --directory artifacts/gallery-brows
 
 글자 배치와 윤곽선, SVG 필터와 가장자리 표현은 운영체제용 렌더러와 다를 수 있습니다. 사용자 지정 브러시는 `UiShaderBrushProgram.WebGpuShaderBody`에 WGSL을, `WebGlShaderBody`에 GLSL ES를 지정하세요. 데스크톱 전용 네이티브 API를 호출하거나 PC의 임의 경로에서 파일을 읽을 수는 없습니다.
 
+## 필요할 때 텍스처 불러오기
+
+Duxel 0.6.3의 두 웹 렌더러는 법선 맵과 표면 속성을 적용합니다. 기기가 지원하는 압축 텍스처도 그대로 쓸 수 있습니다. `ui.TextureFeatures`로 [GPU가 바로 읽을 수 있는 형식](texture-compression.ko.md#기기에-맞는-ktx-2-파일과-밉-레벨-고르기)을 고르세요. 필요할 때 내려받을 파일은 `wwwroot/resources/`에 넣고 `Materials.alpine-lake-astc.ktx2`처럼 경로를 뺀 파일 이름만 넘깁니다.
+
+```csharp
+if (!BrowserApp.RequestResource(name)) return;
+using var stream = BrowserApp.OpenResource(name);
+var level = UiBlockTexture.ReadKtx2(stream, ui.TextureFeatures, pixelWidth, pixelHeight, out var mip);
+```
+
+그리기 단계에서 텍스처가 필요할 때 호출합니다. `RequestResource`는 파일을 받는 동안 `false`를 반환하고, 받기가 끝나면 이벤트 대기 모드에서도 새 프레임을 요청합니다. 같은 이름으로 여러 번 호출해도 중복으로 내려받지 않습니다. 한 번 읽어서 GPU에 올린 텍스처는 재사용하고 장면을 떠날 때 해제하세요. 다운로드에 실패하면 다음 호출에서 `IOException`이 발생합니다. 파일이 없거나 손상됐을 때 보여 줄 이미지도 준비하세요.
+
+웹 서버에서 실행하는 갤러리는 선택한 파일 전체를 내려받습니다. 오프라인 HTML에는 `DuxelPreviewAsset`으로 지정한 파일이 모두 들어 있어 서버가 필요 없습니다. [Gallery.Materials.targets](../samples/Duxel.Gallery/Gallery.Materials.targets)에서 두 설정을 확인하세요. `window.duxel.stats.renderer.blockBytes`는 현재 GPU에 올려 둔 압축 블록의 바이트 수입니다. RGBA8과 셰이더 매개변수, 드라이버가 더 쓰는 메모리는 제외합니다.
+
 ## 배포 파일 검증하기
 
 [브라우저 검사](../scripts/Test-GalleryBrowser.cjs)에는 Node.js, `playwright-core`, 로컬에 설치한 Chrome이 필요합니다. 임시 폴더에 패키지를 설치하거나 Node.js가 패키지를 찾을 수 있도록 설정합니다. 실행할 때마다 새 결과 폴더를 지정하세요.
@@ -135,3 +149,5 @@ node scripts/Test-GalleryWebsite.cjs https://duxel.slogs.dev/ artifacts/website-
 ```powershell
 ./scripts/Publish-GalleryWebsite.ps1 -Gallery artifacts/gallery-browser/wwwroot -OutputDirectory artifacts/website
 ```
+
+스크립트가 `resources/`의 파일을 갤러리의 KTX 2 원본과 대조합니다. 기기가 지원하는 형식을 필요할 때 받아올 수 있도록 출력 폴더 전체를 웹 서버에 올리세요. 아직 게시하지 않은 버전을 로컬에서 확인할 때는 `-Preview`를 붙이세요. 이때 홈페이지의 패키지 링크는 Windows와 Linux 공개 실행기가 사용하는 버전과 일치해야 합니다. 정식 배포 때는 이 옵션을 빼고 빌드 버전과 대조하세요.

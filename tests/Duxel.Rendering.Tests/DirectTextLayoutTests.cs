@@ -101,6 +101,7 @@ internal static class DirectTextLayoutTests
         VerifyRetainedMetrics(check);
         VerifyLayerAndBackendLifetime(check);
         VerifyActiveMeasureOnlyWorkingSet(check);
+        VerifyCounterEviction(check);
         VerifyLiveLabels(check);
         VerifyInkAlignment(check);
     }
@@ -157,6 +158,62 @@ internal static class DirectTextLayoutTests
         var lines = RenderLabel(atlas, "A\nA", 1, UiItemVerticalAlign.InkCenter, false, null);
         check(MathF.Abs(lines.Top + lines.Bottom - 127) <= 1 && lines.Bottom - lines.Top > 16,
             $"Atlas aligns the combined ink of all lines ({lines})");
+    }
+
+    private static void VerifyCounterEviction(Action<bool, string> check)
+    {
+        static void Paint(UiImmediateContext ui, string label)
+            => ui.DrawTextAligned(new(8, 8, 150, 20), label, new(240, 240, 240));
+
+        foreach (var overflow in new[] { 1, 2, 6 })
+        {
+            var backend = new ObservedBackend();
+            using var context = AdvanceContext(backend);
+            var limit = 0;
+            int builds = 0;
+            void Frame(Action<UiImmediateContext> draw) => AdvanceFrame(context, ui =>
+            {
+                if (ui.BeginLayer("retained-counter", new(true, 1, default) { ContentVersion = 1 }))
+                {
+                    builds++;
+                    Paint(ui, "retained");
+                }
+                ui.EndLayer();
+                draw(ui);
+            });
+
+            // Each old texture has a distinct last-use frame. The newer measured
+            // label should leave first, followed by exactly overflow-1 textures.
+            for (int i = 0; i < overflow; i++)
+                Frame(ui => Paint(ui, $"counter {i}"));
+            Frame(ui => ui.CalcTextSize("layout only"));
+            Frame(ui =>
+            {
+                var occupancy = ui.DirectTextCacheOccupancy;
+                limit = occupancy.Limit;
+                for (int i = occupancy.Entries; i < limit + overflow; i++)
+                    Paint(ui, $"visible {i}");
+            });
+
+            var layouts = backend.Layouts;
+            var rasters = backend.Rasters;
+            Frame(ui =>
+            {
+                var occupancy = ui.DirectTextCacheOccupancy;
+                check(occupancy.Entries == limit && occupancy.Retained > 0 && builds == 1,
+                    $"Counter overflow {overflow} reaches the limit without releasing the retained layer");
+                Paint(ui, $"visible {limit}");
+                Paint(ui, $"counter {overflow - 1}");
+                check(backend.Rasters == rasters, $"Counter overflow {overflow} preserves painted and newer textures");
+                ui.CalcTextSize("layout only");
+                check(backend.Layouts == layouts + 1 && backend.Rasters == rasters,
+                    $"Counter overflow {overflow} evicts inactive measurements before resident textures");
+                for (int i = 0; i < overflow - 1; i++)
+                    Paint(ui, $"counter {i}");
+                check(backend.Rasters == rasters + overflow - 1,
+                    $"Counter overflow {overflow} releases only the oldest unprotected textures");
+            });
+        }
     }
 
     private static void VerifyLiveLabels(Action<bool, string> check)

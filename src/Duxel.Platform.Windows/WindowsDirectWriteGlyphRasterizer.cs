@@ -167,7 +167,7 @@ internal sealed partial class WindowsDirectWriteGlyphRasterizer : IPlatformGlyph
         return _textAnalyzer;
     }
 
-    public unsafe bool TryRasterizeTextRun(
+    internal unsafe bool TryRasterizeTextRun(
         string fontPath, string text, int fontSize, int oversample, float sourceScale, float renderScale,
         out TextRunRasterizationResult result, bool rasterizePixels = true,
         Duxel.Interop.Windows.DirectWriteLongTextShaper.RasterRun? paragraphRun = null)
@@ -187,12 +187,13 @@ internal sealed partial class WindowsDirectWriteGlyphRasterizer : IPlatformGlyph
             var baseline = metrics.Ascent * logicalEmSize / metrics.DesignUnitsPerEm;
             if (shaped.Length == 0)
             {
-                result = new(0, 0, [], 0, 0, 0, baseline);
+                result = new(0, 0, default, 0, 0, 0, baseline);
                 return true;
             }
-            var indices = new ushort[shaped.Length];
-            var advances = new float[shaped.Length];
-            var offsets = new UiVector2[shaped.Length];
+            const int stackGlyphLimit = 128;
+            Span<ushort> indices = shaped.Length <= stackGlyphLimit ? stackalloc ushort[shaped.Length] : new ushort[shaped.Length];
+            Span<float> advances = shaped.Length <= stackGlyphLimit ? stackalloc float[shaped.Length] : new float[shaped.Length];
+            Span<UiVector2> offsets = shaped.Length <= stackGlyphLimit ? stackalloc UiVector2[shaped.Length] : new UiVector2[shaped.Length];
             var advanceSum = 0f;
             for (var index = 0; index < shaped.Length; index++)
             {
@@ -223,26 +224,28 @@ internal sealed partial class WindowsDirectWriteGlyphRasterizer : IPlatformGlyph
                 {
                     Marshal.ThrowExceptionForHR(CreateGlyphRunAnalysis(ref run, rasterizedEmSize, out analysis,
                         paragraphRun?.OriginX ?? 0, paragraphRun?.OriginY ?? 0));
-                    if (!TryExtractAlphaTexture(analysis, out var alpha, out var rgb, out var width, out var height,
+                    if (!TryExtractAlphaTexture(analysis, out var coverage, out var width, out var height,
                         out var offsetX, out var offsetY, rasterizePixels))
                     {
-                        result = new(0, 0, [], 0, 0, advanceSum, baseline);
+                        result = new(0, 0, default, 0, 0, advanceSum, baseline);
                         return true;
                     }
                     if (oversampleFactor > 1)
                     {
                         if (rasterizePixels)
-                            alpha = Downsample(alpha, width, height, oversampleFactor, out width, out height);
+                        {
+                            using var source = coverage;
+                            coverage = new(Downsample(source.Alpha.Span, width, height, oversampleFactor, out width, out height), default);
+                        }
                         else
                         {
                             width = Math.Max(1, (width + oversampleFactor - 1) / oversampleFactor);
                             height = Math.Max(1, (height + oversampleFactor - 1) / oversampleFactor);
                         }
-                        rgb = null;
                         offsetX = (int)MathF.Floor((float)offsetX / oversampleFactor);
                         offsetY = (int)MathF.Floor((float)offsetY / oversampleFactor);
                     }
-                    result = new(width, height, alpha, offsetX, offsetY, advanceSum, baseline, rgb);
+                    result = new(width, height, coverage, offsetX, offsetY, advanceSum, baseline);
                     return true;
                 }
                 finally { if (analysis != 0) Release(analysis); }
@@ -469,7 +472,7 @@ internal sealed partial class WindowsDirectWriteGlyphRasterizer : IPlatformGlyph
         }
     }
 
-    private static byte[] Downsample(byte[] source, int sourceWidth, int sourceHeight, int oversample, out int targetWidth, out int targetHeight)
+    private static byte[] Downsample(ReadOnlySpan<byte> source, int sourceWidth, int sourceHeight, int oversample, out int targetWidth, out int targetHeight)
     {
         targetWidth = Math.Max(1, (sourceWidth + oversample - 1) / oversample);
         targetHeight = Math.Max(1, (sourceHeight + oversample - 1) / oversample);
@@ -697,146 +700,78 @@ internal sealed partial class WindowsDirectWriteGlyphRasterizer : IPlatformGlyph
         return true;
     }
 
-    private static bool TryExtractAlphaTexture(nint glyphRunAnalysis, out byte[] alpha, out int width, out int height, out int offsetX, out int offsetY)
-        => TryExtractAlphaTexture(glyphRunAnalysis, out alpha, out _, out width, out height, out offsetX, out offsetY);
-
-    private static bool TryExtractAlphaTexture(nint glyphRunAnalysis, out byte[] alpha, out byte[]? rgb, out int width, out int height, out int offsetX, out int offsetY, bool rasterizePixels = true)
+    // ClearType writes three bytes per pixel. Keep its coverage and grayscale
+    // projection in one loan, owned by the run until composition is complete.
+    internal readonly record struct RunCoverage(ReadOnlyMemory<byte> Alpha, ReadOnlyMemory<byte> Rgb, PooledRasterPixels? Owner = null) : IDisposable
     {
-        alpha = Array.Empty<byte>();
-        rgb = null;
-        width = 0;
-        height = 0;
-        offsetX = 0;
-        offsetY = 0;
+        public void Dispose() => Owner?.Dispose();
+    }
 
-        var getBounds = GetMethod<GetAlphaTextureBoundsDelegate>(glyphRunAnalysis, 3);
-        var createAlphaTexture = GetMethod<CreateAlphaTextureDelegate>(glyphRunAnalysis, 4);
-        byte[]? capturedClearTypeBuffer = null;
+    private static unsafe bool TryExtractAlphaTexture(nint analysis, out RunCoverage coverage,
+        out int width, out int height, out int offsetX, out int offsetY, bool rasterizePixels)
+    {
+        var getBounds = GetMethod<GetAlphaTextureBoundsDelegate>(analysis, 3);
+        var create = rasterizePixels ? GetMethod<CreateAlphaTextureDelegate>(analysis, 4) : null;
+        return Read(DWriteTextureClearType3x1, out coverage, out width, out height, out offsetX, out offsetY)
+            || Read(DWriteTextureAliased1x1, out coverage, out width, out height, out offsetX, out offsetY);
 
-        static byte ConvertClearTypeToAlpha(byte r, byte g, byte b)
-            => (byte)((r + g + b) / 3);
-
-        bool TryRasterizeWithTextureType(int textureType, out byte[] alphaPixels, out int texWidth, out int texHeight, out int texOffsetX, out int texOffsetY)
+        bool Read(int type, out RunCoverage mask, out int w, out int h, out int left, out int top)
         {
-            alphaPixels = Array.Empty<byte>();
-            texWidth = 0;
-            texHeight = 0;
-            texOffsetX = 0;
-            texOffsetY = 0;
-
-            var textureHr = getBounds(glyphRunAnalysis, textureType, out var bounds);
-            if (textureHr < 0)
+            mask = default;
+            w = h = left = top = 0;
+            var hr = getBounds(analysis, type, out var bounds);
+            if (hr < 0)
             {
-                Log($"TryExtractAlphaTexture getBounds fail texType={textureType} hr=0x{textureHr:X8}");
+                Log($"TryExtractAlphaTexture getBounds fail texType={type} hr=0x{hr:X8}");
                 return false;
             }
 
-            texWidth = Math.Max(0, bounds.Right - bounds.Left);
-            texHeight = Math.Max(0, bounds.Bottom - bounds.Top);
-            texOffsetX = bounds.Left;
-            texOffsetY = bounds.Top;
-            if (texWidth == 0 || texHeight == 0)
+            w = Math.Max(0, bounds.Right - bounds.Left);
+            h = Math.Max(0, bounds.Bottom - bounds.Top);
+            left = bounds.Left;
+            top = bounds.Top;
+            if (w == 0 || h == 0)
             {
-                Log($"TryExtractAlphaTexture empty texType={textureType} bounds=({bounds.Left},{bounds.Top},{bounds.Right},{bounds.Bottom})");
+                Log($"TryExtractAlphaTexture empty texType={type} bounds=({left},{top},{bounds.Right},{bounds.Bottom})");
                 return false;
             }
-
-            if (!rasterizePixels)
+            if (create is null)
                 return true;
 
-            if (textureType == DWriteTextureAliased1x1)
+            int count = checked(w * h);
+            int rgbLength = type == DWriteTextureClearType3x1 ? checked(3 * count) : 0;
+            var owner = new PooledRasterPixels(checked(rgbLength + count));
+            try
             {
-                alphaPixels = new byte[texWidth * texHeight];
-                var alphaHandle = GCHandle.Alloc(alphaPixels, GCHandleType.Pinned);
-                try
+                var buffer = owner.Memory;
+                int length = rgbLength == 0 ? count : rgbLength;
+                fixed (byte* address = buffer.Span)
+                    hr = create(analysis, type, ref bounds, (nint)address, (uint)length);
+                if (hr < 0)
                 {
-                    textureHr = createAlphaTexture(
-                        glyphRunAnalysis,
-                        textureType,
-                        ref bounds,
-                        alphaHandle.AddrOfPinnedObject(),
-                        (uint)alphaPixels.Length);
-                }
-                finally
-                {
-                    alphaHandle.Free();
-                }
-
-                if (textureHr < 0)
-                {
-                    Log($"TryExtractAlphaTexture create fail texType={textureType} hr=0x{textureHr:X8} buffer={alphaPixels.Length} bounds=({bounds.Left},{bounds.Top},{bounds.Right},{bounds.Bottom})");
+                    Log($"TryExtractAlphaTexture create fail texType={type} hr=0x{hr:X8} buffer={length} bounds=({left},{top},{bounds.Right},{bounds.Bottom})");
                     return false;
                 }
 
-                for (var i = 0; i < alphaPixels.Length; i++)
+                var alpha = buffer.Span[rgbLength..];
+                if (rgbLength != 0)
                 {
-                    if (alphaPixels[i] != 0)
-                    {
-                        return true;
-                    }
+                    var rgb = buffer.Span[..rgbLength];
+                    for (int i = 0, j = 0; i < alpha.Length; i++, j += 3)
+                        alpha[i] = (byte)((rgb[j] + rgb[j + 1] + rgb[j + 2]) / 3);
                 }
+                if (alpha.IndexOfAnyExcept((byte)0) < 0)
+                    return false;
 
-                return false;
-            }
-
-            if (textureType != DWriteTextureClearType3x1)
-            {
-                return false;
-            }
-
-            var clearTypeAlpha = new byte[texWidth * texHeight * 3];
-            var clearTypeHandle = GCHandle.Alloc(clearTypeAlpha, GCHandleType.Pinned);
-            try
-            {
-                textureHr = createAlphaTexture(
-                    glyphRunAnalysis,
-                    textureType,
-                    ref bounds,
-                    clearTypeHandle.AddrOfPinnedObject(),
-                    (uint)clearTypeAlpha.Length);
+                mask = new(buffer[rgbLength..], buffer[..rgbLength], owner);
+                return true;
             }
             finally
             {
-                clearTypeHandle.Free();
-            }
-
-            if (textureHr < 0)
-            {
-                Log($"TryExtractAlphaTexture create fail texType={textureType} hr=0x{textureHr:X8} buffer={clearTypeAlpha.Length} bounds=({bounds.Left},{bounds.Top},{bounds.Right},{bounds.Bottom})");
-                return false;
-            }
-
-            alphaPixels = new byte[texWidth * texHeight];
-            var hasCoverage = false;
-            for (var i = 0; i < alphaPixels.Length; i++)
-            {
-                var sourceIndex = i * 3;
-                var value = ConvertClearTypeToAlpha(
-                    clearTypeAlpha[sourceIndex],
-                    clearTypeAlpha[sourceIndex + 1],
-                    clearTypeAlpha[sourceIndex + 2]);
-                alphaPixels[i] = value;
-                hasCoverage |= value != 0;
-            }
-
-            if (hasCoverage)
-            {
-                capturedClearTypeBuffer = clearTypeAlpha;
-            }
-
-            return hasCoverage;
-        }
-
-        if (!TryRasterizeWithTextureType(DWriteTextureClearType3x1, out alpha, out width, out height, out offsetX, out offsetY))
-        {
-            if (!TryRasterizeWithTextureType(DWriteTextureAliased1x1, out alpha, out width, out height, out offsetX, out offsetY))
-            {
-                return false;
+                if (mask.Owner is null)
+                    owner.Dispose();
             }
         }
-
-        rgb = capturedClearTypeBuffer;
-        return true;
     }
 
     private static bool TryCreateFactory(out nint factory)
@@ -1102,13 +1037,6 @@ internal sealed partial class WindowsDirectWriteGlyphRasterizer : IPlatformGlyph
         public int VerticalOriginY;
     }
 
-    public readonly record struct TextRunRasterizationResult(
-        int Width,
-        int Height,
-        byte[] Alpha,
-        int OffsetX,
-        int OffsetY,
-        float Advance,
-        float Baseline,
-        byte[]? Rgb = null);
+    internal readonly record struct TextRunRasterizationResult(
+        int Width, int Height, RunCoverage Coverage, int OffsetX, int OffsetY, float Advance, float Baseline);
 }

@@ -47,7 +47,7 @@ vec4 sampleInk(vec2 uv, vec4 color) {
     }
     if ((flags & 1) != 0) t = vec4(1.0,1.0,1.0,t.r);
     if ((flags & 2) != 0) t.rgb = vec3(1.0);
-    else if ((flags & 4) != 0 && t.a > 0.0) t.rgb /= t.a;
+    else if ((flags & 20) != 0 && t.a > 0.0) t.rgb /= t.a;
     return t * color;
 }
 vec4 paint(vec4 c, float coverage) {

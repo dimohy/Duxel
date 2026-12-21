@@ -1912,6 +1912,17 @@ public enum UiTextureFormat
     Bc7Srgb,
     /// <summary>One alpha byte. Reconstruct a white glyph at each nonzero texel, transparent black elsewhere.</summary>
     R8GlyphAlpha,
+    /// <summary>ASTC LDR, 16 bytes per 4×4 block.</summary>
+    Astc4x4Unorm,
+    Astc4x4Srgb,
+    /// <summary>ETC2 color and EAC alpha, 16 bytes per 4×4 block.</summary>
+    Etc2RgbaUnorm,
+    Etc2RgbaSrgb,
+    /// <summary>Opaque ETC2 color, 8 bytes per 4×4 block.</summary>
+    Etc2RgbUnorm,
+    Etc2RgbSrgb,
+    /// <summary>Two independent linear ETC2/EAC channels, 16 bytes per 4×4 block.</summary>
+    EacRg11Unorm,
 }
 
 public enum UiTextureUpdateKind

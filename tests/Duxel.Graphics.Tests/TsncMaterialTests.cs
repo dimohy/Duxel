@@ -50,6 +50,11 @@ internal static partial class TextureCompressionTests
             Check(onlyColor.Normal == null && onlyColor.Arm == null && onlyColor.BaseColor.RgbaPixels.AsSpan().SequenceEqual(decoded.BaseColor.RgbaPixels), "Base color fallback");
             Reject<OperationCanceledException>(() => source.DecodeAtLoad(cancellationToken: new(true)));
             Reject<OperationCanceledException>(() => source.TranscodeAtLoad(new(true)));
+            Reject<OperationCanceledException>(() => source.TranscodePairsAtLoad(new(true)));
+            var pairs = source.TranscodePairsAtLoad();
+            Check(pairs.BlueMetallic is { Format: UiTextureFormat.Bc5Unorm, Blocks.Length: 16 } &&
+                pairs.Normal.Blocks.Span.SequenceEqual(source.TranscodeAtLoad().Normal.Blocks.Span),
+                "paired compression preserves the normal map and packs blue with metallic");
             var blocks = source.TranscodeAtLoad();
             Check(blocks.BaseColor.Blocks.Length == 8 && blocks.Normal.Blocks.Length == 16
                 && blocks.Arm.Blocks.Length == 8, "Transcoded material dimensions");
@@ -61,6 +66,9 @@ internal static partial class TextureCompressionTests
                 {
                     Reject<ArgumentException>(() => UiMeshMaterial.UploadBlocks(ui, blocks with { Normal = blocks.Arm }));
                     Reject<ArgumentException>(() => UiMeshMaterial.UploadBlocks(ui, blocks with { Arm = blocks.Arm with { Blocks = default } }));
+                    Reject<ArgumentException>(() => UiMeshMaterial.UploadBlocks(ui, pairs with { BlueMetallic = blocks.Arm }));
+                    Reject<ArgumentException>(() => UiMeshMaterial.UploadBlocks(ui, pairs with { BaseColor = pairs.BaseColor with { Width = 7 } }));
+                    Reject<ArgumentException>(() => UiMeshMaterial.UploadBlocks(ui, pairs with { BlueMetallic = pairs.Normal with { Blocks = default } }));
                     compressed = UiMeshMaterial.UploadTsnc(ui, source);
                     Check(!compressed.IsNeural && compressed.Third != default, "Default TSNC path must precompute maps");
                 }

@@ -105,6 +105,7 @@ internal static class TexturePixelOwnerTests
         }
         check(narrow.Last!.Disposals == 1, "atlas-eligible raster ownership is returned once after copying or frame consumption");
 
+        VerifySingleLineStorage(check, backend, fontPath);
         VerifyIdleDedicatedTextureBudget(check);
 
         var text = string.Join('\n', Enumerable.Repeat("Dynamic status: 1200 tables / 1000 FPS / vector layers", 24));
@@ -122,6 +123,41 @@ internal static class TexturePixelOwnerTests
                 && ReferenceEquals(firstArray.Array, secondArray.Array), "consecutive large multiline rasters reuse returned storage");
         }
         finally { second.PixelOwner?.Dispose(); }
+    }
+
+    private static void VerifySingleLineStorage(Action<bool, string> check, IPlatformTextBackend backend, string font)
+    {
+        var fallback = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "malgun.ttf");
+        var label = File.Exists(fallback) ? "현재 1234.5   평균 1234.0 FPS" : "Now 1234.5   Avg 1234.0 FPS";
+        if (!File.Exists(fallback))
+            fallback = font;
+        var request = new PlatformTextRasterizeRequest(font, fallback, label, 17);
+        check(backend.TryRasterize(request, out var first) && first.PixelOwner is not null
+            && first.RgbaPixels.Length == 4 * first.Width * first.Height, "single-line status text owns its exact RGBA region");
+        var expected = first.RgbaPixels.ToArray();
+        try
+        {
+            foreach (var size in new[] { 8, 17, 26 })
+            {
+                check(backend.TryRasterize(request with { Text = label + "\n\n" + label, FontSize = size }, out var other),
+                    "multiline text can compose temporary runs at " + size + " px");
+                using var otherOwner = other.PixelOwner;
+                check(first.RgbaPixels.Span.SequenceEqual(expected) && other.RgbaPixels.Length == 4 * other.Width * other.Height,
+                    "a second raster does not overwrite a pending status upload at " + size + " px");
+            }
+
+            first.PixelOwner!.Memory.Span.Fill(0xff);
+        }
+        finally { first.PixelOwner?.Dispose(); }
+
+        check(backend.TryRasterize(request, out var repeated), "status text can be rendered again");
+        try
+        {
+            check(repeated.RgbaPixels.Span.SequenceEqual(expected), "reused line pixels preserve glyphs and transparent spacing");
+            check(backend.TryRasterize(request with { Text = "   " }, out var spaces)
+                && spaces.RgbaPixels.IsEmpty && spaces.PixelOwner is null, "spacing alone holds no rented pixels");
+        }
+        finally { repeated.PixelOwner?.Dispose(); }
     }
 
     internal static void VerifyIdleDedicatedTextureBudget(Action<bool, string> check)

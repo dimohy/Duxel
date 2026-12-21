@@ -1,6 +1,6 @@
 #:property TargetFramework=net11.0-windows
 #:property PublishAot=false
 #:property SelfContained=false
-#:package Duxel.Gallery@0.6.2
+#:package Duxel.Gallery@0.6.3
 
 Duxel.Gallery.GalleryApp.Run(args);

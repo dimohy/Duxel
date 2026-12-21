@@ -5,6 +5,7 @@ using System.Text.Json;
 using Duxel.Speech;
 
 if (args is ["lexicon"]) { LexiconTest.Run(); return; }
+if (args is ["activity"]) { ActivityTest.Run(); return; }
 if (args is ["profile", var code, var pack, var input])
 {
     Profile.Run(code == "ko" ? SpeechLanguage.Korean : SpeechLanguage.English, pack, input).GetAwaiter().GetResult();
@@ -38,6 +39,17 @@ foreach (string path in args.Skip(3))
     string clip = Path.GetFileNameWithoutExtension(path);
     Console.WriteLine(JsonSerializer.Serialize(new { clip, result, seconds = pcm.Length / 16000.0, tokens = pairs.Length / 2,
         elapsedMs = timer.Elapsed.TotalMilliseconds, cpuMs = cost.TotalMilliseconds }));
+    object? scoring = null;
+    if (language == SpeechLanguage.Korean)
+    {
+        // Exercise forced-token feedback and byte pieces on all three
+        // backends, independently of the transcript chosen for this clip.
+        int length = 14;
+        while (vocabulary.Reading.Path(length).Length > plan.Limit) --length;
+        var probe = new MoonshinePlan(pcm.Length, language, vocabulary.Reading.Path(length));
+        var scores = gpu.Run(probe, pcm, default);
+        scoring = new { probe.MemoryWords, probe.Limit, probe.Encoder, probe.Decoder, scores };
+    }
     File.WriteAllText(Path.Combine(args[2], clip + ".json"), JsonSerializer.Serialize(new {
-        plan.MemoryWords, plan.Limit, plan.Encoder, plan.Decoder, pairs }));
+        plan.MemoryWords, plan.Limit, plan.Encoder, plan.Decoder, pairs, scoring }));
 }

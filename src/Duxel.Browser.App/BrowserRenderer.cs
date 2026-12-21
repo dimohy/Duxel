@@ -33,7 +33,7 @@ internal static unsafe partial class BrowserRenderer
         return handle;
     }
 
-    internal static UiRendererFrameMetrics Draw(UiDrawData data, UiColor background, bool vsync, UiVector2 canvasExtent)
+    internal static UiRendererFrameMetrics Draw(UiDrawData data, UiColor background, bool vsync, UiVector2 canvasExtent, bool profile)
     {
         if (!_initialized)
         {
@@ -44,13 +44,13 @@ internal static unsafe partial class BrowserRenderer
         PlanRepairs(data, background, canvasExtent);
         UpdateOutlines(data);
         if (_repairs.Count == 0 && data.TextureUpdates.Count == 0)
-            return new(false, 0, 0, 0, 0, 0, 0, 0, 0)
+            return new(_timingSupported, 0, 0, 0, 0, 0, 0, 0, 0)
             {
                 VSyncEnabled = vsync, PresentationSequence = _sequence, PresentationMode = UiPresentationMode.Other,
                 RepaintHighlightActive = _outlines.Count > 0, RepaintHighlightDeadlineTicks = _outlineUntil
             };
 
-        Begin((int)background.Rgba);
+        Begin((int)background.Rgba, profile);
         CollectParticles();
         foreach (ref readonly var update in data.TextureUpdates.AsSpan())
         {
@@ -85,7 +85,11 @@ internal static unsafe partial class BrowserRenderer
                 continue;
             }
             if (update.Kind != UiTextureUpdateKind.Destroy && update.Format.IsBlockCompressed())
-                throw new NotSupportedException("Use the uncompressed texture variant on browser renderers.");
+            {
+                if (!Features.Supports(update.Format, update.Width, update.Height))
+                    throw new NotSupportedException($"Unsupported browser texture {update.Format} ({update.Width}×{update.Height}).");
+                UiTextureLayout.ValidateBlockUpdate(update);
+            }
             bool glyph = update.Format == UiTextureFormat.R8GlyphAlpha;
             var payload = glyph ? UiTextureLayout.ExpandGlyphAlpha(update.RgbaPixels.Span) : update.RgbaPixels;
             fixed (byte* pixels = payload.Span)
@@ -100,7 +104,8 @@ internal static unsafe partial class BrowserRenderer
         long now = Stopwatch.GetTimestamp();
         double interval = _previousSubmit == 0 ? 0 : Stopwatch.GetElapsedTime(_previousSubmit, now).TotalSeconds;
         _previousSubmit = now;
-        return new(false, (ulong)stats[0], 0, stats[1], stats[8], stats[9], 0, 0, 0)
+        _timingSupported = stats[11] >= 0;
+        return new(_timingSupported, (ulong)stats[0], 0, stats[1], stats[8], stats[9], 0, 0, Math.Max(0, stats[11]))
         {
             PresentationIntervalSeconds = interval, PresentationTimestampTicks = now, VSyncEnabled = vsync,
             PresentationSequence = ++_sequence, PresentationMode = UiPresentationMode.Other,
@@ -108,7 +113,7 @@ internal static unsafe partial class BrowserRenderer
             RepaintRegionCount = _repairs.Count, RepaintPixelCount = _repairs.Pixels,
             RepaintHighlightActive = _outlines.Count > 0, RepaintHighlightDeadlineTicks = _outlineUntil,
             SpriteInstances = stats[2], MeshInstances = stats[3], MeshTriangles = stats[4], MeshDrawCalls = stats[5],
-            ShadowDrawCalls = stats[6], MeshPostPasses = stats[7]
+            ShadowDrawCalls = stats[6], MeshPostPasses = stats[7], MeshColorPixels = stats[10]
         };
     }
 
@@ -202,13 +207,10 @@ internal static unsafe partial class BrowserRenderer
                 }
                 if (command.UserData is not (UiMeshBatch or UiGpuParticleFrame))
                 {
-                    // A widget clip is in the same local space as its vertices.
-                    // The GPU scissor, unlike the affine shape masks, is screen-relative.
+                    clip = TranslatedClip(command);
                     if (scene?.WidgetTransform is { SourceScene: null } widget)
                     {
-                        var move = command.Translation;
-                        var local = clip with { X = clip.X + move.X, Y = clip.Y + move.Y };
-                        clip = UiImmediateContext.IntersectRect(UiWidgetAffineLayout.MapBounds(local, widget.ToParent), widget.ParentClip);
+                        clip = UiImmediateContext.IntersectRect(UiWidgetAffineLayout.MapBounds(clip, widget.ToParent), widget.ParentClip);
                         if (clip.Width <= 0 || clip.Height <= 0) continue;
                     }
                     do
@@ -243,9 +245,17 @@ internal static unsafe partial class BrowserRenderer
         }
     }
 
-    private static void ApplyState(in UiDrawCommand command, int repair = 0)
+    // Layer replay keeps both geometry and its clip local. Apply the shift exactly
+    // once before the viewport (and any parent widget transform) maps the scissor.
+    private static UiRect TranslatedClip(in UiDrawCommand command)
     {
         var clip = command.ClipRect;
+        return clip with { X = clip.X + command.Translation.X, Y = clip.Y + command.Translation.Y };
+    }
+
+    private static void ApplyState(in UiDrawCommand command, int repair = 0)
+    {
+        var clip = TranslatedClip(command);
         var move = command.Translation;
         SetState(clip.X, clip.Y, clip.Width, clip.Height, move.X, move.Y, command.Opacity,
             (int)command.TextureId.Value, (int)(command.SecondaryTextureId?.Value ?? 0), command.TintFromTextureAlpha,
@@ -257,23 +267,23 @@ internal static unsafe partial class BrowserRenderer
     {
         for (int phase = view.ShadowMap.Enabled ? 0 : 1; phase < 2; phase++)
         {
-            Scene(phase, view.ShadowMap.Resolution, view.PostEffects.Enabled);
+            Scene(phase, view.ShadowMap.Resolution, view.PostEffects.Enabled, view.PostEffects.RenderScale);
             foreach (ref readonly var command in commands)
             {
                 ApplyState(command);
                 DrawMesh((UiMeshBatch)command.UserData!);
             }
         }
-        Scene(2, 0, view.PostEffects.Enabled);
+        Scene(2, 0, view.PostEffects.Enabled, view.PostEffects.RenderScale);
     }
 
     [JSImport("gl.scene", "duxel")]
-    private static partial void Scene(int phase, int shadowResolution, bool effects);
+    private static partial void Scene(int phase, int shadowResolution, bool effects, float renderScale);
 
     private static void DrawMesh(UiMeshBatch mesh)
     {
-        if (mesh.Material is not null)
-            throw new NotSupportedException("Select the base color mesh on this renderer.");
+        var material = mesh.Material;
+        var decoder = material?.Decoder;
         int id = Models.GetValue(mesh.Geometry, static _ => new()).Id;
         if (!HasModel(id))
         {
@@ -285,7 +295,10 @@ internal static unsafe partial class BrowserRenderer
         var view = mesh.View;
         fixed (UiMeshInstance* instances = mesh.Instances)
         fixed (Matrix4x4* joints = mesh.Joints)
-            Mesh(id, (int)&view, (int)instances, mesh.Instances.Length, (int)joints, mesh.Joints.Length);
+        fixed (float* weights = decoder?.Weights)
+            Mesh(id, (int)&view, (int)instances, mesh.Instances.Length, (int)joints, mesh.Joints.Length,
+                (int)(material?.Second.Value ?? 0), (int)(material?.Third.Value ?? 0), (int)(material?.Fourth.Value ?? 0),
+                (int)weights, decoder?.ModelBytes ?? 0, decoder?.Width ?? 0, decoder?.Activation ?? 0);
     }
 
     private static void Stream<T>(int target, ReadOnlySpan<T> storage, int geometry, ulong stamp) where T : unmanaged
@@ -295,7 +308,19 @@ internal static unsafe partial class BrowserRenderer
             Upload(target, (int)pointer, checked(storage.Length * sizeof(T)), geometry, (int)stamp, (int)(stamp >> 32));
     }
 
-    private static bool _initialized, _webGpu;
+    private static bool _initialized, _webGpu, _timingSupported;
+    private static UiTextureFeatures? _features;
+    internal static UiTextureFeatures Features => _features ??= ReadFeatures(TextureFeatures());
+    private static UiTextureFeatures ReadFeatures(int flags) => new((flags & 1) != 0, MaterialMaps: true)
+    {
+        AstcLdr = (flags & 2) != 0,
+        Etc2 = (flags & 4) != 0,
+        Bc7 = (flags & 8) != 0,
+        RequiresWholeBlocks = (flags & 16) != 0
+    };
+
+    [JSImport("gl.textureFeatures", "duxel")]
+    private static partial int TextureFeatures();
     [JSImport("gl.isWebGpu", "duxel")]
     private static partial bool IsWebGpu();
     private static string ReadShader(string name)
@@ -315,7 +340,7 @@ internal static unsafe partial class BrowserRenderer
     private static partial void Brush(int id, int width, int height, string shader, float logicalWidth, float logicalHeight,
         float fullWidth, float fullHeight, float x, float y, int matrix, int parameters);
     [JSImport("gl.begin", "duxel")]
-    private static partial void Begin(int clear);
+    private static partial void Begin(int clear, bool profile);
     [JSImport("gl.vector", "duxel")]
     private static partial void Vector(int id, int width, int height, float sceneWidth, float sceneHeight,
         float viewportWidth, float viewportHeight, float x, float y, bool stretch, int background,
@@ -343,5 +368,6 @@ internal static unsafe partial class BrowserRenderer
     [JSImport("gl.model", "duxel")]
     private static partial void Model(int id, int vertices, int size, int indices, int count);
     [JSImport("gl.mesh", "duxel")]
-    private static partial void Mesh(int id, int view, int instances, int count, int joints, int paletteSize);
+    private static partial void Mesh(int id, int view, int instances, int count, int joints, int paletteSize,
+        int normal, int arm, int fourth, int weights, int bytes, int width, int activation);
 }

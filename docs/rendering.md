@@ -2,7 +2,7 @@
 
 [한국어](rendering.ko.md) · [Gallery](gallery-navigation.md) · [Measurements](desktop-comparison.md#vulkan-rendering-benchmark)
 
-See [compressed textures and mesh materials](texture-compression.md) for BC1/5/7, TSNC and a Vulkan sample.
+See [compressed textures and mesh materials](texture-compression.md) for KTX 2, BC, ASTC, ETC2/EAC, TSNC and Gallery examples.
 
 ## Vulkan support
 
@@ -60,7 +60,7 @@ For a pannable scene, use [`UiCamera2D`](../src/Duxel.Core/UiCamera2D.cs) from `
 
 In Gallery, open **Combined examples → Moonlake** to play or pause the scene, read the API notes and switch between the exact C# files used by the build. **Project board · Fluent 2** follows a release checklist from a sortable task table and editor to progress and recent activity. **Document library · Material 3** lets you organize a weekend trip, search and sort documents, edit notes, and prepare the whole travel pack for offline use with undo. The document library uses sample data.
 
-Add [Duxel.Scenes](https://www.nuget.org/packages/Duxel.Scenes/0.6.0) to your app. Keep one `MoonlakeScene` per view and pass the drawing area and time. See [games and the editor](game.md) for the 3D mesh API.
+Add [Duxel.Scenes](https://www.nuget.org/packages/Duxel.Scenes/0.6.1) to your app. Keep one `MoonlakeScene` per view and pass the drawing area and time. See [games and the editor](game.md) for the 3D mesh API.
 
 ```csharp
 private readonly Duxel.Scenes.MoonlakeScene _lake = new();
@@ -80,6 +80,28 @@ For stationary terrain, [`UiCamera2D.TryCreateLayer`](../src/Duxel.Core/UiCamera
 Set `DuxelRendererOptions.CollectFrameMetrics` to collect counters for an app window. Compare mesh, shadow and post-processing work separately. GPU timings require device timestamp support. See [mesh lighting and frame capture](game.md).
 
 When permanently removing a scene from a long-lived view, call `_lake.Remove(ui)` to release its retained layers.
+
+## Scale 3D rendering independently
+
+In Duxel 0.6.3, set `UiMeshPostEffects.RenderScale` on a mesh view to a value between 0.5 and 1. The default is 1. A 0.5 setting halves both dimensions of the color and depth buffers, producing about a quarter of the pixels. The composite pass scales the scene back to the original viewport and sharpens edges. Text, controls and shadow maps retain their sizes. Use full resolution for precise surface inspection.
+
+To select a scale automatically, keep one [UiDynamicResolution](../src/Duxel.Core/UiDynamicResolution.cs) per scene. Enable renderer frame metrics on desktop. Use the following pattern in the corresponding sections of your screen.
+
+```csharp
+// One field per continuously animated scene
+private readonly UiDynamicResolution resolution = new(targetFramesPerSecond: 60, minimumScale: .5f);
+
+// On each presentation pass, before submitting the mesh
+ui.RequestGpuTiming();
+float scale = resolution.Update(ui.GetRendererFrameMetrics());
+view = view with { PostEffects = view.PostEffects with { RenderScale = scale } };
+```
+
+Only update while animating. Reset the controller after pauses or camera cuts. It prefers GPU durations, otherwise it uses the interval between presentations. It skips reused frames and repeated samples. Eight consecutive slow frames can reduce the scale. Recovery requires 48 consecutive frames with headroom. A CPU bottleneck or a display refresh limit can also affect frame intervals. You can instead pass a measured GPU `TimeSpan` to `Update`.
+
+In [Windpost 3D](../samples/Duxel.Gallery/WindpostPage.cs), stop the blades and compare 100%, 75% and 50% with the camera fixed. The normal view draws directly at full resolution. In `UiRendererFrameMetrics`, compare `MeshColorPixels` with GPU time and, on Vulkan, `MeshEffectTargetBytes`. The pixel count covers the color target. Total memory also depends on depth, multisampling, shadow maps and frames in flight.
+
+![Windpost 3D scale controls with a full-resolution interface](images/gallery-windpost-scale.png)
 
 ## Frame time and memory
 

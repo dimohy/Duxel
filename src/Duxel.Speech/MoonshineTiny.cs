@@ -50,24 +50,106 @@ public sealed partial class MoonshineTiny : IAsyncDisposable
     }
 
     /// <summary>One utterance of 250 ms to 8 seconds. Supply signed 16-bit, mono, 16 kHz PCM.
-    /// Do not modify the input before completion. Returns only after the model finishes decoding.</summary>
+    /// Do not modify the input before completion. Non-speech and unreliable
+    /// predictions yield empty text. Check IsUsable() before displaying a draft.</summary>
     public async Task<SpeechResult> RecognizeAsync(ReadOnlyMemory<short> samples, CancellationToken cancellationToken = default)
     {
         ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
-        var plan = new MoonshinePlan(samples.Length, Language);
+        MoonshinePlan.ValidateLength(samples.Length);
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, _lifetime.Token);
         CancellationToken cancel = linked.Token;
         await _gate.WaitAsync(cancel).ConfigureAwait(false);
         try
         {
             cancel.ThrowIfCancellationRequested();
-            float[] pairs;
-            if (OperatingSystem.IsBrowser()) pairs = await RunWorker(_worker, plan, samples, cancel);
-            else pairs = await Task.Run(() => _native!.Run(plan, samples.Span, cancel), cancel).ConfigureAwait(false);
+            bool speech = SpeechActivity.HasSpeech(samples.Span, out bool uncertain);
             cancel.ThrowIfCancellationRequested();
-            return _vocabulary!.Decode(pairs);
+            if (!speech) return new(string.Empty, float.NegativeInfinity, false);
+            var result = await DecodeAsync(samples, cancel).ConfigureAwait(false);
+            if (!result.Complete) return result;
+            int letters = 0;
+            foreach (char c in result.Text)
+                if (char.IsLetterOrDigit(c) && ++letters > 3) break;
+            if (letters is > 0 and <= 3 && result.MeanLogProbability < -.45f &&
+                (uncertain || samples.Length > 2 * SampleRate))
+                return result with { Text = string.Empty };
+            // A single low-confidence word can come from a bark or a cough.
+            // Accept a short, weak reply only if its letters survive a small
+            // change in the alignment. Clear replies need no second pass.
+            bool confirm = samples.Length > SampleRate && letters is > 0 and <= 3 &&
+                result.MeanLogProbability < (letters == 1 ? -.28f : -.4f);
+            // A short final syllable right at the input boundary can get a
+            // low score. Retry only borderline speech once with a quiet tail.
+            bool retryEnd = samples.Length <= 2 * SampleRate &&
+                result.MeanLogProbability is >= -.9f and < SpeechResult.MinimumMean;
+            if (!confirm && !retryEnd) return result;
+            const int padding = SampleRate * 65 / 1000;
+            if (samples.Length > MaxSamples - padding) return result with { Text = string.Empty };
+            short[] padded = new short[samples.Length + padding];
+            try
+            {
+                samples.Span.CopyTo(padded.AsSpan(confirm ? padding : 0));
+                var retry = await DecodeAsync(padded, cancel).ConfigureAwait(false);
+                if (confirm)
+                    return retry.IsUsable() && SameLetters(result.Text, retry.Text) ? result : result with { Text = string.Empty };
+                return retry.IsUsable() ? retry : result;
+            }
+            finally { Array.Clear(padded); }
         }
         finally { _gate.Release(); }
+    }
+
+    private static bool SameLetters(string first, string second) =>
+        first.Where(char.IsLetterOrDigit).Select(char.ToLowerInvariant)
+            .SequenceEqual(second.Where(char.IsLetterOrDigit).Select(char.ToLowerInvariant));
+
+    private async Task<SpeechResult> DecodeAsync(ReadOnlyMemory<short> samples, CancellationToken cancel)
+    {
+        cancel.ThrowIfCancellationRequested();
+        var plan = new MoonshinePlan(samples.Length, Language);
+        float[] pairs = await EvaluateAsync(plan, samples, cancel).ConfigureAwait(false);
+        var draft = _vocabulary!.Decode(pairs, filter: true);
+        if (Language != SpeechLanguage.Korean || KoreanReading.Candidate(draft) is not { } candidate)
+            return draft;
+        var reading = _vocabulary.Reading;
+        if (reading.Path(candidate.Length).Length > plan.Limit) return draft;
+        var check = new MoonshinePlan(samples.Length, Language, reading.Path(candidate.Length));
+        float[] scores = await EvaluateAsync(check, samples, cancel).ConfigureAwait(false);
+        var result = reading.Match(candidate, scores, draft);
+        if (result == draft || KoreanReading.HasLongTail(samples.Span, result.Text)) return draft;
+        if (!reading.NeedsCheck(result.Text.Length, scores)) return result;
+
+        // Slightly stretch the entire utterance to change the alignment
+        // without losing the first consonant. Check the same syllables again.
+        const float rate = .96f;
+        int length = (int)MathF.Ceiling(samples.Length / rate);
+        if (length > MaxSamples) return draft;
+        var shifted = new short[length];
+        try
+        {
+            for (int i = 0; i < length; ++i)
+            {
+                float at = i * rate;
+                int left = (int)at;
+                if (left + 1 >= samples.Length) break;
+                short value = samples.Span[left];
+                shifted[i] = (short)(value + (samples.Span[left + 1] - value) * (at - left));
+            }
+            var alternate = new MoonshinePlan(shifted.Length, Language, reading.Path(candidate.Length));
+            float[] second = await EvaluateAsync(alternate, shifted, cancel).ConfigureAwait(false);
+            return reading.Corroborates(result.Text.Length, scores, second) ? result : draft;
+        }
+        finally { Array.Clear(shifted); }
+    }
+
+    private async Task<float[]> EvaluateAsync(MoonshinePlan plan, ReadOnlyMemory<short> samples, CancellationToken cancel)
+    {
+        cancel.ThrowIfCancellationRequested();
+        float[] pairs;
+        if (OperatingSystem.IsBrowser()) pairs = await RunWorker(_worker, plan, samples, cancel);
+        else pairs = await Task.Run(() => _native!.Run(plan, samples.Span, cancel), cancel).ConfigureAwait(false);
+        cancel.ThrowIfCancellationRequested();
+        return pairs;
     }
 
     public async ValueTask DisposeAsync()

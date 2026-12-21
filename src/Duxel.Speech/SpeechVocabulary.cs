@@ -8,6 +8,18 @@ internal sealed class SpeechVocabulary
 {
     private readonly byte[] _text;
     private readonly int[] _offsets = new int[MoonshinePlan.Vocabulary + 1];
+    private KoreanReading? _reading;
+    internal KoreanReading Reading => _reading ??= new(this);
+
+    internal int Single(char symbol)
+    {
+        Span<byte> utf8 = stackalloc byte[3];
+        int size = new Rune(symbol).EncodeToUtf8(utf8);
+        for (int id = 259; id < MoonshinePlan.Vocabulary; ++id)
+            if (_offsets[id + 1] - _offsets[id] == size + 1 &&
+                _text.AsSpan(_offsets[id], size).SequenceEqual(utf8[..size])) return id;
+        return -1;
+    }
 
     internal SpeechVocabulary(ReadOnlySpan<byte> data)
     {
@@ -20,13 +32,13 @@ internal sealed class SpeechVocabulary
         _offsets[index] = _text.Length + 1;
     }
 
-    internal SpeechResult Decode(ReadOnlySpan<float> pairs)
+    internal SpeechResult Decode(ReadOnlySpan<float> pairs, bool filter = false)
     {
         if (pairs.Length is 0 or > 384 || (pairs.Length & 1) != 0) throw new InvalidDataException("Invalid speech result.");
         using var stream = new MemoryStream(256);
         float probability = 0;
         bool done = false;
-        int count = 0;
+        int count = 0, weak = 0;
         for (int i = 0; i < pairs.Length; i += 2)
         {
             int id = (int)pairs[i];
@@ -37,9 +49,19 @@ internal sealed class SpeechVocabulary
             if (id < 259) stream.WriteByte((byte)(id - 3));
             else stream.Write(_text.AsSpan(_offsets[id], _offsets[id+1] - _offsets[id] - 1));
             probability += pairs[i+1];
+            if (pairs[i+1] < -1.6f) weak++;
             count++;
         }
+        // A mean alone can hide a string of guesses among near-certain
+        // continuations. Allow an isolated uncertain piece (including UTF-8
+        // bytes), but not repeated low scores on more than a fifth of tokens.
+        float mean = count == 0 ? float.NegativeInfinity : probability / count;
+        if (filter && (mean < SpeechResult.MinimumMean || mean > 0 || (weak > 1 && weak * 5 > count)))
+            return new(string.Empty, mean, done);
         string text = Encoding.UTF8.GetString(stream.GetBuffer(), 0, (int)stream.Length).Trim();
-        return new(text, count == 0 ? float.NegativeInfinity : probability / count, done);
+        // Some packs transcribe nonverbal sounds with a braced annotation.
+        // Do not pass these through as words or let a lexicon rename them.
+        if (filter && text.Contains('{') && text.Contains('}')) text = string.Empty;
+        return new(text, mean, done);
     }
 }

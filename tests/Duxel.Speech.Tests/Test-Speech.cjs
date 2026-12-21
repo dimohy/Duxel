@@ -50,17 +50,27 @@ async function check(browser) {
         const audio = fs.readFileSync(path.join(recordings,clip+'.f32'));
         const pcm = new Int16Array(audio.length/4);
         for (let i=0; i<pcm.length; i++) pcm[i] = Math.max(-32768,Math.min(32767,Math.round(audio.readFloatLE(4*i)*32768)));
-        const value = await page.evaluate(async ({plan,raw}) => {
+        const run = plan => page.evaluate(async ({plan,raw}) => {
             const bytes = Uint8Array.from(atob(raw), c=>c.charCodeAt(0));
             const {api,id} = globalThis.session;
             const start=performance.now();
             const result=await api.transcribe(id,plan.MemoryWords,plan.Limit,plan.Encoder,plan.Decoder,bytes);
             return { elapsedMs:performance.now()-start,pairs:JSON.parse(result) };
         },{plan,raw:Buffer.from(pcm.buffer).toString('base64')});
+        const value = await run(plan);
         assert(value.pairs.every(Number.isFinite));
         const equal = value.pairs.length === plan.pairs.length &&
             value.pairs.every((v,i)=> i%2 || v === plan.pairs[i]);
         console.log(JSON.stringify({clip,equal,...value}));
+        if (plan.scoring) {
+            const {pairs} = await run(plan.scoring);
+            assert.equal(pairs.length, 2 * plan.scoring.Limit);
+            assert.equal(pairs.length, plan.scoring.scores.length);
+            assert(pairs.every(Number.isFinite));
+            const maxError = Math.max(...pairs.map((v,i)=>Math.abs(v-plan.scoring.scores[i])));
+            console.log(JSON.stringify({clip,steps:pairs.length/2,maxError}));
+            assert(maxError < .025, 'Reading scores differ from Vulkan');
+        }
     }
     assert.equal(page.workers().length, 1);
     await Promise.all([

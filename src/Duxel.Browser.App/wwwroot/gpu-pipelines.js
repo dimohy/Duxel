@@ -20,7 +20,13 @@ export async function pipelines(device, format) {
         return {bind,pipeline};
     }
     const ui = layout([storage(vs|fs),storage(vs),sampler,texture,texture]);
-    const model = layout([storage(vs),texture,sampler,{visibility:fs,texture:{sampleType:"depth"}}]);
+    const modelEntries = [storage(vs),texture,sampler,{visibility:fs,texture:{sampleType:"depth"}}];
+    const model = layout(modelEntries);
+    const mapped = layout([...modelEntries,texture,texture]);
+    const paired = device.features.has("texture-compression-bc") || device.features.has("texture-compression-etc2")
+        ? layout([...modelEntries,texture,texture,texture]) : null;
+    const neural = device.features.has("texture-compression-bc")
+        ? layout([...modelEntries,texture,texture,texture,storage(fs)]) : null;
     const post = layout([texture,sampler]);
     const brush = layout([]);
     const step = layout([storage(cs),storage(cs),{visibility:cs,buffer:{type:"storage"}}]);
@@ -50,6 +56,9 @@ export async function pipelines(device, format) {
         triangles:pair("UI triangles",ui,shape,"triangle","triangleInk",uiVertexBuffers),
         quads:pair("UI quads",ui,shape,"quad","quadInk",[]),
         meshes:pair("Scene",model,mesh,"mesh","material",meshVertexBuffers),
+        mapped:pair("Material maps",mapped,mesh,"mesh","mappedMaterial",meshVertexBuffers),
+        paired:paired && pair("Material pairs",paired,mesh,"mesh","pairedMaterial",meshVertexBuffers),
+        neural:neural && pair("TSNC",neural,mesh,"mesh","neuralMaterial",meshVertexBuffers),
         shadow:render("Shadow map",model,mesh,"mesh","caster",meshVertexBuffers,true,1,true),
         composite:render("Composite",post,effects,"screen","composite",[],false),
         particles:pair("Particles",sprites,bodies,"polygon","tint",[]),

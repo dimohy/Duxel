@@ -425,6 +425,13 @@ public enum Format : int
     Bc5UnormBlock = 141,
     Bc7UnormBlock = 145,
     Bc7SrgbBlock = 146,
+    Etc2RgbUnormBlock = 147,
+    Etc2RgbSrgbBlock = 148,
+    Etc2RgbaUnormBlock = 151,
+    Etc2RgbaSrgbBlock = 152,
+    EacR11G11UnormBlock = 155,
+    Astc4x4UnormBlock = 157,
+    Astc4x4SrgbBlock = 158,
 }
 
 public enum FrontFace : int

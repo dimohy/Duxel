@@ -1207,6 +1207,7 @@ internal static class GalleryLocalizationTests
                     "GPU particle simulation" => "Single step",
                     WindpostPage.PageTitle => "Show normals",
                     MaterialLabPage.PageTitle => "Measure GPU",
+                    PortableTexturePage.PageTitle => "Quarter size",
                     FontAtlasPage.PageTitle => "Next glyph",
                     "Motion and easing" => "Reverse direction",
                     "Moonlake" => "2D regatta",

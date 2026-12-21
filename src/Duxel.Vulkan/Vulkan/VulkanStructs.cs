@@ -899,6 +899,8 @@ public unsafe struct DebugUtilsMessengerCallbackDataEXT
 public struct PhysicalDeviceFeatures
 {
     [FieldOffset(28)] public uint DualSrcBlend;
+    [FieldOffset(80)] public uint TextureCompressionETC2;
+    [FieldOffset(84)] public uint TextureCompressionASTC_LDR;
     [FieldOffset(88)] public uint TextureCompressionBC;
     [FieldOffset(136)] public uint ShaderSampledImageArrayDynamicIndexing;
     [FieldOffset(148)] public uint ShaderClipDistance;

@@ -4,12 +4,16 @@ namespace Duxel.Core;
 public static class UiTextureLayout
 {
     public static bool IsBlockCompressed(this UiTextureFormat format) =>
-        format is >= UiTextureFormat.Bc1RgbUnorm and <= UiTextureFormat.Bc7Srgb;
+        format is >= UiTextureFormat.Bc1RgbUnorm and <= UiTextureFormat.Bc7Srgb
+            or >= UiTextureFormat.Astc4x4Unorm and <= UiTextureFormat.EacRg11Unorm;
 
     public static int BlockBytes(this UiTextureFormat format) => format switch
     {
-        UiTextureFormat.Bc1RgbUnorm or UiTextureFormat.Bc1RgbSrgb => 8,
-        UiTextureFormat.Bc5Unorm or UiTextureFormat.Bc7Unorm or UiTextureFormat.Bc7Srgb => 16,
+        UiTextureFormat.Bc1RgbUnorm or UiTextureFormat.Bc1RgbSrgb
+            or UiTextureFormat.Etc2RgbUnorm or UiTextureFormat.Etc2RgbSrgb => 8,
+        UiTextureFormat.Bc5Unorm or UiTextureFormat.Bc7Unorm or UiTextureFormat.Bc7Srgb
+            or UiTextureFormat.Astc4x4Unorm or UiTextureFormat.Astc4x4Srgb
+            or UiTextureFormat.Etc2RgbaUnorm or UiTextureFormat.Etc2RgbaSrgb or UiTextureFormat.EacRg11Unorm => 16,
         UiTextureFormat.Rgba8Unorm or UiTextureFormat.Rgba8Srgb => 4,
         UiTextureFormat.R8CoverageUnorm or UiTextureFormat.R8GlyphAlpha => 1,
         _ => throw new ArgumentOutOfRangeException(nameof(format))
@@ -40,7 +44,7 @@ public static class UiTextureLayout
         return pixels;
     }
 
-    /// <summary>BC updates must begin at block boundaries. Only the right and bottom edges may end inside a block.</summary>
+    /// <summary>Compressed updates must begin at block boundaries. Only the right and bottom edges may end inside a block.</summary>
     public static void ValidateBlockUpdate(in UiTextureUpdate update)
     {
         int w = update.EffectiveRegionWidth, h = update.EffectiveRegionHeight;
@@ -53,6 +57,6 @@ public static class UiTextureLayout
             || ((w & 3) != 0 && update.X != update.Width - w)
             || ((h & 3) != 0 && update.Y != update.Height - h)
             || update.RgbaPixels.Length != update.Format.ByteCount(w, h))
-            throw new ArgumentException("Expected complete, tightly packed BC blocks for a color image.", nameof(update));
+            throw new ArgumentException("Expected complete, tightly packed 4×4 blocks for a color image.", nameof(update));
     }
 }

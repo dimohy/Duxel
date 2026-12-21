@@ -13,15 +13,28 @@ internal sealed class MoonshinePlan
     internal readonly int[] Encoder, Decoder;
     private int _weight, _cursor, _peak;
 
-    internal MoonshinePlan(int samples, SpeechLanguage language)
+    internal static void ValidateLength(int samples)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(samples, MoonshineTiny.MinSamples);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(samples, MoonshineTiny.MaxSamples);
+    }
+
+    internal MoonshinePlan(int samples, SpeechLanguage language, ReadOnlySpan<int> scorePath = default)
+    {
+        ValidateLength(samples);
         int t1 = (samples - 127) / 64 + 1;
         int t2 = (t1 - 7) / 3 + 1;
         int time = (t2 - 3) / 2 + 1;
         Limit = Math.Clamp((int)Math.Ceiling(samples * (language == SpeechLanguage.Korean ? 13 : 6.5) /
             MoonshineTiny.SampleRate) + 4, 8, 192);
+        if (!scorePath.IsEmpty)
+        {
+            // Ten unused command words hold up to twenty 16-bit vocabulary IDs.
+            // The normal decoder and the scorer have the same two-float readback.
+            if (scorePath.Length > 20 || scorePath.Length > Limit)
+                throw new ArgumentOutOfRangeException(nameof(scorePath));
+            Limit = scorePath.Length;
+        }
         List<int> enc = new(2400), dec = new(2400);
 
         // Convolution windows are contiguous because the weights were packed
@@ -57,7 +70,7 @@ internal sealed class MoonshinePlan
 
         int embedding = Weight(Width, Vocabulary);
         int scratch = Reserve(Width);
-        Emit(dec, Op.Embed, 3, 1, embedding, state);
+        Emit(dec, Op.Embed, 3, 1, embedding, state, scorePath.IsEmpty ? 0 : 1);
         for (int layer = 0; layer < 6; layer++)
         {
             int historyK = Reserve(Limit * Width), historyV = Reserve(Limit * Width);
@@ -86,7 +99,13 @@ internal sealed class MoonshinePlan
         int logits = Reserve(Vocabulary), partial = Reserve(125 * 3);
         Matrix(dec, scratch, logits, embedding, 1, Width, Vocabulary);
         Emit(dec, Op.Score, 125, 1, logits, partial);
-        Emit(dec, Op.Choose, 1, 1, partial);
+        Emit(dec, Op.Choose, 1, 1, partial, scorePath.IsEmpty ? 0 : logits);
+        for (int i = 0; i < scorePath.Length; ++i)
+        {
+            int token = scorePath[i];
+            if (token < 2 || token >= Vocabulary) throw new ArgumentOutOfRangeException(nameof(scorePath));
+            dec[dec.Count - CommandWords + 6 + i / 2] |= token << (16 * (i & 1));
+        }
         if (_weight * 4 != WeightBytes) throw new InvalidOperationException("Unexpected Moonshine weight layout.");
         MemoryWords = _peak;
         Encoder = enc.ToArray();

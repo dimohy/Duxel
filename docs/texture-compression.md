@@ -2,21 +2,52 @@
 
 [한국어](texture-compression.ko.md) · [Rendering](rendering.md) · [Runnable sample](../samples/fba/duxel_material.cs)
 
-Duxel 0.6 accepts precompressed DDS images, ordinary RGBA maps and a subset of [Intel TSNC v2](https://github.com/intel/tsnc). The desktop Vulkan renderer can sample the blocks directly. Existing `SubmitMesh` draws keep their original pipeline.
+Duxel reads precompressed DDS images, ordinary RGBA maps and a subset of [Intel TSNC v2](https://github.com/intel/tsnc). Duxel 0.6.3 adds GPU-ready KTX 2 files and compressed browser materials. Existing `SubmitMesh` draws keep their original pipeline.
 
 ## Compare formats in the Gallery
 
-Launch [Gallery 0.6.2](../README.md#run-the-gallery) and open **Rendering experiments → Texture compression**. The example includes a 512 × 256 glaze. You can reproduce both assets with [Make-GalleryMaterial.cs](../scripts/Make-GalleryMaterial.cs). Its BC7 encoder is an authoring dependency. The Gallery reads the resulting DDS directly.
+[Run Gallery 0.6.3](../README.md#run-the-gallery). Open **Rendering experiments → Texture compression**. [Make-GalleryMaterial.cs](../scripts/Make-GalleryMaterial.cs) produces the 512 × 256 celadon glaze in TSNC and BC7 DDS. Only the asset build needs a BC7 encoder.
 
 1. Choose **RGBA8**. Rotate the sphere and check **Color only** or **Show normals** to isolate surface details.
 2. Choose **Measure GPU** and then **Set baseline** when the rotation stops. Switch to **BC1**, **BC7** or **TSNC** and measure again. Keep the same window size, view and shading settings. The median covers the entire Gallery frame, including the controls. Renderers without timestamps report that the measurement is unavailable.
-3. Compare the bars. Three RGBA8 maps take 1,536 KiB. A BC5 normal map and a BC1 surface map bring the total to 256 KiB with BC1 color or 320 KiB with BC7 color. The TSNC textures take 160 KiB, plus 2,736 bytes of decoder parameters. These sizes exclude driver allocations. A browser shows the format sizes and renders the decoded 512 KiB base color. Check the active path below the preview.
+3. Compare the bars. Three RGBA8 maps take 1,536 KiB. A BC5 normal map and a BC1 surface map bring the total to 256 KiB with BC1 color or 320 KiB with BC7 color. The TSNC textures take 160 KiB, plus 2,736 bytes of decoder parameters. These sizes exclude driver allocations.
+4. Choose **Device format** and check the actual format below the preview. Three ASTC 4×4 maps use 384 KiB. Four EAC RG11 or BC5 maps use 512 KiB. These pairs store red/green, normal X/Y, occlusion/roughness and blue/metallic. The shader reconstructs the same material in all three views. When you switch formats, keep the sphere at the same angle.
+5. On WebGPU and WebGL 2, **TSNC** requires BC1, BC5, BC7 and material maps. Without full BC support the Gallery picks the available device format. With no suitable blocks or a missing device file, the Gallery uses the decoded maps and shows the actual path. GPU timing also requires a timestamp feature or timer query extension.
 
-![Gallery comparing the texture data for four versions of the same celadon sphere](images/gallery-texture-compression.png)
+![Celadon glaze and texture sizes in the five Gallery modes](images/gallery-texture-compression.png)
 
 In **Rendering experiments → Font atlas**, choose a letter or use **Next glyph**. Toggle **Pixel grid** to compare coverage with the texture. The cache bar counts the lossless pixel payload for the whole atlas, including its mask. It excludes glyph metrics and file headers. The browser uses the built-in bitmap sample. For a single-channel atlas the RGBA8 bar shows the size of an equivalent four-channel buffer.
 
 ![Gallery showing the Hangul glyph 한 and the size of its font atlas before and after caching](images/gallery-font-atlas.png)
+
+## Select one KTX 2 variant and mip level
+
+In Duxel 0.6.3, open **Rendering experiments → Texture formats and mip levels**. At 100% display scale, choose **Half size** and toggle **Match display size**. Both views cover 96 × 64 pixels. A full 192 × 128 BC7 or ASTC image uses 24 KiB. Its half-size level uses 6 KiB. Opaque ETC2 uses 12 and 3 KiB respectively. Turn off **GPU compression** for the 96 KiB RGBA8 reference. On a 2× display the same logical half-size view needs 192 × 128 physical pixels. A wide window also shows a close-up of the area under the pointer.
+
+![Lake, magnified detail and texture sizes](images/gallery-texture-mip.png)
+
+To prepare these files, install [Khronos KTX-Software](https://github.com/KhronosGroup/KTX-Software/releases) on the build machine. The example uses 4.4.2. Set `KTX_TOOL` to the executable if `ktx` is outside the search path. Choose a fresh output directory for each command.
+
+```sh
+dotnet run --file scripts/Make-Ktx2.cs -c Release -- samples/Duxel.Gallery/Assets/Image/alpine-lake.png artifacts/lake 4 --opaque
+dotnet run --file scripts/Make-Ktx2.cs -c Release -- --material samples/Duxel.Gallery/Materials/Celadon.tsnc artifacts/celadon
+```
+
+[Make-Ktx2.cs](../scripts/Make-Ktx2.cs) builds a Basis Universal UASTC master with Zstandard compression, transcodes it ahead of time and validates the outputs. Ship the GPU-ready variants and a compatible fallback. Keep the master for asset production. Use `--opaque` only for images without transparency. For UI transparency, premultiply color by alpha before compression. Pass `--srgb` for sRGB color bytes and request the corresponding sRGB format. Keep normals and surface properties linear.
+
+Use `ui.TextureFeatures.PreferredColorFormat(opaque: true)` to pick ASTC 4×4, BC7, ETC2 RGB or uncompressed RGBA8 in that order. Open the corresponding file. For a compressed variant, pass the target width and height in physical pixels.
+
+```csharp
+// During a presentation pass, after selecting a compatible KTX 2 variant.
+using var file = File.OpenRead(path);
+var texture = UiBlockTexture.ReadKtx2(file, ui.TextureFeatures, pixelWidth, pixelHeight, out int mip);
+var id = ui.AllocateOwnedTextureId();
+ui.QueueTextureUpdate(texture.CreateTextureUpdate(id));
+```
+
+The seekable stream overload reads the header, index, part of the descriptor and the smallest supported level that covers the view. It uses the base level when magnifying. Some renderers require dimensions divisible by four. `ReadKtx2(bytes, mip)` borrows the requested level from memory. Both read one 2D image with a supported block format and no supercompression. Arrays, cubes and untranscoded Basis files require preprocessing.
+
+[PortableTexture.cs](../samples/Shared/PortableTexture.cs) handles display scaling, reuses the selected level and releases its texture when the view closes. The [browser host](browser.md#load-a-texture-on-demand) downloads one complete variant. Only one level goes to the GPU.
 
 ## Try the material viewer
 
@@ -64,7 +95,7 @@ Roughness and metallic multiply the corresponding map channels. A zero metallic 
 
 - Call `material.Release(ui)` on the same context in a later presentation pass once all draws and retained layers using it are gone. Discard the completed task and CPU-side maps when finished. A material created from three existing texture IDs borrows them.
 - `UiMeshMaterial.UploadTsnc(ui, source)` is synchronous. Use it for small assets. `Prepare` defaults to uncached conversion. With `useDiskCache: true`, compatible apps share validated blocks under `Tsnc/v1` in the [Duxel cache](rendering.md#share-startup-caches-across-apps). The key covers the selected data, dimensions and model. Only opt in for assets suitable for storage on disk.
-- Without BC support, preparation decodes to RGBA8. Hosts without material maps, including the browser renderer, use base color only. Supply the uncompressed alternative yourself for raw BC uploads.
+- Without full BC support, TSNC preparation decodes to RGBA8. A host without material maps receives only base color. For raw blocks, check `features.Supports(format, width, height)` and supply a fallback. The Gallery can also load the prebuilt ASTC and EAC maps described above.
 - The reader accepts little-endian v2 bundles with four BC1 surfaces, a 12 → H → H → 9 model (H = 16 or 32), FP16 or FP32 parameters, and ReLU, SiLU or GELU. The output convention is linear base color, normal and ARM. Select a mip present on every surface. One level is uploaded. Use the Intel tools to author compatible TSNC assets. The runtime has no Intel SDK dependency.
 
 ## Use ordinary images and DDS
@@ -72,8 +103,8 @@ Roughness and metallic multiply the corresponding map channels. A zero metallic 
 - Call `UiPreparedMaterial.FromMaps(features, color, normal, arm)` with three linear `UiImageData` values. Provide opaque color and ARM. On BC devices this runs the same block encoder as the TSNC load path.
 - `UiBlockTexture.Encode(image, format)` converts opaque RGB to BC1 or red and green to unsigned BC5. The sRGB variant expects bytes already in that color space. For BC7 use pre-encoded data.
 - `UiBlockTexture.ReadDds(bytes, mip)` reads one 2D image with legacy DXT1, ATI2, BC5U or DX10 BC1/5/7 headers. Arrays, cubes and volumes are unsupported. BC1 uses opaque RGB. BC7 UI images with transparency require premultiplied color.
-- When `ui.TextureFeatures.BlockCompression` is true, call `ui.QueueTextureUpdate(texture.CreateTextureUpdate(id))`. For three maps use `UiMeshMaterial.UploadBlocks`. Keep the backing memory immutable until the renderer consumes it.
-- For manual updates set `IsColorImage = true` and pass tightly packed blocks in `RgbaPixels`. Each 4 × 4 block uses 8 bytes for BC1 and 16 bytes for BC5/7. Dimensions and offsets are in texels. Start each region on a block boundary. A partial final block must touch the right or bottom edge. Use `format.ByteCount(width, height)` for checked sizes.
+- Check `ui.TextureFeatures.Supports(texture.Format, texture.Width, texture.Height)` before calling `ui.QueueTextureUpdate(texture.CreateTextureUpdate(id))`. For material maps use `UiMeshMaterial.UploadBlocks`. Keep the backing memory immutable until the renderer consumes it.
+- For manual updates set `IsColorImage = true` and pass tightly packed blocks in `RgbaPixels`. Each 4 × 4 block uses 8 bytes for BC1 or ETC2 RGB and 16 bytes for BC5, BC7, ASTC, EAC RG11 or ETC2 RGBA. Dimensions and offsets are in texels. Start each region on a block boundary. A partial final block must touch the right or bottom edge. Use `format.ByteCount(width, height)` for checked sizes.
 
 ## Measure a full-screen material
 

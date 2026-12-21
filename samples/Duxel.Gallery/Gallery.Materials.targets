@@ -1,5 +1,16 @@
 <Project>
   <ItemGroup>
+    <Compile Include="$(MSBuildThisFileDirectory)../Shared/PortableTexture.cs" Link="Shared/PortableTexture.cs" />
+    <EmbeddedResource Include="$(MSBuildThisFileDirectory)../Shared/PortableTexture.cs"
+                      LogicalName="$(GalleryResourcePrefix)GallerySource.PortableTexture.cs" />
+    <_GalleryTexture Include="$(MSBuildThisFileDirectory)Materials/*.ktx2" />
+    <EmbeddedResource Include="@(_GalleryTexture)" Condition="'$(DuxelBrowserNativeAot)' != 'true'"
+                      LogicalName="$(GalleryResourcePrefix)Materials.%(Filename)%(Extension)" />
+    <Content Include="@(_GalleryTexture)" Condition="'$(DuxelBrowserNativeAot)' == 'true'"
+             Link="wwwroot/resources/Materials.%(Filename)%(Extension)" CopyToPublishDirectory="PreserveNewest"
+             CopyToOutputDirectory="Never" />
+    <DuxelPreviewAsset Include="@(_GalleryTexture->'resources/Materials.%(Filename)%(Extension)')"
+                       Condition="'$(DuxelBrowserNativeAot)' == 'true'" />
     <Compile Include="$(MSBuildThisFileDirectory)../Shared/MaterialSphere.cs" Link="Shared/MaterialSphere.cs" />
     <EmbeddedResource Include="$(MSBuildThisFileDirectory)../Shared/MaterialSphere.cs"
                       LogicalName="$(GalleryResourcePrefix)GallerySource.MaterialSphere.cs" />
