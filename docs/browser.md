@@ -39,11 +39,11 @@ Open [Windmill Hill](http://127.0.0.1:51879/?lang=en&page=Windmill%20Hill). Drag
 - Opening the published `index.html` from disk redirects to the adjacent `preview.html`. Over HTTP or HTTPS you can omit `preview.html`. Serve `.wasm` as `application/wasm` and `.js` as `text/javascript`. Keep relative paths intact, including `_framework/`, `duxel/` and `fonts/`. If a server selects a precompressed file, it must also send the matching content encoding. Serve the original files on servers without compression support.
 - `_framework/dotnet.native.wasm` contains the compiled code. The compiler follows static entry points and trims unused code. There is no IL interpreter or ReadyToRun path. `_framework/duxel.assets` contains public resources such as fonts and examples. Serve `.br` siblings at the original URLs with `Content-Encoding: br`.
 
-In 0.6.2, the browser handles the mouse back and forward buttons, history shortcuts, address bar commands such as **Alt+D** or **Ctrl+L** where available, and zoom gestures. Gallery does not add an entry to browser history for every menu selection. With no forward entry, the forward button leaves the current page in place.
+In 0.6.3, the browser handles the mouse back and forward buttons, history shortcuts, address bar commands such as **Alt+D** or **Ctrl+L** where available, and zoom gestures. Gallery does not add an entry to browser history for every menu selection. With no forward entry, the forward button leaves the current page in place.
 
 ## Host a C# screen
 
-NuGet imports the [build targets](../src/Duxel.Browser.App/buildTransitive/Duxel.Browser.App.targets) with the [browser package](https://www.nuget.org/packages/Duxel.Browser.App/0.6.2). For a project reference, import the same file explicitly as shown in the [Gallery project](../samples/Duxel.Gallery.Browser/Duxel.Gallery.Browser.csproj). Leave `RuntimeIdentifier` and `PublishReadyToRun` unset.
+NuGet imports the [build targets](../src/Duxel.Browser.App/buildTransitive/Duxel.Browser.App.targets) with the [browser package](https://www.nuget.org/packages/Duxel.Browser.App/0.6.3). For a project reference, import the same file explicitly as shown in the [Gallery project](../samples/Duxel.Gallery.Browser/Duxel.Gallery.Browser.csproj). Leave `RuntimeIdentifier` and `PublishReadyToRun` unset.
 
 ```xml
 <Project Sdk="Microsoft.NET.Sdk">
@@ -59,7 +59,7 @@ NuGet imports the [build targets](../src/Duxel.Browser.App/buildTransitive/Duxel
   </PropertyGroup>
   <ItemGroup>
     <SupportedPlatform Include="browser" />
-    <PackageReference Include="Duxel.Browser.App" Version="0.6.2" />
+    <PackageReference Include="Duxel.Browser.App" Version="0.6.3" />
     <Content Include="wwwroot/index.html" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>
@@ -98,6 +98,20 @@ Both renderers receive 2D draw commands in batches. WebGPU can reuse an unchange
 
 Font shaping, SVG filters, text outlines and subpixel antialiasing can differ from the native backends. Provide WGSL in `UiShaderBrushProgram.WebGpuShaderBody` and GLSL ES in `WebGlShaderBody` for custom brushes. Desktop native APIs and arbitrary filesystem access are unavailable.
 
+## Load a texture on demand
+
+In Duxel 0.6.3 both browser renderers support mapped normals, material properties and compressed textures when the device exposes the required features. Choose a [GPU-ready variant](texture-compression.md#select-one-ktx-2-variant-and-mip-level) using `ui.TextureFeatures`. Place optional files under `wwwroot/resources/`. Use a single filename such as `Materials.alpine-lake-astc.ktx2`.
+
+```csharp
+if (!BrowserApp.RequestResource(name)) return;
+using var stream = BrowserApp.OpenResource(name);
+var level = UiBlockTexture.ReadKtx2(stream, ui.TextureFeatures, pixelWidth, pixelHeight, out var mip);
+```
+
+Call this from the loading path of a presentation pass. `RequestResource` returns false while the file is in flight and requests a frame on completion, including in event-driven mode. Repeated calls share the same request. Read the stream once, retain the uploaded texture and release it when leaving the scene. A failed request raises `IOException` on a subsequent call. Prepare a fallback for unavailable or invalid files.
+
+The hosted Gallery fetches the chosen file in full. The offline HTML contains every `DuxelPreviewAsset` and needs no server. [Gallery.Materials.targets](../samples/Duxel.Gallery/Gallery.Materials.targets) shows both declarations. `window.duxel.stats.renderer.blockBytes` reports the bytes in resident compressed texture blocks. This counter excludes RGBA8, shader parameters and driver overhead.
+
 ## Check the published files
 
 The [browser test](../scripts/Test-GalleryBrowser.cjs) uses Node.js, `playwright-core` and a local Chrome installation. Install the test dependency in a scratch directory or make it resolvable by Node. Use a new output directory for each run.
@@ -135,3 +149,5 @@ From the repository root, use PowerShell 7.4 or later. The [site script](../scri
 ```powershell
 ./scripts/Publish-GalleryWebsite.ps1 -Gallery artifacts/gallery-browser/wwwroot -OutputDirectory artifacts/website
 ```
+
+The script checks the files under `resources/` against the Gallery’s KTX 2 textures. Serve the entire output directory so each device can request the variant it supports. For a local preview of an unpublished version, append `-Preview`. The homepage must then link to the package version used by both public launchers. Omit this switch for a release to check the link against the build version.

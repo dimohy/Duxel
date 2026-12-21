@@ -14,11 +14,19 @@ static async Task<string> ListenAsync(short[] pcm, Uri model, string cache, Canc
     await using var speech = await MoonshineTiny.OpenAsync(
         SpeechLanguage.English, model, cache, cancel);
     var result = await speech.RecognizeAsync(pcm, cancel);
-    return result.Complete ? result.Text : string.Empty;
+    return result.IsUsable() ? result.Text : string.Empty;
 }
 ```
 
-Use `SpeechLanguage.Korean` with the Korean pack. Select one language at a time. A single language model may mishear mixed-language phrases, names or background music. Check `Complete` and `MeanLogProbability` before using a result. Let people review a draft before posting it. `SpeechLexicon.Correct` can optionally match whole words, explicit aliases and unambiguous Korean pronunciations after transcription. Apply it only to recognized speech.
+Use `SpeechLanguage.Korean` with the Korean pack. Choose one language at a time. Mixed languages and names can be difficult to recognize. Let people review a draft before posting it.
+
+## Check the sound and the draft
+
+`RecognizeAsync` looks for pitch and level changes before running the model. It returns empty text for clips with insufficient evidence of speech, such as a burst of clapping or typing. After decoding, it checks the mean score and the proportion of weak tokens. For a short, uncertain reply it may add brief leading silence and check whether the same letters recur.
+
+If a Korean draft resembles a recitation of consonants with the same vowel, such as “가나다라마바사”, the decoder scores each successive syllable against ending the sequence. It may check a weak syllable again at a slightly slower speed. Without enough evidence it keeps the original draft. These checks take extra inference time and use the same model.
+
+`IsUsable()` requires a complete, readable result with sufficient confidence. `MeanLogProbability` is the mean log probability under the selected decoding grammar. It does not predict word accuracy. Quiet speech can be missed and a cough or a nearby conversation may still produce text. Apply `SpeechLexicon.Correct` only to accepted speech to match whole words, explicit aliases and unambiguous Korean pronunciations.
 
 ## Prepare and host the models
 

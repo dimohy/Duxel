@@ -35,12 +35,29 @@ public static partial class BrowserApp
         UiImageTexture.ImageDecoder = Images;
     }
 
-    /// <summary>Open a named resource packaged at build time, without loading an assembly.</summary>
-    public static Stream OpenResource(string name)
+    /// <summary>
+    /// Request resources/NAME once, relative to the published site. Returns false while pending and schedules
+    /// a frame on completion. Open successful downloads with OpenResource. Errors surface as IOException.
+    /// </summary>
+    public static bool RequestResource(string name)
+    {
+        var path = ResourcePath(name);
+        if (File.Exists(path)) return true;
+        if (FetchResource(name) < 0) throw new IOException($"Cannot download browser resource '{name}'.");
+        return false;
+    }
+
+    [JSImport("fetchResource", "duxel")]
+    private static partial int FetchResource(string name);
+
+    /// <summary>Open a packaged or downloaded resource in this tab.</summary>
+    public static Stream OpenResource(string name) => File.OpenRead(ResourcePath(name));
+
+    private static string ResourcePath(string name)
     {
         if (string.IsNullOrEmpty(name) || name is "." or ".." || name.AsSpan().IndexOfAny('/', '\\', '\0') >= 0)
             throw new ArgumentException("Use a single resource name.", nameof(name));
-        return File.OpenRead("/.duxel/" + name);
+        return "/.duxel/" + name;
     }
 
     /// <summary>Start a screen. Return from Main after this call. Use continuous rendering for simulations.</summary>
@@ -51,7 +68,10 @@ public static partial class BrowserApp
         if (_context is not null)
             throw new InvalidOperationException("The page already owns a Duxel screen.");
         UiImageTexture.ImageDecoder = Images;
-        var context = new UiContext(new(1, 1, UiTextureFormat.Rgba8Unorm, [255, 255, 255, 255]), new(1), new(2));
+        var context = new UiContext(new(1, 1, UiTextureFormat.Rgba8Unorm, [255, 255, 255, 255]), new(1), new(2))
+        {
+            QueryTextureFeatures = static () => BrowserRenderer.Features
+        };
         context.SetDesign(UiCompiledDesign.Windows11Dark);
         IcuUnicode.Browser = new BrowserUnicode();
         context.SetPlatformTextBackend((BrowserText)Text);
@@ -99,7 +119,7 @@ public static partial class BrowserApp
         // Use exactly the integer pixel extent chosen for the HTML canvas.
         var pixels = new UiVector2(Math.Max(1, (float)Math.Floor(width * density + .5)),
             Math.Max(1, (float)Math.Floor(height * density + .5)));
-        state.RendererFrameMetrics = BrowserRenderer.Draw(draw, context.GetStyle().WindowBg, state.VSync, pixels);
+        state.RendererFrameMetrics = BrowserRenderer.Draw(draw, context.GetStyle().WindowBg, state.VSync, pixels, state.GpuTimingRequested);
         if (state.PendingBackdropFilters is { Count: > 0 } pending)
             BrowserRenderer.PrepareFilters(pending);
         SetCursor((int)state.MouseCursor, Input.Editing && state.HasActiveTextInput(), state.VSync);

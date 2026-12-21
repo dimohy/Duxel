@@ -78,13 +78,8 @@ internal static unsafe partial class BrowserRenderer
                 var old = index < _previous.Count ? _previous[index] : null;
                 var texture = TextureRevisions.GetValueOrDefault(command.TextureId);
                 var paired = command.SecondaryTextureId is { } other ? TextureRevisions.GetValueOrDefault(other) : 0;
-                // Browser scissors are already screen-relative for untransformed
-                // layers. The common tracker expects the clip in command space.
-                var local = command;
-                if (widget is null && command.Translation != default)
-                    local = command with { ClipRect = command.ClipRect with {
-                        X = command.ClipRect.X - command.Translation.X, Y = command.ClipRect.Y - command.Translation.Y } };
-                _current.Add(Damage.Capture(list, in local, key, key is null ? 0 : list.StaticGeometryStamp,
+                // The shared tracker applies command.Translation to both the geometry and its local clip.
+                _current.Add(Damage.Capture(list, in command, key, key is null ? 0 : list.StaticGeometryStamp,
                     widget, null, texture, paired, old, Available));
             }
         }

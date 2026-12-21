@@ -298,6 +298,7 @@ public sealed unsafe partial class VulkanRendererBackend : IRendererBackend
             MeshDrawCalls = _meshCalls,
             ShadowDrawCalls = _meshShadowCalls,
             MeshPostPasses = _meshPostPasses,
+            MeshColorPixels = _meshColorPixels,
             MeshEffectTargetBytes = _meshEffectTargetBytes,
             MeshInstances = _meshInstances,
             MeshTriangles = _meshTriangles,

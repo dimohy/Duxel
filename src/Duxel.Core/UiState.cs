@@ -98,6 +98,7 @@ public sealed partial class UiState
     }
     internal float PreviousFrameWorkTimeMs { get; set; }
     private readonly UiPresentationHistory _presentationHistory = new();
+    internal bool GpuTimingRequested { get; set; }
     public UiRendererFrameMetrics RendererFrameMetrics
     {
         get => _presentationHistory.Latest;
@@ -481,6 +482,7 @@ public sealed partial class UiState
         WheelCoalescing = null;
         DocumentWheelRegion = null;
         _frameCount++;
+        GpuTimingRequested = false;
         _hasActiveAnimations = false;
         NextScheduledFrameTimeSeconds = null;
         _previousActiveId = _activeId;

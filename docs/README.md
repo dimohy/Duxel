@@ -20,7 +20,7 @@ Start at the [Gallery launch commands](../README.md#run-the-gallery) to try a wi
 | [Run a desktop example](fba-run-samples.md) | Calculator, notepad, virtual list and animated canvas |
 | [Set up Linux or WSLg](linux-platform.md) | X11, Vulkan, fonts and text input |
 | [Publish with NativeAOT](native-aot.md) | Publish commands and measured x64 executable sizes |
-| [Compress textures and load TSNC](texture-compression.md) | BC1/5/7, material maps, GPU memory, text atlases and a runnable sample |
+| [Compress textures and load TSNC](texture-compression.md) | KTX 2 mip selection, BC, ASTC, ETC2/EAC, material maps and font atlases |
 | [Draw a scene](rendering.md) | Vulkan requirements, cameras, sprites and the Moonlake sample |
 | [Draw without a window](offscreen.md) | Render meshes and transitions to color and depth buffers, then save a PNG |
 | [Share startup caches across apps](rendering.md#share-startup-caches-across-apps) | Reuse font atlases, individual glyphs and Vulkan pipelines, or isolate the cache |

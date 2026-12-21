@@ -17,8 +17,8 @@ public sealed unsafe partial class VulkanRendererBackend
     private readonly nuint _whiteTextureIdValue;
 
     /// <summary>True when the selected Vulkan device can sample BC1, BC5 and BC7.</summary>
-    public bool SupportsBcTextures { get; private set; }
-    public UiTextureFeatures TextureFeatures => new(SupportsBcTextures, MaterialMaps: true);
+    public bool SupportsBcTextures => TextureFeatures.BlockCompression;
+    public UiTextureFeatures TextureFeatures { get; private set; }
 
     private static nuint UploadAlignment(UiTextureFormat format) =>
         format.IsBlockCompressed() ? (nuint)format.BlockBytes() : 4u;
@@ -45,8 +45,8 @@ public sealed unsafe partial class VulkanRendererBackend
         foreach (ref readonly var update in updates)
         {
             if (!update.Format.IsBlockCompressed() || update.Kind == UiTextureUpdateKind.Destroy) continue;
-            if (!SupportsBcTextures)
-                throw new NotSupportedException("This Vulkan device does not support BC textures. Supply uncompressed maps.");
+            if (!TextureFeatures.Supports(update.Format))
+                throw new NotSupportedException($"This Vulkan device does not support {update.Format} textures.");
             UiTextureLayout.ValidateBlockUpdate(update);
         }
 

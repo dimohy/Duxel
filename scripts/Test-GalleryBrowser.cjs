@@ -214,16 +214,50 @@ async function exercise(page, base) {
     const clip = { x: pane.x + 10, y: pane.y + 10, width: pane.w - 20, height: pane.h - 20 };
     const withShadows = await page.screenshot({ clip });
     await snapshot("windpost");
+    const originalPixels = await page.evaluate(() => duxel.stats.renderer.meshColorPixels);
+    assert(originalPixels > 0);
+    const checkScale = async percent => {
+        await click("3D " + percent + "%", "Button");
+        await waitFor(({total,percent}) => {
+            const r = duxel.stats.renderer;
+            return r.meshes > 0 && Math.abs(r.meshColorPixels / total - (percent / 100) ** 2) < .01 &&
+                duxel.semantics().some(n => n.name.startsWith("3D " + percent + "% · 색상 버퍼 ") &&
+                    n.name.replaceAll(",", "").includes(r.meshColorPixels + "픽셀"));
+        }, {total:originalPixels,percent});
+        const updated = await element("윈드포스트 3D 미리 보기", "Pane");
+        for (const key of ["x","y","w","h"]) assert.equal(updated[key],pane[key], "UI bounds: " + key);
+        const scaled = await page.evaluate(() => duxel.stats.renderer);
+        assert.equal(scaled.meshes, scene.meshes);
+        assert.equal(scaled.shadowDraws, scene.shadowDraws);
+    };
+    await checkScale(75);
+    await checkScale(50);
+    assert(!withShadows.equals(await page.screenshot({ clip })), "Scale changes the scene");
+    await snapshot("windpost-half");
+    await click("법선 표시", "Switch");
+    await waitFor(() => duxel.stats.renderer.meshColorPixels === 0 &&
+        duxel.semantics().some(n => n.name.startsWith("3D 100% · 화면에 직접 그리기")));
+    await click("법선 표시", "Switch");
+    await waitFor(() => duxel.semantics().some(n => n.name.startsWith("3D 50% · 색상 버퍼 ")));
+    await checkScale(100);
+    await click("3D 자동 조절", "Switch");
+    await click("풍차 돌리기", "Switch");
+    const start = await page.evaluate(() => duxel.stats.frames);
+    await waitFor(n => duxel.stats.frames > n + 9, start);
+    await click("풍차 돌리기", "Switch");
+    await click("3D 자동 조절", "Switch");
+    const paused = await page.screenshot({ clip });
     await click("그림자 표시");
     await waitFor(() => duxel.stats.renderer.shadowDraws === 0);
     const noShadows = await page.screenshot({ clip });
-    assert(!withShadows.equals(noShadows), "The shadow toggle should change the scene");
+    assert(!paused.equals(noShadows), "The shadow toggle should change the scene");
     await click("후처리");
     await waitFor(() => duxel.stats.renderer.postPasses === 0);
     assert(!noShadows.equals(await page.screenshot({ clip })), "The post-process switch should change the scene");
 
     const material = await select("Texture compression");
-    assert(material.meshes > 0, "A direct-text browser should draw the fallback material");
+    await waitFor(() => duxel.stats.renderer.meshes > 0 &&
+        duxel.semantics().some(n => n.name.includes(" KiB") && n.name.includes(" · ")));
     const centerCrop = async name => {
         const bounds = await element(name + " 미리 보기", "Pane");
         return { x: Math.round(bounds.x + bounds.w * .23) - 36, y: Math.round(bounds.y + (bounds.h - 36) / 2) - 36,
@@ -231,21 +265,78 @@ async function exercise(page, base) {
     };
     const glaze = await centerCrop("텍스처 압축");
     const litGlaze = await page.screenshot({ clip: glaze });
-    for (const mode of ["RGBA8", "BC1", "BC7", "TSNC"]) {
+    const caps = material.textureFeatures;
+    const deviceMode = caps & 2 ? "ASTC 4×4" : caps & 4 ? "EAC RG11" : caps & 1 ? "BC5 × 4" : "RGBA8";
+    const deviceKib = { "BC5 × 4":512, "EAC RG11":512, "ASTC 4×4":384, RGBA8:1536 }[deviceMode];
+    for (const mode of ["RGBA8", "BC1", "BC7", "기기별 형식", "TSNC"]) {
         await click(mode, "Button");
-        await waitFor(value => duxel.semantics().some(n => n.name.includes(value + " 선택") && n.name.includes("RGBA8 기본 색상")), mode);
+        const device = mode === "기기별 형식";
+        const fallback = mode !== "RGBA8" && !(caps & 1) && !device;
+        const actual = device || fallback ? deviceMode : mode;
+        const kib = device || fallback ? deviceKib : { RGBA8:1536, BC1:256, BC7:320, TSNC:160 }[mode];
+        const label = fallback || (device && actual === "RGBA8") ? mode + " 선택 · 실제 출력 " + actual : actual;
+        await waitFor(({label,kib,actual}) => duxel.stats.renderer.blockBytes === (actual === "RGBA8" ? 0 : 1024*kib) &&
+            duxel.semantics().some(n => n.name.startsWith(label + " · " + kib + " KiB")), {label,kib,actual});
+        if (device) await snapshot("device-material");
     }
+    await click("법선 표시", "Switch");
+    const mapped = await page.screenshot({clip:glaze});
+    assert(!litGlaze.equals(mapped), "Surface normals must be visible");
+    await snapshot("normal-map");
+    await click("법선 표시", "Switch");
+    await click("GPU 시간 측정", "Button");
+    await waitFor(() => duxel.semantics().some(n => n.name.includes("전체 프레임 · GPU 시간 중앙값 ") ||
+        n.name.includes("GPU 시간 측정 미지원")));
+    await snapshot("gpu-time");
     await click("색상만 보기", "Switch");
     assert(!litGlaze.equals(await page.screenshot({ clip: glaze })), "A lit sphere and its base color should differ");
     await snapshot("compression");
+    const portable = await select("Texture formats and mip levels");
+    const features = portable.textureFeatures;
+    const format = features & 2 ? "ASTC 4×4" : features & 9 ? "BC7" : features & 4 ? "ETC2" : "RGBA8";
+    const full = format === "ETC2" ? 12288 : format === "RGBA8" ? 0 : 24576;
+    async function expectLevel(format, mip, bytes) {
+        await waitFor(({format,mip,bytes}) => duxel.stats.renderer.blockBytes === bytes &&
+            duxel.semantics().some(n => n.name.includes(format + " · 밉 레벨 " + mip + " ·")), {format,mip,bytes});
+    }
+    await expectLevel(format, full ? 1 : 0, full/4);
+    await click("1/4 크기", "Button");
+    await expectLevel(format, full ? 2 : 0, full/16);
+    await click("표시 크기에 맞추기", "Switch");
+    await expectLevel(format, 0, full);
+    await click("원본 크기", "Button");
+    await snapshot("portable-texture");
+    await click("GPU 압축", "Switch");
+    await expectLevel("RGBA8", 0, 0);
+    await click("GPU 압축", "Switch");
+    await expectLevel(format, 0, full);
+    const downloads = await page.evaluate(() => performance.getEntriesByType("resource")
+        .map(e => new URL(e.name).pathname.split("/").pop()).filter(s => s.endsWith(".ktx2")));
+    const expectedFiles = [];
+    if (full) expectedFiles.push("Materials.alpine-lake-" +
+        (format === "ETC2" ? "etc-rgb" : format === "BC7" ? "bc7" : "astc") + ".ktx2");
+    if (deviceMode === "ASTC 4×4")
+        for (const part of ["color","normal","arm"]) expectedFiles.push("Materials.Celadon-" + part + "-astc.ktx2");
+    if (deviceMode === "EAC RG11")
+        for (const part of ["rg","xy","or","bm"]) expectedFiles.push("Materials.Celadon-" + part + "-eac-rg11.ktx2");
+    assert.deepEqual(downloads.sort(), expectedFiles.sort(), "Fetch each compatible variant only once");
     await select("Font atlas");
+    assert.equal(await page.evaluate(() => duxel.stats.renderer.blockBytes), 0, "Retired compressed image");
     const glyph = await centerCrop("글꼴 아틀라스");
+    // Pointer movement can submit a frame before the release reaches the Gallery.
+    // The browser's built-in sample starts at D, then u.
+    const glyphReady = code => waitFor(code => duxel.semantics().some(n => n.name.includes(code + " · ")), code);
+    await glyphReady("U+0044");
     const firstGlyph = await page.screenshot({ clip: glyph });
     await click("다음 글자", "Button");
+    await glyphReady("U+0075");
     assert(!firstGlyph.equals(await page.screenshot({ clip: glyph })), "The displayed glyph must change");
     await click("이전 글자", "Button");
+    await glyphReady("U+0044");
     assert(firstGlyph.equals(await page.screenshot({ clip: glyph })), "Selecting the same glyph restores its pixels");
+    assert.equal((await element("픽셀 격자", "Switch")).checked, true);
     await click("픽셀 격자", "Switch");
+    await waitFor(() => duxel.semantics().some(n => n.name === "픽셀 격자" && n.role === "Switch" && n.checked === false));
     assert(!firstGlyph.equals(await page.screenshot({ clip: glyph })), "The grid and filtered texture must differ");
     await snapshot("font-atlas");
 
@@ -473,6 +564,15 @@ async function standalone(browser) {
             await page.waitForFunction(() => duxel.semantics().some(n => /클릭 횟수\s*:\s*1/.test(n.name)));
         } else await assertPublicPlayer(page);
         await page.screenshot({ path: path.join(output, "standalone.png") });
+        if (verify) {
+            // Switch from an idle page without a pointer event to force the first caption to lay itself out.
+            for (const [title, reading] of [["Texture formats and mip levels", " · 밉 레벨 "],
+                ["Texture compression", " KiB"]]) {
+                await page.evaluate(title => gallery.select(title), title);
+                await page.waitForFunction(({ title, reading }) => gallery.selection() === title &&
+                    duxel.semantics().some(n => n.name.includes(reading)), { title, reading });
+            }
+        }
         assert.equal(errors.length, 0, errors.slice(0, 4).join("\n"));
         console.log("Passed offline single-file Gallery", fs.statSync(name).size, "bytes");
     } catch (error) {
@@ -748,6 +848,31 @@ function inspectPixels({ encoded, check, box, viewport }) {
             }
             return longest / sy;
         }
+        if (check === "beacons") {
+            const cyan = (_, r, g, b) => Math.abs(r-65) <= 2 && Math.abs(g-163) <= 2 && Math.abs(b-179) <= 2;
+            const picked = (_, r, g, b) => r >= 253 && Math.abs(g-215) <= 2 && Math.abs(b-115) <= 2;
+            const top = Math.max(y, viewport.y);
+            return {
+                inside: scan(x+1,top+1,x+w*.72,y+h-2,cyan),
+                above: scan(x,0,x+w,top-2,cyan),
+                below: scan(x,y+h+2,x+w,innerHeight,cyan),
+                gold: scan(x+w*.5-29,y+h*.5-29,x+w*.5+29,y+h*.5+29,picked)
+            };
+        }
+        if (check === "glaze") {
+            const cx = x+w*.23, cy = y+h*.5;
+            // Compare samples one CSS pixel apart. Adjacent device pixels
+            // lose contrast as the display density increases.
+            const step = 4 * Math.max(1, Math.round(sx));
+            let variation = 0;
+            const count = scan(cx-32,cy-32,cx+32,cy+32,(k,r,g,b) => {
+                variation += Math.abs(2*r - pixels[k-step] - pixels[k+step])
+                    + Math.abs(2*g - pixels[k-step+1] - pixels[k+step+1])
+                    + Math.abs(2*b - pixels[k-step+2] - pixels[k+step+2]);
+                return true;
+            });
+            return variation / (3*count);
+        }
         if (check === "magnifier")
             return scan(x, y, x + w, y + h, (_, r, g, b) => g > 130 && b > 120);
         if (check === "moon") {
@@ -756,9 +881,10 @@ function inspectPixels({ encoded, check, box, viewport }) {
             const blue = (_, r, g, b) => b - r > 14 && b - g > 6;
             const top = Math.max(y, viewport.y), bottom = Math.min(y + h, viewport.y + viewport.h);
             return {
+                // Classify the size in CSS pixels, while keeping single-pixel leaks visible.
                 sail: scan(x + w * .45, y + h * .45, x + w * .55, y + h * .85,
-                    (_, r, g, b) => r > 195 && r - b > 40),
-                content: scan(x + 4, top + 3, x + w - 4, bottom - 3, blue),
+                    (_, r, g, b) => r > 195 && r - b > 40) / (sx * sy),
+                content: scan(x + 4, top + 3, x + w - 4, bottom - 3, blue) / (sx * sy),
                 left: scan(x - 11, top, x - 3, bottom, blue),
                 above: scan(x + 1, top - 7, x + w - 1, top - 3, blue),
                 below: scan(x + 2, bottom + 2, x + w - 3, bottom + 7, blue)
@@ -855,10 +981,12 @@ async function sceneAndInputChecks(browser, base, scale) {
         }, title);
         await page.waitForFunction(([f, t]) => duxel.stats.frames > f && gallery.selection() === t, [before, title]);
     };
+    // Exercise the same screens with touch input on a high-density display.
+    const tap = (x, y) => paint(() => scale === 2 ? page.touchscreen.tap(x, y) : page.mouse.click(x, y));
     const click = async name => {
         const button = await node(name);
         assert(button, name);
-        await paint(() => page.mouse.click(button.x + 15, button.y + button.h / 2));
+        await tap(button.x + 15, button.y + button.h / 2);
     };
     try {
         await page.goto(rendererQuery(base + "?inspect=1&lang=ko&page=Moonlake"), { waitUntil: "domcontentloaded" });
@@ -875,7 +1003,8 @@ async function sceneAndInputChecks(browser, base, scale) {
             if (phase === "scrolled") {
                 await click("호수 풍경");
                 await page.mouse.move(1124, 546);
-                await page.mouse.wheel(0, 186);
+                // Chromium sends this wheel distance in physical pixels.
+                await page.mouse.wheel(0, 186 * scale);
                 await page.waitForFunction(() => duxel.semantics().some(n => n.name === "갤러리 페이지" && n.scrollY > 145));
             }
             const box = await node("Moonlake 미리 보기");
@@ -886,6 +1015,108 @@ async function sceneAndInputChecks(browser, base, scale) {
             assert(result.content > 50000, "Missing lake");
             assert.equal(result.left + result.above + result.below, 0, "Lake outside scene on " + phase + JSON.stringify(result));
         }
+        await select("Camera and picking");
+        const camera = await node("카메라와 객체 선택 미리 보기");
+        const checkBeacons = async (label, box = camera) => {
+            const sample = await pixels("beacons", box, "camera-" + label);
+            assert(sample.inside > 600 && sample.above === 0 && sample.below === 0,
+                "Beacons outside their preview or missing at " + label + ": " + JSON.stringify(sample));
+            return sample;
+        };
+        await checkBeacons("initial");
+        await click("확대");
+        await click("확대");
+        await checkBeacons("zoom4");
+        const cx = camera.x + camera.w/2, cy = camera.y + camera.h/2;
+        await tap(cx, cy);
+        assert((await checkBeacons("selected")).gold > 80, "The selected beacon must be under the pointer");
+        await click("화면 밖 객체 제외");
+        assert((await checkBeacons("all")).gold > 80, "Culling must not change selection");
+        await click("오른쪽으로 이동");
+        await checkBeacons("pan");
+        await page.mouse.move(camera.x+42,camera.y+camera.h+12);
+        await paint(() => page.mouse.wheel(0,120 * scale));
+        await page.waitForFunction(y => duxel.semantics().some(n => n.name === "카메라와 객체 선택 미리 보기" && n.y < y),camera.y);
+        const scrolled = await node("카메라와 객체 선택 미리 보기");
+        assert(scrolled.y < camera.y, "Scroll must move the camera preview");
+        await checkBeacons("scroll",scrolled);
+        await select("Layers and caching");
+        const panels = await node("레이어 합성과 캐시 미리 보기");
+        const panelClip = { x: panels.x+4, y: panels.y+4, width: panels.w-8, height: panels.h-8 };
+        const panelImage = async () => {
+            await page.mouse.move(1,1);
+            return page.screenshot({clip:panelClip});
+        };
+        // MSAA edge coverage can round by one or two channel units across a replay.
+        // Compare visible pixels, independent of PNG metadata or encoding.
+        const difference = async (a,b) => page.evaluate(async ([first,second]) => {
+            const read = async png => {
+                const image = await createImageBitmap(new Blob([Uint8Array.from(atob(png), c => c.charCodeAt(0))],{type:"image/png"}));
+                const ctx = new OffscreenCanvas(image.width,image.height).getContext("2d");
+                ctx.drawImage(image,0,0);
+                const pixels = ctx.getImageData(0,0,image.width,image.height).data;
+                image.close();
+                return pixels;
+            };
+            const [x,y] = await Promise.all([read(first),read(second)]);
+            if (x.length !== y.length) throw Error("Layer preview changed size");
+            let total = 0, peak = 0;
+            for (let i = 0; i < x.length; i++) {
+                const delta = Math.abs(x[i]-y[i]);
+                total += delta;
+                peak = Math.max(peak,delta);
+            }
+            return { mean:total/x.length, peak };
+        }, [a.toString("base64"),b.toString("base64")]);
+        const same = async (a,b) => {
+            const { mean, peak } = await difference(a,b);
+            assert(mean < .03 && peak <= 4, "Cache changed the visible layers "+JSON.stringify({mean,peak}));
+        };
+        const initial = await panelImage();
+        await click("순서 뒤집기");
+        const reversed = await panelImage();
+        assert((await difference(initial,reversed)).mean > 1, "Reversing overlapping panels must change the visible geometry");
+        await click("도형 재사용");
+        await click("다시 그리기");
+        await same(reversed,await panelImage());
+        await click("도형 재사용");
+        await click("다시 그리기");
+        await same(reversed,await panelImage());
+        await click("도형 내용 변경");
+        const changed = await panelImage();
+        assert((await difference(changed,reversed)).mean > .1, "An artwork change must invalidate cached geometry");
+        await click("앞 레이어 숨기기");
+        assert((await difference(changed,await panelImage())).mean > 1, "Hiding the front panel must expose its neighbor");
+        await click("앞 레이어 숨기기");
+        const x = panels.x + panels.w*.5, y = panels.y + panels.h*.5;
+        await page.mouse.move(x,y);
+        await page.mouse.down();
+        await page.mouse.move(x+60,y+13,{steps:6});
+        await page.mouse.up();
+        const moved = await panelImage();
+        assert((await difference(moved,changed)).mean > .1, "Dragging a retained layer must move the visible panel");
+        await click("레이어 비쳐 보기");
+        assert((await difference(moved,await panelImage())).mean > .1, "Dimming retained layers must affect composition");
+        await select("Texture compression");
+        const sphere = await node("텍스처 압축 미리 보기");
+        await click("RGBA8");
+        await click("법선 표시");
+        const detail = await pixels("glaze",sphere,"normal-map");
+        assert(detail > 1, "Missing tangent-space normal detail: "+detail);
+        const bx = sphere.x + sphere.w*.23, by = sphere.y + sphere.h*.5;
+        const center = { x:Math.round(bx)-32,y:Math.round(by)-32,width:64,height:64 };
+        const normals = await page.screenshot({clip:center});
+        for (const mode of ["BC1","BC7","TSNC"]) {
+            await click(mode);
+            const error = await difference(normals,await page.screenshot({clip:center}));
+            assert(error.mean < 4, mode+" normal map mismatch "+JSON.stringify(error));
+        }
+        await page.mouse.move(bx,by);
+        await page.mouse.down();
+        await page.mouse.move(bx+68,by,{steps:6});
+        await page.mouse.up();
+        await page.mouse.move(1,1);
+        assert((await difference(normals,await page.screenshot({clip:center}))).mean > 2, "Normal pattern should rotate with the glaze");
         await select("Windmill Hill");
         await click("달밤");
         await page.waitForFunction(() => duxel.semantics().some(n => n.name === "한낮"));
@@ -1144,6 +1375,8 @@ async function run() {
     assert(!files.some(f => /\.(dll|pdb|webcil|exe)(\.gz|\.br)?$/i.test(f)), "Unexpected managed or desktop output");
     const bundle = fs.readFileSync(path.join(root, "_framework", "duxel.assets"));
     assert.equal(bundle.toString("ascii", 0, 4), "DXA1");
+    assert(!bundle.includes(Buffer.from(".duxel/Materials.alpine-lake-")) && !bundle.includes(Buffer.from(".duxel/Materials.Celadon-")), "Device variants must not be in the startup download");
+    assert.equal(files.filter(f => f.endsWith(".ktx2")).length, 10);
     const wasm = new WebAssembly.Module(fs.readFileSync(path.join(root, modules[0])));
     const exports = WebAssembly.Module.exports(wasm).filter(e => e.kind === "function").map(e => e.name);
     for (const name of ["duxel_Host_Frame", "duxel_Host_Compose", "duxel_GallerySite_Weather"])
@@ -1177,7 +1410,7 @@ async function run() {
             rendererQuery(base + "?lang=ko&page=" + encodeURIComponent("가상 목록")));
         if (engine === chromium) {
             await mobile(browser, base);
-            for (const scale of [1, 1.25]) await sceneAndInputChecks(browser, base, scale);
+            for (const scale of [1, 1.25, 2]) await sceneAndInputChecks(browser, base, scale);
         }
         if (channel === "chrome" && expected !== "webgl2") await compatibility(browser, base);
     } finally {

@@ -73,5 +73,11 @@ void decodeMaterial(inout vec4 base, out vec2 normalXY, out vec3 arm)
 {
     normalXY = texture(textures[pc.maps.x], uv).rg;
     arm = texture(textures[pc.maps.y], uv).rgb;
+    if (pc.maps.w != 0u)
+    {
+        vec2 pair = texture(textures[pc.maps.z], uv).rg;
+        base.b = pair.x;
+        arm.b = pair.y;
+    }
 }
 #endif

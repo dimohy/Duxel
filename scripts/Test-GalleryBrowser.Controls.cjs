@@ -129,7 +129,13 @@ module.exports = async function checkBrowserControls(browser, url) {
                     for (const node of document.querySelectorAll("div[aria-hidden=true]")) {
                         if (!node.style.boxShadow) continue;
                         boxes++;
-                        area += parseFloat(node.style.width) * parseFloat(node.style.height);
+                        // Fractional CSS canvas bounds (for example in Firefox) need
+                        // the inverse of the highlight transform before counting pixels.
+                        const canvas = document.querySelector("#duxel");
+                        const rect = canvas.getBoundingClientRect();
+                        const w = Math.round(parseFloat(node.style.width) * canvas.width / rect.width);
+                        const h = Math.round(parseFloat(node.style.height) * canvas.height / rect.height);
+                        area += w * h;
                     }
                     samples.push({ repaintPixels, repaintRegions, area, boxes });
                 }

@@ -222,6 +222,14 @@ public sealed class UiImageTexture
     private static (int Width, int Height, byte[] Rgba) LoadPpm(string path)
     {
         using var stream = File.OpenRead(path);
+        var image = ReadPpm(stream);
+        return (image.Width, image.Height, image.RgbaPixels);
+    }
+
+    /// <summary>Read an 8-bit P6 or P3 image from the current position. Leave the stream open.</summary>
+    public static UiImageData ReadPpm(Stream stream)
+    {
+        ArgumentNullException.ThrowIfNull(stream);
         if (!TryReadToken(stream, out var magic))
         {
             throw new InvalidDataException("PPM header is empty.");
@@ -249,34 +257,22 @@ public sealed class UiImageTexture
         }
 
         var pixelCount = checked(width * height);
-        var rgba = new byte[pixelCount * 4];
+        var rgba = GC.AllocateUninitializedArray<byte>(checked(pixelCount * 4));
 
         if (string.Equals(magic, "P6", StringComparison.Ordinal))
         {
-            var rgbBytes = new byte[pixelCount * 3];
-            var read = 0;
-            while (read < rgbBytes.Length)
-            {
-                var n = stream.Read(rgbBytes, read, rgbBytes.Length - read);
-                if (n <= 0)
-                {
-                    throw new EndOfStreamException("Unexpected EOF while reading P6 pixel data.");
-                }
-
-                read += n;
-            }
-
+            // Expand RGB in place. The next unread pixel always starts beyond this RGBA write.
+            stream.ReadExactly(rgba.AsSpan(pixelCount));
             for (var i = 0; i < pixelCount; i++)
             {
-                var s = i * 3;
-                var d = i * 4;
-                rgba[d + 0] = rgbBytes[s + 0];
-                rgba[d + 1] = rgbBytes[s + 1];
-                rgba[d + 2] = rgbBytes[s + 2];
+                int s = pixelCount + i * 3, d = i * 4;
+                rgba[d] = rgba[s];
+                rgba[d + 1] = rgba[s + 1];
+                rgba[d + 2] = rgba[s + 2];
                 rgba[d + 3] = 255;
             }
 
-            return (width, height, rgba);
+            return new(width, height, rgba);
         }
 
         if (!string.Equals(magic, "P3", StringComparison.Ordinal))
@@ -300,7 +296,7 @@ public sealed class UiImageTexture
             rgba[d + 3] = 255;
         }
 
-        return (width, height, rgba);
+        return new(width, height, rgba);
     }
 
     private static bool TryReadToken(Stream stream, out string token)

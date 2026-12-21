@@ -102,6 +102,7 @@ struct Quad {
 fn sampleInk(uv: vec2f, color: vec4f) -> vec4f {
     let flags = u32(draw.shift.w);
     var t = textureSampleLevel(image,linear,uv,0);
+    if (flags & 32u)!=0u { t.a = 1; }
     if (flags & 8u)!=0u {
         let coverage = saturate(1.0-textureSampleLevel(secondary,linear,uv,0).rgb+t.rgb);
         if any(abs(coverage-t.aaa)>vec3f(1.1/255.0)) {
@@ -111,7 +112,7 @@ fn sampleInk(uv: vec2f, color: vec4f) -> vec4f {
     }
     if (flags & 1u)!=0u { return color*vec4f(1,1,1,t.r); }
     if (flags & 2u)!=0u { return color*vec4f(1,1,1,t.a); }
-    if (flags & 4u)!=0u && t.a>0 { return color*vec4f(t.rgb/t.a,t.a); }
+    if (flags & 20u)!=0u && t.a>0 { return color*vec4f(t.rgb/t.a,t.a); }
     return color*t;
 }
 fn ink(c: vec4f, coverage: f32) -> vec4f {

@@ -89,6 +89,20 @@ public readonly record struct UiShadowMap(Matrix4x4 ViewProjection, float Streng
 [StructLayout(LayoutKind.Sequential)]
 public readonly record struct UiMeshPostEffects(float Exposure, float Saturation, float Vignette, float Glow)
 {
+    // Stored as zero at native resolution. This keeps default effects neutral and the GPU header compact.
+    private readonly float _scale;
+
+    /// <summary>Linear resolution of an isolated GPU mesh layer, from 0.5 to 1. The UI and shadow map retain their sizes.</summary>
+    public float RenderScale
+    {
+        get => _scale == 0 ? 1 : _scale;
+        init
+        {
+            if (value is not (>= .5f and <= 1f)) throw new ArgumentOutOfRangeException(nameof(RenderScale));
+            _scale = value == 1 ? 0 : value;
+        }
+    }
+
     public bool Enabled => this != default;
 }
 

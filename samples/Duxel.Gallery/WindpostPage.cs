@@ -11,10 +11,10 @@ internal sealed class WindpostPage : RenderLabPage
     public override string Title => PageTitle;
     public override string Description => "Explore a 3D game scene with depth testing, lighting and GPU instancing.";
     protected override string ComparisonSteps =>
-        "Drag the sky to orbit the windmill. Pause the blades and compare shadows, the moving light and post-processing. Add islands to compare instance and batch counts.";
+        "Drag to orbit the windmill. Pause the blades and compare shadows, lighting and 3D scales. Auto targets 60 fps during animation. Controls and text stay at full resolution.";
     protected override string DuxelAdvantage =>
         "The Gallery and Game Studio share the Windpost landscape. A batch draws copies of a mesh with different transforms and colors. Depth testing keeps nearer surfaces in front.";
-    protected override string ApiNotes => GalleryText.Get("MeshBatch keeps objects visible to the camera or the shadow map. SubmitMeshBuffer hands each group to the frame without copying its instances. Post-processing affects only the 3D layer.");
+    protected override string ApiNotes => GalleryText.Get("SubmitMeshBuffer reuses instance data. RenderScale changes only the 3D color and depth buffers. UiDynamicResolution uses GPU time when available and frame intervals otherwise.");
     internal override string SceneSource => nameof(WindpostScene);
     protected override string ApiSource => nameof(MeshBatch);
     protected override string Settings => GalleryText.Format("More islands {0} · shadows {1} · light {2} · post-processing {3} · normals {4}",
@@ -27,7 +27,17 @@ internal sealed class WindpostPage : RenderLabPage
     private UiVector2 _previous;
     private double? _last;
     private float _time;
-    private (int Instances, int Draws, long Triangles) _status;
+    private (int Instances, int Draws, long Triangles, float Scale, long Pixels) _status;
+    private readonly UiDynamicResolution _adaptive = new();
+    private bool _automatic, _hasTarget;
+    private float _scale = 1;
+
+    private void SetScale(float scale, bool automatic = false)
+    {
+        _scale = scale;
+        _automatic = automatic;
+        _adaptive.Reset();
+    }
     internal int InstanceCount => _scene.Batch.Submitted;
     internal int Batches => _scene.Batch.DrawCalls;
     internal float Yaw => _yaw;
@@ -41,9 +51,12 @@ internal sealed class WindpostPage : RenderLabPage
              v => _effects = _effects with { PointIntensity = v ? SceneEffects.Default.PointIntensity : 0 }),
          Switch(GalleryText.Get("Post-processing"), () => _effects.PostProcessing,
              v => _effects = _effects with { PostProcessing = v }),
-         Switch(GalleryText.Get("Show normals"), () => _normals, v => _normals = v),
-         Switch(GalleryText.Get("Turn windmill"), () => _playing, v => _playing = v),
-         Button(GalleryText.Get("Reset camera"), () => { _yaw = .33f; _elevation = .32f; })];
+         Switch(GalleryText.Get("Show normals"), () => _normals, v => { _normals = v; _adaptive.Reset(); }),
+         Switch(GalleryText.Get("Turn windmill"), () => _playing, v => { _playing = v; _last = null; _adaptive.Reset(); }),
+         Button(GalleryText.Get("Reset camera"), () => { _yaw = .33f; _elevation = .32f; }),
+         Button("3D 100%", () => SetScale(1)), Button("3D 75%", () => SetScale(.75f)),
+         Button("3D 50%", () => SetScale(.5f)),
+         Switch(GalleryText.Get("Adaptive 3D"), () => _automatic, value => SetScale(1, value))];
 
     protected override void Draw(UiImmediateContext ui, UiRect area)
     {
@@ -59,6 +72,13 @@ internal sealed class WindpostPage : RenderLabPage
         }
         if (!ui.IsPresentationPass) return;
         double now = ui.GetTime();
+        var metrics = ui.GetRendererFrameMetrics();
+        if (_automatic && _playing && !_normals)
+        {
+            ui.RequestGpuTiming();
+            if (_last is not null && now - _last > .25) _adaptive.Reset();
+            _scale = _adaptive.Update(metrics);
+        }
         if (_playing)
         {
             _time += (float)Math.Clamp(now - (_last ?? now), 0, .05);
@@ -69,7 +89,9 @@ internal sealed class WindpostPage : RenderLabPage
         var eye = Vector3.Transform(new Vector3(0, 0, distance), Matrix4x4.CreateFromYawPitchRoll(_yaw, -_elevation, 0));
         var center = new Vector3(0, .35f, 0);
         var camera = Camera3D.Perspective(area, eye + center, center, .96f);
-        _scene.Begin(ui, camera, _time, WindpostScene.Lighting(camera, _time, _effects), normals: _normals, horizon: false);
+        var lighting = WindpostScene.Lighting(camera, _time, _effects);
+        lighting = lighting with { PostEffects = lighting.PostEffects with { RenderScale = _scale } };
+        _scene.Begin(ui, camera, _time, lighting, normals: _normals, horizon: false);
         _scene.Draw(WindpostProp.Mill, Matrix4x4.Identity);
         _scene.Draw(WindpostProp.Balloon, Matrix4x4.CreateTranslation(-5.8f, 3.4f, 1.3f));
         if (_more)
@@ -85,9 +107,23 @@ internal sealed class WindpostPage : RenderLabPage
             }
         }
         _scene.End(ui, "render-lab/windpost");
-        var status = (InstanceCount, Batches, _scene.Batch.Triangles);
+        // Normal visualization bypasses post-processing. Never pair a new scale with the previous target size.
+        var post = Lighting.PostEffects;
+        var scale = post.RenderScale;
+        bool changing = scale != _status.Scale || post.Enabled != _hasTarget;
+        _hasTarget = post.Enabled;
+        if (changing) ui.RequestFrameAt(now);
+        long pixels = !post.Enabled ? 0 : changing ? -1 : metrics.MeshDrawCalls > 0 ? metrics.MeshColorPixels : _status.Pixels;
+        var status = (InstanceCount, Batches, _scene.Batch.Triangles, scale, pixels);
         if (_status == status) return;
         _status = status;
-        Status = GalleryText.Format("{0} instances · {1} batches · {2} triangles", InstanceCount, Batches, _scene.Batch.Triangles);
+        string size = pixels switch
+        {
+            < 0 => $"3D {scale * 100:0.##}%",
+            0 => GalleryText.Format("3D {0:0.#}% · direct rendering", scale * 100),
+            _ => GalleryText.Format("3D {0:0.#}% · {1:N0} color pixels", scale * 100, pixels)
+        };
+        Status = size + " · " + GalleryText.Format("{0} instances · {1} batches · {2} triangles",
+            InstanceCount, Batches, _scene.Batch.Triangles);
     }
 }

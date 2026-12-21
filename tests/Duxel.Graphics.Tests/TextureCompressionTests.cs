@@ -11,6 +11,7 @@ internal static partial class TextureCompressionTests
         Directory.CreateDirectory(output);
         VerifyLayout();
         VerifyDds();
+        VerifyKtx2();
         using (var fixture = new PresentationReuseTests.Fixture(3, false, PresentationTestPlatform.CreatePixelSized(512, 256)))
         {
             Check(fixture.Renderer.SupportsBcTextures, "The Vulkan BC test requires a BC-capable device.");

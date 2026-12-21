@@ -3,8 +3,17 @@ namespace Duxel.Speech;
 public enum SpeechLanguage { Korean, English }
 public enum SpeechBackend { Vulkan, WebGpu, Wasm }
 
-/// <summary>Text decoded locally, mean token log probability, and whether decoding reached EOS.</summary>
-public readonly record struct SpeechResult(string Text, float MeanLogProbability, bool Complete);
+/// <summary>Local text, mean token log probability under the selected decoding
+/// grammar, and whether decoding reached EOS. Scores are not word accuracy.</summary>
+public readonly record struct SpeechResult(string Text, float MeanLogProbability, bool Complete)
+{
+    // Log probabilities are natural logs, not percentages of correct words.
+    internal const float MinimumMean = -.7f;
+
+    /// <summary>Whether this is a complete, readable draft with sufficient decoder confidence.</summary>
+    public bool IsUsable() => Complete && MeanLogProbability is >= MinimumMean and <= 0 &&
+        !string.IsNullOrEmpty(Text) && !Text.Contains('\uFFFD') && Text.Any(char.IsLetterOrDigit);
+}
 
 public sealed partial class MoonshineTiny
 {

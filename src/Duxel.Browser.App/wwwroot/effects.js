@@ -6,6 +6,7 @@ void main() {
 `;
 
 const composite = `uniform vec4 effects;
+uniform float renderScale;
 uniform sampler2D layer;
 in vec2 uv;
 out vec4 pixel;
@@ -14,8 +15,23 @@ vec3 highlight(vec2 at) {
     vec3 c = texture(layer,at).rgb;
     return c * smoothstep(.65,1.0,dot(c,luma));
 }
+// Limit sharpening to the local range, including coverage at transparent edges.
+vec4 reconstruct(vec2 p, vec4 c)
+{
+    if (renderScale <= 0.0 || renderScale >= 1.0) return c;
+    vec2 stepUV = 1.0 / vec2(textureSize(layer, 0));
+    vec4 a = texture(layer, p + vec2(stepUV.x, 0.0));
+    vec4 b = texture(layer, p - vec2(stepUV.x, 0.0));
+    vec4 d = texture(layer, p + vec2(0.0, stepUV.y));
+    vec4 e = texture(layer, p - vec2(0.0, stepUV.y));
+    vec4 lo = min(min(a, b), min(d, e)), hi = max(max(a, b), max(d, e));
+    float contrast = max(dot(hi.rgb - lo.rgb, luma), hi.a - lo.a);
+    float strength = (1.0 - renderScale) * (1.4 - smoothstep(.12, .65, contrast));
+    vec4 value = clamp(c + strength * (c - .25 * (a + b + d + e)), min(lo, c), max(hi, c));
+    return vec4(min(value.rgb, vec3(value.a)), value.a);
+}
 void main() {
-    vec4 value = texture(layer,uv);
+    vec4 value = reconstruct(uv, texture(layer,uv));
     vec3 color = mix(vec3(dot(value.rgb,luma)),value.rgb,1.0+effects.y);
     color = clamp(color*exp2(effects.x),0.0,value.a);
     if(effects.w>0.0) {
@@ -76,15 +92,17 @@ export function sceneEffects(gl,program,newTexture) {
         gl.disable(gl.SCISSOR_TEST);
         gl.clearColor(0,0,0,0);
         gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+        gl.scissor(0,0,w,h);
         gl.enable(gl.SCISSOR_TEST);
     }
 
-    function finish() {
+    function finish(scale) {
         gl.disable(gl.DEPTH_TEST);
         gl.bindTexture(gl.TEXTURE_2D,color);
         gl.useProgram(post.id);
         gl.bindVertexArray(post.vao);
         gl.uniform4fv(post.effects,effects);
+        gl.uniform1f(post.renderScale,scale);
         gl.drawArrays(gl.TRIANGLES,0,3);
     }
 

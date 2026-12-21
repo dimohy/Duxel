@@ -4,6 +4,10 @@ public sealed partial class UiImmediateContext
 {
     public UiRendererFrameMetrics GetRendererFrameMetrics() => _state.RendererFrameMetrics;
 
+    /// <summary>Request asynchronous timing of this submission on renderers with on-demand GPU profiling.
+    /// Use GetRendererFrameMetrics on subsequent frames. Zero means that no new sample is available.</summary>
+    public void RequestGpuTiming() => _state.GpuTimingRequested = true;
+
     /// <summary>Seconds the host waited for work between the last frame and this frame.</summary>
     public double HostIdleWaitSeconds { get; internal set; }
     public int DrainPresentedFrames(Span<UiRendererFrameMetrics> destination) => _state.DrainPresentedFrames(destination);

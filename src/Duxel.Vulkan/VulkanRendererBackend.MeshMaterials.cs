@@ -86,8 +86,8 @@ public sealed unsafe partial class VulkanRendererBackend
         {
             Second = Slot(material.Second),
             Third = Slot(material.Third),
-            Fourth = model == null ? 0 : Slot(material.Fourth),
-            Activation = (uint)(model?.Activation ?? 0),
+            Fourth = material.Fourth == default ? 0 : Slot(material.Fourth),
+            Activation = model == null ? (material.Fourth == default ? 0u : 1u) : (uint)model.Activation,
             Model = resident.Buffer.Address,
             SecondOffset = resident.SecondOffset,
             LastOffset = resident.LastOffset

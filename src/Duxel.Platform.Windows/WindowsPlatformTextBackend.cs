@@ -87,103 +87,111 @@ public sealed partial class WindowsPlatformTextBackend : IPlatformTextBackend, I
         {
             var lines = text.Split('\n');
             var lineRasters = new List<RasterizedLine>(lines.Length);
-            var maxWidth = 0;
-            var maxAdvance = 0f;
-            var lineAdvance = Math.Max(1, (int)MathF.Ceiling(fontSize));
-
-            for (var i = 0; i < lines.Length; i++)
-            {
-                var segment = lines[i];
-                if (segment.Length == 0)
-                {
-                    lineRasters.Add(new RasterizedLine(0, 0, ReadOnlyMemory<byte>.Empty, lineAdvance, 0f, 0f));
-                    continue;
-                }
-
-                if (!TryRasterizeInternal(fontPath, secondaryFontPath, segment, fontSize, out var segmentRaster,
-                    rightToLeft, letterSpacing, rasterizePixels))
-                {
-                    return false;
-                }
-
-                lineRasters.Add(segmentRaster);
-                maxAdvance = MathF.Max(maxAdvance, segmentRaster.Advance);
-                if (segmentRaster.Width > maxWidth)
-                {
-                    maxWidth = segmentRaster.Width;
-                }
-            }
-
-            var multilineWidth = Math.Max(1, maxWidth);
-            var multilineHeight = Math.Max(1, lineAdvance * lines.Length);
-            var logicalAdvance = letterSpacing == 0 ? multilineWidth : maxAdvance;
-            var firstLine = lineRasters[0];
-            var lineBaselines = new UiTextBaselines(firstLine.Baseline, (lines.Length - 1) * (float)lineAdvance + lineRasters[^1].Baseline);
-            if (!rasterizePixels)
-            {
-                line = new(multilineWidth, multilineHeight, ReadOnlyMemory<byte>.Empty, lineAdvance,
-                    firstLine.FontAscent, logicalAdvance) { LineBaselines = lineBaselines };
-                return true;
-            }
-            var pixelOwner = new PooledRasterPixels(checked(multilineWidth * multilineHeight * 4));
-            var transferred = false;
             try
             {
-                var multilinePixels = pixelOwner.Memory.Span;
+                var maxWidth = 0;
+                var maxAdvance = 0f;
+                var lineAdvance = Math.Max(1, (int)MathF.Ceiling(fontSize));
 
-                for (var lineIndex = 0; lineIndex < lineRasters.Count; lineIndex++)
+                for (var i = 0; i < lines.Length; i++)
                 {
-                    var segmentRaster = lineRasters[lineIndex];
-                    if (segmentRaster.Width <= 0 || segmentRaster.Height <= 0)
+                    var segment = lines[i];
+                    if (segment.Length == 0)
                     {
+                        lineRasters.Add(new RasterizedLine(0, 0, ReadOnlyMemory<byte>.Empty, lineAdvance, 0f, 0f));
                         continue;
                     }
 
-                    var yBase = lineIndex * lineAdvance;
-                    var segmentPixels = segmentRaster.Pixels.Span;
-                    for (var y = 0; y < segmentRaster.Height; y++)
+                    if (!TryRasterizeInternal(fontPath, secondaryFontPath, segment, fontSize, out var segmentRaster,
+                        rightToLeft, letterSpacing, rasterizePixels))
                     {
-                        var destY = yBase + y;
-                        if ((uint)destY >= (uint)multilineHeight)
+                        return false;
+                    }
+
+                    lineRasters.Add(segmentRaster);
+                    maxAdvance = MathF.Max(maxAdvance, segmentRaster.Advance);
+                    if (segmentRaster.Width > maxWidth)
+                    {
+                        maxWidth = segmentRaster.Width;
+                    }
+                }
+
+                var multilineWidth = Math.Max(1, maxWidth);
+                var multilineHeight = Math.Max(1, lineAdvance * lines.Length);
+                var logicalAdvance = letterSpacing == 0 ? multilineWidth : maxAdvance;
+                var firstLine = lineRasters[0];
+                var lineBaselines = new UiTextBaselines(firstLine.Baseline, (lines.Length - 1) * (float)lineAdvance + lineRasters[^1].Baseline);
+                if (!rasterizePixels)
+                {
+                    line = new(multilineWidth, multilineHeight, ReadOnlyMemory<byte>.Empty, lineAdvance,
+                        firstLine.FontAscent, logicalAdvance) { LineBaselines = lineBaselines };
+                    return true;
+                }
+                var pixelOwner = new PooledRasterPixels(checked(multilineWidth * multilineHeight * 4));
+                var transferred = false;
+                try
+                {
+                    var multilinePixels = pixelOwner.Memory.Span;
+
+                    for (var lineIndex = 0; lineIndex < lineRasters.Count; lineIndex++)
+                    {
+                        var segmentRaster = lineRasters[lineIndex];
+                        if (segmentRaster.Width <= 0 || segmentRaster.Height <= 0)
                         {
-                            break;
+                            continue;
                         }
 
-                        for (var x = 0; x < segmentRaster.Width; x++)
+                        var yBase = lineIndex * lineAdvance;
+                        var segmentPixels = segmentRaster.Pixels.Span;
+                        for (var y = 0; y < segmentRaster.Height; y++)
                         {
-                            if ((uint)x >= (uint)multilineWidth)
+                            var destY = yBase + y;
+                            if ((uint)destY >= (uint)multilineHeight)
                             {
                                 break;
                             }
 
-                            var srcIndex = (y * segmentRaster.Width + x) * 4;
-                            var alpha = segmentPixels[srcIndex + 3];
-                            if (alpha == 0)
+                            for (var x = 0; x < segmentRaster.Width; x++)
                             {
-                                continue;
-                            }
+                                if ((uint)x >= (uint)multilineWidth)
+                                {
+                                    break;
+                                }
 
-                            var dstIndex = (destY * multilineWidth + x) * 4;
-                            multilinePixels[dstIndex + 0] = segmentPixels[srcIndex + 0];
-                            multilinePixels[dstIndex + 1] = segmentPixels[srcIndex + 1];
-                            multilinePixels[dstIndex + 2] = segmentPixels[srcIndex + 2];
-                            multilinePixels[dstIndex + 3] = alpha;
+                                var srcIndex = (y * segmentRaster.Width + x) * 4;
+                                var alpha = segmentPixels[srcIndex + 3];
+                                if (alpha == 0)
+                                {
+                                    continue;
+                                }
+
+                                var dstIndex = (destY * multilineWidth + x) * 4;
+                                multilinePixels[dstIndex + 0] = segmentPixels[srcIndex + 0];
+                                multilinePixels[dstIndex + 1] = segmentPixels[srcIndex + 1];
+                                multilinePixels[dstIndex + 2] = segmentPixels[srcIndex + 2];
+                                multilinePixels[dstIndex + 3] = alpha;
+                            }
                         }
                     }
-                }
 
-                line = new RasterizedLine(multilineWidth, multilineHeight, pixelOwner.Memory, lineAdvance, firstLine.FontAscent, logicalAdvance)
+                    line = new RasterizedLine(multilineWidth, multilineHeight, pixelOwner.Memory, lineAdvance, firstLine.FontAscent, logicalAdvance)
+                    {
+                        PixelOwner = pixelOwner,
+                        LineBaselines = lineBaselines
+                    };
+                    transferred = true;
+                    return true;
+                }
+                finally
                 {
-                    PixelOwner = pixelOwner,
-                    LineBaselines = lineBaselines
-                };
-                transferred = true;
-                return true;
+                    if (!transferred)
+                        pixelOwner.Dispose();
+                }
             }
             finally
             {
-                if (!transferred)
-                    pixelOwner.Dispose();
+                foreach (var segment in lineRasters)
+                    segment.PixelOwner?.Dispose();
             }
         }
 
@@ -215,7 +223,7 @@ public sealed partial class WindowsPlatformTextBackend : IPlatformTextBackend, I
             var runs = BuildFontRuns(primary, secondary, text);
             if (runs.Count == 0)
                 return false;
-            var selectedText = string.Concat(runs.Select(run => run.Text));
+            var selectedText = runs.Count == 1 ? runs[0].Text : string.Concat(runs.Select(run => run.Text));
             var layout = WindowsDirectWriteGlyphRasterizer.ShapeContextualParagraph(primary, secondary,
                 selectedText, size * oversample, selectedFontRuns: runs, rightToLeft: rightToLeft, letterSpacing: letterSpacing * oversample);
             shaped = new(key, selectedText, runs[0].FontPath, layout);
@@ -226,130 +234,89 @@ public sealed partial class WindowsPlatformTextBackend : IPlatformTextBackend, I
         _lastMeasuredLine = !rasterizePixels && text.Length <= 256 ? shaped : null;
         text = shaped.Text;
         var paragraph = shaped.Paragraph;
-        var runResults = new List<(WindowsDirectWriteGlyphRasterizer.TextRunRasterizationResult Result, float PenX)>(paragraph.Runs.Length);
-        var penX = paragraph.Advance / oversample;
-
-        foreach (var run in paragraph.Runs)
+        var advance = paragraph.Advance / oversample;
+        var runsToDraw = new List<WindowsDirectWriteGlyphRasterizer.TextRunRasterizationResult>(paragraph.Runs.Length);
+        try
         {
-            if (!WindowsDirectWriteGlyphRasterizer.Instance.TryRasterizeTextRun(
-                    run.FontPath, text, size, oversample, sourceScale: 1f, renderScale: 1f, out var result, rasterizePixels,
-                    run.Raster with
-                    {
-                        OriginY = run.Raster.OriginY + paragraph.Baseline
-                    }))
+            float minX = 0, maxX = advance, minY = float.PositiveInfinity, maxY = float.NegativeInfinity;
+            foreach (var run in paragraph.Runs)
             {
-                return false;
+                if (!WindowsDirectWriteGlyphRasterizer.Instance.TryRasterizeTextRun(
+                        run.FontPath, text, size, oversample, sourceScale: 1f, renderScale: 1f, out var result, rasterizePixels,
+                        run.Raster with { OriginY = run.Raster.OriginY + paragraph.Baseline }))
+                    return false;
+                if (result.Width == 0 || result.Height == 0)
+                    continue;
+
+                runsToDraw.Add(result);
+                minX = MathF.Min(minX, result.OffsetX);
+                maxX = MathF.Max(maxX, result.OffsetX + (float)result.Width);
+                minY = MathF.Min(minY, result.OffsetY);
+                maxY = MathF.Max(maxY, result.OffsetY + (float)result.Height);
             }
 
-            if (result.Width > 0 && result.Height > 0)
+            if (runsToDraw.Count == 0)
             {
-                runResults.Add((result, 0));
-            }
-        }
-
-        if (runResults.Count == 0)
-        {
-            if (!WindowsDirectWriteGlyphRasterizer.TryGetFontMetrics(shaped.FirstFont, size, out var metrics))
-                return false;
-            line = new(0, 0, ReadOnlyMemory<byte>.Empty, 0, metrics.Ascent, penX);
-            return true;
-        }
-
-        var minX = 0f;
-        var maxX = penX;
-        var minY = float.PositiveInfinity;
-        var maxY = float.NegativeInfinity;
-
-        for (var i = 0; i < runResults.Count; i++)
-        {
-            var (r, px) = runResults[i];
-            var left = px + r.OffsetX;
-            var right = left + r.Width;
-            var top = (float)r.OffsetY;
-            var bottom = top + r.Height;
-
-            if (left < minX)
-            {
-                minX = left;
+                if (!WindowsDirectWriteGlyphRasterizer.TryGetFontMetrics(shaped.FirstFont, size, out var metrics))
+                    return false;
+                line = new(0, 0, ReadOnlyMemory<byte>.Empty, 0, metrics.Ascent, advance);
+                return true;
             }
 
-            if (right > maxX)
-            {
-                maxX = right;
-            }
+            var width = Math.Max(1, (int)MathF.Ceiling(maxX - minX));
+            var height = Math.Max(1, (int)MathF.Ceiling(maxY - minY));
+            var baseline = paragraph.Baseline / oversample - minY;
+            line = new(width, height, ReadOnlyMemory<byte>.Empty, baseline, runsToDraw[0].Baseline, advance) { OriginX = minX };
+            if (!rasterizePixels)
+                return true;
 
-            if (top < minY)
+            var owner = new PooledRasterPixels(checked(width * height * 4));
+            try
             {
-                minY = top;
-            }
-
-            if (bottom > maxY)
-            {
-                maxY = bottom;
-            }
-        }
-
-        var totalWidth = Math.Max(1, (int)MathF.Ceiling(maxX - minX));
-        var totalHeight = Math.Max(1, (int)MathF.Ceiling(maxY - minY));
-        var baseline = paragraph.Baseline / oversample - minY;
-        var fontAscent = runResults.Count > 0 ? runResults[0].Result.Baseline : baseline;
-        if (!rasterizePixels)
-        {
-            line = new(totalWidth, totalHeight, ReadOnlyMemory<byte>.Empty, baseline, fontAscent, penX)
-            {
-                OriginX = minX
-            };
-            return true;
-        }
-        var pixels = new byte[totalWidth * totalHeight * 4];
-
-        for (var i = 0; i < runResults.Count; i++)
-        {
-            var (r, px) = runResults[i];
-            var baseX = (int)MathF.Floor(px + r.OffsetX - minX);
-            var baseY = (int)MathF.Floor(r.OffsetY - minY);
-            var rgb = r.Rgb;
-
-            for (var y = 0; y < r.Height; y++)
-            {
-                for (var x = 0; x < r.Width; x++)
+                var pixels = owner.Memory.Span;
+                foreach (var run in runsToDraw)
                 {
-                    var srcIdx = y * r.Width + x;
-                    var a = r.Alpha[srcIdx];
-                    if (a == 0)
+                    int x = (int)MathF.Floor(run.OffsetX - minX);
+                    int y = (int)MathF.Floor(run.OffsetY - minY);
+                    var alpha = run.Coverage.Alpha.Span;
+                    var rgb = run.Coverage.Rgb.Span;
+                    for (int row = 0; row < run.Height; row++)
                     {
-                        continue;
-                    }
-
-                    var dstX = baseX + x;
-                    var dstY = baseY + y;
-                    if ((uint)dstX >= (uint)totalWidth || (uint)dstY >= (uint)totalHeight)
-                    {
-                        continue;
-                    }
-
-                    var idx = (dstY * totalWidth + dstX) * 4;
-                    if (rgb is not null)
-                    {
-                        var rgbIdx = srcIdx * 3;
-                        pixels[idx] = rgb[rgbIdx];
-                        pixels[idx + 1] = rgb[rgbIdx + 1];
-                        pixels[idx + 2] = rgb[rgbIdx + 2];
-                        pixels[idx + 3] = a;
-                    }
-                    else
-                    {
-                        pixels[idx] = a;
-                        pixels[idx + 1] = a;
-                        pixels[idx + 2] = a;
-                        pixels[idx + 3] = a;
+                        var destination = ((y + row) * width + x) * 4;
+                        for (int column = 0; column < run.Width; column++, destination += 4)
+                        {
+                            var index = row * run.Width + column;
+                            var a = alpha[index];
+                            if (a == 0)
+                                continue;
+                            if (rgb.IsEmpty)
+                            {
+                                pixels.Slice(destination, 4).Fill(a);
+                                continue;
+                            }
+                            var source = index * 3;
+                            pixels[destination] = rgb[source];
+                            pixels[destination + 1] = rgb[source + 1];
+                            pixels[destination + 2] = rgb[source + 2];
+                            pixels[destination + 3] = a;
+                        }
                     }
                 }
+
+                line = line with { Pixels = owner.Memory, PixelOwner = owner };
+                return true;
+            }
+            finally
+            {
+                if (line.PixelOwner is null)
+                    owner.Dispose();
             }
         }
-
-        line = new RasterizedLine(totalWidth, totalHeight, pixels, baseline, fontAscent, penX) { OriginX = minX };
-        return true;
+        finally
+        {
+            foreach (var run in runsToDraw)
+                run.Coverage.Dispose();
+        }
     }
 
     internal static List<FontRun> BuildFontRuns(string primaryFontPath, string? secondaryFontPath, string text)
@@ -449,31 +416,6 @@ public sealed partial class WindowsPlatformTextBackend : IPlatformTextBackend, I
         internal IMemoryOwner<byte>? PixelOwner
         {
             get; init;
-        }
-    }
-
-    private sealed class PooledRasterPixels : IMemoryOwner<byte>
-    {
-        private byte[]? _buffer;
-        private readonly int _length;
-        internal PooledRasterPixels(int length)
-        {
-            _length = length;
-            _buffer = ArrayPool<byte>.Shared.Rent(length);
-            _buffer.AsSpan(0, length).Clear();
-        }
-        public Memory<byte> Memory
-        {
-            get
-            {
-                ObjectDisposedException.ThrowIf(_buffer is null, this);
-                return _buffer.AsMemory(0, _length);
-            }
-        }
-        public void Dispose()
-        {
-            if (Interlocked.Exchange(ref _buffer, null) is { } buffer)
-                ArrayPool<byte>.Shared.Return(buffer);
         }
     }
 }

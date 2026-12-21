@@ -43,7 +43,8 @@ public sealed class UiPreparedMaterial
         Validate(baseColor);
         Validate(normal);
         Validate(arm);
-        if (!features.BlockCompression || !features.MaterialMaps)
+        bool Fits(UiImageData image) => features.Supports(UiTextureFormat.Bc1RgbUnorm, image.Width, image.Height);
+        if (!features.MaterialMaps || !Fits(baseColor) || !Fits(normal) || !Fits(arm))
             return new(new UiDecodedMaterial(baseColor, features.MaterialMaps ? normal : null, features.MaterialMaps ? arm : null));
         return new(new UiBlockMaterial(
             UiBlockTexture.Encode(baseColor, UiTextureFormat.Bc1RgbUnorm, cancellationToken),
@@ -62,6 +63,15 @@ public sealed class UiPreparedMaterial
 
 public sealed partial class UiTsncTextureSet
 {
+    /// <summary>True if all four latent surfaces can be sampled at their original sizes.</summary>
+    public bool SupportsInline(UiTextureFeatures features)
+    {
+        if (!features.Tsnc) return false;
+        foreach (var plane in Planes)
+            if (!features.Supports(plane.Format, plane.Width, plane.Height)) return false;
+        return true;
+    }
+
     /// <summary>
     /// Prepare for the selected renderer. Without BC, decode at load time. Without mapped meshes,
     /// decode only the base color. Optional caching stores the converted blocks in Duxel's shared cache.
@@ -72,7 +82,9 @@ public sealed partial class UiTsncTextureSet
         cancellationToken.ThrowIfCancellationRequested();
         if (mode is not (UiTsncMode.Blocks or UiTsncMode.Inline or UiTsncMode.Decoded))
             throw new ArgumentOutOfRangeException(nameof(mode));
-        if (!features.Tsnc || mode == UiTsncMode.Decoded)
+        if (mode == UiTsncMode.Decoded || !features.Tsnc
+            || (mode == UiTsncMode.Inline ? !SupportsInline(features)
+                : !features.Supports(UiTextureFormat.Bc1RgbUnorm, _planes.Max(p => p.Width), _planes.Max(p => p.Height))))
             return new(DecodeAtLoad(!features.MaterialMaps, cancellationToken));
         if (mode == UiTsncMode.Inline) return new(this);
         if (!useDiskCache || OperatingSystem.IsBrowser() || DuxelRuntimeCache.GetDirectory() is not { } directory)

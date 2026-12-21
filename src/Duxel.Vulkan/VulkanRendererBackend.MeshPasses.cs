@@ -40,11 +40,13 @@ public sealed unsafe partial class VulkanRendererBackend
     private readonly List<MeshPass> _meshPasses = [];
     private int _meshPassCount, _meshOffscreenCalls, _meshShadowCalls, _meshPostPasses;
     private ulong _meshEffectTargetBytes;
+    private long _meshColorPixels;
 
     private void ResetMeshPasses()
     {
         _meshPassCount = _meshOffscreenCalls = _meshShadowCalls = _meshPostPasses = 0;
         _meshEffectTargetBytes = 0;
+        _meshColorPixels = 0;
     }
 
     private MeshPass? PrepareMeshPass(UiDrawList list, UiVector2 scale)
@@ -99,8 +101,10 @@ public sealed unsafe partial class VulkanRendererBackend
                     CreateCustomDepthPipeline(LoadEmbeddedShader("Duxel.Vulkan.Shaders.mesh_post.vert.spv"),
                         LoadEmbeddedShader("Duxel.Vulkan.Shaders.mesh_post.frag.spv"), pipeline, DepthPass.Composite);
             var area = list.Scene3D!.Value.Viewport!.Value;
-            var width = Math.Max(1, checked((int)MathF.Round(area.Width * scale.X)));
-            var height = Math.Max(1, checked((int)MathF.Round(area.Height * scale.Y)));
+            float resolution = first.View.PostEffects.RenderScale;
+            int Size(float pixels) => Math.Max(1, checked((int)MathF.Round(MathF.Round(pixels) * resolution, MidpointRounding.AwayFromZero)));
+            int width = Size(area.Width * scale.X), height = Size(area.Height * scale.Y);
+            _meshColorPixels += (long)width * height;
             EnsureMeshTarget(ref pass.Post, width, height, _swapchainFormat, _msaaSampleCount);
         }
         else ReleaseMeshTarget(ref pass.Post, true);

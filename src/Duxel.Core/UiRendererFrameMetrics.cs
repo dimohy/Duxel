@@ -16,6 +16,8 @@ public readonly record struct UiRendererFrameMetrics(
     public int MeshDrawCalls { get; init; }
     public int ShadowDrawCalls { get; init; }
     public int MeshPostPasses { get; init; }
+    /// <summary>Color pixels in offscreen mesh layers, before upscaling. Excludes MSAA samples and shadow maps.</summary>
+    public long MeshColorPixels { get; init; }
     public ulong MeshEffectTargetBytes { get; init; }
     public int MeshInstances { get; init; }
     public long MeshTriangles { get; init; }

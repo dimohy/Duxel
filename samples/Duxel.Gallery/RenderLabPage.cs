@@ -129,7 +129,12 @@ internal abstract class RenderLabPage : IObserverPage, IObserverNaturalPage, IGa
                     if (ui.IsPresentationPass)
                         draw.AddRectFilledMultiColor(area, new(14, 29, 54), new(32, 48, 81), new(20, 55, 73), new(11, 39, 52));
                     _viewport = new(area.Width, area.Height);
+                    // The column measured the caption before the first draw. Give the first
+                    // reading a layout pass, but never keep a per-frame build counter running.
+                    bool firstReading = Status.Length == 0;
                     Draw(ui, area);
+                    if (ui.IsPresentationPass && firstReading && Status.Length != 0)
+                        ui.RequestFrameAt(ui.GetTime());
                 }
                 finally { ui.PopClipRect(); }
             }

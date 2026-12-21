@@ -86,22 +86,111 @@ fn visibility(p: vec3f, normal: vec3f) -> f32 {
     }
     return 1.0-blocked*scene.shadow.x*(1.0-smoothstep(.9,1.0,edge))/total;
 }
+// Reconstruct the tangent frame from UV derivatives, including mirrored islands.
+// Keep this path out of ordinary, unmapped draws.
+@group(0) @binding(5) var normalMap: texture_2d<f32>;
+@group(0) @binding(6) var armMap: texture_2d<f32>;
+fn materialNormal(q: Sample, n: vec3f, xy: vec2f) -> vec3f {
+    let dx = dpdx(q.world);
+    let dy = dpdy(q.world);
+    let sx = dpdx(q.uv);
+    let sy = dpdy(q.uv);
+    let tangent = dx*sy.y-dy*sx.y;
+    let b = dy*sx.x-dx*sy.x;
+    let det = sx.x*sy.y-sy.x*sx.y;
+    let t = tangent-n*dot(n,tangent);
+    if abs(det)<1e-16 || dot(t,t)<1e-20 { return n; }
+    let u = normalize(t)*sign(det);
+    let v = cross(n,u);
+    let z = sqrt(max(0.0,1.0-dot(xy,xy)));
+    let mapped = u*xy.x+v*(xy.y*sign(dot(v,b)*det))+n*z;
+    if dot(mapped,mapped)>1e-12 { return normalize(mapped); }
+    return n;
+}
+fn geometricNormal(q: Sample) -> vec3f {
+    if dot(q.normal,q.normal)<1e-12 { return vec3f(0,1,0); }
+    return normalize(q.normal);
+}
 @fragment fn material(q: Sample) -> @location(0) vec4f {
-    let texel = textureSampleLevel(image,linear,q.uv,0);
+    return shade(q,geometricNormal(q),vec3f(1),textureSampleLevel(image,linear,q.uv,0));
+}
+@fragment fn mappedMaterial(q: Sample) -> @location(0) vec4f {
+    let xy = textureSampleLevel(normalMap,linear,q.uv,0).rg*2.0-1.0;
+    let arm = textureSampleLevel(armMap,linear,q.uv,0).rgb;
+    return shade(q,materialNormal(q,geometricNormal(q),xy),arm,textureSampleLevel(image,linear,q.uv,0));
+}
+// TSNC v2. The CPU packs the same input-major vec4 rows used by the Vulkan shaders.
+struct Decoder {
+    groups: u32, activation: u32, reserved: vec2u,
+    weights: array<vec4f>
+}
+@group(0) @binding(7) var latent3: texture_2d<f32>;
+@group(0) @binding(8) var<storage, read> net: Decoder;
+fn activate(x: vec4f) -> vec4f {
+    if net.activation==0u { return max(x,vec4f(0)); }
+    if net.activation==1u { return x/(1.0+exp(-x)); }
+    return .5*x*(1.0+x*inverseSqrt(.544790+x*x));
+}
+@fragment fn pairedMaterial(q: Sample) -> @location(0) vec4f {
+    let rg = textureSampleLevel(image,linear,q.uv,0).rg;
+    let xy = textureSampleLevel(normalMap,linear,q.uv,0).rg*2.0-1.0;
+    let factors = textureSampleLevel(armMap,linear,q.uv,0).rg;
+    let pair = textureSampleLevel(latent3,linear,q.uv,0).rg;
+    return shade(q,materialNormal(q,geometricNormal(q),xy),vec3f(factors,pair.y),vec4f(rg,pair.x,1));
+}
+@fragment fn neuralMaterial(q: Sample) -> @location(0) vec4f {
+    let a = textureSampleLevel(image,linear,q.uv,0).rgb;
+    let b = textureSampleLevel(normalMap,linear,q.uv,0).rgb;
+    let c = textureSampleLevel(armMap,linear,q.uv,0).rgb;
+    let d = textureSampleLevel(latent3,linear,q.uv,0).rgb;
+    let latent = array<vec4f,3>(vec4f(a,b.x),vec4f(b.yz,c.xy),vec4f(c.z,d));
+    let groups = net.groups;
+    let width = groups*4u;
+    var h0: array<vec4f,8>;
+    var h1: array<vec4f,8>;
+    for (var g=0u;g<groups;g++) {
+        var sum = net.weights[12u*groups+g];
+        for (var i=0u;i<12u;i++) {
+            sum = fma(net.weights[i*groups+g],vec4f(latent[i/4u][i%4u]),sum);
+        }
+        h0[g] = activate(sum);
+    }
+    let second = 13u*groups;
+    for (var g=0u;g<groups;g++) {
+        var sum = net.weights[second+width*groups+g];
+        for (var i=0u;i<width;i++) {
+            sum = fma(net.weights[second+i*groups+g],vec4f(h0[i/4u][i%4u]),sum);
+        }
+        h1[g] = activate(sum);
+    }
+    let last = (14u+width)*groups;
+    var result: array<vec4f,3>;
+    for (var g=0u;g<3u;g++) {
+        var sum = net.weights[last+width*3u+g];
+        for (var i=0u;i<width;i++) {
+            sum = fma(net.weights[last+i*3u+g],vec4f(h1[i/4u][i%4u]),sum);
+        }
+        result[g] = saturate(sum);
+    }
+    let xy = vec2f(result[0].w,result[1].x)*2.0-1.0;
+    let arm = vec3f(result[1].zw,result[2].x);
+    return shade(q,materialNormal(q,geometricNormal(q),xy),arm,vec4f(result[0].xyz,1));
+}
+fn shade(q: Sample, n: vec3f, arm: vec3f, texel: vec4f) -> vec4f {
+    let factors = q.surface.xy*arm.gb;
     let alpha = scene.opacity*select(1.0,q.color.a,q.mode==3u);
     if alpha<=0 || texel.a*q.color.a<q.surface.z { discard; }
     var base = select(q.color.rgb*texel.rgb,q.color.rgb,q.mode==3u);
     let ray = scene.eyeAmbient.xyz-q.world;
     let dist = length(ray);
-    let n = normalize(q.normal);
     if q.mode==0u {
         let l = normalize(scene.sun.xyz);
         let diffuse = max(0.0,dot(n,l));
         let h = ray/max(dist,.00001)+l;
-        let spec = pow(max(0.0,dot(n,h/max(length(h),.00001))),mix(96.0,4.0,q.surface.x));
-        let f0 = mix(vec3f(.1),base,q.surface.y);
-        let direct = (base*(1.0-.5*q.surface.y)+f0*spec*(1.0-q.surface.x))*diffuse;
-        var lit = base*scene.eyeAmbient.w*(.84+.16*n.y)+direct*scene.lightFog.xyz*scene.sun.w*visibility(q.world,n);
+        let spec = pow(max(0.0,dot(n,h/max(length(h),.00001))),mix(96.0,4.0,factors.x));
+        let f0 = mix(vec3f(.1),base,factors.y);
+        let direct = (base*(1.0-.5*factors.y)+f0*spec*(1.0-factors.x))*diffuse;
+        var lit = base*(scene.eyeAmbient.w*arm.r)*(.84+.16*n.y)+direct*scene.lightFog.xyz*scene.sun.w*visibility(q.world,n);
         if scene.pointColor.w>0 {
             let toLight = scene.pointRange.xyz-q.world;
             let d2 = dot(toLight,toLight);
@@ -127,7 +216,7 @@ struct Corner { @builtin(position) pos: vec4f, @location(0) uv: vec2f }
 `;
 
 export const compositeShader = fullscreen + /* wgsl */ `
-struct Post { factors: vec4f, bounds: vec4f }
+struct Post { factors: vec4f, bounds: vec4f, scale: f32 }
 @group(0) @binding(0) var<uniform> post: Post;
 @group(0) @binding(1) var layer: texture_2d<f32>;
 @group(0) @binding(2) var linear: sampler;
@@ -136,9 +225,23 @@ fn highlight(uv: vec2f) -> vec3f {
     let c = textureSampleLevel(layer,linear,uv,0).rgb;
     return c*smoothstep(.65,1.0,dot(c,luma));
 }
+fn reconstruct(p: vec2f, c: vec4f) -> vec4f {
+    if post.scale>=1 { return c; }
+    let stepUV = 1.0/vec2f(textureDimensions(layer));
+    let a = textureSampleLevel(layer,linear,p+vec2f(stepUV.x,0),0);
+    let b = textureSampleLevel(layer,linear,p-vec2f(stepUV.x,0),0);
+    let d = textureSampleLevel(layer,linear,p+vec2f(0,stepUV.y),0);
+    let e = textureSampleLevel(layer,linear,p-vec2f(0,stepUV.y),0);
+    let lo = min(min(a,b),min(d,e));
+    let hi = max(max(a,b),max(d,e));
+    let contrast = max(dot(hi.rgb-lo.rgb,luma),hi.a-lo.a);
+    let strength = (1.0-post.scale)*(1.4-smoothstep(.12,.65,contrast));
+    let value = clamp(c+strength*(c-.25*(a+b+d+e)),min(lo,c),max(hi,c));
+    return vec4f(min(value.rgb,vec3f(value.a)),value.a);
+}
 @fragment fn composite(q: Corner) -> @location(0) vec4f {
     let uv = (q.pos.xy-post.bounds.xy)/post.bounds.zw;
-    let t = textureSampleLevel(layer,linear,uv,0);
+    let t = reconstruct(uv, textureSampleLevel(layer,linear,uv,0));
     let fx = post.factors;
     var color = mix(vec3f(dot(t.rgb,luma)),t.rgb,1.0+fx.y);
     color = clamp(color*exp2(fx.x),vec3f(0),vec3f(t.a));

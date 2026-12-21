@@ -138,6 +138,11 @@ if (args is [var compressionOutput, "texture-compression", .. var bundles])
     return;
 }
 
+if (args is [var scalingOutput, "mesh-scale-benchmark"])
+{
+    MeshPassBenchmark.RunScaling(scalingOutput);
+    return;
+}
 if (args is [var meshPassOutput, "mesh-pass-benchmark", .. var meshOptions] && meshOptions is [] or ["vsync"])
 {
     MeshPassBenchmark.Run(meshPassOutput, meshOptions.Length != 0);

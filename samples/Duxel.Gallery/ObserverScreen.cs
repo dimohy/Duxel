@@ -23,11 +23,13 @@ internal sealed partial class ObserverScreen : UiScreen, IDisposable
 
     private readonly IObserverPage[] _pages;
     private readonly MaterialLabPage _materials = new();
+    private readonly PortableTexturePage _portable = new();
     private readonly FontAtlasPage _atlas = new();
     private readonly ImmediateControlsPage _immediateControls = new();
     internal void ReleaseLabTextures(UiImmediateContext ui, string? active = null)
     {
         if (active != MaterialLabPage.PageTitle) _materials.Release(ui);
+        if (active != PortableTexturePage.PageTitle) _portable.Release(ui);
         if (active != FontAtlasPage.PageTitle) _atlas.Release(ui);
         if (active != _immediateControls.Title) _immediateControls.Screen.ReleaseImage(ui);
     }
@@ -316,6 +318,7 @@ internal sealed partial class ObserverScreen : UiScreen, IDisposable
             new BezierPage(),
             new WindpostPage(),
             _materials,
+            _portable,
             _atlas,
             new ParticleSimulationPage(),
             SvgPage,

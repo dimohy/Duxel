@@ -45,13 +45,16 @@ internal sealed unsafe partial class WindowsDirectWriteGlyphRasterizer
                 {
                     Marshal.ThrowExceptionForHR(CreateGlyphRunAnalysis(ref run, run.FontEmSize, out analysis,
                         paragraph.Origin.X * oversample, paragraph.Origin.Y * oversample));
-                    if (!TryExtractAlphaTexture(analysis, out var alpha, out var rgb, out var width, out var height,
+                    if (!TryExtractAlphaTexture(analysis, out var coverage, out var width, out var height,
                         out var left, out var top, rasterizePixels: true))
                         return new(0, 0, ReadOnlyMemory<byte>.Empty, default);
+                    using var source = coverage;
+                    var alpha = source.Alpha.Span;
+                    var rgb = source.Rgb.Span;
                     if (oversample > 1)
                     {
                         alpha = Downsample(alpha, width, height, oversample, out width, out height);
-                        rgb = null;
+                        rgb = default;
                         left = (int)MathF.Floor(left / (float)oversample);
                         top = (int)MathF.Floor(top / (float)oversample);
                     }
@@ -59,7 +62,7 @@ internal sealed unsafe partial class WindowsDirectWriteGlyphRasterizer
                     for (var index = 0; index < alpha.Length; index++)
                     {
                         for (var channel = 0; channel < 3; channel++)
-                            pixels[index * 4 + channel] = rgb is null ? alpha[index] : rgb[index * 3 + channel];
+                            pixels[index * 4 + channel] = rgb.IsEmpty ? alpha[index] : rgb[index * 3 + channel];
                         pixels[index * 4 + 3] = alpha[index];
                     }
                     return new(width, height, pixels, new(left, top));

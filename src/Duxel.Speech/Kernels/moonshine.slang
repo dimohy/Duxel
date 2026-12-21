@@ -189,7 +189,7 @@ void embedToken(uint3 tid : SV_DispatchThreadID)
 {
     if (tid.x < 288)
     {
-        uint id = uint(S[0]);
+        uint id = uint(S[c.b.z != 0 && S[1] > 0 ? 5 : 0]);
         uint row = c.b.x + 64000 + id * 72;
         int val = int(W[row + (tid.x >> 2)] << (24 - (tid.x % 4) * 8)) >> 24;
         S[c.b.y + tid.x] = float(val) * asfloat(W[c.b.x + id]);
@@ -247,8 +247,24 @@ void chooseToken(uint i : SV_GroupIndex)
     float density = reduce128(i, S[j+2] * exp(score - best.x), false);
     if (i == 0)
     {
-        S[0] = best.y;
+        if (c.b.y != 0)
+        {
+            // Score a proposed path against the full vocabulary. The host
+            // receives log P(end) and log P(next), never the proposed text.
+            uint step = uint(S[1]);
+            uint word = 2 + (step >> 1);
+            uint4 codes = word < 4 ? c.b : (word < 8 ? c.d : c.pad);
+            uint token = (codes[word & 3] >> (16 * (step & 1))) & 65535;
+            float logSum = best.x + log(density);
+            S[0] = S[c.b.y + 2] - logSum;
+            S[2] = S[c.b.y + token] - logSum;
+            S[5] = float(token);
+        }
+        else
+        {
+            S[0] = best.y;
+            S[2] = -log(density);
+        }
         S[1] += 1;
-        S[2] = -log(density);
     }
 }

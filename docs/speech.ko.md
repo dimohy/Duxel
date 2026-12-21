@@ -14,11 +14,19 @@ static async Task<string> ListenAsync(short[] pcm, Uri model, string cache, Canc
     await using var speech = await MoonshineTiny.OpenAsync(
         SpeechLanguage.Korean, model, cache, cancel);
     var result = await speech.RecognizeAsync(pcm, cancel);
-    return result.Complete ? result.Text : string.Empty;
+    return result.IsUsable() ? result.Text : string.Empty;
 }
 ```
 
-영어 음성에는 영어 모델과 `SpeechLanguage.English`를 사용하세요. 한 번에 한 언어를 선택합니다. 한영을 섞어 말하거나 배경 음악이 들릴 때, 이름을 말할 때 잘못 인식할 수 있습니다. `Complete`와 `MeanLogProbability`를 확인하고, 게시판에는 사용자가 초안을 확인한 뒤에 올리세요. `SpeechLexicon.Correct`는 사전에 등록한 단어와 별칭을 찾고, 발음 보정을 켠 한글 단어는 후보가 뚜렷할 때만 바꿉니다. 음성으로 인식한 글에만 적용하세요.
+영어를 받아쓸 때는 영어 모델과 `SpeechLanguage.English`를 사용하세요. 한 번에 한 언어만 선택할 수 있습니다. 한영을 섞어 말하거나 이름을 말할 때는 잘못 받아쓸 수 있습니다. 게시하기 전에 사용자가 초안을 확인할 수 있게 하세요.
+
+## 소리와 인식 결과 확인하기
+
+`RecognizeAsync`는 큰 소리가 들어와도 말소리의 주기성과 음량 변화가 충분한지 먼저 살핍니다. 박수나 키보드 소리처럼 말소리로 보기 어려우면 모델을 실행하지 않고 빈 문자열을 돌려줍니다. 인식한 뒤에는 토큰의 평균 점수와 확신이 낮은 토큰의 비율을 함께 봅니다. 짧고 불분명한 답은 음성 앞에 잠깐의 무음을 넣어 같은 글자가 나오는지 확인할 수 있습니다.
+
+한국어로 ‘가나다라마바사’처럼 자음을 순서대로 읽은 것으로 보이면 같은 녹음으로 각 음절과 그 자리에서 읽기를 끝낼 가능성을 대조합니다. 근거가 약한 음절은 재생 속도를 조금 늦춰 한 번 더 확인하기도 합니다. 근거가 부족하면 처음 인식한 결과를 유지합니다. 이 과정에는 추가 추론 시간이 들며 별도 모델을 받지 않습니다.
+
+`IsUsable()`은 끝까지 인식한 글에 읽을 수 있는 문자가 있고 점수가 기준을 통과했을 때만 참입니다. `MeanLogProbability`는 선택한 후보들 사이에서 계산한 평균 로그 확률입니다. 단어를 맞힐 확률로 해석하지 마세요. 작은 목소리는 누락될 수 있고 기침이나 다른 사람의 목소리가 글로 바뀔 수도 있습니다. 이 검사를 통과한 글에만 `SpeechLexicon.Correct`를 적용해 등록한 단어와 별칭, 발음이 분명한 한국어 후보를 보정하세요.
 
 ## 모델 준비와 배포
 
