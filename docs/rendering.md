@@ -83,7 +83,7 @@ When permanently removing a scene from a long-lived view, call `_lake.Remove(ui)
 
 ## Scale 3D rendering independently
 
-In Duxel 0.6.4, set `UiMeshPostEffects.RenderScale` on a mesh view to a value between 0.5 and 1. The default is 1. A 0.5 setting halves both dimensions of the color and depth buffers, producing about a quarter of the pixels. The composite pass scales the scene back to the original viewport and sharpens edges. Text, controls and shadow maps retain their sizes. Use full resolution for precise surface inspection.
+In Duxel 0.6.5, set `UiMeshPostEffects.RenderScale` on a mesh view to a value between 0.5 and 1. The default is 1. A 0.5 setting halves both dimensions of the color and depth buffers, producing about a quarter of the pixels. The composite pass scales the scene back to the original viewport and sharpens edges. Text, controls and shadow maps retain their sizes. Use full resolution for precise surface inspection.
 
 To select a scale automatically, keep one [UiDynamicResolution](../src/Duxel.Core/UiDynamicResolution.cs) per scene. Enable renderer frame metrics on desktop. Use the following pattern in the corresponding sections of your screen.
 

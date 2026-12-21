@@ -1,5 +1,9 @@
 # Duxel version history
 
+## 0.6.5
+
+- In `CodeView` and `CodeEditor`, press **Shift+Down** on the final row of the document to extend the selection through the final character. This also works when a long line wraps. **Down** alone still clears the selection.
+
 ## 0.6.4
 
 - [Local dictation](speech.md) better distinguishes a ringing clap from a brief reply. When a long sound produces a sparse or repetitive draft, the recognizer checks the letters again with a different start time.

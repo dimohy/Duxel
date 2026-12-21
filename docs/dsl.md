@@ -4,7 +4,7 @@ Write Duxel views in YAML and save them as `.duxel` files. The `Duxel.Dsl` sourc
 
 ## Run Quick Note
 
-Install the [.NET 11 SDK](https://dotnet.microsoft.com/en-us/download/dotnet/11.0) and use a graphical desktop with Vulkan. Clone Duxel and run these commands from the repository root. Keep [the YAML view](../samples/fba/fluent_dsl_quickstart/QuickNote.duxel) beside [the C# entry file](../samples/fba/fluent_dsl_quickstart/app.cs). This Fluent 2 sample uses [Duxel.Dsl 0.6.4](https://www.nuget.org/packages/Duxel.Dsl/0.6.4). The package adds the adjacent `.duxel` files to the build and watcher.
+Install the [.NET 11 SDK](https://dotnet.microsoft.com/en-us/download/dotnet/11.0) and use a graphical desktop with Vulkan. Clone Duxel and run these commands from the repository root. Keep [the YAML view](../samples/fba/fluent_dsl_quickstart/QuickNote.duxel) beside [the C# entry file](../samples/fba/fluent_dsl_quickstart/app.cs). This Fluent 2 sample uses [Duxel.Dsl 0.6.5](https://www.nuget.org/packages/Duxel.Dsl/0.6.5). The package adds the adjacent `.duxel` files to the build and watcher.
 
 ~~~powershell
 dotnet run --file samples/fba/fluent_dsl_quickstart/app.cs
@@ -68,22 +68,22 @@ In a file-based app, reference `Duxel.Dsl` and the widget set you intend to use.
 For Fluent 2, add these directives and use `using: [Fluent, Dux]` in the `.duxel` view.
 
 ~~~csharp
-#:package Duxel.Dsl@0.6.4
-#:package Duxel.Fluent2@0.6.4
+#:package Duxel.Dsl@0.6.5
+#:package Duxel.Fluent2@0.6.5
 ~~~
 
 For Material 3, add these directives and use `using: [Material, Dux]` in the `.duxel` view.
 
 ~~~csharp
-#:package Duxel.Dsl@0.6.4
-#:package Duxel.Material3@0.6.4
+#:package Duxel.Dsl@0.6.5
+#:package Duxel.Material3@0.6.5
 ~~~
 
 Both use `DslHost.Run(options, args)` from `Duxel.Generated.Views`. When moving an existing app to a release that provides `Duxel.Dsl`, replace the `Duxel.FluentDsl` package reference with `Duxel.Dsl` and use the same release version for the widget packages. Keep the existing `.duxel` files and their imports. The previous `FluentDslHost.Run` entry point remains available for existing apps.
 
 A view can use both sets when the app references both widget packages. Qualify shared widget names, such as `Fluent.Text` and `Material.Text`, to choose the intended widget.
 
-For [Liquid Glass views](liquid-glass.md#write-a-yaml-view), reference `Duxel.Dsl` and `Duxel.LiquidGlass` at version 0.6.4 and import `using: [Dux, Glass]`. Use `Glass.Button` to disambiguate when multiple sets are in scope.
+For [Liquid Glass views](liquid-glass.md#write-a-yaml-view), reference `Duxel.Dsl` and `Duxel.LiquidGlass` at version 0.6.5 and import `using: [Dux, Glass]`. Use `Glass.Button` to disambiguate when multiple sets are in scope.
 
 ~~~yaml
 schema: 1
