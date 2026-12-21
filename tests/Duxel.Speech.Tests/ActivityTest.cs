@@ -108,6 +108,36 @@ internal static class ActivityTest
             scores[16] = -.1f;
             scores[17] = -6;
             Expect(reading.Match(text, scores, draft).Text == "가나다라마바사", "Supported reading missed");
+            var paused = new SpeechResult("가나 다 라마 파사", -.21f, true);
+            string letters = KoreanReading.Candidate(paused)!;
+            var spaced = reading.WithSpaces(paused.Text, letters, 13)!;
+            Expect(spaced.Path(letters.Length).Length == 13 && reading.WithSpaces(paused.Text, letters, 12) == null,
+                "Spaced path ignored the token budget");
+            Expect(reading.WithSpaces("가나다라마가자", "가나다라마가자", 20) == null &&
+                reading.WithSpaces("가 나 다 라 마 바 자", "가나다라마바자", 20) == null,
+                "Invented a pause or ignored a different ending");
+            var evidence = scores[..6].Concat(new float[] { -8, -.1f }).Concat(scores[6..8])
+                .Concat(new float[] { -8, -.2f }).Concat(scores[8..12])
+                .Concat(new float[] { -8, -.3f }).Concat(scores[12..]).ToArray();
+            Expect(spaced.Match(letters, evidence, paused).Text == "가나다라마바사", "Supported pauses missed");
+            evidence[7] = -2;
+            Expect(spaced.Match(letters, evidence, paused) == paused, "Unsupported pause accepted");
+            var weak = (float[])scores.Clone();
+            for (int i = 3; i <= 13; i += 2) weak[i] = -1.5f;
+            Expect(reading.Match(text, weak, draft, out bool provisional) != draft && provisional &&
+                reading.Match(text, weak, draft) == draft, "Borderline path used without confirmation");
+            var repeated = new SpeechResult("가나다라마가사", -.17f, true);
+            weak[13] = -2;
+            Expect(reading.Match(repeated.Text, weak, repeated, out _) == repeated, "Explicit repeated syllable replaced");
+            short[] tail = new short[16000];
+            Array.Fill(tail, (short)800);
+            for (int i = 9600; i < 9760; i += 2) tail[i] = -800;
+            Expect(!KoreanReading.FitsAudio(tail, "가나다라마바사", false), "Additional vowel was shortened");
+            for (int i = 13600; i < 13760; i += 2) tail[i] = -800;
+            Expect(KoreanReading.FitsAudio(tail, "가나다라마바사", false), "Normal final syllable rejected");
+            Expect(!KoreanReading.FitsAudio(tail, "가나다라마바사", true), "Weak first consonant without a release accepted");
+            for (int i = 0; i < 160; i++) tail[i] = (short)((i & 1) == 0 ? 80 : -80);
+            Expect(KoreanReading.FitsAudio(tail, "가나다라마바사", true), "Early release energy missed");
             scores[11] = -3.4f;
             Expect(reading.NeedsCheck(7, scores) && !reading.Corroborates(7, scores, scores),
                 "Repeated guesses accepted");

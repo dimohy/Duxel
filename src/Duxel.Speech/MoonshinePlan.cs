@@ -6,7 +6,7 @@ namespace Duxel.Speech;
 internal sealed class MoonshinePlan
 {
     internal const int Audio = 16, Width = 288, Feed = 1152, Vocabulary = 32000;
-    internal const int WeightBytes = 27_500_800, CommandWords = 16;
+    internal const int WeightBytes = 27_500_800, CommandWords = 16, MaxScoreTokens = 20;
     internal enum Op { Multiply, Vector, GroupStats, Normalize, Rotate, Attend, Gate, Embed, Score, Choose }
     internal const int Tanh = 1, Gelu = 2, Add = 4, Append = 8;
     internal readonly int MemoryWords, Limit;
@@ -19,19 +19,22 @@ internal sealed class MoonshinePlan
         ArgumentOutOfRangeException.ThrowIfGreaterThan(samples, MoonshineTiny.MaxSamples);
     }
 
+    internal static int LengthLimit(int samples, SpeechLanguage language) =>
+        Math.Clamp((int)Math.Ceiling(samples * (language == SpeechLanguage.Korean ? 13 : 6.5) /
+            MoonshineTiny.SampleRate) + 4, 8, 192);
+
     internal MoonshinePlan(int samples, SpeechLanguage language, ReadOnlySpan<int> scorePath = default)
     {
         ValidateLength(samples);
         int t1 = (samples - 127) / 64 + 1;
         int t2 = (t1 - 7) / 3 + 1;
         int time = (t2 - 3) / 2 + 1;
-        Limit = Math.Clamp((int)Math.Ceiling(samples * (language == SpeechLanguage.Korean ? 13 : 6.5) /
-            MoonshineTiny.SampleRate) + 4, 8, 192);
+        Limit = LengthLimit(samples, language);
         if (!scorePath.IsEmpty)
         {
             // Ten unused command words hold up to twenty 16-bit vocabulary IDs.
             // The normal decoder and the scorer have the same two-float readback.
-            if (scorePath.Length > 20 || scorePath.Length > Limit)
+            if (scorePath.Length > MaxScoreTokens || scorePath.Length > Limit)
                 throw new ArgumentOutOfRangeException(nameof(scorePath));
             Limit = scorePath.Length;
         }
