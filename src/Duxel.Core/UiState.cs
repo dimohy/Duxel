@@ -1295,7 +1295,9 @@ public sealed partial class UiTextEditBuffer
     private readonly StringBuilder _builder;
     private string _cached;
     private bool _dirty;
+    // Starts of the text elements in _elementSource, followed by its length.
     private int[]? _elementStarts;
+    private (string Text, bool SeparatesCrLf)? _elementSource;
     private byte _elementKind;
     internal bool IsAutofilled { get; private set; }
 
@@ -1362,21 +1364,23 @@ public sealed partial class UiTextEditBuffer
         IsAutofilled = true;
     }
 
-    private void InvalidateTextElements()
-    {
-        _elementStarts = null;
-        _elementKind = 0;
-    }
+    private void InvalidateTextElements() => _elementKind = 0;
     private void EnsureTextElements()
     {
         if (_elementKind != 0)
             return;
         var text = Text;
         if (Ascii.IsValid(text) && (SeparatesCrLf || !text.Contains('\r')))
+        {
             _elementKind = 1;
+            _elementStarts = null;
+            _elementSource = null;
+        }
         else
         {
-            _elementStarts = UiTextDisplayProjection.SourceElementStarts(text, SeparatesCrLf);
+            _elementStarts = UiTextDisplayProjection.SourceBoundaries(text, SeparatesCrLf,
+                _elementSource is { } source && source.SeparatesCrLf == SeparatesCrLf ? source.Text : null, _elementStarts ?? []);
+            _elementSource = (text, SeparatesCrLf);
             _elementKind = 2;
         }
     }

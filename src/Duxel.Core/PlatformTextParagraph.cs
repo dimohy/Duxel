@@ -145,8 +145,29 @@ internal readonly record struct PlatformTextRunRasterContext(int LeftFromOrigin,
 /// <summary>Managed paint data; no native font face, layout, callback or other handle may be retained.</summary>
 public sealed class PlatformTextParagraphRun
 {
-    private readonly PlatformTextParagraphGlyph[] _glyphs;
-    internal int RasterHash { get; }
+    private PlatformTextParagraphGlyph[]? _positionedGlyphs;
+    private readonly PlatformTextParagraphRun? _translationSource;
+    private readonly int _sourceOffset;
+    private readonly float _verticalOffset;
+    private int _rasterHash;
+    private bool _hasRasterHash;
+    // Concurrent readers can both build this value. They publish identical immutable arrays.
+    private PlatformTextParagraphGlyph[] _glyphs => Volatile.Read(ref _positionedGlyphs) ?? PositionGlyphs();
+    internal int GlyphCount => (_translationSource ?? this)._glyphs.Length;
+    internal int FirstSourcePosition => _translationSource is { } source
+        ? _sourceOffset + source.FirstSourcePosition : _glyphs[0].SourcePosition;
+    internal int RasterHash
+    {
+        get
+        {
+            if (!Volatile.Read(ref _hasRasterHash))
+            {
+                _rasterHash = ComputeRasterHash();
+                Volatile.Write(ref _hasRasterHash, true);
+            }
+            return _rasterHash;
+        }
+    }
     internal PlatformTextRunRasterContext? RasterContext { get; }
     internal PlatformTextParagraphRun? NativePaintRun { get; private init; }
     internal UiTextGeometricTransform? GeometricTransform { get; private init; }
@@ -215,8 +236,42 @@ public sealed class PlatformTextParagraphRun
         FontSize = fontSize;
         BidiLevel = bidiLevel;
         Origin = origin;
-        _glyphs = glyphs;
+        _positionedGlyphs = glyphs;
         RasterContext = rasterContext;
+    }
+
+    private PlatformTextParagraphRun(PlatformTextParagraphRun source, int styleIndex, int sourceOffset, float verticalOffset)
+    {
+        StyleIndex = styleIndex;
+        FontPath = source.FontPath;
+        FontSize = source.FontSize;
+        BidiLevel = source.BidiLevel;
+        Origin = new(source.Origin.X, source.Origin.Y + verticalOffset);
+        RasterContext = source.RasterContext;
+        NativePaintRun = source.NativePaintRun;
+        GeometricTransform = source.GeometricTransform;
+        _translationSource = source;
+        _sourceOffset = sourceOffset;
+        _verticalOffset = verticalOffset;
+    }
+
+    // Off-screen document lines keep only their translation. The glyph positions follow when a line is painted.
+    internal PlatformTextParagraphRun Translate(int styleIndex, int sourceOffset, float verticalOffset)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(styleIndex);
+        ArgumentOutOfRangeException.ThrowIfNegative(sourceOffset);
+        return new(this, styleIndex, sourceOffset, verticalOffset);
+    }
+
+    private PlatformTextParagraphGlyph[] PositionGlyphs()
+    {
+        var glyphs = _translationSource!.Reposition(StyleIndex, _sourceOffset, _verticalOffset)._glyphs;
+        Volatile.Write(ref _positionedGlyphs, glyphs);
+        return glyphs;
+    }
+
+    private int ComputeRasterHash()
+    {
         // Pixel content follows glyph geometry and subpixel phase, independently
         // of source/style indices and whole-pixel placement after paragraph reflow.
         var hash = new HashCode();
@@ -234,18 +289,19 @@ public sealed class PlatformTextParagraphRun
             hash.Add(glyph.X - Origin.X);
             hash.Add(glyph.Y - Origin.Y);
         }
-        RasterHash = hash.ToHashCode();
+        return hash.ToHashCode();
     }
 
     internal PlatformTextParagraphRun Reposition(int styleIndex, int sourceOffset, float verticalOffset,
         int sourceLimit = int.MaxValue, int addedPrefix = 0, PlatformParagraphJustification? spacing = null)
     {
-        var glyphs = new PlatformTextParagraphGlyph[_glyphs.Length];
+        var source = _glyphs;
+        var glyphs = new PlatformTextParagraphGlyph[source.Length];
         var originX = spacing?.ProjectX(Origin.X) ?? Origin.X;
         var sign = (BidiLevel & 1) == 0 ? 1 : -1;
         for (var i = 0; i < glyphs.Length; i++)
         {
-            var glyph = _glyphs[i];
+            var glyph = source[i];
             var x = spacing?.ProjectX(glyph.X) ?? glyph.X;
             glyphs[i] = glyph with
             {
@@ -314,11 +370,13 @@ public sealed class PlatformTextParagraphLayout
     internal ReadOnlyMemory<int> BreakPositions { get; init; }
     private readonly PlatformTextParagraphRun[] _runs;
     private readonly PlatformTextParagraphLine[] _lines;
-    private readonly PlatformTextParagraphCaret[] _carets;
+    private readonly int _length;
+    private PlatformTextParagraphCaret[]? _carets;
+    private readonly (int Start, PlatformTextParagraphLayout Layout)[]? _hardLines;
     private readonly PlatformTextParagraphObjectPlacement[] _objects;
     public ReadOnlyMemory<PlatformTextParagraphRun> Runs => _runs;
     public ReadOnlyMemory<PlatformTextParagraphLine> Lines => _lines;
-    public ReadOnlyMemory<PlatformTextParagraphCaret> Carets => _carets;
+    public ReadOnlyMemory<PlatformTextParagraphCaret> Carets => Volatile.Read(ref _carets) ?? PositionCarets();
     public ReadOnlyMemory<PlatformTextParagraphObjectPlacement> Objects => _objects;
     public float Width
     {
@@ -347,30 +405,53 @@ public sealed class PlatformTextParagraphLayout
         PlatformTextParagraphLine[] lines, PlatformTextParagraphCaret[] carets, float width, float height)
         => new(runs, lines, carets, width, height, Array.Empty<PlatformTextParagraphObjectPlacement>());
 
+    // Every hard line is a validated snapshot, so its glyphs and carets are not visited again here.
+    internal PlatformTextParagraphLayout(PlatformTextParagraphRun[] runs, PlatformTextParagraphLine[] lines,
+        (int Start, PlatformTextParagraphLayout Layout)[] hardLines, int length, float width, float height)
+    {
+        ValidateLines(lines, length, width, height);
+        _objects = [];
+        _runs = runs;
+        _lines = lines;
+        _hardLines = hardLines;
+        _length = length;
+        Width = width;
+        Height = height;
+    }
+
+    private PlatformTextParagraphCaret[] PositionCarets()
+    {
+        var carets = new PlatformTextParagraphCaret[_length + 1];
+        var firstRow = 0;
+        foreach (var (start, layout) in _hardLines!)
+        {
+            var rows = layout.Lines.Span;
+            PositionLineCarets(layout.Carets.Span, rows, _lines.AsSpan(firstRow, rows.Length), carets.AsSpan(start));
+            firstRow += rows.Length;
+        }
+        Volatile.Write(ref _carets, carets);
+        return carets;
+    }
+
+    // Keep the per-character loops at line scope. Accumulating all backedges
+    // in the outer method can trigger synchronous JIT compilation.
+    private static void PositionLineCarets(ReadOnlySpan<PlatformTextParagraphCaret> local, ReadOnlySpan<PlatformTextParagraphLine> rows,
+        ReadOnlySpan<PlatformTextParagraphLine> positioned, Span<PlatformTextParagraphCaret> document)
+    {
+        var row = 0;
+        for (var i = 0; i < local.Length; i++)
+        {
+            while (row + 1 < rows.Length && i >= rows[row + 1].Start)
+                row++;
+            document[i] = local[i] with { Y = local[i].Y + (positioned[row].Top - rows[row].Top) };
+        }
+    }
+
     private PlatformTextParagraphLayout(PlatformTextParagraphRun[] runs,
         PlatformTextParagraphLine[] lines, PlatformTextParagraphCaret[] carets, float width, float height,
         PlatformTextParagraphObjectPlacement[] objects)
     {
-        if (lines.Length == 0 || carets.Length == 0 || !float.IsFinite(width) || width < 0 || !float.IsFinite(height) || height < 0)
-            throw new ArgumentException("Paragraph output requires native lines, all source carets and finite dimensions.");
-        var covered = 0;
-        var bottom = 0f;
-        foreach (var line in lines)
-        {
-            if (line.Geometry is null || line.Geometry.Length != line.Length
-                || line.Start != covered || line.Length < 0 || line.NewlineLength < 0
-                || line.Length > carets.Length - 1 - covered || line.NewlineLength > carets.Length - 1 - covered - line.Length
-                || !float.IsFinite(line.Top) || line.Top < bottom || !float.IsFinite(line.Height) || line.Height < 0
-                || !float.IsFinite(line.Baseline) || line.Baseline < 0 || line.Baseline > line.Height
-                || !float.IsFinite(line.Advance) || line.Advance < 0)
-                throw new ArgumentException("Native paragraph lines must cover the complete original source without gaps.");
-            if (!float.IsFinite(line.WidthWithoutTrailingWhitespace) || line.WidthWithoutTrailingWhitespace < 0)
-                throw new ArgumentException("Native formatted line width must be finite and nonnegative.");
-            covered += line.Length + line.NewlineLength;
-            bottom = line.Top + line.Height;
-        }
-        if (covered != carets.Length - 1 || bottom > height + .001f)
-            throw new ArgumentException("Native paragraph output omits source text or exceeds its declared height.");
+        ValidateLines(lines, carets.Length - 1, width, height);
         foreach (var caret in carets)
             if (!float.IsFinite(caret.X) || !float.IsFinite(caret.Y))
                 throw new ArgumentException("Paragraph carets must be finite.");
@@ -395,8 +476,33 @@ public sealed class PlatformTextParagraphLayout
         _runs = runs;
         _lines = lines;
         _carets = carets;
+        _length = carets.Length - 1;
         Width = width;
         Height = height;
+    }
+
+    private static void ValidateLines(PlatformTextParagraphLine[] lines, int length, float width, float height)
+    {
+        if (lines.Length == 0 || length < 0 || !float.IsFinite(width) || width < 0 || !float.IsFinite(height) || height < 0)
+            throw new ArgumentException("Paragraph output requires native lines, all source carets and finite dimensions.");
+        var covered = 0;
+        var bottom = 0f;
+        foreach (var line in lines)
+        {
+            if (line.Geometry is null || line.Geometry.Length != line.Length
+                || line.Start != covered || line.Length < 0 || line.NewlineLength < 0
+                || line.Length > length - covered || line.NewlineLength > length - covered - line.Length
+                || !float.IsFinite(line.Top) || line.Top < bottom || !float.IsFinite(line.Height) || line.Height < 0
+                || !float.IsFinite(line.Baseline) || line.Baseline < 0 || line.Baseline > line.Height
+                || !float.IsFinite(line.Advance) || line.Advance < 0)
+                throw new ArgumentException("Native paragraph lines must cover the complete original source without gaps.");
+            if (!float.IsFinite(line.WidthWithoutTrailingWhitespace) || line.WidthWithoutTrailingWhitespace < 0)
+                throw new ArgumentException("Native formatted line width must be finite and nonnegative.");
+            covered += line.Length + line.NewlineLength;
+            bottom = line.Top + line.Height;
+        }
+        if (covered != length || bottom > height + .001f)
+            throw new ArgumentException("Native paragraph output omits source text or exceeds its declared height.");
     }
 }
 

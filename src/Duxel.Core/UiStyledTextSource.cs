@@ -43,12 +43,13 @@ internal abstract class UiStyledTextSource
         {
             if (_projectionRevision != Revision)
             {
-                _projection = new(Source, Runs, ActiveBlock, Images, Objects);
+                _projection = CreateProjection();
                 _projectionRevision = Revision;
             }
             return _projection ?? throw new InvalidOperationException("A styled source must be prepared before layout.");
         }
     }
+    private protected virtual UiStyledTextProjection CreateProjection() => new(Source, Runs, ActiveBlock, Images, Objects);
     internal abstract long Revision
     {
         get;

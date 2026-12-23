@@ -20,6 +20,8 @@ public sealed partial class UiAccessibilityTree
     }
 }
 
+internal sealed record UiAccessibilityTextGeometry(UiRect[] Characters, UiRect[] Carets, UiAccessibilityTextLine[] Lines);
+
 /// <summary>Immutable logical text boxes from the editor's current painting layout, in client coordinates.</summary>
 public sealed partial class UiAccessibilityTextLayout
 {
@@ -27,8 +29,12 @@ public sealed partial class UiAccessibilityTextLayout
     internal UiAccessibilityTextComposition? Composition { get; init; }
     internal UiTextDisplayProjection? DisplayProjection { get; init; }
     public bool HasComposition => Composition.HasValue;
-    private readonly UiRect[] _characters, _carets;
-    private readonly UiAccessibilityTextLine[] _lines;
+    private readonly Lazy<UiAccessibilityTextGeometry>? _deferred;
+    private readonly UiAccessibilityTextGeometry? _geometry;
+    private UiAccessibilityTextGeometry Geometry => _geometry ?? _deferred!.Value;
+    private UiRect[] _characters => Geometry.Characters;
+    private UiRect[] _carets => Geometry.Carets;
+    private UiAccessibilityTextLine[] _lines => Geometry.Lines;
     private readonly UiVector2 _geometryOrigin, _geometryOffset;
     internal UiLayoutMeasurementKey MeasurementKey
     {
@@ -54,7 +60,10 @@ public sealed partial class UiAccessibilityTextLayout
     {
         get;
     }
-    public int LineCount => _lines.Length;
+    public int LineCount
+    {
+        get;
+    }
     public UiAccessibilityTextLine GetLine(int index)
     {
         if ((uint)index >= (uint)_lines.Length)
@@ -65,6 +74,21 @@ public sealed partial class UiAccessibilityTextLayout
     internal UiAccessibilityTextLayout(UiAccessibilityTextContent content, UiLayoutMeasurementKey key,
         UiVector2 origin, UiRect clip, float height, int visualVersion, UiRect[] characters, UiRect[] carets,
         UiAccessibilityTextLine[] lines, UiVector2? geometryOrigin = null)
+        : this(content, key, origin, clip, height, visualVersion, new UiAccessibilityTextGeometry(characters, carets, lines), null, lines.Length, geometryOrigin)
+    {
+    }
+
+    /// <summary>Builds the boxes when an accessibility client first asks for them. The source must be immutable.</summary>
+    internal UiAccessibilityTextLayout(UiAccessibilityTextContent content, UiLayoutMeasurementKey key,
+        UiVector2 origin, UiRect clip, float height, int visualVersion, int lineCount,
+        Func<UiAccessibilityTextGeometry> geometry)
+        : this(content, key, origin, clip, height, visualVersion, null, new(geometry), lineCount, null)
+    {
+    }
+
+    private UiAccessibilityTextLayout(UiAccessibilityTextContent content, UiLayoutMeasurementKey key, UiVector2 origin, UiRect clip,
+        float height, int visualVersion, UiAccessibilityTextGeometry? geometry, Lazy<UiAccessibilityTextGeometry>? deferred,
+        int lineCount, UiVector2? geometryOrigin)
     {
         Content = content;
         MeasurementKey = key;
@@ -72,15 +96,15 @@ public sealed partial class UiAccessibilityTextLayout
         ClipBounds = clip;
         LineHeight = height;
         VisualVersion = visualVersion;
-        _characters = characters;
-        _carets = carets;
-        _lines = lines;
+        _geometry = geometry;
+        _deferred = deferred;
+        LineCount = lineCount;
         _geometryOrigin = geometryOrigin ?? origin;
         _geometryOffset = new(origin.X - _geometryOrigin.X, origin.Y - _geometryOrigin.Y);
     }
 
     internal UiAccessibilityTextLayout? WithViewport(UiVector2 origin, UiRect clip) => _widgetSource is null
-        ? new(Content, MeasurementKey, origin, clip, LineHeight, VisualVersion, _characters, _carets, _lines, _geometryOrigin)
+        ? new(Content, MeasurementKey, origin, clip, LineHeight, VisualVersion, _geometry, _deferred, LineCount, _geometryOrigin)
         {
             VisualKey = VisualKey,
             Composition = Composition,
@@ -88,8 +112,8 @@ public sealed partial class UiAccessibilityTextLayout
         } : null;
 
     internal bool CanRetainClippedGeometry => _widgetSource is null
-        && ((long)_characters.Length + _carets.Length) * Unsafe.SizeOf<UiRect>()
-            + (long)_lines.Length * Unsafe.SizeOf<UiAccessibilityTextLine>() <= 256 * 1024;
+        && ((long)Content.CharacterCount + Content.CharacterCount + 1) * Unsafe.SizeOf<UiRect>()
+            + (long)LineCount * Unsafe.SizeOf<UiAccessibilityTextLine>() <= 256 * 1024;
 
     private UiRect AtViewport(UiRect box) => box with { X = box.X + _geometryOffset.X, Y = box.Y + _geometryOffset.Y };
 

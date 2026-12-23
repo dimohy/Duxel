@@ -69,6 +69,16 @@ public sealed partial class UiImmediateContext
             if (reusePositionIndependentGeometry && previous.WithViewport(origin, clip) is { } moved)
                 return moved;
         }
+        if (visual?.CaptureCodeGeometry(this) is { } code && content.DisplayProjection is null && displayProjection is null
+            && composition is null or { Map: not null, MapsSource: false })
+        {
+            var map = composition?.Map ?? default;
+            return new(content, key, origin, clip, height, visual.Version, code.LineCount, () => code.Build(content, map, origin))
+            {
+                Composition = composition,
+                VisualKey = visualKey,
+            };
+        }
         var text = content.Text;
         var committedProjection = visual is null ? null : content.DisplayProjection;
         var projectedRows = committedProjection is not null;
