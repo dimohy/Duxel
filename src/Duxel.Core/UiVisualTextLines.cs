@@ -82,7 +82,7 @@ internal sealed partial class UiVisualTextLines
         get; private set;
     }
     internal UiVisualTextLine this[int index] => _lines[index];
-    internal UiVisualTextLines Composition => _composition ??= new();
+    internal UiVisualTextLines Composition => _composition ??= new() { _compositionBase = this };
     internal void ClearComposition()
     {
         _composition?.Clear();
@@ -216,7 +216,8 @@ internal sealed partial class UiVisualTextLines
             _boundarySource = (text, separatesCrLf);
         }
         _advances = new float[_boundaries.Length];
-        Build(ui, text, width, wrap);
+        var keepsScrollbar = KeepsScrollbar(ui, text, width, height, gutter, wrap, retain);
+        Build(ui, text, keepsScrollbar ? MathF.Max(0, width - gutter) : width, wrap);
         EffectiveHeight = height;
         if (wrap && _tableSourceRows.Count > 0)
         {
@@ -234,7 +235,7 @@ internal sealed partial class UiVisualTextLines
         }
         else if (wrap)
         {
-            if (Height - height > 0.5f && gutter > 0)
+            if (!keepsScrollbar && Height - height > 0.5f && gutter > 0)
                 Build(ui, text, MathF.Max(0, width - gutter), wrap);
         }
         else
@@ -280,6 +281,8 @@ internal sealed partial class UiVisualTextLines
     private void Build(UiImmediateContext ui, string text, float width, bool wrap)
     {
         ClearNativeParagraph();
+        if (_styledSource is not null || DisplayProjection is not null)
+            ClearPlainRows();
         if (_styledSource is UiInlineTextSource { ParagraphRanges.Length: > 0, Paragraph: { } options } inline)
         {
             BuildInlineParagraphRows(ui, inline, options, width, wrap);
@@ -295,27 +298,32 @@ internal sealed partial class UiVisualTextLines
             BuildStyled(ui, text, width, wrap);
             return;
         }
-        _lines.Clear();
         ClearStyledTables();
         Width = 0;
         EffectiveWidth = width;
-        var projection = DisplayProjection;
-        var display = projection?.Text ?? text;
-        var keepsCarriageReturns = projection?.KeepsCarriageReturns == true;
         wrap &= ui.EditorTextWraps;
+        if (DisplayProjection is not { } projection)
+        {
+            BuildPlainRows(ui, text, width, wrap);
+            Height = Count * _lineHeight;
+            return;
+        }
+        _lines.Clear();
+        var display = projection.Text;
+        var keepsCarriageReturns = projection.KeepsCarriageReturns;
         var begin = 0;
         while (true)
         {
             var start = _boundaries[begin];
             var startsHardLine = start == 0 || IsLineBreak(text[start - 1]);
-            var displayStart = projection?.Display(start, end: startsHardLine) ?? start;
+            var displayStart = projection.Display(start, end: startsHardLine);
             var end = begin;
             var whitespace = -1;
             var measured = 0f;
             while (end < _boundaries.Length - 1 && !IsLineBreak(text[_boundaries[end]]))
             {
                 var next = end + 1;
-                var visualEnd = projection?.Display(_boundaries[next]) ?? _boundaries[next];
+                var visualEnd = projection.Display(_boundaries[next]);
                 var candidate = ui.MeasureMultilineSpan(display.AsSpan(displayStart, visualEnd - displayStart));
                 if (!float.IsFinite(candidate) || candidate < 0)
                     throw new InvalidOperationException("Wrapped text returned invalid advance geometry.");
@@ -336,18 +344,17 @@ internal sealed partial class UiVisualTextLines
                 measured = _advances[end];
             }
             var stop = _boundaries[end];
-            var displayEnd = projection?.Display(stop) ?? stop;
-            if (projection is not null && end == begin && displayEnd > displayStart)
+            var displayEnd = projection.Display(stop);
+            if (end == begin && displayEnd > displayStart)
                 measured = ui.MeasureMultilineSpan(display.AsSpan(displayStart, displayEnd - displayStart));
-            _lines.Add(new(start, stop, display[displayStart..displayEnd], measured, _lines.Count * _lineHeight, _lineHeight,
-                projection is null ? -1 : displayStart));
+            _lines.Add(new(start, stop, display[displayStart..displayEnd], measured, _lines.Count * _lineHeight, _lineHeight, displayStart));
             Width = MathF.Max(Width, measured);
             if (end == _boundaries.Length - 1)
                 break;
             begin = IsLineBreak(text[_boundaries[end]]) ? end + 1 : end;
         }
         Height = Count * _lineHeight;
-        if (projection is not null && Width > width + .5f)
+        if (Width > width + .5f)
             HasUnwrappedOverflow = true;
 
         bool IsLineBreak(char character) => character == '\n' || !keepsCarriageReturns && character == '\r';
@@ -375,12 +382,15 @@ internal sealed partial class UiVisualTextLines
         if (_geometry.Count > line && _geometry[line] is { } geometry)
             return row.HorizontalOffset + geometry.Layout.CaretX(GeometryPosition(Math.Clamp(index, row.Start, row.End), geometry,
                 end: DisplayProjection is not null)) * geometry.Scale;
-        if (index <= row.Start)
-            return row.HorizontalOffset;
-        var boundary = Array.BinarySearch(_boundaries, Math.Min(index, row.End));
+        return row.HorizontalOffset + (index <= row.Start ? 0 : AdvanceAt(_boundaries, _advances, Math.Min(index, row.End)));
+    }
+
+    private static float AdvanceAt(int[] boundaries, float[] advances, int index)
+    {
+        var boundary = Array.BinarySearch(boundaries, index);
         if (boundary < 0)
             boundary = ~boundary - 1;
-        return row.HorizontalOffset + _advances[Math.Max(0, boundary)];
+        return advances[Math.Max(0, boundary)];
     }
 
     internal int Hit(float x, float y, float lineHeight, bool primaryCaret = false)
@@ -528,6 +538,7 @@ internal sealed partial class UiVisualTextLines
     {
         ClearAlignment();
         ClearNativeParagraph();
+        ClearPlainRows();
         ClearPlaceholder();
         _lines.Clear();
         _lines.Capacity = 0;
