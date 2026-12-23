@@ -1,6 +1,6 @@
 # Duxel version history
 
-## Unreleased
+## 0.7.0
 
 - Adaptive `[UiFluentIcon]` icons use the 16 px drawing in boxes up to 16 px. The magnifier in a small search box keeps an even outline. Icons without a 16 px drawing still use the 20 px one.
 - The browser host [recovers from errors](browser.md#recover-from-errors). After an isolated frame or graphics error it repaints and continues. If the graphics device is lost or errors persist, the page reloads. After two automatic reloads within ten minutes it shows a restart button.
@@ -27,6 +27,7 @@
 - With V-Sync on, Linux apps that keep redrawing an unchanged page now wait for the display's refresh interval between frames. A test page drew about 10,000 times a second and used more than one CPU core. It now draws about 60 times a second on a 60 Hz display and uses about 2% of one core. The interval comes from the RandR extension, with 60 Hz as the fallback.
 - Moving or fading cached layers reuses their draw commands, which reduces garbage collection.
 - `Duxel.Dsl` and the Gallery use YamlDotNet 18.1.2, which fixes [CVE-2026-142212](https://github.com/advisories/GHSA-r5w3-c3gf-w53h). Duxel views reject YAML anchors and aliases, so they did not reach the affected code.
+- The .NET 11 Gallery uses Duxel.Game and Duxel.Scenes 0.7.0.
 - In a view file, unindented text inside an open `{` or `[` now reports an error at that text. The YAML playground shows the same message and keeps the last valid preview.
 
 ## 0.6.5

@@ -15,8 +15,8 @@
 #:property TargetFramework=net11.0
 #:property DuxelHost=$([System.String]::Copy('$(OS)').Replace('Windows_NT','Windows').Replace('Unix','Linux'))
 #:include Host/$(DuxelHost).cs
-#:package Duxel.$(DuxelHost).App@0.6.5
-#:package Duxel.Fluent2@0.6.5
+#:package Duxel.$(DuxelHost).App@0.7.0
+#:package Duxel.Fluent2@0.7.0
 
 using Duxel.App;
 using Duxel.Core;
