@@ -22,7 +22,7 @@ public sealed class UiFluentIconAttribute : Attribute
     {
         get;
     }
-    /// <summary>Zero selects the adaptive20/24 pair; a positive size pins that exact catalog glyph.</summary>
+    /// <summary>Zero selects the 16, 20 or 24 px drawing for the icon box, using 20 px where the catalog has no 16 px drawing; a positive size pins that exact catalog glyph.</summary>
     public int Size
     {
         get;

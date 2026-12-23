@@ -30,6 +30,16 @@ internal static class FluentIconGeneratorTests
         File.WriteAllText(Path.Combine(output,"ProductIcon.FluentIcon.g.cs"),text);
         bool Rejected(string code,string? r=regular,string? f=filled,bool duplicate=false)=>
             Generate(code,r,f,duplicate).Result.Diagnostics.Any(d=>d.Id=="DUXWGT008"&&d.Severity==DiagnosticSeverity.Error);
+        const string regular16="{\n\"ic_fluent_add_16_regular\": 61704,\n\"ic_fluent_add_20_regular\": 61705,\n\"ic_fluent_add_24_regular\": 61706\n}";
+        const string filled16="{\n\"ic_fluent_add_16_filled\": 61703,\n\"ic_fluent_add_20_filled\": 61705,\n\"ic_fluent_add_24_filled\": 61706\n}";
+        var small=Generate(source,regular16,filled16);var smallText=small.Result.GeneratedTrees.Single().GetText().ToString();
+        check(!small.Compilation.GetDiagnostics().Any(d=>d.Severity==DiagnosticSeverity.Error)
+            &&smallText.Contains("bounds.Width <= 16 ? \"\\U0000F108\" : bounds.Width <= 20 ? \"\\U0000F109\" : \"\\U0000F10A\"")
+            &&smallText.Contains("bounds.Width <= 16 ? \"\\U0000F107\" : bounds.Width <= 20"),
+            "adaptive icons use the catalog's 16px drawing in boxes up to 16px");
+        check(!text.Contains("<= 16"),"icons without a 16px drawing keep the 20px glyph in small boxes");
+        check(Generate(source,regular16,filled).Result.GeneratedTrees.Single().GetText().ToString()==text,
+            "interactive icons change drawing size only when both faces have a 16px glyph");
         check(Rejected(source,r:null),"missing required icon catalog fails explicitly before consumer compilation");
         check(Rejected(source,r:regular.Replace("ic_fluent_add_24_regular","ic_fluent_other_24_regular")),"missing required size never substitutes another glyph");
         check(Rejected(source.Replace("UiFluentIconStyle.Interactive","(UiFluentIconStyle)999")),"unknown compiled icon style is rejected");
