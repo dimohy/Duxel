@@ -6,6 +6,7 @@ internal static class MultilineContractTests
     internal static void Run(Action<bool, string> check)
     {
         VerifyHorizontalRange(check);
+        MultilineRowReuseTests.Run(check);
         VerifyPushedFontRange(check);
         using var first = CreateContext();
         using var second = CreateContext();

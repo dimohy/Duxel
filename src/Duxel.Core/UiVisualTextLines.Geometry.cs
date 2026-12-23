@@ -14,10 +14,15 @@ internal sealed partial class UiVisualTextLines
 
     private void PrepareGeometry(UiImmediateContext ui)
     {
+        if (_styledSource is not { } styled)
+        {
+            PreparePlainGeometry(ui);
+            return;
+        }
         _geometry.Clear();
         if (_nativeParagraph is { } paragraph)
         {
-            var editorText = (_styledSource as UiDisplayStyledTextSource)?.Projection.Text;
+            var editorText = (styled as UiDisplayStyledTextSource)?.Projection.Text;
             var rows = paragraph.Lines.Span;
             for (var line = 0; line < rows.Length; line++)
             {
@@ -57,12 +62,6 @@ internal sealed partial class UiVisualTextLines
                 continue;
             }
             var row = _lines[line];
-            if (_styledSource is not { } styled)
-            {
-                _geometry.Add(ui.TryPrepareLineGeometry(row.Text, out var plain, out var scale)
-                    ? new(plain!, row.DisplayStart >= 0 ? row.DisplayStart : row.Start, scale) : null);
-                continue;
-            }
             var projection = styled.Projection;
             var start = row.DisplayStart >= 0 ? row.DisplayStart : projection.SourceToDisplay[row.Start];
             var end = row.DisplayStart >= 0 ? row.DisplayStart + row.Text.Length : projection.SourceToDisplay[row.End];
@@ -232,6 +231,9 @@ public sealed partial class UiImmediateContext
         return false;
     }
 
+    private bool DistributesLigatureCarets
+        => (_paragraphTextMotion ?? _controlTextMotion ?? TextDefaults.TextMotion) is UiTextMotion.Animated;
+
     internal bool TryPrepareLineGeometry(string text, out PlatformTextLineGeometry? geometry, out float scale)
     {
         geometry = null;
@@ -245,8 +247,7 @@ public sealed partial class UiImmediateContext
             text, ResolveDirectTextFontSize(_textSettings)) { LetterSpacing = _controlLetterSpacing }, IsVectorTextLayer());
         if (geometry.Length != text.Length)
             throw new InvalidOperationException("Line geometry must preserve every original UTF16 source boundary.");
-        if (horizontalScale != 0 && (_editorTextGeometry is not null ||
-            (_paragraphTextMotion ?? _controlTextMotion ?? TextDefaults.TextMotion) is UiTextMotion.Animated))
+        if (horizontalScale != 0 && (_editorTextGeometry is not null || DistributesLigatureCarets))
             geometry = geometry.WithDistributedLigatureCarets(text);
         if (horizontalScale <= 0)
             geometry = geometry.ProjectHorizontal(horizontalScale);

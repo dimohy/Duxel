@@ -2,9 +2,9 @@ namespace Duxel.Core;
 
 internal sealed partial class UiVisualTextLines
 {
-    /// <summary>The immutable parts of a code layout that place accessible characters. It holds no UI context.</summary>
-    internal sealed class CodeGeometry(UiVisualTextLine[] lines, LineGeometry[] geometry, int[] boundaries, UiStyledTextProjection projection,
-        float textHeight, float scriptHeight, (int Index, int Line, float X) affinity)
+    /// <summary>The immutable parts of a code or unstyled layout that place accessible characters. It holds no UI context.</summary>
+    internal sealed class CapturedGeometry(UiVisualTextLine[] lines, LineGeometry?[] geometry, int[] boundaries, float[] advances,
+        UiStyledTextProjection? code, float textHeight, float scriptHeight, (int Index, int Line, float X) affinity)
     {
         internal int LineCount => lines.Length;
 
@@ -41,16 +41,20 @@ internal sealed partial class UiVisualTextLines
                 var displayStart = UiVisualTextLines.SnapInOrder(boundaries, display, ref startBoundary, forward: false);
                 var displayEnd = UiVisualTextLines.SnapInOrder(boundaries, Math.Max(display, map.Display(end, true)), ref endBoundary, forward: true);
                 var line = LineInOrder(displayStart, ref elementLine);
-                var right = text[start] is '\n' or '\r' ? caret.X : origin.X + X(displayEnd, line);
+                var right = text[start] is '\n' or '\r' || code is null && map.Display(end, true) <= display ? caret.X : origin.X + X(displayEnd, line);
                 var box = caret with { X = MathF.Min(caret.X, right), Width = MathF.Abs(right - caret.X) };
-                if (projection.Text.AsSpan(displayStart, displayEnd - displayStart).IndexOfAny('\r', '\n') >= 0 || displayStart == displayEnd)
-                    box = box with { Width = 0 };
-                else
+                // Unstyled characters fill the height of their row.
+                if (code is { } projection)
                 {
-                    while (projection.Runs[style].Start + projection.Runs[style].Length <= displayStart)
-                        style++;
-                    var height = projection.Runs[style].Style.CodeScript ? scriptHeight : textHeight;
-                    box = box with { Y = origin.Y + lines[line].Y + (lines[line].Height - height) / 2, Height = height };
+                    if (projection.Text.AsSpan(displayStart, displayEnd - displayStart).IndexOfAny('\r', '\n') >= 0 || displayStart == displayEnd)
+                        box = box with { Width = 0 };
+                    else
+                    {
+                        while (projection.Runs[style].Start + projection.Runs[style].Length <= displayStart)
+                            style++;
+                        var height = projection.Runs[style].Style.CodeScript ? scriptHeight : textHeight;
+                        box = box with { Y = origin.Y + lines[line].Y + (lines[line].Height - height) / 2, Height = height };
+                    }
                 }
                 characters.AsSpan(first, last - first).Fill(box);
                 carets.AsSpan(first, last - first).Fill(caret);
@@ -74,23 +78,28 @@ internal sealed partial class UiVisualTextLines
             if (affinity.Index == index && affinity.Line == line)
                 return affinity.X;
             var row = lines[line];
-            return row.HorizontalOffset + geometry[line].Layout.CaretX(Math.Clamp(index, row.Start, row.End) - geometry[line].DisplayStart) * geometry[line].Scale;
+            if (geometry[line] is { } shaped)
+                return row.HorizontalOffset + shaped.Layout.CaretX(Math.Clamp(index, row.Start, row.End) - shaped.DisplayStart) * shaped.Scale;
+            return row.HorizontalOffset + (index <= row.Start ? 0 : AdvanceAt(boundaries, advances, Math.Min(index, row.End)));
         }
     }
 
-    internal CodeGeometry? CaptureCodeGeometry(UiImmediateContext ui)
+    internal CapturedGeometry? CaptureGeometry(UiImmediateContext ui)
     {
+        if (_styledSource is null && DisplayProjection is null)
+            return _geometry.Count != _lines.Count ? null : new([.. _lines], [.. _geometry], _boundaries, _advances, null, 0, 0,
+                (_hitAffinityIndex, _hitAffinityLine, _hitAffinityX));
         if (_styledSource is not UiCodeDocument { Projection: var projection } || DisplayProjection is not null || _nativeParagraph is null
             || _geometry.Count != _lines.Count || projection.Text.Length != projection.SourceToDisplay.Length - 1)
             return null;
-        var geometry = new LineGeometry[_geometry.Count];
+        var geometry = new LineGeometry?[_geometry.Count];
         for (var line = 0; line < geometry.Length; line++)
         {
             if (_geometry[line] is not { } row)
                 return null;
             geometry[line] = row;
         }
-        return new([.. _lines], geometry, _boundaries, projection, Height(script: false), Height(script: true),
+        return new([.. _lines], geometry, _boundaries, _advances, projection, Height(script: false), Height(script: true),
             (_hitAffinityIndex, _hitAffinityLine, _hitAffinityX));
 
         float Height(bool script)
