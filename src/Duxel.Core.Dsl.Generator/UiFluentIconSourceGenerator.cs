@@ -23,7 +23,7 @@ public sealed class UiFluentIconSourceGenerator:IIncrementalGenerator
         internal string? Error {get;}=error;
     }
     private sealed class Binding(string name,string ns,string typeName,int style,int regular20,int regular24,int filled20,int filled24,
-        string? error=null,Location? location=null,int glyphSize=0):IEquatable<Binding>
+        string? error=null,Location? location=null,int glyphSize=0,int regular16=0,int filled16=0):IEquatable<Binding>
     {
         internal string Name {get;}=name;
         internal string Namespace {get;}=ns;
@@ -34,11 +34,13 @@ public sealed class UiFluentIconSourceGenerator:IIncrementalGenerator
         internal int Filled20 {get;}=filled20;
         internal int Filled24 {get;}=filled24;
         internal int GlyphSize {get;}=glyphSize;
+        internal int Regular16 {get;}=regular16;
+        internal int Filled16 {get;}=filled16;
         internal string? Error {get;}=error;
         internal Location? Location {get;}=location;
         public bool Equals(Binding? other)=>other is not null&&Name==other.Name&&Namespace==other.Namespace&&TypeName==other.TypeName
             &&Style==other.Style&&Regular20==other.Regular20&&Regular24==other.Regular24&&Filled20==other.Filled20&&Filled24==other.Filled24
-            &&GlyphSize==other.GlyphSize&&Error==other.Error&&Equals(Location,other.Location);
+            &&Regular16==other.Regular16&&Filled16==other.Filled16&&GlyphSize==other.GlyphSize&&Error==other.Error&&Equals(Location,other.Location);
         public override bool Equals(object? other)=>other is Binding binding&&Equals(binding);
         public override int GetHashCode()=>StringComparer.Ordinal.GetHashCode(Name);
     }
@@ -83,7 +85,7 @@ public sealed class UiFluentIconSourceGenerator:IIncrementalGenerator
             ||size!=0&&size!=10&&size!=12&&size!=16&&size!=20&&size!=24&&size!=28&&size!=32&&size!=48)
             return Reject("The icon name or style is invalid.");
         var required=style==0?new[]{"Regular"}:style==1?new[]{"Filled"}:new[]{"Regular","Filled"};
-        var regular20=0;var regular24=0;var filled20=0;var filled24=0;
+        var regular20=0;var regular24=0;var filled20=0;var filled24=0;var regular16=0;var filled16=0;
         foreach(var face in required)
         {
             var matches=catalogs.Where(item=>item.Name==face).ToArray();
@@ -93,9 +95,14 @@ public sealed class UiFluentIconSourceGenerator:IIncrementalGenerator
             if(!matches[0].Glyphs.TryGetValue(key,out var code20))return Reject("The pinned icon catalog has no glyph: "+key);
             key="ic_fluent_"+iconName+"_"+(size==0?24:size)+"_"+face.ToLowerInvariant();
             if(!matches[0].Glyphs.TryGetValue(key,out var code24))return Reject("The pinned icon catalog has no glyph: "+key);
-            if(face=="Regular"){regular20=code20;regular24=code24;}else{filled20=code20;filled24=code24;}
+            // The 16px drawing is optional: many catalog icons start at 20px.
+            var code16=0;
+            if(size==0)matches[0].Glyphs.TryGetValue("ic_fluent_"+iconName+"_16_"+face.ToLowerInvariant(),out code16);
+            if(face=="Regular"){regular20=code20;regular24=code24;regular16=code16;}else{filled20=code20;filled24=code24;filled16=code16;}
         }
-        return new(name,ns,type.Name,style,regular20,regular24,filled20,filled24,glyphSize:size);
+        // Keep both interactive states on the same drawing size.
+        if(style==2&&(regular16==0||filled16==0))regular16=filled16=0;
+        return new(name,ns,type.Name,style,regular20,regular24,filled20,filled24,glyphSize:size,regular16:regular16,filled16:filled16);
     }
     private static string BuildSource(Binding binding)
     {
@@ -103,7 +110,7 @@ public sealed class UiFluentIconSourceGenerator:IIncrementalGenerator
         if(binding.Namespace.Length!=0)source.Append("namespace ").Append(binding.Namespace).Append(";\n");
         source.Append("readonly partial struct @").Append(binding.TypeName).Append(" : global::Duxel.Core.IUiButtonIcon\n{\n")
             .Append("public static void Paint(global::Duxel.Core.UiControlContext context,global::Duxel.Core.UiRect bounds,global::Duxel.Core.UiColor color,global::Duxel.Core.UiButtonInteraction interaction)\n{\n");
-        void Paint(string face,int code20,int code24)
+        void Paint(string face,int code16,int code20,int code24)
         {
             if(binding.GlyphSize!=0)
             {
@@ -111,17 +118,19 @@ public sealed class UiFluentIconSourceGenerator:IIncrementalGenerator
                     .Append(code20.ToString("X8",CultureInfo.InvariantCulture)).Append("\",bounds,color);\n");
                 return;
             }
-            source.Append("context.FontIcon<global::Duxel.Core.UiFluent").Append(face).Append("IconFont>(bounds.Width <= 20 ? \"\\U")
+            source.Append("context.FontIcon<global::Duxel.Core.UiFluent").Append(face).Append("IconFont>(");
+            if(code16!=0)source.Append("bounds.Width <= 16 ? \"\\U").Append(code16.ToString("X8",CultureInfo.InvariantCulture)).Append("\" : ");
+            source.Append("bounds.Width <= 20 ? \"\\U")
                 .Append(code20.ToString("X8",CultureInfo.InvariantCulture)).Append("\" : \"\\U")
                 .Append(code24.ToString("X8",CultureInfo.InvariantCulture)).Append("\",bounds,color);\n");
         }
         if(binding.Style==2)
         {
-            source.Append("if(interaction.Hovered||interaction.Held)\n{\n");Paint("Filled",binding.Filled20,binding.Filled24);
-            source.Append("}\nelse\n{\n");Paint("Regular",binding.Regular20,binding.Regular24);source.Append("}\n");
+            source.Append("if(interaction.Hovered||interaction.Held)\n{\n");Paint("Filled",binding.Filled16,binding.Filled20,binding.Filled24);
+            source.Append("}\nelse\n{\n");Paint("Regular",binding.Regular16,binding.Regular20,binding.Regular24);source.Append("}\n");
         }
-        else if(binding.Style==0)Paint("Regular",binding.Regular20,binding.Regular24);
-        else Paint("Filled",binding.Filled20,binding.Filled24);
+        else if(binding.Style==0)Paint("Regular",binding.Regular16,binding.Regular20,binding.Regular24);
+        else Paint("Filled",binding.Filled16,binding.Filled20,binding.Filled24);
         return source.Append("}\n}\n").ToString();
     }
     private static Catalog Parse(string path,string content)

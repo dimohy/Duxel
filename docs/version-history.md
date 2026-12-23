@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Adaptive `[UiFluentIcon]` icons use the 16 px drawing in boxes up to 16 px. The magnifier in a small search box keeps an even outline. Icons without a 16 px drawing still use the 20 px one.
 - The browser host [recovers from errors](browser.md#recover-from-errors). After an isolated frame or graphics error it repaints and continues. If the graphics device is lost or errors persist, the page reloads. After two automatic reloads within ten minutes it shows a restart button.
 - Pointer moves that arrive between frames while no button is held now update the UI once, at the final position. Each click, key and wheel step keeps its own position. Set `DuxelAppOptions.CoalesceHoverMoves` to `false` if a screen needs every hover position, such as a canvas that draws a hover trail. Custom hosts set the same property on `UiContext`.
 - On Windows, labels and text fields that need new glyphs in the same frame share the loaded fonts. Pages with many new labels and typing in a `Fluent.Textarea` take less CPU time.
