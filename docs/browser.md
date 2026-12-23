@@ -9,7 +9,7 @@ Open the [live Gallery](https://duxel.slogs.dev/gallery/?lang=en) or change the 
 ## Renderer selection
 
 - On HTTPS or localhost the host requests a WebGPU adapter and device. WGSL shaders draw UI and 3D scenes and a compute pass advances the particles.
-- If WebGPU is absent or device or canvas setup fails, Duxel starts WebGL 2. [Open the compatibility renderer](https://duxel.slogs.dev/gallery/?lang=en&renderer=webgl2) to select it explicitly. A device lost during play offers a link to reopen the page with WebGL 2.
+- If WebGPU is absent or device or canvas setup fails, Duxel starts WebGL 2. [Open the compatibility renderer](https://duxel.slogs.dev/gallery/?lang=en&renderer=webgl2) to select it explicitly. If the device is lost during play, the page [reopens automatically](#recover-from-errors).
 - Check `window.duxel.stats.renderer.backend` in the Gallery or inspect the canvas's `data-renderer` attribute. Both report `webgpu` or `webgl2`. An initialization failure sets `window.duxel.stats.renderer.fallbackReason`.
 
 ## Try the Gallery
@@ -112,6 +112,16 @@ Call this from the loading path of a presentation pass. `RequestResource` return
 
 The hosted Gallery fetches the chosen file in full. The offline HTML contains every `DuxelPreviewAsset` and needs no server. [Gallery.Materials.targets](../samples/Duxel.Gallery/Gallery.Materials.targets) shows both declarations. `window.duxel.stats.renderer.blockBytes` reports the bytes in resident compressed texture blocks. This counter excludes RGBA8, shader parameters and driver overhead.
 
+## Recover from errors
+
+The host separates an isolated error from one that stops the app.
+
+- **One failed frame:** if `UiScreen.Render` throws or the browser rejects a graphics command, the host logs the error and repaints the whole canvas on the next frame. State your code changed before the exception stays changed.
+- **A stopped screen:** the page shows a short notice and reloads if the graphics device is lost, drawing fails, the module traps, or errors continue (five separate errors within ten seconds). A background tab waits until the visitor returns. The screen is disposed as in a normal page close, and state kept only in memory is lost.
+- **Repeated reloads:** after two automatic reloads within ten minutes, the page stops and shows a restart button. A WebGPU page also offers WebGL 2. The button appears immediately if the first frame throws, the browser is offline, or session storage is unavailable.
+
+The notice replaces the contents of the status element passed to `start`. It follows the page's `lang` in English, Korean, Japanese or Chinese. Style the two states with `#status[data-state="reconnecting"]` and `#status[data-state="stopped"]`.
+
 ## Check the published files
 
 The [browser test](../scripts/Test-GalleryBrowser.cjs) uses Node.js, `playwright-core` and a local Chrome installation. Install the test dependency in a scratch directory or make it resolvable by Node. Use a new output directory for each run.
@@ -128,6 +138,12 @@ node scripts/Test-GalleryBrowser.cjs artifacts/gallery-verification/wwwroot arti
 ```
 
 The test checks for a single Wasm module with native exports. It exercises touch scrolling, long press, copy and menu navigation in Chromium. The test serves the app below a subpath, opens every Gallery page, checks for browser errors and missing textures, and exercises text composition, buttons, resizing, nested clips, particles, 3D shadows and post-processing. It saves screenshots and page timings. By default the test uses the browser’s graphics configuration and prints the active renderer. Use `DUXEL_RENDERER=webgpu` to require automatic selection of WebGPU and `DUXEL_RENDERER=webgl2` to force the compatibility pass. Set `DUXEL_BROWSER=msedge` for Edge. With Playwright's matching browser downloads installed, `firefox` and `webkit` run the same tests with Korean text insertion. The composition preview uses the Chromium DevTools protocol on Chrome and Edge. Set `DUXEL_WEBGL=software` on Chromium to check SwiftShader as well. Verify both rendering paths when changing shaders.
+
+The [recovery test](../scripts/Test-BrowserRecovery.cjs) injects frame exceptions, graphics errors and device losses into a published Gallery with both renderers. It works with public output.
+
+```sh
+node scripts/Test-BrowserRecovery.cjs artifacts/gallery-browser/wwwroot artifacts/browser-recovery
+```
 
 ## Check the loading screen
 

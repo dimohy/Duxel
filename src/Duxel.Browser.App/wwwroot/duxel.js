@@ -5,6 +5,7 @@ import { createWebGpu } from "./webgpu.js";
 import { createTextServices } from "./text.js";
 import { unicode } from "./unicode.js";
 import { connectInput } from "./input.js";
+import { createRecovery } from "./recovery.js";
 
 /** Start an actual .NET entry point. Assets are relative to this module, including in a subdirectory. */
 export async function start(canvas, status, contacts = null) {
@@ -15,21 +16,18 @@ export async function start(canvas, status, contacts = null) {
         await mountAssets(runtime.Module.FS, assets, text.loadAsset);
         return runtime;
     });
-    let stopped = false;
+    let stopped = false, repaint = false, drawing = false;
+    let host, input, request = null, timer = 0, frames = 0;
     let fallbackReason;
+    const { tolerate, recover } = createRecovery(status, () => { stopped = true; }, () => {
+        repaint = true;
+        requestFrame();
+    });
     const [runtime, gpu] = await Promise.all([loading, initializeGpu()]);
     async function initializeGpu() {
         if (query.get("renderer") === "webgl2" || !navigator.gpu) return null;
         try {
-            return await createWebGpu(canvas, loading, error => {
-                fail(error);
-                const retry = document.createElement("a");
-                const url = new URL(location.href);
-                url.searchParams.set("renderer", "webgl2");
-                retry.href = url.href;
-                retry.textContent = document.documentElement.lang === "ko" ? "WebGL 2로 다시 열기" : "Reopen with WebGL 2";
-                status.append(" ", retry);
-            });
+            return await createWebGpu(canvas, loading, tolerate, recover);
         } catch (error) {
             await loading; // A failed app load must not trigger graphics fallback.
             // A canvas that has acquired a GPUCanvasContext cannot switch context types.
@@ -40,7 +38,7 @@ export async function start(canvas, status, contacts = null) {
             console.warn("WebGPU initialization failed, using WebGL 2:", fallbackReason);
         }
     }
-    const renderer = gpu ?? createRenderer(canvas, runtime);
+    const renderer = gpu ?? createRenderer(canvas, runtime, tolerate);
     // BrowserRenderer.DrawRecord uses 16 consecutive 32-bit words. Refresh
     // views for every batch because Wasm memory can grow between imports.
     const { state, draw, target } = renderer;
@@ -81,6 +79,11 @@ export async function start(canvas, status, contacts = null) {
         }
         target(id,x,y,w,h,width,height,areas,count);
     };
+    const { begin } = renderer;
+    renderer.begin = (background, profile) => {
+        drawing = true;
+        return begin(background, profile);
+    };
     renderer.batch = (pointer, count) => {
         const f = runtime.localHeapViewF32(), i = runtime.localHeapViewI32();
         for (let at = pointer >>> 2, end = at + count * 16; at < end; at += 16) {
@@ -96,7 +99,6 @@ export async function start(canvas, status, contacts = null) {
     const { signal } = events;
     const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
     let synced = true, parked = 0;
-    let host, input, request = null, timer = 0, frames = 0;
     // A chain of zero-delay timers is clamped to at least 4 ms. Post one
     // task per unsynced frame so input and the compositor can still run.
     const tasks = new MessageChannel();
@@ -115,13 +117,6 @@ export async function start(canvas, status, contacts = null) {
         frame(performance.now());
     };
     const stats = { frames: 0, frameMs: 0, size: [0, 0], renderer: renderer.statistics };
-
-    function fail(error) {
-        stopped = true;
-        status.textContent = error.message;
-        status.hidden = false;
-        console.error(error);
-    }
 
     function requestFrame() {
         if (request !== null || stopped || !host || document.hidden) return;
@@ -154,7 +149,12 @@ export async function start(canvas, status, contacts = null) {
         if (canvas.width !== w) canvas.width = w;
         if (canvas.height !== h) canvas.height = h;
         const start = performance.now();
+        drawing = false;
         try {
+            if (repaint) {
+                repaint = false;
+                host.Repaint();
+            }
             const idle = parked ? Math.max(0, time - parked) * .001 : 0;
             parked = 0;
             canvasBounds = bounds;
@@ -169,7 +169,7 @@ export async function start(canvas, status, contacts = null) {
                         request = null;
                         requestFrame();
                     }
-                }, fail);
+                }, recover);
             }
             stats.frames = ++frames;
             stats.frameMs = performance.now() - start;
@@ -185,7 +185,13 @@ export async function start(canvas, status, contacts = null) {
                 parked = performance.now();
                 if (wait > 0) timer = setTimeout(requestFrame, wait);
             }
-        } catch (error) { console.error(String(error.stack)); fail(error); }
+        } catch (error) {
+            // The context discards a frame that fails while composing, so the
+            // next one can start clean. A failure while drawing loses texture
+            // updates, and a WebAssembly trap leaves the app state unknown.
+            if (error.managed && !drawing && frames) tolerate(error);
+            else recover(error, frames > 0);
+        }
     }
 
     // Bind the exported WASM functions once. Text is exchanged synchronously
@@ -200,7 +206,7 @@ export async function start(canvas, status, contacts = null) {
                 if (typeof args[0] === "string") argument = args.shift();
                 try {
                     const result = run(...args);
-                    if (failure !== undefined) throw new Error(failure);
+                    if (failure !== undefined) throw Object.assign(new Error(failure), { managed: true });
                     return result ?? response;
                 } finally {
                     argument = response = failure = undefined;
@@ -250,7 +256,7 @@ export async function start(canvas, status, contacts = null) {
     document.addEventListener("visibilitychange", requestFrame, { signal });
     canvas.addEventListener("webglcontextlost", event => {
         event.preventDefault();
-        fail(new Error("WebGL context lost. Reload to resume."));
+        recover(new Error("WebGL context lost."));
     }, { signal });
     window.addEventListener("pagehide", event => {
         if (event.persisted) return;
@@ -260,7 +266,8 @@ export async function start(canvas, status, contacts = null) {
         tasks.port2.close();
         observer.disconnect();
         events.abort();
-        host.Close();
+        try { host.Close(); }
+        catch (error) { console.error(error); } // the app may have trapped before a reload
         for (const frame of outlines) frame.remove();
         renderer.dispose();
     }, { signal });

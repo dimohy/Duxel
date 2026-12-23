@@ -28,6 +28,14 @@ public static partial class BrowserApp
         catch (Exception error) { BrowserBridge.Report(error); return 0; }
     }
 
+    // The browser rejected drawing commands or the app failed to compose a frame.
+    [UnmanagedCallersOnly(EntryPoint = "duxel_Host_Repaint")]
+    private static void NativeRepaint()
+    {
+        try { BrowserRenderer.Repaint(); }
+        catch (Exception error) { BrowserBridge.Report(error); }
+    }
+
     [UnmanagedCallersOnly(EntryPoint = "duxel_Host_Pointer")]
     private static void NativePointer(double x, double y, int buttons, double wheelX, double wheelY, int modifiers, int touch)
     {

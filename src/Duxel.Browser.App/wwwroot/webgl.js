@@ -5,7 +5,7 @@ import { rasterizeScene } from "./vector.js";
 import { vertex, fragment, shapes, shapePaint } from "./ui-shaders.js";
 import { meshVertex, meshFragment } from "./mesh-shaders.js";
 
-export function createRenderer(canvas, runtime) {
+export function createRenderer(canvas, runtime, onError) {
     const gl = canvas.getContext("webgl2", { alpha: false, depth: true, antialias: true, premultipliedAlpha: true, preserveDrawingBuffer: true });
     if (!gl) throw new Error("Duxel requires WebGL 2. Check your browser's graphics settings.");
     // Enable only formats that this context really exposes. BPTC can exist without RGTC or S3TC.
@@ -275,7 +275,8 @@ export function createRenderer(canvas, runtime) {
         statistics.textures = textures.size;
         statistics.models = models.size;
         const error = gl.getError();
-        if (error !== gl.NO_ERROR) throw new Error("WebGL error 0x" + error.toString(16));
+        // The canvas reports a lost context through its own event.
+        if (error !== gl.NO_ERROR && error !== gl.CONTEXT_LOST_WEBGL) onError(new Error("WebGL error 0x" + error.toString(16)));
         return [statistics.uploaded, statistics.draws, statistics.variants[13] || 0, statistics.meshes, meshTriangles, meshDraws, statistics.shadowDraws, statistics.postPasses, statistics.modelHits, statistics.modelCreates, statistics.meshColorPixels, statistics.gpuMicroseconds];
     }
 

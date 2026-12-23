@@ -3,7 +3,7 @@ import { pipelines, frameBuffers, depthFormat, samples } from "./gpu-pipelines.j
 import { particleSystems } from "./gpu-particles.js";
 import { rasterizeScene } from "./vector.js";
 
-export async function createWebGpu(canvas, loading, onFailure) {
+export async function createWebGpu(canvas, loading, onError, onLost) {
     const adapter = await navigator.gpu.requestAdapter();
     if (!adapter) throw new Error("No WebGPU adapter");
     const optional = ["texture-compression-bc","texture-compression-astc","texture-compression-etc2",
@@ -24,9 +24,9 @@ export async function createWebGpu(canvas, loading, onFailure) {
         device.destroy();
         throw error;
     }
-    device.addEventListener("uncapturederror", event => onFailure(new Error(event.error.message)));
+    device.addEventListener("uncapturederror", event => onError(new Error(event.error.message)));
     device.lost.then(info => {
-        if (info.reason !== "destroyed") onFailure(new Error("WebGPU device lost. " + info.message));
+        if (info.reason !== "destroyed") onLost(new Error("WebGPU device lost. " + info.message));
     });
     const info = adapter.info;
     renderer.statistics.adapter = [info?.vendor,info?.architecture].filter(Boolean).join(" ");
