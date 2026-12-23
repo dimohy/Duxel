@@ -4,7 +4,8 @@ internal static class PaintGroupRenderingTests
 {
     internal static void Run(UiContext context, Func<string, Action<UiImmediateContext>, byte[]> capture,
         Action<bool, string> check, Func<Action<UiImmediateContext>, UiDrawData> build, Func<UiDrawData, byte[]> render, Func<UiDrawData, bool> submit, Func<int> geometryEntries, int stride, UiTextureId white, Func<UiRendererFrameMetrics> metrics, int imageCount,
-        Func<UiTextureId, (ulong Black, ulong White, ulong Msaa)> targetGenerations, bool forceFullReference = false, bool dualSourceBlend = true)
+        Func<UiTextureId, (ulong Black, ulong White, ulong Msaa)> targetGenerations, bool dualSourceBlend,
+        PlatformTextBlendSettings? textBlend, bool forceFullReference = false)
     {
         var black = new UiTextureId(91001);
         var whiteOutput = new UiTextureId(91002);
@@ -52,15 +53,24 @@ internal static class PaintGroupRenderingTests
         check(pixels[At(96, 96) + 2] == 255 && pixels[At(145, 28)] == 255,
             "GPU runtime capture preserves transparent margins and restores ordinary main rendering");
         var textOffset = At(32, 96);
+        var textCoverage = WhiteTextCoverage([1f, 64 / 255f, 0f], textBlend);
+        if (!dualSourceBlend)
+            Array.Fill(textCoverage, textCoverage.Average());
+        // White text over blue, with .8 group opacity applied once after capture.
+        var textMatches = true;
+        for (var channel = 0; channel < 3; channel++)
+        {
+            var amount = .8f * textCoverage[channel];
+            var expected = 255 * (channel == 2 ? 1 : amount);
+            textMatches &= Math.Abs(pixels[textOffset + channel] - expected) <= (dualSourceBlend ? 1 : 2);
+        }
         if (dualSourceBlend)
         {
-            check(pixels[textOffset] == 204 && Math.Abs(pixels[textOffset + 1] - 51) <= 1 && pixels[textOffset + 2] == 255,
-                "GPU runtime capture preserves independent LCD RGB coverage when glyph alpha is zero");
+            check(textMatches, "GPU runtime capture preserves independent LCD RGB coverage when glyph alpha is zero");
         }
         else
         {
-            check(Math.Abs(pixels[textOffset] - 85) <= 2 && Math.Abs(pixels[textOffset + 1] - 85) <= 2 && pixels[textOffset + 2] == 255,
-                "GPU runtime capture uses grayscale coverage when glyph alpha is zero");
+            check(textMatches, "GPU runtime capture uses grayscale coverage when glyph alpha is zero");
         }
         check(pixels[At(80, 32)] == 0 && pixels[At(80, 32) + 2] == 255,
             "GPU runtime source circular subtraction preserves a transparent hole through both capture passes");
@@ -119,7 +129,7 @@ internal static class PaintGroupRenderingTests
             draw.AddRectFilled(new(0, 0, stride, 240), new(0, 0, 255), white);
             draw.AddBackdropComposite(projectedBlack, projectedWhite, new(24, 24, 70, 70), .8f);
         });
-        var coverage = (255 + 64) / 3f * .8f;
+        var coverage = 255 * textCoverage.Average() * .8f;
         check(Math.Abs(projectedPixels[At(28, 88)] - coverage) <= 2
             && Math.Abs(projectedPixels[At(28, 88) + 1] - coverage) <= 2 && projectedPixels[At(28, 88) + 2] == 255,
             "GPU flat projected capture uses the existing projected LCD channel-coverage contract");
@@ -287,5 +297,22 @@ internal static class PaintGroupRenderingTests
         context.QueueTextureUpdate(new(UiTextureUpdateKind.Destroy, font, UiTextureFormat.Rgba8Unorm, 1, 1, ReadOnlyMemory<byte>.Empty));
         context.QueueTextureUpdate(new(UiTextureUpdateKind.Destroy, unrelated, UiTextureFormat.Rgba8Unorm, 1, 1, ReadOnlyMemory<byte>.Empty));
         capture("destroyed", ui => ui.EnableRootViewportContentLayout(contentPadding: 0));
+    }
+
+    // Independent evaluation of the platform text curve for white ink without a window
+    // luminance hint. White receives no contrast boost. Without settings, samples stay raw.
+    private static float[] WhiteTextCoverage(float[] samples, PlatformTextBlendSettings? settings)
+    {
+        if (settings is not { } blend)
+            return samples;
+        if (blend.Bgr)
+            Array.Reverse(samples);
+        var gray = samples.Average();
+        var g = blend.GammaRatios;
+        return Array.ConvertAll(samples, sample =>
+        {
+            var a = gray + (sample - gray) * Math.Min(blend.SubpixelLevel, 1);
+            return Math.Clamp(a + a * (1 - a) * ((g.X + g.Y) * a + g.Z + g.W), 0, 1);
+        });
     }
 }
