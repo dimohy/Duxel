@@ -5,6 +5,8 @@ internal static class MultilineContractTests
 {
     internal static void Run(Action<bool, string> check)
     {
+        VerifyHorizontalRange(check);
+        VerifyPushedFontRange(check);
         using var first = CreateContext();
         using var second = CreateContext();
         var idle = new UiInputState(new(-100, -100), false, false, false, false, false, false, 0, 0, [], [], default, default);
@@ -191,6 +193,88 @@ internal static class MultilineContractTests
             rejected = true;
         }
         check(rejected && editor.Label.Length == 0, "compiled multiline disposal releases binding and label ownership");
+    }
+
+    private static void VerifyPushedFontRange(Action<bool, string> check)
+    {
+        static UiFontAtlas Atlas(float advance) => new(1, 1, UiTextureFormat.Rgba8Unorm, [255, 255, 255, 255],
+            Enumerable.Range(32, 95).ToDictionary(scalar => scalar, _ => new UiGlyphInfo(advance, 0, 0, 0, 0, default)),
+            new Dictionary<uint, float>(), 12, -4, 0, '?');
+        var narrow = Atlas(6);
+        var wide = Atlas(12);
+        var text = new string('w', 100);
+        var id = "";
+        float Range(UiContext context, UiFontAtlas? pushed)
+        {
+            if (id.Length > 0)
+                context.State.SetScrollX(id, 1_000_000);
+            var idle = new UiInputState(new(-100, -100), false, false, false, false, false, false, 0, 0, [], [], default, default);
+            context.NewFrame(new(1f / 60, new(320, 240), new(1, 1)), idle, new(0, 0, 320, 240), UiTextSettings.Default);
+            context.Render(new Screen(ui =>
+            {
+                if (pushed is not null)
+                    ui.PushFont(pushed);
+                id = ui.GetID("Notes");
+                ui.InputTextMultiline("Notes", ref text, 4096, 100f);
+                if (pushed is not null)
+                    ui.PopFont();
+            }));
+            using var data = context.GetDrawData();
+            return context.State.GetScrollX(id);
+        }
+        using var measured = new UiContext(narrow, new(1), new(2));
+        Range(measured, null);
+        using var retained = new UiContext(narrow, new(1), new(2));
+        var first = Range(retained, null);
+        var second = Range(retained, wide);
+        var third = Range(retained, null);
+        check(first > 0 && second - first == 600 && third == first,
+            "multiline horizontal range follows a pushed font with the same line height");
+    }
+
+    private static void VerifyHorizontalRange(Action<bool, string> check)
+    {
+        var text = string.Join('\n', Enumerable.Range(0, 40).Select(line => new string('w', 20 + line * 7 % 50)));
+        var idle = new UiInputState(new(-100, -100), false, false, false, false, false, false, 0, 0, [], [], default, default);
+        float Range(UiContext context, UiWidget widget)
+        {
+            context.NewFrame(new(1f / 60, new(320, 240), new(1, 1)), idle, new(0, 0, 320, 240), UiTextSettings.Default);
+            context.Render(new Screen(ui => widget.Render(ui)));
+            using var data = context.GetDrawData();
+            return ContractPresentation.LastEdit.MaximumScrollX;
+        }
+        UiWidget Editor() => new UiMultilineInput<UiStandardMultilineInputBehavior, ContractPresentation>("Range",
+            new(() => text, value => text = value), 8192, 180, 90);
+        using var retained = CreateContext();
+        using var editor = Editor();
+        Range(retained, editor);
+        var random = new Random(1);
+        var matches = true;
+        var changed = false;
+        var previous = 0f;
+        for (var step = 0; step < 200; step++)
+        {
+            var start = random.Next(text.Length + 1);
+            var removed = random.Next(Math.Min(60, text.Length - start) + 1);
+            var inserted = (step % 5) switch
+            {
+                0 => "\n",
+                1 => new string('w', random.Next(90)),
+                2 => "",
+                3 => "\n\nwide " + new string('W', random.Next(60)) + "\n",
+                _ => "한글 text"
+            };
+            text = text[..start] + inserted + text[(start + removed)..];
+            if (step % 50 == 49)
+                text = string.Join('\n', Enumerable.Repeat(new string('w', 30 + step / 10), 12));
+            var actual = Range(retained, editor);
+            using var fresh = CreateContext();
+            using var rebuilt = Editor();
+            matches &= actual == Range(fresh, rebuilt);
+            changed |= step > 0 && actual != previous;
+            previous = actual;
+        }
+        check(matches && changed, "multiline horizontal range after 200 edits matches a new editor measuring the whole text");
     }
 
     internal readonly struct ContractPresentation : IUiMultilineInputPresentation

@@ -62,7 +62,8 @@ public sealed partial class UiImmediateContext
             var scroll = new UiAccessibilityScrollInfo(new(content.Width, content.Height), contentSize, new(edit.ScrollX, edit.ScrollY));
             ExposeAccessibility(root, parent, UiAccessibilityRole.Edit, label, bounds, text, readOnly, options.MaxLength,
                 multiline: true, scroll: CanPublishScroll(IntersectRect(CurrentClipRect, content), scroll) ? scroll : null,
-                textInfo: edit.AccessibilityText, textLayout: CaptureMultilineTextLayout(root, edit.AccessibilityText, layout, edit));
+                textInfo: edit.AccessibilityText, textLayout: CaptureMultilineTextLayout(root, edit.AccessibilityText, layout, edit,
+                    reusePositionIndependentGeometry: true));
             _accessibility?.CaptureScrollViewport(root, content, CurrentClipRect, scroll);
             if (viewer)
                 ProcessMarkdownLinks(root, source.Document, edit, links, navigate);

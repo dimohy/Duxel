@@ -16,6 +16,10 @@ public sealed partial class UiContext
     private IReadOnlyList<UiInputState>? _inputBatch;
     private int _initialInputIndex;
 
+    /// <summary>Combines consecutive pointer moves in one input batch while no button is held and uses the last position.
+    /// The last move before a click, key or wheel step is kept. Set this to false when a screen needs every hover position.</summary>
+    public bool CoalesceHoverMoves { get; set; } = true;
+
     /// <summary>Begins one host frame with ordered, complete input states. Each state describes one
     /// logical input step. Borrowed input lists must remain unchanged until Render returns.
     /// The host submits only the final GetDrawData result. Host time advances once.</summary>
@@ -31,9 +35,7 @@ public sealed partial class UiContext
             ? drag.Id : _state.AbsolutePointerMoveOwner;
         if (inputs.Count > 1 && absoluteDragOwner is not null && _state.ActiveId == absoluteDragOwner
             && _state.PreviousPopupBlockingRects.Count == 0
-            && _queuedMousePos is null && _queuedMouseDown is null && _queuedRightMouseDown is null
-            && _queuedMiddleMouseDown is null && _queuedMouseWheel == 0 && _queuedMouseWheelHorizontal == 0
-            && _queuedKeyEvents.Count == 0 && _queuedCharEvents.Count == 0
+            && !HasQueuedInput
             && IsCapturedMove(inputs[0], _inputState, null))
         {
             // An already captured absolute drag uses the latest pointer position.
@@ -44,6 +46,9 @@ public sealed partial class UiContext
             if (next == inputs.Count)
                 initialIndex = next - 1;
         }
+        // Queued input merges into the first step, so that step must keep its own position.
+        if (initialIndex == 0 && !HasQueuedInput && IsHoverMove(inputs[0], _inputState))
+            initialIndex = LastHoverMove(inputs, 0);
         NewFrame(frameInfo, inputs[initialIndex], clipRect, settings);
         _inputBatch = inputs;
         _initialInputIndex = initialIndex;
@@ -71,6 +76,8 @@ public sealed partial class UiContext
                     while (i + 1 < inputs.Count && IsCapturedMove(inputs[i], inputs[i - 1], capture.Bounds)
                         && IsCapturedMove(inputs[i + 1], inputs[i], capture.Bounds))
                         i++;
+                if (IsHoverMove(inputs[i], inputs[i - 1]))
+                    i = LastHoverMove(inputs, i);
                 var input = inputs[i];
                 if (_state.WheelCoalescing is { } wheel && _state.CurrentPopupBlockingRects.Count == 0
                     && IsCoalescibleWheel(input, inputs[i - 1], wheel.Wheel, wheel.Horizontal))
@@ -108,6 +115,29 @@ public sealed partial class UiContext
         && input.Modifiers == previous.Modifiers && input.KeyRepeatSettings == previous.KeyRepeatSettings
         && input.CoordinateScale == previous.CoordinateScale && input.IsTouchContact == previous.IsTouchContact;
     }
+
+    private bool HasQueuedInput => _queuedMousePos is not null || _queuedMouseDown is not null || _queuedRightMouseDown is not null
+        || _queuedMiddleMouseDown is not null || _queuedMouseWheel != 0 || _queuedMouseWheelHorizontal != 0
+        || _queuedKeyEvents.Count != 0 || _queuedCharEvents.Count != 0;
+
+    private int LastHoverMove(IReadOnlyList<UiInputState> inputs, int index)
+    {
+        if (CoalesceHoverMoves)
+            while (index + 1 < inputs.Count && IsHoverMove(inputs[index + 1], inputs[index]))
+                index++;
+        return index;
+    }
+
+    private static bool IsHoverMove(in UiInputState input, in UiInputState previous) =>
+        !input.LeftMouseDown && !previous.LeftMouseDown && !input.RightMouseDown && !previous.RightMouseDown
+        && !input.MiddleMouseDown && !previous.MiddleMouseDown && input.MousePosition != previous.MousePosition
+        && !input.LeftMousePressed && !input.LeftMouseReleased && !input.RightMousePressed && !input.RightMouseReleased
+        && !input.MiddleMousePressed && !input.MiddleMouseReleased && input.Dispatch is null
+        && input.MouseWheel == 0 && input.MouseWheelHorizontal == 0
+        && input.KeyEvents is { Count: 0 } && input.CharEvents is { Count: 0 }
+        && input.Modifiers == previous.Modifiers && input.KeyRepeatSettings == previous.KeyRepeatSettings
+        && input.CoordinateScale == previous.CoordinateScale
+        && !input.IsTouchContact && !previous.IsTouchContact;
 
     private static bool IsCapturedMove(in UiInputState input, in UiInputState previous, UiRect? bounds) =>
         input.LeftMouseDown && previous.LeftMouseDown && !input.RightMouseDown && !previous.RightMouseDown

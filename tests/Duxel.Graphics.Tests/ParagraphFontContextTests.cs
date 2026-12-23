@@ -11,6 +11,7 @@ internal static unsafe class ParagraphFontContextTests
 
     internal static void Run(Action<bool, string> check)
     {
+        CheckSharedFontScope(check);
         CheckScopedFamilies(check);
         var directory = Environment.GetFolderPath(Environment.SpecialFolder.Fonts);
         var primary = Path.Combine(directory, "segoeui.ttf");
@@ -125,6 +126,59 @@ internal static unsafe class ParagraphFontContextTests
         var empty = WindowsPlatformTextBackend.Instance.CreateLineGeometry(new(primary, secondary, string.Empty, 14), false);
         check(empty.Length == 0 && empty.Advance == 0, "Empty contextual geometry preserves the original empty snapshot contract");
     }
+    private static void CheckSharedFontScope(Action<bool, string> check)
+    {
+        string[] labels = [.. Enumerable.Range(0, 24).Select(index => index % 3 == 0 ? $"한글 {index}" : $"AV Label {index} 값")];
+        var input = new UiInputState(new(-100, -100), false, false, false, false, false, false, 0, 0, [], [], default, default);
+        UiContext Create()
+        {
+            var context = new UiContext(new(1, 1, UiTextureFormat.Rgba8Unorm, [255, 255, 255, 255]), new(1), new(2));
+            ControlFontFixture.Configure(context);
+            return context;
+        }
+        void Draw(UiContext context, Action<UiImmediateContext> render, List<(string Size, string Pixels)> output)
+        {
+            context.NewFrame(new(1f / 60, new(640, 800), new(1, 1)), input, new(0, 0, 640, 800), UiTextSettings.Default);
+            context.Render(new Screen(render));
+            using var data = context.GetDrawData();
+            foreach (var update in data.TextureUpdates)
+                if (update.Kind == UiTextureUpdateKind.Create)
+                    output.Add(($"{update.Width}x{update.Height}", Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(update.RgbaPixels.Span))));
+        }
+        var together = new List<(string, string)>();
+        var separate = new List<(string, string)>();
+        using var shared = Create();
+        using var single = Create();
+        Draw(shared, ui =>
+        {
+            foreach (var label in labels)
+                ui.Text(label);
+        }, together);
+        foreach (var label in labels)
+            Draw(single, ui => ui.Text(label), separate);
+        check(together.Count >= labels.Length && together.SequenceEqual(separate),
+            "Labels sharing one frame's DirectWrite fonts keep the pixels of labels rasterized in separate frames");
+        var failed = false;
+        try
+        {
+            Draw(shared, ui =>
+            {
+                ui.Text("throws 실패");
+                throw new InvalidOperationException("expected");
+            }, []);
+        }
+        catch (InvalidOperationException error) when (error.Message == "expected")
+        {
+            failed = true;
+        }
+        var recovered = new List<(string, string)>();
+        var expected = new List<(string, string)>();
+        Draw(shared, ui => ui.Text("after 복구"), recovered);
+        Draw(single, ui => ui.Text("after 복구"), expected);
+        check(failed && recovered.Count > 0 && recovered[^1] == expected[^1],
+            "A failed render closes its shared fonts before the next frame");
+    }
+
     internal static void CheckScopedFamilies(Action<bool, string> check)
     {
         var fonts = Environment.GetFolderPath(Environment.SpecialFolder.Fonts);

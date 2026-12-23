@@ -371,6 +371,9 @@ public sealed record class DuxelAppOptions
     public IUiSmartTextSelectionProvider? SmartTextSelectionProvider { get; init; }
     /// <summary>Optional application handler for semantic touch feedback.</summary>
     public Action<UiHapticFeedbackKind>? HapticFeedback { get; init; }
+    /// <summary>Combines pointer moves that arrive between frames while no button is held.
+    /// Set to false when a screen needs every hover position, such as a drawing canvas that shows a hover trail.</summary>
+    public bool CoalesceHoverMoves { get; init; } = true;
     /// <summary>Application commands offered by supported text fields when text is selected.</summary>
     public IReadOnlyList<UiTextProcessingAction>? TextProcessingActions { get; init; }
     /// <summary>Discovers registered desktop text processors. Set to null to disable discovery.</summary>

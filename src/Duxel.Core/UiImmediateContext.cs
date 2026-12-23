@@ -1397,6 +1397,7 @@ public sealed partial class UiImmediateContext
             var retained = _identityWidget?.TryGetTextLayout(_platformTextBackend, _directTextBackendRevision, request, out layout) ?? false;
             if (!retained)
             {
+                ShareParagraphFonts();
                 if (!layoutBackend.TryLayout(request, out layout))
                     return false;
             }
