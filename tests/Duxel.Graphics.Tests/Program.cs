@@ -1347,7 +1347,7 @@ if (args is [var localizationAuditOutput, "gallery-localization-audit"])
     return;
 }
 
-if (args.Length == 2 && args[1] is "drawer-only" or "nav-only" or "legacy-gallery-only" or "observer-only" or "code-edit-only" or "multiline-edit-only" or "presentation-pacing-only" or "gallery-localization-only" or "tablist-only" or "overflow-only" or "menu-only" or "tab-overflow-only" or "fluent-menu-bar-rendering-only" or "theme-transition-only" or "tooltip-only" or "material-time-picker-only" or "material-date-picker-only")
+if (args.Length == 2 && args[1] is "drawer-only" or "nav-only" or "legacy-gallery-only" or "observer-only" or "code-edit-only" or "multiline-edit-only" or "text-cache-trim-only" or "offscreen-work-only" or "presentation-pacing-only" or "static-geometry-state-only" or "static-geometry-upload-only" or "compiled-pipelines-only" or "gallery-localization-only" or "tablist-only" or "overflow-only" or "menu-only" or "tab-overflow-only" or "fluent-menu-bar-rendering-only" or "theme-transition-only" or "tooltip-only" or "material-time-picker-only" or "material-date-picker-only")
 {
     var destination = Path.GetFullPath(args[0]);
     Directory.CreateDirectory(destination);
@@ -1424,6 +1424,16 @@ if (args.Length == 2 && args[1] is "drawer-only" or "nav-only" or "legacy-galler
         CodeEditReuseTests.Run(CheckLegacy);
     else if (args[1] == "multiline-edit-only")
         MultilineRowReuseTests.Run(CheckLegacy);
+    else if (args[1] == "text-cache-trim-only")
+        TextCacheTrimTests.Run(CheckLegacy);
+    else if (args[1] == "offscreen-work-only")
+        OffscreenWorkTests.Run(CheckLegacy);
+    else if (args[1] == "static-geometry-state-only")
+        StaticGeometryStateTests.Run(CheckLegacy);
+    else if (args[1] == "static-geometry-upload-only")
+        StaticGeometryUploadTests.Run(CheckLegacy);
+    else if (args[1] == "compiled-pipelines-only")
+        CompiledPipelineTests.Run(CheckLegacy);
     else if (args[1] == "presentation-pacing-only")
         PresentationReuseTests.RunPacing(CheckLegacy);
     else if (args[1] == "observer-only")

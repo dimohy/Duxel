@@ -68,6 +68,11 @@ public sealed class AnimatedUiImagePlayer
         if (_isAnimatedGif && _frames.Length > 1)
         {
             AdvanceFrame();
+            // Without a request the picture stops with the last input while idle frames are skipped.
+            if (!ui.IsMeasuring)
+            {
+                ui.RequestFrameAt(ui.GetTime() + _durationsSec[_frameIndex] - _accumulator);
+            }
         }
 
         _frames[_frameIndex].Prepare(ui, effects);

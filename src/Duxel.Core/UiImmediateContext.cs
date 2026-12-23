@@ -232,7 +232,8 @@ public sealed partial class UiImmediateContext
         public override int GetHashCode() => ParagraphRun is { } run
             // The immutable raster hash already includes the font path and size.
             ? HashCode.Combine(run.RasterHash, BackendGeneration, ShortLived, ShadowSigma, RasterTone)
-            : HashCode.Combine(FontPath, SecondaryFontPath, Text, FontSize, BackendGeneration,
+            // An app uses few font files, so hashing their long paths would add cost without spreading the keys.
+            : HashCode.Combine(Text, FontSize, BackendGeneration,
                 WholeParagraph?.RasterHash ?? 0, ShortLived, HashCode.Combine(RightToLeft, LetterSpacing, ShadowSigma, RasterTone));
     }
     private long _directTextBackendGeneration;
@@ -888,6 +889,21 @@ public sealed partial class UiImmediateContext
         _directTextSecondaryFontPath = previous.Secondary;
     }
 
+    // A full scan finds the first frame and time at which an entry can become stale, and the dedicated texture bytes.
+    // Using an entry only delays its deadline. StoreDirectTextEntry adds new entries, and removals leave the values too cautious.
+    private bool _directTextTrimScanned;
+    private int _directTextTrimFrame;
+    private double _directTextTrimTime;
+    private long _directTextTrimTextureBytes;
+
+    private void NoteDirectTextDeadline(in DirectTextCacheKey key, in DirectTextCacheEntry entry)
+    {
+        if (entry.KeepAliveUntilSeconds > 0)
+            _directTextTrimTime = Math.Min(_directTextTrimTime, entry.KeepAliveUntilSeconds);
+        else
+            _directTextTrimFrame = Math.Min(_directTextTrimFrame, entry.LastUsedFrame + key.MaxIdleFrames);
+    }
+
     private void TrimDirectTextCache()
     {
         var count = _directTextCache.Count;
@@ -905,6 +921,18 @@ public sealed partial class UiImmediateContext
             retained = null;
         var currentFrame = _state.FrameCount;
         var currentTime = _state.TimeSeconds;
+        var entryLimit = DirectTextCacheMaxEntriesWithParagraphs;
+        SelectValidationDirectTextCacheLimit(ref entryLimit);
+        // Nothing can be stale or over a budget yet, so a scan would remove nothing.
+        if (_directTextTrimScanned && _directTextCacheRetentionRevision == revision
+            && count <= Math.Min(entryLimit, DirectTextCacheMaxEntries)
+            && _directTextTrimTextureBytes <= DirectTextCacheMaxIdleTextureBytes
+            && currentFrame <= _directTextTrimFrame && currentTime <= _directTextTrimTime)
+            return;
+        _directTextTrimScanned = true;
+        _directTextTrimFrame = int.MaxValue;
+        _directTextTrimTime = double.PositiveInfinity;
+        _directTextTrimTextureBytes = 0;
         var eligibleCount = 0;
         var layerUnretainedCount = 0;
         var staleCount = 0;
@@ -915,11 +943,14 @@ public sealed partial class UiImmediateContext
         var second = default(DirectTextEviction);
         foreach (var (key, entry) in _directTextCache)
         {
+            _directTextTrimTextureBytes += GetDedicatedTextTexturePayloadBytes(entry);
             if (key.ParagraphRun is not null)
                 nonParagraphCount--;
             if (retained?.ContainsKey(key) ?? false)
                 continue;
             layerUnretainedCount++;
+            // A stale entry that is still in use keeps its past deadline, so the next frame scans again.
+            NoteDirectTextDeadline(key, entry);
             if (IsActiveLayout(key, entry))
             {
                 activeLayoutCount++;
@@ -990,8 +1021,6 @@ public sealed partial class UiImmediateContext
             ? currentTime > entry.KeepAliveUntilSeconds
             : currentFrame - entry.LastUsedFrame > key.MaxIdleFrames;
 
-        var entryLimit = DirectTextCacheMaxEntriesWithParagraphs;
-        SelectValidationDirectTextCacheLimit(ref entryLimit);
         var overflow = _directTextCache.Count - activeLayoutCount - entryLimit;
         var nonParagraphOverflow = nonParagraphCount - activeLayoutCount - DirectTextCacheMaxEntries;
         var textureOverflow = idleTextureBytes - DirectTextCacheMaxIdleTextureBytes;
@@ -1494,6 +1523,7 @@ public sealed partial class UiImmediateContext
         _directTextCache.Clear();
         _directTextPaintedKeys.Clear();
         _directTextCacheAllRetained = false;
+        _directTextTrimScanned = false;
         _lastDirectTextCacheEntry = default;
         _lastDirectTextCacheValid = false;
     }

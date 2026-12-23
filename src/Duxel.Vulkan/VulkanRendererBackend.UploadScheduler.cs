@@ -244,13 +244,40 @@ public sealed unsafe partial class VulkanRendererBackend
     {
         if (!_hasPendingUploadWork)
             return;
-        // Texture uploads already end with a transfer-to-fragment barrier.
-        // It orders later draws on this same VkQueue, while the upload fence
-        // still protects the command buffer and mapped staging memory on reuse.
-        var requiresHostWait = _transferQueue.Handle != _graphicsQueue.Handle || _uploadIncludesBufferCopies;
+        // Texture uploads end with a transfer-to-fragment barrier and buffer copies
+        // with a geometry barrier. Both order later draws on this same VkQueue, while
+        // the upload fence still protects the command buffer and mapped staging memory
+        // on reuse. Another queue is outside the scope of these barriers.
+        var requiresHostWait = !UploadsShareGraphicsQueue;
         RequireValidationUploadFrameWait(ref requiresHostWait);
         if (requiresHostWait)
             _profileUploadFrameWaitTicks = WaitForPendingUploadWork();
+    }
+
+    private bool UploadsShareGraphicsQueue => _transferQueue.Handle == _graphicsQueue.Handle;
+
+    /// <summary>Makes copied geometry visible to the frames submitted after this upload.</summary>
+    /// <remarks>
+    /// The barrier covers reads after the copy only. A copy never overwrites data of a frame that is still
+    /// running: new and reused buffers, and new buffers in returned memory ranges, are handed out only after
+    /// the fence of the last frame that could read them, and in-place updates wait for all frames first.
+    /// </remarks>
+    private void RecordGeometryUploadBarrier(CommandBuffer commandBuffer)
+    {
+        if (!_uploadIncludesBufferCopies || !UploadsShareGraphicsQueue)
+            return;
+
+        // Indices are fetched directly. Both shader stages read vertices, primitives
+        // and paint masks through buffer addresses.
+        var barrier = new MemoryBarrier
+        {
+            SType = StructureType.MemoryBarrier,
+            SrcAccessMask = AccessFlags.TransferWriteBit,
+            DstAccessMask = AccessFlags.IndexReadBit | AccessFlags.ShaderReadBit,
+        };
+        _vk.CmdPipelineBarrier(commandBuffer, PipelineStageFlags.TransferBit,
+            PipelineStageFlags.VertexInputBit | PipelineStageFlags.VertexShaderBit | PipelineStageFlags.FragmentShaderBit,
+            0, 1, &barrier, 0, null, 0, null);
     }
 
     private bool UsesDedicatedTransferUploadQueue()
@@ -258,6 +285,9 @@ public sealed unsafe partial class VulkanRendererBackend
         return !_devicePolicy.UseGraphicsQueueForUploads
             && _transferQueueFamily != _graphicsQueueFamily;
     }
+
+    private const nuint UploadBatchStagingMinimum = 256u * 1024;
+    private const nuint UploadBatchStagingLimit = 4u * 1024 * 1024;
 
     private CommandBuffer BeginStagingUpload(nuint size, out nuint stagingOffset, nuint alignment = 4)
     {
@@ -271,7 +301,12 @@ public sealed unsafe partial class VulkanRendererBackend
             && _uploadBatchRecording
             && nextOffset + size > _stagingBufferSize)
         {
-            FlushUploadBatchRecording();
+            // A burst of small uploads must not submit and wait once per item. Grow the
+            // shared staging range up to a bound, then fall back to flushing the batch.
+            if (_stagingBufferSize < UploadBatchStagingLimit)
+                EnsureStagingBuffer(Math.Max(_stagingBufferSize + 1, UploadBatchStagingMinimum));
+            else
+                FlushUploadBatchRecording();
         }
 
         var commandBuffer = BeginSingleTimeCommands();
@@ -332,6 +367,9 @@ public sealed unsafe partial class VulkanRendererBackend
         if (previousSize > 0)
         {
             targetSize = Math.Max(targetSize, previousSize * 2);
+            // Batch growth stops at the bound; only a single larger upload may exceed it.
+            if (size <= UploadBatchStagingLimit && previousSize < UploadBatchStagingLimit)
+                targetSize = Math.Min(targetSize, UploadBatchStagingLimit);
         }
 
         CreateBuffer(
@@ -569,6 +607,7 @@ public sealed unsafe partial class VulkanRendererBackend
 
     private void SubmitRecordedUploadCommands(CommandBuffer commandBuffer)
     {
+        RecordGeometryUploadBarrier(commandBuffer);
         Check(_vk.EndCommandBuffer(commandBuffer));
         var waitsForPrepare = SubmitGraphicsUploadPrepareCommands();
 

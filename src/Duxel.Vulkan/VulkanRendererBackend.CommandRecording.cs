@@ -500,6 +500,7 @@ public sealed unsafe partial class VulkanRendererBackend
         state.Pipeline.HasViewport = true;
         state.Pipeline.ViewportPixels = new(0, 0, frameContext.FramebufferWidth, frameContext.FramebufferHeight);
 
+        UiDrawCommand mergedCommand = default;
         uint globalVertexOffset = 0;
         uint globalIndexOffset = 0;
         uint globalPrimitiveOffset = 0;
@@ -569,12 +570,13 @@ public sealed unsafe partial class VulkanRendererBackend
                     drawList,
                     in commandIterationState,
                     commandOrderIndex,
+                    ref mergedCommand,
                     out var commandStep);)
             {
                 commandOrderIndex = commandStep.NextCommandOrderIndex + 1;
                 if (deferGlyphs && commandStep.Command.ProjectedGlyphs is { } glyph)
                 {
-                    var command = commandStep.Command;
+                    ref readonly var command = ref commandStep.Command;
                     if (command.ClipRect.Width > 0 && command.ClipRect.Height > 0
                         && (drawListContext.SkipLayerFrustumChecks || !IsOutsideLayerFrustum(in command, in frameContext, in state.Pipeline)))
                         QueueProjectedGlyphPlane(in command, glyph, in frameContext, ref state);
@@ -647,7 +649,7 @@ public sealed unsafe partial class VulkanRendererBackend
         ref CommandRecordingState state)
     {
         var commandIndex = commandStep.CommandIndex;
-        var command = commandStep.Command;
+        ref readonly var command = ref commandStep.Command;
         if (command.Callback is { } callback)
         {
             if (command.ProjectedGlyphs is { } glyphs)
@@ -710,7 +712,8 @@ public sealed unsafe partial class VulkanRendererBackend
             commandIndex,
             ref state.FontDiagnostic);
 
-        var scissorCommand = command;
+        scoped ref readonly var scissorCommand = ref command;
+        UiDrawCommand layerScissorCommand;
         if (_projectedPaintCapture && !command.IsBackdropComposite && state.Pipeline.LayerLocalClip != command.ClipRect)
         {
             var clip = command.ClipRect;
@@ -727,11 +730,12 @@ public sealed unsafe partial class VulkanRendererBackend
                 _vk.CmdPushConstants(frameContext.CommandBuffer, _pipelineLayout, ShaderStageFlags.FragmentBit, 112, 16, &clip);
                 state.Pipeline.LayerLocalClip = clip;
             }
-            scissorCommand = command with
+            layerScissorCommand = command with
             {
                 ClipRect = state.Pipeline.LayerScreenClip,
                 Translation = default,
             };
+            scissorCommand = ref layerScissorCommand;
         }
         if (!TryApplyScissorForCommand(
             in scissorCommand,

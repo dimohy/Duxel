@@ -125,9 +125,7 @@ public sealed unsafe partial class VulkanRendererBackend
                 var tag = PaintGeometryTag(content, i);
                 if (_staticGeometryBuffers.Remove(tag, out var geometry))
                     QueueStaticGeometryBufferDestroy(geometry);
-                _staticGeometryLastSeenFrame.Remove(tag);
                 QueueRetiredStaticGeometryBuffersDestroy(tag);
-                RemoveStaticPrimitiveTrianglePolicyState(tag);
             }
         }
         else
@@ -253,7 +251,6 @@ public sealed unsafe partial class VulkanRendererBackend
             for (var i = 0; i < content.DrawLists.Count; i++)
             {
                 var tag = PaintGeometryTag(content, i);
-                MarkStaticGeometrySeen(tag, _frameIndex);
                 entry.Bindings[i] = EnsureStaticGeometryBuffer(tag, content.DrawLists[i], requiresContentHash: true);
             }
             entry.View ??= new UiDrawData(new(content.Bounds.Width, content.Bounds.Height),

@@ -267,8 +267,11 @@ public sealed unsafe partial class VulkanRendererBackend
         var mode = presentationOnly ? 0 : scene3D.HasValue ? (scene3D.Value.WriteDepth ? 2 : 1) + (sharedCamera ? 6 : sharedBasis ? 4 : compiled ? 2 : 0) : 0;
         if (state.DepthMode != mode)
         {
-            var pipeline = GetUnmaskedPipeline(mode);
-            _vk.CmdBindPipeline(context.CommandBuffer, PipelineBindPoint.Graphics, pipeline);
+            // A compiled group selects its paint variant right after this call. Binding
+            // the plain variant first would create a pipeline that may never draw.
+            if (!compiled)
+                _vk.CmdBindPipeline(context.CommandBuffer, PipelineBindPoint.Graphics, GetUnmaskedPipeline(mode));
+            state.BindPending = compiled;
             state.DepthMode = mode;
             state.MeshPipeline = default;
             state.MaterialDepthMask = false;

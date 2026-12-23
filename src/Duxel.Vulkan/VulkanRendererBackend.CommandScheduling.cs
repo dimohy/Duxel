@@ -52,13 +52,15 @@ public sealed unsafe partial class VulkanRendererBackend
         public bool HasScheduledOrder => ScheduledOrder is not null;
     }
 
-    private readonly struct CommandIterationStep(
-        UiDrawCommand command,
+    private readonly ref struct CommandIterationStep(
+        ref readonly UiDrawCommand command,
         int commandIndex,
         int nextCommandOrderIndex,
         int mergedCommandCount)
     {
-        public UiDrawCommand Command { get; } = command;
+        // Refers to the list entry, or to the caller's merged command for a scheduled run.
+        private readonly ref readonly UiDrawCommand _command = ref command;
+        public ref readonly UiDrawCommand Command => ref _command;
         public int CommandIndex { get; } = commandIndex;
         public int NextCommandOrderIndex { get; } = nextCommandOrderIndex;
         public int MergedCommandCount { get; } = mergedCommandCount;
@@ -245,6 +247,7 @@ public sealed unsafe partial class VulkanRendererBackend
         UiDrawList drawList,
         in CommandIterationState state,
         int commandOrderIndex,
+        ref UiDrawCommand merged,
         out CommandIterationStep step)
     {
         var currentOrderIndex = commandOrderIndex;
@@ -253,14 +256,13 @@ public sealed unsafe partial class VulkanRendererBackend
             var commandIndex = state.HasScheduledOrder
                 ? state.ScheduledOrder![currentOrderIndex]
                 : currentOrderIndex;
-            var command = drawList.Commands[commandIndex];
+            ref readonly var command = ref drawList.Commands.ItemRef(commandIndex);
             if (command.ElementCount == 0 && command.Callback is null)
             {
                 currentOrderIndex++;
                 continue;
             }
 
-            var mergedCommandCount = 0;
             if (state.HasScheduledOrder)
             {
                 var mergeResult = MergeScheduledCommandRun(
@@ -269,16 +271,20 @@ public sealed unsafe partial class VulkanRendererBackend
                     currentOrderIndex,
                     state.CommandCount,
                     in command);
-                command = mergeResult.Command;
-                currentOrderIndex = mergeResult.CommandOrderIndex;
-                mergedCommandCount = mergeResult.MergedCommandCount;
+                merged = mergeResult.Command;
+                step = new CommandIterationStep(
+                    in merged,
+                    commandIndex,
+                    mergeResult.CommandOrderIndex,
+                    mergeResult.MergedCommandCount);
+                return true;
             }
 
             step = new CommandIterationStep(
-                command,
+                in command,
                 commandIndex,
                 currentOrderIndex,
-                mergedCommandCount);
+                0);
             return true;
         }
 

@@ -1,6 +1,4 @@
 using System;
-using System.Collections.Generic;
-using System.Runtime.CompilerServices;
 using Duxel.Core;
 
 namespace Duxel.Vulkan;
@@ -10,7 +8,6 @@ public sealed unsafe partial class VulkanRendererBackend
     private const ulong StaticPrimitiveTriangleAutoMaxByteExpansionRatio = 32UL;
     private const int StaticPrimitiveTriangleAutoMutationSuppressFrames = 30;
 
-    private readonly Dictionary<string, int> _staticPrimitiveTriangleAutoSuppressUntilFrame = new(StringComparer.Ordinal);
     private int _profileStaticPrimitiveTriangleExpandedListCount;
     private int _profileStaticPrimitiveTriangleExpandedPrimitiveCount;
     private int _profileStaticPrimitiveTriangleForcedListCount;
@@ -42,36 +39,13 @@ public sealed unsafe partial class VulkanRendererBackend
         _profileStaticPrimitiveTriangleAutoSkippedBytes = 0UL;
     }
 
-    private void RemoveStaticPrimitiveTrianglePolicyState(string staticTag)
-    {
-        _staticPrimitiveTriangleAutoSuppressUntilFrame.Remove(staticTag);
-    }
-
-    private void ClearStaticPrimitiveTrianglePolicyState()
-    {
-        _staticPrimitiveTriangleAutoSuppressUntilFrame.Clear();
-    }
-
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private bool ShouldExpandStaticPrimitiveGeometry(UiDrawList drawList)
-    {
-        var rects = drawList.RectFilledPrimitives is null
-            ? ReadOnlySpan<UiRectFilledPrimitive>.Empty
-            : drawList.RectFilledPrimitives.AsSpan();
-        var circles = drawList.CircleFilledPrimitives is null
-            ? ReadOnlySpan<UiCircleFilledPrimitive>.Empty
-            : drawList.CircleFilledPrimitives.AsSpan();
-
-        return GetStaticPrimitiveTriangleDecision(rects, circles, suppressForMutation: false,
-            hasPairedRecords : HasPairedPrimitiveCommands(drawList)).Expand;
-    }
-
     private StaticPrimitiveTriangleDecision GetStaticPrimitiveTriangleDecision(
+        UiDrawList drawList,
         ReadOnlySpan<UiRectFilledPrimitive> rectPrimitives,
         ReadOnlySpan<UiCircleFilledPrimitive> circlePrimitives,
-        bool suppressForMutation,
-        ulong maxAutoByteExpansionRatio = StaticPrimitiveTriangleAutoMaxByteExpansionRatio,
-        bool hasPairedRecords = false)
+        ulong contentHash,
+        StaticGeometryBuffer? existing,
+        bool suppressForMutation)
     {
         if (!_staticPrimitiveTrianglesEnabled)
         {
@@ -84,7 +58,7 @@ public sealed unsafe partial class VulkanRendererBackend
             return default;
         }
 
-        if (hasPairedRecords || RequiresAnalyticPrimitiveCoverage(rectPrimitives, circlePrimitives))
+        if (RequiresPrimitiveRecords(drawList, rectPrimitives, circlePrimitives, contentHash, existing))
         {
             return default;
         }
@@ -105,6 +79,9 @@ public sealed unsafe partial class VulkanRendererBackend
 
         var primitiveBytes = checked((ulong)primitiveCount * (ulong)sizeof(PrimitiveInstance));
         var expandedBytes = EstimateExpandedStaticPrimitiveGeometryBytes(rectPrimitives, circlePrimitives);
+        var maxAutoByteExpansionRatio = drawList.Scene3D is { } scene && IsScreenAlignedScene(scene)
+            ? 1UL
+            : StaticPrimitiveTriangleAutoMaxByteExpansionRatio;
         var maxAutoExpandedBytes = primitiveBytes > ulong.MaxValue / maxAutoByteExpansionRatio
             ? ulong.MaxValue
             : primitiveBytes * maxAutoByteExpansionRatio;
@@ -117,6 +94,34 @@ public sealed unsafe partial class VulkanRendererBackend
             AutoSkippedByMutation: !skipByByteCost && suppressForMutation,
             PrimitiveCount: primitiveCount,
             ExpandedBytes: expandedBytes);
+    }
+
+    // Resident lists reach this check in every frame, so a list with the same content and commands reuses its last scan.
+    private static bool RequiresPrimitiveRecords(
+        UiDrawList drawList,
+        ReadOnlySpan<UiRectFilledPrimitive> rectPrimitives,
+        ReadOnlySpan<UiCircleFilledPrimitive> circlePrimitives,
+        ulong contentHash,
+        StaticGeometryBuffer? existing)
+    {
+        if (existing is not null
+            && contentHash != 0
+            && existing.ScannedContentHash == contentHash
+            && ReferenceEquals(existing.ScannedCommands, drawList.Commands))
+        {
+            return existing.RequiresPrimitiveRecords;
+        }
+
+        var required = RequiresAnalyticPrimitiveCoverage(rectPrimitives, circlePrimitives)
+            || HasPairedPrimitiveCommands(drawList);
+        if (existing is not null)
+        {
+            existing.ScannedContentHash = contentHash;
+            existing.ScannedCommands = drawList.Commands;
+            existing.RequiresPrimitiveRecords = required;
+        }
+
+        return required;
     }
 
     private static bool RequiresAnalyticPrimitiveCoverage(
@@ -147,21 +152,16 @@ public sealed unsafe partial class VulkanRendererBackend
         return false;
     }
 
-    private bool ShouldSuppressStaticPrimitiveTriangleAutoForMutation(string staticTag, bool contentChanging)
+    private int GetStaticPrimitiveTriangleSuppressedUntilFrame(StaticGeometryBuffer existing, bool contentChanging)
     {
         if (_staticPrimitiveTriangleMode != VulkanStaticPrimitiveTriangleMode.Auto)
         {
-            return false;
+            return -1;
         }
 
-        if (contentChanging)
-        {
-            _staticPrimitiveTriangleAutoSuppressUntilFrame[staticTag] = checked(_frameIndex + StaticPrimitiveTriangleAutoMutationSuppressFrames);
-            return true;
-        }
-
-        return _staticPrimitiveTriangleAutoSuppressUntilFrame.TryGetValue(staticTag, out var suppressUntilFrame)
-            && suppressUntilFrame >= _frameIndex;
+        return contentChanging
+            ? checked(_frameIndex + StaticPrimitiveTriangleAutoMutationSuppressFrames)
+            : existing.ExpansionSuppressedUntilFrame;
     }
 
     private void RecordStaticPrimitiveTriangleDecision(in StaticPrimitiveTriangleDecision decision)

@@ -2373,9 +2373,17 @@ internal ref struct UiDslArgReader
     public UiDslArgReader(IReadOnlyList<string> args)
     {
         _args = args;
+        _index = 0;
+        // Neither collection changes after construction.
+        if (args is UiDslArgs { Positional: { } positional, Named: { } named })
+        {
+            _positional = positional;
+            _named = named;
+            return;
+        }
+
         _positional = new List<string>(args.Count);
         _named = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
-        _index = 0;
 
         for (var i = 0; i < args.Count; i++)
         {
@@ -2398,6 +2406,12 @@ internal ref struct UiDslArgReader
             }
 
             _positional.Add(token);
+        }
+
+        if (args is UiDslArgs cached)
+        {
+            cached.Named = _named;
+            cached.Positional = _positional;
         }
     }
 

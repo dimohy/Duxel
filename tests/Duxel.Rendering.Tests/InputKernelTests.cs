@@ -1,4 +1,3 @@
-using System.Buffers;
 using System.Reflection;
 using Duxel.Core;
 
@@ -8,21 +7,23 @@ internal static class InputKernelTests
     {
         RunObserverOrder(check);
         RunIme(check);
-        var items = typeof(UiTextHistory).GetField("_items", BindingFlags.NonPublic | BindingFlags.Instance)!;
-        var poisoned = ArrayPool<string>.Shared.Rent(8);
-        Array.Fill(poisoned, "previous unrelated owner");
-        ArrayPool<string>.Shared.Return(poisoned, false);
+        var items = typeof(UiTextHistory).GetField("_edits", BindingFlags.NonPublic | BindingFlags.Instance)!;
+        // Every slot of a returned array must be empty, or the shared pool keeps the text alive.
+        bool IsCleared(Array edits)
+            => edits.Length > 0 && edits.Cast<object>().All(edit => edit.ToString() == "Edit { Start = 0, Removed = , Inserted =  }");
         var history = new UiTextHistory("first");
-        var first = (string[])items.GetValue(history)!;
-        check(first.Skip(1).All(x => x is null), "input history admission clears references left in unused pooled slots");
+        check(((Array)items.GetValue(history)!).Length == 0, "input history rents no array before the first edit");
+        history.Push("value");
+        var first = (Array)items.GetValue(history)!;
+        check(!IsCleared(first), "the first edit is stored in the rented array");
         for (var i = 0; i <= first.Length; i++)
             history.Push("value" + i);
-        check(first.All(x => x is null), "growing input history clears all references before returning the old array");
+        check(IsCleared(first), "growing input history clears all references before returning the old array");
         check(history.Undo(out _) && history.Redo(out var restored) && restored == "value" + first.Length, "pool cleanup preserves undo and redo contents");
-        var last = (string[])items.GetValue(history)!;
+        var last = (Array)items.GetValue(history)!;
         history.ReleasePooled();
         history.ReleasePooled();
-        check(last.All(x => x is null), "input history disposal returns an entirely cleared array without double release");
+        check(IsCleared(last), "input history disposal returns an entirely cleared array without double release");
         using var context = new UiContext(new(1, 1, UiTextureFormat.Rgba8Unorm, [255, 255, 255, 255]), new(1), new(2));
         ControlFontFixture.Configure(context);
         var clipboard = new Clipboard();

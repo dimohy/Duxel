@@ -221,7 +221,16 @@ public sealed unsafe partial class VulkanRendererBackend
 
     private readonly record struct CustomDepthStages(ShaderModule Vertex, ShaderModule Fragment, DepthPass Pass);
 
-    private unsafe void CreateGraphicsPipeline(bool createDepthVariants = false, bool compiledLayers = false, bool sharedBasis = false, bool sharedCamera = false, bool circleCutout = false, bool backdropComposite = false, bool projectedCapture = false, CustomDepthStages? customStages = null, Pipeline* customPipeline = null, Format? targetFormat = null, bool flatWithDepth = false)
+    [Flags]
+    private enum DepthPipelines
+    {
+        Read = 1,
+        Write = 2,
+        Mask = 4,
+        All = Read | Write | Mask,
+    }
+
+    private unsafe void CreateGraphicsPipeline(bool createDepthVariants = false, bool compiledLayers = false, bool sharedBasis = false, bool sharedCamera = false, bool circleCutout = false, bool backdropComposite = false, bool projectedCapture = false, CustomDepthStages? customStages = null, Pipeline* customPipeline = null, Format? targetFormat = null, bool flatWithDepth = false, DepthPipelines depthPipelines = DepthPipelines.All)
     {
         if (_inlineGraphicsShaders)
         {
@@ -470,9 +479,12 @@ public sealed unsafe partial class VulkanRendererBackend
                 depthStencil.DepthCompareOp = CompareOp.LessOrEqual;
                 var maskModeBase = sharedCamera ? 6 : sharedBasis ? 4 : compiledLayers ? 2 : 0;
                 ref var readPipeline = ref (backdropComposite ? ref _backdropPipelines[maskModeBase + 1 + (circleCutout ? 9 : 0)] : ref (circleCutout ? ref _circleCutoutPipelines[maskModeBase + 1] : ref (sharedCamera ? ref _sharedCameraDepthReadPipeline : ref (sharedBasis ? ref _sharedBasisDepthReadPipeline : ref (compiledLayers ? ref _compiledDepthReadPipeline : ref _depthReadPipeline)))));
-                fixed (Pipeline* pipeline = &readPipeline)
+                if ((depthPipelines & DepthPipelines.Read) != 0)
                 {
-                    CreateGraphicsPipelineWithShaders(&pipelineInfo, pipeline, inlineVertex, inlineFragment);
+                    fixed (Pipeline* pipeline = &readPipeline)
+                    {
+                        CreateGraphicsPipelineWithShaders(&pipelineInfo, pipeline, inlineVertex, inlineFragment);
+                    }
                 }
 
                 depthStencil.DepthWriteEnable = true;
@@ -487,11 +499,14 @@ public sealed unsafe partial class VulkanRendererBackend
                     colorBlendAttachment.DstColorBlendFactor = BlendFactor.Zero;
                 specializationValues[4] = opaqueCoverage ? 1u : 0u;
                 ref var writePipeline = ref (backdropComposite ? ref _backdropPipelines[maskModeBase + 2 + (circleCutout ? 9 : 0)] : ref (circleCutout ? ref _circleCutoutPipelines[maskModeBase + 2] : ref (sharedCamera ? ref _sharedCameraDepthWritePipeline : ref (sharedBasis ? ref _sharedBasisDepthWritePipeline : ref (compiledLayers ? ref _compiledDepthWritePipeline : ref _depthWritePipeline)))));
-                fixed (Pipeline* pipeline = &writePipeline)
+                if ((depthPipelines & DepthPipelines.Write) != 0)
                 {
-                    CreateGraphicsPipelineWithShaders(&pipelineInfo, pipeline, inlineVertex, inlineFragment);
+                    fixed (Pipeline* pipeline = &writePipeline)
+                    {
+                        CreateGraphicsPipelineWithShaders(&pipelineInfo, pipeline, inlineVertex, inlineFragment);
+                    }
                 }
-                if (opaqueCoverage && CanUseDepthMask4 && !circleCutout && !backdropComposite)
+                if ((depthPipelines & DepthPipelines.Mask) != 0 && opaqueCoverage && CanUseDepthMask4 && !circleCutout && !backdropComposite)
                 {
                     if (_depthMask4VertexShaderModule.Handle == 0)
                         _depthMask4VertexShaderModule = CreateShaderModule(LoadEmbeddedShader(_viewportClipPlanesEnabled

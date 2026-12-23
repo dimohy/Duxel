@@ -10,17 +10,27 @@ public sealed unsafe partial class VulkanRendererBackend
     {
         var hasExisting = TryGetActiveStaticGeometryBuffer(staticTag, out var existing);
         var source = PrepareStaticGeometrySource(
-            staticTag,
             drawList,
             requiresContentHash,
             hasExisting,
-            existing);
-        if (hasExisting
-            && TryApplyStaticGeometryCacheHit(existing, in source, out var cached))
+            existing,
+            out var expansionSuppressedUntilFrame);
+        if (!hasExisting
+            || !TryApplyStaticGeometryCacheHit(existing, in source, out var staticBuffer))
         {
-            return cached;
+            staticBuffer = UpdateStaticGeometryBuffer(staticTag, existing, in source);
         }
 
+        staticBuffer.LastSeenFrame = _frameIndex;
+        staticBuffer.ExpansionSuppressedUntilFrame = expansionSuppressedUntilFrame;
+        return staticBuffer;
+    }
+
+    private StaticGeometryBuffer UpdateStaticGeometryBuffer(
+        string staticTag,
+        StaticGeometryBuffer existing,
+        in StaticGeometrySource source)
+    {
         var content = CreateStaticGeometryContent(in source);
         var shape = content.Shape;
         var canUpdateSameShape = CanUpdateStaticGeometryBufferInPlace(existing, in shape);
@@ -69,13 +79,7 @@ public sealed unsafe partial class VulkanRendererBackend
     private const int StaticGeometryPruneIntervalFrames = 32;
 
     private readonly Dictionary<string, StaticGeometryBuffer> _staticGeometryBuffers = new(StringComparer.Ordinal);
-    private readonly Dictionary<string, int> _staticGeometryLastSeenFrame = new(StringComparer.Ordinal);
     private readonly List<string> _staticGeometryStaleTags = new();
-
-    private void MarkStaticGeometrySeen(string staticTag, int frameIndex)
-    {
-        _staticGeometryLastSeenFrame[staticTag] = frameIndex;
-    }
 
     private bool TryGetActiveStaticGeometryBuffer(string staticTag, out StaticGeometryBuffer staticBuffer)
     {
@@ -190,13 +194,7 @@ public sealed unsafe partial class VulkanRendererBackend
         staleTags.Clear();
         foreach (var pair in _staticGeometryBuffers)
         {
-            if (!_staticGeometryLastSeenFrame.TryGetValue(pair.Key, out var lastSeenFrame))
-            {
-                staleTags.Add(pair.Key);
-                continue;
-            }
-
-            if ((currentFrameIndex - lastSeenFrame) > StaticGeometryLruGraceFrames)
+            if ((currentFrameIndex - pair.Value.LastSeenFrame) > StaticGeometryLruGraceFrames)
             {
                 staleTags.Add(pair.Key);
             }
@@ -210,10 +208,8 @@ public sealed unsafe partial class VulkanRendererBackend
                 continue;
             }
 
-            _staticGeometryLastSeenFrame.Remove(staleTag);
             QueueStaticGeometryBufferDestroy(stale);
             QueueRetiredStaticGeometryBuffersDestroy(staleTag);
-            RemoveStaticPrimitiveTrianglePolicyState(staleTag);
         }
 
         staleTags.Clear();
@@ -311,9 +307,7 @@ public sealed unsafe partial class VulkanRendererBackend
     {
         if (_staticGeometryBuffers.Count is 0 && !HasRetiredStaticGeometryBuffers())
         {
-            _staticGeometryLastSeenFrame.Clear();
             ClearRetiredStaticGeometryBuffers();
-            ClearStaticPrimitiveTrianglePolicyState();
             _frameStaticBindings.Clear();
             return;
         }
@@ -326,9 +320,7 @@ public sealed unsafe partial class VulkanRendererBackend
         DestroyRetiredStaticGeometryBuffersImmediate();
 
         _staticGeometryBuffers.Clear();
-        _staticGeometryLastSeenFrame.Clear();
         _staticGeometryStaleTags.Clear();
-        ClearStaticPrimitiveTrianglePolicyState();
         _frameStaticBindings.Clear();
     }
 
@@ -388,11 +380,11 @@ public sealed unsafe partial class VulkanRendererBackend
     }
 
     private StaticGeometrySource PrepareStaticGeometrySource(
-        string staticTag,
         UiDrawList drawList,
         bool requiresContentHash,
         bool hasExisting,
-        StaticGeometryBuffer existing)
+        StaticGeometryBuffer existing,
+        out int expansionSuppressedUntilFrame)
     {
         var vertices = drawList.Vertices.AsSpan();
         var indices = drawList.Indices.AsSpan();
@@ -403,14 +395,16 @@ public sealed unsafe partial class VulkanRendererBackend
             ? ReadOnlySpan<UiCircleFilledPrimitive>.Empty
             : drawList.CircleFilledPrimitives.AsSpan();
         var contentHash = GetStaticGeometryContentHash(drawList, requiresContentHash);
+        expansionSuppressedUntilFrame = GetStaticPrimitiveTriangleSuppressedUntilFrame(
+            existing,
+            hasExisting && existing.ContentHash != contentHash);
         var primitiveTriangleDecision = GetStaticPrimitiveTriangleDecision(
+            drawList,
             rects,
             circles,
-            ShouldSuppressStaticPrimitiveTriangleAutoForMutation(
-                staticTag,
-                hasExisting && existing.ContentHash != contentHash),
-            drawList.Scene3D is { } scene && IsScreenAlignedScene(scene) ? 1UL : StaticPrimitiveTriangleAutoMaxByteExpansionRatio,
-            HasPairedPrimitiveCommands(drawList));
+            contentHash,
+            hasExisting ? existing : null,
+            suppressForMutation: expansionSuppressedUntilFrame >= _frameIndex);
         RecordStaticPrimitiveTriangleDecision(primitiveTriangleDecision);
 
         return new StaticGeometrySource(
@@ -565,7 +559,6 @@ public sealed unsafe partial class VulkanRendererBackend
             return false;
         }
 
-        MarkStaticGeometrySeen(staticTag, _frameIndex);
         var binding = EnsureStaticGeometryBuffer(staticTag, drawList, requiresContentHash);
         if (!ReferenceEquals(binding.TopologyCommands, drawList.Commands))
         {

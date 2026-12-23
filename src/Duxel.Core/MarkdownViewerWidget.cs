@@ -12,6 +12,7 @@ public sealed class MarkdownViewerWidget(string id) : IUiCustomWidget
 
     private string _cachedMarkdown = string.Empty;
     private MarkdownDocument _document = MarkdownDocument.Empty;
+    private int _lineCount = 1;
     private readonly Dictionary<string, bool> _checklistOverrides = new(StringComparer.Ordinal);
 
     public string Id { get; } = ValidateId(id);
@@ -42,7 +43,7 @@ public sealed class MarkdownViewerWidget(string id) : IUiCustomWidget
 
         if (ShowStats)
         {
-            ui.TextDisabled($"Blocks: {_document.Blocks.Count}  Lines: {CountLines(Markdown)}  Chars: {Markdown.Length}");
+            ui.TextDisabled($"Blocks: {_document.Blocks.Count}  Lines: {_lineCount}  Chars: {Markdown.Length}");
         }
     }
 
@@ -56,6 +57,7 @@ public sealed class MarkdownViewerWidget(string id) : IUiCustomWidget
         _cachedMarkdown = Markdown ?? string.Empty;
         _checklistOverrides.Clear();
         _document = Parse(_cachedMarkdown);
+        _lineCount = CountLines(_cachedMarkdown);
     }
 
     private void RenderBlock(UiImmediateContext ui, MarkdownBlock block, int blockIndex)
@@ -477,7 +479,14 @@ public sealed class MarkdownViewerWidget(string id) : IUiCustomWidget
         }
     }
 
-    private static List<MarkdownToken> Tokenize(IReadOnlyList<MarkdownInline> inlines)
+    // The words and the plain text depend on the source only, so each parsed text builds them once.
+    private static IReadOnlyList<MarkdownToken> Tokenize(IReadOnlyList<MarkdownInline> inlines)
+        => inlines is MarkdownInlines text ? text.Tokens ??= CreateTokens(text) : CreateTokens(inlines);
+
+    private static string ExtractPlainText(IReadOnlyList<MarkdownInline> inlines)
+        => inlines is MarkdownInlines text ? text.PlainText ??= CreatePlainText(text) : CreatePlainText(inlines);
+
+    private static List<MarkdownToken> CreateTokens(IReadOnlyList<MarkdownInline> inlines)
     {
         var tokens = new List<MarkdownToken>();
         for (var i = 0; i < inlines.Count; i++)
@@ -508,7 +517,7 @@ public sealed class MarkdownViewerWidget(string id) : IUiCustomWidget
         return tokens;
     }
 
-    private static string ExtractPlainText(IReadOnlyList<MarkdownInline> inlines)
+    private static string CreatePlainText(IReadOnlyList<MarkdownInline> inlines)
     {
         if (inlines.Count is 0)
         {
@@ -796,9 +805,9 @@ public sealed class MarkdownViewerWidget(string id) : IUiCustomWidget
         return new MarkdownTableRow(cells);
     }
 
-    private static List<MarkdownInline> ParseInlines(string text)
+    private static MarkdownInlines ParseInlines(string text)
     {
-        var inlines = new List<MarkdownInline>();
+        var inlines = new MarkdownInlines();
         if (string.IsNullOrEmpty(text))
         {
             return inlines;
@@ -1053,6 +1062,12 @@ public sealed class MarkdownViewerWidget(string id) : IUiCustomWidget
         MarkdownTableRow TableHeader,
         IReadOnlyList<MarkdownTableRow> TableRows
     );
+
+    private sealed class MarkdownInlines : List<MarkdownInline>
+    {
+        internal List<MarkdownToken>? Tokens { get; set; }
+        internal string? PlainText { get; set; }
+    }
 
     private readonly record struct MarkdownInline(MarkdownInlineKind Kind, string Text, string Url);
 

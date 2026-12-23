@@ -235,9 +235,21 @@ public sealed partial class UiDrawListBuilder
         AddRoundedRectPrimitive(rect, fillColor, borderColor, textureId, rounding, borderThickness, clipRect);
     }
 
+    // The margin keeps the antialiasing fringe, including inside a scaled-down widget transform.
+    private const float ClipCullMargin = 16f;
+
+    // A command with user data, such as a backdrop filter, can draw beyond this rectangle.
+    // Every comparison is false for NaN, so malformed bounds are still submitted.
+    private bool IsRectOutsideClip(in UiRect rect, in UiRect clip)
+        => _currentCommandUserData is null
+            && (MathF.Max(rect.X, rect.X + rect.Width) + ClipCullMargin < clip.X
+            || MathF.Min(rect.X, rect.X + rect.Width) - ClipCullMargin > clip.X + clip.Width
+            || MathF.Max(rect.Y, rect.Y + rect.Height) + ClipCullMargin < clip.Y
+            || MathF.Min(rect.Y, rect.Y + rect.Height) - ClipCullMargin > clip.Y + clip.Height);
+
     private void AddRectFilledGeometry(UiRect rect, UiColor color, UiTextureId textureId, UiRect clipRect)
     {
-        if (!IsPresentationPass)
+        if (!IsPresentationPass || IsRectOutsideClip(rect, clipRect))
             return;
         var primitiveOffset = (uint)_rectFilledPrimitives.Count;
         _rectFilledPrimitives.Add(new UiRectFilledPrimitive(rect, color));
@@ -272,6 +284,8 @@ public sealed partial class UiDrawListBuilder
         }
 
         clipRect = Intersect(clipRect, _currentClipRect);
+        if (IsRectOutsideClip(rect, clipRect))
+            return;
         var primitiveOffset = (uint)_rectFilledPrimitives.Count;
         _rectFilledPrimitives.Add(new UiRectFilledPrimitive(rect, fillColor, radius, thickness, borderColor));
         var geometryVariant = fillColor.Rgba is 0 && thickness > 0f ? 1u : 0u;
@@ -2504,7 +2518,7 @@ public sealed partial class UiDrawListBuilder
                 if (adjustment.Translate)
                     position = new(position.X + adjustment.Translation.X, position.Y + adjustment.Translation.Y);
                 var opacity = adjustment.Modulate ? command.Opacity * adjustment.Opacity : command.Opacity;
-                command = command with { Translation = position, Opacity = opacity };
+                UiDrawCommand.SetPlacement(ref command, position, opacity);
             }
         }
     }

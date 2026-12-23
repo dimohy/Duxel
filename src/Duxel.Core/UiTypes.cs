@@ -2148,6 +2148,18 @@ public readonly record struct UiDrawCommand(
     UiTextureId? WhiteBackdropTextureId = null
 )
 {
+    private readonly UiVector2 _translation = Translation;
+    private readonly float _opacity = Opacity;
+    public UiVector2 Translation { get => _translation; init => _translation = value; }
+    public float Opacity { get => _opacity; init => _opacity = value; }
+
+    // Writes two fields in place. Copying the whole record costs far more when a layer has many commands.
+    internal static void SetPlacement(ref UiDrawCommand command, UiVector2 translation, float opacity)
+    {
+        Unsafe.AsRef(in command._translation) = translation;
+        Unsafe.AsRef(in command._opacity) = opacity;
+    }
+
     internal bool OpaqueAnalyticRange { get; init; }
     internal bool TintFromTextureAlpha { get; init; }
     internal UiTextureId? TextBrushTextureId { get; init; }
