@@ -8,6 +8,8 @@
 - With a screen reader or other accessibility client connected, scrolling a code editor, text area or Markdown editor reuses the text geometry.
 - The built-in multiline input measures only the edited lines to find its horizontal scroll range. Idle frames no longer measure the whole document.
 - Moving or fading cached layers reuses their draw commands, which reduces garbage collection.
+- `Duxel.Dsl` and the Gallery use YamlDotNet 18.1.2, which fixes [CVE-2026-142212](https://github.com/advisories/GHSA-r5w3-c3gf-w53h). Duxel views reject YAML anchors and aliases, so they did not reach the affected code.
+- In a view file, unindented text inside an open `{` or `[` now reports an error at that text. The YAML playground shows the same message and keeps the last valid preview.
 
 ## 0.6.5
 

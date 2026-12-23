@@ -45,13 +45,22 @@ internal static class DslYaml
 {
     internal static DslMap Parse(string text)
     {
-        var parser = new Parser(new StringReader(text));
-        parser.Consume<StreamStart>();
-        parser.Consume<DocumentStart>();
-        var result = Read(parser, 0).Map();
-        parser.Consume<DocumentEnd>();
-        parser.Consume<StreamEnd>();
-        return result;
+        var scanner = new Scanner(new StringReader(text));
+        var parser = new Parser(scanner);
+        try
+        {
+            parser.Consume<StreamStart>();
+            parser.Consume<DocumentStart>();
+            var result = Read(parser, 0).Map();
+            parser.Consume<DocumentEnd>();
+            parser.Consume<StreamEnd>();
+            return result;
+        }
+        catch (InvalidOperationException)
+        {
+            // The scanner throws this instead of YamlException for unindented text inside an open { or [.
+            throw new DslError(scanner.CurrentPosition, "Check the value and its indentation.");
+        }
     }
 
     private static DslNode Read(IParser parser, int depth)
