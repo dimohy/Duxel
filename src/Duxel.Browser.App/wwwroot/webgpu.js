@@ -24,7 +24,10 @@ export async function createWebGpu(canvas, loading, onError, onLost) {
         device.destroy();
         throw error;
     }
-    device.addEventListener("uncapturederror", event => onError(new Error(event.error.message)));
+    device.addEventListener("uncapturederror", event => {
+        renderer.forgetTargets();
+        onError(new Error(event.error.message));
+    });
     device.lost.then(info => {
         if (info.reason !== "destroyed") onLost(new Error("WebGPU device lost. " + info.message));
     });
@@ -350,13 +353,20 @@ function createRenderer(context, device, format, programs, runtime) {
     function releaseIdleGroups(seen) {
         groupTimer = 0;
         if (groups.some(g=>g.used>seen)) groupTimer = setTimeout(releaseIdleGroups,groupDelay,tick);
-        else {
-            for (const g of groups) {
-                g.depth.gpu.destroy();
-                g.msaa.gpu.destroy();
-            }
-            groups.length = 0;
+        else destroyGroups();
+    }
+    function destroyGroups() {
+        for (const g of groups) {
+            g.depth.gpu.destroy();
+            g.msaa.gpu.destroy();
         }
+        groups.length = 0;
+    }
+    // A failed allocation returns an invalid texture. After an error, the next update of a paint group or
+    // shader brush creates its texture again. The event never arrives during a frame.
+    function forgetTargets() {
+        for (const item of textures.values()) item.usage = undefined;
+        destroyGroups();
     }
     function render(to,clear=null,clearDepth=false) {
         closePass();
@@ -676,6 +686,6 @@ function createRenderer(context, device, format, programs, runtime) {
         models.clear();
         brushes.clear();
     }
-    return {isWebGpu:()=>true,textureFeatures,workDone:()=>device.queue.onSubmittedWorkDone(),begin,end,brush,defineFilter,filter,vector,target,layer,upload,state,texture,draw,
+    return {isWebGpu:()=>true,textureFeatures,forgetTargets,workDone:()=>device.queue.onSubmittedWorkDone(),begin,end,brush,defineFilter,filter,vector,target,layer,upload,state,texture,draw,
         model,hasModel,mesh,scene,particleFrame,dropParticles:particles.drop,dispose,statistics:stats};
 }

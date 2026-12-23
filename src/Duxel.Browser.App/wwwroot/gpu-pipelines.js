@@ -198,7 +198,7 @@ export function frameBuffers(device,recordSize=uniformBytes) {
     function dispose() {
         for(const p of pages) p.binding.buffer.destroy();
         for(const b of streams) b.gpu.destroy();
-        retained.dispose();
+        retained.clear();
         for(const page of instancePages) page.gpu.destroy();
     }
     return {constants,stream,instances,flush,dispose};
