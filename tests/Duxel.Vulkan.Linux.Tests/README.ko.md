@@ -22,6 +22,8 @@ Windows와 Linux에서 가져온 원본을 하나씩 사용했습니다. Linux �
 
 Windows와 같은 PresentationReuseTests·PaintGroupRenderingTests 소스를 사용합니다. 창·폰트 생성만 플랫폼별로 분리하며 독립 참조는 전체 재그리기를 강제합니다. 전체 접근성 실행기가 아닙니다.
 
+명령 끝에 `presentation-pacing`을 붙이면 V-Sync를 켰을 때 바뀌지 않은 프레임이 쉬지 않고 다시 그려지는 대신 모니터 갱신을 기다리는지 검사합니다. Windows의 `Duxel.Graphics.Tests <새 결과 경로> presentation-pacing-only`와 같은 검사입니다.
+
 명령 끝에 `tree-gpu`를 붙이면 Tree의 계층, 체크박스·펼치기 화살표 클릭, RTL 배치, 테마별 호버 픽셀을 검사합니다. `tree-label-gpu`를 붙이면 밝은 RTL·어두운 LTR에서 긴 레이블의 줄바꿈과 말줄임을 확인합니다. 두 모드 모두 Windows와 같은 640 × 420 검사 코드를 사용하며 PNG와 런타임·프레임 슬롯·통과 항목을 담은 `result.json`을 저장합니다.
 
 명령 끝에 `container-pixels`를 붙이면 ScrollView와 사용자 정의 컨테이너를 따로 그린 기준 화면과 같은 환경에서 비교합니다. 밝은·어두운 테마, 1배·4배 MSAA, RTL, 클리핑, 할당 크기가 그대로인 Grid의 재배치를 검사합니다. Windows 명령 `Duxel.Graphics.Tests <새-결과-폴더> container-pixels`와 조건을 맞추려면 슬롯을 3개로 지정하세요.

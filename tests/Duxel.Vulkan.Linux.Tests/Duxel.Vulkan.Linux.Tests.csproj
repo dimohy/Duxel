@@ -1,4 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
+  <Import Project="../../samples/Duxel.Gallery/Gallery.Materials.targets" />
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <TargetFramework Condition="'$(DuxelBenchmarkFramework)' == ''">net10.0</TargetFramework>
@@ -16,6 +17,8 @@
     <ProjectReference Include="../../src/Duxel.Platform.Linux/Duxel.Platform.Linux.csproj" />
     <ProjectReference Include="../../src/Duxel.Vulkan/Duxel.Vulkan.csproj" />
     <Compile Include="../Duxel.Graphics.Tests/TextureCompressionTests.cs" Link="TextureCompressionTests.cs" />
+    <Compile Include="../Duxel.Graphics.Tests/Ktx2Tests.cs" Link="Ktx2Tests.cs" />
+    <Compile Include="../../samples/Duxel.Gallery/GalleryResource.cs" Link="GalleryResource.cs" />
     <Compile Include="../Duxel.Graphics.Tests/TsncMaterialTests.cs" Link="TsncMaterialTests.cs" />
     <Compile Include="../Duxel.Graphics.Tests/PresentationReuseTests.cs" Link="PresentationReuseTests.cs" />
     <Compile Include="../Duxel.Graphics.Tests/ThemeTransitionRenderingTests.cs" Link="ThemeTransitionRenderingTests.cs" />

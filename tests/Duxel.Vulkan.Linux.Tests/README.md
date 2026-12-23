@@ -22,6 +22,8 @@ Append `early-init-cleanup` to exercise renderer construction on one X11 window.
 
 Reuses Windows PresentationReuseTests/PaintGroupRenderingTests sources with platform-specific window/font factories. The independent reference forces full repaint. This is not the full accessibility runner.
 
+Append `presentation-pacing` to check that unchanged V-Sync frames wait for the display instead of drawing continuously. It runs the same checks as `Duxel.Graphics.Tests <fresh-output> presentation-pacing-only` on Windows.
+
 Append `tree-gpu` for Tree hierarchy, checkbox and disclosure hit targets, RTL, and themed hover pixels. Append `tree-label-gpu` for long-label wrapping and truncation in light RTL and dark LTR layouts. Both modes use the Windows Tree fixture at 640 × 420 and save PNGs and a `result.json` with the runtime, frame slots, and passed checks.
 
 Append `container-pixels` to compare rendered ScrollView and custom container scenes against independent reference draws on the same host. The mode covers light/dark themes, 1×/4× MSAA, RTL, clipping, and assigned Grid invalidation. Use three slots to match the Windows command `Duxel.Graphics.Tests <fresh-output> container-pixels`.
