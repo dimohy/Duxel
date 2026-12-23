@@ -428,6 +428,7 @@ internal static class PresentationReuseTests
                         () => fixture.Renderer.ValidationPaintGeometryEntries, (int)fixture.FrameInfo.DisplaySize.X, new(2),
                         () => fixture.Renderer.LastFrameMetrics, fixture.Renderer.ValidationSwapchainImageCount,
                         fixture.Renderer.ValidationPaintTargetGenerations,
+                        fixture.Renderer.ValidationDualSourceBlend, fixture.Renderer.ValidationTextBlend,
                         forceFullReference: !compare);
                     Check(fixture.Renderer.ValidationDamageOwnershipIsConsistent(), "paint-group lifetime preserves snapshot reader ownership");
                 }
