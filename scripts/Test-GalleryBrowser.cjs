@@ -922,7 +922,7 @@ function inspectPixels({ encoded, check, box, viewport }) {
     });
 }
 
-// Drive the same stream slots without relying on frame rate or a particular GPU.
+// Retained geometry keeps its buffer by layer, and geometry without an identity is always written.
 async function checkStreamReuse() {
     const { frameBuffers } = await import("./duxel/gpu-pipelines.js");
     let writes = 0, alive = 0;
@@ -934,7 +934,7 @@ async function checkStreamReuse() {
     function check(hit, target, id, low, high, size = 48) {
         const before = writes;
         const stream = frame.stream(new Uint8Array(size), target, id, low, high);
-        if (stream.hit !== hit || writes - before !== (hit ? 0 : 1) || alive !== 1)
+        if (stream.hit !== hit || writes - before !== (hit ? 0 : 1))
             throw new Error("Wrong geometry upload for " + [target, id, low, high, size]);
         frame.flush();
     }
@@ -949,7 +949,8 @@ async function checkStreamReuse() {
     check(true, 2, 2, 6, 4, 256);
     check(false, 2, 0, 0, 0);
     check(false, 2, 0, 0, 0);
-    check(false, 2, 2, 6, 4, 256);
+    check(true, 2, 2, 6, 4, 256);
+    check(true, 1, 2, 6, 4);
     frame.dispose();
     if (alive !== 0) throw new Error("Leaked a stream on disposal");
 }

@@ -148,25 +148,34 @@ internal static unsafe partial class BrowserRenderer
         for (int i = 0; i < lists.Count; i++)
         {
             var list = lists[i];
+            // The matching stamp and key keep a layer's buffers. Pass it even when no repair needs the layer,
+            // so the renderer does not release them. Other lists upload in every frame that draws them.
+            int skipped = 0;
+            bool drawn = count == 0 || TouchesRepair(list, commandIndex, out skipped);
+            if (!drawn && (list.StaticGeometryStamp == 0 || list.StaticGeometryKey is not { Length: > 0 }))
+            {
+                commandIndex += skipped;
+                continue;
+            }
             var scene = list.Scene3D;
             var viewport = scene?.Viewport ?? bounds;
             var transform = scene?.GetEffectiveTransform(bounds) ?? Matrix4x4.Identity;
             // Only retained layers promise a content stamp. The camera and
             // command state can change while their local geometry stays put.
             ulong stamp = list.StaticGeometryStamp;
-            int geometry = _webGpu && stamp != 0 && list.StaticGeometryKey is { Length: > 0 } key
+            int geometry = stamp != 0 && list.StaticGeometryKey is { Length: > 0 } key
                 ? Layers.GetValue(key, static _ => new()).Id : 0;
             Stream(0, list.Vertices.AsSpan(), geometry, stamp);
             Stream(1, list.Indices.AsSpan(), geometry, stamp);
             if (list.RectFilledPrimitives is { } rectangles)
             {
                 Stream(2, rectangles.AsSpan(), geometry, stamp);
-                if (!_webGpu)
+                if (!_webGpu && drawn)
                 {
                     foreach (ref readonly var cmd in list.Commands.AsSpan())
                     {
                         if (!cmd.UsesVariablePrimitiveRecords && cmd.CircleCutoutIndexPlusOne == 0) continue;
-                        Stream(4, rectangles.AsSpan(), 0, 0);
+                        Stream(4, rectangles.AsSpan(), geometry, stamp);
                         break;
                     }
                 }
@@ -174,6 +183,11 @@ internal static unsafe partial class BrowserRenderer
             if (list.CircleFilledPrimitives is { } circles) Stream(3, circles.AsSpan(), geometry, stamp);
             Layer((int)&transform, viewport.X, viewport.Y, viewport.Width, viewport.Height,
                 scene?.WriteDepth == true, scene?.DepthScopeId ?? 0);
+            if (!drawn)
+            {
+                commandIndex += skipped;
+                continue;
+            }
             var commands = list.Commands.AsSpan();
             int pending = 0;
             for (var j = 0; j < commands.Length; j++)
@@ -243,6 +257,19 @@ internal static unsafe partial class BrowserRenderer
             }
             if (pending != 0) DrawBatch((int)records, pending);
         }
+    }
+
+    // A partial frame has no callbacks, meshes or particles, and _previous has one entry for each command
+    // with elements. Count them, so the next list still finds its own entries after this one is skipped.
+    private static bool TouchesRepair(UiDrawList list, int first, out int commands)
+    {
+        commands = 0;
+        foreach (ref readonly var command in list.Commands.AsSpan())
+        {
+            if (command.ElementCount == 0) continue;
+            if (RepairMask(_previous[first + commands++].Bounds) != 0) return true;
+        }
+        return false;
     }
 
     // Layer replay keeps both geometry and its clip local. Apply the shift exactly

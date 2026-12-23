@@ -160,6 +160,8 @@ export async function start(canvas, status, contacts = null) {
             canvasBounds = bounds;
             renderer.statistics.repaintRegions = renderer.statistics.repaintPixels = 0;
             const wait = host.Frame(time, bounds.width, bounds.height, scale, idle, !document.hasFocus(), reducedMotion.matches);
+            // Without display pacing, the WebGL error check after every drawn frame also limits the queued commands.
+            if (!gpu && !synced) renderer.checkErrors();
             if (gpu && !synced && ++submitted % groupSize === 0) {
                 const through = submitted;
                 gpu.workDone().then(() => {

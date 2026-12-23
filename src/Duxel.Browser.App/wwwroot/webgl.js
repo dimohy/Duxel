@@ -2,6 +2,7 @@ import { backdropFields, backdropRegion, filterBytes, filterLevels } from "./bac
 import { fullscreen, sceneEffects } from "./effects.js";
 import { particleRenderer } from "./particles.js";
 import { rasterizeScene } from "./vector.js";
+import { retainedStreams } from "./retained-streams.js";
 import { vertex, fragment, shapes, shapePaint } from "./ui-shaders.js";
 import { meshVertex, meshFragment } from "./mesh-shaders.js";
 
@@ -74,10 +75,7 @@ export function createRenderer(canvas, runtime, onError) {
         quads = createQuads(shapeFragment);
     }
     function createClippedTriangles() {
-        const p = program(vertex, "#define DUXEL_CLIP\n" + fragment);
-        gl.bindVertexArray(p.vao);
-        gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, indices);
-        return p;
+        return program(vertex, "#define DUXEL_CLIP\n" + fragment);
     }
     const basicMesh = program(meshVertex, meshFragment);
     const decoders = new Map();
@@ -95,15 +93,28 @@ export function createRenderer(canvas, runtime, onError) {
     const particles = particleRenderer(gl, program, newTexture, runtime);
     const textures = new Map(), models = new Map();
     const buffers = Array.from({ length: 6 }, () => gl.createBuffer());
-    const [vertices, indices, rectangles, circles, corners, instances] = buffers;
-    const statistics = { backend: "webgl2", textureFeatures: textureFeatures(), blockBytes: 0, draws: 0, triangles: 0, meshes: 0, uploaded: 0, textures: 0, models: 0, missing: 0, variants: {} };
+    const corners = buffers[4], instances = buffers[5];
+    // The vertices, indices, rectangles and circles of the current list. A dynamic list uses the shared buffer
+    // of each stream, and a retained layer uses its own. Index buffers cannot serve another target in WebGL.
+    const streams = buffers.slice(0, 4);
+    const retained = retainedStreams({
+        create: () => gl.createBuffer(),
+        capacity: length => length,
+        write: (buffer, bytes, target) => fill(buffer, bytes, target, gl.STATIC_DRAW),
+        destroy: buffer => gl.deleteBuffer(buffer),
+        // bufferData() allocates again for each write, and WebGL keeps index buffers apart from other buffers.
+        // Spares would save nothing here.
+        spareLimit: 0,
+        byteLimit: 64 * 1024 * 1024
+    });
+    const statistics = { backend: "webgl2", textureFeatures: textureFeatures(), blockBytes: 0, draws: 0, triangles: 0, meshes: 0, uploaded: 0, streamHits: 0, textures: 0, models: 0, missing: 0, variants: {} };
     const data = (p, length) => runtime.localHeapViewU8().subarray(p >>> 0, (p >>> 0) + length);
     const floats = (p, count) => runtime.localHeapViewF32().subarray(p >>> 2, (p >>> 2) + count);
     const matrix = new Float32Array(16);
     const view = new Float32Array(4);
     let current, surface, depthScope, tick = 0, modelBytes = 0;
     let dx, dy, opacity, source, flags, visible, clipIndex;
-    let fieldInts, fieldFloats, fieldCount;
+    let fieldInts, fieldFloats, fieldCount, fieldGeometry = 0, fieldLow, fieldHigh;
     function setClip(location) {
         // Each UiRectFilledPrimitive occupies eight 32-bit fields (two RGBA texels).
         let index = clipIndex - 1, steps = 0;
@@ -224,6 +235,28 @@ export function createRenderer(canvas, runtime, onError) {
         statistics.draws++;
         statistics.filters++;
     }
+    // getError() makes the browser wait until the GPU process has read the whole frame. Error flags are sticky,
+    // so a timer finds the errors of several frames at once, also after the last frame of an idle page.
+    // After an error, every drawn frame checks again for the period in which recovery.js counts errors.
+    const errorDelay = 250, errorWindow = 10000;
+    let errorTimer = 0, unchecked = false, checkFramesUntil = 0;
+    function checkErrors() {
+        if (!unchecked) return;
+        unchecked = false;
+        const error = gl.getError();
+        // The canvas reports a lost context through its own event.
+        if (error === gl.NO_ERROR || error === gl.CONTEXT_LOST_WEBGL) return;
+        checkFramesUntil = performance.now() + errorWindow;
+        onError(new Error("WebGL error 0x" + error.toString(16)));
+    }
+    function scheduleErrorCheck() {
+        unchecked = true;
+        if (performance.now() < checkFramesUntil) checkErrors();
+        else errorTimer ||= setTimeout(() => {
+            errorTimer = 0;
+            checkErrors();
+        }, errorDelay);
+    }
     const timer = gl.getExtension("EXT_disjoint_timer_query_webgl2");
     const pending = [], available = [];
     let measuring;
@@ -254,7 +287,7 @@ export function createRenderer(canvas, runtime, onError) {
         ++tick;
         statistics.filters = statistics.draws = statistics.triangles = statistics.meshes = statistics.uploaded = statistics.missing = 0;
         statistics.variants = {};
-        statistics.modelHits = statistics.modelCreates = 0;
+        statistics.modelHits = statistics.modelCreates = statistics.streamHits = 0;
         current = null;
         statistics.particles = statistics.shadowDraws = statistics.postPasses = statistics.meshColorPixels = 0;
     }
@@ -269,15 +302,15 @@ export function createRenderer(canvas, runtime, onError) {
             heldImage=heldKey=null;
         }
         gl.bindVertexArray(null);
+        retained.endFrame(screenDrawn);
+        screenDrawn = false;
         for (const [id, m] of models) {
             if (tick - m.last > 240 || (modelBytes > 96 * 1024 * 1024 && tick !== m.last)) releaseModel(id, m);
         }
         statistics.textures = textures.size;
         statistics.models = models.size;
-        const error = gl.getError();
-        // The canvas reports a lost context through its own event.
-        if (error !== gl.NO_ERROR && error !== gl.CONTEXT_LOST_WEBGL) onError(new Error("WebGL error 0x" + error.toString(16)));
-        return [statistics.uploaded, statistics.draws, statistics.variants[13] || 0, statistics.meshes, meshTriangles, meshDraws, statistics.shadowDraws, statistics.postPasses, statistics.modelHits, statistics.modelCreates, statistics.meshColorPixels, statistics.gpuMicroseconds];
+        scheduleErrorCheck();
+        return [statistics.uploaded, statistics.draws, statistics.variants[13] || 0, statistics.meshes, meshTriangles, meshDraws, statistics.shadowDraws, statistics.postPasses, statistics.modelHits + statistics.streamHits, statistics.modelCreates, statistics.meshColorPixels, statistics.gpuMicroseconds];
     }
 
     function releaseTexture(item) {
@@ -384,11 +417,20 @@ export function createRenderer(canvas, runtime, onError) {
         statistics.uploaded += width * height * 4;
     }
 
+    // The status query waits for the GPU process too. The formats never change, so only a larger size can fail.
+    let groupWidth = 0, groupHeight = 0, screenDrawn = false;
+    function checkGroup(width, height) {
+        if (width > 0 && height > 0 && width <= groupWidth && height <= groupHeight) return;
+        if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) throw new Error("Incomplete Duxel paint group.");
+        groupWidth = Math.max(groupWidth, width);
+        groupHeight = Math.max(groupHeight, height);
+    }
     function target(id, x, y, w, h, width, height, areas = 0, count = 0) {
         if (!id) {
             width = gl.drawingBufferWidth;
             height = gl.drawingBufferHeight;
             gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+            screenDrawn = true;
         } else {
             texture(id, 0, 0, width, height, 0, 0, width, height, 0, 0, true, false);
             const item = textures.get(id);
@@ -399,7 +441,7 @@ export function createRenderer(canvas, runtime, onError) {
             gl.bindRenderbuffer(gl.RENDERBUFFER, depth);
             gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT24, width, height);
             gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, depth);
-            if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) throw new Error("Incomplete Duxel paint group.");
+            checkGroup(width, height);
         }
         targetBuffer = id ? buffer : null;
         // Preserve the colour buffer between presentations. The Wasm caller
@@ -445,8 +487,25 @@ export function createRenderer(canvas, runtime, onError) {
         } else gl.disable(gl.DEPTH_TEST);
     }
 
-    function upload(target, pointer, length) {
+    function fill(buffer, bytes, target, usage) {
+        const type = target === 1 ? gl.ELEMENT_ARRAY_BUFFER : gl.ARRAY_BUFFER;
+        if (target === 1) {
+            // The index binding belongs to the vertex array. use() binds the one it draws with.
+            gl.bindVertexArray(triangles.vao);
+            triangles.indices = buffer;
+            current = null;
+        }
+        gl.bindBuffer(type, buffer);
+        gl.bufferData(type, bytes, usage);
+    }
+    function upload(target, pointer, length, geometry = 0, low = 0, high = 0) {
         if (target === 4) {
+            // The texture still holds the records of the last list that needed them.
+            if (geometry !== 0 && geometry === fieldGeometry && low === fieldLow && high === fieldHigh
+                && fieldCount === length / 32) return;
+            fieldGeometry = geometry;
+            fieldLow = low;
+            fieldHigh = high;
             // Variable-length brush records use a texel buffer only when this list references them.
             const rows = Math.ceil(length / 4096);
             if (rows > limit) throw new RangeError("Too many records in one gradient stream.");
@@ -461,11 +520,15 @@ export function createRenderer(canvas, runtime, onError) {
             statistics.uploaded += packed.byteLength;
             return;
         }
-        const type = target === 1 ? gl.ELEMENT_ARRAY_BUFFER : gl.ARRAY_BUFFER;
-        if (target === 1) gl.bindVertexArray(triangles.vao);
-        gl.bindBuffer(type, buffers[target]);
         const bytes = data(pointer, length);
-        gl.bufferData(type, bytes, gl.STREAM_DRAW);
+        const own = geometry !== 0 ? retained.stream(bytes, target, geometry, low, high) : null;
+        if (own?.hit) {
+            streams[target] = own.gpu;
+            statistics.streamHits++;
+            return;
+        }
+        if (own) streams[target] = own.gpu;
+        else fill(streams[target] = buffers[target], bytes, target, gl.STREAM_DRAW);
         statistics.uploaded += length;
     }
 
@@ -526,9 +589,11 @@ export function createRenderer(canvas, runtime, onError) {
     function draw(kind, variant, offset, count, n) {
         if (!visible || !count) return;
         if (kind === 0) {
-            use(clipIndex ? (clippedTriangles ??= createClippedTriangles()) : triangles);
+            const p = clipIndex ? (clippedTriangles ??= createClippedTriangles()) : triangles;
+            use(p);
+            if (p.indices !== streams[1]) gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, p.indices = streams[1]);
             const start = variant * 20;
-            gl.bindBuffer(gl.ARRAY_BUFFER, vertices);
+            gl.bindBuffer(gl.ARRAY_BUFFER, streams[0]);
             attrib(0, 2, gl.FLOAT, 20, start);
             attrib(1, 2, gl.FLOAT, 20, start + 8);
             attrib(2, 4, gl.UNSIGNED_BYTE, 20, start + 16);
@@ -547,7 +612,7 @@ export function createRenderer(canvas, runtime, onError) {
         if (variable) {
             gl.uniform1i(p.first, offset * 2);
         }
-        gl.bindBuffer(gl.ARRAY_BUFFER, circle ? circles : rectangles);
+        gl.bindBuffer(gl.ARRAY_BUFFER, circle ? streams[3] : streams[2]);
         const used = circle ? 1 : Math.min(4, stride / 16);
         for (let i=0; i<4; ++i) {
             if (i < used) attrib(1+i, 4, gl.UNSIGNED_INT, variable ? 64 : stride, start + 16 * i, 1, true);
@@ -690,6 +755,7 @@ export function createRenderer(canvas, runtime, onError) {
     }
 
     function dispose() {
+        clearTimeout(errorTimer);
         for (const query of [...pending, ...available]) gl.deleteQuery(query);
         effects.dispose();
         particles.dispose();
@@ -698,6 +764,7 @@ export function createRenderer(canvas, runtime, onError) {
         if (scratchImage) gl.deleteTexture(scratchImage.id);
         for (const p of filters.values()) if (p.vao) gl.deleteVertexArray(p.vao);
         for (const [id, m] of models) releaseModel(id, m);
+        retained.dispose();
         for (const item of [bones, fields, white.id]) gl.deleteTexture(item);
         for (const b of buffers) gl.deleteBuffer(b);
         for (const p of [triangles, quads, clippedTriangles, clippedQuads, basicMesh, ...decoders.values()]) if (p) gl.deleteVertexArray(p.vao);
@@ -707,7 +774,7 @@ export function createRenderer(canvas, runtime, onError) {
         for (const p of brushPrograms.values()) gl.deleteVertexArray(p.vao);
         gl.deleteRenderbuffer(depth);
     }
-    return { isWebGpu: () => false, textureFeatures, configure, begin, end, brush, defineFilter, filter, vector, target, layer, upload, state, texture, draw, model, hasModel(id) {
+    return { isWebGpu: () => false, textureFeatures, configure, begin, end, checkErrors, brush, defineFilter, filter, vector, target, layer, upload, state, texture, draw, model, hasModel(id) {
             if (!models.has(id)) return false;
             statistics.modelHits++;
             return true;
