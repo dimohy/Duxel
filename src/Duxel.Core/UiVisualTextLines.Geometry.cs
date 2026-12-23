@@ -2,7 +2,7 @@ namespace Duxel.Core;
 
 internal sealed partial class UiVisualTextLines
 {
-    private readonly record struct LineGeometry(PlatformTextLineGeometry Layout, int DisplayStart, float Scale);
+    internal readonly record struct LineGeometry(PlatformTextLineGeometry Layout, int DisplayStart, float Scale);
     private readonly List<LineGeometry?> _geometry = [];
     private int _hitAffinityIndex = -1;
     private int _hitAffinityLine = -1;

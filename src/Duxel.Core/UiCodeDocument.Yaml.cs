@@ -95,6 +95,8 @@ internal sealed partial class UiCodeDocument
                     var escape = --_at;
                     Add(start, UiCodeToken.String);
                     _at += 2;
+                    if (_at < end && char.IsSurrogatePair(source[_at - 1], source[_at]))
+                        _at++;
                     Add(escape, UiCodeToken.Escape);
                     start = _at;
                 }

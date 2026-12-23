@@ -8,16 +8,26 @@ public readonly record struct UiAccessibilityTextPaintRun(int Start, int End, Ui
 
 public sealed partial record UiAccessibilityTextAppearance
 {
-    private readonly UiAccessibilityTextPaintRun[]? _paint;
-    public bool HasUniformPaint => _paint is null;
+    private readonly UiAccessibilityTextPaintRun[]? _paintRuns;
+    private readonly Lazy<UiAccessibilityTextPaintRun[]>? _deferredPaint;
+    private UiAccessibilityTextPaintRun[]? _paint => _paintRuns ?? _deferredPaint?.Value;
+    public bool HasUniformPaint => _paintRuns is null && _deferredPaint is null;
     public int PaintRunCount => _paint?.Length ?? 0;
     public UiAccessibilityTextPaintRun GetPaintRun(int index) => _paint is not null && (uint)index < (uint)_paint.Length
         ? _paint[index] : throw new ArgumentOutOfRangeException(nameof(index));
 
     public UiAccessibilityTextAppearance(UiAccessibilityTextContent content, IReadOnlyList<UiAccessibilityTextSourcePaintRun> runs)
         : this(content, default, FontRuns(runs))
+        => _paintRuns = PaintRuns(content, runs);
+
+    /// <summary>Builds the paint ranges when an accessibility client first asks for them. The source must be immutable and has no fonts.</summary>
+    internal UiAccessibilityTextAppearance(UiAccessibilityTextContent content, Func<IReadOnlyList<UiAccessibilityTextSourcePaintRun>> runs)
+        : this(content, default, Array.Empty<PlatformTextFontRun>())
+        => _deferredPaint = new(() => PaintRuns(content, runs()));
+
+    private static UiAccessibilityTextPaintRun[] PaintRuns(UiAccessibilityTextContent content, IReadOnlyList<UiAccessibilityTextSourcePaintRun> runs)
     {
-        _paint = new UiAccessibilityTextPaintRun[runs.Count];
+        var paint = new UiAccessibilityTextPaintRun[runs.Count];
         var end = 0;
         for (var index = 0; index < runs.Count; index++)
         {
@@ -25,9 +35,10 @@ public sealed partial record UiAccessibilityTextAppearance
             if (run.StartUtf16 < end || run.EndUtf16 <= run.StartUtf16 || run.EndUtf16 > content.Text.Length)
                 throw new ArgumentException("Paint runs must be ordered nonoverlapping source intervals.", nameof(runs));
             run.Size?.Validate();
-            _paint[index] = new(content.GetCharacterOffset(run.StartUtf16), content.GetCharacterOffset(run.EndUtf16), run.Foreground, run.Size);
+            paint[index] = new(content.GetCharacterOffset(run.StartUtf16), content.GetCharacterOffset(run.EndUtf16), run.Foreground, run.Size);
             end = run.EndUtf16;
         }
+        return paint;
     }
 
     private static PlatformTextFontRun[] FontRuns(IReadOnlyList<UiAccessibilityTextSourcePaintRun> runs)

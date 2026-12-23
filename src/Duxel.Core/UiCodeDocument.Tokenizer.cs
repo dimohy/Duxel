@@ -2,7 +2,10 @@ namespace Duxel.Core;
 
 internal sealed partial class UiCodeDocument
 {
-    private readonly record struct TokenSpan(int Start, int Length, UiCodeToken Kind);
+    private readonly record struct TokenSpan(int Start, int Length, UiCodeToken Kind)
+    {
+        internal int End => Start + Length;
+    }
 
     // Lexical colors preserve the original UTF-16 buffer; no compiler or runtime
     // semantic model is required for a read-only source example.
@@ -11,11 +14,63 @@ internal sealed partial class UiCodeDocument
         private readonly List<TokenSpan> _spans = [];
         private int _at;
 
-        internal List<TokenSpan> Scan()
+        // Scanning from the start of a token depends only on the text that follows. An edit therefore
+        // rescans from the last safe line until a line outside every token lines up with the previous scan.
+        internal List<TokenSpan> Scan(List<TokenSpan> previous, List<int> lines, UiTextEditRange edit)
         {
+            // A token can look ahead over whitespace for '(' or over a '$' and '@' prefix for a quote.
+            var safe = edit.Prefix - 1;
+            while (safe >= 0 && (char.IsWhiteSpace(source[safe]) || source[safe] is '$' or '@'))
+                safe--;
+            var next = lines.BinarySearch(safe);
+            next = next >= 0 ? next + 1 : ~next;
+            if (next > 0)
+                _at = lines[next - 1];
+            var kept = Math.Max(0, next - 1);
+            _spans.Capacity = previous.Count + 16;
+            foreach (var span in previous)
+            {
+                if (span.Start >= _at)
+                    break;
+                _spans.Add(span with { Length = Math.Min(span.End, _at) - span.Start });
+            }
+            var scanned = new List<int>();
+            next = kept;
             while (_at < source.Length)
+            {
+                if (_at == 0 || source[_at - 1] == '\n')
+                {
+                    var before = _at - edit.Delta;
+                    while (next < lines.Count && lines[next] < before)
+                        next++;
+                    if (_at >= source.Length - edit.Suffix && next < lines.Count && lines[next] == before)
+                    {
+                        Append(previous, before, edit.Delta);
+                        break;
+                    }
+                    scanned.Add(_at);
+                }
                 Token();
+            }
+            if (_at >= source.Length)
+                next = lines.Count;
+            lines.RemoveRange(kept, next - kept);
+            lines.InsertRange(kept, scanned);
+            foreach (ref var line in System.Runtime.InteropServices.CollectionsMarshal.AsSpan(lines)[(kept + scanned.Count)..])
+                line += edit.Delta;
             return _spans;
+        }
+
+        private void Append(List<TokenSpan> previous, int from, int delta)
+        {
+            foreach (var span in previous)
+            {
+                if (span.End <= from)
+                    continue;
+                _at = span.End + delta;
+                Add(Math.Max(span.Start, from) + delta, span.Kind);
+            }
+            _at = -1;
         }
 
         private void Add(int start, UiCodeToken kind)
@@ -139,6 +194,8 @@ internal sealed partial class UiCodeDocument
                     {
                         var length = source[_at] == 'u' ? 5 : source[_at] == 'U' ? 9 : 1;
                         _at = Math.Min(source.Length, _at + length);
+                        if (_at < source.Length && char.IsSurrogatePair(source[_at - 1], source[_at]))
+                            _at++;
                     }
                     Add(escape, UiCodeToken.Escape);
                     segment = _at;

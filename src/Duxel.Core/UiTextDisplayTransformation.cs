@@ -153,6 +153,31 @@ internal sealed class UiTextDisplayProjection
         _ => text
     };
 
+    // A text element never spans a line feed, so an edit changes only the elements of the edited lines.
+    // Both arrays end with the text length.
+    internal static int[] SourceBoundaries(string text, bool separateCrLf, string? previousText, int[] previous)
+    {
+        if (previousText is null || previous.Length == 0 || previous[^1] != previousText.Length)
+            return [.. SourceElementStarts(text, separateCrLf), text.Length];
+        var edit = UiTextEditRange.Between(previousText, text);
+        var first = text.AsSpan(0, edit.Prefix).LastIndexOf('\n') + 1;
+        var feed = text.AsSpan(text.Length - edit.Suffix).IndexOf('\n');
+        var last = feed < 0 ? text.Length : text.Length - edit.Suffix + feed + 1;
+        var changed = SourceElementStarts(text[first..last], separateCrLf);
+        var kept = Array.BinarySearch(previous, first);
+        var moved = Array.BinarySearch(previous, last - edit.Delta);
+        var result = new int[kept + changed.Length + previous.Length - moved];
+        previous.AsSpan(0, kept).CopyTo(result);
+        for (var index = 0; index < changed.Length; index++)
+            result[kept + index] = changed[index] + first;
+        var tail = result.AsSpan(kept + changed.Length);
+        previous.AsSpan(moved).CopyTo(tail);
+        if (edit.Delta != 0)
+            foreach (ref var boundary in tail)
+                boundary += edit.Delta;
+        return result;
+    }
+
     internal static int[] SourceElementStarts(string text, bool separateCrLf)
     {
         var starts = StringInfo.ParseCombiningCharacters(text);

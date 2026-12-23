@@ -163,12 +163,12 @@ internal sealed partial class UiVisualTextLines
         _nativeParagraphMeshes = new PlatformTextMeshResult?[runs.Length];
         for (var run = 0; run < runs.Length; run++)
         {
-            if (runs[run].Glyphs.IsEmpty)
+            if (runs[run].GlyphCount == 0)
             {
                 runLines[run] = -1;
                 continue;
             }
-            var position = runs[run].Glyphs.Span[0].SourcePosition;
+            var position = runs[run].FirstSourcePosition;
             var low = 0;
             var high = nativeLines.Length;
             while (low + 1 < high)
@@ -479,13 +479,24 @@ public sealed partial class UiImmediateContext
         var runs = code.Projection.Runs;
         var styles = new PlatformTextParagraphStyle[Math.Max(1, runs.Length)];
         var heights = new float[styles.Length];
+        // A code style has one of a few token kinds. Resolve the typography of each kind once.
+        var resolved = new (UiStyledTextStyle Style, PlatformTextParagraphStyle Paragraph, float Height)?[
+            2 * Enum.GetValues<UiCodeToken>().Length];
         for (var index = 0; index < styles.Length; index++)
         {
             var run = runs.Length == 0 ? default : runs[index];
+            ref var known = ref resolved[2 * (int)run.Style.CodeToken + (run.Style.CodeScript ? 1 : 0)];
+            if (known is { } same && same.Style == run.Style)
+            {
+                styles[index] = same.Paragraph with { Start = run.Start, Length = run.Length };
+                heights[index] = same.Height;
+                continue;
+            }
             using var typography = BeginStyledTypography(run.Style);
             styles[index] = new(run.Start, run.Length, _directTextPrimaryFontPath!, _directTextSecondaryFontPath,
                 ResolveDirectTextFontSize(_textSettings)) { PaintGroup = UiStyledTextPalette.ForegroundGroup(run.Style) };
             heights[index] = typography.LineHeight;
+            known = (run.Style, styles[index], heights[index]);
         }
         if (CanRetainControlTextLayout)
             code.ParagraphStyles = (key, code.Revision, styles, heights);

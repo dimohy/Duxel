@@ -13,6 +13,10 @@ internal sealed partial class UiCodeDocument(UiCodeLanguage language = UiCodeLan
     internal (UiLayoutMeasurementKey Key, long Revision, PlatformTextParagraphStyle[] Styles, float[] Heights)? ParagraphStyles;
     private string _source = string.Empty;
     private readonly List<UiStyledSourceRun> _runs = [];
+    private List<TokenSpan> _spans = [];
+    // Offsets where a source line starts outside every token.
+    private readonly List<int> _lineTokens = [];
+    private int[] _identity = [];
     private long _revision;
     internal int ParseCount { get; private set; }
     internal override long Revision => _revision;
@@ -23,39 +27,131 @@ internal sealed partial class UiCodeDocument(UiCodeLanguage language = UiCodeLan
     internal override void Prepare(string source, int activeIndex, bool preserveActiveBlock = false)
     {
         if (_source == source && ParseCount != 0) return;
-        _source = source;
-        _runs.Clear();
+        var edit = ParseCount == 0 ? default : UiTextEditRange.Between(_source, source);
         List<TokenSpan> spans = language switch
         {
-            UiCodeLanguage.CSharp => new Tokenizer(source).Scan(),
+            UiCodeLanguage.CSharp => new Tokenizer(source).Scan(_spans, _lineTokens, edit),
             UiCodeLanguage.Yaml => new Tokenizer(source).ScanYaml(),
             UiCodeLanguage.PlainText => source.Length == 0 ? [] : [new(0, source.Length, UiCodeToken.Plain)],
             _ => throw new ArgumentOutOfRangeException(nameof(language))
         };
-        foreach (var span in spans)
-        {
-            var begin = span.Start;
-            var script = source[begin] > 0x024f;
-            var cursor = begin;
-            while (cursor < span.Start + span.Length)
-            {
-                if (!System.Text.Rune.TryGetRuneAt(source, cursor, out var rune))
-                    rune = System.Text.Rune.ReplacementChar;
-                var category = System.Text.Rune.GetUnicodeCategory(rune);
-                var nextScript = category is System.Globalization.UnicodeCategory.NonSpacingMark
-                    or System.Globalization.UnicodeCategory.SpacingCombiningMark ? script : rune.Value > 0x024f;
-                if (nextScript != script && cursor > begin)
-                {
-                    _runs.Add(new(new(begin, cursor - begin), source.Substring(begin, cursor - begin), new(CodeToken : span.Kind, CodeScript : script), false));
-                    begin = cursor;
-                }
-                script = nextScript;
-                cursor += rune.Utf16SequenceLength;
-            }
-            _runs.Add(new(new(begin, cursor - begin), source.Substring(begin, cursor - begin), new(CodeToken : span.Kind, CodeScript : script), false));
-        }
+        ReplaceRuns(source, spans, edit);
+        _source = source;
+        _spans = spans;
         ParseCount++;
         _revision++;
         ReleaseProjection();
+    }
+
+    // Tokens outside the edited text keep their runs and display strings. Only their source offsets move.
+    private void ReplaceRuns(string source, List<TokenSpan> spans, UiTextEditRange edit)
+    {
+        var first = 0;
+        var limit = Math.Min(_spans.Count, spans.Count);
+        while (first < limit && spans[first] == _spans[first] && spans[first].End < edit.Prefix)
+            first++;
+        var last = spans.Count;
+        var previousLast = _spans.Count;
+        while (last > first && previousLast > first && spans[last - 1].Start >= source.Length - edit.Suffix
+            && spans[last - 1] == _spans[previousLast - 1] with { Start = _spans[previousLast - 1].Start + edit.Delta })
+        {
+            last--;
+            previousLast--;
+        }
+        var changed = new List<UiStyledSourceRun>();
+        for (var index = first; index < last; index++)
+            AddRuns(source, spans[index], changed);
+        var from = first < _spans.Count ? RunAt(_spans[first].Start) : _runs.Count;
+        var to = previousLast < _spans.Count ? RunAt(_spans[previousLast].Start) : _runs.Count;
+        _runs.RemoveRange(from, to - from);
+        _runs.InsertRange(from, changed);
+        if (edit.Delta == 0)
+            return;
+        foreach (ref var run in System.Runtime.InteropServices.CollectionsMarshal.AsSpan(_runs)[(from + changed.Count)..])
+            run = run with { Source = new(run.Source.Start + edit.Delta, run.Source.Length) };
+    }
+
+    private int RunAt(int start)
+    {
+        var low = 0;
+        var high = _runs.Count;
+        while (low < high)
+        {
+            var middle = low + (high - low) / 2;
+            if (_runs[middle].Source.Start < start)
+                low = middle + 1;
+            else
+                high = middle;
+        }
+        return low;
+    }
+
+    private static void AddRuns(string source, TokenSpan span, List<UiStyledSourceRun> runs)
+    {
+        var begin = span.Start;
+        var script = source[begin] > 0x024f;
+        var cursor = begin;
+        while (cursor < span.End)
+        {
+            if (!System.Text.Rune.TryGetRuneAt(source, cursor, out var rune))
+                rune = System.Text.Rune.ReplacementChar;
+            var category = System.Text.Rune.GetUnicodeCategory(rune);
+            var nextScript = category is System.Globalization.UnicodeCategory.NonSpacingMark
+                or System.Globalization.UnicodeCategory.SpacingCombiningMark ? script : rune.Value > 0x024f;
+            if (nextScript != script && cursor > begin)
+            {
+                Add(cursor);
+                begin = cursor;
+            }
+            script = nextScript;
+            cursor += rune.Utf16SequenceLength;
+        }
+        Add(cursor);
+
+        void Add(int end) => runs.Add(new(new(begin, end - begin), source.Substring(begin, end - begin),
+            new(CodeToken : span.Kind, CodeScript : script), false));
+    }
+
+    // Code displays its source unchanged, so the display text and the offset map need no assembly.
+    private protected override UiStyledTextProjection CreateProjection()
+    {
+        var runs = new List<UiStyledDisplayRun>(_runs.Count);
+        var end = 0;
+        foreach (ref readonly var run in System.Runtime.InteropServices.CollectionsMarshal.AsSpan(_runs))
+        {
+            if (run.Source.Start != end)
+                return base.CreateProjection();
+            end = run.Source.End;
+            if (runs.Count > 0 && runs[^1].Style == run.Style)
+                runs[^1] = runs[^1] with { Length = end - runs[^1].Start };
+            else
+                runs.Add(new(run.Source.Start, run.Source.Length, run.Style));
+        }
+        if (end != _source.Length)
+            return base.CreateProjection();
+        if (_identity.Length != end + 1)
+        {
+            _identity = new int[end + 1];
+            for (var index = 0; index < _identity.Length; index++)
+                _identity[index] = index;
+        }
+        return new(_source, _identity, runs.ToArray());
+    }
+}
+
+/// <summary>The unchanged text before and after one replacement. The two parts never overlap.</summary>
+internal readonly record struct UiTextEditRange(int Prefix, int Suffix, int Delta)
+{
+    internal static UiTextEditRange Between(ReadOnlySpan<char> before, ReadOnlySpan<char> after)
+    {
+        var limit = Math.Min(before.Length, after.Length);
+        var prefix = before.CommonPrefixLength(after);
+        var suffix = 0;
+        const int Block = 256;
+        while (suffix + Block <= limit - prefix && before[^(suffix + Block)..^suffix].SequenceEqual(after[^(suffix + Block)..^suffix]))
+            suffix += Block;
+        while (suffix < limit - prefix && before[^(suffix + 1)] == after[^(suffix + 1)])
+            suffix++;
+        return new(prefix, suffix, after.Length - before.Length);
     }
 }

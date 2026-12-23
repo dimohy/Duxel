@@ -6,6 +6,7 @@ internal static class CodeViewCacheTests
     internal static void Run(Action<bool, string> check)
     {
         CodeHighlightTests.Run(check);
+        CodeEditReuseTests.Run(check);
         ParagraphRasterKeyTests.Run(check);
         SharedParagraphTextureTests.Run(check);
         VerifyVisibleWorkingSet(check);
@@ -483,9 +484,9 @@ internal static class CodeViewCacheTests
         context.SetAccessibilityTree(tree);
         var input = new UiInputState(default, false, false, false, false, false, false, 0, 0, [], [], default, default);
 
-        UiAccessibilityNode[] Frame(bool clipped = false, bool shown = true)
+        UiAccessibilityNode[] Frame(bool clipped = false, bool shown = true, float height = 480)
         {
-            context.NewFrame(new(.016f, new(640, 480), new(1, 1)), input, new(0, 0, 640, 480), UiTextSettings.Default);
+            context.NewFrame(new(.016f, new(640, height), new(1, 1)), input, new(0, 0, 640, height), UiTextSettings.Default);
             context.Render(new Screen(ui =>
             {
                 ui.EnableRootViewportContentLayout(contentPadding: 0);
@@ -532,6 +533,10 @@ internal static class CodeViewCacheTests
         visible = Frame();
         check(LayoutFor(visible, code) is { } revised && !ReferenceEquals(revised, original),
             "changed code discards clipped geometry from the previous source");
+        code.Code = new('\n', 8000);
+        var many = LayoutFor(Frame(height: 200_000), code) ?? throw new InvalidOperationException("A code block with many lines must publish geometry.");
+        check(!many.CanRetainClippedGeometry && many.LineCount == 8001 && many.GetLine(8000).Start == 8000 && !many.CanRetainClippedGeometry,
+            "the clipped geometry limit counts line ranges before a client reads them");
     }
 
     internal static void VerifyVisibleWorkingSet(Action<bool, string> check)

@@ -13,6 +13,7 @@ internal sealed partial class UiVisualTextLines
     private string? _text;
     internal string Text => _text ?? throw new InvalidOperationException("Visual text must be prepared before painting.");
     private int[] _boundaries = [];
+    private (string Text, bool SeparatesCrLf)? _boundarySource;
     private float[] _advances = [];
     private UiLayoutMeasurementKey _key;
     private float _requestedWidth;
@@ -207,10 +208,13 @@ internal sealed partial class UiVisualTextLines
         _measureInlineFit = measureInlineFit;
         DisplayProjection = projection;
         _lineHeight = lineHeight;
-        var starts = UiTextDisplayProjection.SourceElementStarts(text, projection?.KeepsCarriageReturns == true);
-        _boundaries = new int[starts.Length + 1];
-        starts.CopyTo(_boundaries, 0);
-        _boundaries[^1] = text.Length;
+        var separatesCrLf = projection?.KeepsCarriageReturns == true;
+        if (_boundarySource != (text, separatesCrLf))
+        {
+            _boundaries = UiTextDisplayProjection.SourceBoundaries(text, separatesCrLf,
+                _boundarySource is { } source && source.SeparatesCrLf == separatesCrLf ? source.Text : null, _boundaries);
+            _boundarySource = (text, separatesCrLf);
+        }
         _advances = new float[_boundaries.Length];
         Build(ui, text, width, wrap);
         EffectiveHeight = height;
@@ -506,13 +510,15 @@ internal sealed partial class UiVisualTextLines
     }
 
     // Used when visiting successive graphemes. Each cursor sees nondecreasing offsets.
-    internal int SnapInOrder(int index, ref int boundary, bool forward)
+    internal int SnapInOrder(int index, ref int boundary, bool forward) => SnapInOrder(_boundaries, index, ref boundary, forward);
+
+    private static int SnapInOrder(int[] boundaries, int index, ref int boundary, bool forward)
     {
-        while (boundary + 1 < _boundaries.Length && _boundaries[boundary + 1] <= index)
+        while (boundary + 1 < boundaries.Length && boundaries[boundary + 1] <= index)
             boundary++;
-        if (forward && boundary + 1 < _boundaries.Length && _boundaries[boundary] < index)
-            return _boundaries[boundary + 1];
-        return _boundaries[boundary];
+        if (forward && boundary + 1 < boundaries.Length && boundaries[boundary] < index)
+            return boundaries[boundary + 1];
+        return boundaries[boundary];
     }
 
     internal UiTextSelection AlignSelection(UiTextSelection selection) => selection.Start <= selection.End
@@ -526,6 +532,7 @@ internal sealed partial class UiVisualTextLines
         _lines.Clear();
         _lines.Capacity = 0;
         _boundaries = [];
+        _boundarySource = null;
         _advances = [];
         _geometry.Clear();
         _text = null;

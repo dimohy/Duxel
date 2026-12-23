@@ -22,6 +22,21 @@ public sealed partial class UiImmediateContext
             foreground, TextDefaults.Color, dark, _theme.ForcedColors, IsControlEnabled);
         if (tree.RetainStyledTextPaint(id, info.Content, key))
             return;
+        if (visual.StyledSource is UiCodeDocument && _platformTextBackend is not IPlatformTextFontRunBackend
+            && projection.Text == info.Content.Text)
+        {
+            var kinds = new (UiColor Foreground, UiAccessibilityTextSize? Size)[2 * Enum.GetValues<UiCodeToken>().Length];
+            for (var kind = 0; kind < kinds.Length; kind++)
+            {
+                var style = new UiStyledTextStyle(CodeToken: (UiCodeToken)(kind / 2), CodeScript: kind % 2 != 0);
+                using var typography = BeginStyledTypography(style);
+                UiAccessibilityTextSize? size = HasDirectTextBackend() ? new(ResolveDirectTextFontSize(_textSettings), _contentScale) : null;
+                size?.Validate();
+                kinds[kind] = (StyledTextColor(style, foreground, dark), size);
+            }
+            tree.PublishStyledTextPaint(id, new(info.Content, () => CodePaintRuns(projection, kinds)), key);
+            return;
+        }
         var output = new List<UiAccessibilityTextSourcePaintRun>();
         var scalar = 0;
         foreach (var run in projection.Runs)
@@ -65,5 +80,31 @@ public sealed partial class UiImmediateContext
             }
         }
         tree.PublishStyledTextPaint(id, new(info.Content, output), key);
+    }
+
+    private static List<UiAccessibilityTextSourcePaintRun> CodePaintRuns(UiStyledTextProjection projection,
+        (UiColor Foreground, UiAccessibilityTextSize? Size)[] kinds)
+    {
+        var output = new List<UiAccessibilityTextSourcePaintRun>(projection.Runs.Length);
+        foreach (var run in projection.Runs)
+        {
+            var (color, size) = kinds[2 * (int)run.Style.CodeToken + (run.Style.CodeScript ? 1 : 0)];
+            var end = run.Start + run.Length;
+            for (var start = run.Start; start < end;)
+            {
+                var length = projection.Text.AsSpan(start, end - start).IndexOfAny('\r', '\n');
+                var last = length < 0 ? end : start + length;
+                if (last > start)
+                {
+                    if (output.Count > 0 && output[^1] is var previous && previous.EndUtf16 == start
+                        && previous.Foreground == color && previous.Size == size)
+                        output[^1] = previous with { EndUtf16 = last };
+                    else
+                        output.Add(new(start, last, color, size, null));
+                }
+                start = last + 1;
+            }
+        }
+        return output;
     }
 }
