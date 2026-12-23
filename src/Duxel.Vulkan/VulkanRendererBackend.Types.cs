@@ -38,6 +38,15 @@ public sealed unsafe partial class VulkanRendererBackend
         public ulong IndexTopologyHash { get; init; }
         public ulong CommandTopologyHash { get; init; }
         public UiPooledList<UiDrawCommand>? TopologyCommands { get; init; }
+
+        // Per-tag state. EnsureStaticGeometryBuffer passes it on when the active buffer is replaced.
+        public int LastSeenFrame { get; set; }
+        public int ExpansionSuppressedUntilFrame { get; set; } = -1;
+
+        // The last scan for primitives that must stay as records, valid for this content and command list.
+        public UiPooledList<UiDrawCommand>? ScannedCommands { get; set; }
+        public ulong ScannedContentHash { get; set; }
+        public bool RequiresPrimitiveRecords { get; set; }
     }
 
     private readonly record struct StaticPrimitiveTriangleLayout(

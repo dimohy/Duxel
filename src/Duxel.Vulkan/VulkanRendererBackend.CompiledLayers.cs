@@ -156,13 +156,6 @@ public sealed unsafe partial class VulkanRendererBackend
                 if (placement.Group.CommandStarts[0] == 0)
                     _compiledSourceAnchors.Add(placement.Group.Tags[0]);
         _compiledFrameGroups.Clear();
-        if (_compiledDepthReadPipeline.Handle == 0)
-            CreateGraphicsPipeline(createDepthVariants: true, compiledLayers: true);
-        if (_sharedLayerBasisEnabled && _sharedBasisDepthReadPipeline.Handle == 0)
-            CreateGraphicsPipeline(createDepthVariants: true, compiledLayers: true, sharedBasis: true);
-        if (_sharedLayerCameraEnabled && _sharedCameraDepthReadPipeline.Handle == 0)
-            CreateGraphicsPipeline(createDepthVariants: true, compiledLayers: true, sharedCamera: true);
-
         for (var start = 0; start < data.DrawLists.Count;)
         {
             if (!TryGetCompiledListShape(data.DrawLists[start], start, bindings, out var material, out _))

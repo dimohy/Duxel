@@ -19,7 +19,7 @@ public sealed class UiDslDocument(IReadOnlyList<UiDslNode> roots)
 public sealed class UiDslNode(string name, IReadOnlyList<string> args, List<UiDslNode> children)
 {
     public string Name { get; private set; } = name;
-    public IReadOnlyList<string> Args { get; } = args;
+    public IReadOnlyList<string> Args { get; } = new UiDslArgs(args);
     public List<UiDslNode> Children { get; } = children;
 
     internal void NormalizeName(string name)
@@ -36,6 +36,20 @@ public sealed class UiDslNode(string name, IReadOnlyList<string> args, List<UiDs
         }
         emitter.EndNode(Name);
     }
+}
+
+/// <summary>Immutable node arguments. Every frame reads the same strings, so they are split only once.</summary>
+internal sealed class UiDslArgs(IReadOnlyList<string> source) : IReadOnlyList<string>
+{
+    private readonly string[] _items = [.. source];
+
+    internal List<string>? Positional;
+    internal Dictionary<string, string?>? Named;
+
+    public string this[int index] => _items[index];
+    public int Count => _items.Length;
+    public IEnumerator<string> GetEnumerator() => ((IEnumerable<string>)_items).GetEnumerator();
+    System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => _items.GetEnumerator();
 }
 
 public interface IUiDslEmitter

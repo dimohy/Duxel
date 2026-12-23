@@ -1,5 +1,4 @@
 using System;
-using System.Buffers;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Text;
@@ -1181,111 +1180,6 @@ public sealed partial class UiState
 public readonly record struct UiTextSelection(int Start, int End)
 {
     public bool HasSelection => Start != End;
-}
-
-public sealed class UiTextHistory
-{
-    private const int DefaultCapacity = 8;
-    private string[] _items;
-    private int _count;
-    private int _index;
-
-    public UiTextHistory(string initialValue)
-    {
-        _items = ArrayPool<string>.Shared.Rent(DefaultCapacity);
-        Array.Clear(_items);
-        _items[0] = initialValue;
-        _count = 1;
-        _index = 0;
-    }
-
-    public bool Push(string value)
-    {
-        if (_count > 0 && string.Equals(_items[_index], value, StringComparison.Ordinal))
-        {
-            return false;
-        }
-
-        if (_index < _count - 1)
-        {
-            Array.Clear(_items, _index + 1, _count - _index - 1);
-            _count = _index + 1;
-        }
-
-        EnsureCapacity(_count + 1);
-        _items[_count] = value;
-        _count++;
-        _index = _count - 1;
-        return true;
-    }
-
-    internal void Reset(string value)
-    {
-        if (_items.Length == 0 || _items.Length > DefaultCapacity * 4)
-        {
-            if (_items.Length > 0)
-                ArrayPool<string>.Shared.Return(_items, clearArray: true);
-            _items = ArrayPool<string>.Shared.Rent(DefaultCapacity);
-        }
-        Array.Clear(_items);
-        _items[0] = value;
-        _count = 1;
-        _index = 0;
-    }
-
-    public bool Undo(out string value)
-    {
-        if (_index <= 0)
-        {
-            value = _items[_index];
-            return false;
-        }
-
-        _index--;
-        value = _items[_index];
-        return true;
-    }
-
-    public bool Redo(out string value)
-    {
-        if (_index >= _count - 1)
-        {
-            value = _items[_index];
-            return false;
-        }
-
-        _index++;
-        value = _items[_index];
-        return true;
-    }
-
-    public void ReleasePooled()
-    {
-        if (_items.Length == 0)
-        {
-            return;
-        }
-
-        ArrayPool<string>.Shared.Return(_items, clearArray: true);
-        _items = [];
-        _count = 0;
-        _index = 0;
-    }
-
-    private void EnsureCapacity(int needed)
-    {
-        if (_items.Length >= needed)
-        {
-            return;
-        }
-
-        var newSize = Math.Max(needed, _items.Length * 2);
-        var next = ArrayPool<string>.Shared.Rent(newSize);
-        Array.Copy(_items, next, _count);
-        Array.Clear(next, _count, next.Length - _count);
-        ArrayPool<string>.Shared.Return(_items, clearArray: true);
-        _items = next;
-    }
 }
 
 public sealed partial class UiTextEditBuffer

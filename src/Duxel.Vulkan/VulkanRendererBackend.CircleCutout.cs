@@ -18,14 +18,36 @@ public sealed unsafe partial class VulkanRendererBackend
         0 => _legacyPassHasDepth ? GetFlatPipelineWithDepth() : _graphicsPipeline,
         1 => _depthReadPipeline,
         2 => _depthWritePipeline,
-        3 => _compiledDepthReadPipeline,
-        4 => _compiledDepthWritePipeline,
-        5 => _sharedBasisDepthReadPipeline,
-        6 => _sharedBasisDepthWritePipeline,
-        7 => _sharedCameraDepthReadPipeline,
-        8 => _sharedCameraDepthWritePipeline,
+        3 => GetCompiledPipeline(ref _compiledDepthReadPipeline, mode),
+        4 => GetCompiledPipeline(ref _compiledDepthWritePipeline, mode),
+        5 => GetCompiledPipeline(ref _sharedBasisDepthReadPipeline, mode),
+        6 => GetCompiledPipeline(ref _sharedBasisDepthWritePipeline, mode),
+        7 => GetCompiledPipeline(ref _sharedCameraDepthReadPipeline, mode),
+        8 => GetCompiledPipeline(ref _sharedCameraDepthWritePipeline, mode),
         _ => throw new ArgumentOutOfRangeException(nameof(mode))
     };
+
+    // A group draws with one transform family and one depth mode, so most scenes
+    // never use the other compiled variants.
+    private Pipeline GetCompiledPipeline(ref Pipeline pipeline, int mode)
+    {
+        if (pipeline.Handle == 0)
+            CreateCompiledPipeline(mode, mode is 3 or 5 or 7 ? DepthPipelines.Read : DepthPipelines.Write);
+        return pipeline;
+    }
+
+    private bool HasMaterialDepthMask(int mode)
+    {
+        ref var pipeline = ref _materialDepthMaskPipelines[(mode - 2) / 2];
+        // The ordinary mask is created together with the ordinary depth pipelines.
+        if (pipeline.Handle == 0 && mode != 2 && CanUseDepthMask4)
+            CreateCompiledPipeline(mode, DepthPipelines.Mask);
+        return pipeline.Handle != 0;
+    }
+
+    private void CreateCompiledPipeline(int mode, DepthPipelines variant)
+        => CreateGraphicsPipeline(createDepthVariants: true, compiledLayers: true,
+            sharedBasis: mode is 5 or 6, sharedCamera: mode is 7 or 8, depthPipelines: variant);
 
     private void ApplyPaintPipeline(CommandBuffer commandBuffer, bool cutout, bool backdrop, ref CommandPipelineState state, bool opaqueMaterial = false, Pipeline mesh = default)
     {
@@ -36,13 +58,11 @@ public sealed unsafe partial class VulkanRendererBackend
         if (projected && mode != 0)
             throw new InvalidOperationException("Projected capture requires flat source geometry.");
         var useMaterialDepthMask = opaqueMaterial && !cutout && !backdrop && !projected
-            && mode is 2 or 4 or 6 or 8 && _materialDepthMaskPipelines[(mode - 2) / 2].Handle != 0;
-        if (state.MaterialDepthMask == useMaterialDepthMask && state.CircleCutoutEnabled == cutout && state.BackdropCompositeEnabled == backdrop
+            && mode is 2 or 4 or 6 or 8 && HasMaterialDepthMask(mode);
+        if (!state.BindPending && state.MaterialDepthMask == useMaterialDepthMask && state.CircleCutoutEnabled == cutout && state.BackdropCompositeEnabled == backdrop
             && state.ProjectedCaptureEnabled == projected && state.MeshPipeline.Handle == mesh.Handle)
             return;
-        var pipeline = mesh.Handle != 0 ? mesh : useMaterialDepthMask
-            ? _materialDepthMaskPipelines[(mode - 2) / 2]
-            : GetUnmaskedPipeline(mode);
+        Pipeline pipeline;
         if (projected)
         {
             var index = cutout ? 1 : 0;
@@ -70,8 +90,17 @@ public sealed unsafe partial class VulkanRendererBackend
                     sharedBasis: mode is 5 or 6, sharedCamera: mode is 7 or 8, circleCutout: true);
             pipeline = _circleCutoutPipelines[mode];
         }
+        else if (mesh.Handle != 0)
+        {
+            pipeline = mesh;
+        }
+        else
+        {
+            pipeline = useMaterialDepthMask ? _materialDepthMaskPipelines[(mode - 2) / 2] : GetUnmaskedPipeline(mode);
+        }
         _vk.CmdBindPipeline(commandBuffer, PipelineBindPoint.Graphics, pipeline);
         ObserveValidationDepthMask4(mode, useMaterialDepthMask);
+        state.BindPending = false;
         state.MeshPipeline = mesh;
         state.MaterialDepthMask = useMaterialDepthMask;
         state.CircleCutoutEnabled = cutout;

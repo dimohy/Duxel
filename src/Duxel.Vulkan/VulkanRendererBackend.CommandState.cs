@@ -11,6 +11,8 @@ public sealed unsafe partial class VulkanRendererBackend
     private struct CommandPipelineState
     {
         public int DepthMode;
+        /// <summary>The depth mode changed and the next paint selection must bind a pipeline.</summary>
+        public bool BindPending;
         public Pipeline MeshPipeline;
         public bool MaterialDepthMask;
         public bool CircleCutoutEnabled;

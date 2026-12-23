@@ -583,6 +583,25 @@ public sealed unsafe partial class VulkanRendererBackend
             _profileStaticGeometryCreateCount + _profileStaticGeometryReplaceCount,
             _profileStaticGeometryUpdateCount + _profileStaticGeometryReuseCount, _profileStaticGeometryHitCount);
 
+    internal (int Submissions, int Waits, int BufferCopies) ValidationUploadSchedule
+        => (_profileUploadSubmissionCount, _profileUploadWaitCount, _profileUploadBufferCopyCount);
+    internal int ValidationCompiledPipelineCount
+    {
+        get
+        {
+            Pipeline[] pipelines =
+            [
+                _compiledDepthReadPipeline, _compiledDepthWritePipeline, _sharedBasisDepthReadPipeline,
+                _sharedBasisDepthWritePipeline, _sharedCameraDepthReadPipeline, _sharedCameraDepthWritePipeline,
+                .. _materialDepthMaskPipelines.AsSpan(1),
+            ];
+            return pipelines.Count(pipeline => pipeline.Handle != 0);
+        }
+    }
+
+    internal bool ValidationUploadPending => _hasPendingUploadWork;
+    internal bool ValidationUploadsShareGraphicsQueue => UploadsShareGraphicsQueue;
+
     internal bool ValidationUsesRotatingStaticGeometry => _staticGeometryRotatingUpdateEnabled;
     internal (int Count, ulong Bytes) ValidationExtendedStaticGeometryReuse
         => (_extendedStaticGeometryReuseCount, _extendedStaticGeometryReuseBytes);
@@ -597,6 +616,11 @@ public sealed unsafe partial class VulkanRendererBackend
 
     internal void ValidationRetireUnusedStaticGeometry()
         => PruneUnusedStaticGeometryBuffers(_frameIndex + StaticGeometryLruGraceFrames + 1);
+
+    internal (bool Expanded, int Primitives)? ValidationStaticGeometryState(string layerId)
+        => _staticGeometryBuffers.TryGetValue($"duxel.layer.static:{layerId}:list:0", out var buffer)
+            ? (buffer.HasExpandedPrimitiveGeometry, buffer.PrimitiveCount)
+            : null;
 
     internal ulong ValidationStaticVertexBuffer(string layerId)
         => _staticGeometryBuffers[$"duxel.layer.static:{layerId}:list:0"].VertexBuffer.Handle;

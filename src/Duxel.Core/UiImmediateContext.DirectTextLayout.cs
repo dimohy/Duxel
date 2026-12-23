@@ -16,6 +16,8 @@ public sealed partial class UiImmediateContext
         if (retainInContext)
         {
             ref var cached = ref System.Runtime.InteropServices.CollectionsMarshal.GetValueRefOrAddDefault(_directTextCache, key, out var exists);
+            _directTextTrimTextureBytes += GetDedicatedTextTexturePayloadBytes(entry) - GetDedicatedTextTexturePayloadBytes(cached);
+            NoteDirectTextDeadline(key, entry);
             cached = entry;
             if (!exists)
                 _directTextCacheAllRetained = false;
