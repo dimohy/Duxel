@@ -10,7 +10,7 @@ if ((!textures && !glyphReplay && !outlineProbe && args.Length is not (7 or 8)) 
         or "virtual-list-rtl-pixels" or "virtual-grid-pixels" or "virtual-grid-host-pixels" or "clip-host-pixels"
         or "projected-clip-bench" or "projected-image-clip-bench" or "early-init-cleanup" or "svg-replacement-pressure"
         or "radio-parent-pixels" or "viewport-clipping" or "glyph-camera-gpu" or "glyph-residency-gpu" or "text-image-memory"
-        or "resize-pixels" or "theme-transition"))
+        or "resize-pixels" or "theme-transition" or "presentation-pacing"))
     throw new ArgumentException("Specify a fresh output directory, frame slots1/3, Latin regular/bold, Korean regular/bold and monospace font paths.");
 if (Directory.Exists(args[0]))
     throw new IOException("Linux GPU validation requires a fresh output directory.");
@@ -23,6 +23,13 @@ try
 {
     if (textures)
         TextureCompressionTests.Run(args[0], args[8..]);
+    else if (args.Length == 8 && args[7] == "presentation-pacing")
+        PresentationReuseTests.RunPacing((passed, message) =>
+        {
+            if (!passed)
+                throw new InvalidOperationException(message);
+            Console.WriteLine("PASS " + message);
+        });
     else if (args.Length == 8 && args[7] == "text-image-memory")
         TextImageMemoryTests.Run(args[0]);
     else if (glyphReplay)
