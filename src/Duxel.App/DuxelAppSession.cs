@@ -430,13 +430,14 @@ public sealed partial class DuxelAppSession
                     var presentedCount = Interlocked.Increment(ref renderedFrameNumber);
                     if (presentedCount == 1)
                         platform.NotifyFirstFramePresented();
-                    if (work.ResizeSequence > 0)
-                    {
-                        Volatile.Write(ref lastPresentedResizeSequence, work.ResizeSequence);
-                        platform.NotifyFramePresented(work.ResizeSequence);
-                    }
                     if (Interlocked.Exchange(ref startupFirstFrameLogged, 1) == 0)
                         EmitStartupTiming("FirstFramePresented");
+                }
+                // A reused presentation already shows this frame at the committed size.
+                if (frameAccepted && work.ResizeSequence > 0)
+                {
+                    Volatile.Write(ref lastPresentedResizeSequence, work.ResizeSequence);
+                    platform.NotifyFramePresented(work.ResizeSequence);
                 }
                 // Out-of-date acquisition can retire a swapchain without presenting.
                 // Event-driven idle must retry with fresh synchronization objects.

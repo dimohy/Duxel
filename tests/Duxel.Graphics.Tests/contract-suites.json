@@ -27,6 +27,7 @@
     "rounded-image-only",
     "accordion-only",
     "code-edit-only",
+    "presentation-pacing-only",
     "accessibility-only",
     "allocation-routing-only",
     "badge-allocation-only",

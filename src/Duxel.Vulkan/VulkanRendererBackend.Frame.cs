@@ -117,7 +117,7 @@ public sealed unsafe partial class VulkanRendererBackend
     {
         context = default;
         var beginStart = BeginFrameProfileTiming(_profilingEnabled);
-        if (!TryPaceMailbox())
+        if (!TryPaceFrame())
             return false;
 
         var frameCount = _frames.Length;
@@ -335,7 +335,7 @@ public sealed unsafe partial class VulkanRendererBackend
         var presentResult = rejected?Result.ErrorOutOfDateKhr:_khrSwapchain.QueuePresent(_graphicsQueue, &presentInfo);
         ObserveValidationWait("queue-present-complete");
         if (presentResult is Result.Success or Result.SuboptimalKhr)
-            _waitForMailboxRefresh = _options.EnableVSync && _activePresentMode == PresentModeKHR.MailboxKhr;
+            _refreshUsedAt = _options.EnableVSync && _activePresentMode == PresentModeKHR.MailboxKhr ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
         if(presentFence.Handle!=0)
         {
             if(presentResult is Result.Success or Result.SuboptimalKhr or Result.ErrorOutOfDateKhr or Result.ErrorSurfaceLostKhr)

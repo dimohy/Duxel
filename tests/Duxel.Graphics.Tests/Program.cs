@@ -1347,7 +1347,7 @@ if (args is [var localizationAuditOutput, "gallery-localization-audit"])
     return;
 }
 
-if (args.Length == 2 && args[1] is "drawer-only" or "nav-only" or "legacy-gallery-only" or "observer-only" or "code-edit-only" or "gallery-localization-only" or "tablist-only" or "overflow-only" or "menu-only" or "tab-overflow-only" or "fluent-menu-bar-rendering-only" or "theme-transition-only" or "tooltip-only" or "material-time-picker-only" or "material-date-picker-only")
+if (args.Length == 2 && args[1] is "drawer-only" or "nav-only" or "legacy-gallery-only" or "observer-only" or "code-edit-only" or "presentation-pacing-only" or "gallery-localization-only" or "tablist-only" or "overflow-only" or "menu-only" or "tab-overflow-only" or "fluent-menu-bar-rendering-only" or "theme-transition-only" or "tooltip-only" or "material-time-picker-only" or "material-date-picker-only")
 {
     var destination = Path.GetFullPath(args[0]);
     Directory.CreateDirectory(destination);
@@ -1422,6 +1422,8 @@ if (args.Length == 2 && args[1] is "drawer-only" or "nav-only" or "legacy-galler
     }
     else if (args[1] == "code-edit-only")
         CodeEditReuseTests.Run(CheckLegacy);
+    else if (args[1] == "presentation-pacing-only")
+        PresentationReuseTests.RunPacing(CheckLegacy);
     else if (args[1] == "observer-only")
     {
         SvgIconTests.Run(destination, CheckLegacy);
