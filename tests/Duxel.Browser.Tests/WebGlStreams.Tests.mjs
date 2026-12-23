@@ -88,6 +88,27 @@ test("clip records upload again only after another list or a change", t => {
     assert.equal(uploads([a,1,2]),1);
 });
 
+test("an error uploads retained geometry and clip records again", t => {
+    t.mock.timers.enable({apis:["setTimeout"]});
+    const errors = [], s = webGlScreen(error => errors.push(error.message)), address = s.heap.put(content(1,640));
+    const frame = () => {
+        s.device.uploaded = s.device.calls.texImage2D = 0;
+        s.frame(() => {
+            for (const target of [0,1,2,4]) s.renderer.upload(target,address,640,1,1,0);
+        });
+        return [s.device.uploaded,s.device.calls.texImage2D];
+    };
+    assert.deepEqual(frame(),[1920,1]);
+    const live = s.device.live.size;
+    assert.deepEqual(frame(),[0,0]);
+    s.device.error = 0x505;
+    t.mock.timers.tick(1000);
+    assert.deepEqual(errors,["WebGL error 0x505"]);
+    assert.deepEqual(frame(),[1920,1]);
+    assert.deepEqual(frame(),[0,0]);
+    assert.equal(s.device.live.size,live);
+});
+
 test("buffers of hidden layers are deleted, and paint-group frames do not age layers", t => {
     t.mock.timers.enable({apis:["setTimeout"]});
     const s = listScreen(), page = content(1,500), popup = content(2,300);

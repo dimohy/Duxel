@@ -247,6 +247,10 @@ export function createRenderer(canvas, runtime, onError) {
         // The canvas reports a lost context through its own event.
         if (error === gl.NO_ERROR || error === gl.CONTEXT_LOST_WEBGL) return;
         checkFramesUntil = performance.now() + errorWindow;
+        // The failed call may have been an upload, for example without enough memory. Upload everything again
+        // for the repaint, or a broken layer would fail in each later frame.
+        retained.clear();
+        fieldGeometry = groupWidth = groupHeight = 0;
         onError(new Error("WebGL error 0x" + error.toString(16)));
     }
     function scheduleErrorCheck() {
@@ -764,7 +768,7 @@ export function createRenderer(canvas, runtime, onError) {
         if (scratchImage) gl.deleteTexture(scratchImage.id);
         for (const p of filters.values()) if (p.vao) gl.deleteVertexArray(p.vao);
         for (const [id, m] of models) releaseModel(id, m);
-        retained.dispose();
+        retained.clear();
         for (const item of [bones, fields, white.id]) gl.deleteTexture(item);
         for (const b of buffers) gl.deleteBuffer(b);
         for (const p of [triangles, quads, clippedTriangles, clippedQuads, basicMesh, ...decoders.values()]) if (p) gl.deleteVertexArray(p.vao);

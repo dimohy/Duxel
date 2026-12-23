@@ -69,6 +69,22 @@ test("unused attachments are released by later frames or by an idle page", async
     assert.deepEqual(s.frame(() => s.group(9,300,200,[[6,0]]),[[1,9]]),[{first:1,source:[plain(6)]}]);
 });
 
+test("an error creates the texture and attachments of a group again", async t => {
+    timers(t);
+    const s = await webGpuScreen();
+    const animate = i => assert.deepEqual(s.frame(() => s.group(9,300,200,[[i,0]]),[[1,9]]),[{first:1,source:[plain(i)]}]);
+    animate(5);
+    animate(6);
+    const {created} = s.device;
+    assert.throws(() => s.device.fail("Out of memory"),/Out of memory/);
+    assert.equal(attachments(s.device).length,0);
+    animate(7);
+    assert.equal(s.device.created,created+3);
+    animate(8);
+    assert.equal(s.device.created,created+3);
+    assert.equal([...s.device.textures].filter(x=>x.width===300).length,3,"The old texture is destroyed");
+});
+
 test("attachments stay within the memory limit", async t => {
     timers(t);
     const s = await webGpuScreen(), limit = 64*1024*1024;

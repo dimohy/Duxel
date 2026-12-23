@@ -27,7 +27,7 @@ function simulatedDevice() {
         textures, created:0, groups:0, features:new Set(),
         limits:{minUniformBufferOffsetAlignment:256,maxTextureDimension2D:8192},
         lost:new Promise(() => {}),
-        pushErrorScope() {}, popErrorScope:async () => null, addEventListener() {}, destroy() {},
+        pushErrorScope() {}, popErrorScope:async () => null, addEventListener(_,listener) { device.fail = message => listener({error:{message}}); }, destroy() {},
         createBindGroupLayout:() => ({}), createPipelineLayout:() => ({}), createShaderModule:() => ({}), createSampler:() => ({}),
         createRenderPipelineAsync:async () => ({}), createComputePipelineAsync:async () => ({}),
         createRenderPipeline:() => ({}),

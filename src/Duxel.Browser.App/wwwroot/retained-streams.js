@@ -83,11 +83,12 @@ export function retainedStreams({create,capacity,write,destroy,spareLimit,byteLi
         frameId++;
         if (screenDrawn) releaseIdle();
     }
-    function dispose() {
+    function clear() {
         for (const {items} of retained.values()) for (const {gpu} of items) destroy(gpu);
         for (const list of spares.values()) for (const {gpu} of list) destroy(gpu);
         retained.clear();
         spares.clear();
+        usedBytes = spareBytes = 0;
     }
-    return {stream,endFrame,dispose};
+    return {stream,endFrame,clear};
 }
