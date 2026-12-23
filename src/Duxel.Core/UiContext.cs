@@ -1114,6 +1114,7 @@ public sealed partial class UiContext(
         var compositionStart = measurement.StartStage();
         try
         {
+            ui.BeginTextParagraphBatchScope();
             try { screen.Render(ui); }
             finally { ui.EndVectorTextParagraphBatch(); }
             ui.EndControlNavigation();

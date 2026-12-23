@@ -16,6 +16,7 @@ public sealed partial class UiImmediateContext
     private readonly Queue<VectorTextCacheKey> _vectorTextMeshOrder = [];
     private bool _fontIconVectorPaint;
     private IDisposable? _vectorTextParagraphBatch;
+    private bool _textParagraphBatchScope;
     private UiRasterTextureCache<UiGpuVectorScene, UiVectorSceneTextureProvider>? _fontIconTextureCache;
     internal UiRasterTextureStatistics FontIconTextureStatistics => _fontIconTextureCache?.Statistics ?? default;
     private VectorTextCacheKey CreateVectorTextCacheKey(string text, float fontSize, ProjectedTextDetail detail = default, bool outlineOnly = false)
@@ -131,7 +132,7 @@ public sealed partial class UiImmediateContext
         if (_platformTextBackend is not IPlatformVectorTextBackend backend)
             throw new NotSupportedException("The selected text backend does not provide vector glyphs required by this drawing scope.");
         // Start only on a cache miss. Retained scenes can render without a font batch.
-        _vectorTextParagraphBatch ??= (_platformTextBackend as IPlatformTextParagraphBatchBackend)?.BeginParagraphBatch();
+        ShareParagraphFonts();
         var mesh = backend.CreateTextMesh(new(_directTextPrimaryFontPath!, _directTextSecondaryFontPath, text, fontSize, tolerance)
         {
             OutlineOnly = outlineOnly,
@@ -151,8 +152,19 @@ public sealed partial class UiImmediateContext
         return entry;
     }
 
+    // Only composition has a matching end on the same thread. Text measured outside
+    // a frame keeps the per-paragraph font lifetime.
+    internal void BeginTextParagraphBatchScope() => _textParagraphBatchScope = true;
+
+    private void ShareParagraphFonts()
+    {
+        if (_textParagraphBatchScope)
+            _vectorTextParagraphBatch ??= (_platformTextBackend as IPlatformTextParagraphBatchBackend)?.BeginParagraphBatch();
+    }
+
     internal void EndVectorTextParagraphBatch()
     {
+        _textParagraphBatchScope = false;
         var batch = _vectorTextParagraphBatch;
         _vectorTextParagraphBatch = null;
         batch?.Dispose();

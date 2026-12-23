@@ -79,6 +79,57 @@ public sealed partial class UiImmediateContext
         }
 
         public UiDrawCommand[]? ReplayCommands;
+        // Epoch of the last frame that referenced this record's geometry and current replay array.
+        public ulong ReplayEpoch;
+        private (UiDrawCommand[]? Commands, ulong Epoch) _spareReplay0, _spareReplay1;
+        private const int IdleReplayFrames = 120;
+        private int _idleReplayFrames;
+
+        // Two spares cover one submitted frame plus one queued frame without allocating again.
+        public UiDrawCommand[] TakeReplayCommands(int length)
+        {
+            _idleReplayFrames = 0;
+            if (ReplayCommands is { } current)
+            {
+                if (current.Length == length && !Lifetime.IsInUse(ReplayEpoch))
+                    return current;
+                var reusable = Take(ref _spareReplay0, length) ?? Take(ref _spareReplay1, length);
+                if (_spareReplay0.Commands is null)
+                    _spareReplay0 = (current, ReplayEpoch);
+                else if (_spareReplay1.Commands is null)
+                    _spareReplay1 = (current, ReplayEpoch);
+                else if (_spareReplay0.Epoch <= _spareReplay1.Epoch)
+                    _spareReplay0 = (current, ReplayEpoch);
+                else
+                    _spareReplay1 = (current, ReplayEpoch);
+                ReplayCommands = reusable;
+            }
+            return ReplayCommands ??= new UiDrawCommand[length];
+        }
+
+        // A layer that has stopped moving needs only its current array.
+        public void TrimIdleReplay()
+        {
+            if ((_spareReplay0.Commands is null && _spareReplay1.Commands is null) || ++_idleReplayFrames < IdleReplayFrames)
+                return;
+            _spareReplay0 = default;
+            _spareReplay1 = default;
+        }
+
+        private UiDrawCommand[]? Take(ref (UiDrawCommand[]? Commands, ulong Epoch) spare, int length)
+        {
+            if (spare.Commands is not { } commands)
+                return null;
+            if (commands.Length != length)
+            {
+                spare = default;
+                return null;
+            }
+            if (Lifetime.IsInUse(spare.Epoch))
+                return null;
+            spare = default;
+            return commands;
+        }
         public UiPooledList<UiDrawCommand>? ReplayCommandList;
         public UiDrawList? ReplayDrawList;
         public UiDrawListScenePool? ScenePool;
@@ -525,6 +576,7 @@ public sealed partial class UiImmediateContext
     private void AppendLayerReplay(UiLayerCachedList cached, UiLayer3D? parentScene)
     {
         _pendingLayerFrameLease ??= cached.Lifetime.Acquire();
+        cached.ReplayEpoch = _pendingLayerFrameLease.Value.Epoch;
         var scene = cached.LocalScene3D.HasValue && cached.LocalScene3D != cached.CapturedParentScene3D
             ? cached.LocalScene3D : parentScene ?? cached.LocalScene3D;
         if (parentScene is { } current && cached.LocalScene3D is { } local
@@ -720,7 +772,6 @@ public sealed partial class UiImmediateContext
                 previous.LocalStaticGeometryStamp = localStaticGeometryStamp;
                 previous.LocalCommandScheduleShapeStamp = localCommandScheduleShapeStamp;
                 previous.LocalCommandTopologyStamp = localCommandTopologyStamp;
-                previous.ReplayCommands = null;
                 previous.ReplayCommandList = null;
                 previous.ReplayDrawList = null;
                 previous.ScenePool = null;
@@ -756,7 +807,7 @@ public sealed partial class UiImmediateContext
 
     private static bool TryRefreshLayerCachedList(UiLayerCachedList cached, UiDrawList list)
     {
-        if (cached.LocalCommandSnapshot is not { } commandSnapshot || cached.Lifetime.HasReaders)
+        if (cached.LocalCommandSnapshot is not { } commandSnapshot || cached.Lifetime.IsInUse(cached.ReplayEpoch))
             return false;
         var localVertices = list.Vertices.AsSpan();
         var localIndices = list.Indices.AsSpan();
@@ -869,6 +920,7 @@ public sealed partial class UiImmediateContext
             && MathF.Abs(cached.ReplayLocalClip.Width - layerLocalClip.Width) <= 0.0001f
             && MathF.Abs(cached.ReplayLocalClip.Height - layerLocalClip.Height) <= 0.0001f)
         {
+            cached.TrimIdleReplay();
             return;
         }
 
@@ -880,12 +932,7 @@ public sealed partial class UiImmediateContext
         var replayStaticGeometryStamp = cached.LocalStaticGeometryStamp;
 
         var localCommands = cached.LocalCommands;
-        var replayCommands = cached.ReplayCommands;
-        if (replayCommands is null || replayCommands.Length != localCommands.Length || cached.Lifetime.HasReaders)
-        {
-            replayCommands = new UiDrawCommand[localCommands.Length];
-            cached.ReplayCommands = replayCommands;
-        }
+        var replayCommands = cached.TakeReplayCommands(localCommands.Length);
         // Rebuilding into the same array still creates a new sealed command revision.
         cached.ReplayCommandList = UiPooledList<UiDrawCommand>.FromArray(replayCommands);
 

@@ -3,6 +3,11 @@
 ## Unreleased
 
 - The browser host [recovers from errors](browser.md#recover-from-errors). After an isolated frame or graphics error it repaints and continues. If the graphics device is lost or errors persist, the page reloads. After two automatic reloads within ten minutes it shows a restart button.
+- Pointer moves that arrive between frames while no button is held now update the UI once, at the final position. Each click, key and wheel step keeps its own position. Set `DuxelAppOptions.CoalesceHoverMoves` to `false` if a screen needs every hover position, such as a canvas that draws a hover trail. Custom hosts set the same property on `UiContext`.
+- On Windows, labels and text fields that need new glyphs in the same frame share the loaded fonts. Pages with many new labels and typing in a `Fluent.Textarea` take less CPU time.
+- With a screen reader or other accessibility client connected, scrolling a code editor, text area or Markdown editor reuses the text geometry.
+- The built-in multiline input measures only the edited lines to find its horizontal scroll range. Idle frames no longer measure the whole document.
+- Moving or fading cached layers reuses their draw commands, which reduces garbage collection.
 
 ## 0.6.5
 

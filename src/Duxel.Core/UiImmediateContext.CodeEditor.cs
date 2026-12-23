@@ -67,7 +67,8 @@ public sealed partial class UiImmediateContext
                 new(edit.ScrollX, edit.ScrollY));
             ExposeAccessibility(root, parent, UiAccessibilityRole.Edit, editor.Label, bounds, text, false, options.MaxLength,
                 multiline: true, scroll: CanPublishScroll(IntersectRect(CurrentClipRect, area), scroll) ? scroll : null,
-                textInfo: edit.AccessibilityText, textLayout: CaptureMultilineTextLayout(root, edit.AccessibilityText, layout, edit));
+                textInfo: edit.AccessibilityText, textLayout: CaptureMultilineTextLayout(root, edit.AccessibilityText, layout, edit,
+                    reusePositionIndependentGeometry: true));
             _accessibility?.CaptureScrollViewport(root, area, CurrentClipRect, scroll);
             OfferSignatureHelp(editor, root, layout, edit, text);
         }

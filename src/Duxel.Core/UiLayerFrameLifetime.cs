@@ -17,7 +17,8 @@ internal sealed class UiLayerFrameLifetime
     private readonly Queue<(ulong Epoch, UiDrawList Source)> _retired = new();
     private ulong _epoch;
 
-    internal bool HasReaders { get { lock (_gate) return _readers.Count != 0; } }
+    // Readers are appended in epoch order, so the first one is the oldest frame still alive.
+    internal bool IsInUse(ulong epoch) { lock (_gate) return _readers.Count != 0 && _readers[0] <= epoch; }
     internal (int Frames, int RetiredSources) State
     {
         get { lock (_gate) return (_readers.Count, _retired.Count); }

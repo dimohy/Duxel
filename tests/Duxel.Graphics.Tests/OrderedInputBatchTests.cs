@@ -15,6 +15,7 @@ internal static class OrderedInputBatchTests
         InteractivePresentationPhaseTests.Run(check);
         InputLayerMetadataTests.Run(check);
         VerifySliderMoveCoalescing(check);
+        VerifyHoverMoveCoalescing(check);
         foreach (var kind in new[] { "Input", "Textarea", "Markdown" })
             foreach (var reverse in new[] { false, true })
                 foreach (var charFirst in new[] { false, true })
@@ -248,6 +249,61 @@ internal static class OrderedInputBatchTests
             check(observed.Select(item => item.X).SequenceEqual(expected) && observed[^1] == (120, 55, true)
                 && context.InputProcessingMetrics.BuiltDrawings == 1,
                 $"a previously captured slider starts a pure move batch at the final position when opted in, opt-in={coalesce}");
+        }
+    }
+
+    private static void VerifyHoverMoveCoalescing(Action<bool, string> check)
+    {
+        foreach (var coalesce in new[] { false, true })
+        {
+            using var context = new UiContext(new(1, 1, UiTextureFormat.Rgba8Unorm, [255, 255, 255, 255]), new(1), new(2))
+            {
+                CoalesceHoverMoves = coalesce
+            };
+            ControlFontFixture.Configure(context);
+            var clicks = "";
+            using var first = Fluent.Button("A", () => clicks += "A");
+            using var second = Fluent.Button("B", () => clicks += "B");
+            var observed = new List<float>();
+            var screen = new Screen(ui =>
+            {
+                ui.EnableRootViewportContentLayout(contentPadding: 0);
+                ui.SetCursorScreenPos(default);
+                first.Render(ui);
+                ui.SetCursorScreenPos(new(0, 100));
+                second.Render(ui);
+                observed.Add(ui.GetMousePos().X);
+            });
+            UiInputState At(float x, float y) => Idle with { MousePosition = new(x, y) };
+            void Batch(params UiInputState[] inputs)
+            {
+                observed.Clear();
+                context.NewInputBatch(FrameInfo, inputs, new(0, 0, 400, 300), UiTextSettings.Default);
+                context.Render(screen);
+                using var data = context.GetDrawData();
+            }
+            Batch(Idle);
+            Batch(At(300, 200), At(310, 200), At(320, 200), At(330, 200));
+            check(observed.SequenceEqual(coalesce ? [330f] : [300f, 310f, 320f, 330f]),
+                $"hover moves in one batch use the final position only when combined, combined={coalesce}");
+            Batch(At(300, 200), At(200, 150), At(12, 12), At(12, 12) with { LeftMouseDown = true, LeftMousePressed = true },
+                At(12, 12) with { LeftMouseReleased = true }, At(60, 60), At(14, 112),
+                At(14, 112) with { LeftMouseDown = true, LeftMousePressed = true },
+                At(14, 112) with { LeftMouseReleased = true }, At(100, 200), At(120, 200));
+            check(clicks == "AB" && observed.SequenceEqual(coalesce
+                    ? [12f, 12f, 12f, 14f, 14f, 14f, 120f]
+                    : [300f, 200f, 12f, 12f, 12f, 60f, 14f, 14f, 14f, 100f, 120f]),
+                $"clicks keep their own hover position between move runs, combined={coalesce}");
+            Batch(At(20, 200), At(30, 200) with { KeyEvents = [new(UiKey.A, true, default)] }, At(40, 200),
+                At(40, 200) with { MouseWheel = 1 }, At(50, 200), At(60, 200) with { Modifiers = KeyModifiers.Shift });
+            check(observed.SequenceEqual([20f, 30f, 40f, 40f, 50f, 60f]),
+                $"key, wheel and modifier steps are never combined with hover moves, combined={coalesce}");
+            context.AddMouseButtonEvent(0, true);
+            Batch(At(300, 200), At(310, 200), At(320, 200));
+            check(observed[0] == 300 && observed[^1] == 320,
+                $"queued input stays on the first step of its batch, combined={coalesce}");
+            context.AddMouseButtonEvent(0, false);
+            Batch(Idle);
         }
     }
 

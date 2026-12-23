@@ -14,6 +14,94 @@ internal static class InputLayerMetadataTests
             RunBoundedAnimation(check, directReplay);
         }
         RunTextOwnership(check);
+        RunReplayReuse(check);
+    }
+
+    private static void RunReplayReuse(Action<bool, string> check)
+    {
+        const int Shapes = 400;
+        using var context = Context();
+        using var reference = Context();
+        var offset = 0;
+        var version = 1;
+        Screen Create(Func<int> contentVersion) => new(ui =>
+        {
+            for (var layer = 0; layer < 3; layer++)
+            {
+                if (ui.BeginLayer("moving-" + layer, new(true, 1, new(offset + layer, offset % 17))
+                {
+                    ContentVersion = contentVersion()
+                }))
+                {
+                    var draw = ui.GetWindowDrawList();
+                    for (var shape = 0; shape < Shapes; shape++)
+                        if ((shape & 1) == 0)
+                            draw.AddRectFilledRounded(new(shape % 40 * 7, shape / 40 * 9, 4, 4), new(0xFF00FF00u + (uint)shape), ui.WhiteTextureId, 1, draw.GetClipRect());
+                        else
+                            draw.AddTriangleFilled(new(shape % 40 * 7, shape / 40 * 9), new(shape % 40 * 7 + 4, shape / 40 * 9), new(shape % 40 * 7, shape / 40 * 9 + 4), new(0xFFFFFFFF));
+                }
+                ui.EndLayer();
+            }
+        });
+        var screen = Create(() => version);
+        var expectedVersion = 1000;
+        var expected = Create(() => expectedVersion++);
+        UiDrawData Build(UiContext target, UiScreen content)
+        {
+            target.NewFrame(Frame, Idle, Clip, UiTextSettings.Default);
+            target.Render(content);
+            return target.GetDrawData();
+        }
+        foreach (var held in new[] { 0, 1, 2, 3 })
+        {
+            var frames = new Queue<(UiDrawData Data, string Hash)>();
+            var immutable = true;
+            var identical = true;
+            for (var frame = 0; frame < 24; frame++)
+            {
+                offset++;
+                if (frame == 12)
+                    version++;
+                var data = Build(context, screen);
+                using (var rebuilt = Build(reference, expected))
+                    identical &= Positions(data).SequenceEqual(Positions(rebuilt));
+                frames.Enqueue((data, RasterLayerLifetimeTests.Fingerprint(data)));
+                foreach (var item in frames)
+                    immutable &= RasterLayerLifetimeTests.Fingerprint(item.Data) == item.Hash;
+                while (frames.Count > held)
+                    frames.Dequeue().Data.Dispose();
+            }
+            while (frames.TryDequeue(out var last))
+                last.Data.Dispose();
+            check(immutable, $"moving retained layers never change a frame the consumer still holds, held={held}");
+            check(identical, $"moving retained layers match a full rebuild after every move and content change, held={held}");
+        }
+
+        // One submitted frame stays alive while the next one is built, as in the desktop renderers.
+        long Allocated(int frames, bool move)
+        {
+            UiDrawData? previous = null;
+            var before = GC.GetAllocatedBytesForCurrentThread();
+            for (var frame = 0; frame < frames; frame++)
+            {
+                if (move)
+                    offset++;
+                var data = Build(context, screen);
+                previous?.Dispose();
+                previous = data;
+            }
+            previous?.Dispose();
+            return (GC.GetAllocatedBytesForCurrentThread() - before) / frames;
+        }
+        const long Commands = Shapes * 100L;
+        Allocated(16, move: true);
+        check(Allocated(32, move: true) < Commands, "moving retained layers reuse their command arrays while one frame is in flight");
+        Allocated(200, move: false);
+        // The second move finds the current array still in flight and has no spare left.
+        check(Allocated(2, move: true) >= Commands, "retained layers release spare command arrays after they stop moving");
+
+        static IEnumerable<(UiRect Clip, UiVector2 Translation, float Opacity, uint Count)> Positions(UiDrawData data) =>
+            data.DrawLists.SelectMany(list => list.Commands.Select(command => (command.ClipRect, command.Translation, command.Opacity, command.ElementCount)));
     }
 
     private static UiContext Context()

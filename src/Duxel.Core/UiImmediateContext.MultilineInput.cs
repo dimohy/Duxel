@@ -104,7 +104,8 @@ public sealed partial class UiImmediateContext
                 scroll: TBehavior.AccessibilityValue && CanPublishScroll(IntersectRect(CurrentClipRect, content), scroll) ? scroll : null,
                 hint: layout.Options.Placeholder, multiline: true, invalid: layout.Options.Invalid,
                 textInfo: TBehavior.AccessibilityValue ? edit.AccessibilityText : null,
-                textLayout: TBehavior.AccessibilityValue ? CaptureMultilineTextLayout(resolvedId, edit.AccessibilityText, layout, edit) : null,
+                textLayout: TBehavior.AccessibilityValue ? CaptureMultilineTextLayout(resolvedId, edit.AccessibilityText, layout, edit,
+                    reusePositionIndependentGeometry: true) : null,
                 itemStatus: navigation?.ItemStatus);
             if (TBehavior.AccessibilityValue)
                 _accessibility?.CaptureScrollViewport(resolvedId, content, CurrentClipRect, scroll);

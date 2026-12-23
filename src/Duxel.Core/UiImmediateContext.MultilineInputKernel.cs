@@ -97,7 +97,7 @@ public sealed partial class UiImmediateContext
         {
             scrollY = ApplyScrollWheel(scrollY, maxScroll, textLineHeight * 3f, ref _mouseWheel);
         }
-        var maxLineWidth = visual is null ? MeasureMaxLineWidth(text) : string.IsNullOrEmpty(preedit) ? visual.Width : visual.Composition.Width;
+        var maxLineWidth = visual is null ? MeasureMaxLineWidth(buffer, text) : string.IsNullOrEmpty(preedit) ? visual.Width : visual.Composition.Width;
         bool HasUnwrappedOverflow() => visual is not null && (string.IsNullOrEmpty(preedit) ? visual : visual.Composition).HasUnwrappedOverflow;
         var rawMaxScrollX = layout.Wrap && !HasUnwrappedOverflow() ? 0 : maxLineWidth - visibleTextWidth;
         var maxScrollX = rawMaxScrollX > scrollActivationEpsilon ? rawMaxScrollX : 0f;
@@ -567,7 +567,7 @@ public sealed partial class UiImmediateContext
                 : string.IsNullOrEmpty(preedit) ? visual.Height : visual.Composition.Height;
             if (!float.IsFinite(contentHeight))
                 throw new InvalidOperationException("Multiline content height cannot be represented.");
-            maxLineWidth = visual is null ? MeasureMaxLineWidth(text) : string.IsNullOrEmpty(preedit) ? visual.Width : visual.Composition.Width;
+            maxLineWidth = visual is null ? MeasureMaxLineWidth(buffer, text) : string.IsNullOrEmpty(preedit) ? visual.Width : visual.Composition.Width;
             rawMaxScroll = contentHeight - visibleTextHeight;
             rawMaxScrollX = layout.Wrap && !HasUnwrappedOverflow() ? 0 : maxLineWidth - visibleTextWidth;
             maxScroll = rawMaxScroll > scrollActivationEpsilon ? rawMaxScroll : 0;

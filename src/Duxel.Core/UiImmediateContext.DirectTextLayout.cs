@@ -29,6 +29,7 @@ public sealed partial class UiImmediateContext
     {
         var request = new PlatformTextRasterizeRequest(key.FontPath, key.SecondaryFontPath, key.Text, key.FontSize)
             { RightToLeft = key.RightToLeft, LetterSpacing = key.LetterSpacing };
+        ShareParagraphFonts();
         return _textToneBackend is { } backend
             ? backend.TryRasterize(request, key.RasterTone, out pixels)
             : _platformTextBackend!.TryRasterize(request, out pixels);

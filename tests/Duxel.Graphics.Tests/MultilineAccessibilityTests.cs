@@ -4,6 +4,7 @@ internal static class MultilineAccessibilityTests
 {
     internal static void Run(Action<bool, string> check)
     {
+        VerifyScrolledGeometry(check);
         using var tree = new UiAccessibilityTree();
         using var context = new UiContext(new(1, 1, UiTextureFormat.Rgba8Unorm, [255, 255, 255, 255]), new(1), new(2));
         ControlFontFixture.Configure(context);
@@ -128,6 +129,77 @@ internal static class MultilineAccessibilityTests
         using var emptyDraw = context.GetDrawData();
         check(tree.Count == 0 && Queue("removed") == UiAccessibilityResult.Unavailable,
             "removed multiline editor rejects actions using its former runtime identity");
+    }
+
+    private static void VerifyScrolledGeometry(Action<bool, string> check)
+    {
+        var source = string.Join('\n', Enumerable.Range(0, 60).Select(line => $"Line {line} 한글 value = {line * 7};"));
+        foreach (var scale in new[] { 1f, 1.25f, 1.5f })
+            foreach (var kind in new[] { "Textarea", "Code", "Markdown" })
+            {
+                var idle = new UiInputState(new(-100, -100), false, false, false, false, false, false, 0, 0, [], [], default, default);
+                (UiContext Context, UiAccessibilityTree Tree, UiWidget Widget) Create()
+                {
+                    var context = new UiContext(new(1, 1, UiTextureFormat.Rgba8Unorm, [255, 255, 255, 255]), new(1), new(2));
+                    ControlFontFixture.Configure(context);
+                    context.SetContentScale(scale);
+                    var tree = new UiAccessibilityTree();
+                    context.SetAccessibilityTree(tree);
+                    var binding = new UiBinding<string>(() => source, _ => { });
+                    UiWidget widget = kind switch
+                    {
+                        "Textarea" => Fluent.Textarea("Notes", binding, 8192, 280, 120),
+                        "Code" => new UiCodeEditor("Code", binding, new() { Width = 280, Height = 120 }),
+                        _ => new UiMarkdownEditor("Markdown", binding, new() { Width = 280, Height = 120 })
+                    };
+                    return (context, tree, widget);
+                }
+                UiAccessibilityTextLayout Layout((UiContext Context, UiAccessibilityTree Tree, UiWidget Widget) item, float? scroll)
+                {
+                    if (scroll is { } y)
+                        item.Context.State.SetScrollY(Edit(item.Tree).Id, y);
+                    item.Context.NewFrame(new(1f / 60, new(320, 240), new(scale, scale)), idle, new(0, 0, 320, 240), UiTextSettings.Default);
+                    item.Context.Render(new Screen(ui =>
+                    {
+                        ui.SetCursorScreenPos(new(10, 10));
+                        item.Widget.Render(ui);
+                    }));
+                    using var draw = item.Context.GetDrawData();
+                    return Edit(item.Tree).TextLayout!;
+                }
+                static UiAccessibilityNode Edit(UiAccessibilityTree tree) => tree.CaptureSnapshot().Elements
+                    .First(element => element.Node.Role == UiAccessibilityRole.Edit).Node;
+                var scrolled = Create();
+                using var scrolledContext = scrolled.Context;
+                using var scrolledTree = scrolled.Tree;
+                using var scrolledWidget = scrolled.Widget;
+                var top = Layout(scrolled, null).GetCharacterExtents(0).Y;
+                var maximum = 0f;
+                var moved = true;
+                foreach (var y in new[] { 13.37f, 101.6f, 40.25f, 0f })
+                {
+                    var actual = Layout(scrolled, y);
+                    var direct = Create();
+                    using var directContext = direct.Context;
+                    using var directTree = direct.Tree;
+                    using var directWidget = direct.Widget;
+                    Layout(direct, null);
+                    // Text changes discard the reusable geometry, so this layout is computed at the scrolled position.
+                    source += " ";
+                    var expected = Layout(direct, y);
+                    source = source[..^1];
+                    for (var index = 0; index < source.Length; index += 13)
+                    {
+                        var a = actual.GetCharacterExtents(index);
+                        var b = expected.GetCharacterExtents(index);
+                        maximum = MathF.Max(maximum, MathF.Max(MathF.Max(MathF.Abs(a.X - b.X), MathF.Abs(a.Y - b.Y)),
+                            MathF.Max(MathF.Abs(a.Width - b.Width), MathF.Abs(a.Height - b.Height))));
+                    }
+                    moved &= y == 0 || actual.GetCharacterExtents(0).Y < top;
+                }
+                check(moved && maximum < .01f,
+                    $"scrolled text geometry matches a direct layout at fractional offsets : {kind}, scale {scale}, difference {maximum}");
+            }
     }
 
     private readonly struct Presentation : IUiMultilineInputPresentation

@@ -240,6 +240,7 @@ public sealed partial class UiImmediateContext
         if (text.Length == 0 || _platformTextBackend is not IPlatformTextGeometryBackend backend
             || !ShouldUseDirectTextForText(text, _textSettings))
             return false;
+        ShareParagraphFonts();
         geometry = backend.CreateLineGeometry(new(_directTextPrimaryFontPath!, _directTextSecondaryFontPath,
             text, ResolveDirectTextFontSize(_textSettings)) { LetterSpacing = _controlLetterSpacing }, IsVectorTextLayer());
         if (geometry.Length != text.Length)

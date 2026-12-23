@@ -268,6 +268,7 @@ public sealed partial class DuxelAppSession
         var uiContext = new UiContext(fontAtlas, fontTextureId, whiteTextureId)
         {
             UseR8ParagraphCoverage = true,
+            CoalesceHoverMoves = options.CoalesceHoverMoves,
             QueryTextureFeatures = () => rendererStartup.GetRenderer().TextureFeatures
         };
         using var contextLifetime = new UiContextLifetime(uiContext,
