@@ -247,7 +247,7 @@ public sealed unsafe partial class VulkanRendererBackend
         }
 
         _swapchain = newSwapchain;
-        _waitForMailboxRefresh = false;
+        _refreshUsedAt = 0;
         _activePresentMode = presentMode;
         _swapchainImages = images;
         ResetDamageImages(images.Length);
@@ -543,7 +543,7 @@ public sealed unsafe partial class VulkanRendererBackend
 
         // Windows can pace MAILBOX explicitly on the window's output. Other
         // backends use the native backpressure provided by FIFO.
-        return hasMailbox && !_mailboxPacingUnavailable && _platform is IPlatformVerticalBlankWaiter
+        return hasMailbox && !_refreshWaitUnavailable && _platform is IPlatformVerticalBlankWaiter
             ? PresentModeKHR.MailboxKhr : PresentModeKHR.FifoKhr;
     }
 

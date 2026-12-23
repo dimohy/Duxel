@@ -104,6 +104,7 @@ public sealed unsafe partial class LinuxX11PlatformBackend : IPlatformBackend, I
             InitializeTextInput();
             UpdateWindowGeometry();
             InitializeWorkArea(screen, root);
+            InitializeRefreshInterval(root);
             if (_options.Accessibility is { Enabled: true } accessibility)
             {
                 var displayName = Marshal.PtrToStringUTF8(X11Native.XDisplayString(_display))
@@ -193,6 +194,11 @@ public sealed unsafe partial class LinuxX11PlatformBackend : IPlatformBackend, I
             if (value.Type == _popupCompositorEvent && _popupCompositorEvent != 0)
             {
                 RefreshPopupCompositor();
+                continue;
+            }
+            if (IsRefreshIntervalEvent(in value))
+            {
+                UpdateRefreshInterval();
                 continue;
             }
             if (value.Type == X11Native.GenericEvent)

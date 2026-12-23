@@ -37,9 +37,6 @@ public sealed unsafe partial class VulkanRendererBackend
 
     private bool TryReusePresentation(UiDrawData data, long? invalidationSequence, long allocatedBefore)
     {
-        // Native presentation paces the Windows frame loop when VSync is enabled.
-        if (_options.EnableVSync && _platform is IWin32PlatformBackend)
-            return false;
         if (!_presentationReuseEnabled || invalidationSequence is not { } sequence || !_presentedDamageValid || !_damageEnabled
             || _presentedInvalidationSequence != sequence || _platform.IsInteractingResize
             || HasPendingPresentationWork || data.TextureUpdates.Count != 0
@@ -65,6 +62,17 @@ public sealed unsafe partial class VulkanRendererBackend
         for (var i = 0; i < _damageCurrent.Count; i++)
             if (!UiDamageTracker.EquivalentDamageSnapshot(_damageCurrent[i], _damageLatest[i]))
                 return false;
+
+        // Presentation normally paces the frame loop. A reused frame has to wait for the display itself.
+        long refreshAt = 0;
+        if (_options.EnableVSync && !TryPaceReusedFrame(out refreshAt))
+            return false;
+        // The wait can last a whole refresh. Present if the native contents were lost in the meantime.
+        if (ReadPresentationInvalidationSequence() != sequence)
+            return false;
+        // Like a presentation, a reused frame uses one refresh. The next frame waits for the following one.
+        if (_options.EnableVSync)
+            _refreshUsedAt = refreshAt;
 
         // No image or acquire semaphore has been taken. Acknowledge CPU work
         // without inventing a QueuePresent, GPU duration or repaired pixels.

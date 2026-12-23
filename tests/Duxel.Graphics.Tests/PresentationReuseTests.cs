@@ -580,6 +580,101 @@ internal static class PresentationReuseTests
         }
     }
 
+    internal static void RunPacing(Action<bool, string> check)
+    {
+        using var fixture = new Fixture(3, true);
+        var renderer = fixture.Renderer;
+        var waits = 0;
+        renderer.ValidationRefreshWait = () =>
+        {
+            waits++;
+            return true;
+        };
+        renderer.SetVSync(true);
+        bool Submit(int frame)
+        {
+            for (var attempt = 0; attempt < 10; attempt++)
+                if (fixture.Submit(ui => Scene(ui, frame)))
+                    return renderer.LastFrameMetrics.PresentationReused;
+            throw new InvalidOperationException("The renderer kept rejecting the frame.");
+        }
+
+        while (!Submit(0)) { }
+        var presented = renderer.LastFrameMetrics.PresentationSequence;
+        waits = 0;
+        check(Submit(0) && Submit(0) && Submit(0) && waits == 3 && renderer.LastFrameMetrics.PresentationSequence == presented,
+            "unchanged V-Sync frames wait for one refresh each and present nothing");
+        check(!Submit(3) && renderer.LastFrameMetrics.PresentationSequence == presented + 1,
+            "a changed frame after a reused one is presented");
+
+        int CountChangedFrameWaits(int idleMilliseconds, int frame, out double elapsedMilliseconds)
+        {
+            while (!Submit(0)) { }
+            waits = 0;
+            var start = System.Diagnostics.Stopwatch.GetTimestamp();
+            Thread.Sleep(idleMilliseconds);
+            var reused = Submit(frame);
+            elapsedMilliseconds = System.Diagnostics.Stopwatch.GetElapsedTime(start).TotalMilliseconds;
+            return reused ? -1 : waits;
+        }
+
+        // A busy test machine can take longer than the expiry, so only a quick submission proves the wait.
+        var paced = false;
+        for (var attempt = 0; attempt < 50 && !paced; attempt++)
+        {
+            var count = CountChangedFrameWaits(0, 3, out var elapsed);
+            if (elapsed < 80)
+            {
+                check(count == 1, "a changed frame directly after a reused one waits for the next refresh");
+                paced = true;
+            }
+        }
+        check(paced && CountChangedFrameWaits(150, 3, out _) == 0, "a changed frame after an idle period does not wait for a refresh");
+
+        while (!Submit(3)) { }
+        presented = renderer.LastFrameMetrics.PresentationSequence;
+        waits = 0;
+        renderer.ValidationRefreshWait = () =>
+        {
+            renderer.ValidationRefreshWait = () =>
+            {
+                waits++;
+                return true;
+            };
+            renderer.ValidationNativePresentationSequence++;
+            return true;
+        };
+        check(!Submit(3) && waits == 0 && renderer.LastFrameMetrics.PresentationSequence == presented + 1,
+            "contents lost during the refresh wait are presented again without a second wait");
+
+        renderer.ValidationRefreshWait = null;
+        while (!Submit(3)) { }
+        var start = System.Diagnostics.Stopwatch.GetTimestamp();
+        var allReused = true;
+        for (var frame = 0; frame < 12; frame++)
+            allReused &= Submit(3);
+        // Eleven full intervals at 480 Hz. Without pacing these frames finish in about one millisecond.
+        check(allReused && System.Diagnostics.Stopwatch.GetElapsedTime(start).TotalMilliseconds >= 11 * 1000d / 480,
+            "the host display paces unchanged V-Sync frames");
+
+        // Keep this last under V-Sync. The renderer stops waiting for good after a failed wait.
+        while (!Submit(3)) { }
+        presented = renderer.LastFrameMetrics.PresentationSequence;
+        renderer.ValidationRefreshWait = static () => false;
+        check(!Submit(3) && !Submit(3) && !Submit(3) && renderer.LastFrameMetrics.PresentationSequence >= presented + 3,
+            "without a display clock, presentation keeps pacing V-Sync frames");
+
+        waits = 0;
+        renderer.ValidationRefreshWait = () =>
+        {
+            waits++;
+            return true;
+        };
+        renderer.SetVSync(false);
+        while (!Submit(3)) { }
+        check(Submit(3) && Submit(3) && waits == 0, "without V-Sync, unchanged frames are reused without waiting");
+    }
+
     internal sealed class Fixture : IDisposable
     {
         private readonly IPlatformBackend _platform;

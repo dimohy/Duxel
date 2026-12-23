@@ -17,6 +17,8 @@ public sealed unsafe partial class VulkanRendererBackend
         => enabled &= Environment.GetEnvironmentVariable("DUXEL_TEST_DISABLE_COOPERATIVE_VECTOR") != "1";
     internal long? ValidationNativePresentationSequence;
     internal bool ValidationReuseReadback;
+    internal Func<bool>? ValidationRefreshWait;
+    partial void OverrideValidationRefreshWait(ref bool? refreshed) => refreshed = ValidationRefreshWait?.Invoke();
     internal bool ValidationViewportClipPlanes => _viewportClipPlanesEnabled;
     internal bool ValidationDepthMask4Supported => CanUseDepthMask4;
     internal bool ValidationStandardSampleLocations

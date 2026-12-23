@@ -244,6 +244,16 @@ public interface IPlatformVerticalBlankWaiter
     bool TryWaitForVerticalBlank();
 }
 
+/// <summary>Reports the refresh interval on hosts that cannot wait for a vertical blank.</summary>
+internal interface IPlatformRefreshIntervalProvider
+{
+    /// <summary>Seconds between refreshes of the fastest active display, or null if unknown.</summary>
+    double? RefreshIntervalSeconds
+    {
+        get;
+    }
+}
+
 public interface IWindowIconProvider
 {
     bool HasWindowIcon => true;
