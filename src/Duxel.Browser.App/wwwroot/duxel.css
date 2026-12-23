@@ -38,6 +38,9 @@ body {
 #status strong { font-size: 1.75rem; font-weight: 620; letter-spacing: -.02em; }
 #status span { color: #a8c1d0; font-size: .9rem; }
 #status progress { accent-color: #40d3ae; width: min(260px, 72vw); height: 5px; }
+#status button { font: inherit; border: 0; border-radius: .55rem; background: #40d3ae; color: #10171d; padding: .65rem 1.2rem; cursor: pointer; }
+#status a { color: #40d3ae; }
+#status small { color: #a8c1d0; max-width: 40rem; overflow-wrap: anywhere; }
 .duxel-ime {
     position: fixed;
     left: 0;

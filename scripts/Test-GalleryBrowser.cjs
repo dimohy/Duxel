@@ -106,7 +106,7 @@ async function exercise(page, base) {
         const start = performance.now();
         const previous = bytes;
         await page.goto(rendererQuery(base + query), { waitUntil: "domcontentloaded" });
-        await page.waitForFunction(() => window.duxel?.stats?.frames >= 2 || !document.querySelector("#status")?.children.length,
+        await page.waitForFunction(() => window.duxel?.stats?.frames >= 2 || !document.querySelector("#status")?.children.length || document.querySelector("#status").dataset.state,
             null, { timeout: 60000 });
         assert.equal(await page.locator("#status").isVisible(), false, await page.locator("#status").textContent());
         assert(await page.evaluate(() => performance.getEntriesByType("resource").some(entry => entry.name.endsWith(".wasm"))));
@@ -546,7 +546,7 @@ async function standalone(browser) {
     try {
         await page.goto(rendererQuery(pathToFileURL(name).href + "?lang=ko&page=Button"), { waitUntil: "domcontentloaded" });
         await page.waitForFunction(() => window.duxel?.stats?.frames >= 2 ||
-            !document.querySelector("#status")?.children.length, null, { timeout: 45000 });
+            !document.querySelector("#status")?.children.length || document.querySelector("#status").dataset.state, null, { timeout: 45000 });
         assert.equal(await page.locator("#status").isVisible(), false, await page.locator("#status").textContent());
         const label = await page.evaluate(() => {
             if (duxel.stats.renderer.backend === "webgpu") return duxel.stats.renderer.adapter;

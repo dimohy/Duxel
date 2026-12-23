@@ -1,5 +1,9 @@
 # Duxel version history
 
+## Unreleased
+
+- The browser host [recovers from errors](browser.md#recover-from-errors). After an isolated frame or graphics error it repaints and continues. If the graphics device is lost or errors persist, the page reloads. After two automatic reloads within ten minutes it shows a restart button.
+
 ## 0.6.5
 
 - In `CodeView` and `CodeEditor`, press **Shift+Down** on the final row of the document to extend the selection through the final character. This also works when a long line wraps. **Down** alone still clears the selection.

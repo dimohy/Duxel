@@ -9,7 +9,7 @@
 ## 렌더러 선택
 
 - HTTPS나 로컬호스트에서 WebGPU 어댑터와 장치를 요청합니다. 초기화가 끝나면 WGSL로 UI와 3D를 그리고 컴퓨트 셰이더로 입자를 갱신합니다.
-- WebGPU가 없거나 장치 또는 캔버스를 초기화할 수 없으면 WebGL 2로 전환합니다. [WebGL 2로 열기](https://duxel.slogs.dev/gallery/?lang=ko&renderer=webgl2)를 눌러 호환 경로를 직접 확인할 수 있습니다. 실행 중 장치를 잃으면 WebGL 2로 다시 열 수 있는 링크를 표시합니다.
+- WebGPU가 없거나 장치 또는 캔버스를 초기화할 수 없으면 WebGL 2로 전환합니다. [WebGL 2로 열기](https://duxel.slogs.dev/gallery/?lang=ko&renderer=webgl2)를 눌러 호환 경로를 직접 확인할 수 있습니다. 실행 중 장치를 잃으면 페이지를 [자동으로 다시 엽니다](#오류에서-복구하기).
 - 갤러리에서 개발자 도구의 `window.duxel.stats.renderer.backend` 또는 캔버스의 `data-renderer`를 확인하세요. 값은 `webgpu` 또는 `webgl2`입니다. WebGPU 초기화 오류는 `window.duxel.stats.renderer.fallbackReason`에 남습니다.
 
 ## 웹 갤러리 열기
@@ -112,6 +112,16 @@ var level = UiBlockTexture.ReadKtx2(stream, ui.TextureFeatures, pixelWidth, pixe
 
 웹 서버에서 실행하는 갤러리는 선택한 파일 전체를 내려받습니다. 오프라인 HTML에는 `DuxelPreviewAsset`으로 지정한 파일이 모두 들어 있어 서버가 필요 없습니다. [Gallery.Materials.targets](../samples/Duxel.Gallery/Gallery.Materials.targets)에서 두 설정을 확인하세요. `window.duxel.stats.renderer.blockBytes`는 현재 GPU에 올려 둔 압축 블록의 바이트 수입니다. RGBA8과 셰이더 매개변수, 드라이버가 더 쓰는 메모리는 제외합니다.
 
+## 오류에서 복구하기
+
+브라우저 호스트는 한 번 생긴 오류와 앱을 계속할 수 없는 오류를 구분합니다.
+
+- **한 프레임만 실패했을 때:** `UiScreen.Render`에서 예외가 나거나 브라우저가 그래픽 명령을 거부하면 오류를 기록하고 다음 프레임에서 화면 전체를 다시 그립니다. 예외가 나기 전에 앱 코드가 바꾼 상태는 되돌리지 않습니다.
+- **화면이 멈췄을 때:** 그래픽 장치를 잃거나 그리는 도중 실패했을 때, WebAssembly 실행이 중단됐을 때, 10초 안에 오류가 다섯 번 이어졌을 때는 짧은 안내를 보여 주고 페이지를 새로 고칩니다. 백그라운드 탭은 사용자가 돌아올 때까지 기다립니다. 페이지를 닫을 때처럼 화면을 정리하며, 메모리에만 있던 상태는 사라집니다.
+- **새로 고침이 반복될 때:** 10분 안에 두 번 자동으로 새로 고친 뒤 또 멈추면 다시 시작 버튼을 표시합니다. WebGPU를 쓰던 페이지에는 WebGL 2로 여는 링크도 나옵니다. 첫 프레임에서 예외가 나거나 오프라인일 때, 세션 저장소를 쓸 수 없을 때는 바로 버튼을 표시합니다.
+
+안내는 `start`에 넘긴 상태 표시 요소의 내용을 바꿔서 보여 줍니다. 페이지의 `lang`에 맞춰 한국어, 영어, 일본어, 중국어로 나옵니다. 두 상태의 모양은 `#status[data-state="reconnecting"]`과 `#status[data-state="stopped"]`로 지정하세요.
+
 ## 배포 파일 검증하기
 
 [브라우저 검사](../scripts/Test-GalleryBrowser.cjs)에는 Node.js, `playwright-core`, 로컬에 설치한 Chrome이 필요합니다. 임시 폴더에 패키지를 설치하거나 Node.js가 패키지를 찾을 수 있도록 설정합니다. 실행할 때마다 새 결과 폴더를 지정하세요.
@@ -128,6 +138,12 @@ node scripts/Test-GalleryBrowser.cjs artifacts/gallery-verification/wwwroot arti
 ```
 
 검사 도구는 Wasm 파일 수와 네이티브 함수, 모바일 스크롤과 길게 누르기, 복사와 메뉴 이동을 확인합니다. 검사 도구가 하위 경로에서 갤러리를 열고 모든 화면의 브라우저 오류와 누락된 텍스처를 확인합니다. 한글 조합 입력, 버튼, 창 크기 변경, 여러 영역을 겹쳐 자르는 효과, 입자, 3D 그림자와 후처리도 검사합니다. 결과 폴더에는 화면 캡처와 페이지 전환 시간이 남습니다. 기본 검사는 브라우저의 그래픽 설정을 따르고 선택된 렌더러를 출력합니다. `DUXEL_RENDERER=webgpu`로 기본 WebGPU 선택을 검증하고 `DUXEL_RENDERER=webgl2`로 호환 경로를 검사하세요. Edge로 검사할 때는 `DUXEL_BROWSER=msedge`를 지정하세요. Playwright 버전에 맞는 브라우저를 설치하면 `firefox`와 `webkit`도 지정할 수 있습니다. 두 엔진에서는 한글 입력을 확인하고, Chrome과 Edge에서는 글자가 조합되는 중간 과정까지 확인합니다. Chromium 계열에서는 `DUXEL_WEBGL=software`를 설정하면 SwiftShader로 같은 검사를 실행합니다. 셰이더를 변경할 때는 GPU와 소프트웨어 렌더링을 모두 확인하세요.
+
+[복구 검사](../scripts/Test-BrowserRecovery.cjs)는 게시한 갤러리에 프레임 예외, 그래픽 오류, 장치 손실을 일으켜 두 렌더러의 동작을 확인합니다. 배포용 빌드에도 쓸 수 있습니다.
+
+```sh
+node scripts/Test-BrowserRecovery.cjs artifacts/gallery-browser/wwwroot artifacts/browser-recovery
+```
 
 ## 로딩 화면 확인하기
 

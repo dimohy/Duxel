@@ -40,13 +40,13 @@ internal static unsafe partial class BrowserRenderer
             if (list.Scene3D is { } scene && !scene.IsPixelAlignedPresentation &&
                 scene is not { WriteDepth: false, Viewport: null, DepthScopeId: 0, WidgetTransform.SourceScene: null })
             {
-                Invalidate();
+                Repaint();
                 return;
             }
             foreach (ref readonly var command in list.Commands.AsSpan())
                 if (command.Callback is not null || command.UserData is not (null or UiBackdropFilterDraw))
                 {
-                    Invalidate();
+                    Repaint();
                     return;
                 }
         }
@@ -100,13 +100,14 @@ internal static unsafe partial class BrowserRenderer
         (_current, _previous) = (_previous, _current);
         _display = display;
         _hasHistory = true;
+    }
 
-        static void Invalidate()
-        {
-            _previous.Clear();
-            Available.Clear();
-            _hasHistory = false;
-        }
+    /// <summary>Forget the retained picture. The next frame repaints the whole canvas.</summary>
+    internal static void Repaint()
+    {
+        _previous.Clear();
+        Available.Clear();
+        _hasHistory = false;
     }
 
     // Bit zero is an unrestricted draw. Subsequent bits refer to the exact
