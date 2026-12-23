@@ -30,6 +30,7 @@ public sealed unsafe partial class VulkanRendererBackend
         }
     }
     internal bool ValidationDualSourceBlend => _dualSourceBlendEnabled;
+    internal PlatformTextBlendSettings? ValidationTextBlend => _textBlend;
 
     internal static (IndexType Type, ulong Bytes, ushort[] Packed) ValidationStaticIndexStorage(
         ReadOnlySpan<uint> indices, int vertexCount, bool expanded = false)
