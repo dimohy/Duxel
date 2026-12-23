@@ -2848,6 +2848,7 @@ Unknown widget '{0}'. Add its group to 'using' or use a qualified widget name.	�
 Expected a mapping.	속성 이름과 값을 짝지어 입력하세요.	プロパティ名と値を組にして入力してください。	请成对输入属性名和值。
 Expected a sequence.	여러 항목을 나열하려면 줄마다 - 기호로 시작하세요.	一覧の各行を - で始めてください。	请用 - 符号开始列表中的每一项。
 Expected a scalar value.	여기에는 문자열이나 숫자처럼 값 하나를 입력하세요.	文字列や数値などの値を 1 つ入力してください。	请在此处输入单个值，例如字符串或数字。
+Check the value and its indentation.	입력한 값과 들여쓰기를 확인하세요.	値とインデントを確認してください。	请检查输入值和缩进。
 While parsing a node, did not find expected node content.	입력한 값과 들여쓰기를 확인하세요.	値とインデントを確認してください。	请检查输入值和缩进。
 Type Fluent.Button( to see the current parameter. Ctrl+Space lists methods or named arguments. Enter or Tab inserts a suggestion. Esc closes it. Ctrl+Shift+Space reopens parameter help and Alt+↑/↓ switches overloads.	Fluent.Button(을 입력하면 현재 인자가 강조됩니다. Ctrl+Space로 메서드나 인자 이름을 찾고 Enter 또는 Tab으로 넣습니다. Esc로 닫은 인자 안내는 Ctrl+Shift+Space로 다시 열고, Alt+↑/↓로 다른 호출 형식을 봅니다.	Fluent.Button( と入力すると現在の引数が強調されます。Ctrl+Space でメソッドや引数名を表示し、Enter または Tab で挿入します。Esc で閉じ、Ctrl+Shift+Space で引数のヒントを再表示します。Alt+↑/↓ でオーバーロードを切り替えます。	输入 Fluent.Button( 可突出显示当前参数。按 Ctrl+Space 查看方法或命名参数，按 Enter 或 Tab 插入。按 Esc 关闭，按 Ctrl+Shift+Space 再次显示参数提示，按 Alt+↑/↓ 切换重载。
 This example includes parameter help for three methods. The Gallery uses the complete API catalog.	이 예제는 메서드 세 개에 인자 안내를 제공합니다. 갤러리에서는 전체 API 목록을 사용합니다.	この例では 3 つのメソッドの引数を案内します。ギャラリーでは API 一覧全体を使用します。	此示例为三个方法提供参数提示。库中使用完整的 API 目录。

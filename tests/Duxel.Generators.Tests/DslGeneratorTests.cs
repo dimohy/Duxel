@@ -1015,6 +1015,20 @@ internal static class DslGeneratorTests
                 && negative.Result.GeneratedTrees.Single().GetText().ToString().StartsWith("#error", StringComparison.Ordinal),
                 "invalid Fluent DSL reports the YAML location for " + sample.Label);
         }
+        foreach (var (label, view, expectedLine) in new[]
+        {
+            ("mapping", "    options: {\nspeed: 1 }\n", 5),
+            ("sequence", "    options: [\n      a,\nb]\n", 6),
+            ("unfinished mapping", "    options: {\ns", 5)
+        })
+        {
+            var diagnostic = Generate("", new ViewFile("Unindented.duxel",
+                "schema: 1\nscreen: Unindented\nview:\n  Fluent.Text:\n" + view)).Result.Diagnostics.Single();
+            var start = diagnostic.Location.GetLineSpan().StartLinePosition;
+            check(diagnostic.Id == "DUXFD001" && diagnostic.GetMessage().Contains("Check the value and its indentation.", StringComparison.Ordinal)
+                && start == new LinePosition(expectedLine, 0),
+                "unindented YAML collection contents report their own location : " + label);
+        }
         const string scrollView = """
             schema: 1
             screen: Scroll

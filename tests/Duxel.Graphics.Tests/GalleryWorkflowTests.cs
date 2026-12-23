@@ -230,6 +230,17 @@ internal static class GalleryWorkflowTests
         Settle();
         check(editor.Preview.Error?.Contains("Finish the open collection with }.") == true && Seen("Quick note"),
             "An incomplete mapping indicates the closing delimiter without replacing the preview. " + editor.Preview.Error);
+        foreach (var draft in new[] { "\n    - Input: {\nlabel: Name }", "\n    - Input: {\nl" })
+        {
+            var unindented = initial.TrimEnd() + draft;
+            editor.Edit(unindented);
+            Settle();
+            var line = unindented.Split('\n').Length;
+            check(editor.Preview.Error == $"Line {line}, column 1 · Check the value and its indentation." && Seen("Quick note"),
+                "Unindented text in an open mapping reports its line without replacing the preview. " + editor.Preview.Error);
+        }
+        editor.Edit(initial + "\n    - Input: { ");
+        Settle();
         editor.Select("GallerySettings");
         Settle();
         editor.Select("GalleryNote");
