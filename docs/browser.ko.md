@@ -145,6 +145,12 @@ node scripts/Test-GalleryBrowser.cjs artifacts/gallery-verification/wwwroot arti
 node scripts/Test-BrowserRecovery.cjs artifacts/gallery-browser/wwwroot artifacts/browser-recovery
 ```
 
+도형 전송 시험은 Node.js만 있으면 실행할 수 있습니다. 가상 그래픽 장치로 WebGPU 렌더러가 어떤 버퍼를 재사용하는지 확인합니다.
+
+```sh
+node --test tests/Duxel.Browser.Tests/GeometryStreams.Tests.mjs
+```
+
 ## 로딩 화면 확인하기
 
 브라우저가 WebAssembly 파일을 받는 동안 [풍차 언덕 배경](../Website/windmill-poster.js)이 화면 크기에 맞춰 노을 풍경을 한 번 그립니다. C#이 첫 화면을 그리면 그 장면으로 전환합니다. `WindmillScene`의 첫 장면에서 배치나 색을 바꿀 때는 이 배경도 함께 고치세요. 자바스크립트를 끈 경우에 표시할 `Website/windmill.png`는 정지한 장면을 1180 × 332 크기로 캡처해 교체하세요.

@@ -1,6 +1,7 @@
 import { uiShader, uiVertexBuffers } from "./gpu-ui.js";
 import { meshShader, meshVertexBuffers, compositeShader, brushShader } from "./gpu-mesh.js";
 import { particleShader } from "./gpu-particles.js";
+import { retainedStreams } from "./retained-streams.js";
 
 export const samples = 4;
 export const depthFormat = "depth24plus";
@@ -157,29 +158,31 @@ export function frameBuffers(device,recordSize=uniformBytes) {
         page.used += bytes.byteLength;
         return {buffer:page.gpu,offset};
     }
-    // Reuse the existing stream slot, never a second unbounded geometry cache.
-    // Reordering, resizing, a new revision or any dynamic write invalidates it.
-    function stream(bytes, target = -1, geometry = 0, low = 0, high = 0) {
+    const capacityOf = length => Math.max(64,2**Math.ceil(Math.log2(length)));
+    const dynamicBuffer = size => buffer(size,VERTEX|INDEX|STORAGE);
+    // Dynamic geometry uses the next slot and is written in every frame.
+    function dynamicStream(bytes) {
         let item = streams[slot];
         if (!item || item.gpu.size < bytes.byteLength) {
             item?.gpu.destroy();
-            const capacity = Math.max(64,2**Math.ceil(Math.log2(bytes.byteLength)));
-            item = streams[slot] = { gpu: buffer(capacity,VERTEX|INDEX|STORAGE) };
+            item = streams[slot] = { gpu: dynamicBuffer(capacityOf(bytes.byteLength)), hit: false };
         }
         slot++;
-        item.hit = geometry !== 0 && item.geometry === geometry && item.target === target
-            && item.low === low && item.high === high && item.length === bytes.byteLength;
-        if (!item.hit) {
-            device.queue.writeBuffer(item.gpu,0,bytes);
-            item.geometry = geometry;
-            item.target = target;
-            item.low = low;
-            item.high = high;
-            item.length = bytes.byteLength;
-        }
+        device.queue.writeBuffer(item.gpu,0,bytes);
         return item;
     }
-    function flush() {
+    const retained = retainedStreams({
+        create:length => dynamicBuffer(capacityOf(length)),
+        capacity:capacityOf,
+        write:(gpu,bytes) => device.queue.writeBuffer(gpu,0,bytes),
+        destroy:gpu => gpu.destroy(),
+        spareLimit:16*1024*1024
+    });
+    function stream(bytes, target = -1, geometry = 0, low = 0, high = 0) {
+        if (geometry === 0) return dynamicStream(bytes);
+        return retained.stream(bytes,target,geometry,low,high);
+    }
+    function flush(screenDrawn = false) {
         for(let i=0;i*1024<index;i++) {
             const page = pages[i];
             device.queue.writeBuffer(page.binding.buffer,0,page.words.buffer,0,Math.min(1024,index-i*1024)*stride);
@@ -190,10 +193,12 @@ export function frameBuffers(device,recordSize=uniformBytes) {
             page.used = 0;
         }
         slot = index = instanceIndex = 0;
+        retained.endFrame(screenDrawn);
     }
     function dispose() {
         for(const p of pages) p.binding.buffer.destroy();
         for(const b of streams) b.gpu.destroy();
+        retained.dispose();
         for(const page of instancePages) page.gpu.destroy();
     }
     return {constants,stream,instances,flush,dispose};

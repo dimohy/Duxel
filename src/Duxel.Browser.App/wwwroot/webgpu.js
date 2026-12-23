@@ -91,7 +91,7 @@ function frameTimer(device) {
 
 function createRenderer(context, device, format, programs, runtime) {
     const timer = device.features.has("timestamp-query") ? frameTimer(device) : null;
-    const {TEXTURE_BINDING,RENDER_ATTACHMENT,COPY_DST} = GPUTextureUsage;
+    const {TEXTURE_BINDING,RENDER_ATTACHMENT,COPY_DST,COPY_SRC} = GPUTextureUsage;
     const linear = device.createSampler({magFilter:"linear",minFilter:"linear"});
     // Feature bits and format indices are shared with BrowserRenderer and UiTextureFormat.
     const bc = device.features.has("texture-compression-bc");
@@ -111,6 +111,8 @@ function createRenderer(context, device, format, programs, runtime) {
     const particles = particleSystems(device,retire);
     const frame = frameBuffers(device);
     const empty = device.createBuffer({size:64,usage:GPUBufferUsage.STORAGE});
+    const repairFields = new Float32Array(8);
+    let repairBuffer, screenDrawn = false;
     const bytes = (ptr,n) => runtime.localHeapViewU8().subarray(ptr>>>0,(ptr>>>0)+n);
     const floats = (ptr,n) => runtime.localHeapViewF32().subarray(ptr>>>2,(ptr>>>2)+n);
     let encoder, pass, background, backgroundRgba, tick = 0, modelBytes = 0, meshTriangles, meshDraws;
@@ -122,7 +124,11 @@ function createRenderer(context, device, format, programs, runtime) {
     const mapping = new Float32Array(4), post = new Float32Array(4);
     const identity = new Float32Array([1,1,0,0]);
     const buffers = [];
+    const uploaded = [];
     const groups = [];
+    // An animated group needs its attachments again in the next frame. Large ones live for one frame only.
+    const groupFrames = 8, groupBytes = 64*1024*1024, groupDelay = 2000;
+    let groupTimer = 0;
     // Key by resource identity, so replacing a texture or growing a stream also
     // retires its bindings. No frame number or dynamic offset belongs in this key.
     const bindings = new WeakMap();
@@ -162,6 +168,15 @@ function createRenderer(context, device, format, programs, runtime) {
         if (item) textures.set(id,item);
         else textures.delete(id);
         return item;
+    }
+    // An animated paint group or shader brush draws into the texture of its last update. The passes of a frame
+    // run in order, so an earlier pass still samples the old content. Queue writes never change these textures.
+    function drawable(id,width,height,usage) {
+        const old = textures.get(id);
+        if (old?.usage===usage && old.width===width && old.height===height) return old;
+        const item = image(width,height,format,usage);
+        item.usage = usage;
+        return replace(id,item);
     }
     function texture(id,kind,layout,width,height,x,y,w,h,ptr,length,color,raw) {
         if (kind===2) { replace(id,null); return; }
@@ -226,7 +241,7 @@ function createRenderer(context, device, format, programs, runtime) {
     }
     function brush(id,width,height,code,w,h,fullWidth,fullHeight,x,y,inverse,params) {
         closePass();
-        const item = replace(id,image(width,height,format,RENDER_ATTACHMENT|TEXTURE_BINDING));
+        const item = drawable(id,width,height,RENDER_ATTACHMENT|TEXTURE_BINDING);
         if (!brushes.has(code)) brushes.set(code,programs.brush(code));
         const u = frame.constants();
         u.floats.set(floats(params,12));
@@ -317,6 +332,32 @@ function createRenderer(context, device, format, programs, runtime) {
         const color = withColor ? image(width,height,format,RENDER_ATTACHMENT|TEXTURE_BINDING) : null;
         return {width,height,msaa,depth,color};
     }
+    // Keep the most recent sizes within the limit. Both attachments use four bytes for each sample.
+    function releaseGroups(oldest) {
+        groups.sort((a,b)=>b.used-a.used);
+        let bytes = 0, kept = 0;
+        for (const g of groups) {
+            const size = g.width*g.height*samples*8;
+            if (g.used>=oldest && bytes+size<=groupBytes) {
+                bytes += size;
+                groups[kept++] = g;
+            } else retire(g.depth.gpu,g.msaa.gpu);
+        }
+        groups.length = kept;
+        // No later frame ages the attachments when the page becomes idle.
+        if (kept && !groupTimer) groupTimer = setTimeout(releaseIdleGroups,groupDelay,tick);
+    }
+    function releaseIdleGroups(seen) {
+        groupTimer = 0;
+        if (groups.some(g=>g.used>seen)) groupTimer = setTimeout(releaseIdleGroups,groupDelay,tick);
+        else {
+            for (const g of groups) {
+                g.depth.gpu.destroy();
+                g.msaa.gpu.destroy();
+            }
+            groups.length = 0;
+        }
+    }
     function render(to,clear=null,clearDepth=false) {
         closePass();
         active = to;
@@ -328,21 +369,23 @@ function createRenderer(context, device, format, programs, runtime) {
     function target(id,x,y,w,h,width,height,areas=0,count=0) {
         let out;
         if (id) {
-            out = replace(id,image(width,height,format,RENDER_ATTACHMENT|TEXTURE_BINDING|GPUTextureUsage.COPY_SRC));
+            out = drawable(id,width,height,RENDER_ATTACHMENT|TEXTURE_BINDING|COPY_SRC);
             out.flags = 4;
-            // Reuse a temporary multisample attachment across paint groups of the same size.
+            // Reuse a temporary multisample attachment across frames and paint groups of the same size.
             const index = groups.findIndex(a=>a.width===width && a.height===height);
             if (index>=0) destination = groups[index];
             else {
                 destination = attachments(null,width,height,false);
                 groups.push(destination);
             }
+            destination.used = tick;
             destination.output = out.view;
             destination.outputTexture = out.gpu;
         } else {
             const current = context.getCurrentTexture();
             width = current.width;
             height = current.height;
+            screenDrawn = true;
             destination = screen = attachments(screen,width,height,false);
             destination.output = current.createView();
             destination.outputTexture = current;
@@ -356,6 +399,11 @@ function createRenderer(context, device, format, programs, runtime) {
         if (repairs) clearRepairs(count);
     }
     function layer(ptr,x,y,w,h,writesDepth,scope) {
+        // A list without rectangles or circles must not keep the buffers, and so the bind groups, of the list before it.
+        for (let i=0;i<4;i++) {
+            if (!uploaded[i]) buffers[i] = undefined;
+            uploaded[i] = false;
+        }
         matrix.set(floats(ptr,16));
         viewport.set([x,y,w,h]);
         const s = surface;
@@ -377,6 +425,7 @@ function createRenderer(context, device, format, programs, runtime) {
     function upload(target,ptr,length,geometry,low,high) {
         const stream = frame.stream(bytes(ptr,length),target,geometry,low,high);
         buffers[target] = stream.gpu;
+        uploaded[target] = true;
         if (stream.hit) stats.streamHits++;
         else stats.uploaded += length;
     }
@@ -562,10 +611,14 @@ function createRenderer(context, device, format, programs, runtime) {
     // opaque, oversized background quad through each integer pixel scissor.
     function clearRepairs(count) {
         const {x,y,width:w,height:h,sx,sy} = surface;
-        const fields = new Float32Array(8);
-        fields.set([-2,-2,w+4,h+4]);
-        new Uint32Array(fields.buffer)[4] = backgroundRgba;
-        buffers[2] = frame.stream(fields).gpu;
+        const color = new Uint32Array(repairFields.buffer);
+        if (!repairBuffer || repairFields[2]!==w+4 || repairFields[3]!==h+4 || color[4]!==backgroundRgba>>>0) {
+            repairBuffer ??= device.createBuffer({size:64,usage:GPUBufferUsage.STORAGE|GPUBufferUsage.COPY_DST});
+            repairFields.set([-2,-2,w+4,h+4]);
+            color[4] = backgroundRgba;
+            device.queue.writeBuffer(repairBuffer,0,repairFields);
+        }
+        buffers[2] = repairBuffer;
         matrix.set([1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]);
         viewport.set([0,0,w,h]);
         region.set(viewport);
@@ -582,15 +635,17 @@ function createRenderer(context, device, format, programs, runtime) {
             heldImage=heldKey=null;
         }
         closePass();
-        frame.flush();
+        frame.flush(screenDrawn);
+        screenDrawn = false;
         filterFrame?.flush();
         timer?.finish(encoder);
         device.queue.submit([encoder.finish()]);
         timer?.read();
         encoder = null;
         screen.output = screen.outputTexture = null;
-        for (const g of groups) { retire(g.depth.gpu,g.msaa.gpu); }
-        groups.length = buffers.length = 0;
+        for (const g of groups) g.output = g.outputTexture = null;
+        releaseGroups(tick-groupFrames);
+        buffers.length = 0;
         for (const [id,m] of models) {
             if (tick-m.last>240 || (modelBytes>96*1024*1024 && tick!==m.last)) {
                 retire(m.vertices,m.indices);
@@ -606,9 +661,11 @@ function createRenderer(context, device, format, programs, runtime) {
             stats.shadowDraws,stats.postPasses,stats.modelHits+stats.streamHits,stats.modelCreates,stats.meshColorPixels,stats.gpuMicroseconds];
     }
     function dispose() {
+        clearTimeout(groupTimer);
         timer?.dispose();
         particles.dispose();
         frame.dispose();
+        repairBuffer?.destroy();
         filterFrame?.dispose();
         heldImage?.gpu.destroy();
         scratchImage?.gpu.destroy();

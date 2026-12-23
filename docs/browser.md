@@ -145,6 +145,12 @@ The [recovery test](../scripts/Test-BrowserRecovery.cjs) injects frame exception
 node scripts/Test-BrowserRecovery.cjs artifacts/gallery-browser/wwwroot artifacts/browser-recovery
 ```
 
+The geometry upload test needs only Node.js. It checks which buffers the WebGPU renderer reuses with a simulated graphics device.
+
+```sh
+node --test tests/Duxel.Browser.Tests/GeometryStreams.Tests.mjs
+```
+
 ## Check the loading screen
 
 While the native module downloads, a [static canvas poster](../Website/windmill-poster.js) places the sunset scene at the current frame size. The first C# frame replaces it. If you change the opening composition or colors of `WindmillScene`, update the poster and use a 1180 × 332 capture of the paused scene for `Website/windmill.png` (scripting disabled).
