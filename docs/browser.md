@@ -39,11 +39,11 @@ Open [Windmill Hill](http://127.0.0.1:51879/?lang=en&page=Windmill%20Hill). Drag
 - Opening the published `index.html` from disk redirects to the adjacent `preview.html`. Over HTTP or HTTPS you can omit `preview.html`. Serve `.wasm` as `application/wasm` and `.js` as `text/javascript`. Keep relative paths intact, including `_framework/`, `duxel/` and `fonts/`. If a server selects a precompressed file, it must also send the matching content encoding. Serve the original files on servers without compression support.
 - `_framework/dotnet.native.wasm` contains the compiled code. The compiler follows static entry points and trims unused code. There is no IL interpreter or ReadyToRun path. `_framework/duxel.assets` contains public resources such as fonts and examples. Serve `.br` siblings at the original URLs with `Content-Encoding: br`.
 
-In 0.7.0, the browser handles the mouse back and forward buttons, history shortcuts, address bar commands such as **Alt+D** or **Ctrl+L** where available, and zoom gestures. It also keeps **F5**, **F6**, **F11**, **F12** and shortcuts such as **Ctrl+S** and **Ctrl+F**, so give your app other keys. [input.js](../src/Duxel.Browser.App/wwwroot/input.js) has the full list. Gallery does not add an entry to browser history for every menu selection. With no forward entry, the forward button leaves the current page in place.
+In 0.7.1, the browser handles the mouse back and forward buttons, history shortcuts, address bar commands such as **Alt+D** or **Ctrl+L** where available, and zoom gestures. It also keeps **F5**, **F6**, **F11**, **F12** and shortcuts such as **Ctrl+S** and **Ctrl+F**, so give your app other keys. [input.js](../src/Duxel.Browser.App/wwwroot/input.js) has the full list. Gallery does not add an entry to browser history for every menu selection. With no forward entry, the forward button leaves the current page in place.
 
 ## Host a C# screen
 
-NuGet imports the [build targets](../src/Duxel.Browser.App/buildTransitive/Duxel.Browser.App.targets) with the [browser package](https://www.nuget.org/packages/Duxel.Browser.App/0.7.0). For a project reference, import the same file explicitly as shown in the [Gallery project](../samples/Duxel.Gallery.Browser/Duxel.Gallery.Browser.csproj). Leave `RuntimeIdentifier` and `PublishReadyToRun` unset.
+NuGet imports the [build targets](../src/Duxel.Browser.App/buildTransitive/Duxel.Browser.App.targets) with the [browser package](https://www.nuget.org/packages/Duxel.Browser.App/0.7.1). For a project reference, import the same file explicitly as shown in the [Gallery project](../samples/Duxel.Gallery.Browser/Duxel.Gallery.Browser.csproj). Leave `RuntimeIdentifier` and `PublishReadyToRun` unset.
 
 ```xml
 <Project Sdk="Microsoft.NET.Sdk">
@@ -59,7 +59,7 @@ NuGet imports the [build targets](../src/Duxel.Browser.App/buildTransitive/Duxel
   </PropertyGroup>
   <ItemGroup>
     <SupportedPlatform Include="browser" />
-    <PackageReference Include="Duxel.Browser.App" Version="0.7.0" />
+    <PackageReference Include="Duxel.Browser.App" Version="0.7.1" />
     <Content Include="wwwroot/index.html" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>
@@ -102,7 +102,7 @@ Font shaping, SVG filters, text outlines and subpixel antialiasing can differ fr
 
 ## Load a texture on demand
 
-In Duxel 0.7.0 both browser renderers support mapped normals, material properties and compressed textures when the device exposes the required features. Choose a [GPU-ready variant](texture-compression.md#select-one-ktx-2-variant-and-mip-level) using `ui.TextureFeatures`. Place optional files under `wwwroot/resources/`. Use a single filename such as `Materials.alpine-lake-astc.ktx2`.
+In Duxel 0.7.1 both browser renderers support mapped normals, material properties and compressed textures when the device exposes the required features. Choose a [GPU-ready variant](texture-compression.md#select-one-ktx-2-variant-and-mip-level) using `ui.TextureFeatures`. Place optional files under `wwwroot/resources/`. Use a single filename such as `Materials.alpine-lake-astc.ktx2`.
 
 ```csharp
 if (!BrowserApp.RequestResource(name)) return;

@@ -4,14 +4,14 @@
 
 갤러리에는 Liquid Glass 위젯 20개와 페이지 전환 효과 1개가 있습니다. 왼쪽 검색창 위에서 **Liquid Glass**를 고르세요. 휴대폰에서는 먼저 메뉴를 열고 테마와 페이지를 차례로 고르면 됩니다. 테마 선택기로는 메뉴에 표시할 항목을 추립니다. 밝은 화면과 어두운 화면은 별도의 스위치로 바꿀 수 있습니다.
 
-[웹 갤러리에서 ActionButton을 열거나](https://duxel.slogs.dev/gallery/?lang=ko&page=Liquid%20Glass%20%2F%20ActionButton) [Windows나 Linux에서 갤러리 0.7.0을 실행하세요](../README.ko.md#갤러리-실행하기).
+[웹 갤러리에서 ActionButton을 열거나](https://duxel.slogs.dev/gallery/?lang=ko&page=Liquid%20Glass%20%2F%20ActionButton) [Windows나 Linux에서 갤러리 0.7.1을 실행하세요](../README.ko.md#갤러리-실행하기).
 
 ## 버튼 만들기
 
-[Duxel.LiquidGlass](https://www.nuget.org/packages/Duxel.LiquidGlass/0.7.0)과 운영체제에 맞는 호스트를 같은 버전으로 설치하세요. .NET 8부터 11까지 지원하며 Fluent 2와 Material 3 없이도 사용할 수 있습니다.
+[Duxel.LiquidGlass](https://www.nuget.org/packages/Duxel.LiquidGlass/0.7.1)과 운영체제에 맞는 호스트를 같은 버전으로 설치하세요. .NET 8부터 11까지 지원하며 Fluent 2와 Material 3 없이도 사용할 수 있습니다.
 
 ```sh
-dotnet add package Duxel.LiquidGlass --version 0.7.0
+dotnet add package Duxel.LiquidGlass --version 0.7.1
 ```
 
 ```csharp
