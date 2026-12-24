@@ -96,7 +96,7 @@ Open **Rendering APIs → Rendering experiments**. Choose **Set baseline**, chan
 - **GPU particle simulation** lets you fill the arena, shrink it with a draggable gate, and step through the simulation.
 - **Bézier curves** lets you drag one handle to change both curves. Compare the [segment count and sampled error](rendering.md#read-the-rendering-experiments) for fixed and adaptive subdivision.
 - [**Texture compression**](texture-compression.md) lets you rotate the celadon sphere, inspect its normals and compare device formats. **Texture formats and mip levels** shows the texture uploaded for the current physical size.
-- In [**Windpost 3D**](game.md), drag the sky to orbit the central windmill. Compare the scene with shadows, extra islands and surface normals on or off. In Duxel 0.7.0, stop the blades to compare scales. Turn the blades back on to try [**Adaptive 3D**](rendering.md#scale-3d-rendering-independently). From 0.7.1, the line below the turning scene also shows the GPU time per frame, and [**Limit to 30 FPS**](rendering.md#limit-the-frame-rate) draws the window less often.
+- In [**Windpost 3D**](game.md), drag the sky to orbit the central windmill. Compare the scene with shadows, extra islands and surface normals on or off. In Duxel 0.7.1, stop the blades to compare scales. Turn the blades back on to try [**Adaptive 3D**](rendering.md#scale-3d-rendering-independently). The line below the turning scene also shows the GPU time per frame, and [**Limit to 30 FPS**](rendering.md#limit-the-frame-rate) draws the window less often.
 
 ## Source launchers and page checks
 

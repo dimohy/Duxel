@@ -4,14 +4,14 @@
 
 The Gallery includes 20 Liquid Glass widgets and one page transition. Choose **Liquid Glass** above the navigation search box. On a phone, open the menu first, pick a theme and then choose a page. The theme selector filters the menu. The light and dark switch changes the colors.
 
-[Open ActionButton in the web Gallery](https://duxel.slogs.dev/gallery/?lang=en&page=Liquid%20Glass%20%2F%20ActionButton) or [launch Gallery 0.7.0 on Windows or Linux](../README.md#run-the-gallery).
+[Open ActionButton in the web Gallery](https://duxel.slogs.dev/gallery/?lang=en&page=Liquid%20Glass%20%2F%20ActionButton) or [launch Gallery 0.7.1 on Windows or Linux](../README.md#run-the-gallery).
 
 ## Add a control
 
-Reference [Duxel.LiquidGlass](https://www.nuget.org/packages/Duxel.LiquidGlass/0.7.0) and the platform host at the same version. The package supports .NET 8 through 11 and works independently of Fluent 2 and Material 3.
+Reference [Duxel.LiquidGlass](https://www.nuget.org/packages/Duxel.LiquidGlass/0.7.1) and the platform host at the same version. The package supports .NET 8 through 11 and works independently of Fluent 2 and Material 3.
 
 ```sh
-dotnet add package Duxel.LiquidGlass --version 0.7.0
+dotnet add package Duxel.LiquidGlass --version 0.7.1
 ```
 
 ```csharp
