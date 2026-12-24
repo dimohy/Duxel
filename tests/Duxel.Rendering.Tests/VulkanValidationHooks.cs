@@ -44,6 +44,42 @@ public sealed unsafe partial class VulkanRendererBackend
         PackStaticIndices(indices, packed);
         return (shape.StaticIndexType, bytes, packed);
     }
+    internal (int Count, long Bytes, ulong Uploaded) ValidationMeshes => (_meshCache.Count, _meshResidentBytes, _meshGeometryBytes);
+    internal long ValidationMeshBudget { get => _meshBudgetBytes; set => _meshBudgetBytes = value; }
+
+    /// <summary>Lets time pass after the last frame.</summary>
+    internal void ValidationAgeMeshes(long milliseconds)
+    {
+        _meshTime -= milliseconds;
+        _meshTrimTime -= milliseconds;
+        foreach (var mesh in _meshCache.Values) mesh.LastUse -= milliseconds;
+    }
+
+    /// <summary>Pretends that no more video memory can be written by the CPU.</summary>
+    internal bool ValidationFullVideoMemory;
+    internal int ValidationRefusedAllocations;
+    partial void FailValidationAllocation(uint memoryType, DeviceMemory memory, ref Result result)
+    {
+        const MemoryPropertyFlags both = MemoryPropertyFlags.DeviceLocalBit | MemoryPropertyFlags.HostVisibleBit;
+        if (!ValidationFullVideoMemory || result != Result.Success
+            || (_memoryProperties.GetMemoryType((int)memoryType).PropertyFlags & both) != both) return;
+        _vk.FreeMemory(_device, memory, null);
+        result = Result.ErrorOutOfDeviceMemory;
+        ValidationRefusedAllocations++;
+    }
+
+    /// <summary>True for a graphics card with memory of its own. Then buffers can also lie in the memory of the computer.</summary>
+    internal bool ValidationSeparateMemory
+    {
+        get
+        {
+            for (int i = 0; i < _memoryProperties.MemoryTypeCount; i++)
+                if ((_memoryProperties.GetMemoryType(i).PropertyFlags & (MemoryPropertyFlags.HostVisibleBit | MemoryPropertyFlags.DeviceLocalBit)) == MemoryPropertyFlags.HostVisibleBit)
+                    return true;
+            return false;
+        }
+    }
+
     internal Action? ValidationBeforeTextureImageView;
     internal long ValidationReusedTextImages => _textTextureReuses;
     partial void BeforeValidationTextureImageView() => ValidationBeforeTextureImageView?.Invoke();

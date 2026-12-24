@@ -5,8 +5,8 @@ namespace Duxel.Vulkan;
 
 public sealed unsafe partial class VulkanRendererBackend
 {
-    // Mesh shaders use their own camera. Borrow the layer transform range for these
-    // per-draw constants so every lane sees the same slots and decoder address.
+    // Mesh shaders use their own camera. Borrow the layer transform range for the addresses of the
+    // view and the joints and for these constants, so every lane sees the same slots and decoder address.
     [StructLayout(LayoutKind.Sequential)]
     private struct MaterialBinding
     {
@@ -15,7 +15,7 @@ public sealed unsafe partial class VulkanRendererBackend
         public uint SecondOffset, LastOffset;
     }
 
-    private readonly Pipeline[] _materialPipelines = new Pipeline[5];
+    private readonly Pipeline[] _materialPipelines = new Pipeline[20];
     private struct ResidentModel
     {
         public MeshBuffer Buffer;
@@ -28,23 +28,27 @@ public sealed unsafe partial class VulkanRendererBackend
     private int MaterialIndex(UiMeshMaterial material) => material.Decoder is not { } model
         ? 0 : (model.Width == 16 ? 1 : 2) + (UseVectorDecoder(model) ? 2 : 0);
 
-    private Pipeline SelectMeshPipeline(UiMeshBatch batch) => batch.Material is { } m
-        ? _materialPipelines[MaterialIndex(m)] : _meshPipeline;
-
-    private void PrepareMaterial(UiMeshMaterial material)
+    private Pipeline SelectMeshPipeline(UiMeshBatch batch, bool solid)
     {
-        int index = MaterialIndex(material);
+        bool skinned = !batch.Joints.IsEmpty;
+        if (batch.Material is not { } material) return GetMeshPipeline(solid, skinned);
+        int decoder = MaterialIndex(material), index = decoder + (solid ? 5 : 0) + (skinned ? 10 : 0);
         if (_materialPipelines[index].Handle == 0)
         {
-            var name = index switch
+            var name = decoder switch
             {
                 0 => "mesh_maps", 1 => "mesh_tsnc16", 2 => "mesh_tsnc32",
                 3 => "mesh_tsnc16_nv", _ => "mesh_tsnc32_nv"
             };
             fixed (Pipeline* target = &_materialPipelines[index])
                 CreateCustomDepthPipeline(LoadEmbeddedShader("Duxel.Vulkan.Shaders.mesh.vert.spv"),
-                    LoadEmbeddedShader($"Duxel.Vulkan.Shaders.{name}.frag.spv"), target, DepthPass.Mesh);
+                    LoadEmbeddedShader($"Duxel.Vulkan.Shaders.{name}.frag.spv"), target, DepthPass.Mesh, solid, skinned);
         }
+        return _materialPipelines[index];
+    }
+
+    private void PrepareMaterial(UiMeshMaterial material)
+    {
         if (material.Decoder is not { } model) return;
         if (!_models.TryGetValue(model, out var cached))
         {
@@ -62,6 +66,7 @@ public sealed unsafe partial class VulkanRendererBackend
     }
 
     private const ShaderStageFlags MeshStages = ShaderStageFlags.VertexBit | ShaderStageFlags.FragmentBit;
+    private const uint MeshViewPushOffset = 80;
 
     private void PushMaterial(CommandBuffer cb, UiMeshMaterial material)
     {
@@ -109,8 +114,6 @@ public sealed unsafe partial class VulkanRendererBackend
     {
         foreach (var resident in _models.Values) ReleaseMeshBuffer(resident.Buffer, false);
         _models.Clear();
-        foreach (var pipeline in _materialPipelines)
-            if (pipeline.Handle != 0) _vk.DestroyPipeline(_device, pipeline, null);
-        Array.Clear(_materialPipelines);
+        DestroyPipelines(_materialPipelines);
     }
 }

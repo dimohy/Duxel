@@ -103,6 +103,32 @@ In [Windpost 3D](../samples/Duxel.Gallery/WindpostPage.cs), stop the blades and 
 
 ![Windpost 3D scale controls with a full-resolution interface](images/gallery-windpost-scale.png)
 
+## Limit the frame rate
+
+While its content keeps changing, a window is drawn at every refresh of the display. That is 144 times a second on a 144 Hz laptop. From 0.7.1, you can set a target when fewer frames are enough. CPU and GPU use fall almost in proportion.
+
+~~~csharp
+var options = new DuxelAppOptions
+{
+    Screen = screen,
+    Window = new() { TargetFrameRate = 60 }
+};
+
+// Later, in Render, while nothing important moves
+ui.SetTargetFrameRate(30);
+~~~
+
+Duxel leaves out whole refreshes, so the motion stays even. It draws as rarely as the target allows:
+
+| Target | 60 Hz | 120 Hz | 144 Hz |
+| ---: | ---: | ---: | ---: |
+| 60 | 60 | 60 | 72 |
+| 30 | 30 | 30 | 36 |
+
+With V-Sync a target at or above the refresh rate has no effect. Without V-Sync the target always limits the frame rate. `0`, the default, sets no limit. The wait comes before Duxel reads the input, so each frame uses the latest input. The first frame after an idle period starts at once. On Windows, a window is drawn at the full rate while the user resizes it. In a [browser](browser.md), the target leaves out animation frames in the same way, and the app keeps in step with the display even when V-Sync is off. A scene that also uses [UiDynamicResolution](#scale-3d-rendering-independently) needs the same number there, because the longer interval would look like a slow GPU.
+
+To see the effect, open **Windpost 3D** in the Gallery and turn on **Limit to 30 FPS**. The status line shows the frame rate, and the line below the scene shows the GPU time per frame while the blades turn.
+
 ## Frame time and memory
 
 In the Windows Gallery, the typical frame allocated **872 bytes** in 0.4.786, down from **4,768 bytes** in 0.4.785 with a Vulkan present on every frame. The process used **311.1 MiB** of private memory 5.3 seconds after launch, down from **387.7 MiB**. The process measurement includes native memory. It depends on the driver, cache size and timing of garbage collection.

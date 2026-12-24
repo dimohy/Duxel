@@ -1,18 +1,22 @@
 import { dotnet, duxelExports } from "../_framework/dotnet.js";
-import { fetchAssets, mountAssets, resourceDownloads } from "./assets.js";
-import { createRenderer } from "./webgl.js";
+import { fetchAssets, mountAssets, resourceDownloads, shapeShaders } from "./assets.js";
+import { createRenderer as createWebGl } from "./webgl.js";
 import { createWebGpu } from "./webgpu.js";
 import { createTextServices } from "./text.js";
 import { unicode } from "./unicode.js";
 import { connectInput } from "./input.js";
 import { createRecovery } from "./recovery.js";
+import { createFrameRate } from "./frame-rate.js";
 
 /** Start an actual .NET entry point. Assets are relative to this module, including in a subdirectory. */
 export async function start(canvas, status, contacts = null) {
     const text = createTextServices();
     const query = new URLSearchParams(location.search);
+    const events = new AbortController();
+    const { signal } = events;
     // Compile the shaders while the browser fetches, compiles and mounts the app.
-    const loading = Promise.all([dotnet.create(), fetchAssets()]).then(async ([runtime, assets]) => {
+    const packed = fetchAssets();
+    const loading = Promise.all([dotnet.create(), packed]).then(async ([runtime, assets]) => {
         await mountAssets(runtime.Module.FS, assets, text.loadAsset);
         return runtime;
     });
@@ -23,9 +27,11 @@ export async function start(canvas, status, contacts = null) {
         repaint = true;
         requestFrame();
     });
-    const [runtime, gpu] = await Promise.all([loading, initializeGpu()]);
-    async function initializeGpu() {
-        if (query.get("renderer") === "webgl2" || !navigator.gpu) return null;
+    let runtime;
+    const [, renderer] = await Promise.all([loading.then(value => runtime = value), createRenderer(packed)]);
+    const gpu = renderer.isWebGpu();
+    async function createRenderer(packed) {
+        if (query.get("renderer") === "webgl2" || !navigator.gpu) return createGl(packed);
         try {
             return await createWebGpu(canvas, loading, tolerate, recover);
         } catch (error) {
@@ -36,9 +42,26 @@ export async function start(canvas, status, contacts = null) {
             canvas = fresh;
             fallbackReason = error.message;
             console.warn("WebGPU initialization failed, using WebGL 2:", fallbackReason);
+            return createGl(packed);
         }
     }
-    const renderer = gpu ?? createRenderer(canvas, runtime, tolerate);
+    async function createGl(packed) {
+        // The canvas is black until the first frame draws into it.
+        canvas.style.visibility = "hidden";
+        canvas.addEventListener("webglcontextlost", event => {
+            event.preventDefault();
+            recover(new Error("WebGL context lost."));
+        }, { signal });
+        // The renderer reads the memory of the app only while the app calls it.
+        const memory = {
+            localHeapViewU8: () => runtime.localHeapViewU8(),
+            localHeapViewU32: () => runtime.localHeapViewU32(),
+            localHeapViewF32: () => runtime.localHeapViewF32()
+        };
+        const renderer = createWebGl(canvas, memory, tolerate);
+        renderer.configure(...shapeShaders(await packed));
+        return renderer;
+    }
     // BrowserRenderer.DrawRecord uses 16 consecutive 32-bit words. Refresh
     // views for every batch because Wasm memory can grow between imports.
     const { state, draw, target } = renderer;
@@ -68,7 +91,7 @@ export async function start(canvas, status, contacts = null) {
             }
         }
     };
-    renderer.target = (id,x,y,w,h,width,height,areas,count) => {
+    renderer.target = (id,x,y,w,h,width,height,areas,count,onePass) => {
         if (!id) {
             const values = runtime.localHeapViewF32();
             let pixels = count ? 0 : canvas.width * canvas.height;
@@ -77,7 +100,7 @@ export async function start(canvas, status, contacts = null) {
             renderer.statistics.repaintRegions = count || 1;
             renderer.statistics.repaintPixels = pixels;
         }
-        target(id,x,y,w,h,width,height,areas,count);
+        target(id,x,y,w,h,width,height,areas,count,onePass);
     };
     const { begin } = renderer;
     renderer.begin = (background, profile) => {
@@ -95,10 +118,9 @@ export async function start(canvas, status, contacts = null) {
     };
     if (fallbackReason) renderer.statistics.fallbackReason = fallbackReason;
     canvas.dataset.renderer = renderer.statistics.backend;
-    const events = new AbortController();
-    const { signal } = events;
     const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
-    let synced = true, parked = 0;
+    const rate = createFrameRate();
+    let synced = true, parked = 0, refreshing = false, follows = false, waiting = false;
     // A chain of zero-delay timers is clamped to at least 4 ms. Post one
     // task per unsynced frame so input and the compositor can still run.
     const tasks = new MessageChannel();
@@ -119,10 +141,13 @@ export async function start(canvas, status, contacts = null) {
     const stats = { frames: 0, frameMs: 0, size: [0, 0], renderer: renderer.statistics };
 
     function requestFrame() {
+        waiting = false;
         if (request !== null || stopped || !host || document.hidden) return;
         clearTimeout(timer);
-        if (synced) request = requestAnimationFrame(frame);
-        else {
+        if (synced) {
+            follows = refreshing;
+            request = requestAnimationFrame(refresh);
+        } else {
             request = tasks;
             if (!posted) {
                 posted = true;
@@ -131,11 +156,27 @@ export async function start(canvas, status, contacts = null) {
         }
     }
 
+    /** Requests a frame for the time that the app asked for. An event can still ask for an earlier one. */
+    function awaitFrame() {
+        requestFrame();
+        waiting = true;
+    }
+
     function cancelFrame() {
         if (typeof request === "number") cancelAnimationFrame(request);
         blocked = false;
         request = null;
         clearTimeout(timer);
+    }
+
+    /** Draws at a refresh of the display. A target frame rate leaves some of them out. */
+    function refresh(time) {
+        refreshing = true;
+        request = null;
+        if (rate.due(time, follows, waiting)) frame(time);
+        else if (waiting) awaitFrame();
+        else requestFrame();
+        refreshing = false;
     }
 
     function frame(time) {
@@ -151,6 +192,7 @@ export async function start(canvas, status, contacts = null) {
         const start = performance.now();
         drawing = false;
         try {
+            if (!gpu) renderer.pollErrors();
             if (repaint) {
                 repaint = false;
                 host.Repaint();
@@ -159,12 +201,12 @@ export async function start(canvas, status, contacts = null) {
             parked = 0;
             canvasBounds = bounds;
             renderer.statistics.repaintRegions = renderer.statistics.repaintPixels = 0;
-            const wait = host.Frame(time, bounds.width, bounds.height, scale, idle, !document.hasFocus(), reducedMotion.matches);
+            const wait = host.Frame(rate.time(time), bounds.width, bounds.height, scale, idle, !document.hasFocus(), reducedMotion.matches);
             // Without display pacing, the WebGL error check after every drawn frame also limits the queued commands.
             if (!gpu && !synced) renderer.checkErrors();
             if (gpu && !synced && ++submitted % groupSize === 0) {
                 const through = submitted;
-                gpu.workDone().then(() => {
+                renderer.workDone().then(() => {
                     completed = Math.max(completed, through);
                     if (blocked) {
                         blocked = false;
@@ -179,13 +221,16 @@ export async function start(canvas, status, contacts = null) {
             stats.size[1] = h;
             if (frames === 1) {
                 status.hidden = true;
+                canvas.style.visibility = "";
                 canvas.dataset.ready = "true";
                 canvas.focus({ preventScroll: true });
             }
+            const sleep = wait > 0 && synced ? rate.sleep(wait) : wait;
             if (wait === 0 || frames < 2) requestFrame();
             else if (request === null) {
                 parked = performance.now();
-                if (wait > 0) timer = setTimeout(requestFrame, wait);
+                if (sleep === 0) awaitFrame();
+                else if (sleep > 0) timer = setTimeout(awaitFrame, synced ? sleep - (parked - time) : Math.ceil(sleep));
             }
         } catch (error) {
             // The context discards a frame that fails while composing, so the
@@ -232,7 +277,12 @@ export async function start(canvas, status, contacts = null) {
             if (page) next.searchParams.set("page", page);
             location.assign(next);
         },
-        setCursor: (type, text, sync) => { synced = sync; input.setCursor(type, text); },
+        setCursor: (type, text, sync, target) => {
+            // Only the display can space the frames evenly.
+            synced = sync || target > 0;
+            rate.target = target;
+            input.setCursor(type, text);
+        },
         copy: text => input.copy(text),
         canRequestPaste: () => typeof navigator.clipboard?.readText === "function",
         readClipboard: request => input.readClipboard(request),
@@ -256,10 +306,6 @@ export async function start(canvas, status, contacts = null) {
     window.addEventListener("resize", requestFrame, { signal });
     reducedMotion.addEventListener("change", requestFrame, { signal });
     document.addEventListener("visibilitychange", requestFrame, { signal });
-    canvas.addEventListener("webglcontextlost", event => {
-        event.preventDefault();
-        recover(new Error("WebGL context lost."));
-    }, { signal });
     window.addEventListener("pagehide", event => {
         if (event.persisted) return;
         stopped = true;

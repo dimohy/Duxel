@@ -16,6 +16,10 @@ public static class UiSrgb
         return (byte)MathF.Round(255 * DisplayChannel(x));
     }).ToArray();
 
+    /// <summary>Less light than this never changes a byte that it is added to.</summary>
+    internal static readonly float Least = Enumerable.Range(1, Scale).Where(i => Srgb[i] > Srgb[i - 1])
+        .Min(i => (i - .5f) / Scale - Linear[Srgb[i - 1]]) * .99f;
+
     internal static float DisplayChannel(float x) =>
         x <= .0031308f ? 12.92f * x : 1.055f * MathF.Pow(x, 1f / 2.4f) - .055f;
 

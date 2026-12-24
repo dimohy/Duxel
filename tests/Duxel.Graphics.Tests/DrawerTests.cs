@@ -21,6 +21,7 @@ internal static class DrawerTests
         using var tree = new UiAccessibilityTree();
         context.SetAccessibilityTree(tree);
         VerifyFractionalSurfaceHeight(context, check);
+        VerifySwipeWhileOpening(context, check);
         var memo = new UiState<string>("Retained text");
         var saved = 0;
         var outside = 0;
@@ -393,6 +394,51 @@ internal static class DrawerTests
                 "a drawer still reports overflow when its header, footer and gaps exceed the height limit");
         }));
         using var draw = context.GetDrawData();
+    }
+
+    /// <summary>A finger that rests on a drawer while the drawer slides in has not moved. The swipe that follows scrolls the body.</summary>
+    private static void VerifySwipeWhileOpening(UiContext context, Action<bool, string> check)
+    {
+        var idle = new UiInputState(new(-100, -100), false, false, false, false, false, false, 0, 0, [], [], default, default);
+        foreach (var direction in new[] { UiFlowDirection.LeftToRight, UiFlowDirection.RightToLeft })
+        {
+            foreach (int resting in new[] { 0, 1, 4, 30 })
+            {
+                using var drawer = Fluent.Drawer(new UiDrawerHeader("Swiped"), new UiDrawerBody(Dux.Column(new(Spacing: 8, MainAxisSize: UiMainAxisSize.Min),
+                    [.. Enumerable.Range(0, 80).Select(i => Fluent.Body1("Content " + i))])), options: new(Extent: 400));
+                void Frame(UiInputState? input = null)
+                {
+                    context.NewFrame(new(1f / 60, new(400, 640), new(1, 1)), input ?? idle, new(0, 0, 400, 640), UiTextSettings.Default);
+                    context.Render(new Screen(ui =>
+                    {
+                        using var provider = ui.BeginFluentProvider(null, direction: direction);
+                        drawer.Render(ui);
+                    }));
+                    using var draw = context.GetDrawData();
+                }
+                void Touch(float y, bool pressed = false, bool released = false) => Frame(idle with
+                {
+                    MousePosition = new(200, y),
+                    IsTouchContact = true,
+                    LeftMousePressed = pressed,
+                    LeftMouseDown = !released,
+                    LeftMouseReleased = released
+                });
+
+                Frame();
+                drawer.Show();
+                Frame();
+                for (int i = 0; i < 4; i++) Frame();
+                Touch(500, pressed: true);
+                for (int i = 0; i < resting; i++) Touch(500);
+                for (int y = 480; y >= 400; y -= 20) Touch(y);
+                float offset = drawer.Body.Content.Scroll.Offset.Y;
+                check(offset == 100, $"a finger held for {resting} frames while the drawer slides in ({direction}) scrolls by its own movement, {offset}");
+                Touch(400, released: true);
+                drawer.Close();
+                for (int i = 0; i < 40; i++) Frame();
+            }
+        }
     }
 
     private readonly struct FractionalSurfacePresentation : IUiSurfacePresentation

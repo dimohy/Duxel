@@ -1,3 +1,5 @@
+using System.Numerics;
+
 namespace Duxel.Core;
 
 public enum UiDragPhase { Started, Moved, Released, Cancelled }
@@ -116,6 +118,12 @@ public sealed partial class UiImmediateContext
     internal (UiVector2 MousePosition, bool LeftMouseDown, bool LeftMousePressed, bool LeftMouseReleased) DragPointer
         => (_mousePosition, _leftMouseDown, _leftMousePressed, _leftMouseReleased);
     internal UiVector2 ScreenDragPointer { get; private set; }
+    /// <summary>A movement on the screen in the units and directions of the current widget.</summary>
+    internal UiVector2 FromScreenMovement(UiVector2 movement)
+    {
+        var local = Vector2.TransformNormal(new(movement.X, movement.Y), _widgetFromScreen);
+        return new(local.X, local.Y);
+    }
     internal bool CanContinueViewportDrag => IsControlEnabled && _popupTierDepth >= _blockingKeyboardTier;
     internal bool CanTrackViewportDrag => CanContinueViewportDrag && !_layoutPointerBlocked;
     internal string ResolveViewportId(string id) => ResolveId(id);

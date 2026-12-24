@@ -138,6 +138,18 @@ if (args is [var compressionOutput, "texture-compression", .. var bundles])
     return;
 }
 
+if (args is [_, "mesh-memory"])
+{
+    MeshMemoryTests.Run();
+    return;
+}
+
+if (args is [var meshSceneOutput, "mesh-scenes"])
+{
+    MeshSceneTests.Run(meshSceneOutput);
+    return;
+}
+
 if (args is [var scalingOutput, "mesh-scale-benchmark"])
 {
     MeshPassBenchmark.RunScaling(scalingOutput);
@@ -2003,6 +2015,14 @@ if (args.Length == 3 && args[1] == "scheduling-session")
     var sessionChecks = new List<string>();
     FrameSchedulingSessionTests.Run(args[2], (condition, name) => { if (!condition) throw new InvalidOperationException(name); sessionChecks.Add(name); Console.WriteLine("PASS " + name); }, destination);
     File.WriteAllText(Path.Combine(destination, "result.json"), JsonSerializer.Serialize(new GraphicsResult(RuntimeInformation.FrameworkDescription, "scheduling-session-" + args[2], sessionChecks.Count, sessionChecks.ToArray(), 0, 0, 0, 0), GraphicsJson.Default.GraphicsResult));
+    return;
+}
+
+if (args.Length == 2 && args[1] == "frame-pacing")
+{
+    var pacingChecks = 0;
+    FramePacingTests.Run((condition, name) => { if (!condition) throw new InvalidOperationException(name); pacingChecks++; Console.WriteLine("PASS " + name); });
+    Console.WriteLine($"PASS {pacingChecks} pacing checks.");
     return;
 }
 

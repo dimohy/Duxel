@@ -23,7 +23,7 @@
                       LogicalName="DuxelResources/Shaders.%(Filename)" />
     <None Include="../../docs/nuget-browser-readme.md" Pack="true" PackagePath="README.md" />
     <Compile Remove="buildTransitive/**/*.cs" />
-    <None Include="buildTransitive/DuxelCreateBrowserPreview.cs" Pack="true" PackagePath="buildTransitive/" />
+    <None Include="buildTransitive/DuxelCreateBrowserPreview.cs;buildTransitive/DuxelPreloadBrowser.cs" Pack="true" PackagePath="buildTransitive/" />
     <None Update="buildTransitive/preview.js" Pack="true" PackagePath="buildTransitive/preview.js" />
     <None Include="../../LICENSE;../../NOTICE" Pack="true" PackagePath="buildTransitive/notices/" />
     <None Include="../Duxel.Core/Duxel.Core.ThirdPartyNotices.txt" Pack="true" PackagePath="buildTransitive/notices/" />

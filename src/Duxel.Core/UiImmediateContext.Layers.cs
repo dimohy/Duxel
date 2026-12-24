@@ -161,7 +161,11 @@ public sealed partial class UiImmediateContext
         public HashSet<DirectTextCacheKey> PendingTextKeys = [];
     }
 
-    private readonly record struct UiLayerFrame(string LayerId, bool ShouldDraw, UiLayerOptions Options, UiDrawListBuilder? LayerBuilder, bool LocalClipPushed, UiRect LocalClip, UiLayerCacheEntry Entry, ulong AnimationSerial = 0, int ParentCameraLayerDepth = 0);
+    private readonly record struct UiLayerFrame(string LayerId, bool ShouldDraw, UiLayerOptions Options, UiDrawListBuilder? LayerBuilder, bool LocalClipPushed, UiRect LocalClip, UiLayerCacheEntry Entry, ulong AnimationSerial = 0, int ParentCameraLayerDepth = 0)
+    {
+        /// <summary>The drawing of the layer can be shown again in later frames.</summary>
+        public bool Retained => Options.StaticCache || Options.ContentVersion.HasValue;
+    }
 
     private sealed class UiLayerCacheStore
     {
@@ -367,6 +371,7 @@ public sealed partial class UiImmediateContext
     private void PushLayerFrame(UiLayerFrame frame)
     {
         _layerFrames.Push(frame with { ParentCameraLayerDepth = _cameraLayerDepth });
+        if (frame.Retained) _retainedLayers++;
         if (frame.Options.Scene3D.HasValue)
             _cameraLayerDepth = _layerFrames.Count;
     }
@@ -379,6 +384,7 @@ public sealed partial class UiImmediateContext
         }
 
         var frame = _layerFrames.Pop();
+        if (frame.Retained) _retainedLayers--;
         _cameraLayerDepth = frame.ParentCameraLayerDepth;
         var replayClip = frame.Options.Scene3D.HasValue ? CreateStaticLayerCaptureClip() : frame.LocalClip;
         var entry = frame.Entry;

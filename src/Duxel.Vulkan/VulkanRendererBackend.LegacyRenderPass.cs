@@ -64,18 +64,24 @@ public sealed unsafe partial class VulkanRendererBackend
 
         public void Begin(CommandBuffer commandBuffer, RenderingInfo* info, Extent2D extent, Format format, SampleCountFlags samples)
         {
-            var color = info->PColorAttachments[0];
+            // A shadow map has only a depth attachment.
+            var hasColor = info->ColorAttachmentCount != 0;
+            var color = hasColor ? info->PColorAttachments[0] : default;
             var depth = info->PDepthAttachment;
-            var pass = GetPass(new(format, samples, depth != null, color.LoadOp, color.StoreOp,
+            var pass = GetPass(new(hasColor ? format : Format.Undefined, samples, depth != null,
+                hasColor ? color.LoadOp : AttachmentLoadOp.Clear, hasColor ? color.StoreOp : AttachmentStoreOp.Store,
                 depth == null ? AttachmentLoadOp.Clear : depth->LoadOp, depth == null ? AttachmentStoreOp.DontCare : depth->StoreOp));
             var key = new FramebufferKey(pass.Handle, color.ImageView.Handle, color.ResolveImageView.Handle,
                 depth == null ? 0 : depth->ImageView.Handle, extent.Width, extent.Height);
 
             var attachments = stackalloc ImageView[3];
             var clears = stackalloc ClearValue[3];
-            attachments[0] = color.ImageView;
-            clears[0] = color.ClearValue;
-            var attachmentCount = 1u;
+            var attachmentCount = 0u;
+            if (hasColor)
+            {
+                attachments[attachmentCount] = color.ImageView;
+                clears[attachmentCount++] = color.ClearValue;
+            }
             if (color.ResolveImageView.Handle != 0)
             {
                 attachments[attachmentCount] = color.ResolveImageView;
@@ -134,15 +140,16 @@ public sealed unsafe partial class VulkanRendererBackend
                 Layout = ImageLayout.ColorAttachmentOptimal,
                 AspectMask = ImageAspectFlags.ColorBit,
             };
-            attachments[0] = Describe(key.Format, key.Samples, color.Layout, key.ColorLoad, key.ColorStore);
-            var attachmentCount = 1u;
+            var hasColor = key.Format != Format.Undefined;
+            var attachmentCount = 0u;
+            if (hasColor) attachments[attachmentCount++] = Describe(key.Format, key.Samples, color.Layout, key.ColorLoad, key.ColorStore);
             var resolve = new AttachmentReference2
             {
                 SType = StructureType.AttachmentReference2,
                 Layout = ImageLayout.ColorAttachmentOptimal,
                 AspectMask = ImageAspectFlags.ColorBit,
             };
-            var resolves = key.Samples != SampleCountFlags.Count1Bit;
+            var resolves = hasColor && key.Samples != SampleCountFlags.Count1Bit;
             if (resolves)
             {
                 resolve.Attachment = attachmentCount;
@@ -167,7 +174,7 @@ public sealed unsafe partial class VulkanRendererBackend
             {
                 SType = StructureType.SubpassDescription2,
                 PipelineBindPoint = PipelineBindPoint.Graphics,
-                ColorAttachmentCount = 1,
+                ColorAttachmentCount = hasColor ? 1u : 0u,
                 PColorAttachments = &color,
                 PResolveAttachments = resolves ? &resolve : null,
                 PDepthStencilAttachment = key.Depth ? &depth : null,

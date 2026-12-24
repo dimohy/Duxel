@@ -27,6 +27,7 @@ internal static class WindpostSessionTests
         {
             Screen = screen, Design = UiCompiledDesign.Windows11Dark,
             Window = new() { Width = width, Height = height, VSync = false },
+            Renderer = new() { CollectFrameMetrics = true },
             Font = GalleryText.ConfigureFonts(new() { FastStartup = false }),
             Frame = new()
             {
@@ -41,6 +42,12 @@ internal static class WindpostSessionTests
         Console.WriteLine($"PASS Windows Gallery continuous orbit: {screen.Angles} moves, " +
             $"{series.Length} QueuePresent intervals p50={series[series.Length/2]:F2} ms " +
             $"p95={series[(int)(series.Length*.95)]:F2} ms, maximum error {screen.MaxError:F4} rad.");
+        var limited = screen.Limited.Order().ToArray();
+        // 30 frames per second, or the next rate that divides the refresh rate of the display.
+        if (limited[limited.Length / 2] is < 24 or > 36)
+            throw new InvalidOperationException($"The 30 FPS switch gives {limited[limited.Length / 2]:F2} ms between frames.");
+        if (!screen.ShowsGpuTime) throw new InvalidOperationException("The turning scene shows no GPU time.");
+        Console.WriteLine($"PASS Windows Gallery at 30 FPS: {limited.Length} intervals p50={limited[limited.Length / 2]:F2} ms.");
     }
 
     private sealed class OrbitScreen(ObserverScreen gallery, DuxelAppSession session,
@@ -48,6 +55,8 @@ internal static class WindpostSessionTests
     {
         internal DuxelFrameCapture Capture { get; } = new();
         internal List<double> Intervals { get; } = [];
+        internal List<double> Limited { get; } = [];
+        internal bool ShowsGpuTime;
         internal float MaxError;
         internal int Angles;
         internal bool Released;
@@ -60,6 +69,11 @@ internal static class WindpostSessionTests
         {
             gallery.Render(ui);
             if (!ui.IsPresentationPass) return;
+            if (Released)
+            {
+                Limit(ui);
+                return;
+            }
             ++_frame;
             if (_frame == 120 && !Capture.Request(image =>
                 BrowserPng.Write(file, image.Width, image.Height, image.RgbaPixels)))
@@ -98,13 +112,35 @@ internal static class WindpostSessionTests
                 else if (_startX > 0)
                 {
                     Released = true;
-                    session.Exit();
-                    return;
+                    _frame = 0;
+                    var limit = platform.AccessibilityTree.CaptureSnapshot().Elements.Single(element =>
+                        element.Node.Role == UiAccessibilityRole.Switch && element.Node.Name == GalleryText.Get("Limit to 30 FPS")).Node.Bounds;
+                    _x = (int)((limit.X + limit.Height * .5f) * ui.ContentScale);
+                    _y = (int)((limit.Y + limit.Height * .5f) * ui.ContentScale);
                 }
             }
             if (_frame > 460) throw new TimeoutException("The native window did not receive the drag.");
             session.RequestFrame();
         }
+
+        /// <summary>Click the switch and measure the frames after it.</summary>
+        private void Limit(UiImmediateContext ui)
+        {
+            _frame++;
+            if (_frame == 2) Send(0x0200, _x, false);
+            if (_frame == 6) Send(0x0201, _x, true);
+            if (_frame == 10) Send(0x0202, _x, false);
+            var metrics = ui.GetRendererFrameMetrics();
+            if (_page.TargetFrameRate == 30 && ++_limitedFrames > 6 && _sequence != metrics.PresentationSequence)
+                Limited.Add(metrics.PresentationIntervalSeconds * 1000);
+            _sequence = metrics.PresentationSequence;
+            ShowsGpuTime |= _page.Observation.Contains("GPU ", StringComparison.Ordinal);
+            if (Limited.Count == 40) session.Exit();
+            else if (_frame > 600) throw new TimeoutException("The 30 FPS switch did not receive the click.");
+            session.RequestFrame();
+        }
+
+        private int _limitedFrames;
 
         private void Send(uint message, int x, bool held)
         {

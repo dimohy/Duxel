@@ -4,7 +4,7 @@ using Duxel.Core;
 namespace Duxel.App;
 
 internal readonly record struct DuxelRenderWork(
-    UiDrawData Data, bool VSync, int MsaaSamples, UiColor ClearColor,
+    UiDrawData Data, bool VSync, bool Paced, int MsaaSamples, UiColor ClearColor,
     long ResizeSequence, int ProfileFrame, long NewFrameStart, long RenderStart,
     long RenderEnd, float Fps, DuxelFrameAllocationSample? AllocationSample);
 

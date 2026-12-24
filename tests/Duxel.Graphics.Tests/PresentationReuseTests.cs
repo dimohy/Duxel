@@ -664,6 +664,11 @@ internal static class PresentationReuseTests
         renderer.ValidationRefreshWait = static () => false;
         check(!Submit(3) && !Submit(3) && !Submit(3) && renderer.LastFrameMetrics.PresentationSequence >= presented + 3,
             "without a display clock, presentation keeps pacing V-Sync frames");
+        // The app can still space out frames with a target rate.
+        renderer.FramePaced = true;
+        while (!Submit(3)) { }
+        renderer.FramePaced = false;
+        check(fixture.Submit(ui => Scene(ui, 0)), "without a display clock, a changed frame after a delayed one is not rejected");
 
         waits = 0;
         renderer.ValidationRefreshWait = () =>

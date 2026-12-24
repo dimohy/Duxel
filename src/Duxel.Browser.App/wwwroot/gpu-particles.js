@@ -97,7 +97,7 @@ struct Polygon { @builtin(position) pos: vec4f, @location(0) @interpolate(flat) 
 `;
 
 export function particleSystems(device, retire) {
-    const systems = new Map();
+    const systems = new Map(), shown = new Set();
     const buffer = size => device.createBuffer({ size, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
     function drop(id) {
         const old = systems.get(id);
@@ -117,5 +117,17 @@ export function particleSystems(device, retire) {
         if (seeds) device.queue.writeBuffer(system.seeds,0,seeds);
         return { system, input:previous || system.front, preserve:previous ? preserve : 0 };
     }
-    return { drop, prepare, dispose() { for (const id of systems.keys()) drop(id); } };
+    // The steps run before all draws of their target, so they must not write positions that an earlier draw shows.
+    function writable(system) {
+        if (shown.has(system.back)) {
+            retire(system.back);
+            system.back = buffer(system.capacity*32);
+        }
+        return system.back;
+    }
+    function show(system) {
+        shown.add(system.front);
+        return system.front;
+    }
+    return { drop, prepare, writable, show, endFrame:() => shown.clear(), dispose() { for (const id of systems.keys()) drop(id); } };
 }

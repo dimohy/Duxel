@@ -92,7 +92,7 @@ internal static class OffscreenLightingTests
             primary.ResolveRadiance(hdrSamples, linear, x => x * .25f, type, 1, false);
             Check(image.AsSpan().SequenceEqual(primary.RgbaPixels), "Parallel HDR reconstruction changed a scan line.");
         }
-        foreach (var (width, height, radius) in new[] { (1, 1, 512), (13, 17, 1), (91, 81, 5), (351, 201, 19) })
+        foreach (var (width, height, radius) in new[] { (1, 1, 512), (13, 17, 1), (91, 81, 5), (801, 503, 19) })
         {
             var surface = new UiOffscreenSurface(width, height);
             var other = new UiOffscreenSurface(width, height);

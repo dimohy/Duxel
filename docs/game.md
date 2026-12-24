@@ -28,6 +28,8 @@ For your own game, see the [one-file Light Trail example](https://github.com/dim
 
 Add instances to a `UiMeshInstanceBuffer` and call `SubmitMeshBuffer`. A dynamic frame takes ownership of the filled storage and returns an empty buffer that you can refill immediately. Retained layers keep an independent snapshot.
 
+From 0.7.1, the second argument of `Add` limits an instance to the passes that can show it. Use `UiMeshPasses.Shadow` for an object that only casts a shadow into the picture, and `UiMeshPasses.Camera` for one whose shadow stays out of sight. Submit near groups first and groups with a texture cutout last, so that the GPU skips surfaces that are covered. From Duxel.Game 0.7.2, `MeshBatch` picks the passes for you and sorts the groups with `NearestFirst = true`. When you fill new vertex and index arrays for one mesh, `UiMeshGeometry.Wrap` takes them without a copy. Do not change the arrays afterwards.
+
 `SubmitMesh` copies instances and joint matrices into the current frame, so you can reuse both input arrays immediately. Use `AddMesh` to draw an existing `UiMeshBatch` repeatedly. `Lighting3D.SunShadows` defines the region the light sees. Include objects just outside the camera view if they can cast shadows into it. `PointLight` lights only surfaces within its range.
 
 With `PostEffects` enabled, the renderer draws the mesh layer into a separate target. Use the same view and clip for all its meshes. Exposure, saturation, vignette and glow affect only this layer. Close the layer before drawing scores or menus. See also [2D instancing and layer reuse](rendering.md).

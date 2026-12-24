@@ -57,7 +57,7 @@ public sealed class GalleryReferenceGenerator : IIncrementalGenerator
         Add("Duxel.Material3.Material3Theme", "Scope");
         Add("Duxel.Core.UiDrawListBuilder", "AddSprites", "AddSpriteInstances", "AddImage", "AddGpuParticles", "AddMesh", "AddRectFilled", "AddLine", "AddBezierCubic", "AddPolyline");
         Add("Duxel.Core.UiAnimationCurve", "Evaluate");
-        Add("Duxel.Core.UiImmediateContext", "BeginLayer", "EndLayer", "TryReplayLayer", "SubmitMeshBuffer", "SubmitMesh", "SubmitMaterialMesh", "GetFont", "GetRendererFrameMetrics", "AnimateFloat", "PushClipRect", "PopClipRect", "CaptureLeftPointer");
+        Add("Duxel.Core.UiImmediateContext", "BeginLayer", "EndLayer", "TryReplayLayer", "SubmitMeshBuffer", "SubmitMesh", "SubmitMaterialMesh", "GetFont", "GetRendererFrameMetrics", "AnimateFloat", "PushClipRect", "PopClipRect", "CaptureLeftPointer", "SetTargetFrameRate");
         Add("Duxel.Core.UiFontAtlasBuilder", "MeasureCachePixels");
         Add("Duxel.Core.UiTsncTextureSet", "Read", "Prepare", "TranscodeAtLoad", "TranscodePairsAtLoad", "DecodeAtLoad");
         Add("Duxel.Core.UiBlockTexture", "ReadDds", "ReadKtx2", "CreateTextureUpdate");

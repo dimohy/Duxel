@@ -244,10 +244,17 @@ public interface IPlatformVerticalBlankWaiter
     bool TryWaitForVerticalBlank();
 }
 
-/// <summary>Reports the refresh interval on hosts that cannot wait for a vertical blank.</summary>
+/// <summary>Waits exactly. Other waits on Windows end at a tick of its system clock, which can be 15.6 ms late.</summary>
+internal interface IPlatformFrameTimer
+{
+    /// <summary>Wait until the signal is set or the time has passed. False means that nothing was waited for.</summary>
+    bool TryWait(WaitHandle? signal, TimeSpan time);
+}
+
+/// <summary>Reports the refresh interval of the display that shows the window.</summary>
 internal interface IPlatformRefreshIntervalProvider
 {
-    /// <summary>Seconds between refreshes of the fastest active display, or null if unknown.</summary>
+    /// <summary>Seconds between two refreshes, or null if unknown.</summary>
     double? RefreshIntervalSeconds
     {
         get;

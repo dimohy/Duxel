@@ -309,6 +309,7 @@ public sealed partial class DuxelAppSession
         uiContext.SetScreen(activeScreen);
         DuxelApp.ConfigureContext(uiContext, options, platform);
         uiContext.State.VSync = window.VSync;
+        uiContext.State.TargetFrameRate = window.TargetFrameRate;
         uiContext.State.MsaaSamples = requestedMsaaSamples;
         uiContext.State.ConsumeRendererSettingsDirty();
         if (options.Debug.Log is { } log)
@@ -396,8 +397,11 @@ public sealed partial class DuxelAppSession
 
             void WaitForRenderWork(int timeout = Timeout.Infinite)
             {
+                // The next frame of an animation is due within this time.
+                const int exactMilliseconds = 100;
                 var start = Stopwatch.GetTimestamp();
-                frameWakeSignal.WaitOne(timeout);
+                if (timeout is <= 0 or > exactMilliseconds || (platform as IPlatformFrameTimer)?.TryWait(frameWakeSignal, TimeSpan.FromMilliseconds(timeout)) != true)
+                    frameWakeSignal.WaitOne(timeout);
                 idleWaitTicks += Stopwatch.GetTimestamp() - start;
             }
 
@@ -406,6 +410,7 @@ public sealed partial class DuxelAppSession
                 // Published to the submission thread by renderQueue.Submit.
                 var renderer = readyRenderer!;
                 renderer.SetVSync(work.VSync);
+                renderer.FramePaced = work.Paced;
                 renderer.SetMsaaSamples(work.MsaaSamples);
                 renderer.SetClearColor(work.ClearColor);
                 var t3 = Stopwatch.GetTimestamp();
@@ -472,6 +477,8 @@ public sealed partial class DuxelAppSession
                         missingGlyphsFromRender++;
                 };
 
+                var pacer = new DuxelFramePacer(platform);
+
                 // Keep the loop small so an on-stack JIT recompile doesn't interrupt a frame to compile the entire frame body.
                 while (!Volatile.Read(ref stopRequested) && !IsExitRequested && RenderNextFrame())
                 {
@@ -485,6 +492,9 @@ public sealed partial class DuxelAppSession
                     // Admit before sampling input/building UI, so the producer does
                     // not build a third stale CPU frame behind active and queued work.
                     renderQueue?.WaitForCapacity();
+                    while (!Volatile.Read(ref stopRequested) && !IsExitRequested && pacer.Wait(uiContext.State))
+                    {
+                    }
                     if (Volatile.Read(ref stopRequested))
                         return false;
                     if (IsExitRequested)
@@ -610,6 +620,7 @@ public sealed partial class DuxelAppSession
                     }
 
                     Volatile.Write(ref renderThreadWaiting, 0);
+                    pacer.Begin();
 
                     var currentContentScale = platform.ContentScale;
                     if (MathF.Abs(currentContentScale - contentScale) > 0.001f)
@@ -891,7 +902,7 @@ public sealed partial class DuxelAppSession
                         DuxelApp.EmitTrace(options.Debug, ref frameCounter, drawData, fps);
                         if (readyRenderer is null)
                             FinishRendererStartup();
-                        var work = new DuxelRenderWork(drawData, uiContext.State.VSync,
+                        var work = new DuxelRenderWork(drawData, uiContext.State.VSync, pacer.Paced,
                             frameMsaaSamples, uiContext.GetStyle().WindowBg, interactiveResizeSequence,
                             ++appProfilingFrameCounter, t0, t1, t2, fps, allocationSample);
                         if (renderQueue is not null)

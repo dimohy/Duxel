@@ -1,0 +1,215 @@
+using System.Numerics;
+using System.Runtime.InteropServices;
+using System.Runtime.InteropServices.JavaScript;
+using Duxel.Core;
+
+namespace Duxel.Browser;
+
+internal static unsafe partial class BrowserRenderer
+{
+    // JavaScript reads the 16 words of each batch by index, in gpu-scenes.js and scenes.js.
+    [StructLayout(LayoutKind.Sequential)]
+    private struct MeshRecord
+    {
+        public int Model, Texture;
+        public float Opacity;
+        public int Solid;
+        public int First, CameraCount, ShadowStart, Count;
+        public int Normal, Arm, Fourth;
+        public int Weights, WeightBytes, Width, Activation;
+        public int Reserved;
+    }
+
+    // The view keeps its 65 words. Everything after it starts at a multiple of 16 bytes.
+    private const int ViewBytes = 272;
+    private static byte* _scene;
+    private static int _sceneBytes;
+
+    /// <summary>Adjacent batches with the same camera, light and clip share a shadow map, depth and a post-processing surface.</summary>
+    private static bool SharesScene(in UiDrawCommand first, in UiDrawCommand next)
+    {
+        if (next.UserData is not UiMeshBatch mesh || next.ClipRect != first.ClipRect || next.Translation != first.Translation)
+            return false;
+        var view = ((UiMeshBatch)first.UserData!).SharedView;
+        return ReferenceEquals(mesh.SharedView, view) || view.Holds(mesh.SharedView.Value);
+    }
+
+    private static int SceneEnd(ReadOnlySpan<UiDrawCommand> commands, int start)
+    {
+        int end = start + 1;
+        while (end < commands.Length && SharesScene(commands[start], commands[end])) ++end;
+        return end;
+    }
+
+    private static bool CastsShadows(ReadOnlySpan<UiDrawCommand> scene)
+    {
+        if (!((UiMeshBatch)scene[0].UserData!).SharedView.Value.ShadowMap.Enabled) return false;
+        foreach (ref readonly var command in scene)
+        {
+            var mesh = (UiMeshBatch)command.UserData!;
+            if (command.Opacity > 0 && mesh.ShadowStart < mesh.Instances.Length) return true;
+        }
+        return false;
+    }
+
+    // Pack all batches of a scene, then cross to JavaScript once. The browser uploads the instances and joints
+    // as they are and draws them for the shadow map and for the camera.
+    private static void DrawScene(ReadOnlySpan<UiDrawCommand> commands)
+    {
+        int count = 0, instanceCount = 0, jointCount = 0, weightBytes = 0;
+        foreach (ref readonly var command in commands)
+        {
+            if (command.Opacity <= 0) continue;
+            var mesh = (UiMeshBatch)command.UserData!;
+            count++;
+            instanceCount += mesh.Instances.Length;
+            jointCount += mesh.Joints.Length;
+            weightBytes += mesh.Material?.Decoder?.ModelBytes ?? 0;
+        }
+        if (count == 0) return;
+        ReserveScene(checked(ViewBytes + count * sizeof(MeshRecord) + instanceCount * sizeof(UiMeshInstance)
+            + jointCount * sizeof(Matrix4x4) + weightBytes));
+
+        var records = (MeshRecord*)(_scene + ViewBytes);
+        var instances = (UiMeshInstance*)(records + count);
+        var joints = (Matrix4x4*)(instances + instanceCount);
+        var weights = (float*)(joints + jointCount);
+        int record = 0, instance = 0, joint = 0;
+        foreach (ref readonly var command in commands)
+        {
+            if (command.Opacity <= 0) continue;
+            var mesh = (UiMeshBatch)command.UserData!;
+            var source = mesh.Instances;
+            var copy = new Span<UiMeshInstance>(instances + instance, source.Length);
+            source.CopyTo(copy);
+            // Shaders read the mode and the first joint of the palette from one number.
+            float* mode = (float*)(instances + instance) + 23;
+            for (int i = 0; i < copy.Length; i++, mode += 24)
+                *mode = (int)copy[i].Shader + 4 * joint;
+            mesh.Joints.CopyTo(new(joints + joint, mesh.Joints.Length));
+
+            var material = mesh.Material;
+            var decoder = material?.Decoder;
+            records[record++] = new()
+            {
+                Model = ModelId(mesh.Geometry),
+                Texture = (int)command.TextureId.Value,
+                Opacity = command.Opacity,
+                Solid = mesh.IsSolid(opaqueTexture: false) ? 2 : mesh.IsSolid(opaqueTexture: true) ? 1 : 0,
+                First = instance,
+                CameraCount = mesh.CameraCount,
+                ShadowStart = mesh.ShadowStart,
+                Count = source.Length,
+                Normal = (int)(material?.Second.Value ?? 0),
+                Arm = (int)(material?.Third.Value ?? 0),
+                Fourth = (int)(material?.Fourth.Value ?? 0),
+                Weights = decoder is null ? 0 : (int)weights,
+                WeightBytes = decoder?.ModelBytes ?? 0,
+                Width = decoder?.Width ?? 0,
+                Activation = decoder?.Activation ?? 0
+            };
+            if (decoder is not null)
+            {
+                decoder.Weights.CopyTo(new Span<float>(weights, decoder.Weights.Length));
+                weights += decoder.Weights.Length;
+            }
+            instance += source.Length;
+            joint += mesh.Joints.Length;
+        }
+
+        var shared = ((UiMeshBatch)commands[0].UserData!).SharedView;
+        *(UiMeshView*)_scene = shared.Value;
+        var effects = shared.Value.PostEffects;
+        int shadowResolution = CastsShadows(commands) ? shared.Value.ShadowMap.Resolution : 0;
+        var clip = TranslatedClip(commands[0]);
+        Meshes(clip.X, clip.Y, clip.Width, clip.Height, (int)_scene, shadowResolution,
+            effects.Enabled, effects.RenderScale, (int)records, count, (int)instances, instanceCount, (int)joints, jointCount);
+    }
+
+    private static void ReserveScene(int bytes)
+    {
+        if (bytes <= _sceneBytes) return;
+        NativeMemory.Free(_scene);
+        _scene = null;
+        _sceneBytes = 0;
+        int size = Math.Max(64 * 1024, checked(bytes + bytes / 2));
+        _scene = (byte*)NativeMemory.Alloc((nuint)size);
+        _sceneBytes = size;
+    }
+
+    // Models stay on the GPU while frames draw them. The geometry refers to its entry, not the other way around.
+    private sealed class ResidentModel
+    {
+        public int Id, Bytes;
+        public long LastUse;
+    }
+
+    private const long ModelBudget = 96 * 1024 * 1024;
+    private static readonly List<ResidentModel> Models = [];
+    private static long _frameTime, _modelTrimTime, _modelBytes;
+
+    private static int ModelId(UiMeshGeometry geometry)
+    {
+        if (geometry.BrowserModel is not ResidentModel model)
+            geometry.BrowserModel = model = new();
+        if (model.Id == 0)
+        {
+            model.Bytes = geometry.Vertices.Length * sizeof(UiMeshVertex) + geometry.Indices.Length * sizeof(uint);
+            fixed (UiMeshVertex* vertices = geometry.Vertices)
+            fixed (uint* indices = geometry.Indices)
+                model.Id = Model((int)vertices, geometry.Vertices.Length, (int)indices, geometry.Indices.Length);
+            Models.Add(model);
+            _modelBytes += model.Bytes;
+        }
+        model.LastUse = _frameTime;
+        return model.Id;
+    }
+
+    // Runs between frames, so nothing that is being recorded still needs a model. Free what no frame has drawn
+    // for 30 seconds. Above the budget, free the models that have rested longest first.
+    private static void TrimModels()
+    {
+        if (_frameTime - _modelTrimTime < 500) return;
+        _modelTrimTime = _frameTime;
+        if (_modelBytes > ModelBudget) Models.Sort(static (a, b) => a.LastUse.CompareTo(b.LastUse));
+        var models = CollectionsMarshal.AsSpan(Models);
+        int kept = 0;
+        foreach (var model in models)
+        {
+            long idle = _frameTime - model.LastUse;
+            if (idle > 30000 || (idle > 1000 && _modelBytes > ModelBudget)) Release(model);
+            else models[kept++] = model;
+        }
+        Models.RemoveRange(kept, Models.Count - kept);
+    }
+
+    private static void Release(ResidentModel model)
+    {
+        DropModel(model.Id);
+        _modelBytes -= model.Bytes;
+        model.Id = 0;
+    }
+
+    /// <summary>The browser rejected a call. An upload may have failed, so send every model again.</summary>
+    internal static void Recover()
+    {
+        Repaint();
+        foreach (var model in Models) Release(model);
+        Models.Clear();
+    }
+
+    // Meshes need no blending when neither their colors nor their texture can be transparent.
+    private static bool IsOpaque(ReadOnlySpan<byte> pixels)
+    {
+        var colors = MemoryMarshal.Cast<byte, uint>(pixels);
+        return !colors.IsEmpty && !colors.ContainsAnyInRange(0u, 0xfeffffffu);
+    }
+
+    [JSImport("gl.meshes", "duxel")]
+    private static partial void Meshes(float x, float y, float width, float height, int view, int shadowResolution,
+        bool effects, float renderScale, int records, int count, int instances, int instanceCount, int joints, int jointCount);
+    [JSImport("gl.model", "duxel")]
+    private static partial int Model(int vertices, int vertexCount, int indices, int indexCount);
+    [JSImport("gl.dropModel", "duxel")]
+    private static partial void DropModel(int id);
+}

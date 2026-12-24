@@ -6,29 +6,41 @@ layout(location=2) in vec2 uv;
 layout(location=3) in vec4 vertexColor;
 layout(location=4) in uvec4 joints;
 layout(location=5) in vec4 weights;
-layout(location=6) in mat4 world;
-layout(location=10) in vec4 tint;
-layout(location=11) in vec3 material;
-layout(location=12) in uint shader;
 uniform mat4 camera;
 uniform vec4 projectionMap;
+// Instances and joints of all batches, 256 in each row. A WebGL 2 draw cannot start at a later instance.
+uniform highp sampler2D instances;
 uniform highp sampler2D bones;
+uniform int firstInstance;
+uniform int firstBone;
 out vec2 texcoord;
 out vec3 position;
 out vec3 normal;
 out vec4 color;
 flat out vec3 surface;
 flat out uint mode;
-mat4 bone(uint index) {
-    int row = int(index);
-    return mat4(texelFetch(bones,ivec2(0,row),0), texelFetch(bones,ivec2(1,row),0),
-                texelFetch(bones,ivec2(2,row),0), texelFetch(bones,ivec2(3,row),0));
+// Programs with different fragment shaders draw the same surface and compare its depth.
+invariant gl_Position;
+mat4 bone(int index) {
+    ivec2 at = ivec2((index & 255) * 4, index >> 8);
+    return mat4(texelFetch(bones,at,0), texelFetch(bones,at+ivec2(1,0),0),
+                texelFetch(bones,at+ivec2(2,0),0), texelFetch(bones,at+ivec2(3,0),0));
 }
 void main() {
+    int index = firstInstance + gl_InstanceID;
+    ivec2 at = ivec2((index & 255) * 6, index >> 8);
+    mat4 world = mat4(texelFetch(instances,at,0), texelFetch(instances,at+ivec2(1,0),0),
+                      texelFetch(instances,at+ivec2(2,0),0), texelFetch(instances,at+ivec2(3,0),0));
+    vec4 tint = texelFetch(instances,at+ivec2(4,0),0);
+    // The last number holds the mode and four times the first joint of the batch.
+    vec4 material = texelFetch(instances,at+ivec2(5,0),0);
+    int code = int(material.w);
+    uint shader = uint(code & 3);
     mat4 model = world;
     if (dot(weights,vec4(1.0)) > 0.0) {
+        int first = firstBone + (code >> 2);
         mat4 skin = mat4(0.0);
-        for (int i=0;i<4;i++) if (weights[i] > 0.0) skin += weights[i] * bone(joints[i]);
+        for (int i=0;i<4;i++) if (weights[i] > 0.0) skin += weights[i] * bone(first + int(joints[i]));
         model = world * skin;
     }
     vec4 p = model * vec4(vertex, 1.0);
@@ -43,7 +55,7 @@ void main() {
         vec3 n = cofactors * face;
         if (dot(n,n) > 1e-18) normal = normalize(n) * (dot(m[0],cofactors[0]) < 0.0 ? -1.0 : 1.0);
     }
-    surface = material;
+    surface = material.xyz;
     mode = shader;
     texcoord = uv;
     color = shader == 3u ? tint : tint * vertexColor;
@@ -57,8 +69,14 @@ in vec4 color;
 flat in vec3 surface;
 flat in uint mode;
 uniform sampler2D image;
+#ifdef SOLID
+// Without a discard, the GPU can reject hidden samples before it shades them.
+const float opacity = 1.0;
+const bool casting = false;
+#else
 uniform float opacity;
 uniform bool casting;
+#endif
 uniform int mapped;
 uniform highp sampler2D latent3;
 uniform highp sampler2D normalMap;
@@ -178,12 +196,14 @@ void main() {
     }
 #endif
     float alpha = opacity * (mode == 3u ? color.a : 1.0);
+#ifndef SOLID
     if (alpha <= 0.0 || sampleColor.a * color.a < surface.z) discard;
     if (casting) {
         if (mode == 3u) discard;
         pixel = vec4(1.0);
         return;
     }
+#endif
     vec3 base = mode == 3u ? color.rgb : color.rgb * sampleColor.rgb;
     vec3 ray = eyeAmbient.xyz - position;
     float dist = length(ray);
@@ -191,11 +211,16 @@ void main() {
     if (mode == 0u) {
         vec3 l = normalize(sunlight.xyz);
         float diffuse = max(0.0, dot(n, l));
-        vec3 h = ray / max(dist, .00001) + l;
-        float spec = pow(max(0.0, dot(n, h / max(length(h), .00001))), mix(96.0,4.0,factors.x));
-        vec3 f0 = mix(vec3(.1), base, factors.y);
-        vec3 direct = (base * (1.0 - .5 * factors.y) + f0 * spec * (1.0 - factors.x)) * diffuse;
-        vec3 lit = base * (eyeAmbient.w * arm.r) * (.84 + .16 * n.y) + direct * lightFog.xyz * sunlight.w * visibility(n);
+        vec3 sun = vec3(0.0);
+        // Skip the highlight and the shadow map on the side that faces away from the sun.
+        if (diffuse * sunlight.w > 0.0) {
+            vec3 h = ray / max(dist, .00001) + l;
+            float spec = pow(max(0.0, dot(n, h / max(length(h), .00001))), mix(96.0,4.0,factors.x));
+            vec3 f0 = mix(vec3(.1), base, factors.y);
+            vec3 direct = (base * (1.0 - .5 * factors.y) + f0 * spec * (1.0 - factors.x)) * diffuse;
+            sun = direct * lightFog.xyz * sunlight.w * visibility(n);
+        }
+        vec3 lit = base * (eyeAmbient.w * arm.r) * (.84 + .16 * n.y) + sun;
         if (pointColor.w > 0.0) {
             vec3 toPoint = pointRange.xyz - position;
             float d2 = dot(toPoint,toPoint);

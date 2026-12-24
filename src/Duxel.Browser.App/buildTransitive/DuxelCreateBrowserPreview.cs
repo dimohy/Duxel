@@ -4,6 +4,7 @@ using System.IO.Compression;
 using System.Linq;
 using System.Net;
 using System.Text;
+using System.Text.RegularExpressions;
 using Microsoft.Build.Framework;
 using Microsoft.Build.Utilities;
 
@@ -17,7 +18,8 @@ public sealed class DuxelCreateBrowserPreview : Task
     public override bool Execute()
     {
         const string marker = "<link rel=\"stylesheet\" href=\"./duxel/duxel.css\">";
-        string html = Read("index.html");
+        // The single file has nothing left to download.
+        string html = Regex.Replace(Read("index.html"), "\\s*<link rel=\"(?:module)?preload\"[^>]*>", "");
         int at = html.IndexOf(marker, StringComparison.Ordinal);
         if (at < 0)
         {

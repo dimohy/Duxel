@@ -1,5 +1,18 @@
 # Duxel version history
 
+## 0.7.1
+
+- 3D scenes need less GPU time on Windows and Linux. Solid meshes are drawn without blending, the shadow map reads only positions, and the values of a camera are sent once per frame. A small test scene took 0.8 ms of GPU time per frame on integrated Intel graphics instead of 2.3 ms, and 0.08 ms on a GeForce RTX 5070 Ti Laptop instead of 0.11 ms. The pictures stay the same.
+- Browsers draw 3D scenes with less work too. The shadow map, the scene and its effects take two render passes instead of three or four, and solid meshes need no blending. With WebGPU on integrated Intel graphics, a village scene at 1080p took 4.7 ms of GPU time per frame instead of 8.2 ms. With WebGL 2, meshes share buffers and the instances of a scene are uploaded once, which saves CPU time.
+- [Mesh instances](game.md) can go to the camera's picture, to the shadow map or to both. `UiMeshGeometry.Wrap` uses new vertex and index arrays without a copy. Meshes stay in GPU memory for up to 30 seconds after they leave the picture, so turning the camera back does not upload them again. When all meshes together take more than 256 MB, or less on small graphics adapters, the ones that have rested longest go first. If the video memory that the CPU can write is full, new buffers use ordinary memory instead of closing the app.
+- [A frame-rate target](rendering.md#limit-the-frame-rate) limits how often a window is drawn while its content keeps changing. On a 144 Hz display, a target of 60 halves the number of frames and keeps them evenly spaced. **Windpost 3D** in the Gallery has a switch for 30 FPS and shows the GPU time per frame.
+- Widget animations on Windows run at about 57 frames per second on every graphics adapter. With integrated Intel graphics, the system timer had limited them to 32.
+- Timed animations keep their rate in browsers. On a 60 Hz display, one that asks for 60 steps a second now gets 60 instead of about 53, and one that asks for 30 gets 30 instead of 20. The page also draws fewer frames in which nothing has changed.
+- A swipe that starts while a drawer is still sliding in now scrolls the drawer's content. Before, the movement of the drawer below the finger counted as a sideways drag, and the swipe did nothing.
+- While the display sleeps, a Windows app that draws continuously no longer runs as fast as it can. The same applies to Linux displays that do not make an app wait, such as the one in WSL.
+- `UiRelief` casts paper shadows 3 to 25 times as fast. `UiBloom` uses about half the CPU time. Both give the same pixels as before.
+- Browser apps start sooner. The [published page](browser.md) requests all files of the start at once instead of finding them one after another. In a simulated phone with a slow connection, the Gallery started in 8.1 seconds instead of 9.2. The native program also contains smaller functions, so the browser compiles it with less CPU time.
+
 ## 0.7.0
 
 - Adaptive `[UiFluentIcon]` icons use the 16 px drawing in boxes up to 16 px. The magnifier in a small search box keeps an even outline. Icons without a 16 px drawing still use the 20 px one.

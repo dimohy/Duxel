@@ -22,7 +22,7 @@ public static partial class BrowserBridge
 public static partial class BrowserApp
 {
     [UnmanagedCallersOnly(EntryPoint = "duxel_Host_Frame")]
-    private static int NativeFrame(double time, double width, double height, double density, double idle, int inactive, int reduced)
+    private static double NativeFrame(double time, double width, double height, double density, double idle, int inactive, int reduced)
     {
         try { return Frame(time, width, height, density, idle, inactive != 0, reduced != 0); }
         catch (Exception error) { BrowserBridge.Report(error); return 0; }
@@ -32,7 +32,7 @@ public static partial class BrowserApp
     [UnmanagedCallersOnly(EntryPoint = "duxel_Host_Repaint")]
     private static void NativeRepaint()
     {
-        try { BrowserRenderer.Repaint(); }
+        try { BrowserRenderer.Recover(); }
         catch (Exception error) { BrowserBridge.Report(error); }
     }
 

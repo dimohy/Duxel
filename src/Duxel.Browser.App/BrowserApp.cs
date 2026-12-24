@@ -91,7 +91,8 @@ public static partial class BrowserApp
         _relative = relativePointer;
     }
 
-    internal static int Frame(double time, double width, double height, double density, double idle,
+    /// <returns>Milliseconds until the app wants its next frame, 0 to continue at once, or -1 to wait for an event.</returns>
+    internal static double Frame(double time, double width, double height, double density, double idle,
         bool inactive, bool reduceMotion)
     {
         var context = _context ?? throw new InvalidOperationException("Call BrowserApp.Run from Main.");
@@ -122,8 +123,11 @@ public static partial class BrowserApp
         state.RendererFrameMetrics = BrowserRenderer.Draw(draw, context.GetStyle().WindowBg, state.VSync, pixels, state.GpuTimingRequested);
         if (state.PendingBackdropFilters is { Count: > 0 } pending)
             BrowserRenderer.PrepareFilters(pending);
-        SetCursor((int)state.MouseCursor, Input.Editing && state.HasActiveTextInput(), state.VSync);
-        return _continuous || _animate?.Invoke() == true ? 0 : state.GetScheduledFrameWaitMilliseconds(state.TimeSeconds);
+        SetCursor((int)state.MouseCursor, Input.Editing && state.HasActiveTextInput(), state.VSync, state.TargetFrameRate);
+        if (_continuous || _animate?.Invoke() == true) return 0;
+        int wait = state.GetScheduledFrameWaitMilliseconds(state.TimeSeconds);
+        // The rounding of the wait would add up over the frames of an animation.
+        return wait > 0 && state.NextScheduledFrameTimeSeconds is { } next ? Math.Min(wait, (next - state.TimeSeconds) * 1000) : wait;
     }
 
     internal static void Pointer(double x, double y, int buttons, double wheelX, double wheelY, int modifiers, bool touch)
@@ -164,7 +168,7 @@ public static partial class BrowserApp
     public static partial void RequestFrame();
 
     [JSImport("setCursor", "duxel")]
-    private static partial void SetCursor(int cursor, bool textInput, bool sync);
+    private static partial void SetCursor(int cursor, bool textInput, bool sync, int targetFrameRate);
 }
 
 internal sealed partial class BrowserImages : IUiImageDecoder

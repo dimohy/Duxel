@@ -12,6 +12,9 @@ public sealed unsafe partial class VulkanRendererBackend
     private long _refreshUsedAt;
     private bool _refreshWaitUnavailable;
 
+    /// <summary>The caller has already left out a refresh since the previous frame.</summary>
+    internal bool FramePaced { private get; set; }
+
     partial void OverrideValidationRefreshWait(ref bool? refreshed);
 
     /// <param name="previousRefreshAt">Time of the refresh used by the previous frame.</param>
@@ -42,10 +45,15 @@ public sealed unsafe partial class VulkanRendererBackend
 
     private bool TryPaceFrame()
     {
-        if (_refreshUsedAt == 0)
+        // Without a display clock, FIFO already paces the frames.
+        if (_refreshUsedAt == 0 || _refreshWaitUnavailable)
+        {
+            _refreshUsedAt = 0;
             return true;
+        }
 
-        if (System.Diagnostics.Stopwatch.GetElapsedTime(_refreshUsedAt).TotalSeconds >= RefreshWaitExpirySeconds || TryWaitForRefresh(_refreshUsedAt, out _))
+        if (FramePaced || System.Diagnostics.Stopwatch.GetElapsedTime(_refreshUsedAt).TotalSeconds >= RefreshWaitExpirySeconds ||
+            TryWaitForRefresh(_refreshUsedAt, out _))
         {
             _refreshUsedAt = 0;
             return true;
@@ -60,8 +68,9 @@ public sealed unsafe partial class VulkanRendererBackend
 
     private bool TryPaceReusedFrame(out long refreshAt)
     {
-        refreshAt = 0;
-        if (_refreshWaitUnavailable || !TryWaitForRefresh(Math.Max(_refreshUsedAt, _presentationTimestampTicks), out refreshAt))
+        refreshAt = System.Diagnostics.Stopwatch.GetTimestamp();
+        if (!FramePaced && (_refreshWaitUnavailable ||
+            !TryWaitForRefresh(Math.Max(_refreshUsedAt, _presentationTimestampTicks), out refreshAt)))
             return false;
 
         _refreshUsedAt = 0;

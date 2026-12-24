@@ -7,6 +7,7 @@ public sealed unsafe partial class VulkanRendererBackend
 {
     private sealed class MeshTarget
     {
+        // A shadow map samples its depth image directly and has no other attachment.
         public TextureResource Color;
         public SampleCountFlags Samples;
         public Image Msaa, Depth;
@@ -33,10 +34,11 @@ public sealed unsafe partial class VulkanRendererBackend
     {
         [FieldOffset(0)] public float Opacity;
         [FieldOffset(8)] public ulong Vertices;
-        [FieldOffset(16)] public ulong Frame;
+        [FieldOffset(16)] public ulong Instances;
     }
 
-    private Pipeline _meshShadowPipeline, _meshPostPipeline;
+    private readonly Pipeline[] _meshShadowPipelines = new Pipeline[4];
+    private Pipeline _meshPostPipeline;
     private readonly List<MeshPass> _meshPasses = [];
     private int _meshPassCount, _meshOffscreenCalls, _meshShadowCalls, _meshPostPasses;
     private ulong _meshEffectTargetBytes;
@@ -56,7 +58,7 @@ public sealed unsafe partial class VulkanRendererBackend
         UiRect clip = default;
         foreach (ref readonly var command in commands)
         {
-            if (command.UserData is UiMeshBatch batch && (batch.View.ShadowMap.Enabled || batch.View.PostEffects.Enabled))
+            if (command.UserData is UiMeshBatch batch && (batch.SharedView.Value.ShadowMap.Enabled || batch.SharedView.Value.PostEffects.Enabled))
             {
                 first = batch;
                 clip = command.ClipRect;
@@ -65,7 +67,9 @@ public sealed unsafe partial class VulkanRendererBackend
         }
         if (first == null) return null;
 
-        var post = first.View.PostEffects.Enabled;
+        var shared = first.SharedView;
+        ref readonly var view = ref shared.Value;
+        var post = view.PostEffects.Enabled;
         if (_meshPasses.Count == _meshPassCount) _meshPasses.Add(new());
         var pass = _meshPasses[_meshPassCount++];
         pass.List = list;
@@ -79,18 +83,14 @@ public sealed unsafe partial class VulkanRendererBackend
                 if (post) throw new InvalidOperationException($"Post-processing requires a separate mesh-only layer. Found {command.Kind}, elements={command.ElementCount}.");
                 continue;
             }
-            if (batch.View != first.View || (post && command.ClipRect != clip))
+            if ((batch.SharedView != shared && batch.SharedView.Value != view) || (post && command.ClipRect != clip))
                 throw new InvalidOperationException("Mesh effects require a shared view and clip within a layer.");
         }
 
-        if (first.View.ShadowMap.Enabled)
+        if (view.ShadowMap.Enabled)
         {
-            if (_meshShadowPipeline.Handle == 0)
-                fixed (Pipeline* pipeline = &_meshShadowPipeline)
-                    CreateCustomDepthPipeline(LoadEmbeddedShader("Duxel.Vulkan.Shaders.mesh_shadow.vert.spv"),
-                        LoadEmbeddedShader("Duxel.Vulkan.Shaders.mesh_shadow.frag.spv"), pipeline, DepthPass.Shadow);
-            var size = first.View.ShadowMap.Resolution;
-            EnsureMeshTarget(ref pass.Shadow, size, size, Format.R32Sfloat, SampleCountFlags.Count1Bit);
+            var size = view.ShadowMap.Resolution;
+            EnsureMeshTarget(ref pass.Shadow, size, size, Format.D32Sfloat, SampleCountFlags.Count1Bit);
         }
         else ReleaseMeshTarget(ref pass.Shadow, true);
 
@@ -101,7 +101,7 @@ public sealed unsafe partial class VulkanRendererBackend
                     CreateCustomDepthPipeline(LoadEmbeddedShader("Duxel.Vulkan.Shaders.mesh_post.vert.spv"),
                         LoadEmbeddedShader("Duxel.Vulkan.Shaders.mesh_post.frag.spv"), pipeline, DepthPass.Composite);
             var area = list.Scene3D!.Value.Viewport!.Value;
-            float resolution = first.View.PostEffects.RenderScale;
+            float resolution = view.PostEffects.RenderScale;
             int Size(float pixels) => Math.Max(1, checked((int)MathF.Round(MathF.Round(pixels) * resolution, MidpointRounding.AwayFromZero)));
             int width = Size(area.Width * scale.X), height = Size(area.Height * scale.Y);
             _meshColorPixels += (long)width * height;
@@ -127,13 +127,19 @@ public sealed unsafe partial class VulkanRendererBackend
     private MeshTarget CreateMeshTarget(int width, int height, Format format, SampleCountFlags samples)
     {
         var target = new MeshTarget { Samples = samples };
+        bool depthOnly = format == Format.D32Sfloat;
         var bytes = CreateImage(width, height, format, ImageTiling.Optimal,
-            ImageUsageFlags.SampledBit | ImageUsageFlags.ColorAttachmentBit,
+            ImageUsageFlags.SampledBit | (depthOnly ? ImageUsageFlags.DepthStencilAttachmentBit : ImageUsageFlags.ColorAttachmentBit),
             MemoryPropertyFlags.DeviceLocalBit, out var color, out var memory);
         ImageView view = default;
         try
         {
-            view = CreateImageView(color, format);
+            view = CreateImageView(color, format, aspect: depthOnly ? ImageAspectFlags.DepthBit : ImageAspectFlags.ColorBit);
+            if (depthOnly)
+            {
+                target.Color = new(color, memory, view, AllocateBindlessTextureSlot(view, false), width, height, format, bytes);
+                return target;
+            }
             if (samples != SampleCountFlags.Count1Bit)
             {
                 target.MsaaBytes = CreateImage(width, height, format, ImageTiling.Optimal,
@@ -194,16 +200,36 @@ public sealed unsafe partial class VulkanRendererBackend
         }
         _meshPasses.Clear();
         ResetMeshPasses();
-        if (_meshShadowPipeline.Handle != 0) _vk.DestroyPipeline(_device, _meshShadowPipeline, null);
+        DestroyPipelines(_meshShadowPipelines);
         if (_meshPostPipeline.Handle != 0) _vk.DestroyPipeline(_device, _meshPostPipeline, null);
-        _meshShadowPipeline = _meshPostPipeline = default;
+        _meshPostPipeline = default;
     }
 
     private void CountMeshDraw(UiMeshBatch batch)
     {
         _meshCalls++;
-        _meshInstances += batch.Instances.Length;
-        _meshTriangles += (long)(batch.Geometry.Indices.Length / 3) * batch.Instances.Length;
+        _meshInstances += batch.CameraCount;
+        _meshTriangles += (long)(batch.Geometry.Indices.Length / 3) * batch.CameraCount;
+    }
+
+    /// <summary>Solid casters need no fragment stage. The depth test alone writes the map.</summary>
+    private Pipeline GetShadowPipeline(bool solid, bool skinned)
+    {
+        int index = (solid ? 1 : 0) + (skinned ? 2 : 0);
+        if (_meshShadowPipelines[index].Handle == 0)
+            fixed (Pipeline* pipeline = &_meshShadowPipelines[index])
+                CreateCustomDepthPipeline(LoadEmbeddedShader("Duxel.Vulkan.Shaders.mesh_shadow.vert.spv"),
+                    solid ? [] : LoadEmbeddedShader("Duxel.Vulkan.Shaders.mesh_shadow.frag.spv"), pipeline, DepthPass.Shadow, solid, skinned);
+        return _meshShadowPipelines[index];
+    }
+
+    private void PushMeshView(CommandBuffer cb, ulong address) =>
+        _vk.CmdPushConstants(cb, _pipelineLayout, MeshStages, MeshViewPushOffset, sizeof(ulong), &address);
+
+    private void PushJoints(CommandBuffer cb, UiMeshBatch batch, in MeshDraw draw)
+    {
+        ulong address = _meshFrameAddress + (ulong)draw.Instances + (ulong)(batch.Instances.Length * sizeof(UiMeshInstance));
+        _vk.CmdPushConstants(cb, _pipelineLayout, MeshStages, MeshViewPushOffset + sizeof(ulong), sizeof(ulong), &address);
     }
 
     private void RecordMeshPasses(CommandBuffer cb)
@@ -221,13 +247,12 @@ public sealed unsafe partial class VulkanRendererBackend
         var extent = new Extent2D((uint)color.Width, (uint)color.Height);
         var scissor = new Rect2D(new(0, 0), extent);
         var viewport = new Viewport(0, 0, color.Width, color.Height, 0, 1);
-        var clear = new ClearValue { Color = shadow ? new(1f, 1f, 1f, 1f) : default };
-        var attachment = PrepareSampledColorTarget(cb, color, target.Initialized, target.Msaa, target.MsaaView, clear);
-        var depth = PrepareDepthLayerAttachment(cb, target.Depth, target.DepthView);
+        var attachment = shadow ? default : PrepareSampledColorTarget(cb, color, target.Initialized, target.Msaa, target.MsaaView, default);
+        var depth = shadow ? PrepareSampledDepthTarget(cb, target) : PrepareDepthLayerAttachment(cb, target.Depth, target.DepthView);
         var info = new RenderingInfo
         {
             SType = StructureType.RenderingInfo, RenderArea = scissor, LayerCount = 1,
-            ColorAttachmentCount = 1, PColorAttachments = &attachment, PDepthAttachment = &depth
+            ColorAttachmentCount = shadow ? 0u : 1u, PColorAttachments = shadow ? null : &attachment, PDepthAttachment = &depth
         };
         BeginRendering(cb, &info, extent, color.Format, target.Samples);
         BindGlobalBindlessTextureSet(cb);
@@ -238,38 +263,82 @@ public sealed unsafe partial class VulkanRendererBackend
         // textures and index buffers within a pass only.
         CommandDescriptorState descriptor = default;
         Buffer lastIndices = default;
+        int lastView = -1;
         foreach (ref readonly var command in list.Commands.AsSpan())
         {
             if (command.UserData is not UiMeshBatch batch || command.Opacity <= 0) continue;
-            if (!_textures.TryGetValue(command.TextureId, out var texture))
-                throw new InvalidOperationException("Missing texture for mesh effect pass.");
-            var pipeline = shadow ? _meshShadowPipeline : SelectMeshPipeline(batch);
+            int first = shadow ? batch.ShadowStart : 0, count = shadow ? batch.Instances.Length - first : batch.CameraCount;
+            if (count == 0) continue;
+            ref readonly var draw = ref CollectionsMarshal.GetValueRefOrNullRef(_meshDraws, batch);
+            bool skinned = !batch.Joints.IsEmpty;
+            var pipeline = shadow ? GetShadowPipeline(draw.Solid, skinned) : SelectMeshPipeline(batch, draw.Solid && command.Opacity >= 1);
             if (activePipeline.Handle != pipeline.Handle)
             {
                 _vk.CmdBindPipeline(cb, PipelineBindPoint.Graphics, pipeline);
                 activePipeline = pipeline;
             }
-            var draw = _meshDraws[batch];
             var mesh = draw.Geometry;
             var push = new MeshPush
             {
-                Opacity = command.Opacity, Vertices = mesh.Vertices.Address, Frame = _meshFrameAddress + draw.Offset
+                Opacity = command.Opacity, Vertices = mesh.Vertices.Address, Instances = _meshFrameAddress + (ulong)draw.Instances
             };
-            var textureIndex = CommandTextureIndex(command, texture, false);
             _vk.CmdPushConstants(cb, _pipelineLayout, ShaderStageFlags.VertexBit, 16, (uint)sizeof(MeshPush), &push);
-            PushTextureIndexIfNeeded(cb, textureIndex, false, ref descriptor);
+            if (lastView != draw.View) PushMeshView(cb, _meshFrameAddress + (ulong)(lastView = draw.View));
+            if (skinned) PushJoints(cb, batch, draw);
+            if (!shadow || !draw.Solid)
+            {
+                if (!_textures.TryGetValue(command.TextureId, out var texture))
+                    throw new InvalidOperationException("Missing texture for mesh effect pass.");
+                PushTextureIndexIfNeeded(cb, CommandTextureIndex(command, texture, false), false, ref descriptor);
+            }
             if (!shadow && batch.Material is { } material) PushMaterial(cb, material);
             if (lastIndices.Handle != mesh.Indices.Buffer.Handle)
             {
                 _vk.CmdBindIndexBuffer(cb, mesh.Indices.Buffer, 0, IndexType.Uint32);
                 lastIndices = mesh.Indices.Buffer;
             }
-            _vk.CmdDrawIndexed(cb, (uint)batch.Geometry.Indices.Length, (uint)batch.Instances.Length, 0, 0, 0);
+            _vk.CmdDrawIndexed(cb, (uint)batch.Geometry.Indices.Length, (uint)count, 0, 0, (uint)first);
             _meshOffscreenCalls++;
             if (shadow) _meshShadowCalls++;
             else CountMeshDraw(batch);
         }
-        FinishSampledColorTarget(cb, color.Image);
+        if (shadow) FinishSampledDepthTarget(cb, color.Image);
+        else FinishSampledColorTarget(cb, color.Image);
         target.Initialized = true;
     }
+
+    private const PipelineStageFlags DepthStages = PipelineStageFlags.EarlyFragmentTestsBit | PipelineStageFlags.LateFragmentTestsBit;
+
+    private RenderingAttachmentInfo PrepareSampledDepthTarget(CommandBuffer cb, MeshTarget target)
+    {
+        // A previous submission may still read the map.
+        var barrier = DepthTargetBarrier(target.Color.Image,
+            target.Initialized ? ImageLayout.ShaderReadOnlyOptimal : ImageLayout.Undefined, ImageLayout.DepthStencilAttachmentOptimal,
+            target.Initialized ? AccessFlags.ShaderReadBit : 0,
+            AccessFlags.DepthStencilAttachmentReadBit | AccessFlags.DepthStencilAttachmentWriteBit);
+        _vk.CmdPipelineBarrier(cb, PipelineStageFlags.FragmentShaderBit | DepthStages, DepthStages, 0, 0, null, 0, null, 1, &barrier);
+        return new RenderingAttachmentInfo
+        {
+            SType = StructureType.RenderingAttachmentInfo,
+            ImageView = target.Color.View,
+            ImageLayout = ImageLayout.DepthStencilAttachmentOptimal,
+            LoadOp = AttachmentLoadOp.Clear,
+            StoreOp = AttachmentStoreOp.Store,
+            ClearValue = new ClearValue { DepthStencil = new ClearDepthStencilValue { Depth = 1f } }
+        };
+    }
+
+    private void FinishSampledDepthTarget(CommandBuffer cb, Image image)
+    {
+        EndRendering(cb);
+        var barrier = DepthTargetBarrier(image, ImageLayout.DepthStencilAttachmentOptimal, ImageLayout.ShaderReadOnlyOptimal,
+            AccessFlags.DepthStencilAttachmentWriteBit, AccessFlags.ShaderReadBit);
+        _vk.CmdPipelineBarrier(cb, DepthStages, PipelineStageFlags.FragmentShaderBit, 0, 0, null, 0, null, 1, &barrier);
+    }
+
+    private static ImageMemoryBarrier DepthTargetBarrier(Image image, ImageLayout from, ImageLayout to,
+        AccessFlags source, AccessFlags destination) => PaintGroupBarrier(image, from, to, source, destination) with
+        {
+            SubresourceRange = new(ImageAspectFlags.DepthBit, 0, 1, 0, 1)
+        };
 }

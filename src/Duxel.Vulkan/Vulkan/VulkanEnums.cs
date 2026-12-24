@@ -5,6 +5,7 @@ public enum Result : int
     Success = 0,
     NotReady = 1,
     Timeout = 2,
+    ErrorOutOfDeviceMemory = -2,
     ErrorDeviceLost = -4,
     ErrorExtensionNotPresent = -7,
     ErrorFormatNotSupported = -11,

@@ -128,6 +128,9 @@ internal sealed class NativeCompiler(Toolchain sdk, string work)
             "--js-library", Path.Combine(host, "aot.js"), "--js-library", "pal.js", "--js-library", "utils.js",
             "--js-library", Path.Combine(sdk.Native, "libSystem.Runtime.InteropServices.JavaScript.Native.js"),
             "--js-library", "host.js", "--extern-post-js", Path.Combine(sdk.Native, "libSystem.Native.Browser.extpost.js"),
+            // The optimizer otherwise merges every function with a single caller. The browser then compiles
+            // functions of hundreds of kilobytes, on the main thread when they first run.
+            "-sBINARYEN_EXTRA_PASSES=--one-caller-inline-max-function-size=300",
             "-lexports.js", "-Wl,--error-limit=0", "-Wno-unused-command-line-argument"]);
     }
 }

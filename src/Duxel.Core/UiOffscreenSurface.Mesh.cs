@@ -28,6 +28,7 @@ public sealed partial class UiOffscreenSurface
 {
     // Reuse Duxel's validation and instance/joint storage without submitting a GPU frame.
     private readonly UiMeshBatch _batch = new();
+    private readonly UiSharedMeshView _batchView = new();
     private Vertex[] _vertices = [];
     private List<int>[] _bands = [];
     private bool _drawing;
@@ -65,7 +66,8 @@ public sealed partial class UiOffscreenSurface
         _drawing = true;
         try
         {
-            _batch.Set(geometry, view, instances, default, joints);
+            _batchView.Set(view);
+            _batch.Set(geometry, _batchView, instances, default, joints);
             if (_vertices.Length < geometry.Vertices.Length) _vertices = new Vertex[geometry.Vertices.Length];
             foreach (ref readonly var instance in _batch.Instances)
             {

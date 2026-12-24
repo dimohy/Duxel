@@ -53,6 +53,16 @@
       <Code Type="Class" Language="cs" Source="$(MSBuildThisFileDirectory)DuxelCreateBrowserPreview.cs" />
     </Task>
   </UsingTask>
+  <UsingTask TaskName="DuxelPreloadBrowser" TaskFactory="RoslynCodeTaskFactory"
+             AssemblyFile="$(MSBuildToolsPath)/Microsoft.Build.Tasks.Core.dll">
+    <Task>
+      <Code Type="Class" Language="cs" Source="$(MSBuildThisFileDirectory)DuxelPreloadBrowser.cs" />
+    </Task>
+  </UsingTask>
+
+  <Target Name="DuxelPreloadBrowserFiles" AfterTargets="Publish" Condition="'$(DuxelBrowserNativeAot)' == 'true'">
+    <DuxelPreloadBrowser WebRoot="$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', '$(PublishDir)', 'wwwroot'))" />
+  </Target>
 
   <Target Name="DuxelPublishBrowser" AfterTargets="Publish"
           Condition="'$(DuxelBrowserNativeAot)' == 'true' and '$(DuxelBrowserPreview)' == 'true'">

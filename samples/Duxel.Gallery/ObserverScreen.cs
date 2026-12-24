@@ -508,6 +508,7 @@ internal sealed partial class ObserverScreen : UiScreen, IDisposable
             if (SelectedPage == _pages[index].Title)
             {
                 var page = _pages[index];
+                ui.SetTargetFrameRate(page is WindpostPage windpost ? windpost.TargetFrameRate : 0);
                 var frame = _pageFrames[index] ??= new GalleryPageFrame(page, _navigation.LabelForPage(page.Title),
                     _navigation.ApisForPage(page.Title));
                 if (!_navigationDrawer.IsOpen && _settings?.IsOpen != true)

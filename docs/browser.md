@@ -39,7 +39,7 @@ Open [Windmill Hill](http://127.0.0.1:51879/?lang=en&page=Windmill%20Hill). Drag
 - Opening the published `index.html` from disk redirects to the adjacent `preview.html`. Over HTTP or HTTPS you can omit `preview.html`. Serve `.wasm` as `application/wasm` and `.js` as `text/javascript`. Keep relative paths intact, including `_framework/`, `duxel/` and `fonts/`. If a server selects a precompressed file, it must also send the matching content encoding. Serve the original files on servers without compression support.
 - `_framework/dotnet.native.wasm` contains the compiled code. The compiler follows static entry points and trims unused code. There is no IL interpreter or ReadyToRun path. `_framework/duxel.assets` contains public resources such as fonts and examples. Serve `.br` siblings at the original URLs with `Content-Encoding: br`.
 
-In 0.7.0, the browser handles the mouse back and forward buttons, history shortcuts, address bar commands such as **Alt+D** or **Ctrl+L** where available, and zoom gestures. Gallery does not add an entry to browser history for every menu selection. With no forward entry, the forward button leaves the current page in place.
+In 0.7.0, the browser handles the mouse back and forward buttons, history shortcuts, address bar commands such as **Alt+D** or **Ctrl+L** where available, and zoom gestures. It also keeps **F5**, **F6**, **F11**, **F12** and shortcuts such as **Ctrl+S** and **Ctrl+F**, so give your app other keys. [input.js](../src/Duxel.Browser.App/wwwroot/input.js) has the full list. Gallery does not add an entry to browser history for every menu selection. With no forward entry, the forward button leaves the current page in place.
 
 ## Host a C# screen
 
@@ -68,6 +68,8 @@ NuGet imports the [build targets](../src/Duxel.Browser.App/buildTransitive/Duxel
 1. Call `BrowserApp.Initialize()` at startup as in [Program.cs](../samples/Duxel.Gallery.Browser/Program.cs). Set an `EmbeddedResource` item’s `LogicalName` to `DuxelAssets/Assets/sky.png` to mount the public file at `/Assets/sky.png` for this tab. Use a single name under `DuxelResources/` for `BrowserApp.OpenResource(name)`. Paths are case-sensitive.
 2. Call `BrowserApp.Run(screen)` and return from Main. The host processes pending inputs in order, renders scheduled frames and waits between events. Use `continuous: true` for an always-running simulation, or pass an `animate` callback. Bind an enabled `UiRelativePointer` for right-button camera motion. Pointer lock depends on browser permission.
 3. Import `start` from `./duxel/duxel.js` and pass it the canvas and loading indicator. A successful first frame sets `data-ready="true"` on the canvas. Use `window.duxel.stats` to inspect frame counts and draw statistics. Only the local test runner with a verification build can list and select Gallery pages. Follow the stylesheet link and module loading pattern in [index.html](../samples/Duxel.Gallery.Browser/wwwroot/index.html).
+
+From 0.7.1, publishing adds a link to `index.html` for every file that the start needs. The browser requests the program, the font data and all modules of the host at once instead of finding them one after another. The links go right after `<link rel="stylesheet" href="./duxel/duxel.css">`, so keep that line unchanged. If your page loads modules of its own, add a line such as `<link rel="modulepreload" href="./game.js">` for each of them.
 
 The Gallery starts with **V-Sync** and **Event-driven mode** on. For a throughput test, turn both switches off. The browser host posts one task at a time through `MessageChannel` and pauses when the WebGPU queue falls behind. The FPS counter measures how often the host submits frames. The browser decides which frames reach the display. Turn the switches back on to reduce power use. Drawing stops on a hidden tab.
 
@@ -145,10 +147,10 @@ The [recovery test](../scripts/Test-BrowserRecovery.cjs) injects frame exception
 node scripts/Test-BrowserRecovery.cjs artifacts/gallery-browser/wwwroot artifacts/browser-recovery
 ```
 
-The geometry upload test needs only Node.js. It checks which buffers the WebGPU renderer reuses with a simulated graphics device.
+The tests of the page's JavaScript need only Node.js 21 or later. With simulated graphics devices they check which buffers both renderers reuse, how they draw 3D scenes and recover from errors, and when the next frame starts.
 
 ```sh
-node --test tests/Duxel.Browser.Tests/GeometryStreams.Tests.mjs
+node --test "tests/Duxel.Browser.Tests/*.Tests.mjs"
 ```
 
 ## Check the loading screen

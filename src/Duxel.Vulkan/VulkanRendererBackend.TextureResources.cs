@@ -262,8 +262,7 @@ public sealed unsafe partial class VulkanRendererBackend
 
     private void RecordOpaqueMaterialTexture(in UiTextureUpdate update)
     {
-        if (!_standardSampleLocations
-            || update.Format != UiTextureFormat.Rgba8Unorm || !update.CoversEntireTexture
+        if (update.Format != UiTextureFormat.Rgba8Unorm || !update.CoversEntireTexture
             || IsFontTextureId(update.TextureId))
         {
             return;

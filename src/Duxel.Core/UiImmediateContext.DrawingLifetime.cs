@@ -11,7 +11,7 @@ public sealed partial class UiImmediateContext
             frame.Entry.Dirty = true;
             frame.Entry.PendingTextKeys.Clear();
         }
-        _cameraLayerDepth = 0;
+        _cameraLayerDepth = _retainedLayers = 0;
         _baseBuilder._ResetForNewFrame();
         _presentationLayers.DiscardUnpublishedDrawing();
         _builder = _baseBuilder;

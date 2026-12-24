@@ -217,6 +217,7 @@ public sealed unsafe partial class VulkanRendererBackend
         _options.DiagnosticsLog?.Invoke($"VulkanInit[Adapter] {GetPhysicalDeviceName(properties)} ({properties.DeviceType})");
         _physicalDevice = selection.Device;
         _vk.GetPhysicalDeviceMemoryProperties(_physicalDevice, out _memoryProperties);
+        SelectMeshBudget();
         _renderingMode = selection.Mode;
         _deviceApiVersion = selection.ApiVersion;
         _inlineGraphicsShaders = selection.InlineGraphicsShaders;
@@ -424,9 +425,11 @@ public sealed unsafe partial class VulkanRendererBackend
                 RuntimeDescriptorArray = 1,
             };
 
+            // With the memory model on, the atomic operations of particles.comp need the device scope.
             var memoryModel = new PhysicalDeviceVulkanMemoryModelFeatures
             {
-                SType = StructureType.PhysicalDeviceVulkanMemoryModelFeatures, PNext = &descriptorIndexingFeatures, VulkanMemoryModel = 1
+                SType = StructureType.PhysicalDeviceVulkanMemoryModelFeatures, PNext = &descriptorIndexingFeatures,
+                VulkanMemoryModel = 1, VulkanMemoryModelDeviceScope = 1
             };
             var half = new PhysicalDeviceShaderFloat16Int8Features
             {

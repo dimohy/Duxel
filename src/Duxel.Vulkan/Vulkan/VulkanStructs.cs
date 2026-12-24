@@ -122,6 +122,13 @@ public unsafe struct PhysicalDeviceMemoryProperties
             return ref ((MemoryType*)memoryTypes)[index];
         }
     }
+
+    /// <summary>The bytes of the heap that a memory type allocates from.</summary>
+    internal ulong GetHeapSize(uint memoryType)
+    {
+        fixed (byte* heaps = _memoryHeaps)
+            return ((MemoryHeap*)heaps)[GetMemoryType((int)memoryType).HeapIndex].Size;
+    }
 }
 
 [StructLayout(LayoutKind.Sequential)]

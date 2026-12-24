@@ -58,6 +58,7 @@ public sealed partial class UiState
     private int _frameCount;
     private bool _vSync = true;
     private bool _vSyncDirty;
+    private int _targetFrameRate;
     private int _msaaSamples = 4;
     private bool _rendererSettingsDirty;
     private bool _hasActiveAnimations;
@@ -330,6 +331,23 @@ public sealed partial class UiState
         _vSyncDirty = false;
         return true;
     }
+
+    /// <summary>Frames per second that are enough while the screen keeps changing, or zero to draw at every refresh of the display.
+    /// The window then draws at every second, third or later refresh, as rarely as this rate allows. 60 gives 60 on a 120 Hz display
+    /// and 72 at 144 Hz.</summary>
+    public int TargetFrameRate
+    {
+        get => _targetFrameRate;
+        set
+        {
+            ArgumentOutOfRangeException.ThrowIfNegative(value);
+            _targetFrameRate = value;
+        }
+    }
+
+    // A display can report 60 Hz and refresh at 59.94.
+    internal int RefreshesPerFrame(double refreshIntervalSeconds) =>
+        _targetFrameRate == 0 ? 1 : (int)Math.Clamp(1 / (_targetFrameRate * refreshIntervalSeconds) + .05, 1, 1000);
 
     public int MsaaSamples
     {
