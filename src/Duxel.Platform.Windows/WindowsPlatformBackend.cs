@@ -757,6 +757,7 @@ public sealed partial class WindowsPlatformBackend : IPlatformBackend, IWin32Pla
         _disposed = true;
         CancelInteractiveResizeWait();
         CloseVerticalBlankOutput();
+        _frameTimer?.Dispose();
         _imeHandler.Dispose();
         _trayIcon?.Dispose();
 

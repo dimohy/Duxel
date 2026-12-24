@@ -200,15 +200,16 @@ public sealed unsafe partial class VulkanRendererBackend
 
     private enum DepthPass { Glyph, Mesh, Shadow, Composite, Filter }
 
-    private void CreateCustomDepthPipeline(ReadOnlySpan<byte> vertexCode, ReadOnlySpan<byte> fragmentCode, Pipeline* pipeline, DepthPass pass = DepthPass.Glyph)
+    private void CreateCustomDepthPipeline(ReadOnlySpan<byte> vertexCode, ReadOnlySpan<byte> fragmentCode, Pipeline* pipeline,
+        DepthPass pass = DepthPass.Glyph, bool solid = false, bool skinned = true)
     {
         ShaderModule vertex = default, fragment = default;
         try
         {
             vertex = CreateShaderModule(vertexCode);
-            fragment = CreateShaderModule(fragmentCode);
-            CreateGraphicsPipeline(customStages: new(vertex, fragment, pass), customPipeline: pipeline,
-                targetFormat: pass == DepthPass.Shadow ? Format.R32Sfloat : null);
+            if (!fragmentCode.IsEmpty) fragment = CreateShaderModule(fragmentCode);
+            CreateGraphicsPipeline(customStages: new(vertex, fragment, pass, solid, skinned), customPipeline: pipeline,
+                targetFormat: pass == DepthPass.Shadow ? Format.Undefined : null);
         }
         finally
         {
@@ -219,7 +220,7 @@ public sealed unsafe partial class VulkanRendererBackend
         }
     }
 
-    private readonly record struct CustomDepthStages(ShaderModule Vertex, ShaderModule Fragment, DepthPass Pass);
+    private readonly record struct CustomDepthStages(ShaderModule Vertex, ShaderModule Fragment, DepthPass Pass, bool Solid, bool Skinned);
 
     [Flags]
     private enum DepthPipelines
@@ -422,7 +423,7 @@ public sealed unsafe partial class VulkanRendererBackend
             var pipelineRenderingInfo = new PipelineRenderingCreateInfo
             {
                 SType = StructureType.PipelineRenderingCreateInfo,
-                ColorAttachmentCount = 1,
+                ColorAttachmentCount = swapchainFormat == Format.Undefined ? 0u : 1u,
                 PColorAttachmentFormats = &swapchainFormat,
                 DepthAttachmentFormat = customStages?.Pass == DepthPass.Filter ? Format.Undefined : Format.D32Sfloat,
             };
@@ -449,20 +450,30 @@ public sealed unsafe partial class VulkanRendererBackend
 
             if (customStages is { } custom)
             {
-                var sampleCount = (uint)_msaaSampleCount;
-                var glyphSampleEntry = new SpecializationMapEntry { ConstantID = 0, Size = sizeof(uint) };
-                var glyphSpecialization = new SpecializationInfo
+                // Constant 0 is the sample count for glyphs and the test for holes in meshes. Constant 1 selects joints.
+                var constants = stackalloc uint[2]
                 {
-                    MapEntryCount = 1, PMapEntries = &glyphSampleEntry,
-                    DataSize = sizeof(uint), PData = &sampleCount,
+                    custom.Pass == DepthPass.Glyph ? (uint)_msaaSampleCount : custom.Solid ? 0u : 1u, custom.Skinned ? 1u : 0u
                 };
+                var entries = stackalloc SpecializationMapEntry[2]
+                {
+                    new() { ConstantID = 0, Size = sizeof(uint) },
+                    new() { ConstantID = 1, Offset = sizeof(uint), Size = sizeof(uint) }
+                };
+                var constantInfo = new SpecializationInfo
+                {
+                    MapEntryCount = 2, PMapEntries = entries, DataSize = 2 * sizeof(uint), PData = constants,
+                };
+                bool mesh = custom.Pass is DepthPass.Mesh or DepthPass.Shadow;
                 stages[0].Module = custom.Vertex;
-                stages[0].PSpecializationInfo = null;
+                stages[0].PSpecializationInfo = mesh ? &constantInfo : null;
                 stages[1].Module = custom.Fragment;
-                stages[1].PSpecializationInfo = custom.Pass == DepthPass.Glyph ? &glyphSpecialization : null;
+                stages[1].PSpecializationInfo = mesh || custom.Pass == DepthPass.Glyph ? &constantInfo : null;
+                if (custom.Fragment.Handle == 0) pipelineInfo.StageCount = 1;
+                if (custom.Pass == DepthPass.Shadow) colorBlending.AttachmentCount = 0;
                 if (custom.Pass != DepthPass.Glyph)
                 {
-                    colorBlendAttachment.BlendEnable = custom.Pass != DepthPass.Shadow;
+                    colorBlendAttachment.BlendEnable = !custom.Solid;
                     colorBlendAttachment.DstColorBlendFactor = BlendFactor.OneMinusSrcAlpha;
                     colorBlendAttachment.DstAlphaBlendFactor = BlendFactor.OneMinusSrcAlpha;
                 }

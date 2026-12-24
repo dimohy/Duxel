@@ -20,7 +20,7 @@ internal struct UiAxisDragTracker(bool screenSpace)
             return false;
 
         _candidate = eligible && ui.CanStartViewportDrag(clickRevision, out _yieldingChild);
-        _origin = screenSpace ? ui.ScreenDragPointer : input.MousePosition;
+        _origin = ui.ScreenDragPointer;
         _last = _velocity = 0;
         _lastTime = ui.DragInputTime;
         return _candidate;
@@ -43,7 +43,7 @@ internal struct UiAxisDragTracker(bool screenSpace)
         if (!_candidate || IsActive || input.LeftMousePressed)
             return null;
 
-        var movement = Displacement(screenSpace ? ui.ScreenDragPointer : input.MousePosition);
+        var movement = Displacement(ui);
         if (Intent(movement) is not { } intent)
             return null;
 
@@ -68,7 +68,7 @@ internal struct UiAxisDragTracker(bool screenSpace)
             return null;
 
         var input = ui.DragPointer;
-        var movement = Displacement(screenSpace ? ui.ScreenDragPointer : input.MousePosition);
+        var movement = Displacement(ui);
         var main = horizontal ? movement.X : movement.Y;
         var ownsPointer = enabled && ui.MaintainViewportDrag(id, coalesce);
         if (ownsPointer && !input.LeftMouseReleased && input.LeftMouseDown)
@@ -88,14 +88,14 @@ internal struct UiAxisDragTracker(bool screenSpace)
         var pointer = ui.DragPointer;
         if (pointer.LeftMousePressed && hit.Held && ui.CanTrackViewportDrag)
         {
-            _origin = screenSpace ? ui.ScreenDragPointer : pointer.MousePosition;
+            _origin = ui.ScreenDragPointer;
             _last = _velocity = 0;
             _lastTime = _lastSample = ui.DragInputTime;
             _candidate = IsActive = true;
             return new(UiDragPhase.Started, 0, 0, 0);
         }
         if (!IsActive) return null;
-        var move = Displacement(screenSpace ? ui.ScreenDragPointer : pointer.MousePosition);
+        var move = Displacement(ui);
         var main = horizontal ? move.X : move.Y;
         var cross = horizontal ? move.Y : move.X;
         bool lost = !ui.CanContinueViewportDrag || !ui.IsHostWindowActive || ui.DirectContactCancelled
@@ -132,6 +132,11 @@ internal struct UiAxisDragTracker(bool screenSpace)
         return new(phase, total, delta, time - _lastTime <= .12 ? _velocity : 0);
     }
 
-    private readonly UiVector2 Displacement(UiVector2 position)
-        => new(position.X - _origin.X, position.Y - _origin.Y);
+    // The surface may slide below a resting pointer, which is not a drag. So only its size and direction count, never its place.
+    private readonly UiVector2 Displacement(UiImmediateContext ui)
+    {
+        var position = ui.ScreenDragPointer;
+        var movement = new UiVector2(position.X - _origin.X, position.Y - _origin.Y);
+        return screenSpace ? movement : ui.FromScreenMovement(movement);
+    }
 }

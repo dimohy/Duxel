@@ -102,7 +102,7 @@ test("an error uploads retained geometry and clip records again", t => {
     const live = s.device.live.size;
     assert.deepEqual(frame(),[0,0]);
     s.device.error = 0x505;
-    t.mock.timers.tick(1000);
+    for (let i=0;i<4;i++) t.mock.timers.tick(250);
     assert.deepEqual(errors,["WebGL error 0x505"]);
     assert.deepEqual(frame(),[1920,1]);
     assert.deepEqual(frame(),[0,0]);

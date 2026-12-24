@@ -193,6 +193,10 @@ internal static class GalleryApiCalls
             var effects = view.PostEffects with { RenderScale = scale };
             ui.SubmitMeshBuffer(mesh, view with { PostEffects = effects }, instances);
         }),
+        "UiImmediateContext.SetTargetFrameRate" => Draw((UiImmediateContext ui, bool playing) =>
+        {
+            ui.SetTargetFrameRate(playing ? 60 : 30);
+        }),
         "UiTextureFeatures.PreferredColorFormat" or "UiBlockTexture.ReadKtx2" or "UiBlockTexture.CreateTextureUpdate" =>
             Draw((UiImmediateContext ui, Func<UiTextureFormat, Stream> open, UiState<UiTextureId> image) =>
         {

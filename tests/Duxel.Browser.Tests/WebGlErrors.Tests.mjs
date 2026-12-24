@@ -4,13 +4,17 @@ import { test } from "node:test";
 import { webGlScreen } from "./SimulatedWebGl.mjs";
 
 // The error checks read performance.now(). The simulated clock drives both that and the timers.
+// Its steps are short, because a timer that another one starts never runs in the same step.
 function clock(t) {
     let now = 1000;
     t.mock.timers.enable({apis:["setTimeout"]});
     t.mock.method(performance,"now",() => now);
     return ms => {
-        now += ms;
-        t.mock.timers.tick(ms);
+        for (const end = now+ms; now<end;) {
+            const step = Math.min(250,end-now);
+            now += step;
+            t.mock.timers.tick(step);
+        }
     };
 }
 
@@ -24,6 +28,54 @@ function errorScreen() {
     queries();
     return {...s,errors,queries};
 }
+
+// As duxel.js does for each displayed frame. The GPU finishes the frame before the next one, unless it is late.
+// Returns how often the start of a frame checked for errors.
+function animate(s,pass,frames,late = false) {
+    let checks = 0;
+    for (let i=0;i<frames;i++) {
+        s.renderer.pollErrors();
+        checks += s.queries();
+        if (s.errors.length) break;
+        s.frame();
+        assert.equal(s.queries(),0,"A drawn frame never waits for the GPU process");
+        if (!late) for (const fence of s.device.fences) fence.signaled = true;
+        pass(10);
+        assert.equal(s.queries(),0,"No timer waits for it while frames follow each other");
+        assert(s.device.fences.size<=1);
+    }
+    return checks;
+}
+
+test("an animation checks only after the GPU has finished a frame", t => {
+    const pass = clock(t), s = errorScreen();
+    assert.equal(animate(s,pass,1000),38,"About four times in a second");
+    s.device.error = 0x500;
+    assert.equal(animate(s,pass,30),1);
+    assert.deepEqual(s.errors,["WebGL error 0x500"]);
+});
+
+test("a GPU that is always late is checked only after an allocation", t => {
+    const pass = clock(t), s = errorScreen(), pixels = s.heap.put(new Uint8Array(400));
+    const texture = (kind,size) => s.renderer.texture(20,kind,0,size,size,0,0,size,size,pixels,size*size*4,false,false,false);
+    assert.equal(animate(s,pass,1000,true),1,"The first frames allocate");
+    // Same storage, so nothing new can fail.
+    texture(0,8);
+    assert.equal(animate(s,pass,1000,true),1);
+    texture(1,8);
+    texture(0,8);
+    assert.equal(animate(s,pass,1000,true),0);
+    const stream = size => s.renderer.upload(2,pixels,size);
+    stream(320);
+    assert.equal(animate(s,pass,1000,true),1);
+    stream(160);
+    stream(320);
+    assert.equal(animate(s,pass,1000,true),0);
+    texture(0,10);
+    s.device.error = 0x505;
+    assert.equal(animate(s,pass,1000,true),1);
+    assert.deepEqual(s.errors,["WebGL error 0x505"]);
+});
 
 test("drawn frames do not wait for the GPU process", t => {
     const pass = clock(t), s = errorScreen();

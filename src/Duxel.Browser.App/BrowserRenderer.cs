@@ -10,13 +10,12 @@ namespace Duxel.Browser;
 /// <summary>Browser renderers borrow pinned memory for the duration of each synchronous call only.</summary>
 internal static unsafe partial class BrowserRenderer
 {
-    private static readonly ConditionalWeakTable<UiMeshGeometry, GeometryHandle> Models = new();
     private static readonly ConditionalWeakTable<string, GeometryHandle> Layers = new();
     private static readonly ConditionalWeakTable<UiBackdropFilterProgram, GeometryHandle> Filters = new();
-    private static int _nextModel;
+    private static int _nextHandle;
     private static ulong _sequence;
     private static long _previousSubmit;
-    private sealed class GeometryHandle { public int Id { get; } = ++_nextModel; }
+    private sealed class GeometryHandle { public int Id { get; } = ++_nextHandle; }
 
     // Submit the visible frame first. A filter used in that frame already has a handle.
     internal static void PrepareFilters(HashSet<UiBackdropFilterProgram> pending)
@@ -38,9 +37,9 @@ internal static unsafe partial class BrowserRenderer
         if (!_initialized)
         {
             _webGpu = IsWebGpu();
-            if (!_webGpu) Configure(ReadShader("imgui_brush_stack"), ReadShader("imgui_patterned_ripple"));
             _initialized = true;
         }
+        _frameTime = Environment.TickCount64;
         PlanRepairs(data, background, canvasExtent);
         UpdateOutlines(data);
         if (_repairs.Count == 0 && data.TextureUpdates.Count == 0)
@@ -95,11 +94,13 @@ internal static unsafe partial class BrowserRenderer
             fixed (byte* pixels = payload.Span)
                 Texture(id, (int)update.Kind, (int)(glyph ? UiTextureFormat.Rgba8Unorm : update.Format), update.Width, update.Height,
                     update.X, update.Y, update.RegionWidth, update.RegionHeight, (int)pixels, payload.Length,
-                    update.IsColorImage, update.PreserveColorChannels);
+                    update.IsColorImage, update.PreserveColorChannels,
+                    update.Format is UiTextureFormat.Rgba8Unorm or UiTextureFormat.Rgba8Srgb && IsOpaque(payload.Span));
         }
         if (_repairs.Count != 0)
             RenderLists(0, new(data.DisplayPos.X, data.DisplayPos.Y, data.DisplaySize.X, data.DisplaySize.Y), 0, 0, data.DrawLists);
         var stats = End();
+        TrimModels();
         // The browser owns the compositor. Measure submissions, not GPU completion or display refresh.
         long now = Stopwatch.GetTimestamp();
         double interval = _previousSubmit == 0 ? 0 : Stopwatch.GetElapsedTime(_previousSubmit, now).TotalSeconds;
@@ -144,7 +145,9 @@ internal static unsafe partial class BrowserRenderer
         UiRect* areas = stackalloc UiRect[UiRepaintRegions.Capacity];
         for (int i = 0; i < count; i++)
             areas[i] = _repairs[i];
-        Target(target, bounds.X, bounds.Y, bounds.Width, bounds.Height, width, height, (int)areas, count);
+        // Without a history, the next frame draws the whole canvas again. A paint group is always drawn as a whole.
+        bool onePass = _webGpu && (target != 0 || !_hasHistory) && StaysOpen(lists);
+        Target(target, bounds.X, bounds.Y, bounds.Width, bounds.Height, width, height, (int)areas, count, onePass);
         for (int i = 0; i < lists.Count; i++)
         {
             var list = lists[i];
@@ -239,24 +242,46 @@ internal static unsafe partial class BrowserRenderer
                     } while (mask != 0);
                     continue;
                 }
-                if (command.UserData is UiMeshBatch batch && (batch.View.ShadowMap.Enabled || batch.View.PostEffects.Enabled))
+                if (command.UserData is UiMeshBatch)
                 {
-                    int end = j + 1;
-                    while (end < commands.Length && commands[end].UserData is UiMeshBatch next
-                        && next.View == batch.View && commands[end].ClipRect == clip)
-                        ++end;
-                    DrawScene(commands[j..end], batch.View);
+                    int end = SceneEnd(commands, j);
+                    DrawScene(commands[j..end]);
                     j = end - 1;
                     continue;
                 }
                 ApplyState(command);
-                if (command.UserData is UiGpuParticleFrame particles)
-                    DrawParticles(particles);
-                else
-                    DrawMesh((UiMeshBatch)command.UserData);
+                DrawParticles((UiGpuParticleFrame)command.UserData);
             }
             if (pending != 0) DrawBatch((int)records, pending);
         }
+    }
+
+    // True when one pass can draw all lists of a target, so that its samples never have to leave the GPU tiles.
+    // A filter reads the picture so far. Scenes with a pass of their own use the same textures one after another,
+    // so only the first of them can render before the pass of the target.
+    private static bool StaysOpen(IReadOnlyList<UiDrawList> lists)
+    {
+        bool prepared = false;
+        for (int i = 0; i < lists.Count; i++)
+        {
+            var commands = lists[i].Commands.AsSpan();
+            for (int j = 0; j < commands.Length; j++)
+            {
+                ref readonly var command = ref commands[j];
+                if (command.Callback is not null || command.UserData is UiBackdropFilterDraw) return false;
+                if (command.UserData is not UiMeshBatch batch || command.Opacity <= 0
+                    || command.ClipRect.Width <= 0 || command.ClipRect.Height <= 0)
+                    continue;
+                int end = SceneEnd(commands, j);
+                if (batch.SharedView.Value.PostEffects.Enabled || CastsShadows(commands[j..end]))
+                {
+                    if (prepared) return false;
+                    prepared = true;
+                }
+                j = end - 1;
+            }
+        }
+        return true;
     }
 
     // A partial frame has no callbacks, meshes or particles, and _previous has one entry for each command
@@ -289,45 +314,6 @@ internal static unsafe partial class BrowserRenderer
             checked((int)command.CircleCutoutIndexPlusOne), command.IsBackdropComposite, repair);
     }
 
-    // Adjacent batches in a mesh layer share the light camera, depth and post-processing surface.
-    private static void DrawScene(ReadOnlySpan<UiDrawCommand> commands, UiMeshView view)
-    {
-        for (int phase = view.ShadowMap.Enabled ? 0 : 1; phase < 2; phase++)
-        {
-            Scene(phase, view.ShadowMap.Resolution, view.PostEffects.Enabled, view.PostEffects.RenderScale);
-            foreach (ref readonly var command in commands)
-            {
-                ApplyState(command);
-                DrawMesh((UiMeshBatch)command.UserData!);
-            }
-        }
-        Scene(2, 0, view.PostEffects.Enabled, view.PostEffects.RenderScale);
-    }
-
-    [JSImport("gl.scene", "duxel")]
-    private static partial void Scene(int phase, int shadowResolution, bool effects, float renderScale);
-
-    private static void DrawMesh(UiMeshBatch mesh)
-    {
-        var material = mesh.Material;
-        var decoder = material?.Decoder;
-        int id = Models.GetValue(mesh.Geometry, static _ => new()).Id;
-        if (!HasModel(id))
-        {
-            fixed (UiMeshVertex* vertices = mesh.Geometry.Vertices)
-            fixed (uint* indices = mesh.Geometry.Indices)
-                Model(id, (int)vertices, mesh.Geometry.Vertices.Length * sizeof(UiMeshVertex),
-                    (int)indices, mesh.Geometry.Indices.Length);
-        }
-        var view = mesh.View;
-        fixed (UiMeshInstance* instances = mesh.Instances)
-        fixed (Matrix4x4* joints = mesh.Joints)
-        fixed (float* weights = decoder?.Weights)
-            Mesh(id, (int)&view, (int)instances, mesh.Instances.Length, (int)joints, mesh.Joints.Length,
-                (int)(material?.Second.Value ?? 0), (int)(material?.Third.Value ?? 0), (int)(material?.Fourth.Value ?? 0),
-                (int)weights, decoder?.ModelBytes ?? 0, decoder?.Width ?? 0, decoder?.Activation ?? 0);
-    }
-
     private static void Stream<T>(int target, ReadOnlySpan<T> storage, int geometry, ulong stamp) where T : unmanaged
     {
         if (storage.IsEmpty) return;
@@ -350,15 +336,6 @@ internal static unsafe partial class BrowserRenderer
     private static partial int TextureFeatures();
     [JSImport("gl.isWebGpu", "duxel")]
     private static partial bool IsWebGpu();
-    private static string ReadShader(string name)
-    {
-        using var stream = BrowserApp.OpenResource("Shaders." + name);
-        using var reader = new StreamReader(stream);
-        return reader.ReadToEnd();
-    }
-
-    [JSImport("gl.configure", "duxel")]
-    private static partial void Configure(string compositing, string ripple);
     [JSImport("gl.defineFilter", "duxel")]
     private static partial void DefineFilter(int id, string shader, bool prepare);
     [JSImport("gl.filter", "duxel")]
@@ -377,24 +354,17 @@ internal static unsafe partial class BrowserRenderer
     [JSImport("gl.highlight", "duxel")]
     private static partial void Highlight(int outlines, int count);
     [JSImport("gl.target", "duxel")]
-    private static partial void Target(int id, float x, float y, float w, float h, int width, int height, int areas, int count);
+    private static partial void Target(int id, float x, float y, float w, float h, int width, int height, int areas, int count, bool onePass);
     [JSImport("gl.layer", "duxel")]
     private static partial void Layer(int matrix, float x, float y, float w, float h, bool depth, int scope);
     [JSImport("gl.upload", "duxel")]
     private static partial void Upload(int target, int pointer, int length, int geometry, int stampLow, int stampHigh);
     [JSImport("gl.texture", "duxel")]
     private static partial void Texture(int id, int kind, int format, int width, int height,
-        int x, int y, int w, int h, int pointer, int length, bool color, bool raw);
+        int x, int y, int w, int h, int pointer, int length, bool color, bool raw, bool opaque);
     [JSImport("gl.state", "duxel")]
     private static partial void SetState(float x, float y, float width, float height, float dx, float dy,
         float opacity, int texture, int secondary, bool tint, int clipIndex, bool backdrop, int repair);
     [JSImport("gl.batch", "duxel")]
     private static partial void DrawBatch(int records, int count);
-    [JSImport("gl.hasModel", "duxel")]
-    private static partial bool HasModel(int id);
-    [JSImport("gl.model", "duxel")]
-    private static partial void Model(int id, int vertices, int size, int indices, int count);
-    [JSImport("gl.mesh", "duxel")]
-    private static partial void Mesh(int id, int view, int instances, int count, int joints, int paletteSize,
-        int normal, int arm, int fourth, int weights, int bytes, int width, int activation);
 }

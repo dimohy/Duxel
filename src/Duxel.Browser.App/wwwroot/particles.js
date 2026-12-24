@@ -113,16 +113,15 @@ void main() {
 }
 `;
 
-export function particleRenderer(gl, program, newTexture, runtime) {
-    const step = program(stepVertex,stepFragment), draw = program(drawVertex,drawFragment);
+export function particleRenderer(gl, link, ready, newTexture, runtime) {
     const pitch = 256;
-    for (const p of [step,draw]) {
-        gl.useProgram(p.id);
+    function samplers(p) {
         gl.uniform1i(p.locations,3);
         gl.uniform1i(p.motions,4);
         gl.uniform1i(p.seeds,5);
         gl.uniform1i(p.pitch,pitch);
     }
+    const step = link(stepVertex,stepFragment,samplers), draw = link(drawVertex,drawFragment,samplers);
     const systems = new Map();
     function storage(w,h) {
         const tex = newTexture(gl.NEAREST);
@@ -176,7 +175,7 @@ export function particleRenderer(gl, program, newTexture, runtime) {
         gl.disable(gl.BLEND);
         gl.disable(gl.DEPTH_TEST);
         gl.disable(gl.SCISSOR_TEST);
-        gl.useProgram(step.id);
+        gl.useProgram(ready(step).id);
         gl.bindVertexArray(step.vao);
         gl.viewport(0,0,pitch,rows);
         gl.uniform1i(step.count,count);
@@ -211,7 +210,6 @@ export function particleRenderer(gl, program, newTexture, runtime) {
     }
     function dispose() {
         for (const s of systems.values()) release(s);
-        for (const p of [draw,step]) gl.deleteVertexArray(p.vao);
     }
     return {render,drop,dispose};
 }

@@ -14,6 +14,8 @@ public sealed unsafe partial class VulkanRendererBackend
         /// <summary>The depth mode changed and the next paint selection must bind a pipeline.</summary>
         public bool BindPending;
         public Pipeline MeshPipeline;
+        /// <summary>The address of the mesh view that replaced a part of the pushed layer transform, or zero.</summary>
+        public ulong MeshView;
         public bool MaterialDepthMask;
         public bool CircleCutoutEnabled;
         public bool BackdropCompositeEnabled;

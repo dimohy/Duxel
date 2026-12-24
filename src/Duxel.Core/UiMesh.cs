@@ -1,5 +1,7 @@
 using System.Numerics;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
+using System.Runtime.Intrinsics;
 
 namespace Duxel.Core;
 
@@ -31,34 +33,77 @@ public sealed class UiMeshGeometry
     public Vector3 Minimum { get; }
     public Vector3 Maximum { get; }
 
+    /// <summary>The alpha of every vertex, from 0 to 1, or zero when they differ. Renderers use it to find surfaces
+    /// without holes. At the edge of a triangle, multisampling can extrapolate a varying alpha below its smallest value.</summary>
+    internal float SharedAlpha { get; }
+
+    /// <summary>What the browser renderer keeps about its GPU copy, so that it does not look it up for every draw.</summary>
+    internal object? BrowserModel { get; set; }
+
     public UiMeshGeometry(ReadOnlySpan<UiMeshVertex> vertices, ReadOnlySpan<uint> indices)
+        : this(vertices.ToArray(), indices.ToArray(), 0)
     {
-        if (vertices.IsEmpty || indices.IsEmpty || indices.Length % 3 != 0)
+    }
+
+    /// <summary>Use both arrays as they are instead of copying them. Do not change them afterwards.</summary>
+    public static UiMeshGeometry Wrap(UiMeshVertex[] vertices, uint[] indices)
+    {
+        ArgumentNullException.ThrowIfNull(vertices);
+        ArgumentNullException.ThrowIfNull(indices);
+        return new(vertices, indices, 0);
+    }
+
+    private UiMeshGeometry(UiMeshVertex[] vertices, uint[] indices, int joints)
+    {
+        if (vertices.Length == 0 || indices.Length == 0 || indices.Length % 3 != 0)
             throw new ArgumentException("A mesh needs vertices and complete indexed triangles.");
-        _vertices = vertices.ToArray();
-        _indices = indices.ToArray();
-        var min = _vertices[0].Position;
+        _vertices = vertices;
+        _indices = indices;
+        // Position, normal and UV are eight consecutive numbers. The fourth lane of the bounds is not used.
+        var min = Unsafe.As<UiMeshVertex, Vector4>(ref vertices[0]);
         var max = min;
-        foreach (ref readonly var vertex in Vertices)
+        var zero = Vector4.Zero;
+        uint alpha = vertices[0].Color.Rgba >> 24, varying = 0;
+        bool valid = true;
+        foreach (ref var vertex in vertices.AsSpan())
         {
-            if (!UiMeshBatch.Finite(vertex.Position) || !UiMeshBatch.Finite(vertex.Normal)
-                || vertex.Normal.LengthSquared() < 1e-12f || !float.IsFinite(vertex.Normal.LengthSquared())
-                || !float.IsFinite(vertex.UV.X) || !float.IsFinite(vertex.UV.Y))
-                throw new ArgumentException("Expected finite positions, nonzero normals and finite UV coordinates.", nameof(vertices));
-            min = Vector3.Min(min, vertex.Position);
-            max = Vector3.Max(max, vertex.Position);
+            ref var numbers = ref Unsafe.As<UiMeshVertex, Vector4>(ref vertex);
+            // Zero stays zero as long as every number is finite.
+            zero += numbers * 0 + Unsafe.Add(ref numbers, 1) * 0;
+            min = Vector4.Min(min, numbers);
+            max = Vector4.Max(max, numbers);
+            float length = vertex.Normal.LengthSquared();
+            valid &= length >= 1e-12f && length <= float.MaxValue;
+            varying |= vertex.Color.Rgba >> 24 ^ alpha;
             var weights = vertex.Weights;
             if (weights == default) continue;
             if (!UiMeshBatch.Finite(weights) || Vector4.Min(weights, Vector4.Zero) != Vector4.Zero
                 || MathF.Abs(Vector4.Dot(weights, Vector4.One) - 1) > 0.0001f)
                 throw new ArgumentException("Skinning weights must be nonnegative and sum to one.", nameof(vertices));
             for (var i = 0; i < 4; i++)
-                if (weights[i] > 0) RequiredJoints = Math.Max(RequiredJoints, 1 + (int)((vertex.Joints >> (8 * i)) & 255));
+                if (weights[i] > 0) joints = Math.Max(joints, 1 + (int)((vertex.Joints >> (8 * i)) & 255));
         }
-        foreach (var index in _indices)
-            if (index >= _vertices.Length) throw new ArgumentOutOfRangeException(nameof(indices));
-        Minimum = min;
-        Maximum = max;
+        if (!valid || zero != Vector4.Zero)
+            throw new ArgumentException("Expected finite positions, nonzero normals and finite UV coordinates.", nameof(vertices));
+        if (Highest(indices) >= (uint)vertices.Length) throw new ArgumentOutOfRangeException(nameof(indices));
+        RequiredJoints = joints;
+        Minimum = min.AsVector128().AsVector3();
+        Maximum = max.AsVector128().AsVector3();
+        SharedAlpha = varying == 0 ? alpha / 255f : 0;
+    }
+
+    private static uint Highest(ReadOnlySpan<uint> values)
+    {
+        uint highest = 0;
+        if (values.Length >= Vector<uint>.Count)
+        {
+            var wide = Vector<uint>.Zero;
+            for (; values.Length >= Vector<uint>.Count; values = values[Vector<uint>.Count..])
+                wide = Vector.Max(wide, new Vector<uint>(values));
+            for (int i = 0; i < Vector<uint>.Count; i++) highest = Math.Max(highest, wide[i]);
+        }
+        foreach (uint value in values) highest = Math.Max(highest, value);
+        return highest;
     }
 }
 
@@ -117,6 +162,45 @@ public readonly record struct UiMeshView(
     public UiMeshPostEffects PostEffects { get; init; }
 }
 
+/// <summary>The passes that draw an instance. An object outside the picture can still cast a shadow into it,
+/// and an object outside the shadow map cannot.</summary>
+[Flags]
+public enum UiMeshPasses { Camera = 1, Shadow = 2, All = Camera | Shadow }
+
+/// <summary>A checked view that the batches of a scene share, so that they neither copy nor check it again.</summary>
+internal sealed class UiSharedMeshView
+{
+    public UiMeshView Value;
+
+    public void Set(in UiMeshView view)
+    {
+        if (!UiMeshBatch.Finite(view.ViewProjection) || !UiMeshBatch.Finite(view.Eye) || !UiMeshBatch.Finite(view.ToLight)
+            || !UiMeshBatch.Finite(view.LightColor) || !UiMeshBatch.Finite(view.FogColor) || view.ToLight.LengthSquared() < 1e-12f
+            || !float.IsFinite(view.ToLight.LengthSquared()) || !Nonnegative(view.Ambient)
+            || !Nonnegative(view.Intensity) || !Nonnegative(view.FogDensity) || !Nonnegative(view.FogStart))
+            throw new ArgumentException("Invalid camera, lighting or fog.", nameof(view));
+        var point = view.PointLight;
+        if (!UiMeshBatch.Finite(point.Position) || !UiMeshBatch.Finite(point.Color) || Vector3.Min(point.Color, Vector3.Zero) != Vector3.Zero ||
+            !Nonnegative(point.Intensity) || !Nonnegative(point.Range) || (point.Intensity > 0 && point.Range <= 0))
+            throw new ArgumentException("Invalid point light.", nameof(view));
+        var shadow = view.ShadowMap;
+        if (!Unit(shadow.Strength) || !Unit(shadow.Bias) || !Nonnegative(shadow.NormalBias) ||
+            !UiMeshBatch.Finite(shadow.ViewProjection) || (shadow.Resolution != 0 &&
+            (shadow.Resolution is < 128 or > 4096 || !BitOperations.IsPow2(shadow.Resolution))) ||
+            (shadow.Enabled && (shadow.Resolution == 0 || !Matrix4x4.Invert(shadow.ViewProjection, out _))))
+            throw new ArgumentException("Invalid shadow projection, strength, bias or resolution.", nameof(view));
+        if (!UiMeshBatch.ValidEffects(view.PostEffects))
+            throw new ArgumentException("Invalid mesh post-processing settings.", nameof(view));
+        Value = view;
+    }
+
+    public bool Holds(in UiMeshView view) => MemoryMarshal.AsBytes(new ReadOnlySpan<UiMeshView>(in Value))
+        .SequenceEqual(MemoryMarshal.AsBytes(new ReadOnlySpan<UiMeshView>(in view)));
+
+    internal static bool Nonnegative(float v) => v >= 0 && float.IsFinite(v);
+    internal static bool Unit(float v) => v is >= 0 and <= 1;
+}
+
 /// <summary>Snapshot of an indexed, instanced draw. All instances share a texture and an optional skin pose.</summary>
 public sealed class UiMeshBatch
 {
@@ -124,15 +208,31 @@ public sealed class UiMeshBatch
     private PooledBuffer<UiMeshInstance>? _transferred;
     private Matrix4x4[] _joints = [];
     private int _instanceCount, _jointCount;
+    private bool _cutByColor, _cutByTexture;
     private UiMeshGeometry? _geometry;
+    private UiSharedMeshView? _view;
     public UiMeshGeometry Geometry => _geometry ?? throw new ObjectDisposedException(nameof(UiMeshBatch));
-    public UiMeshView View { get; private set; }
+    public UiMeshView View => _view?.Value ?? default;
     public UiTextureId Texture { get; private set; }
     public UiMeshMaterial? Material { get; private set; }
+    /// <summary>An instance that the camera and the shadow map draw can appear once for each of them.</summary>
     public ReadOnlySpan<UiMeshInstance> Instances => _transferred is { Count: > 0 }
         ? _transferred.AsSpan() : _instances.AsSpan(0, _instanceCount);
     public ReadOnlySpan<Matrix4x4> Joints => _joints.AsSpan(0, _jointCount);
     internal bool FrameOwned { get; }
+    internal UiSharedMeshView SharedView => _view ?? throw new ObjectDisposedException(nameof(UiMeshBatch));
+
+    /// <summary>The camera draws the first instances.</summary>
+    internal int CameraCount { get; private set; }
+
+    /// <summary>The shadow map draws the last instances, starting with this one. Nothing casts a shadow at the instance count.</summary>
+    internal int ShadowStart { get; private set; }
+
+    /// <summary>Some instance is a projected shadow, which blends with what lies below it.</summary>
+    internal bool Blends { get; private set; }
+
+    /// <summary>No sample can fall below its cutoff, so a renderer can test depth before shading and skip blending.</summary>
+    internal bool IsSolid(bool opaqueTexture) => !_cutByColor && (opaqueTexture || !_cutByTexture);
 
     internal UiMeshBatch() => FrameOwned = true;
 
@@ -141,50 +241,68 @@ public sealed class UiMeshBatch
         => Set(geometry, view, instances, texture, joints);
 
     internal UiMeshBatch(UiMeshGeometry geometry, UiMeshView view, ReadOnlySpan<UiMeshInstance> instances,
-        UiTextureId texture, ReadOnlySpan<Matrix4x4> joints, UiMeshMaterial? material)
-        => Set(geometry, view, instances, texture, joints, material: material);
+        UiTextureId texture, ReadOnlySpan<Matrix4x4> joints, UiMeshInstanceBuffer? source, UiMeshMaterial? material)
+        => Set(geometry, view, instances, texture, joints, source, material);
+
+    /// <summary>A copy that outlives the frame of its source.</summary>
+    internal UiMeshBatch(UiMeshBatch source)
+    {
+        _geometry = source.Geometry;
+        _view = new() { Value = source.SharedView.Value };
+        Texture = source.Texture;
+        Material = source.Material;
+        _instances = source.Instances.ToArray();
+        _joints = source.Joints.ToArray();
+        (_instanceCount, _jointCount) = (_instances.Length, _joints.Length);
+        (CameraCount, ShadowStart, Blends) = (source.CameraCount, source.ShadowStart, source.Blends);
+        (_cutByColor, _cutByTexture) = (source._cutByColor, source._cutByTexture);
+    }
 
     internal void Set(UiMeshGeometry geometry, in UiMeshView view, ReadOnlySpan<UiMeshInstance> instances,
+        UiTextureId texture, ReadOnlySpan<Matrix4x4> joints, UiMeshInstanceBuffer? source = null, UiMeshMaterial? material = null)
+    {
+        var shared = new UiSharedMeshView();
+        shared.Set(view);
+        Set(geometry, shared, instances, texture, joints, source, material);
+    }
+
+    internal void Set(UiMeshGeometry geometry, UiSharedMeshView view, ReadOnlySpan<UiMeshInstance> instances,
         UiTextureId texture, ReadOnlySpan<Matrix4x4> joints, UiMeshInstanceBuffer? source = null, UiMeshMaterial? material = null)
     {
         ArgumentNullException.ThrowIfNull(geometry);
         if (instances.IsEmpty) throw new ArgumentException("At least one instance is required.", nameof(instances));
         if (joints.Length < geometry.RequiredJoints || joints.Length > 256)
             throw new ArgumentException("The joint palette does not cover the mesh or exceeds 256 joints.", nameof(joints));
-        if (!Finite(view.ViewProjection) || !Finite(view.Eye) || !Finite(view.ToLight)
-            || !Finite(view.LightColor) || !Finite(view.FogColor) || view.ToLight.LengthSquared() < 1e-12f
-            || !float.IsFinite(view.ToLight.LengthSquared()) || !Nonnegative(view.Ambient)
-            || !Nonnegative(view.Intensity) || !Nonnegative(view.FogDensity) || !Nonnegative(view.FogStart))
-            throw new ArgumentException("Invalid camera, lighting or fog.", nameof(view));
-        var point = view.PointLight;
-        if (!Finite(point.Position) || !Finite(point.Color) || Vector3.Min(point.Color, Vector3.Zero) != Vector3.Zero ||
-            !Nonnegative(point.Intensity) || !Nonnegative(point.Range) || (point.Intensity > 0 && point.Range <= 0))
-            throw new ArgumentException("Invalid point light.", nameof(view));
-        var shadow = view.ShadowMap;
-        if (!Unit(shadow.Strength) || !Unit(shadow.Bias) || !Nonnegative(shadow.NormalBias) ||
-            !Finite(shadow.ViewProjection) || (shadow.Resolution != 0 &&
-            (shadow.Resolution is < 128 or > 4096 || !BitOperations.IsPow2(shadow.Resolution))) ||
-            (shadow.Enabled && (shadow.Resolution == 0 || !Matrix4x4.Invert(shadow.ViewProjection, out _))))
-            throw new ArgumentException("Invalid shadow projection, strength, bias or resolution.", nameof(view));
-        if (!ValidEffects(view.PostEffects))
-            throw new ArgumentException("Invalid mesh post-processing settings.", nameof(view));
+        bool cutByColor = false, cutByTexture = false;
+        int shadows = 0;
         foreach (ref readonly var instance in instances)
         {
-            if (!Finite(instance.World) || !Finite(instance.Tint) || !Unit(instance.Roughness)
-                || !Unit(instance.Metallic) || !Nonnegative(instance.AlphaCutoff) || !Enum.IsDefined(instance.Shader))
+            if (!Finite(instance.World) || !Finite(instance.Tint) || !UiSharedMeshView.Unit(instance.Roughness)
+                || !UiSharedMeshView.Unit(instance.Metallic) || !UiSharedMeshView.Nonnegative(instance.AlphaCutoff)
+                || (uint)instance.Shader > (uint)UiMeshShader.Shadow)
                 throw new ArgumentException("Invalid instance transform or material.", nameof(instances));
+            if (instance.Shader == UiMeshShader.Shadow) shadows++;
+            if (instance.AlphaCutoff <= 0) continue;
+            cutByTexture = true;
+            // Leave some room for the rounding of interpolated colors.
+            cutByColor |= !(MathF.Min(1, instance.Tint.W * geometry.SharedAlpha) > instance.AlphaCutoff * 1.0001f);
         }
         foreach (ref readonly var joint in joints)
             if (!Finite(joint)) throw new ArgumentException("Invalid joint matrix.", nameof(joints));
+        // Projected shadows blend, so their order counts. They never cast a shadow themselves.
+        int count = instances.Length;
+        (CameraCount, ShadowStart) = shadows > 0 || source is null ? (count, shadows == count ? count : 0) : source.Arrange();
+        Blends = shadows > 0;
+        (_cutByColor, _cutByTexture) = (cutByColor || shadows > 0, cutByTexture);
         _geometry = geometry;
-        View = view;
+        _view = view;
         Texture = texture;
         Material = material;
         UiFrameStreams.Copy(joints, ref _joints, FrameOwned);
-        if (source is null)
+        if (source is null || !FrameOwned)
         {
-            UiFrameStreams.Copy(instances, ref _instances, FrameOwned);
-            _instanceCount = instances.Length;
+            UiFrameStreams.Copy(source is null ? instances : source.AsSpan(), ref _instances, FrameOwned);
+            _instanceCount = source?.Count ?? count;
         }
         else
         {
@@ -198,20 +316,23 @@ public sealed class UiMeshBatch
     internal void Reset()
     {
         _geometry = null;
+        _view = null;
         Material = null;
         _transferred?.Clear();
         _instanceCount = _jointCount = 0;
     }
 
-    internal static bool Finite(Vector3 v) => float.IsFinite(v.X) && float.IsFinite(v.Y) && float.IsFinite(v.Z);
-    internal static bool Finite(Vector4 v) => float.IsFinite(v.X) && float.IsFinite(v.Y) && float.IsFinite(v.Z) && float.IsFinite(v.W);
-    private static bool Finite(in Matrix4x4 m)
-        => Finite(new Vector4(m.M11, m.M12, m.M13, m.M14)) && Finite(new Vector4(m.M21, m.M22, m.M23, m.M24))
-            && Finite(new Vector4(m.M31, m.M32, m.M33, m.M34)) && Finite(new Vector4(m.M41, m.M42, m.M43, m.M44));
-    private static bool Nonnegative(float v) => v >= 0 && float.IsFinite(v);
+    // A finite number times zero is zero. Infinity and NaN become NaN, which equals nothing.
+    internal static bool Finite(Vector3 v) => v * 0 == Vector3.Zero;
+    internal static bool Finite(Vector4 v) => v * 0 == Vector4.Zero;
+    internal static bool Finite(in Matrix4x4 m)
+    {
+        ref var row = ref Unsafe.As<Matrix4x4, Vector4>(ref Unsafe.AsRef(in m));
+        return row * 0 + Unsafe.Add(ref row, 1) * 0 + Unsafe.Add(ref row, 2) * 0 + Unsafe.Add(ref row, 3) * 0 == Vector4.Zero;
+    }
+
     internal static bool ValidEffects(UiMeshPostEffects post) =>
-        MathF.Abs(post.Exposure) <= 4 && MathF.Abs(post.Saturation) <= 1 && Unit(post.Vignette) && Unit(post.Glow);
-    private static bool Unit(float v) => v is >= 0 and <= 1;
+        MathF.Abs(post.Exposure) <= 4 && MathF.Abs(post.Saturation) <= 1 && UiSharedMeshView.Unit(post.Vignette) && UiSharedMeshView.Unit(post.Glow);
 }
 
 public sealed partial class UiDrawListBuilder

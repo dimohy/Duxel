@@ -318,6 +318,7 @@ public sealed unsafe partial class VulkanRendererBackend
             _vk.CmdPushConstants(context.CommandBuffer, _pipelineLayout, stages, 48, 64, &pushedTransform);
             _frameLayerTransformPushes++;
             state.PushedLayerTransform = pushedTransform;
+            state.MeshView = 0;
             state.HasLayerTransform = true;
             state.Layer3DEnabled = scene3D.HasValue;
         }

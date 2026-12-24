@@ -15,10 +15,26 @@ public sealed unsafe partial class LinuxX11PlatformBackend : IPlatformRefreshInt
     private static nint _randrErrorDisplay;
     private static int _randrErrorBase;
     private static delegate* unmanaged<nint, XErrorEvent*, int> _previousErrorHandler;
-    private double _refreshIntervalSeconds;
+    private (long Left, long Top, long Right, long Bottom, double Rate)[] _displays = [];
 
     double? IPlatformRefreshIntervalProvider.RefreshIntervalSeconds
-        => Volatile.Read(ref _refreshIntervalSeconds) is > 0 and var interval ? interval : null;
+    {
+        get
+        {
+            var window = Volatile.Read(ref _windowGeometry);
+            int x = window.X + window.Width / 2, y = window.Y + window.Height / 2;
+            double rate = 0, fastest = 0;
+            foreach (var display in Volatile.Read(ref _displays))
+            {
+                fastest = Math.Max(fastest, display.Rate);
+                if (x >= display.Left && x < display.Right && y >= display.Top && y < display.Bottom)
+                    rate = Math.Max(rate, display.Rate);
+            }
+            if (rate == 0)
+                rate = fastest;
+            return rate > 0 ? 1 / rate : null;
+        }
+    }
 
     private void InitializeRefreshInterval(nuint root)
     {
@@ -49,7 +65,7 @@ public sealed unsafe partial class LinuxX11PlatformBackend : IPlatformRefreshInt
         var resources = XRRGetScreenResourcesCurrent(_display, _randrRoot);
         if (resources == null)
             return;
-        var fastest = 0d;
+        var displays = new List<(long, long, long, long, double)>();
         // A display removed after the list was read makes its CRTC lookup fail.
         // The default Xlib handler ends the process for such an error.
         Monitor.Enter(RandrErrorLock);
@@ -65,8 +81,9 @@ public sealed unsafe partial class LinuxX11PlatformBackend : IPlatformRefreshInt
                     continue;
                 if (crtc->Mode != 0)
                     for (var mode = 0; mode < resources->ModeCount; mode++)
-                        if (resources->Modes[mode].Id == crtc->Mode)
-                            fastest = Math.Max(fastest, RefreshRate(in resources->Modes[mode]));
+                        // Virtual displays can report a zero or meaningless pixel clock.
+                        if (resources->Modes[mode].Id == crtc->Mode && RefreshRate(in resources->Modes[mode]) is >= 20 and <= 1000 and var rate)
+                            displays.Add((crtc->X, crtc->Y, (long)crtc->X + crtc->Width, (long)crtc->Y + crtc->Height, rate));
                 XRRFreeCrtcInfo(crtc);
             }
         }
@@ -76,8 +93,7 @@ public sealed unsafe partial class LinuxX11PlatformBackend : IPlatformRefreshInt
             Monitor.Exit(RandrErrorLock);
             XRRFreeScreenResources(resources);
         }
-        // Virtual displays can report a zero or meaningless pixel clock.
-        Volatile.Write(ref _refreshIntervalSeconds, fastest is >= 20 and <= 1000 ? 1 / fastest : 0);
+        Volatile.Write(ref _displays, [.. displays]);
     }
 
     [UnmanagedCallersOnly]

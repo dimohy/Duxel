@@ -6,15 +6,17 @@ namespace Duxel.Vulkan;
 
 public sealed unsafe partial class VulkanRendererBackend
 {
-    private Pipeline _meshPipeline;
+    private readonly Pipeline[] _meshPipelines = new Pipeline[4];
     private readonly Dictionary<UiMeshGeometry, ResidentMesh> _meshCache = [];
     private readonly List<UiMeshGeometry> _idleMeshes = [];
     // Resolve each batch once. Shadow, offscreen and main draws share the same frame record.
-    private readonly record struct MeshDraw(ResidentMesh Geometry, MeshPass? Pass, ulong Offset);
+    // Offsets count from the start of the frame buffer.
+    private readonly record struct MeshDraw(ResidentMesh Geometry, MeshPass? Pass, int View, int Instances, bool Solid);
     private readonly Dictionary<UiMeshBatch, MeshDraw> _meshDraws = [];
+    private readonly List<(UiSharedMeshView View, MeshPass? Pass, int Offset)> _meshViews = [];
     private MeshBuffer[] _meshFrames = [];
     private ulong _meshFrameAddress;
-    private long _meshFrameId;
+    private long _meshFrameId, _meshTime;
     private ulong _meshGeometryBytes, _meshFrameBytes;
     private int _meshCalls, _meshInstances;
     private long _meshTriangles;
@@ -34,14 +36,26 @@ public sealed unsafe partial class VulkanRendererBackend
         public long LastUse;
     }
 
-    // mesh_geometry.glsl reads a 260-byte view, instance count and bindless texture indices,
-    // then 96-byte instances and 64-byte joint matrices.
+    // mesh_view.glsl reads a 260-byte view and bindless texture indices once per scene.
+    // mesh_geometry.glsl reads 96-byte instances and then 64-byte joint matrices for each draw.
     [StructLayout(LayoutKind.Sequential)]
     private struct MeshHeader
     {
         public UiMeshView View;
-        public int InstanceCount;
-        public uint ShadowSlot, PostSlot;
+        public uint Reserved, ShadowSlot, PostSlot;
+    }
+
+    // Turning around soon needs the same meshes again. Keep them for a while unless they take too much memory.
+    private const long MeshIdleMilliseconds = 30_000;
+    private long _meshBudgetBytes, _meshResidentBytes, _meshTrimTime;
+
+    /// <summary>Meshes lie where the CPU can write them. Without a resizable BAR, that is a small part of the video memory.</summary>
+    private void SelectMeshBudget()
+    {
+        const MemoryPropertyFlags writable = MemoryPropertyFlags.HostVisibleBit | MemoryPropertyFlags.HostCoherentBit;
+        if (!TryFindMemoryType(uint.MaxValue, writable | MemoryPropertyFlags.DeviceLocalBit, out var type))
+            type = FindMemoryType(uint.MaxValue, writable);
+        _meshBudgetBytes = (long)Math.Min(256ul << 20, _memoryProperties.GetHeapSize(type) / 4);
     }
 
     private MeshBuffer AllocateMeshBuffer(int bytes, bool index = false)
@@ -67,6 +81,7 @@ public sealed unsafe partial class VulkanRendererBackend
                 indices.CopyTo(new Span<byte>(resident.Indices.Data, indices.Length));
                 _meshCache.Add(geometry, resident);
                 _meshGeometryBytes += (ulong)vertices.Length + (ulong)indices.Length;
+                _meshResidentBytes += (long)vertices.Length + indices.Length;
             }
             catch
             {
@@ -75,8 +90,42 @@ public sealed unsafe partial class VulkanRendererBackend
                 throw;
             }
         }
-        resident.LastUse = _meshFrameId;
+        resident.LastUse = _meshTime;
         return resident;
+    }
+
+    private void TrimMeshes(long previousFrame)
+    {
+        if (_meshCache.Count == 0 || _meshTime - _meshTrimTime < 500) return;
+        _meshTrimTime = _meshTime;
+        // Above the budget, drop the ones that have rested longest, but nothing that was on the screen a moment ago.
+        // The app may have drawn nothing for a while, so the meshes of its last frame always stay.
+        bool full = _meshResidentBytes > _meshBudgetBytes;
+        long idle = full ? 1000 : MeshIdleMilliseconds;
+        foreach (var (key, value) in _meshCache)
+            if (_meshTime - value.LastUse > idle && value.LastUse < previousFrame) _idleMeshes.Add(key);
+        if (full) _idleMeshes.Sort((a, b) => _meshCache[a].LastUse.CompareTo(_meshCache[b].LastUse));
+        foreach (var key in _idleMeshes)
+        {
+            var old = _meshCache[key];
+            if (_meshTime - old.LastUse <= MeshIdleMilliseconds && _meshResidentBytes <= _meshBudgetBytes) break;
+            _meshResidentBytes -= (long)old.Vertices.Capacity + old.Indices.Capacity;
+            ReleaseMeshBuffer(old.Vertices, true);
+            ReleaseMeshBuffer(old.Indices, true);
+            _meshCache.Remove(key);
+        }
+        _idleMeshes.Clear();
+    }
+
+    /// <summary>A solid surface has no holes, so it needs no blending and hidden samples can be rejected before shading.</summary>
+    private Pipeline GetMeshPipeline(bool solid, bool skinned)
+    {
+        int index = (solid ? 1 : 0) + (skinned ? 2 : 0);
+        if (_meshPipelines[index].Handle == 0)
+            fixed (Pipeline* pipeline = &_meshPipelines[index])
+                CreateCustomDepthPipeline(LoadEmbeddedShader("Duxel.Vulkan.Shaders.mesh.vert.spv"),
+                    LoadEmbeddedShader("Duxel.Vulkan.Shaders.mesh.frag.spv"), pipeline, DepthPass.Mesh, solid, skinned);
+        return _meshPipelines[index];
     }
 
     // The selected slot has passed its fence. Other slots can still read their own frame records.
@@ -86,36 +135,21 @@ public sealed unsafe partial class VulkanRendererBackend
         _meshTriangles = 0;
         _meshGeometryBytes = _meshFrameBytes = 0;
         _meshDraws.Clear();
+        _meshViews.Clear();
         ResetMeshPasses();
         _meshFrameId++;
+        var previousFrame = _meshTime;
+        _meshTime = Environment.TickCount64;
         TrimModels();
-        if (_meshCache.Count != 0 && _meshFrameId % 30 == 0)
-        {
-            foreach (var (key, value) in _meshCache)
-                if (_meshFrameId - value.LastUse > 120) _idleMeshes.Add(key);
-            foreach (var key in _idleMeshes)
-            {
-                var old = _meshCache[key];
-                ReleaseMeshBuffer(old.Vertices, true);
-                ReleaseMeshBuffer(old.Indices, true);
-                _meshCache.Remove(key);
-            }
-            _idleMeshes.Clear();
-        }
+        TrimMeshes(previousFrame);
 
         if ((data.GetCommandFeatures() & UiDrawCommandFeatures.Mesh) == 0)
         {
             TrimMeshPasses();
             return;
         }
-        if (_meshPipeline.Handle == 0)
-        {
-            if (sizeof(UiMeshVertex) != 56 || sizeof(UiMeshInstance) != 96 || sizeof(UiMeshView) != 260 || sizeof(MeshHeader) != 272 || sizeof(MaterialBinding) != 32)
-                throw new InvalidOperationException("Incompatible mesh shader layout.");
-            fixed (Pipeline* pipeline = &_meshPipeline)
-                CreateCustomDepthPipeline(LoadEmbeddedShader("Duxel.Vulkan.Shaders.mesh.vert.spv"),
-                    LoadEmbeddedShader("Duxel.Vulkan.Shaders.mesh.frag.spv"), pipeline, DepthPass.Mesh);
-        }
+        if (sizeof(UiMeshVertex) != 56 || sizeof(UiMeshInstance) != 96 || sizeof(UiMeshView) != 260 || sizeof(MeshHeader) != 272 || sizeof(MaterialBinding) != 32)
+            throw new InvalidOperationException("Incompatible mesh shader layout.");
         var size = 0;
         foreach (var list in data.DrawLists.AsSpan())
         {
@@ -133,10 +167,17 @@ public sealed unsafe partial class VulkanRendererBackend
                         throw new InvalidOperationException("A mesh batch with effects can belong to only one draw in the frame.");
                     continue;
                 }
-                draw = new(UseMesh(batch.Geometry), pass, (ulong)size);
+                // Every record is a multiple of 16 bytes, so all of them stay aligned.
+                if (_meshViews.Count == 0 || _meshViews[^1].View != batch.SharedView || _meshViews[^1].Pass != pass)
+                {
+                    _meshViews.Add((batch.SharedView, pass, size));
+                    size = checked(size + sizeof(MeshHeader));
+                }
+                var texture = command.TextureId;
+                bool opaque = IsWhiteTextureId(texture) || batch.Material?.Decoder != null || _knownOpaqueMaterialTextures.Contains(texture);
+                draw = new(UseMesh(batch.Geometry), pass, _meshViews[^1].Offset, size, batch.IsSolid(opaque));
                 if (batch.Material is { } material) PrepareMaterial(material);
-                size = checked(size + sizeof(MeshHeader) + batch.Instances.Length * sizeof(UiMeshInstance)
-                    + batch.Joints.Length * sizeof(Matrix4x4));
+                size = checked(size + batch.Instances.Length * sizeof(UiMeshInstance) + batch.Joints.Length * sizeof(Matrix4x4));
             }
         }
         TrimMeshPasses();
@@ -149,21 +190,20 @@ public sealed unsafe partial class VulkanRendererBackend
             ReleaseMeshBuffer(frame, true);
             frame = replacement;
         }
+        foreach (var (view, pass, offset) in _meshViews)
+        {
+            var header = (MeshHeader*)((byte*)frame.Data + offset);
+            header->View = view.Value;
+            header->ShadowSlot = pass?.Shadow?.Color.SlotIndex ?? 0;
+            header->PostSlot = pass?.Post?.Color.SlotIndex ?? 0;
+        }
         foreach (var (batch, draw) in _meshDraws)
         {
-            var start = (byte*)frame.Data + draw.Offset;
-            var pass = draw.Pass;
             var instances = batch.Instances;
             var joints = batch.Joints;
-            *(MeshHeader*)start = new MeshHeader
-            {
-                View = batch.View, InstanceCount = instances.Length,
-                ShadowSlot = pass?.Shadow?.Color.SlotIndex ?? 0, PostSlot = pass?.Post?.Color.SlotIndex ?? 0
-            };
-            var instanceData = (UiMeshInstance*)(start + sizeof(MeshHeader));
+            var instanceData = (UiMeshInstance*)((byte*)frame.Data + draw.Instances);
             instances.CopyTo(new Span<UiMeshInstance>(instanceData, instances.Length));
-            var jointData = (Matrix4x4*)(instanceData + instances.Length);
-            if (!joints.IsEmpty) joints.CopyTo(new Span<Matrix4x4>(jointData, joints.Length));
+            if (!joints.IsEmpty) joints.CopyTo(new Span<Matrix4x4>(instanceData + instances.Length, joints.Length));
         }
         _meshFrameAddress = frame.Address;
         _meshFrameBytes = (ulong)size;
@@ -188,8 +228,16 @@ public sealed unsafe partial class VulkanRendererBackend
         foreach (var frame in _meshFrames) ReleaseMeshBuffer(frame, false);
         _meshFrames = [];
         _meshCache.Clear();
+        _meshResidentBytes = 0;
         _meshDraws.Clear();
-        if (_meshPipeline.Handle != 0) _vk.DestroyPipeline(_device, _meshPipeline, null);
-        _meshPipeline = default;
+        _meshViews.Clear();
+        DestroyPipelines(_meshPipelines);
+    }
+
+    private void DestroyPipelines(Pipeline[] pipelines)
+    {
+        foreach (var pipeline in pipelines)
+            if (pipeline.Handle != 0) _vk.DestroyPipeline(_device, pipeline, null);
+        Array.Clear(pipelines);
     }
 }

@@ -51,6 +51,13 @@ public sealed unsafe partial class VulkanRendererBackend
 
     private void ApplyPaintPipeline(CommandBuffer commandBuffer, bool cutout, bool backdrop, ref CommandPipelineState state, bool opaqueMaterial = false, Pipeline mesh = default)
     {
+        if (state.MeshView != 0 && mesh.Handle == 0)
+        {
+            // Meshes borrow a part of the layer transform.
+            var transform = state.PushedLayerTransform;
+            _vk.CmdPushConstants(commandBuffer, _pipelineLayout, MeshStages, 48, 64, &transform);
+            state.MeshView = 0;
+        }
         var mode = state.DepthMode;
         if (backdrop && mode is 2 or 4 or 6 or 8)
             throw new InvalidOperationException("Backdrop composition requires a depth-read material.");

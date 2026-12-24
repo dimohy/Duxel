@@ -8,6 +8,8 @@ using Duxel.Platform.Windows;
 using Duxel.Vulkan;
 
 OffscreenLightingTests.Run();
+MeshBatchTests.Run();
+FramePacerTests.Run();
 TextCoverageTests.Run();
 const string prose = "잠든 시각/*새벽 4시*\n또 깼나요? 🌙";
 var plainRuns = UiInlineTextRun.Code(prose, UiCodeLanguage.PlainText);
@@ -362,7 +364,7 @@ Check(detachedHistoryReader.Drain(historyBuffer) == 2 && historyBuffer[0].Presen
 UiDrawData EmptySubmission(ulong id) => new(default, default, new(1, 1), 0, 0,
     UiPooledList<UiDrawList>.RentAndCopy(ReadOnlySpan<UiDrawList>.Empty),
     UiPooledList<UiTextureUpdate>.RentAndCopy(ReadOnlySpan<UiTextureUpdate>.Empty)) { DrawDataFrameId = id };
-DuxelRenderWork Submission(UiDrawData data) => new(data, false, 1, default, 0, 0, 0, 0, 0, 0, AllocationSample: null);
+DuxelRenderWork Submission(UiDrawData data) => new(data, false, false, 1, default, 0, 0, 0, 0, 0, 0, AllocationSample: null);
 var texturePixels = new byte[] { 11, 22, 33, 44, 55, 66, 77, 88 };
 var textureFrame = EmptySubmission(1) with
 {

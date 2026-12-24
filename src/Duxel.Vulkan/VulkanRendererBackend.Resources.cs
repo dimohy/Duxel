@@ -163,13 +163,18 @@ public sealed unsafe partial class VulkanRendererBackend
         // preferred set (e.g. BAR memory for shader-pulled dynamic geometry) and
         // the device exposes it, that type is used; otherwise the required set
         // decides. Missing required properties still fail explicitly.
+        var plainTypeIndex = FindMemoryType(memRequirements.MemoryTypeBits, properties);
         var memoryTypeIndex = preferredProperties is not 0
             && TryFindMemoryType(memRequirements.MemoryTypeBits, properties | preferredProperties, out var preferredTypeIndex)
             ? preferredTypeIndex
-            : FindMemoryType(memRequirements.MemoryTypeBits, properties);
-
-        memory = AllocateBufferMemory(memRequirements.Size, memoryTypeIndex,
-            (usage & BufferUsageFlags.ShaderDeviceAddressBit) != 0);
+            : plainTypeIndex;
+        var deviceAddress = (usage & BufferUsageFlags.ShaderDeviceAddressBit) != 0;
+        var result = AllocateBufferMemory(memRequirements.Size, memoryTypeIndex, deviceAddress, out memory);
+        FailValidationAllocation(memoryTypeIndex, memory, ref result);
+        // The part of the video memory that the CPU can write may be full.
+        if (result == Result.ErrorOutOfDeviceMemory && memoryTypeIndex != plainTypeIndex)
+            result = AllocateBufferMemory(memRequirements.Size, plainTypeIndex, deviceAddress, out memory);
+        Check(result);
         Check(_vk.BindBufferMemory(_device, buffer, memory, 0));
     }
 
@@ -206,6 +211,12 @@ public sealed unsafe partial class VulkanRendererBackend
 
     private DeviceMemory AllocateBufferMemory(ulong size, uint memoryTypeIndex, bool deviceAddress)
     {
+        Check(AllocateBufferMemory(size, memoryTypeIndex, deviceAddress, out var memory));
+        return memory;
+    }
+
+    private Result AllocateBufferMemory(ulong size, uint memoryTypeIndex, bool deviceAddress, out DeviceMemory memory)
+    {
         var flags = new MemoryAllocateFlagsInfo
         {
             SType = StructureType.MemoryAllocateFlagsInfo,
@@ -218,9 +229,10 @@ public sealed unsafe partial class VulkanRendererBackend
             AllocationSize = size,
             MemoryTypeIndex = memoryTypeIndex,
         };
-        var memory = default(DeviceMemory);
-        Check(_vk.AllocateMemory(_device, &allocation, null, &memory));
-        return memory;
+        var allocated = default(DeviceMemory);
+        var result = _vk.AllocateMemory(_device, &allocation, null, &allocated);
+        memory = allocated;
+        return result;
     }
 
     private ulong GetBufferDeviceAddress(VkBuffer buffer)

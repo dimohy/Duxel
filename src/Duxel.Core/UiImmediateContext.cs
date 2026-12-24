@@ -2888,6 +2888,11 @@ public sealed partial class UiImmediateContext
 
     public void SetVSync(bool enable) => _state.VSync = enable;
 
+    public int GetTargetFrameRate() => _state.TargetFrameRate;
+
+    /// <inheritdoc cref="UiState.TargetFrameRate"/>
+    public void SetTargetFrameRate(int framesPerSecond) => _state.TargetFrameRate = framesPerSecond;
+
     public int GetMsaaSamples() => _state.MsaaSamples;
 
     public void SetMsaaSamples(int samples) => _state.MsaaSamples = samples;

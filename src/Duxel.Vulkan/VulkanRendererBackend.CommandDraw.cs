@@ -37,13 +37,14 @@ public sealed unsafe partial class VulkanRendererBackend
             if (pipelineState.DepthMode != 2 || command.CircleCutoutIndexPlusOne != 0 || command.IsBackdropComposite)
                 throw new InvalidOperationException("A mesh requires an unmasked depth-writing viewport.");
             prepared = _meshDraws[item];
+            if (item.CameraCount == 0 && prepared.Pass?.Post == null) return;
             if (prepared.Pass?.Post != null)
             {
                 // The offscreen pass already drew all the batches in this layer.
                 if (!ReferenceEquals(item, prepared.Pass.First)) return;
                 meshPipeline = _meshPostPipeline;
             }
-            else meshPipeline = SelectMeshPipeline(item);
+            else meshPipeline = SelectMeshPipeline(item, prepared.Solid && command.Opacity >= 1);
         }
         var textureIndexAndMode = CommandTextureIndex(command, texture, classification.IsFontCommand);
         var opaqueMaterial = pipelineState.DepthMode == 2 && CanUseDepthMask4ForViewport(pipelineState.ViewportPixels)
@@ -94,9 +95,14 @@ public sealed unsafe partial class VulkanRendererBackend
             if (command.UserData is UiMeshBatch batch)
             {
                 var cb = frameContext.CommandBuffer;
+                ulong view = _meshFrameAddress + (ulong)prepared.View;
+                if (pipelineState.MeshView != view)
+                {
+                    PushMeshView(cb, view);
+                    pipelineState.MeshView = view;
+                }
                 if (prepared.Pass?.Post != null)
                 {
-                    PushPrimitiveAddressIfNeeded(cb, _meshFrameAddress + prepared.Offset, frameContext.ProfileEnabled, ref bufferBindingState);
                     var compositeStart = BeginFrameProfileTiming(frameContext.ProfileEnabled);
                     _vk.CmdDraw(cb, 3, 1, 0, 0);
                     RecordDrawCallProfile(frameContext.ProfileEnabled, compositeStart, ref drawDispatchState);
@@ -106,18 +112,12 @@ public sealed unsafe partial class VulkanRendererBackend
                 var mesh = prepared.Geometry;
                 BindTriangleGeometryIfNeeded(cb, mesh.Vertices.Address, mesh.Indices.Buffer,
                     frameContext.ProfileEnabled, ref bufferBindingState);
-                PushPrimitiveAddressIfNeeded(cb, _meshFrameAddress + prepared.Offset, frameContext.ProfileEnabled, ref bufferBindingState);
-                var material = batch.Material;
-                if (material != null) PushMaterial(cb, material);
+                PushPrimitiveAddressIfNeeded(cb, _meshFrameAddress + (ulong)prepared.Instances, frameContext.ProfileEnabled, ref bufferBindingState);
+                if (!batch.Joints.IsEmpty) PushJoints(cb, batch, prepared);
+                if (batch.Material is { } material) PushMaterial(cb, material);
                 var start = BeginFrameProfileTiming(frameContext.ProfileEnabled);
-                _vk.CmdDrawIndexed(cb, (uint)batch.Geometry.Indices.Length, (uint)batch.Instances.Length, 0, 0, 0);
+                _vk.CmdDrawIndexed(cb, (uint)batch.Geometry.Indices.Length, (uint)batch.CameraCount, 0, 0, 0);
                 RecordDrawCallProfile(frameContext.ProfileEnabled, start, ref drawDispatchState);
-                if (material != null)
-                {
-                    // The following draw may reuse the current layer without changing the transform.
-                    var transform = pipelineState.PushedLayerTransform;
-                    _vk.CmdPushConstants(cb, _pipelineLayout, MeshStages, 48, (uint)sizeof(MaterialBinding), &transform);
-                }
                 CountMeshDraw(batch);
                 return;
             }

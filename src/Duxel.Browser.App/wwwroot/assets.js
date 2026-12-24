@@ -8,12 +8,10 @@ export async function fetchAssets() {
     return response.arrayBuffer();
 }
 
-export async function mountAssets(fs, buffer, loadAsset) {
+function* packedFiles(buffer) {
     const header = new DataView(buffer);
     if (buffer.byteLength < 4 || header.getUint32(0) !== 0x44584131) throw new Error("Invalid Duxel asset pack");
     const utf8 = new TextDecoder("utf-8", { fatal: true });
-    const directories = new Set();
-    const pending = [];
     for (let p = 4; p < buffer.byteLength;) {
         const nameLength = header.getUint16(p, true);
         const length = header.getUint32(p + 2, true);
@@ -22,8 +20,26 @@ export async function mountAssets(fs, buffer, loadAsset) {
         if (name.split("/").some(s => !s || s === "." || s === "..") || /[\\\0]/.test(name))
             throw new Error("Invalid Duxel asset path");
         p += nameLength;
-        const data = new Uint8Array(buffer, p, length);
+        yield { name, data: new Uint8Array(buffer, p, length) };
         p += length;
+    }
+}
+
+// WebGL draws shapes with the shaders of the desktop renderer, which every app ships as resources.
+export function shapeShaders(buffer) {
+    const text = new Map();
+    for (const { name, data } of packedFiles(buffer))
+        if (name.startsWith(".duxel/Shaders.")) text.set(name.slice(15), new TextDecoder().decode(data));
+    return ["imgui_brush_stack", "imgui_patterned_ripple"].map(name => {
+        if (!text.has(name)) throw new Error("Missing Duxel shader " + name);
+        return text.get(name);
+    });
+}
+
+export async function mountAssets(fs, buffer, loadAsset) {
+    const directories = new Set();
+    const pending = [];
+    for (const { name, data } of packedFiles(buffer)) {
         const path = "/" + name;
         const dir = path.slice(0, path.lastIndexOf("/"));
         if (dir && !directories.has(dir)) {

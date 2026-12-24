@@ -412,6 +412,9 @@ public sealed record class DuxelWindowOptions
     public int MinHeight { get; init; } = 0;
     public string Title { get; init; } = "Duxel";
     public bool VSync { get; init; } = true;
+    /// <inheritdoc cref="UiState.TargetFrameRate"/>
+    /// <remarks>The app can change it at any time with <see cref="UiImmediateContext.SetTargetFrameRate"/>.</remarks>
+    public int TargetFrameRate { get; init; }
     public bool Resizable { get; init; } = true;
     /// <summary>On Windows, deliver letter keys captured by the IME as controls while no text editor is active.
     /// This leaves the user's IME mode unchanged and allows games to use WASD between chat messages.</summary>
@@ -554,6 +557,7 @@ public sealed record class DuxelFrameOptions
     public int IdleSleepMilliseconds { get; init; } = 2;
     public int IdleWakeCheckMilliseconds { get; init; } = 1000;
     public int IdleEventWaitMilliseconds { get; init; } = 0;
+    [Obsolete("This value was never used. Set DuxelWindowOptions.TargetFrameRate.")]
     public IReadOnlyDictionary<string, int> WindowTargetFps { get; init; } = new Dictionary<string, int>();
     public Func<bool>? IsAnimationActiveProvider
     {

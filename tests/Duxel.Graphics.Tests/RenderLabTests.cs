@@ -243,6 +243,10 @@ internal static class RenderLabTests
         Act("Adaptive 3D", UiAccessibilityAction.Toggle);
         Check(landscape.SequenceEqual(Region(Frame(), sky)), "automatic resolution stays at full size while paused");
         Act("Adaptive 3D", UiAccessibilityAction.Toggle);
+        Act("Limit to 30 FPS", UiAccessibilityAction.Toggle);
+        Check(wind.TargetFrameRate == 30, "the 30 FPS switch limits the window");
+        Act("Limit to 30 FPS", UiAccessibilityAction.Toggle);
+        Check(wind.TargetFrameRate == 0 && !wind.Observation.Contains("GPU", StringComparison.Ordinal), "a paused scene shows no GPU time");
         int many = wind.InstanceCount;
         Check(many > 100 && wind.Batches is > 0 and < 20, "instanced islands share a small number of mesh draws");
         Act("More islands", UiAccessibilityAction.Toggle);

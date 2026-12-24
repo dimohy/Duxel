@@ -7,37 +7,41 @@ export const meshVertexBuffers = [
     {arrayStride:56, attributes:attributes(0,[[0,"float32x3"],[12,"float32x3"],[24,"float32x2"],
         [32,"unorm8x4"],[36,"uint8x4"],[40,"float32x4"]])},
     {arrayStride:96, stepMode:"instance",attributes:attributes(6,[[0,"float32x4"],[16,"float32x4"],
-        [32,"float32x4"],[48,"float32x4"],[64,"float32x4"],[80,"float32x3"],[92,"uint32"]])}
+        [32,"float32x4"],[48,"float32x4"],[64,"float32x4"],[80,"float32x4"]])}
 ];
 export const meshShader = /* wgsl */ `
 struct Scene {
     camera: mat4x4f, eyeAmbient: vec4f, sun: vec4f, lightFog: vec4f,
     haze: vec4f, pointRange: vec4f, pointColor: vec4f, light: mat4x4f,
-    shadow: vec3f, opacity: f32, mapping: vec4f,
+    shadow: vec3f, opacity: f32, mapping: vec4f, firstBone: u32,
 }
 @group(0) @binding(0) var<uniform> scene: Scene;
 @group(0) @binding(1) var<storage,read> bones: array<mat4x4f>;
-@group(0) @binding(2) var image: texture_2d<f32>;
-@group(0) @binding(3) var linear: sampler;
-@group(0) @binding(4) var atlas: texture_depth_2d;
+@group(0) @binding(2) var linear: sampler;
+@group(0) @binding(3) var atlas: texture_depth_2d;
+@group(1) @binding(0) var image: texture_2d<f32>;
 
 struct Vertex {
     @location(0) p: vec3f, @location(1) face: vec3f, @location(2) uv: vec2f,
     @location(3) color: vec4f, @location(4) joint: vec4u, @location(5) weight: vec4f,
     @location(6) a: vec4f, @location(7) b: vec4f, @location(8) c: vec4f, @location(9) d: vec4f,
-    @location(10) tint: vec4f, @location(11) material: vec3f, @location(12) shader: u32,
+    // material.w holds the mode and four times the first bone of the batch.
+    @location(10) tint: vec4f, @location(11) material: vec4f,
 }
 struct Sample {
-    @builtin(position) pos: vec4f, @location(0) uv: vec2f, @location(1) world: vec3f,
+    // Pipelines with different fragment stages draw the same surface and compare its depth.
+    @builtin(position) @invariant pos: vec4f, @location(0) uv: vec2f, @location(1) world: vec3f,
     @location(2) normal: vec3f, @location(3) color: vec4f,
     @location(4) @interpolate(flat) surface: vec3f, @location(5) @interpolate(flat) mode: u32,
 }
 @vertex fn mesh(v: Vertex) -> Sample {
+    let mode = u32(v.material.w)&3u;
     var model = mat4x4f(v.a,v.b,v.c,v.d);
     if dot(v.weight,vec4f(1))>0 {
+        let first = scene.firstBone+(u32(v.material.w)>>2u);
         var skin: mat4x4f;
         for(var i=0u; i<4u; i++) {
-            if v.weight[i]>0 { skin += v.weight[i]*bones[v.joint[i]]; }
+            if v.weight[i]>0 { skin += v.weight[i]*bones[first+v.joint[i]]; }
         }
         model = model*skin;
     }
@@ -45,7 +49,7 @@ struct Sample {
     let q = scene.camera*world;
     let pos = vec4f(q.xy*scene.mapping.xy+scene.mapping.zw*q.w,q.zw);
     var n = vec3f(0,1,0);
-    if v.shader==0u || v.shader==2u {
+    if mode==0u || mode==2u {
         let x = model[0].xyz;
         let y = model[1].xyz;
         let z = model[2].xyz;
@@ -53,13 +57,13 @@ struct Sample {
         let face = cofactors*v.face;
         if dot(face,face)>1e-18 { n = normalize(face)*select(1.0,-1.0,dot(x,cofactors[0])<0); }
     }
-    let color = select(v.tint*v.color,v.tint,v.shader==3u);
-    return Sample(pos,v.uv,world.xyz,n,color,v.material,v.shader);
+    let color = select(v.tint*v.color,v.tint,mode==3u);
+    return Sample(pos,v.uv,world.xyz,n,color,v.material.xyz,mode);
 }
 
+// Only surfaces with holes need this stage. The depth test writes the shadow map.
 @fragment fn caster(q: Sample) {
-    let alpha = textureSampleLevel(image,linear,q.uv,0).a;
-    if q.mode==3u || scene.opacity<=0 || alpha*q.color.a<q.surface.z { discard; }
+    if q.mode==3u || textureSampleLevel(image,linear,q.uv,0).a*q.color.a<q.surface.z { discard; }
 }
 
 fn visibility(p: vec3f, normal: vec3f) -> f32 {
@@ -88,8 +92,8 @@ fn visibility(p: vec3f, normal: vec3f) -> f32 {
 }
 // Reconstruct the tangent frame from UV derivatives, including mirrored islands.
 // Keep this path out of ordinary, unmapped draws.
-@group(0) @binding(5) var normalMap: texture_2d<f32>;
-@group(0) @binding(6) var armMap: texture_2d<f32>;
+@group(1) @binding(1) var normalMap: texture_2d<f32>;
+@group(1) @binding(2) var armMap: texture_2d<f32>;
 fn materialNormal(q: Sample, n: vec3f, xy: vec2f) -> vec3f {
     let dx = dpdx(q.world);
     let dy = dpdy(q.world);
@@ -111,34 +115,35 @@ fn geometricNormal(q: Sample) -> vec3f {
     if dot(q.normal,q.normal)<1e-12 { return vec3f(0,1,0); }
     return normalize(q.normal);
 }
-@fragment fn material(q: Sample) -> @location(0) vec4f {
-    return shade(q,geometricNormal(q),vec3f(1),textureSampleLevel(image,linear,q.uv,0));
+struct Surface { normal: vec3f, arm: vec3f, texel: vec4f }
+fn plain(q: Sample) -> Surface {
+    return Surface(geometricNormal(q),vec3f(1),textureSampleLevel(image,linear,q.uv,0));
 }
-@fragment fn mappedMaterial(q: Sample) -> @location(0) vec4f {
+fn mapped(q: Sample) -> Surface {
     let xy = textureSampleLevel(normalMap,linear,q.uv,0).rg*2.0-1.0;
     let arm = textureSampleLevel(armMap,linear,q.uv,0).rgb;
-    return shade(q,materialNormal(q,geometricNormal(q),xy),arm,textureSampleLevel(image,linear,q.uv,0));
+    return Surface(materialNormal(q,geometricNormal(q),xy),arm,textureSampleLevel(image,linear,q.uv,0));
 }
 // TSNC v2. The CPU packs the same input-major vec4 rows used by the Vulkan shaders.
 struct Decoder {
     groups: u32, activation: u32, reserved: vec2u,
     weights: array<vec4f>
 }
-@group(0) @binding(7) var latent3: texture_2d<f32>;
-@group(0) @binding(8) var<storage, read> net: Decoder;
+@group(1) @binding(3) var latent3: texture_2d<f32>;
+@group(1) @binding(4) var<storage, read> net: Decoder;
 fn activate(x: vec4f) -> vec4f {
     if net.activation==0u { return max(x,vec4f(0)); }
     if net.activation==1u { return x/(1.0+exp(-x)); }
     return .5*x*(1.0+x*inverseSqrt(.544790+x*x));
 }
-@fragment fn pairedMaterial(q: Sample) -> @location(0) vec4f {
+fn paired(q: Sample) -> Surface {
     let rg = textureSampleLevel(image,linear,q.uv,0).rg;
     let xy = textureSampleLevel(normalMap,linear,q.uv,0).rg*2.0-1.0;
     let factors = textureSampleLevel(armMap,linear,q.uv,0).rg;
     let pair = textureSampleLevel(latent3,linear,q.uv,0).rg;
-    return shade(q,materialNormal(q,geometricNormal(q),xy),vec3f(factors,pair.y),vec4f(rg,pair.x,1));
+    return Surface(materialNormal(q,geometricNormal(q),xy),vec3f(factors,pair.y),vec4f(rg,pair.x,1));
 }
-@fragment fn neuralMaterial(q: Sample) -> @location(0) vec4f {
+fn neural(q: Sample) -> Surface {
     let a = textureSampleLevel(image,linear,q.uv,0).rgb;
     let b = textureSampleLevel(normalMap,linear,q.uv,0).rgb;
     let c = textureSampleLevel(armMap,linear,q.uv,0).rgb;
@@ -174,23 +179,27 @@ fn activate(x: vec4f) -> vec4f {
     }
     let xy = vec2f(result[0].w,result[1].x)*2.0-1.0;
     let arm = vec3f(result[1].zw,result[2].x);
-    return shade(q,materialNormal(q,geometricNormal(q),xy),arm,vec4f(result[0].xyz,1));
+    return Surface(materialNormal(q,geometricNormal(q),xy),arm,vec4f(result[0].xyz,1));
 }
-fn shade(q: Sample, n: vec3f, arm: vec3f, texel: vec4f) -> vec4f {
-    let factors = q.surface.xy*arm.gb;
-    let alpha = scene.opacity*select(1.0,q.color.a,q.mode==3u);
-    if alpha<=0 || texel.a*q.color.a<q.surface.z { discard; }
-    var base = select(q.color.rgb*texel.rgb,q.color.rgb,q.mode==3u);
+fn shade(q: Sample, s: Surface) -> vec3f {
+    let n = s.normal;
+    let factors = q.surface.xy*s.arm.gb;
+    var base = select(q.color.rgb*s.texel.rgb,q.color.rgb,q.mode==3u);
     let ray = scene.eyeAmbient.xyz-q.world;
     let dist = length(ray);
     if q.mode==0u {
         let l = normalize(scene.sun.xyz);
         let diffuse = max(0.0,dot(n,l));
-        let h = ray/max(dist,.00001)+l;
-        let spec = pow(max(0.0,dot(n,h/max(length(h),.00001))),mix(96.0,4.0,factors.x));
-        let f0 = mix(vec3f(.1),base,factors.y);
-        let direct = (base*(1.0-.5*factors.y)+f0*spec*(1.0-factors.x))*diffuse;
-        var lit = base*(scene.eyeAmbient.w*arm.r)*(.84+.16*n.y)+direct*scene.lightFog.xyz*scene.sun.w*visibility(q.world,n);
+        var sun = vec3f(0);
+        // Skip the highlight and the shadow map on the side that faces away from the sun.
+        if diffuse*scene.sun.w>0 {
+            let h = ray/max(dist,.00001)+l;
+            let spec = pow(max(0.0,dot(n,h/max(length(h),.00001))),mix(96.0,4.0,factors.x));
+            let f0 = mix(vec3f(.1),base,factors.y);
+            let direct = (base*(1.0-.5*factors.y)+f0*spec*(1.0-factors.x))*diffuse;
+            sun = direct*scene.lightFog.xyz*scene.sun.w*visibility(q.world,n);
+        }
+        var lit = base*(scene.eyeAmbient.w*s.arm.r)*(.84+.16*n.y)+sun;
         if scene.pointColor.w>0 {
             let toLight = scene.pointRange.xyz-q.world;
             let d2 = dot(toLight,toLight);
@@ -201,9 +210,24 @@ fn shade(q: Sample, n: vec3f, arm: vec3f, texel: vec4f) -> vec4f {
         base = lit;
     } else if q.mode==2u { base = n*.5+.5; }
     let fog = max(dist-scene.haze.w,0.0)*scene.lightFog.w;
-    base = mix(scene.haze.rgb,base,exp2(-fog*fog));
-    return vec4f(base*alpha,alpha);
+    return mix(scene.haze.rgb,base,exp2(-fog*fog));
 }
+fn cutout(q: Sample, s: Surface) -> vec4f {
+    let alpha = scene.opacity*select(1.0,q.color.a,q.mode==3u);
+    if alpha<=0 || s.texel.a*q.color.a<q.surface.z { discard; }
+    return vec4f(shade(q,s)*alpha,alpha);
+}
+` + ["plain","mapped","paired","neural"].map(name => `
+@fragment fn ${name}Cutout(q: Sample) -> @location(0) vec4f { return cutout(q,${name}(q)); }
+@fragment fn ${name}Solid(q: Sample) -> @location(0) vec4f { return vec4f(shade(q,${name}(q)),1); }
+`).join("");
+
+// Fills the depth buffer in the middle of a pass, which can clear it only when it begins.
+export const depthShader = /* wgsl */ `
+@vertex fn far(@builtin(vertex_index) i: u32) -> @builtin(position) vec4f {
+    return vec4f(f32((i<<1u)&2u)*2-1,1-f32(i&2u)*2,1,1);
+}
+@fragment fn nothing() {}
 `;
 
 const fullscreen = /* wgsl */ `

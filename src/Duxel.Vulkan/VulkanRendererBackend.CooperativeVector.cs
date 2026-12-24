@@ -25,7 +25,7 @@ public sealed unsafe partial class VulkanRendererBackend
         var features = new PhysicalDeviceFeatures2 { SType = StructureType.PhysicalDeviceFeatures2, PNext = &vector };
         _vk.GetPhysicalDeviceFeatures2(_physicalDevice, &features);
         if (vector.CooperativeVector == 0 || half.ShaderFloat16 == 0 || model.VulkanMemoryModel == 0
-            || features.Features.TextureCompressionBC == 0) return false;
+            || model.VulkanMemoryModelDeviceScope == 0 || features.Features.TextureCompressionBC == 0) return false;
         var limits = new PhysicalDeviceCooperativeVectorPropertiesNV
         {
             SType = StructureType.PhysicalDeviceCooperativeVectorPropertiesNV

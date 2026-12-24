@@ -48,8 +48,8 @@ void main() {
 }
 `;
 
-export function sceneEffects(gl,program,newTexture) {
-    const post = program(fullscreen,composite);
+export function sceneEffects(gl,link,ready,newTexture,allocates) {
+    const post = link(fullscreen,composite);
     const light = gl.createFramebuffer(), scene = gl.createFramebuffer(), depth = gl.createRenderbuffer();
     const map = newTexture(gl.NEAREST), color = newTexture();
     let resolution = 0, width = 0, height = 0;
@@ -63,6 +63,7 @@ export function sceneEffects(gl,program,newTexture) {
     function shadows(size) {
         gl.bindFramebuffer(gl.FRAMEBUFFER,light);
         if (size !== resolution) {
+            allocates();
             gl.bindTexture(gl.TEXTURE_2D,map);
             gl.texImage2D(gl.TEXTURE_2D,0,gl.DEPTH_COMPONENT24,size,size,0,gl.DEPTH_COMPONENT,gl.UNSIGNED_INT,null);
             gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.TEXTURE_2D,map,0);
@@ -79,6 +80,7 @@ export function sceneEffects(gl,program,newTexture) {
     function start(w,h) {
         gl.bindFramebuffer(gl.FRAMEBUFFER,scene);
         if (width !== w || height !== h) {
+            allocates();
             gl.bindTexture(gl.TEXTURE_2D,color);
             gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA8,w,h,0,gl.RGBA,gl.UNSIGNED_BYTE,null);
             gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,color,0);
@@ -99,7 +101,7 @@ export function sceneEffects(gl,program,newTexture) {
     function finish(scale) {
         gl.disable(gl.DEPTH_TEST);
         gl.bindTexture(gl.TEXTURE_2D,color);
-        gl.useProgram(post.id);
+        gl.useProgram(ready(post).id);
         gl.bindVertexArray(post.vao);
         gl.uniform4fv(post.effects,effects);
         gl.uniform1f(post.renderScale,scale);
@@ -112,7 +114,6 @@ export function sceneEffects(gl,program,newTexture) {
         gl.deleteFramebuffer(light);
         gl.deleteFramebuffer(scene);
         gl.deleteRenderbuffer(depth);
-        gl.deleteVertexArray(post.vao);
     }
     return { shadows, start, finish, dispose, map, effects };
 }
