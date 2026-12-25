@@ -6,7 +6,7 @@
 
 1. [Launch Gallery](../README.md#run-the-gallery) on Windows or Linux.
 2. Under **Combined examples**, open **Moonlake**. Watch a perfect run or start a race. Use the pointer or the left and right arrow keys to steer between the buoys. Switch cameras during a race and replay it after the last gate.
-3. Under **Rendering experiments**, open **Windpost 3D**. Drag the sky to orbit the windmill. Turn off **Turn windmill** and toggle **Cast shadows**, **Point light** and **Post-processing** one at a time. Change **More islands** to compare instance and mesh batch counts. A shadow pass can draw the same batches again. Check the Studio **Profiler** for GPU draw counts. See [3D render scale](rendering.md#scale-3d-rendering-independently) to adjust scene resolution in Gallery 0.7.2.
+3. Under **Rendering experiments**, open **Windpost 3D**. Drag the sky to orbit the windmill. Turn off **Turn windmill** and toggle **Cast shadows**, **Point light** and **Post-processing** one at a time. Change **More islands** to compare instance and mesh batch counts. A shadow pass can draw the same batches again. Check the Studio **Profiler** for GPU draw counts. See [3D render scale](rendering.md#scale-3d-rendering-independently) to adjust scene resolution in Gallery 0.7.3.
 4. Open the C# files below the preview. `WindpostPage.cs` belongs to Gallery. `WindpostScene.cs` and `MeshBatch.cs` come from the versions of the packages used to build it.
 
 ## Choose a dependency
