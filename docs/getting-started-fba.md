@@ -15,8 +15,8 @@ Install the .NET 11 SDK and a Vulkan driver. For Linux, check the [desktop and f
 #:property TargetFramework=net11.0
 #:property DuxelHost=$([System.String]::Copy('$(OS)').Replace('Windows_NT','Windows').Replace('Unix','Linux'))
 #:include Host/$(DuxelHost).cs
-#:package Duxel.$(DuxelHost).App@0.7.2
-#:package Duxel.Fluent2@0.7.2
+#:package Duxel.$(DuxelHost).App@0.7.3
+#:package Duxel.Fluent2@0.7.3
 
 using Duxel.App;
 using Duxel.Core;

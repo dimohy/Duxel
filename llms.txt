@@ -4,7 +4,7 @@
 
 Base URL: https://raw.githubusercontent.com/dimohy/Duxel/main/
 
-These links track main. Match the consuming app's resolved package version before copying APIs. For NuGet 0.7.2 use the repository commit recorded in the package's .nuspec file in place of main. The shared and desktop libraries support .NET 8–11. Duxel.Game 0.7.3 and Duxel.Browser.App target .NET 11. Only native WebAssembly export uses the pinned .NET 12 development compiler and browser runtime on Windows x64. The file-based examples below use the .NET 11 SDK and a graphical session with Vulkan.
+These links track main. Match the consuming app's resolved package version before copying APIs. For NuGet 0.7.3 use the repository commit recorded in the package's .nuspec file in place of main. The shared and desktop libraries support .NET 8–11. Duxel.Game 0.7.3 and Duxel.Browser.App target .NET 11. Only native WebAssembly export uses the pinned .NET 12 development compiler and browser runtime on Windows x64. The file-based examples below use the .NET 11 SDK and a graphical session with Vulkan.
 
 ## License and attribution
 
@@ -15,7 +15,7 @@ These links track main. Match the consuming app's resolved package version befor
 
 - [AI guide and source map](https://raw.githubusercontent.com/dimohy/Duxel/main/docs/duxel-agent-reference.md): Version matching, API lookup, YAML menu example and troubleshooting.
 - [Package selection](https://raw.githubusercontent.com/dimohy/Duxel/main/docs/widget-sets.md): Choose a host, theme, Fluent 2 density and resizable pane layout.
-- [Liquid Glass](https://raw.githubusercontent.com/dimohy/Duxel/main/docs/liquid-glass.md) Duxel.LiquidGlass 0.7.2, 20 widgets, one transition and 76 Gallery examples.
+- [Liquid Glass](https://raw.githubusercontent.com/dimohy/Duxel/main/docs/liquid-glass.md) Duxel.LiquidGlass 0.7.3, 20 widgets, one transition and 76 Gallery examples.
 - [Gallery and Quick Note](https://raw.githubusercontent.com/dimohy/Duxel/main/README.md): Published Gallery launchers, two-file app, Hot Reload and expected results.
 - [C# without YAML](https://raw.githubusercontent.com/dimohy/Duxel/main/docs/getting-started-fba.md): Current NuGet example. Copy the two Host files below.
 - [Windows startup file](https://raw.githubusercontent.com/dimohy/Duxel/main/samples/fba/Host/Windows.cs): Save as Host/Windows.cs.
@@ -46,7 +46,7 @@ These links track main. Match the consuming app's resolved package version befor
 - [CodeEditor options](https://raw.githubusercontent.com/dimohy/Duxel/main/src/Duxel.Core/UiCodeEditor.cs) — Bind text and provide completion and parameter help.
 - [C# argument context](https://raw.githubusercontent.com/dimohy/Duxel/main/src/Duxel.Core/UiCSharpCall.cs) — Resolve nested calls, overloads and named arguments.
 - [YAML playground lessons](https://raw.githubusercontent.com/dimohy/Duxel/main/samples/Duxel.Gallery/GalleryYamlLessons.cs) — Find an editable example by widget name.
-- [Compressed textures and mesh materials](https://raw.githubusercontent.com/dimohy/Duxel/main/docs/texture-compression.md) — Compare TSNC and lossless glyph storage. Choose a KTX 2 mip level for BC, ASTC or ETC2/EAC in Duxel 0.7.2.
+- [Compressed textures and mesh materials](https://raw.githubusercontent.com/dimohy/Duxel/main/docs/texture-compression.md) — Compare TSNC and lossless glyph storage. Choose a KTX 2 mip level for BC, ASTC or ETC2/EAC in Duxel 0.7.3.
 - [Material viewer](https://raw.githubusercontent.com/dimohy/Duxel/main/samples/fba/duxel_material.cs) — Run a local procedural material or load a TSNC file on Vulkan.
 - [Rendering experiments](https://raw.githubusercontent.com/dimohy/Duxel/main/docs/rendering.md) — Share font and Vulkan caches across apps, compare frame time and memory across releases, measure CPU draw-list time, inspect layer reuse and scale 3D separately from the UI.
 - [Light grid](https://raw.githubusercontent.com/dimohy/Duxel/main/docs/light-grid.md) — Light a 3D world with lamps, rooms and the visible sky from Duxel 0.7.2. Fill cells around the viewer and set the strengths for each frame.
@@ -67,7 +67,7 @@ These links track main. Match the consuming app's resolved package version befor
 - [시작하기](https://raw.githubusercontent.com/dimohy/Duxel/main/README.ko.md): Windows와 Linux에서 갤러리 및 Quick Note 실행.
 - [AI 안내와 API별 소스](https://raw.githubusercontent.com/dimohy/Duxel/main/docs/duxel-agent-reference.ko.md): 버전 확인, 작업별 예제와 문제 해결.
 - [문서 목록](https://raw.githubusercontent.com/dimohy/Duxel/main/docs/README.ko.md): 작업별 안내서.
-- [압축 텍스처와 메시 재질](https://raw.githubusercontent.com/dimohy/Duxel/main/docs/texture-compression.ko.md) — TSNC 복원 방식과 글꼴 저장 용량을 비교하고 Duxel 0.7.2에서 BC, ASTC, ETC2/EAC용 KTX 2 밉 레벨을 고릅니다.
+- [압축 텍스처와 메시 재질](https://raw.githubusercontent.com/dimohy/Duxel/main/docs/texture-compression.ko.md) — TSNC 복원 방식과 글꼴 저장 용량을 비교하고 Duxel 0.7.3에서 BC, ASTC, ETC2/EAC용 KTX 2 밉 레벨을 고릅니다.
 - [웹 갤러리](https://raw.githubusercontent.com/dimohy/Duxel/main/docs/browser.ko.md) — WebAssembly 빌드, WebGPU 렌더링, WebGL 2 호환과 정적 웹 서버 실행.
 - [갤러리 안내](https://raw.githubusercontent.com/dimohy/Duxel/main/docs/gallery-navigation.ko.md) — API 레퍼런스, YAML 편집과 종합 예제.
 - [렌더링 실험](https://raw.githubusercontent.com/dimohy/Duxel/main/docs/rendering.ko.md) — 앱 간 캐시 공유, 장면 재사용, 3D 해상도 조절과 렌더링 측정값 해석.
@@ -75,6 +75,6 @@ These links track main. Match the consuming app's resolved package version befor
 - [게임과 에디터](https://raw.githubusercontent.com/dimohy/Duxel/main/docs/game.ko.md) — 갤러리와 게임 스튜디오에서 같은 장면을 실행하는 방법.
 - [창을 열지 않고 화면 그리기](https://raw.githubusercontent.com/dimohy/Duxel/main/docs/offscreen.ko.md) — CPU에서 색과 깊이를 계산하고 장면을 합성해 PNG 파일로 저장하는 방법.
 - [위젯 세트](https://raw.githubusercontent.com/dimohy/Duxel/main/docs/widget-sets.ko.md): 패키지, 테마, Fluent 2 밀도, 분할선 선택.
-- [Liquid Glass](https://raw.githubusercontent.com/dimohy/Duxel/main/docs/liquid-glass.ko.md) Duxel.LiquidGlass 0.7.2, 위젯 20개, 전환 효과와 예제 76개.
+- [Liquid Glass](https://raw.githubusercontent.com/dimohy/Duxel/main/docs/liquid-glass.ko.md) Duxel.LiquidGlass 0.7.3, 위젯 20개, 전환 효과와 예제 76개.
 - [YAML 안내](https://raw.githubusercontent.com/dimohy/Duxel/main/docs/dsl.ko.md): 상태, 바인딩과 C# 동작.
 - [Material 3 구현 현황](https://raw.githubusercontent.com/dimohy/Duxel/main/docs/material3-coverage.ko.md): 구성요소별 동작과 사용법.

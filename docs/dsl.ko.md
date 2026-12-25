@@ -4,7 +4,7 @@ Duxel 화면은 YAML로 작성하고 `.duxel` 파일로 저장합니다. 빌드�
 
 ## Quick Note 실행
 
-[.NET 11 SDK](https://dotnet.microsoft.com/en-us/download/dotnet/11.0)와 Vulkan을 쓸 수 있는 그래픽 환경이 필요합니다. 저장소를 받은 뒤 루트에서 아래 명령을 실행합니다. [YAML 화면](../samples/fba/fluent_dsl_quickstart/QuickNote.duxel)과 [C# 진입 파일](../samples/fba/fluent_dsl_quickstart/app.cs)은 같은 폴더에 둡니다. 이 Fluent 2 예제는 [Duxel.Dsl 0.7.2](https://www.nuget.org/packages/Duxel.Dsl/0.7.2)을 사용합니다. 패키지는 같은 폴더의 `.duxel` 파일을 빌드와 파일 감시에 등록합니다.
+[.NET 11 SDK](https://dotnet.microsoft.com/en-us/download/dotnet/11.0)와 Vulkan을 쓸 수 있는 그래픽 환경이 필요합니다. 저장소를 받은 뒤 루트에서 아래 명령을 실행합니다. [YAML 화면](../samples/fba/fluent_dsl_quickstart/QuickNote.duxel)과 [C# 진입 파일](../samples/fba/fluent_dsl_quickstart/app.cs)은 같은 폴더에 둡니다. 이 Fluent 2 예제는 [Duxel.Dsl 0.7.3](https://www.nuget.org/packages/Duxel.Dsl/0.7.3)을 사용합니다. 패키지는 같은 폴더의 `.duxel` 파일을 빌드와 파일 감시에 등록합니다.
 
 ~~~powershell
 dotnet run --file samples/fba/fluent_dsl_quickstart/app.cs
@@ -68,22 +68,22 @@ view:
 Fluent 2를 쓰려면 아래처럼 참조하고 `.duxel` 화면에 `using: [Fluent, Dux]`를 적습니다.
 
 ~~~csharp
-#:package Duxel.Dsl@0.7.2
-#:package Duxel.Fluent2@0.7.2
+#:package Duxel.Dsl@0.7.3
+#:package Duxel.Fluent2@0.7.3
 ~~~
 
 Material 3를 쓰려면 아래처럼 참조하고 `.duxel` 화면에 `using: [Material, Dux]`를 적습니다.
 
 ~~~csharp
-#:package Duxel.Dsl@0.7.2
-#:package Duxel.Material3@0.7.2
+#:package Duxel.Dsl@0.7.3
+#:package Duxel.Material3@0.7.3
 ~~~
 
 두 경우 모두 `Duxel.Generated.Views`의 `DslHost.Run(options, args)`로 앱을 실행합니다. 기존 앱을 `Duxel.Dsl`이 포함된 릴리스로 올릴 때는 `Duxel.FluentDsl` 참조를 `Duxel.Dsl`로 바꾸고 위젯 패키지도 같은 버전으로 맞춥니다. 기존 `.duxel` 파일과 `using` 선언은 그대로 쓸 수 있습니다. 기존 앱의 `FluentDslHost.Run` 호출도 동작합니다.
 
 위젯 패키지 두 개를 모두 참조하면 한 화면에서 두 세트의 위젯을 함께 쓸 수 있습니다. 이름이 같은 위젯은 `Fluent.Text`와 `Material.Text`처럼 앞에 세트 이름을 붙여 구분합니다.
 
-[Liquid Glass의 YAML 예제](liquid-glass.ko.md#yaml로-화면-만들기)를 쓰려면 `Duxel.Dsl`과 `Duxel.LiquidGlass`를 0.7.2로 맞추고 `using: [Dux, Glass]`를 추가하세요. 여러 세트에 같은 이름이 있으면 `Glass.Button`처럼 구분하세요.
+[Liquid Glass의 YAML 예제](liquid-glass.ko.md#yaml로-화면-만들기)를 쓰려면 `Duxel.Dsl`과 `Duxel.LiquidGlass`를 0.7.3으로 맞추고 `using: [Dux, Glass]`를 추가하세요. 여러 세트에 같은 이름이 있으면 `Glass.Button`처럼 구분하세요.
 
 ~~~yaml
 schema: 1
