@@ -22,6 +22,7 @@
 | [NativeAOT로 배포하기](native-aot.ko.md) | 게시 명령과 x64 실행 파일 크기 측정 결과 |
 | [텍스처 압축과 TSNC 불러오기](texture-compression.ko.md) | KTX 2 밉 레벨 선택, BC와 ASTC, ETC2와 EAC, 재질 맵과 글꼴 아틀라스 |
 | [장면 그리기](rendering.ko.md) | Vulkan 요구 사항, 카메라, 스프라이트와 Moonlake 예제 |
+| [빛 격자로 3D 세계 밝히기](light-grid.ko.md) | 메시를 다시 칠하지 않고 등불과 실내의 빛, 하늘빛을 비추는 방법 |
 | [창을 열지 않고 화면 그리기](offscreen.ko.md) | 메시와 장면 전환 효과를 그려 색과 깊이 값을 얻고 PNG로 저장하는 방법 |
 | [다른 앱에서 캐시 재사용하기](rendering.ko.md#다른-앱에서-캐시-재사용하기) | 글꼴과 Vulkan 캐시를 공유하거나 앱별로 분리하는 방법 |
 | [게임과 에디터](game.ko.md) | Moonlake와 윈드포스트 체험, 게임 패키지 참조, 게임 스튜디오 실행 |

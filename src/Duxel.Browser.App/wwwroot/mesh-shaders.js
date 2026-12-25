@@ -92,6 +92,73 @@ uniform vec4 pointRange;
 uniform vec4 pointColor;
 out vec4 pixel;
 
+#ifdef LIGHT_GRID
+// Lamp light, room light and visible sky in cells around the viewer. Keep in sync with UiLightGrid.Sample,
+// UiOffscreenSurface.Combine, mesh_light.glsl and gpu-mesh.js. UiLightGridData describes the 12 rows.
+uniform vec4 grid[12];
+uniform highp sampler3D nearLight, farLight, nearSides, farSides, nearSteady, farSteady;
+
+// Adds the light with its steady part, and the direction towards it with the visible sky.
+void readLevel(int row, float fade, vec3 face, highp sampler3D lights, highp sampler3D sides, highp sampler3D steadies,
+    inout vec4 light, inout vec4 side, inout float rest)
+{
+    vec4 start = grid[row], scale = grid[row + 1], wrap = grid[row + 2], middle = grid[row + 3];
+    // Read a little in front of the surface, so that the cells of its own wall do not darken it.
+    vec3 cell = position * start.w + start.xyz;
+    vec3 front = cell + face * grid[11].y;
+    vec3 edge = (vec3(scale.w, wrap.w, middle.w) - abs(front - middle.xyz)) * fade;
+    float weight = rest * clamp(min(edge.x, min(edge.y, edge.z)), 0.0, 1.0);
+    if (weight <= 0.0) return;
+    vec3 at = front * scale.xyz + wrap.xyz;
+    vec4 value = textureLod(lights, at, 0.0);
+    if (value.a <= 1.0 / 256.0) {
+        // The normal of a leaf can point into a wall. Then the surface itself lies in the open.
+        at = clamp(cell * scale.xyz, 0.5 * scale.xyz, 1.0 - 0.5 * scale.xyz) + wrap.xyz;
+        value = textureLod(lights, at, 0.0);
+        if (value.a <= 1.0 / 256.0) return;
+    }
+    // Each level counts by its distance alone, however much of the cells is wall.
+    float share = weight / value.a;
+    light.rgb += share * value.rgb;
+    side += share * textureLod(sides, at, 0.0);
+    if (grid[8].w != grid[9].w) light.a += share * textureLod(steadies, at, 0.0).r;
+    rest -= weight;
+}
+void readLightGrid(vec3 face, out vec4 light, out vec4 side)
+{
+    light = side = vec4(0.0);
+    float rest = 1.0;
+    readLevel(0, grid[10].w, face, nearLight, nearSides, nearSteady, light, side, rest);
+    if (rest > 0.0) readLevel(4, grid[11].w, face, farLight, farSides, farSteady, light, side, rest);
+    // Beyond the grid lies open country without lamps.
+    side.a += rest;
+}
+float brightest(vec3 level) { return max(level.r, max(level.g, level.b)); }
+float headroom(vec3 level) { return clamp((grid[10].x - brightest(level)) * grid[10].y, 0.0, 1.0); }
+
+// Lamps fill up what the sky and the sun leave dark. sunlit includes the surface color, sun does not.
+vec3 combineLight(vec3 base, vec3 sunlit, vec3 sun, vec3 n, float occlusion, vec4 stored, vec4 side)
+{
+    vec4 openSky = grid[8], indoor = grid[9];
+    vec3 shade = mix(indoor.rgb, eyeAmbient.w * openSky.rgb, clamp(side.a, 0.0, 1.0)) * (occlusion * (0.84 + 0.16 * n.y));
+    vec3 lit = base * shade + sunlit;
+    float steady = clamp(stored.a / max(brightest(stored.rgb), 1e-6), 0.0, 1.0);
+    float facing = 1.0 - grid[11].x * (min(1.0, length(side.xyz)) - max(0.0, dot(n, side.xyz)));
+    vec3 lamp = stored.rgb * (facing * mix(openSky.w, indoor.w, steady));
+    float peak = brightest(lamp) * grid[10].y;
+    if (peak <= 0.0) return lit;
+    // Overlapping lamps add up, then bend towards a level just below the ceiling.
+    if (peak > 0.607843) {
+        float soft = 1.0 - 0.392157 * exp((0.607843 - peak) * 2.55);
+        lamp *= soft / peak;
+        peak = soft;
+    }
+    vec3 own = shade + sun;
+    float keep = 1.0 - grid[10].z * min(1.0, 1.275 * peak) * headroom(own);
+    return lit * keep + base * lamp * (occlusion * headroom(own * keep));
+}
+#endif
+
 // Map tangent normals without requiring extra vertex attributes. Use the geometric
 // normal for degenerate UVs. The sign of the UV Jacobian preserves mirrored islands.
 vec3 materialNormal(vec3 n, vec2 xy)
@@ -179,6 +246,9 @@ void decodeNetwork(inout vec4 colorSample, out vec2 xy, out vec3 arm) {
 void main() {
     vec4 sampleColor = texture(image, texcoord);
     vec3 n = dot(normal,normal) < 1e-12 ? vec3(0,1,0) : normalize(normal);
+#ifdef LIGHT_GRID
+    vec3 face = n;
+#endif
     vec3 arm = vec3(1.0);
 #ifdef TSNC_WIDTH
     vec2 xy;
@@ -212,15 +282,33 @@ void main() {
         vec3 l = normalize(sunlight.xyz);
         float diffuse = max(0.0, dot(n, l));
         vec3 sun = vec3(0.0);
+#ifdef LIGHT_GRID
+        vec4 stored, side;
+        // The back of a leaf reads above itself, because a wall may stand behind it.
+        readLightGrid(dot(face, ray) < 0.0 ? vec3(0,1,0) : face, stored, side);
+        // Without a view of the sky there is no sun, whatever the shadow map says. Thin walls let a sixteenth pass.
+        float power = sunlight.w * clamp((side.a - 0.0625) * (16.0 / 3.0), 0.0, 1.0);
+        vec3 bare = vec3(0.0);
+#else
+        float power = sunlight.w;
+#endif
         // Skip the highlight and the shadow map on the side that faces away from the sun.
-        if (diffuse * sunlight.w > 0.0) {
+        if (diffuse * power > 0.0) {
             vec3 h = ray / max(dist, .00001) + l;
             float spec = pow(max(0.0, dot(n, h / max(length(h), .00001))), mix(96.0,4.0,factors.x));
             vec3 f0 = mix(vec3(.1), base, factors.y);
             vec3 direct = (base * (1.0 - .5 * factors.y) + f0 * spec * (1.0 - factors.x)) * diffuse;
-            sun = direct * lightFog.xyz * sunlight.w * visibility(n);
+            float seen = visibility(n);
+            sun = direct * lightFog.xyz * power * seen;
+#ifdef LIGHT_GRID
+            bare = lightFog.xyz * (power * seen * diffuse);
+#endif
         }
+#ifdef LIGHT_GRID
+        vec3 lit = combineLight(base, sun, bare, n, arm.r, stored, side);
+#else
         vec3 lit = base * (eyeAmbient.w * arm.r) * (.84 + .16 * n.y) + sun;
+#endif
         if (pointColor.w > 0.0) {
             vec3 toPoint = pointRange.xyz - position;
             float d2 = dot(toPoint,toPoint);

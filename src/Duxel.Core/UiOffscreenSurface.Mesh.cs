@@ -6,7 +6,8 @@ namespace Duxel.Core;
 public readonly record struct UiMeshFragment(int X, int Y, float Depth, Vector3 Position, Vector3 Normal, Vector2 UV,
     Vector4 BaseColor, Vector4 Color, double Seconds)
 {
-    /// <summary>Filtered visibility of the key light. One if there is no shadow pass or no incident light.</summary>
+    /// <summary>Filtered visibility of the key light. A light grid also hides it where little sky is visible.
+    /// One without both, and without incident light in the shadow pass.</summary>
     public float LightVisibility { get; init; } = 1;
     /// <summary>Caller-defined index for the material on this draw.</summary>
     public int SurfaceIndex { get; init; }
@@ -32,6 +33,10 @@ public sealed partial class UiOffscreenSurface
     private Vertex[] _vertices = [];
     private List<int>[] _bands = [];
     private bool _drawing;
+
+    /// <summary>Stored lamp light and sky for lit instances in the following mesh draws. The default value uses none.
+    /// Cells that change during a draw may already appear in it.</summary>
+    public UiLightGridView LightGrid { get; set; }
 
     /// <summary>Draw indexed triangles. Supply CPU texture pixels for textured geometry and a previously rendered
     /// sun depth plane for a view with shadows. Apply view.PostEffects once, after submitting the whole layer.
@@ -63,6 +68,9 @@ public sealed partial class UiOffscreenSurface
         var sun = view.ShadowMap;
         if (sun.Enabled && (shadow == null || shadow == this || shadow.Width != sun.Resolution || shadow.Height != sun.Resolution))
             throw new ArgumentException("Supply the light's depth surface at the requested resolution.", nameof(shadow));
+        LightGrid.Validate();
+        // The rows read the cells without a lock, so a fragment shader may use the grid as well.
+        var cells = LightGrid.Grid is { } grid ? new CellLight(grid, grid.Pack(LightGrid, grid.Place)) : null;
         _drawing = true;
         try
         {
@@ -73,7 +81,7 @@ public sealed partial class UiOffscreenSurface
             {
                 Transform(geometry.Vertices, view.ViewProjection, instance, _batch.Joints);
                 var material = new RasterState(seconds, shader, texture, shadow, Vector3.Normalize(view.ToLight), 0, Height, normals, bilinear, depthOnly, surfaceIndex,
-                    faces, instance.World.GetDeterminant() < 0);
+                    faces, instance.World.GetDeterminant() < 0, cells);
                 if (parallelRows && !OperatingSystem.IsBrowser() && Height >= 64 && Environment.ProcessorCount > 1)
                 {
                     DrawBands(geometry, instance, view, material);
@@ -98,9 +106,11 @@ public sealed partial class UiOffscreenSurface
         }
     }
 
+    private sealed record CellLight(UiLightGrid Grid, UiLightGridData Data);
+
     private readonly record struct RasterState(double Seconds, UiMeshFragmentShader? Shader, UiImageData? Texture,
         UiOffscreenSurface? Shadow, Vector3 Light, int FirstRow, int EndRow, UiNormalMap? Normals,
-        bool Bilinear, bool DepthOnly, int SurfaceIndex, UiMeshFaces Faces, bool Mirrored);
+        bool Bilinear, bool DepthOnly, int SurfaceIndex, UiMeshFaces Faces, bool Mirrored, CellLight? Cells);
 
     private void DrawBands(UiMeshGeometry mesh, UiMeshInstance instance, UiMeshView view, RasterState state)
     {
@@ -307,6 +317,7 @@ public sealed partial class UiOffscreenSurface
             }
             var world = a.Position * weights.X + b.Position * weights.Y + c.Position * weights.Z;
             var normal = UnitNormal(a.Normal * weights.X + b.Normal * weights.Y + c.Normal * weights.Z);
+            var smooth = flip ? -normal : normal;
             if (state.Normals is { } map && tangent != Vector3.Zero && map.Strength != 0)
             {
                 var t = tangent - normal * Vector3.Dot(tangent, normal);
@@ -322,7 +333,7 @@ public sealed partial class UiOffscreenSurface
             }
             if (flip) normal = -normal;
             var color = instance.Shader == UiMeshShader.Shadow ? tint : tint * texel;
-            var result = Shade(world, normal, color, instance, view, state, out float visibility);
+            var result = Shade(world, normal, smooth, color, instance, view, state, out float visibility);
             if (state.Shader != null)
             {
                 var fragment = new UiMeshFragment(x, y, depth, world, normal, uv, color, result, state.Seconds)

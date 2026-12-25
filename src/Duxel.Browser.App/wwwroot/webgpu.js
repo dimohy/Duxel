@@ -669,5 +669,6 @@ function createRenderer(context, device, format, programs, runtime) {
         brushes.clear();
     }
     return {isWebGpu:()=>true,textureFeatures,forgetTargets,workDone:()=>device.queue.onSubmittedWorkDone(),begin,end,brush,defineFilter,filter,vector,target,layer,upload,state,texture,draw,
-        model:scenes.model,dropModel:scenes.dropModel,meshes,particleFrame,dropParticles:particles.drop,dispose,statistics:stats};
+        model:scenes.model,dropModel:scenes.dropModel,prepareLightGrids() { programs.lights(); },createLightGrid:scenes.createLightGrid,
+        writeLightGrid:scenes.writeLightGrid,dropLightGrid:scenes.dropLightGrid,meshes,particleFrame,dropParticles:particles.drop,dispose,statistics:stats};
 }

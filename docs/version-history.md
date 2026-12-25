@@ -1,5 +1,9 @@
 # Duxel version history
 
+## 0.7.2
+
+- A [light grid](light-grid.md) lights 3D worlds with lamps, rooms and the visible sky. Your app fills cells around the viewer. Vulkan, WebGPU and WebGL 2 read them for every lit pixel. A new lamp sends only the cells around it, and dusk or weather changes a few settings of the frame, so no mesh needs new vertex colors. With Vulkan at 1920 × 1080, a grid adds 0.04 to 0.08 ms of GPU time per frame on a GeForce RTX 5070 Ti Laptop and 0.2 to 0.35 ms on integrated Intel graphics. Scenes without a grid look exactly as before. **Light grid** in the Gallery lets you place lanterns in a yard and change the time of day.
+
 ## 0.7.1
 
 - 3D scenes need less GPU time on Windows and Linux. Solid meshes are drawn without blending, the shadow map reads only positions, and the values of a camera are sent once per frame. A small test scene took 0.8 ms of GPU time per frame on integrated Intel graphics instead of 2.3 ms, and 0.08 ms on a GeForce RTX 5070 Ti Laptop instead of 0.11 ms. The pictures stay the same.

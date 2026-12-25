@@ -77,6 +77,16 @@ public readonly record struct UiLayer3D(Matrix4x4 Transform, bool WriteDepth = t
     {
         get; init;
     }
+    // Layers are copied for every command. The few with a light grid keep its settings behind a reference.
+    private readonly LightSettings? _lightGrid;
+    private sealed record LightSettings(UiLightGridView View);
+
+    /// <summary>Stored lamp light and sky for the lit meshes of this layer. The default value uses none.</summary>
+    public UiLightGridView LightGrid
+    {
+        get => _lightGrid is { } settings ? settings.View : default;
+        init => _lightGrid = value.Enabled ? new(value) : null;
+    }
 
     // Built-in foreground and popup layers only change Z for ordering.
     // Their X/Y bounds are already measured in screen space.
@@ -194,6 +204,7 @@ public readonly record struct UiLayer3D(Matrix4x4 Transform, bool WriteDepth = t
             || viewport.Width <= 0 || viewport.Height <= 0
             || !float.IsFinite(viewport.X + viewport.Width) || !float.IsFinite(viewport.Y + viewport.Height)))
             throw new ArgumentException("The 3D viewport must be finite and have a positive size.");
+        _lightGrid?.View.Validate();
     }
 }
 

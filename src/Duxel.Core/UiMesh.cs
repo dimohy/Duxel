@@ -337,7 +337,8 @@ public sealed class UiMeshBatch
 
 public sealed partial class UiDrawListBuilder
 {
-    /// <summary>Draw in a depth-writing layer with an explicit viewport. Matrices are supplied by the batch.</summary>
+    /// <summary>Draw in a depth-writing layer with an explicit viewport. Matrices are supplied by the batch.
+    /// A batch that appears in several layers of a frame needs the same light grid view in each of them.</summary>
     public void AddMesh(UiMeshBatch batch)
     {
         ArgumentNullException.ThrowIfNull(batch);

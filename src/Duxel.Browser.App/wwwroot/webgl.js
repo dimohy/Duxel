@@ -755,5 +755,6 @@ export function createRenderer(canvas, runtime, onError) {
         gl.deleteRenderbuffer(depth);
     }
     return { isWebGpu: () => false, textureFeatures, configure, begin, end, checkErrors, pollErrors, brush, defineFilter, filter, vector, target, layer, upload, state, texture, draw,
-        model, dropModel: scenes.dropModel, meshes, particleFrame, dropParticles: particles.drop, dispose, statistics };
+        model, dropModel: scenes.dropModel, prepareLightGrids: scenes.prepareLightGrids, createLightGrid: scenes.createLightGrid,
+        writeLightGrid: scenes.writeLightGrid, dropLightGrid: scenes.dropLightGrid, meshes, particleFrame, dropParticles: particles.drop, dispose, statistics };
 }

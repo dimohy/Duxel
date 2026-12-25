@@ -1206,6 +1206,7 @@ internal static class GalleryLocalizationTests
                     "Camera and picking" => "Pan left",
                     "GPU particle simulation" => "Single step",
                     WindpostPage.PageTitle => "Show normals",
+                    LightGridPage.PageTitle => "Add lantern",
                     MaterialLabPage.PageTitle => "Measure GPU",
                     PortableTexturePage.PageTitle => "Quarter size",
                     FontAtlasPage.PageTitle => "Next glyph",

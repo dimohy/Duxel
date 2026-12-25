@@ -271,7 +271,7 @@ public sealed unsafe partial class VulkanRendererBackend
             if (count == 0) continue;
             ref readonly var draw = ref CollectionsMarshal.GetValueRefOrNullRef(_meshDraws, batch);
             bool skinned = !batch.Joints.IsEmpty;
-            var pipeline = shadow ? GetShadowPipeline(draw.Solid, skinned) : SelectMeshPipeline(batch, draw.Solid && command.Opacity >= 1);
+            var pipeline = shadow ? GetShadowPipeline(draw.Solid, skinned) : SelectMeshPipeline(batch, draw.Solid && command.Opacity >= 1, draw.Light >= 0);
             if (activePipeline.Handle != pipeline.Handle)
             {
                 _vk.CmdBindPipeline(cb, PipelineBindPoint.Graphics, pipeline);

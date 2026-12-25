@@ -20,8 +20,9 @@ internal static unsafe partial class BrowserRenderer
         public int Reserved;
     }
 
-    // The view keeps its 65 words. Everything after it starts at a multiple of 16 bytes.
-    private const int ViewBytes = 272;
+    // The view keeps its 65 words. The constants of a light grid and everything after them start at a multiple of 16 bytes.
+    private const int LightOffset = 272;
+    private const int ViewBytes = LightOffset + 192;
     private static byte* _scene;
     private static int _sceneBytes;
 
@@ -54,7 +55,7 @@ internal static unsafe partial class BrowserRenderer
 
     // Pack all batches of a scene, then cross to JavaScript once. The browser uploads the instances and joints
     // as they are and draws them for the shadow map and for the camera.
-    private static void DrawScene(ReadOnlySpan<UiDrawCommand> commands)
+    private static void DrawScene(ReadOnlySpan<UiDrawCommand> commands, in UiLightGridView light)
     {
         int count = 0, instanceCount = 0, jointCount = 0, weightBytes = 0;
         foreach (ref readonly var command in commands)
@@ -67,6 +68,7 @@ internal static unsafe partial class BrowserRenderer
             weightBytes += mesh.Material?.Decoder?.ModelBytes ?? 0;
         }
         if (count == 0) return;
+        int lightGrid = LightGridId(light, out var lightPlace);
         ReserveScene(checked(ViewBytes + count * sizeof(MeshRecord) + instanceCount * sizeof(UiMeshInstance)
             + jointCount * sizeof(Matrix4x4) + weightBytes));
 
@@ -119,11 +121,12 @@ internal static unsafe partial class BrowserRenderer
 
         var shared = ((UiMeshBatch)commands[0].UserData!).SharedView;
         *(UiMeshView*)_scene = shared.Value;
+        if (lightGrid != 0) *(UiLightGridData*)(_scene + LightOffset) = light.Grid.Pack(light, lightPlace);
         var effects = shared.Value.PostEffects;
         int shadowResolution = CastsShadows(commands) ? shared.Value.ShadowMap.Resolution : 0;
         var clip = TranslatedClip(commands[0]);
         Meshes(clip.X, clip.Y, clip.Width, clip.Height, (int)_scene, shadowResolution,
-            effects.Enabled, effects.RenderScale, (int)records, count, (int)instances, instanceCount, (int)joints, jointCount);
+            effects.Enabled, effects.RenderScale, (int)records, count, (int)instances, instanceCount, (int)joints, jointCount, lightGrid);
     }
 
     private static void ReserveScene(int bytes)
@@ -190,12 +193,13 @@ internal static unsafe partial class BrowserRenderer
         model.Id = 0;
     }
 
-    /// <summary>The browser rejected a call. An upload may have failed, so send every model again.</summary>
+    /// <summary>The browser rejected a call. An upload may have failed, so send every model and light grid again.</summary>
     internal static void Recover()
     {
         Repaint();
         foreach (var model in Models) Release(model);
         Models.Clear();
+        DropLightGrids();
     }
 
     // Meshes need no blending when neither their colors nor their texture can be transparent.
@@ -207,7 +211,7 @@ internal static unsafe partial class BrowserRenderer
 
     [JSImport("gl.meshes", "duxel")]
     private static partial void Meshes(float x, float y, float width, float height, int view, int shadowResolution,
-        bool effects, float renderScale, int records, int count, int instances, int instanceCount, int joints, int jointCount);
+        bool effects, float renderScale, int records, int count, int instances, int instanceCount, int joints, int jointCount, int lightGrid);
     [JSImport("gl.model", "duxel")]
     private static partial int Model(int vertices, int vertexCount, int indices, int indexCount);
     [JSImport("gl.dropModel", "duxel")]

@@ -43,6 +43,9 @@ layout(location = 6) in vec4 shadowClip;
 #ifdef DUXEL_MATERIAL
 #include "mesh_material.glsl"
 #endif
+#ifdef DUXEL_LIGHT_GRID
+#include "mesh_light.glsl"
+#endif
 layout(location = 0) out vec4 result;
 
 // A 3x3 percentage-closer filter. Texel fetches compare unfiltered light depths.
@@ -83,12 +86,18 @@ void main()
     vec2 normalXY;
     vec3 arm;
     decodeMaterial(texel, normalXY, arm);
+#ifdef DUXEL_LIGHT_GRID
+    vec3 face = n;
+#define occlusion arm.r
+#endif
     n = materialNormal(n, normalXY * 2.0 - 1.0);
     vec2 factors = surface.xy * arm.gb;
     float ambient = pc.view.eyeAmbient.w * arm.r;
 #else
 #define factors surface
 #define ambient pc.view.eyeAmbient.w
+#define face n
+#define occlusion 1.0
 #endif
     float coverage = clamp(color.a * texel.a, 0.0, 1.0);
     float alpha = surface.w * (mode == 3u ? clamp(color.a, 0.0, 1.0) : 1.0);
@@ -102,6 +111,13 @@ void main()
     if (mode == 0u)
     {
         vec4 sunlight = pc.view.sunlight;
+#ifdef DUXEL_LIGHT_GRID
+        vec4 stored, side;
+        // The back of a leaf reads above itself, because a wall may stand behind it.
+        readLightGrid(position, dot(face, ray) < 0.0 ? vec3(0, 1, 0) : face, stored, side);
+        // Without a view of the sky there is no sun, whatever the shadow map says. Thin walls let a sixteenth pass.
+        sunlight.w *= clamp((side.a - 0.0625) * (16.0 / 3.0), 0.0, 1.0);
+#endif
         vec3 l = normalize(sunlight.xyz);
         float diffuse = max(0.0, dot(n, l));
         vec3 direct = vec3(0.0);
@@ -115,7 +131,12 @@ void main()
             direct = (base * (1.0 - 0.5 * factors.y) + f0 * specular * (1.0 - factors.x)) * diffuse;
             visibility = sunlightVisibility();
         }
+#ifdef DUXEL_LIGHT_GRID
+        vec3 sun = pc.view.lightFog.xyz * (sunlight.w * visibility);
+        vec3 lit = combineLight(base, direct * sun, diffuse * sun, n, occlusion, stored, side);
+#else
         vec3 lit = base * ambient * (0.84 + 0.16 * n.y) + direct * pc.view.lightFog.xyz * sunlight.w * visibility;
+#endif
         vec4 pointColor = pc.view.pointColor;
         if (pointColor.w > 0.0)
         {

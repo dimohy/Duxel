@@ -100,7 +100,7 @@ internal static class GalleryWorkflowTests
             $"All Fluent, Material and Liquid Glass routes map to public APIs ({known.Count(p => gallery.ApisForPage(p).Length > 0)} reference pages). Missing: " +
             string.Join(", ", missing) + ". Unresolved: " + string.Join(", ", broken));
         var sceneApis = new[] { "Moonlake", "Sprite throughput", "Layers and caching", "Camera and picking",
-            "GPU particle simulation", "Motion and easing", BezierPage.PageTitle, WindpostPage.PageTitle,
+            "GPU particle simulation", "Motion and easing", BezierPage.PageTitle, WindpostPage.PageTitle, LightGridPage.PageTitle,
             MaterialLabPage.PageTitle, PortableTexturePage.PageTitle, FontAtlasPage.PageTitle, "렌더링" }
             .SelectMany(gallery.ApisForPage).Distinct().ToArray();
         check(sceneApis.Length >= 16 && sceneApis.All(api => GalleryApiCalls.For(api) is { } code &&

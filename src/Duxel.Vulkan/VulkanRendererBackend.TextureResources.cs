@@ -751,6 +751,9 @@ public sealed unsafe partial class VulkanRendererBackend
         => (nuint)UiTextureLayout.ByteCount(format, width, height);
 
     private uint AllocateBindlessTextureSlot(ImageView view, bool isFontTexture)
+        => AllocateBindlessTextureSlot(view, isFontTexture ? _fontSampler : _imageSampler);
+
+    private uint AllocateBindlessTextureSlot(ImageView view, Sampler sampler)
     {
         if (_freeBindlessTextureSlots.Count == 0 && _nextBindlessTextureSlot >= BindlessTextureCapacity && _idleTextTextures.Count > 0)
         {
@@ -770,15 +773,15 @@ public sealed unsafe partial class VulkanRendererBackend
             slot = _nextBindlessTextureSlot++;
         }
 
-        WriteBindlessTextureSlot(slot, view, isFontTexture);
+        WriteBindlessTextureSlot(slot, view, sampler);
         return slot;
     }
 
-    private void WriteBindlessTextureSlot(uint slot, ImageView view, bool isFontTexture)
+    private void WriteBindlessTextureSlot(uint slot, ImageView view, Sampler sampler)
     {
         var imageInfo = new DescriptorImageInfo
         {
-            Sampler = isFontTexture ? _fontSampler : _imageSampler,
+            Sampler = sampler,
             ImageView = view,
             ImageLayout = ImageLayout.ShaderReadOnlyOptimal,
         };

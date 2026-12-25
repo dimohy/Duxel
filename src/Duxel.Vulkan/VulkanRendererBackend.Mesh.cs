@@ -6,14 +6,14 @@ namespace Duxel.Vulkan;
 
 public sealed unsafe partial class VulkanRendererBackend
 {
-    private readonly Pipeline[] _meshPipelines = new Pipeline[4];
+    private readonly Pipeline[] _meshPipelines = new Pipeline[8];
     private readonly Dictionary<UiMeshGeometry, ResidentMesh> _meshCache = [];
     private readonly List<UiMeshGeometry> _idleMeshes = [];
     // Resolve each batch once. Shadow, offscreen and main draws share the same frame record.
     // Offsets count from the start of the frame buffer.
-    private readonly record struct MeshDraw(ResidentMesh Geometry, MeshPass? Pass, int View, int Instances, bool Solid);
+    private readonly record struct MeshDraw(ResidentMesh Geometry, MeshPass? Pass, int Light, int View, int Instances, bool Solid);
     private readonly Dictionary<UiMeshBatch, MeshDraw> _meshDraws = [];
-    private readonly List<(UiSharedMeshView View, MeshPass? Pass, int Offset)> _meshViews = [];
+    private readonly List<(UiSharedMeshView View, MeshPass? Pass, int Light, int Offset)> _meshViews = [];
     private MeshBuffer[] _meshFrames = [];
     private ulong _meshFrameAddress;
     private long _meshFrameId, _meshTime;
@@ -118,13 +118,13 @@ public sealed unsafe partial class VulkanRendererBackend
     }
 
     /// <summary>A solid surface has no holes, so it needs no blending and hidden samples can be rejected before shading.</summary>
-    private Pipeline GetMeshPipeline(bool solid, bool skinned)
+    private Pipeline GetMeshPipeline(bool solid, bool skinned, bool light)
     {
-        int index = (solid ? 1 : 0) + (skinned ? 2 : 0);
+        int index = (solid ? 1 : 0) + (skinned ? 2 : 0) + (light ? 4 : 0);
         if (_meshPipelines[index].Handle == 0)
             fixed (Pipeline* pipeline = &_meshPipelines[index])
                 CreateCustomDepthPipeline(LoadEmbeddedShader("Duxel.Vulkan.Shaders.mesh.vert.spv"),
-                    LoadEmbeddedShader("Duxel.Vulkan.Shaders.mesh.frag.spv"), pipeline, DepthPass.Mesh, solid, skinned);
+                    LoadEmbeddedShader(light ? "Duxel.Vulkan.Shaders.mesh_light.frag.spv" : "Duxel.Vulkan.Shaders.mesh.frag.spv"), pipeline, DepthPass.Mesh, solid, skinned);
         return _meshPipelines[index];
     }
 
@@ -142,13 +142,14 @@ public sealed unsafe partial class VulkanRendererBackend
         _meshTime = Environment.TickCount64;
         TrimModels();
         TrimMeshes(previousFrame);
+        ResetLightGrids(previousFrame);
 
         if ((data.GetCommandFeatures() & UiDrawCommandFeatures.Mesh) == 0)
         {
             TrimMeshPasses();
             return;
         }
-        if (sizeof(UiMeshVertex) != 56 || sizeof(UiMeshInstance) != 96 || sizeof(UiMeshView) != 260 || sizeof(MeshHeader) != 272 || sizeof(MaterialBinding) != 32)
+        if (sizeof(UiMeshVertex) != 56 || sizeof(UiMeshInstance) != 96 || sizeof(UiMeshView) != 260 || sizeof(MeshHeader) != 272 || sizeof(LightHeader) != 224 || sizeof(MaterialBinding) != 32)
             throw new InvalidOperationException("Incompatible mesh shader layout.");
         var size = 0;
         foreach (var list in data.DrawLists.AsSpan())
@@ -157,6 +158,7 @@ public sealed unsafe partial class VulkanRendererBackend
             if (list.Scene3D is not { WriteDepth: true, Viewport: not null })
                 throw new InvalidOperationException("Meshes require an explicit viewport and depth writes.");
             var pass = PrepareMeshPass(list, data.FramebufferScale);
+            int light = PrepareLightGrid(list.Scene3D.Value.LightGrid);
             foreach (ref readonly var command in list.Commands.AsSpan())
             {
                 if (command.UserData is not UiMeshBatch batch) continue;
@@ -165,17 +167,19 @@ public sealed unsafe partial class VulkanRendererBackend
                 {
                     if (pass != null || draw.Pass != null)
                         throw new InvalidOperationException("A mesh batch with effects can belong to only one draw in the frame.");
+                    if (light != draw.Light)
+                        throw new InvalidOperationException("A mesh batch can use only one light grid view in the frame.");
                     continue;
                 }
                 // Every record is a multiple of 16 bytes, so all of them stay aligned.
-                if (_meshViews.Count == 0 || _meshViews[^1].View != batch.SharedView || _meshViews[^1].Pass != pass)
+                if (_meshViews.Count == 0 || _meshViews[^1].View != batch.SharedView || _meshViews[^1].Pass != pass || _meshViews[^1].Light != light)
                 {
-                    _meshViews.Add((batch.SharedView, pass, size));
-                    size = checked(size + sizeof(MeshHeader));
+                    _meshViews.Add((batch.SharedView, pass, light, size));
+                    size = checked(size + sizeof(MeshHeader) + (light < 0 ? 0 : sizeof(LightHeader)));
                 }
                 var texture = command.TextureId;
                 bool opaque = IsWhiteTextureId(texture) || batch.Material?.Decoder != null || _knownOpaqueMaterialTextures.Contains(texture);
-                draw = new(UseMesh(batch.Geometry), pass, _meshViews[^1].Offset, size, batch.IsSolid(opaque));
+                draw = new(UseMesh(batch.Geometry), pass, light, _meshViews[^1].Offset, size, batch.IsSolid(opaque));
                 if (batch.Material is { } material) PrepareMaterial(material);
                 size = checked(size + batch.Instances.Length * sizeof(UiMeshInstance) + batch.Joints.Length * sizeof(Matrix4x4));
             }
@@ -190,12 +194,13 @@ public sealed unsafe partial class VulkanRendererBackend
             ReleaseMeshBuffer(frame, true);
             frame = replacement;
         }
-        foreach (var (view, pass, offset) in _meshViews)
+        foreach (var (view, pass, light, offset) in _meshViews)
         {
             var header = (MeshHeader*)((byte*)frame.Data + offset);
             header->View = view.Value;
             header->ShadowSlot = pass?.Shadow?.Color.SlotIndex ?? 0;
             header->PostSlot = pass?.Post?.Color.SlotIndex ?? 0;
+            if (light >= 0) *(LightHeader*)(header + 1) = _lightViews[light].Header;
         }
         foreach (var (batch, draw) in _meshDraws)
         {
@@ -220,6 +225,7 @@ public sealed unsafe partial class VulkanRendererBackend
     {
         DestroyMeshPasses();
         DestroyMaterials();
+        DestroyLightGrids();
         foreach (var mesh in _meshCache.Values)
         {
             ReleaseMeshBuffer(mesh.Vertices, false);

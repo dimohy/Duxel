@@ -44,7 +44,7 @@ public sealed unsafe partial class VulkanRendererBackend
                 if (!ReferenceEquals(item, prepared.Pass.First)) return;
                 meshPipeline = _meshPostPipeline;
             }
-            else meshPipeline = SelectMeshPipeline(item, prepared.Solid && command.Opacity >= 1);
+            else meshPipeline = SelectMeshPipeline(item, prepared.Solid && command.Opacity >= 1, prepared.Light >= 0);
         }
         var textureIndexAndMode = CommandTextureIndex(command, texture, classification.IsFontCommand);
         var opaqueMaterial = pipelineState.DepthMode == 2 && CanUseDepthMask4ForViewport(pipelineState.ViewportPixels)

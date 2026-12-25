@@ -1,5 +1,6 @@
 import { bindGroups, frameBuffers, sceneBytes, sceneStream } from "./gpu-pipelines.js";
 import { geometryPages, vertexBytes } from "./geometry-pages.js";
+import { lightGrids } from "./gpu-light-grids.js";
 
 // A scene is a run of mesh batches that BrowserRenderer.DrawScene packs into one call. Its instances and joints
 // are uploaded once. The shadow map and the camera then draw ranges of them from shared buffers.
@@ -16,10 +17,11 @@ export function meshScenes(device,programs,runtime,{textures,white,linear,empty,
     const views = frameBuffers(device,sceneBytes,64);
     const instances = sceneStream(device,VERTEX,retire), joints = sceneStream(device,STORAGE,retire);
     const groups = bindGroups(device);
+    const grids = lightGrids(device,programs,runtime,stats);
     const viewOffset = new Uint32Array(1);
     const bytes = (ptr,n) => runtime.localHeapViewU8().subarray(ptr>>>0,(ptr>>>0)+n);
     // The .NET memory of the current scene. It is only read before meshes() returns.
-    let view, words, values, instanceBuffer, instanceOffset, bones, firstBone;
+    let view, words, values, instanceBuffer, instanceOffset, bones, firstBone, grid, gridView;
 
     function model(vertexPtr,vertexCount,indexPtr,indexCount) {
         const id = geometry.add(vertexCount,indexCount);
@@ -30,9 +32,12 @@ export function meshScenes(device,programs,runtime,{textures,white,linear,empty,
         stats.modelCreates++;
         return id;
     }
-    function load(viewPtr,recordPtr,count,instancePtr,instanceCount,jointPtr,jointCount) {
+    function load(viewPtr,recordPtr,count,instancePtr,instanceCount,jointPtr,jointCount,lightGrid) {
         const floats = runtime.localHeapViewF32();
         view = floats.subarray(viewPtr>>>2,(viewPtr>>>2)+59);
+        // The constants of a light grid follow the Scene in gpu-mesh.js at the same place.
+        grid = lightGrid;
+        gridView = floats.subarray((viewPtr>>>2)+68,(viewPtr>>>2)+116);
         values = floats.subarray(recordPtr>>>2,(recordPtr>>>2)+count*16);
         words = runtime.localHeapViewU32().subarray(recordPtr>>>2,(recordPtr>>>2)+count*16);
         ({gpu:instanceBuffer,offset:instanceOffset} = instances.append(bytes(instancePtr,instanceCount*96)));
@@ -54,6 +59,7 @@ export function meshScenes(device,programs,runtime,{textures,white,linear,empty,
         u.floats[59] = opacity;
         u.floats.set(mapping,60);
         u.words[64] = firstBone;
+        if (grid) u.floats.set(gridView,68);
         viewOffset[0] = u.offset;
         pass.setBindGroup(0,groups(programs.scene,u.binding,bones,linear,shadowMap ?? neutralDepth),viewOffset,0,1);
     }
@@ -81,7 +87,9 @@ export function meshScenes(device,programs,runtime,{textures,white,linear,empty,
     // projection in the viewport of its layer.
     function draw(pass,casting,shadowMap,mapping) {
         let opacity = -1, pipeline, material, page;
+        const colors = !casting && grid ? programs.lights() : programs;
         pass.setVertexBuffer(1,instanceBuffer,instanceOffset);
+        if (colors!==programs) pass.setBindGroup(2,grids.group(grid));
         for (let at=0;at<words.length;at+=16) {
             // See MeshRecord in BrowserRenderer.Meshes.cs. The camera draws the first instances, the light the last ones.
             const start = casting ? words[at+6] : 0;
@@ -95,8 +103,8 @@ export function meshScenes(device,programs,runtime,{textures,white,linear,empty,
             if (opacity!==layerOpacity) selectView(pass,casting,shadowMap,mapping,opacity = layerOpacity);
             // Material pairs and TSNC contain no alpha.
             const solid = opacity===1 && words[at+3]>(source.opaque || fourth ? 0 : 1);
-            const kind = casting ? programs.shadow : !words[at+8] ? programs.plain
-                : !fourth ? programs.mapped : words[at+13] ? programs.neural : programs.paired;
+            const kind = casting ? programs.shadow : !words[at+8] ? colors.plain
+                : !fourth ? colors.mapped : words[at+13] ? colors.neural : colors.paired;
             const shader = kind[solid ? 1 : 0];
             if (pipeline!==shader.pipeline) pass.setPipeline(pipeline = shader.pipeline);
             if (shader.layout) {
@@ -136,6 +144,8 @@ export function meshScenes(device,programs,runtime,{textures,white,linear,empty,
         forget();
         views.dispose();
         geometry.dispose();
+        grids.dispose();
     }
-    return {model,dropModel:geometry.remove,load,draw,endFrame,forget,dispose};
+    return {model,dropModel:geometry.remove,createLightGrid:grids.create,writeLightGrid:grids.write,dropLightGrid:grids.drop,
+        load,draw,endFrame,forget,dispose};
 }

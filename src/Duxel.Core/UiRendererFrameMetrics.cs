@@ -23,6 +23,8 @@ public readonly record struct UiRendererFrameMetrics(
     public long MeshTriangles { get; init; }
     public ulong MeshGeometryUploadBytes { get; init; }
     public ulong MeshInstanceUploadBytes { get; init; }
+    /// <summary>Changed cells of the light grids.</summary>
+    public ulong MeshLightUploadBytes { get; init; }
 
     /// <summary>Bounding rectangle of the scene repairs. It can include untouched space between regions.</summary>
     public UiRect RepaintBounds

@@ -18,7 +18,7 @@ internal static class MeshSceneTests
 
     private const int Width = 840, Height = 600;
     private static readonly UiTextureId Leaf = new(161), Wood = new(162), CutWood = new(163), CutWhite = new(164), Bumps = new(165), Arm = new(166);
-    private static readonly UiMeshGeometry Cube = CreateCube(), Ball = CreateBall(24, 16), Column = CreateColumn(12, 10), Card = CreateCard();
+    internal static readonly UiMeshGeometry Cube = CreateCube(), Ball = CreateBall(24, 16), Column = CreateColumn(12, 10), Card = CreateCard();
     private static readonly UiMeshInstanceBuffer Instances = new();
 
     internal static void Run(string output)
