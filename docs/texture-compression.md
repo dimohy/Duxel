@@ -2,11 +2,11 @@
 
 [한국어](texture-compression.ko.md) · [Rendering](rendering.md) · [Runnable sample](../samples/fba/duxel_material.cs)
 
-Duxel reads precompressed DDS images, ordinary RGBA maps and a subset of [Intel TSNC v2](https://github.com/intel/tsnc). Duxel 0.7.1 supports GPU-ready KTX 2 files and compressed browser materials. Existing `SubmitMesh` draws keep their original pipeline.
+Duxel reads precompressed DDS images, ordinary RGBA maps and a subset of [Intel TSNC v2](https://github.com/intel/tsnc). Duxel 0.7.2 supports GPU-ready KTX 2 files and compressed browser materials. Existing `SubmitMesh` draws keep their original pipeline.
 
 ## Compare formats in the Gallery
 
-[Run Gallery 0.7.1](../README.md#run-the-gallery). Open **Rendering experiments → Texture compression**. [Make-GalleryMaterial.cs](../scripts/Make-GalleryMaterial.cs) produces the 512 × 256 celadon glaze in TSNC and BC7 DDS. Only the asset build needs a BC7 encoder.
+[Run Gallery 0.7.2](../README.md#run-the-gallery). Open **Rendering experiments → Texture compression**. [Make-GalleryMaterial.cs](../scripts/Make-GalleryMaterial.cs) produces the 512 × 256 celadon glaze in TSNC and BC7 DDS. Only the asset build needs a BC7 encoder.
 
 1. Choose **RGBA8**. Rotate the sphere and check **Color only** or **Show normals** to isolate surface details.
 2. Choose **Measure GPU** and then **Set baseline** when the rotation stops. Switch to **BC1**, **BC7** or **TSNC** and measure again. Keep the same window size, view and shading settings. The median covers the entire Gallery frame, including the controls. Renderers without timestamps report that the measurement is unavailable.
@@ -22,7 +22,7 @@ In **Rendering experiments → Font atlas**, choose a letter or use **Next glyph
 
 ## Select one KTX 2 variant and mip level
 
-In Duxel 0.7.1, open **Rendering experiments → Texture formats and mip levels**. At 100% display scale, choose **Half size** and toggle **Match display size**. Both views cover 96 × 64 pixels. A full 192 × 128 BC7 or ASTC image uses 24 KiB. Its half-size level uses 6 KiB. Opaque ETC2 uses 12 and 3 KiB respectively. Turn off **GPU compression** for the 96 KiB RGBA8 reference. On a 2× display the same logical half-size view needs 192 × 128 physical pixels. A wide window also shows a close-up of the area under the pointer.
+In Duxel 0.7.2, open **Rendering experiments → Texture formats and mip levels**. At 100% display scale, choose **Half size** and toggle **Match display size**. Both views cover 96 × 64 pixels. A full 192 × 128 BC7 or ASTC image uses 24 KiB. Its half-size level uses 6 KiB. Opaque ETC2 uses 12 and 3 KiB respectively. Turn off **GPU compression** for the 96 KiB RGBA8 reference. On a 2× display the same logical half-size view needs 192 × 128 physical pixels. A wide window also shows a close-up of the area under the pointer.
 
 ![Lake, magnified detail and texture sizes](images/gallery-texture-mip.png)
 

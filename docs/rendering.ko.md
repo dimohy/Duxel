@@ -60,7 +60,7 @@ dotnet run --project samples/Duxel.Moonlake -c Release -- --split
 
 갤러리의 **종합 예제 → Moonlake**에서 장면을 재생하거나 일시 정지할 수 있습니다. 장면 아래에 사용한 API가 설명되어 있으며, 파일 이름을 선택하면 빌드에 사용한 C# 원문이 열립니다. **프로젝트 보드 · Fluent 2**에서는 릴리스 작업을 정렬하고 상세 패널에서 수정할 수 있습니다. 변경 내용은 진행률과 최근 활동에 반영됩니다. **문서 보관함 · Material 3**에서는 예제 문서를 검색하고 정렬할 수 있습니다. 여행 준비 목록을 만들고 문서에 메모를 남기거나, 목록 전체의 오프라인 사용을 설정한 뒤 되돌릴 수도 있습니다.
 
-직접 만든 앱에 [Duxel.Scenes](https://www.nuget.org/packages/Duxel.Scenes/0.7.2) 패키지를 추가하세요. 뷰마다 `MoonlakeScene` 하나를 만들고 장면을 표시할 영역과 시간을 전달합니다. 3D 메시 사용법은 [게임과 에디터](game.ko.md)에 정리했습니다.
+직접 만든 앱에 [Duxel.Scenes](https://www.nuget.org/packages/Duxel.Scenes/0.7.3) 패키지를 추가하세요. 뷰마다 `MoonlakeScene` 하나를 만들고 장면을 표시할 영역과 시간을 전달합니다. 3D 메시 사용법은 [게임과 에디터](game.ko.md)에 정리했습니다.
 
 ```csharp
 private readonly Duxel.Scenes.MoonlakeScene _lake = new();
@@ -83,7 +83,7 @@ _lake.Draw(ui, new UiRect(20, 40, 640, 360), (float)ui.GetTime());
 
 ## 3D 장면의 해상도만 조절하기
 
-Duxel 0.7.1에서 메시 뷰의 `UiMeshPostEffects.RenderScale`을 0.5~1로 지정합니다. 기본값은 1입니다. 0.5를 지정하면 색상 버퍼와 깊이 버퍼의 가로와 세로가 각각 절반이 되어 픽셀 수가 약 4분의 1로 줄어듭니다. 화면을 합성할 때 장면을 원래 표시 영역에 맞춰 확대하고 윤곽을 선명하게 보정합니다. 글자와 위젯, 그림자 맵은 원래 크기를 유지합니다. 표면을 자세히 확인할 때는 원래 해상도를 사용하세요.
+Duxel 0.7.2에서 메시 뷰의 `UiMeshPostEffects.RenderScale`을 0.5~1로 지정합니다. 기본값은 1입니다. 0.5를 지정하면 색상 버퍼와 깊이 버퍼의 가로와 세로가 각각 절반이 되어 픽셀 수가 약 4분의 1로 줄어듭니다. 화면을 합성할 때 장면을 원래 표시 영역에 맞춰 확대하고 윤곽을 선명하게 보정합니다. 글자와 위젯, 그림자 맵은 원래 크기를 유지합니다. 표면을 자세히 확인할 때는 원래 해상도를 사용하세요.
 
 배율을 자동으로 조절하려면 장면마다 [UiDynamicResolution](../src/Duxel.Core/UiDynamicResolution.cs)을 하나씩 두세요. 데스크톱에서는 렌더러의 프레임 측정을 켜세요. 아래 예제에서 필드 선언과 그리기 코드를 구분해 화면에 적용합니다.
 

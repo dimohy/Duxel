@@ -5,7 +5,7 @@
 ## Match the app version first
 
 1. Read the app's `#:package` directives, `PackageReference` entries or project references. For floating versions, inspect the restored `project.assets.json`. Note the target framework, Windows or Linux host, widget set and whether the UI uses YAML, C# or both.
-2. For **NuGet 0.7.1**, check signatures at the repository commit in the package’s .nuspec file. When building from source, check the local files and [build properties](../Directory.Build.props).
+2. For **NuGet 0.7.2**, check signatures at the repository commit in the package’s .nuspec file. When building from source, check the local files and [build properties](../Directory.Build.props).
 3. For a web-only lookup, take the repository-relative path from the table below and append it to `https://raw.githubusercontent.com/dimohy/Duxel/main/`. For example, [read the actual button overloads](https://raw.githubusercontent.com/dimohy/Duxel/main/src/Duxel.Material3/Buttons.cs). If a path is absent at an older tag, search that tag for the symbol. For a specific version, replace main with the commit hash.
 
 ## Pick a starting point
@@ -16,21 +16,21 @@
 | Look up a call | [API guide](gallery-navigation.md#use-a-widget-in-an-app) and [reference generator](../samples/Duxel.Gallery.ReferenceGenerator/GalleryReferenceGenerator.cs) | Check each overload, its defaults and the package version. |
 | Edit code | [CodeEditor](../src/Duxel.Core/UiCodeEditor.cs), [C# parameter help](../src/Duxel.Core/UiCSharpCall.cs) and [YAML suggestions](../samples/Duxel.Gallery/GalleryYamlCompletions.cs) | Check keyboard actions and the [live preview](dsl.md#edit-yaml-in-the-gallery). |
 | Reuse a scene | [Measurements](rendering.md#read-the-rendering-experiments) and [standalone scenes](https://github.com/dimohy/Duxel.Game/tree/main/src/Duxel.Scenes) | Copy the host setup as well as the drawing code. |
-| Select textures and scale 3D | [KTX 2 levels](texture-compression.md#select-one-ktx-2-variant-and-mip-level) · [3D resolution](rendering.md#scale-3d-rendering-independently) | The 0.7.1 [texture sample](../samples/Shared/PortableTexture.cs) checks device support and physical size. [Windpost](../samples/Duxel.Gallery/WindpostPage.cs) scales the 3D scene independently of the UI. |
+| Select textures and scale 3D | [KTX 2 levels](texture-compression.md#select-one-ktx-2-variant-and-mip-level) · [3D resolution](rendering.md#scale-3d-rendering-independently) | The 0.7.2 [texture sample](../samples/Shared/PortableTexture.cs) checks device support and physical size. [Windpost](../samples/Duxel.Gallery/WindpostPage.cs) scales the 3D scene independently of the UI. |
 | Limit the frame rate | [Frame-rate target](rendering.md#limit-the-frame-rate) · [Windpost page](../samples/Duxel.Gallery/WindpostPage.cs) | Available from 0.7.1. Give [UiDynamicResolution](../src/Duxel.Core/UiDynamicResolution.cs) the same target when you use both. |
 | Light a 3D world | [Light grid](light-grid.md) · [Lantern yard](../samples/Shared/LanternYard.cs) | Available from 0.7.2. Fill the cells that [UiLightGrid](../src/Duxel.Core/UiLightGrid.cs) reports, then set `UiLayer3D.LightGrid`. `MeshBatch` supports it from Duxel.Game 0.7.3. |
 | Add a Fluent 2 input | [Quick Note YAML](../samples/fba/fluent_dsl_quickstart/QuickNote.duxel) and [app.cs](../samples/fba/fluent_dsl_quickstart/app.cs) | `bind: Note` supplies editable state. `read: Status` displays the value set by `onPreview`. |
 | Add a second YAML screen | [Multi-screen entry](../samples/fba/fluent_dsl/app.cs), [views](../samples/fba/fluent_dsl/Views) and [actions](../samples/fba/fluent_dsl/Actions) | Follow the entry file's `DuxelViewFiles` and `#:include` paths. |
 | Build a Material 3 screen | [Filters YAML](../samples/Duxel.Material3.Sample/MaterialFilters.duxel), [Program.cs](../samples/Duxel.Material3.Sample/Program.cs) and [project](../samples/Duxel.Material3.Sample/Duxel.Material3.Sample.csproj) | Check theme, event handlers and custom widgets before extracting a fragment. |
 | Write C# without YAML | [Current package example](getting-started-fba.md) and [host files](../samples/fba/Host) | Include the correct host and [widget package](widget-sets.md). A copied Gallery fragment may rely on local helpers. |
-| Follow the system theme | [Host preference](../src/Duxel.Core/UiImmediateContext.cs) · [Circular transition tests](../tests/Duxel.Graphics.Tests/ThemeTransitionRenderingTests.cs) | In 0.7.1, track `ui.SystemColorScheme` separately from the chosen mode. Start the reveal at the button center when the colors change. |
-| Resize adjacent panes | [Density and splitters](widget-sets.md#fluent-2-density-and-resizable-panes) · [Gallery containers](../samples/Duxel.Gallery/LayoutPage.cs) | Use Duxel 0.7.1 for `Fluent2Density` and `Dux.SplitView`. For a custom canvas use the rectangles returned by `ui.Splitter`. |
+| Follow the system theme | [Host preference](../src/Duxel.Core/UiImmediateContext.cs) · [Circular transition tests](../tests/Duxel.Graphics.Tests/ThemeTransitionRenderingTests.cs) | In 0.7.2, track `ui.SystemColorScheme` separately from the chosen mode. Start the reveal at the button center when the colors change. |
+| Resize adjacent panes | [Density and splitters](widget-sets.md#fluent-2-density-and-resizable-panes) · [Gallery containers](../samples/Duxel.Gallery/LayoutPage.cs) | Use Duxel 0.7.2 for `Fluent2Density` and `Dux.SplitView`. For a custom canvas use the rectangles returned by `ui.Splitter`. |
 
 ## Material 3
 
 Find the AndroidX name in [the inventory](material3-coverage.tsv). Read the **DuxelApi** column and look up that name in [the Gallery](../samples/Duxel.Gallery/MaterialWidgetExamples.cs). For example, `MultiChoiceSegmentedButtonRowScope.SegmentedButton` maps to `MultiChoiceSegmentedButton`. The [behavior guide](material3-coverage.md) explains what each control does.
 
-In 0.7.1 all 152 entries have a public C# method. YAML exposes 145 directly. These seven use a parent widget.
+In 0.7.2 all 152 entries have a public C# method. YAML exposes 145 directly. These seven use a parent widget.
 
 | C# method after `Material.` | YAML location |
 | --- | --- |
@@ -74,8 +74,8 @@ view:
 **`app.cs`**
 
 ~~~csharp
-#:package Duxel.Dsl@0.7.1
-#:package Duxel.Material3@0.7.1
+#:package Duxel.Dsl@0.7.2
+#:package Duxel.Material3@0.7.2
 
 using Duxel.App;
 using Duxel.Generated.Views;
