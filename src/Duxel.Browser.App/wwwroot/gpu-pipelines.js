@@ -1,5 +1,5 @@
 import { uiShader, uiVertexBuffers } from "./gpu-ui.js";
-import { meshShader, meshVertexBuffers, compositeShader, brushShader, depthShader } from "./gpu-mesh.js";
+import { meshShader, lightMeshShader, meshVertexBuffers, compositeShader, brushShader, depthShader } from "./gpu-mesh.js";
 import { particleShader } from "./gpu-particles.js";
 import { retainedStreams } from "./retained-streams.js";
 
@@ -24,9 +24,10 @@ export async function pipelines(device, format, vendor) {
     const ui = layout([storage(vs|fs),storage(vs),sampler,texture,texture]);
     // The batches of a scene share the first group. The second one holds the textures of a material.
     const scene = bindings([uniform,storage(vs),sampler,{visibility:fs,texture:{sampleType:"depth"}}]);
+    const withScene = (...groups) => device.createPipelineLayout({bindGroupLayouts:[scene,...groups]});
     function material(...entries) {
         const bind = bindings(entries);
-        return {bind,pipeline:device.createPipelineLayout({bindGroupLayouts:[scene,bind]})};
+        return {bind,pipeline:withScene(bind)};
     }
     const plain = material(texture);
     const mapped = material(texture,texture,texture);
@@ -34,7 +35,7 @@ export async function pipelines(device, format, vendor) {
         ? material(texture,texture,texture,texture) : null;
     const neural = device.features.has("texture-compression-bc")
         ? material(texture,texture,texture,texture,storage(fs)) : null;
-    const outline = {bind:null,pipeline:device.createPipelineLayout({bindGroupLayouts:[scene]})};
+    const outline = {bind:null,pipeline:withScene()};
     const nothing = {bind:null,pipeline:device.createPipelineLayout({bindGroupLayouts:[]})};
     const post = layout([texture,sampler]);
     const brush = layout([]);
@@ -49,17 +50,32 @@ export async function pipelines(device, format, vendor) {
     const over = {srcFactor:"one",dstFactor:"one-minus-src-alpha"};
     const color = {format,blend:{color:over,alpha:over}};
     const pending = [];
-    function render(label,group,shader,vertex,fragment,buffers,depth,targets=[color],count=samples,depthCompare=depth ? "less-equal" : "always") {
+    const describe = (label,group,shader,vertex,fragment,buffers,depth,targets=[color],count=samples,depthCompare=depth ? "less-equal" : "always") => ({
+        label, layout:group.pipeline, vertex:{module:shader,entryPoint:vertex,buffers},
+        fragment:fragment ? {module:shader,entryPoint:fragment,targets} : undefined,
+        depthStencil:{format:depthFormat,depthWriteEnabled:depth,depthCompare},
+        primitive:{topology:vertex==="quad" ? "triangle-strip" : "triangle-list"},
+        multisample:{count}
+    });
+    function render(label,group,...rest) {
         const item = {layout:group.bind};
-        const descriptor = {
-            label, layout:group.pipeline, vertex:{module:shader,entryPoint:vertex,buffers},
-            fragment:fragment ? {module:shader,entryPoint:fragment,targets} : undefined,
-            depthStencil:{format:depthFormat,depthWriteEnabled:depth,depthCompare},
-            primitive:{topology:vertex==="quad" ? "triangle-strip" : "triangle-list"},
-            multisample:{count}
-        };
-        pending.push(device.createRenderPipelineAsync(descriptor).then(value=>item.pipeline=value));
+        pending.push(device.createRenderPipelineAsync(describe(label,group,...rest)).then(value=>item.pipeline=value));
         return item;
+    }
+    // Compiles while the app runs. A draw that comes first waits for the pipeline and is never left out.
+    function prepared(layout,descriptor) {
+        let pipeline, error;
+        device.createRenderPipelineAsync(descriptor).then(
+            value => { pipeline ??= value; },
+            reason => { error = reason; }
+        );
+        return {
+            layout,
+            get pipeline() {
+                if (error) throw error;
+                return pipeline ??= device.createRenderPipeline(descriptor);
+            }
+        };
     }
     const pair = (...args) => [render(...args,false),render(...args,true)];
     // The first one discards and blends. The second one draws surfaces without holes. It needs neither,
@@ -70,7 +86,31 @@ export async function pipelines(device, format, vendor) {
         render(label,group,mesh,"mesh",name+"Cutout",meshVertexBuffers,true),
         render("Solid "+label,group,mesh,"mesh",name+"Solid",meshVertexBuffers,true,[opaque])
     ];
+    // The programs for scenes with a light grid. Only apps that have one compile them.
+    let lit;
+    function lights() {
+        if (lit) return lit;
+        const shader = module("Duxel 3D with a light grid",lightMeshShader());
+        const volume = {visibility:fs,texture:{viewDimension:"3d"}};
+        const volumeLayout = bindings([sampler,volume,volume,volume,volume,volume,volume]);
+        const kind = (label,{bind},name) => {
+            const group = {pipeline:withScene(bind,volumeLayout)};
+            return [
+                prepared(bind,describe("Light "+label,group,shader,"mesh",name+"Cutout",meshVertexBuffers,true)),
+                prepared(bind,describe("Solid light "+label,group,shader,"mesh",name+"Solid",meshVertexBuffers,true,[opaque]))
+            ];
+        };
+        return lit = {
+            volumeLayout,
+            repeating:device.createSampler({addressModeU:"repeat",addressModeV:"repeat",addressModeW:"repeat",magFilter:"linear",minFilter:"linear"}),
+            plain:kind("scene",plain,"plain"),
+            mapped:kind("material maps",mapped,"mapped"),
+            paired:paired && kind("material pairs",paired,"paired"),
+            neural:neural && kind("TSNC",neural,"neural")
+        };
+    }
     const result = {
+        lights,
         triangles:pair("UI triangles",ui,shape,"triangle","triangleInk",uiVertexBuffers),
         quads:pair("UI quads",ui,shape,"quad","quadInk",[]),
         scene,
@@ -107,20 +147,7 @@ export async function pipelines(device, format, vendor) {
                 depthStencil:{format:depthFormat,depthWriteEnabled:false,depthCompare:"always"},
                 multisample:{count:samples}
             };
-            if (!prepare) return {layout:post.bind,pipeline:device.createRenderPipeline(descriptor)};
-            let pipeline, error;
-            device.createRenderPipelineAsync(descriptor).then(
-                value => { pipeline ??= value; },
-                reason => { error = reason; }
-            );
-            return {
-                layout:post.bind,
-                get pipeline() {
-                    if (error) throw error;
-                    // Immediate input can precede the promise. Never omit a visible draw.
-                    return pipeline ??= device.createRenderPipeline(descriptor);
-                }
-            };
+            return prepare ? prepared(post.bind,descriptor) : {layout:post.bind,pipeline:device.createRenderPipeline(descriptor)};
         },
         brush(body) {
             const shader = module("Duxel shader brush",brushShader(body));

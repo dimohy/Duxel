@@ -53,7 +53,14 @@ public sealed unsafe partial class VulkanRendererBackend
         _meshTime -= milliseconds;
         _meshTrimTime -= milliseconds;
         foreach (var mesh in _meshCache.Values) mesh.LastUse -= milliseconds;
+        foreach (var light in _lightGrids.Values) light.LastUse -= milliseconds;
     }
+
+    internal int ValidationLightGrids => _lightGrids.Count;
+
+    /// <summary>Pretends that the last frame failed before its submission.</summary>
+    internal void ValidationLoseLightCopies() => _lightPending = true;
+    internal int ValidationTextureSlots => (int)_nextBindlessTextureSlot;
 
     /// <summary>Pretends that no more video memory can be written by the CPU.</summary>
     internal bool ValidationFullVideoMemory;

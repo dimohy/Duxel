@@ -9,11 +9,84 @@ export const meshVertexBuffers = [
     {arrayStride:96, stepMode:"instance",attributes:attributes(6,[[0,"float32x4"],[16,"float32x4"],
         [32,"float32x4"],[48,"float32x4"],[64,"float32x4"],[80,"float32x4"]])}
 ];
-export const meshShader = /* wgsl */ `
+
+// Lamp light, room light and visible sky in cells around the viewer. Keep in sync with UiLightGrid.Sample,
+// UiOffscreenSurface.Combine, mesh_light.glsl and mesh-shaders.js. UiLightGridData describes the 12 rows.
+const lightGrid = /* wgsl */ `
+@group(2) @binding(0) var repeating: sampler;
+@group(2) @binding(1) var nearLight: texture_3d<f32>;
+@group(2) @binding(2) var farLight: texture_3d<f32>;
+@group(2) @binding(3) var nearSides: texture_3d<f32>;
+@group(2) @binding(4) var farSides: texture_3d<f32>;
+@group(2) @binding(5) var nearSteady: texture_3d<f32>;
+@group(2) @binding(6) var farSteady: texture_3d<f32>;
+// The light with its steady part, the direction towards it with the visible sky, and the weight that is left.
+struct Stored { light: vec4f, side: vec4f, rest: f32 }
+fn readLevel(q: Stored, row: u32, fade: f32, p: vec3f, face: vec3f,
+    lights: texture_3d<f32>, sides: texture_3d<f32>, steadies: texture_3d<f32>) -> Stored {
+    let start = scene.grid[row];
+    let scale = scene.grid[row+1u];
+    let wrap = scene.grid[row+2u];
+    let middle = scene.grid[row+3u];
+    // Read a little in front of the surface, so that the cells of its own wall do not darken it.
+    let cell = p*start.w+start.xyz;
+    let front = cell+face*scene.grid[11].y;
+    let edge = (vec3f(scale.w,wrap.w,middle.w)-abs(front-middle.xyz))*fade;
+    let weight = q.rest*saturate(min(edge.x,min(edge.y,edge.z)));
+    if weight<=0 { return q; }
+    var at = front*scale.xyz+wrap.xyz;
+    var value = textureSampleLevel(lights,repeating,at,0);
+    if value.a<=1.0/256.0 {
+        // The normal of a leaf can point into a wall. Then the surface itself lies in the open.
+        at = clamp(cell*scale.xyz,.5*scale.xyz,1.0-.5*scale.xyz)+wrap.xyz;
+        value = textureSampleLevel(lights,repeating,at,0);
+        if value.a<=1.0/256.0 { return q; }
+    }
+    // Each level counts by its distance alone, however much of the cells is wall.
+    let share = weight/value.a;
+    var steady = 0.0;
+    if scene.grid[8].w!=scene.grid[9].w { steady = textureSampleLevel(steadies,repeating,at,0).r; }
+    let side = textureSampleLevel(sides,repeating,at,0);
+    return Stored(q.light+share*vec4f(value.rgb,steady),q.side+share*side,q.rest-weight);
+}
+fn readLightGrid(p: vec3f, face: vec3f) -> Stored {
+    var stored = readLevel(Stored(vec4f(0),vec4f(0),1),0u,scene.grid[10].w,p,face,nearLight,nearSides,nearSteady);
+    if stored.rest>0 { stored = readLevel(stored,4u,scene.grid[11].w,p,face,farLight,farSides,farSteady); }
+    // Beyond the grid lies open country without lamps.
+    stored.side.w += stored.rest;
+    return stored;
+}
+fn brightest(level: vec3f) -> f32 { return max(level.r,max(level.g,level.b)); }
+fn headroom(level: vec3f) -> f32 { return saturate((scene.grid[10].x-brightest(level))*scene.grid[10].y); }
+// Lamps fill up what the sky and the sun leave dark. sunlit includes the surface color, sun does not.
+fn combineLight(base: vec3f, sunlit: vec3f, sun: vec3f, n: vec3f, occlusion: f32, stored: Stored) -> vec3f {
+    let openSky = scene.grid[8];
+    let indoor = scene.grid[9];
+    let side = stored.side;
+    let shade = mix(indoor.rgb,scene.eyeAmbient.w*openSky.rgb,saturate(side.w))*(occlusion*(.84+.16*n.y));
+    let lit = base*shade+sunlit;
+    let steady = saturate(stored.light.w/max(brightest(stored.light.rgb),1e-6));
+    let facing = 1.0-scene.grid[11].x*(min(1.0,length(side.xyz))-max(0.0,dot(n,side.xyz)));
+    var lamp = stored.light.rgb*(facing*mix(openSky.w,indoor.w,steady));
+    var peak = brightest(lamp)*scene.grid[10].y;
+    if peak<=0 { return lit; }
+    // Overlapping lamps add up, then bend towards a level just below the ceiling.
+    if peak>.607843 {
+        let soft = 1.0-.392157*exp((.607843-peak)*2.55);
+        lamp *= soft/peak;
+        peak = soft;
+    }
+    let own = shade+sun;
+    let keep = 1.0-scene.grid[10].z*min(1.0,1.275*peak)*headroom(own);
+    return lit*keep+base*lamp*(occlusion*headroom(own*keep));
+}
+`;
+
+const meshModule = light => /* wgsl */ `
 struct Scene {
     camera: mat4x4f, eyeAmbient: vec4f, sun: vec4f, lightFog: vec4f,
     haze: vec4f, pointRange: vec4f, pointColor: vec4f, light: mat4x4f,
-    shadow: vec3f, opacity: f32, mapping: vec4f, firstBone: u32,
+    shadow: vec3f, opacity: f32, mapping: vec4f, firstBone: u32,${light ? " grid: array<vec4f,12>," : ""}
 }
 @group(0) @binding(0) var<uniform> scene: Scene;
 @group(0) @binding(1) var<storage,read> bones: array<mat4x4f>;
@@ -181,6 +254,7 @@ fn neural(q: Sample) -> Surface {
     let arm = vec3f(result[1].zw,result[2].x);
     return Surface(materialNormal(q,geometricNormal(q),xy),arm,vec4f(result[0].xyz,1));
 }
+${light ? lightGrid : ""}
 fn shade(q: Sample, s: Surface) -> vec3f {
     let n = s.normal;
     let factors = q.surface.xy*s.arm.gb;
@@ -191,15 +265,25 @@ fn shade(q: Sample, s: Surface) -> vec3f {
         let l = normalize(scene.sun.xyz);
         let diffuse = max(0.0,dot(n,l));
         var sun = vec3f(0);
+${light ? `
+        // The back of a leaf reads above itself, because a wall may stand behind it.
+        let face = geometricNormal(q);
+        let stored = readLightGrid(q.world,select(face,vec3f(0,1,0),dot(face,ray)<0));
+        // Without a view of the sky there is no sun, whatever the shadow map says. Thin walls let a sixteenth pass.
+        let power = scene.sun.w*saturate((stored.side.w-.0625)*(16.0/3.0));
+        var bare = vec3f(0);` : `
+        let power = scene.sun.w;`}
         // Skip the highlight and the shadow map on the side that faces away from the sun.
-        if diffuse*scene.sun.w>0 {
+        if diffuse*power>0 {
             let h = ray/max(dist,.00001)+l;
             let spec = pow(max(0.0,dot(n,h/max(length(h),.00001))),mix(96.0,4.0,factors.x));
             let f0 = mix(vec3f(.1),base,factors.y);
             let direct = (base*(1.0-.5*factors.y)+f0*spec*(1.0-factors.x))*diffuse;
-            sun = direct*scene.lightFog.xyz*scene.sun.w*visibility(q.world,n);
+            let seen = visibility(q.world,n);
+            sun = direct*scene.lightFog.xyz*power*seen;${light ? `
+            bare = scene.lightFog.xyz*(power*seen*diffuse);` : ""}
         }
-        var lit = base*(scene.eyeAmbient.w*s.arm.r)*(.84+.16*n.y)+sun;
+        var lit = ${light ? "combineLight(base,sun,bare,n,s.arm.r,stored)" : "base*(scene.eyeAmbient.w*s.arm.r)*(.84+.16*n.y)+sun"};
         if scene.pointColor.w>0 {
             let toLight = scene.pointRange.xyz-q.world;
             let d2 = dot(toLight,toLight);
@@ -221,6 +305,8 @@ fn cutout(q: Sample, s: Surface) -> vec4f {
 @fragment fn ${name}Cutout(q: Sample) -> @location(0) vec4f { return cutout(q,${name}(q)); }
 @fragment fn ${name}Solid(q: Sample) -> @location(0) vec4f { return vec4f(shade(q,${name}(q)),1); }
 `).join("");
+export const meshShader = meshModule(false);
+export const lightMeshShader = () => meshModule(true);
 
 // Fills the depth buffer in the middle of a pass, which can clear it only when it begins.
 export const depthShader = /* wgsl */ `

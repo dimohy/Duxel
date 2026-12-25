@@ -28,6 +28,7 @@ public sealed unsafe partial class VulkanRendererBackend
     private PipelineLayout _pipelineLayout;
     private Sampler _fontSampler;
     private Sampler _imageSampler;
+    private Sampler _lightSampler;
     private DescriptorSet _bindlessTextureSet;
 
     /// <summary>
@@ -47,7 +48,7 @@ public sealed unsafe partial class VulkanRendererBackend
 
     private unsafe void CreatePipelineLayouts()
     {
-        if (_descriptorSetLayout.Handle is not 0 && _pipelineLayout.Handle is not 0 && _fontSampler.Handle is not 0 && _imageSampler.Handle is not 0)
+        if (_descriptorSetLayout.Handle is not 0 && _pipelineLayout.Handle is not 0 && _fontSampler.Handle is not 0 && _imageSampler.Handle is not 0 && _lightSampler.Handle is not 0)
         {
             return;
         }
@@ -156,6 +157,21 @@ public sealed unsafe partial class VulkanRendererBackend
         fixed (Sampler* sampler = &_imageSampler)
         {
             Check(_vk.CreateSampler(_device, &imageSamplerInfo, null, sampler));
+        }
+
+        // The cells of a light grid wrap around at the borders of its volumes.
+        var lightSamplerInfo = imageSamplerInfo with
+        {
+            MipmapMode = SamplerMipmapMode.Nearest,
+            AddressModeU = SamplerAddressMode.Repeat,
+            AddressModeV = SamplerAddressMode.Repeat,
+            AddressModeW = SamplerAddressMode.Repeat,
+            MaxLod = 0,
+        };
+
+        fixed (Sampler* sampler = &_lightSampler)
+        {
+            Check(_vk.CreateSampler(_device, &lightSamplerInfo, null, sampler));
         }
     }
 

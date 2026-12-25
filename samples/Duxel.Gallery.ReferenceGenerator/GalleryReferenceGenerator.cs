@@ -62,6 +62,7 @@ public sealed class GalleryReferenceGenerator : IIncrementalGenerator
         Add("Duxel.Core.UiTsncTextureSet", "Read", "Prepare", "TranscodeAtLoad", "TranscodePairsAtLoad", "DecodeAtLoad");
         Add("Duxel.Core.UiBlockTexture", "ReadDds", "ReadKtx2", "CreateTextureUpdate");
         Add("Duxel.Core.UiDynamicResolution", "Update");
+        Add("Duxel.Core.UiLightGrid", "Follow", "Write", "Fill", "Read");
         Add("Duxel.Core.UiTextureFeatures", "PreferredColorFormat");
         Add("Duxel.Core.UiMeshMaterial", "UploadBlocks", "UploadDecoded", "Release");
         Add("Duxel.Core.UiCamera2D", "WithZoomAt", "PanByScreenDelta", "ScreenToWorld");

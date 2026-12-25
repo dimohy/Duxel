@@ -31,8 +31,6 @@ internal sealed class WindpostPage : RenderLabPage
     private UiDynamicResolution _adaptive = new();
     private bool _automatic, _hasTarget, _limited;
     private float _scale = 1;
-    private double _gpu, _gpuTotal, _gpuSince;
-    private int _gpuFrames;
 
     private void SetScale(float scale, bool automatic = false)
     {
@@ -63,21 +61,6 @@ internal sealed class WindpostPage : RenderLabPage
          Switch(GalleryText.Get("Adaptive 3D"), () => _automatic, value => SetScale(1, value)),
          Switch(GalleryText.Get("Limit to 30 FPS"), () => _limited, value => { _limited = value; _adaptive = new(value ? 30 : 60); })];
 
-    /// <summary>Average the GPU time over half a second, so that the reading below the scene stays legible.</summary>
-    private void MeasureGpu(double now, double microseconds)
-    {
-        if (microseconds > 0)
-        {
-            _gpuTotal += microseconds;
-            _gpuFrames++;
-        }
-        if (now - _gpuSince < .5) return;
-        _gpu = _gpuFrames == 0 ? 0 : Math.Round(_gpuTotal / _gpuFrames / 1000, 2);
-        _gpuTotal = 0;
-        _gpuFrames = 0;
-        _gpuSince = now;
-    }
-
     protected override void Draw(UiImmediateContext ui, UiRect area)
     {
         var drag = ui.CaptureLeftPointer("windpost/orbit", area, coalesceMoves: true);
@@ -101,11 +84,9 @@ internal sealed class WindpostPage : RenderLabPage
         if (_playing)
         {
             _time += (float)Math.Clamp(now - (_last ?? now), 0, .05);
-            MeasureGpu(now, metrics.GpuRenderMicroseconds);
-            ui.RequestGpuTiming();
             ui.RequestFrameAt(now + 1d / 60);
         }
-        else _gpu = 0;
+        MeasureGpu(ui, _playing);
         _last = now;
         float distance = 15 * Math.Max(1, area.Height / area.Width);
         var eye = Vector3.Transform(new Vector3(0, 0, distance), Matrix4x4.CreateFromYawPitchRoll(_yaw, -_elevation, 0));
@@ -136,7 +117,7 @@ internal sealed class WindpostPage : RenderLabPage
         _hasTarget = post.Enabled;
         if (changing) ui.RequestFrameAt(now);
         long pixels = !post.Enabled ? 0 : changing ? -1 : metrics.MeshDrawCalls > 0 ? metrics.MeshColorPixels : _status.Pixels;
-        var status = (InstanceCount, Batches, _scene.Batch.Triangles, scale, pixels, _gpu);
+        var status = (InstanceCount, Batches, _scene.Batch.Triangles, scale, pixels, GpuMilliseconds);
         if (_status == status) return;
         _status = status;
         string size = pixels switch
@@ -146,6 +127,6 @@ internal sealed class WindpostPage : RenderLabPage
             _ => GalleryText.Format("3D {0:0.#}% · {1:N0} color pixels", scale * 100, pixels)
         };
         Status = size + " · " + GalleryText.Format("{0} instances · {1} batches · {2} triangles",
-            InstanceCount, Batches, _scene.Batch.Triangles) + (_gpu > 0 ? FormattableString.Invariant($" · GPU {_gpu:0.00} ms") : "");
+            InstanceCount, Batches, _scene.Batch.Triangles) + (GpuMilliseconds > 0 ? FormattableString.Invariant($" · GPU {GpuMilliseconds:0.00} ms") : "");
     }
 }

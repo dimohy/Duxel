@@ -73,6 +73,7 @@ internal static class GalleryApiGuide
             PortableTexturePage.PageTitle => ["UiTextureFeatures.PreferredColorFormat", "UiBlockTexture.ReadKtx2", "UiBlockTexture.CreateTextureUpdate", "UiDrawListBuilder.AddImage"],
             FontAtlasPage.PageTitle => ["UiImmediateContext.GetFont", "UiFontAtlasBuilder.MeasureCachePixels", "UiDrawListBuilder.AddImage", "UiDrawListBuilder.AddRectFilled"],
             WindpostPage.PageTitle => ["UiDynamicResolution.Update", "UiImmediateContext.SetTargetFrameRate", "UiImmediateContext.SubmitMeshBuffer", "UiImmediateContext.SubmitMesh", "UiDrawListBuilder.AddMesh", "UiImmediateContext.BeginLayer", "UiImmediateContext.EndLayer"],
+            LightGridPage.PageTitle => ["UiLightGrid.Follow", "UiLightGrid.Write", "UiLightGrid.Fill", "UiLightGrid.Read", "UiImmediateContext.SubmitMesh", "UiImmediateContext.BeginLayer", "UiImmediateContext.EndLayer"],
             "Motion and easing" => ["UiImmediateContext.AnimateFloat", "UiAnimationCurve.Evaluate"],
             BezierPage.PageTitle => ["UiDrawListBuilder.AddBezierCubic", "UiDrawListBuilder.AddPolyline", "UiImmediateContext.CaptureLeftPointer"],
             "렌더링" => ["UiImmediateContext.PushClipRect", "UiImmediateContext.PopClipRect", "UiDrawListBuilder.AddImage"],

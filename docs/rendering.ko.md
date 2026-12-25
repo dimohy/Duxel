@@ -2,7 +2,7 @@
 
 [English](rendering.md) · [갤러리](gallery-navigation.ko.md) · [측정 결과](desktop-comparison.ko.md#vulkan-렌더링-실험)
 
-KTX 2와 BC, ASTC, ETC2·EAC, TSNC를 다루는 방법과 갤러리 예제는 [압축 텍스처와 메시 재질](texture-compression.ko.md)을 참고하세요.
+KTX 2와 BC, ASTC, ETC2·EAC, TSNC를 다루는 방법과 갤러리 예제는 [압축 텍스처와 메시 재질](texture-compression.ko.md)을 참고하세요. 등불과 실내의 빛으로 3D 세계를 비추려면 [빛 격자](light-grid.ko.md)를 쓰세요.
 
 ## Vulkan 지원
 

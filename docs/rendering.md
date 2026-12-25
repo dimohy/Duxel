@@ -2,7 +2,7 @@
 
 [한국어](rendering.ko.md) · [Gallery](gallery-navigation.md) · [Measurements](desktop-comparison.md#vulkan-rendering-benchmark)
 
-See [compressed textures and mesh materials](texture-compression.md) for KTX 2, BC, ASTC, ETC2/EAC, TSNC and Gallery examples.
+See [compressed textures and mesh materials](texture-compression.md) for KTX 2, BC, ASTC, ETC2/EAC, TSNC and Gallery examples. To light a 3D world with lamps and rooms, use a [light grid](light-grid.md).
 
 ## Vulkan support
 

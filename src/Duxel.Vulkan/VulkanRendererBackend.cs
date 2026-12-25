@@ -186,6 +186,12 @@ public sealed unsafe partial class VulkanRendererBackend : IRendererBackend
             _vk.DestroySampler(_device, _imageSampler, null);
             _imageSampler = default;
         }
+
+        if (_lightSampler.Handle is not 0)
+        {
+            _vk.DestroySampler(_device, _lightSampler, null);
+            _lightSampler = default;
+        }
     }
 
     partial void ObserveValidationTextureUpdates(bool begin);
@@ -304,6 +310,7 @@ public sealed unsafe partial class VulkanRendererBackend : IRendererBackend
             MeshTriangles = _meshTriangles,
             MeshGeometryUploadBytes = _meshGeometryBytes,
             MeshInstanceUploadBytes = _meshFrameBytes,
+            MeshLightUploadBytes = _lightUploadBytes,
             PaintGroupPasses = _framePaintGroupPasses,
             RepaintBounds = _contentRepairs.Bounds,
             RepaintRegionCount = _contentRepairs.Count,

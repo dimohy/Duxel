@@ -1,5 +1,6 @@
 import { geometryPages, vertexBytes } from "./geometry-pages.js";
 import { meshVertex, meshFragment } from "./mesh-shaders.js";
+import { lightGrids } from "./light-grids.js";
 
 // One RGBA32F texture for the records of a frame, 256 in each row. Scenes append to it, because the earlier
 // draws of a frame may still read the first rows.
@@ -39,6 +40,9 @@ export function meshScenes(gl, { link, ready, finished, attrib, newTexture, limi
     const solid = link(meshVertex, "#define SOLID\n" + meshFragment);
     const solidCaster = link(meshVertex, "void main() {}\n");
     const decoders = new Map();
+    const grids = lightGrids(gl, { runtime, allocates, statistics });
+    // The programs for scenes with a light grid. Only apps that have one compile them.
+    let lit;
     const geometry = geometryPages({
         create(vertices, indices) {
             const page = { vao: gl.createVertexArray(), vertexBuffer: gl.createBuffer(), indexBuffer: gl.createBuffer() };
@@ -67,15 +71,26 @@ export function meshScenes(gl, { link, ready, finished, attrib, newTexture, limi
     const bytes = (p, length) => runtime.localHeapViewU8().subarray(p >>> 0, (p >>> 0) + length);
     const lights = ["eyeAmbient", "sunlight", "lightFog", "haze", "pointRange", "pointColor"];
     // The .NET memory of the current scene. It is only read before meshes() returns.
-    let view, words, values, firstInstance, firstBone;
+    let view, words, values, firstInstance, firstBone, grid;
     let pass = 0, boundNormal, boundArm, boundFourth;
 
-    function decoder(width, isSolid) {
-        const key = width * 2 + (isSolid ? 1 : 0);
+    function prepareLightGrids() {
+        const reader = "#define LIGHT_GRID\n";
+        lit ??= {
+            general: link(meshVertex, reader + meshFragment, grids.connect),
+            solid: link(meshVertex, reader + "#define SOLID\n" + meshFragment, grids.connect)
+        };
+        return lit;
+    }
+    function decoder(width, isSolid, isLit) {
+        const key = width * 4 + (isSolid ? 2 : 0) + (isLit ? 1 : 0);
         let p = decoders.get(key);
         if (!p) {
-            p = link(meshVertex, "#define TSNC_WIDTH " + width + "\n" + (isSolid ? "#define SOLID\n" : "") + meshFragment,
-                ({ id }) => gl.uniformBlockBinding(id, gl.getUniformBlockIndex(id, "TsncCoefficients"), 0));
+            const defines = "#define TSNC_WIDTH " + width + "\n" + (isSolid ? "#define SOLID\n" : "") + (isLit ? "#define LIGHT_GRID\n" : "");
+            p = link(meshVertex, defines + meshFragment, p => {
+                gl.uniformBlockBinding(p.id, gl.getUniformBlockIndex(p.id, "TsncCoefficients"), 0);
+                if (isLit) grids.connect(p);
+            });
             decoders.set(key, p);
         }
         return p;
@@ -94,9 +109,11 @@ export function meshScenes(gl, { link, ready, finished, attrib, newTexture, limi
         statistics.modelCreates++;
         return id;
     }
-    function load(viewPtr, recordPtr, count, instancePtr, instanceCount, jointPtr, jointCount) {
+    function load(viewPtr, recordPtr, count, instancePtr, instanceCount, jointPtr, jointCount, lightGrid) {
         const floats = runtime.localHeapViewF32();
-        view = floats.subarray(viewPtr >>> 2, (viewPtr >>> 2) + 59);
+        grid = lightGrid;
+        // The constants of a light grid start at the number 68.
+        view = floats.subarray(viewPtr >>> 2, (viewPtr >>> 2) + (grid ? 116 : 59));
         values = floats.subarray(recordPtr >>> 2, (recordPtr >>> 2) + count * 16);
         words = runtime.localHeapViewU32().subarray(recordPtr >>> 2, (recordPtr >>> 2) + count * 16);
         firstInstance = instances.append(floats, instancePtr >>> 2, instanceCount);
@@ -117,6 +134,7 @@ export function meshScenes(gl, { link, ready, finished, attrib, newTexture, limi
         gl.uniformMatrix4fv(p.lightCamera, false, view, 40, 16);
         gl.uniform3f(p.shadow, shadowed ? view[56] : 0, view[57], view[58]);
         for (let i = 0; i < lights.length; i++) gl.uniform4fv(p[lights[i]], view, 16 + i * 4, 4);
+        if (grid) gl.uniform4fv(p["grid[0]"], view, 68, 48);
     }
     function bindMaps(normal, arm, fourth) {
         if (boundNormal === normal && boundArm === arm && boundFourth === fourth) return;
@@ -147,6 +165,9 @@ export function meshScenes(gl, { link, ready, finished, attrib, newTexture, limi
         pass++;
         // Samplers without a map still need a complete texture.
         bindMaps(white.id, white.id, white.id);
+        const isLit = !casting && grid > 0;
+        if (isLit) grids.bind(grid);
+        const surfaces = isLit ? prepareLightGrids() : { general, solid: casting ? solidCaster : solid };
         for (let at = 0; at < words.length; at += 16) {
             // See MeshRecord in BrowserRenderer.Meshes.cs. The camera draws the first instances, the light the last ones.
             const start = casting ? words[at+6] : 0;
@@ -161,9 +182,9 @@ export function meshScenes(gl, { link, ready, finished, attrib, newTexture, limi
             const isSolid = opacity === 1 && words[at+3] > (source.opaque || fourth ? 0 : 1);
             const neural = normal && fourth && words[at+13];
             // The general program gives the same picture while a faster one is still being compiled.
-            let p = general;
-            if (neural) p = decoder(neural, isSolid);
-            else if (isSolid) p = finished(casting ? solidCaster : solid) ? casting ? solidCaster : solid : general;
+            let p = surfaces.general;
+            if (neural) p = decoder(neural, isSolid, isLit);
+            else if (isSolid && finished(surfaces.solid)) p = surfaces.solid;
             if (current !== p) {
                 current = ready(p);
                 gl.useProgram(p.id);
@@ -211,6 +232,8 @@ export function meshScenes(gl, { link, ready, finished, attrib, newTexture, limi
         instances.dispose();
         bones.dispose();
         geometry.dispose();
+        grids.dispose();
     }
-    return { model, dropModel: geometry.remove, load, draw, endFrame, forget, dispose };
+    return { model, dropModel: geometry.remove, prepareLightGrids, createLightGrid: grids.create, writeLightGrid: grids.write,
+        dropLightGrid: grids.drop, load, draw, endFrame, forget, dispose };
 }

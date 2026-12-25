@@ -297,6 +297,7 @@ internal static class GalleryVisualTests
             (new(2026, 12, 15, 0, 0, 0, koreaOffset), [ImmediatePage.PageTitle]),
             (new(2026, 12, 20, 21, 14, 0, koreaOffset), [MaterialLabPage.PageTitle, FontAtlasPage.PageTitle]),
             (new(2026, 12, 21, 9, 31, 0, koreaOffset), [PortableTexturePage.PageTitle]),
+            (new(2026, 12, 25, 9, 0, 0, koreaOffset), [LightGridPage.PageTitle]),
             (experimentsAdded, ["Sprite throughput", "Layers and caching", "Camera and picking", "GPU particle simulation", "Motion and easing"])
         ];
         var destinations = tree.CaptureSnapshot().Elements.Where(element => element.Node.Role == UiAccessibilityRole.Link).ToArray();

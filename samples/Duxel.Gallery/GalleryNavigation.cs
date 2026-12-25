@@ -220,6 +220,8 @@ internal sealed class GalleryNavigation : IDisposable
                  new(2026, 12, 12, 21, 8, 0, TimeSpan.FromHours(9))),
              new(WindpostPage.PageTitle, WindpostPage.PageTitle, WindpostPage.PageTitle,
                  new(2026, 12, 13, 9, 12, 0, TimeSpan.FromHours(9))),
+             new(LightGridPage.PageTitle, LightGridPage.PageTitle, LightGridPage.PageTitle,
+                 new(2026, 12, 25, 9, 0, 0, TimeSpan.FromHours(9))),
              new(MaterialLabPage.PageTitle, MaterialLabPage.PageTitle, MaterialLabPage.PageTitle,
                  new(2026, 12, 20, 21, 14, 0, TimeSpan.FromHours(9))),
              new(PortableTexturePage.PageTitle, PortableTexturePage.PageTitle, PortableTexturePage.PageTitle,

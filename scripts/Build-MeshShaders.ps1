@@ -11,10 +11,15 @@ try {
     foreach ($source in 'mesh.vert','mesh.frag','mesh_shadow.vert','mesh_shadow.frag','mesh_post.vert','mesh_post.frag') {
         Build-DuxelMeshShader $source "$source.spv"
     }
-    Build-DuxelMeshShader mesh.frag mesh_maps.frag.spv -Defines '-DDUXEL_MATERIAL'
-    foreach ($width in 16,32) {
-        Build-DuxelMeshShader mesh.frag "mesh_tsnc$width.frag.spv" -Defines '-DDUXEL_MATERIAL',"-DTSNC_WIDTH=$width"
-        Build-DuxelMeshShader mesh.frag "mesh_tsnc$($width)_nv.frag.spv" -Defines '-DDUXEL_MATERIAL',"-DTSNC_WIDTH=$width",'-DTSNC_COOPERATIVE'
+    Build-DuxelMeshShader mesh.frag mesh_light.frag.spv -Defines '-DDUXEL_LIGHT_GRID'
+    foreach ($light in $false,$true) {
+        $name = $light ? '_light' : ''
+        $defines = $light ? @('-DDUXEL_MATERIAL','-DDUXEL_LIGHT_GRID') : @('-DDUXEL_MATERIAL')
+        Build-DuxelMeshShader mesh.frag "mesh_maps$name.frag.spv" -Defines $defines
+        foreach ($width in 16,32) {
+            Build-DuxelMeshShader mesh.frag "mesh_tsnc$width$name.frag.spv" -Defines ($defines + "-DTSNC_WIDTH=$width")
+            Build-DuxelMeshShader mesh.frag "mesh_tsnc$($width)_nv$name.frag.spv" -Defines ($defines + "-DTSNC_WIDTH=$width" + '-DTSNC_COOPERATIVE')
+        }
     }
 } finally {
     Pop-Location

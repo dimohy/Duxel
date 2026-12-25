@@ -352,6 +352,7 @@
     <Compile Include="../../samples/Duxel.Gallery/FontAtlasPage.cs" Link="Observer/FontAtlasPage.cs" />
     <Compile Include="../../samples/Duxel.Gallery/FontAtlasInspector.cs" Link="Observer/FontAtlasInspector.cs" />
     <Compile Include="../../samples/Duxel.Gallery/WindpostPage.cs" Link="Observer/WindpostPage.cs" />
+    <Compile Include="../../samples/Duxel.Gallery/LightGridPage.cs" Link="Observer/LightGridPage.cs" />
     <Compile Include="../../samples/Duxel.Gallery/OrderDeskPage.cs" Link="Observer/OrderDeskPage.cs" />
     <Compile Include="../../samples/Duxel.Gallery/CafeArtwork.cs" Link="Observer/CafeArtwork.cs" />
     <Compile Include="../../samples/Duxel.Gallery/GalleryWorkspaceBody.cs" Link="Observer/GalleryWorkspaceBody.cs" />

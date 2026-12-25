@@ -14,6 +14,9 @@
     <Compile Include="$(MSBuildThisFileDirectory)../Shared/MaterialSphere.cs" Link="Shared/MaterialSphere.cs" />
     <EmbeddedResource Include="$(MSBuildThisFileDirectory)../Shared/MaterialSphere.cs"
                       LogicalName="$(GalleryResourcePrefix)GallerySource.MaterialSphere.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)../Shared/LanternYard.cs" Link="Shared/LanternYard.cs" />
+    <EmbeddedResource Include="$(MSBuildThisFileDirectory)../Shared/LanternYard.cs"
+                      LogicalName="$(GalleryResourcePrefix)GallerySource.LanternYard.cs" />
     <EmbeddedResource Include="$(MSBuildThisFileDirectory)Materials/Celadon.tsnc;$(MSBuildThisFileDirectory)Materials/Celadon.dds"
                       LogicalName="$(GalleryResourcePrefix)Materials.%(Filename)%(Extension)" />
   </ItemGroup>

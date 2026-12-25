@@ -40,6 +40,7 @@ internal static unsafe partial class BrowserRenderer
             _initialized = true;
         }
         _frameTime = Environment.TickCount64;
+        CompileLightPrograms();
         PlanRepairs(data, background, canvasExtent);
         UpdateOutlines(data);
         if (_repairs.Count == 0 && data.TextureUpdates.Count == 0)
@@ -50,6 +51,7 @@ internal static unsafe partial class BrowserRenderer
             };
 
         Begin((int)background.Rgba, profile);
+        _lightUploadBytes = 0;
         CollectParticles();
         foreach (ref readonly var update in data.TextureUpdates.AsSpan())
         {
@@ -101,6 +103,7 @@ internal static unsafe partial class BrowserRenderer
             RenderLists(0, new(data.DisplayPos.X, data.DisplayPos.Y, data.DisplaySize.X, data.DisplaySize.Y), 0, 0, data.DrawLists);
         var stats = End();
         TrimModels();
+        TrimLightGrids();
         // The browser owns the compositor. Measure submissions, not GPU completion or display refresh.
         long now = Stopwatch.GetTimestamp();
         double interval = _previousSubmit == 0 ? 0 : Stopwatch.GetElapsedTime(_previousSubmit, now).TotalSeconds;
@@ -114,7 +117,8 @@ internal static unsafe partial class BrowserRenderer
             RepaintRegionCount = _repairs.Count, RepaintPixelCount = _repairs.Pixels,
             RepaintHighlightActive = _outlines.Count > 0, RepaintHighlightDeadlineTicks = _outlineUntil,
             SpriteInstances = stats[2], MeshInstances = stats[3], MeshTriangles = stats[4], MeshDrawCalls = stats[5],
-            ShadowDrawCalls = stats[6], MeshPostPasses = stats[7], MeshColorPixels = stats[10]
+            ShadowDrawCalls = stats[6], MeshPostPasses = stats[7], MeshColorPixels = stats[10],
+            MeshLightUploadBytes = _lightUploadBytes
         };
     }
 
@@ -245,7 +249,7 @@ internal static unsafe partial class BrowserRenderer
                 if (command.UserData is UiMeshBatch)
                 {
                     int end = SceneEnd(commands, j);
-                    DrawScene(commands[j..end]);
+                    DrawScene(commands[j..end], scene?.LightGrid ?? default);
                     j = end - 1;
                     continue;
                 }

@@ -410,6 +410,8 @@ public enum Format : int
 {
     Undefined = 0,
     D32Sfloat = 126,
+    R16Sfloat = 76,
+    R16G16B16A16Sfloat = 97,
     R32Uint = 98,
     R32Sfloat = 100,
     R32G32Sfloat = 103,
@@ -418,6 +420,7 @@ public enum Format : int
     R8Unorm = 9,
     R8G8Unorm = 16,
     R8G8B8A8Unorm = 37,
+    R8G8B8A8Snorm = 38,
     R8G8B8A8Srgb = 43,
     B8G8R8A8Unorm = 44,
     B8G8R8A8Srgb = 50,
@@ -459,11 +462,13 @@ public enum ImageTiling : int
 public enum ImageType : int
 {
     Type2D = 1,
+    Type3D = 2,
 }
 
 public enum ImageViewType : int
 {
     Type2D = 1,
+    Type3D = 2,
 }
 
 public enum IndexType : int
@@ -540,6 +545,7 @@ public enum QueryType : int
 
 public enum SamplerAddressMode : int
 {
+    Repeat = 0,
     ClampToEdge = 2,
 }
 

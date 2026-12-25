@@ -427,6 +427,7 @@ public sealed unsafe partial class VulkanRendererBackend
             semaphores.ImageAvailable,
             renderFinished,
             frameContext.FrameData.InFlight);
+        _lightPending = false;
         _lastSubmittedFrame=frameContext.FrameData;
         frameContext.FrameData.SubmittedSequence=++_submittedFrameSequence;
         ObservePresentationAcquireWait(frameContext.ImageIndex,frameContext.FrameData);

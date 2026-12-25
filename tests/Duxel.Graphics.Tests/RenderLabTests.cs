@@ -1,5 +1,7 @@
+using System.Numerics;
 using Duxel.Core;
 using Duxel.Gallery;
+using Duxel.Samples;
 using Duxel.Scenes;
 
 internal static class RenderLabTests
@@ -57,7 +59,7 @@ internal static class RenderLabTests
                 "comparison instructions and Duxel advantage on " + id);
             Act("Copy scene code");
             Check(clipboard.Text == GalleryPageSource.ReadRaw(page.SceneSource) &&
-                clipboard.Text.Contains(page is MaterialLabPage or PortableTexturePage or FontAtlasPage ? "namespace Duxel.Samples;" : "namespace Duxel.Scenes;") && !clipboard.Text.Contains("GalleryText."),
+                clipboard.Text.Contains(page is MaterialLabPage or PortableTexturePage or FontAtlasPage or LightGridPage ? "namespace Duxel.Samples;" : "namespace Duxel.Scenes;") && !clipboard.Text.Contains("GalleryText."),
                 "copied scene is the compiled, Gallery-independent C# for " + id);
             return page;
         }
@@ -276,6 +278,60 @@ internal static class RenderLabTests
         Act("MeshBatch.cs");
         Check(wind.Samples[0].Source == GallerySample.LocalizeSource(GalleryPageSource.ReadRaw("MeshBatch")),
             "Gallery reads the 3D API example from the Duxel.Game package");
+
+        var yard = (LightGridPage)Open(LightGridPage.PageTitle);
+        var garden = Canvas(yard.Title);
+        for (int i = 0; i < 24; i++) fixture.Submit(Draw);
+        var evening = Frame();
+        fixture.WriteCapturePng(Path.Combine(output, "light-grid.png"), evening);
+        long whole = yard.SentBytes;
+        Check(yard.Lanterns == 4 && whole > 500_000 && fixture.Renderer.LastFrameMetrics.MeshLightUploadBytes == 0,
+            $"the first frame sends the whole grid ({whole} bytes) and a scene at rest sends nothing");
+        Act("Add lantern");
+        Check(yard.Lanterns == 5 && yard.SentBytes is > 10_000 and < 400_000, $"a new lantern sends the cells around it ({yard.SentBytes} bytes)");
+        Check(!Region(evening, garden).SequenceEqual(Region(Frame(), garden)), "the new lantern lights the yard");
+        long lantern = yard.SentBytes;
+        float hour = yard.Hour;
+        Act("Let time pass", UiAccessibilityAction.Toggle);
+        for (int i = 0; i < 60; i++)
+        {
+            Frame();
+            Check(fixture.Renderer.LastFrameMetrics.MeshLightUploadBytes == 0, "time passes without a new cell");
+        }
+        Act("Let time pass", UiAccessibilityAction.Toggle);
+        Check(yard.Hour > hour + .5f && yard.SentBytes == lantern, $"an hour of dusk ({yard.Hour:F2}) sends no light");
+        float turn = yard.Yaw;
+        var ground = Pointer(garden, .42f, .72f);
+        Frame(ground with { LeftMousePressed = true, LeftMouseDown = true });
+        for (int i = 1; i < 7; i++)
+            Frame(ground with { MousePosition = new(ground.MousePosition.X + i % 2, ground.MousePosition.Y), LeftMouseDown = true });
+        Frame(ground with { LeftMouseReleased = true });
+        Check(yard.Lanterns == 6 && yard.Yaw == turn, "a click that shakes a little places a lantern");
+        Frame(Pointer(garden, .42f, .72f) with { LeftMousePressed = true, LeftMouseDown = true });
+        Frame(Pointer(garden, .5f, .72f) with { LeftMouseDown = true });
+        Frame(Pointer(garden, .5f, .72f) with { LeftMouseReleased = true });
+        Check(yard.Lanterns == 6 && MathF.Abs(yard.Yaw - turn) > .1f, "dragging turns the view and places nothing");
+        Act("Reset camera");
+        Check(yard.Yaw == turn, "reset the view of the yard");
+        foreach (var (x, z) in new[] { (-8.5f, -.5f), (-1.5f, .5f), (3.5f, 3.5f), (-7.5f, 6.5f) })
+        {
+            int before = yard.Lanterns;
+            var glass = Vector4.Transform(new Vector4(x, 1.35f, z, 1), LanternYard.Camera(garden, yard.Yaw, yard.Elevation, out _));
+            ClickScene(Pointer(garden, .5f + .5f * glass.X / glass.W, .5f - .5f * glass.Y / glass.W));
+            Check(yard.Lanterns == before - 1, $"a click on the lantern at {x}, {z} takes it away");
+            Act("Add lantern");
+        }
+        Check(yard.Lanterns == 6, "the free places fill up again");
+        foreach (string setting in new[] { "Cast shadows", "Roof", "Light grid" })
+        {
+            var before = Region(Frame(), garden);
+            Act(setting, UiAccessibilityAction.Toggle);
+            var after = Frame();
+            fixture.WriteCapturePng(Path.Combine(output, $"light-grid-without-{setting.Split(' ')[^1].ToLowerInvariant()}.png"), after);
+            Check(!before.SequenceEqual(Region(after, garden)), setting + " changes the yard");
+        }
+        Act("Remove lanterns");
+        Check(yard.Lanterns == 0, "remove every lantern");
 
         var speed = (SpriteTimingPage)Open("Sprite throughput");
         Act("4,096 sprites");

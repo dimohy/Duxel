@@ -317,6 +317,7 @@ internal sealed partial class ObserverScreen : UiScreen, IDisposable
             new MotionCurvesPage(),
             new BezierPage(),
             new WindpostPage(),
+            new LightGridPage(),
             _materials,
             _portable,
             _atlas,

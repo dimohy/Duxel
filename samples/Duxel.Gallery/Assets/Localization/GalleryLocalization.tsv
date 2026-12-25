@@ -2892,6 +2892,17 @@ Show normals	법선 표시	法線を表示	显示法线
 Turn windmill	풍차 돌리기	風車を回す	转动风车
 More islands {0} · shadows {1} · light {2} · post-processing {3} · normals {4}	섬 더 표시 {0} · 그림자 {1} · 조명 {2} · 후처리 {3} · 법선 {4}	島の追加 {0} · 影 {1} · ライト {2} · ポスト処理 {3} · 法線 {4}	更多岛屿 {0} · 阴影 {1} · 光源 {2} · 后期处理 {3} · 法线 {4}
 {0} instances · {1} batches · {2} triangles	인스턴스 {0}개 · 메시 묶음 {1}개 · 삼각형 {2}개	インスタンス {0} 個 · バッチ {1} 件 · 三角形 {2} 個	{0} 个实例 · {1} 个批次 · {2} 个三角形
+Light grid	빛 격자	光グリッド	光照网格
+Light a yard with lanterns while the evening comes.	해가 지는 마당을 등불로 밝혀 보세요.	日が暮れる庭をランタンで照らします。	在天色渐暗的院子里点亮灯笼。
+Click the ground to place a lantern and read how many bytes of light it sends to the GPU. Click a lantern to take it away. Drag to look around. Change the time of day, which sends no light at all. Then switch the grid off to compare.	땅을 눌러 등불을 놓고, GPU로 보낸 빛이 몇 바이트인지 확인하세요. 등불을 누르면 치워집니다. 화면을 끌면 둘러볼 수 있습니다. 시간대도 바꿔 보세요. 이때는 빛을 보내지 않습니다. 마지막으로 빛 격자를 꺼서 비교해 보세요.	地面をクリックしてランタンを置き、GPU に送った光が何バイトかを確認してください。ランタンをクリックすると片付けます。ドラッグすると見回せます。時刻を変えても光は送りません。最後に光グリッドをオフにして比べてください。	点击地面放置灯笼，查看它向 GPU 发送了多少字节的光照数据。点击灯笼可将其收起。拖动可环顾四周。改变时间时不会发送光照数据。最后关闭光照网格进行比较。
+The grid keeps the light of the lanterns and the view of the sky in cells of half a block. A new lantern sends only the cells around it. Dusk changes a few values of the frame and sends no cell. The blocks keep their plain colors.	반 블록 크기의 칸마다 등불의 빛과 하늘이 보이는 정도를 저장합니다. 등불을 새로 놓으면 주변 칸만 GPU로 보냅니다. 해가 질 때는 프레임의 설정값 몇 개만 바뀌고 칸은 보내지 않습니다. 블록은 원래 색을 그대로 유지합니다.	半ブロック大のセルごとに、ランタンの光と空が見える割合を保存します。ランタンを追加しても、送るのは周囲のセルだけです。日が暮れるときはフレームの設定値がいくつか変わるだけで、セルは送りません。ブロックは元の色のままです。	网格以半个方块大小的单元格保存灯笼的光和可见天空的比例。新增灯笼时只发送其周围的单元格。黄昏只改变帧的几个参数，不发送任何单元格。方块保持原有颜色。
+Your app spreads the light through the cells and stores it with UiLightGrid.Write. UiLayer3D.LightGrid applies it with the strengths and colors of the frame.	빛이 칸 사이로 퍼지는 방식은 앱에서 계산하고 UiLightGrid.Write로 저장합니다. UiLayer3D.LightGrid가 프레임마다 정한 세기와 색으로 이 빛을 비춥니다.	光がセルに広がる計算はアプリが行い、UiLightGrid.Write で保存します。UiLayer3D.LightGrid がフレームごとの強さと色でその光を適用します。	由应用计算光在单元格间的传播，并用 UiLightGrid.Write 保存。UiLayer3D.LightGrid 按每帧的强度和颜色应用这些光照。
+Light grid {0} · shadows {1} · roof {2}	빛 격자 {0} · 그림자 {1} · 지붕 {2}	光グリッド {0} · 影 {1} · 屋根 {2}	光照网格 {0} · 阴影 {1} · 屋顶 {2}
+{0} lanterns · last upload {1:N0} bytes · this frame {2:N0} bytes	등불 {0}개 · 마지막으로 보낸 빛 {1:N0}바이트 · 이번 프레임 {2:N0}바이트	ランタン {0} 個 · 最後に送った光 {1:N0} バイト · このフレーム {2:N0} バイト	{0} 个灯笼 · 最近一次上传 {1:N0} 字节 · 本帧 {2:N0} 字节
+Let time pass	시간 흐르게 하기	時間を進める	让时间流逝
+Roof	지붕	屋根	屋顶
+Add lantern	등불 놓기	ランタンを置く	放置灯笼
+Remove lanterns	등불 모두 치우기	ランタンをすべて片付ける	收起所有灯笼
 Liquid Glass	Liquid Glass	Liquid Glass	Liquid Glass
 Page transitions	페이지 전환	ページ切り替え	页面过渡
 All themes	모든 테마	すべてのテーマ	所有主题

@@ -287,6 +287,22 @@ internal static class GalleryApiCalls
                 ui.SubmitMesh(mesh, view, instances);
             ui.EndLayer();
         }),
+        "UiLightGrid.Follow" or "UiLightGrid.Write" => Draw((UiImmediateContext ui, UiLightGrid grid, UiCell3D viewer, UiLightCell[] cells) =>
+        {
+            Span<UiCellBox3D> entered = stackalloc UiCellBox3D[3];
+            int count = grid.Follow(level: 0, viewer, entered);
+            foreach (var box in entered[..count])
+            {
+                // First put the light of this box into cells: X first, then Y, then Z.
+                grid.Write(level: 0, box, cells.AsSpan(0, box.Size.X * box.Size.Y * box.Size.Z));
+            }
+        }),
+        "UiLightGrid.Fill" or "UiLightGrid.Read" => Draw((UiImmediateContext ui, UiLightGrid grid, UiCellBox3D wall, UiCell3D lamp) =>
+        {
+            grid.Fill(level: 0, wall, default);
+            UiLightCell light = grid.Read(level: 0, lamp);
+            ui.Text($"Sky {light.Sky:P0}");
+        }),
         "UiDrawListBuilder.AddMesh" => Draw((UiImmediateContext ui, UiMeshBatch batch, UiRect area) =>
         {
             var scene = new UiLayer3D(System.Numerics.Matrix4x4.Identity) { Viewport = area, DepthScopeId = 1 };

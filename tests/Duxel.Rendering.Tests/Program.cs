@@ -8,6 +8,7 @@ using Duxel.Platform.Windows;
 using Duxel.Vulkan;
 
 OffscreenLightingTests.Run();
+LightGridTests.Run();
 MeshBatchTests.Run();
 FramePacerTests.Run();
 TextCoverageTests.Run();

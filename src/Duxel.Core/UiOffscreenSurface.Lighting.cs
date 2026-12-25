@@ -5,7 +5,8 @@ namespace Duxel.Core;
 public sealed partial class UiOffscreenSurface
 {
     // Mirror the material modes and lighting model of mesh.frag in a single-sample, offline pass.
-    private static Vector4 Shade(Vector3 position, Vector3 n, Vector4 tint, in UiMeshInstance instance,
+    // Relief changes n, but the light grid is read in front of the smooth surface. The back of a leaf reads above itself.
+    private static Vector4 Shade(Vector3 position, Vector3 n, Vector3 smooth, Vector4 tint, in UiMeshInstance instance,
         in UiMeshView view, in RasterState state, out float visibility)
     {
         visibility = 1;
@@ -21,12 +22,22 @@ public sealed partial class UiOffscreenSurface
             var specular = Vector3.Lerp(new Vector3(.10f), color, instance.Metallic);
             var direct = color * (1 - .5f * instance.Metallic) + specular * (gloss * (1 - instance.Roughness));
             var sun = Math.Max(0, Vector3.Dot(n, light)) * view.Intensity;
-            if (view.ShadowMap.Enabled && sun > 0)
+            Vector4 stored = default, side = default;
+            if (state.Cells is { } cells)
             {
-                visibility = state.Shadow!.Visibility(view.ShadowMap, position, n);
+                cells.Grid.Sample(cells.Data, position, Vector3.Dot(smooth, ray) < 0 ? Vector3.UnitY : smooth, out stored, out side);
+                // Without a view of the sky there is no sun, whatever the shadow map says. Thin walls let a sixteenth pass.
+                visibility = Math.Clamp((side.W - .0625f) * (16 / 3f), 0, 1);
                 sun *= visibility;
             }
-            var lit = color * (view.Ambient * (.84f + .16f * n.Y)) + direct * view.LightColor * sun;
+            if (view.ShadowMap.Enabled && sun > 0)
+            {
+                float unshaded = state.Shadow!.Visibility(view.ShadowMap, position, n);
+                visibility *= unshaded;
+                sun *= unshaded;
+            }
+            var lit = state.Cells == null ? color * (view.Ambient * (.84f + .16f * n.Y)) + direct * view.LightColor * sun
+                : Combine(state.Cells.Data, color, direct, view.Ambient, view.LightColor * sun, n, stored, side);
             var point = view.PointLight;
             if (point.Intensity > 0)
             {
@@ -42,6 +53,34 @@ public sealed partial class UiOffscreenSurface
         var fog = Math.Max(0, distance - view.FogStart) * view.FogDensity;
         if (fog > 0) color = Vector3.Lerp(view.FogColor, color, MathF.Pow(2, -fog * fog));
         return new Vector4(color, instance.Shader == UiMeshShader.Shadow ? tint.W : 1);
+    }
+
+    // Lamps fill up what the sky and the sun leave dark.
+    private static Vector3 Combine(in UiLightGridData data, Vector3 color, Vector3 direct, float ambient, Vector3 sun,
+        Vector3 n, Vector4 stored, Vector4 side)
+    {
+        static Vector3 Rgb(Vector4 v) => new(v.X, v.Y, v.Z);
+        static float Brightest(Vector3 v) => Math.Max(v.X, Math.Max(v.Y, v.Z));
+        float ceiling = data.Room.X, slope = data.Room.Y;
+        float Headroom(Vector3 level) => Math.Clamp((ceiling - Brightest(level)) * slope, 0, 1);
+        float sky = Math.Clamp(side.W, 0, 1);
+        var direction = Rgb(side);
+        float facing = 1 - data.Limits.X * (Math.Min(1, direction.Length()) - Math.Max(0, Vector3.Dot(n, direction)));
+        var lamp = Rgb(stored);
+        float steady = Math.Clamp(stored.W / Math.Max(Brightest(lamp), 1e-6f), 0, 1);
+        lamp *= facing * (data.Sky.W + (data.Indoor.W - data.Sky.W) * steady);
+        // Overlapping lamps add up, then bend towards a level just below the ceiling.
+        float peak = Brightest(lamp) * slope;
+        if (peak > .607843f)
+        {
+            float soft = 1 - .392157f * MathF.Exp((.607843f - peak) * 2.55f);
+            lamp *= soft / peak;
+            peak = soft;
+        }
+        var shade = Vector3.Lerp(Rgb(data.Indoor), ambient * Rgb(data.Sky), sky) * (.84f + .16f * n.Y);
+        var own = shade + sun;
+        float keep = 1 - data.Room.Z * Math.Min(1, 1.275f * peak) * Headroom(own);
+        return (color * shade + direct * sun) * keep + color * lamp * Headroom(own * keep);
     }
 
     private float Visibility(in UiShadowMap sun, Vector3 position, Vector3 n)

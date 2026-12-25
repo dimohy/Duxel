@@ -1,6 +1,6 @@
 // node --test tests/Duxel.Browser.Tests/MeshScenes.Tests.mjs
 // Both renderers must draw the ranges that BrowserRenderer.DrawScene packs, each instance with its own model,
-// joints, textures and light, and in the right order with the 2D content.
+// joints, textures, light and light grid, and in the right order with the 2D content.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { isDeepStrictEqual } from "node:util";
@@ -18,11 +18,12 @@ function random(seed) {
 // Report the first draw that differs. A description of whole pictures would take minutes.
 function compare(actual,expected) {
     if (isDeepStrictEqual(actual,expected)) return;
+    if (expected?.volumes) expected.volumes.forEach((cells,i) => assert(isDeepStrictEqual(actual.volumes?.[i],cells),"The volume "+i+" has every cell"));
     if (Array.isArray(actual) && Array.isArray(expected)) {
         expected.forEach((draw,i) => { if (i<actual.length) compare(actual[i],draw); });
         assert.equal(actual.length,expected.length,"The picture has every draw");
     }
-    for (const part of ["shadow","post"]) if (actual?.[part] && expected?.[part]) compare(actual[part],expected[part]);
+    for (const part of ["shadow","post","light"]) if (actual?.[part] && expected?.[part]) compare(actual[part],expected[part]);
     assert.deepEqual(actual,expected);
 }
 
@@ -34,7 +35,7 @@ async function meshScreen(api,vendor = "intel") {
     // .NET packs every scene and every model into the same memory. A renderer that keeps a view of it draws wrong numbers.
     const block = heap.put(new Uint8Array(2*1024*1024)), pixels = heap.put(new Uint8Array(4));
     const textures = new Map([[0,{picture:"image 255",opaque:true}]]), models = new Map();
-    let nextModel = 0, expected = null, counts, depthScope, written;
+    let nextModel = 0, nextGrid = 0, expected = null, counts, depthScope, written;
 
     function rectangle(first,texture = 0,width = 800,secondary = 0) {
         renderer.upload(2,shapes,4096,0,0,0);
@@ -63,16 +64,42 @@ async function meshScreen(api,vendor = "intel") {
         renderer.texture(id,0,0,1,1,0,0,1,1,pixels,4,false,false,opaque);
         textures.set(id,{picture:"image "+value,opaque});
     }
+    // The cells of a light grid as BrowserRenderer.LightGrid.cs sends them. The reference keeps its own copy.
+    function lightGrid(near,far = null) {
+        const id = ++nextGrid, levels = far ? [near,far] : [near];
+        renderer.createLightGrid(id,...near,...far ?? [0,0,0]);
+        const own = [8,4,2].flatMap(bytes => levels.map(([w,h,d]) => new Uint8Array(w*h*d*bytes)));
+        // Without a far level, both levels read the same volumes.
+        const cells = far ? own : own.flatMap(x => [x,x]);
+        return {id,levels,cells};
+    }
+    function light(grid,level,[x,y,z],[w,h,d],value) {
+        const [width,height] = grid.levels[level], count = w*h*d, bytes = heap.localHeapViewU8();
+        let at = block;
+        [8,4,2].forEach((size,part) => {
+            const target = grid.cells[2*part+level];
+            for (let i=0;i<count*size;i++) bytes[at+i] = value(part,i);
+            for (let i=0;i<count;i++) {
+                const cell = ((z+Math.floor(i/(w*h)))*height+y+Math.floor(i/w)%h)*width+x+i%w;
+                target.set(bytes.subarray(at+i*size,at+(i+1)*size),cell*size);
+            }
+            at += count*size;
+        });
+        renderer.writeLightGrid(grid.id,level,x,y,z,w,h,d,block);
+        bytes.fill(255,block,at);
+    }
     // Pack a scene as DrawScene does. Returns the draws that the target must receive.
-    function scene({view,light,strength,resolution,effects = null,scope,batches}) {
+    function scene({view,light,strength,resolution,effects = null,scope,batches,grid}) {
         const floats = heap.localHeapViewF32(), words = heap.localHeapViewU32();
         const instanceCount = batches.reduce((sum,b) => sum+b.instances.length,0), jointCount = batches.reduce((sum,b) => sum+b.joints.length,0);
-        const records = block+272, instances = records+batches.length*64, joints = instances+instanceCount*96, weights = joints+jointCount*64;
-        floats.fill(NaN,block/4,block/4+68);
+        const records = block+464, instances = records+batches.length*64, joints = instances+instanceCount*96, weights = joints+jointCount*64;
+        floats.fill(NaN,block/4,block/4+116);
         floats[block/4] = view;
         floats[block/4+40] = light;
         floats[block/4+56] = strength;
         if (effects) floats.set(effects,block/4+60);
+        const constants = Array.from({length:48},(_,i) => view*100+i);
+        if (grid) floats.set(constants,block/4+68);
         let instance = 0, joint = 0;
         batches.forEach((b,i) => {
             const at = (records+i*64)/4;
@@ -113,10 +140,10 @@ async function meshScreen(api,vendor = "intel") {
                 ...casting ? {} : {opacity,blended,mapping:[1,1,0,0],maps:(b.maps ?? []).filter(Boolean).map(id => textures.get(id).picture),network:b.network ?? null}}));
         });
         const shadow = resolution ? draws(true,{written:0}) : null, buffer = {written:effects ? 0 : written};
-        const colors = draws(false,buffer).map(x => ({...x,shadow}));
+        const colors = draws(false,buffer).map(x => ({...x,shadow,light:grid ? {constants,volumes:grid.cells} : null}));
         if (!effects) written = buffer.written;
         expected.push(...effects ? [{post:colors,effects}] : colors);
-        renderer.meshes(0,0,800,600,block,resolution,!!effects,1,records,batches.length,instances,instanceCount,joints,jointCount);
+        renderer.meshes(0,0,800,600,block,resolution,!!effects,1,records,batches.length,instances,instanceCount,joints,jointCount,grid?.id ?? 0);
         // The call has ended, and .NET can write its next scene.
         floats.fill(-1,block/4,(weights+batches.length*16)/4);
     }
@@ -151,7 +178,7 @@ async function meshScreen(api,vendor = "intel") {
         compare(webGl ? device.canvas.picture : s.picture,expected);
         assert.deepEqual([result[3],result[4],result[6]],[counts.meshes,counts.triangles,counts.shadowDraws]);
     }
-    return {renderer,device,model,drop,models,texture,rectangle,scene,particles,group,frame};
+    return {renderer,device,model,drop,models,texture,rectangle,scene,lightGrid,light,particles,group,frame};
 }
 const both = (name,run) => {
     for (const api of ["webgpu","webgl2"]) test(name+" ("+api+")",async t => {
@@ -330,6 +357,82 @@ both("NVIDIA GPUs blend solid surfaces too",async (_,api) => {
     s.frame(null,() => s.scene({view:1,light:2,strength:.5,resolution:1024,batches:[batch(box,10,2),batch(box,20,2,{opacity:.5}),batch(box,30,2,{solid:0})]}));
 });
 
+// Every program that a renderer has asked for. A light grid adds some, but only for apps that have one.
+const programCount = (s,api) => api==="webgpu" ? s.device.pipelines.length : s.device.calls.linkProgram;
+
+both("the camera reads the light grid of its scene",async (s,api) => {
+    const box = s.model(8,36), figure = s.model(30,60,true), before = programCount(s,api), next = random(5);
+    for (const id of [21,22,23]) s.frame(() => s.texture(id,id,false),() => {});
+    const scene = (view,grid,more) => ({view,light:view+100,strength:.5,resolution:1024,grid,batches:[
+        batch(box,view*100,4,{camera:3,shadow:1}),
+        batch(figure,view*100+10,2,{joints:[7,8],solid:0}),
+        batch(box,view*100+20,2,{texture:21,maps:[22,23]}),
+        batch(box,view*100+30,2,{texture:21,maps:[22,23,21],opacity:.5}),
+        batch(box,view*100+40,2,{texture:22,maps:[21,23,22],network:[16,1,.25]}),
+        batch(box,view*100+50,2,{texture:22,maps:[21,23,22],network:[16,1,.25],opacity:.5}),
+        batch(box,view*100+60,2,{opacity:.5})
+    ],...more});
+    s.frame(null,() => s.scene(scene(1)));
+    const links = programCount(s,api);
+    s.renderer.prepareLightGrids();
+    const prepared = programCount(s,api);
+    assert.equal(prepared-links,api==="webgpu" ? 8 : 2);
+    await new Promise(setImmediate); // WebGPU has compiled its pipelines.
+    const wide = s.lightGrid([12,8,6],[8,4,8]), single = s.lightGrid([5,7,4]);
+    for (let i=0;i<20;i++) {
+        // Boxes of every size, as UiLightGrid.Collect returns them.
+        for (const grid of [wide,single]) grid.levels.forEach((size,level) => {
+            if (i>0 && next(3)===0) return;
+            const from = size.map(n => i===0 ? 0 : next(n)), box = size.map((n,axis) => i===0 ? n : 1+next(n-from[axis]));
+            const seed = next(251);
+            s.light(grid,level,from,box,(part,k) => (k*7+part*31+seed)%251);
+        });
+        s.frame(() => s.group(9,() => s.scene(scene(2,wide,{resolution:0}))),() => {
+            s.rectangle(1,9);
+            s.scene(scene(3,wide));
+            s.scene(scene(4));
+            s.scene(scene(5,single,{effects:[.5,0,0,1]}));
+            s.scene(scene(6,wide,{resolution:0}));
+        });
+        // WebGL links the programs with a decoder once a scene needs them.
+        assert.equal(programCount(s,api)-prepared,api==="webgpu" ? 0 : 2,"Further scenes need no further programs");
+    }
+    assert.equal(links-before,api==="webgpu" ? 0 : 2);
+    const volumes = () => [...s.device.textures].filter(texture => texture.volume).length;
+    assert.equal(volumes(),6+3);
+    s.renderer.dropLightGrid(single.id);
+    assert.equal(volumes(),6);
+    // The other grid still draws, and a new one takes the place of the old one.
+    const again = s.lightGrid([4,4,4],[4,4,4]);
+    s.light(again,1,[0,0,0],[4,4,4],(_,k) => k%200);
+    s.frame(null,() => { s.scene(scene(7,wide)); s.scene(scene(8,again)); });
+    s.renderer.dispose();
+    assert.equal(volumes(),0,"Every volume is freed");
+});
+
+test("a scene with a light grid never appears without it while programs are being compiled",async t => {
+    t.mock.timers.enable({apis:["setTimeout"]});
+    const world = (model,grid) => ({view:1,light:2,strength:.5,resolution:1024,grid,batches:[batch(model,10,2),batch(model,20,2,{solid:0})]});
+    const gpu = await meshScreen("webgpu"), box = gpu.model(8,36);
+    let finish;
+    gpu.device.compiling = new Promise(resolve => finish = resolve);
+    gpu.renderer.prepareLightGrids();
+    const grid = gpu.lightGrid([4,4,4]), started = gpu.device.pipelines.length;
+    for (let i=0;i<2;i++) gpu.frame(null,() => gpu.scene(world(box,grid)));
+    assert.deepEqual(gpu.device.pipelines.slice(started),["Now Solid light scene","Now Light scene"],"Only the first draw waits for a pipeline");
+    finish();
+    await gpu.device.compiling;
+    gpu.frame(null,() => gpu.scene(world(box,grid)));
+
+    const gl = await meshScreen("webgl2"), cube = gl.model(8,36), volumes = gl.lightGrid([4,4,4]);
+    gl.renderer.prepareLightGrids();
+    gl.device.compiled = false;
+    // The shadow map has no light, and its general program draws the same shadows.
+    gl.frame(null,() => gl.scene({...world(cube,volumes),resolution:0}));
+    gl.device.compiled = true;
+    gl.frame(null,() => gl.scene(world(cube,volumes)));
+});
+
 test("meshes are drawn while a faster program is still being compiled",async t => {
     t.mock.timers.enable({apis:["setTimeout"]});
     const s = await meshScreen("webgl2"), box = s.model(8,36);
@@ -378,12 +481,14 @@ both("random frames draw every instance with its own data",async (s,api) => {
 });
 
 // Any upload before the error can have failed. BrowserRenderer.Recover releases the models.
-both("an error creates the tables and models of a scene again",async (s,api,t) => {
+both("an error creates the tables, models and light grids of a scene again",async (s,api,t) => {
     let old = [], now = 0;
     // WebGL checks the frames of the next ten seconds itself.
     t.mock.method(performance,"now",() => now += 20000);
     for (let i=0;i<3;i++) {
-        const figure = s.model(8,36,true), world = {view:1,light:2,strength:.5,resolution:1024,batches:[batch(figure,10,300,{joints:[5]})]};
+        const figure = s.model(8,36,true), grid = s.lightGrid([6,4,8],[4,4,4]);
+        const world = {view:1,light:2,strength:.5,resolution:1024,grid,batches:[batch(figure,10,300,{joints:[5]})]};
+        grid.levels.forEach((size,level) => s.light(grid,level,[0,0,0],size,(_,k) => (k*3+i)%256));
         s.frame(null,() => s.scene(world));
         assert(old.every(buffer => buffer.destroyed));
         if (api==="webgpu") {
@@ -397,7 +502,9 @@ both("an error creates the tables and models of a scene again",async (s,api,t) =
             assert.throws(() => s.renderer.checkErrors(),/0x505/);
         }
         s.drop(figure);
+        s.renderer.dropLightGrid(grid.id);
     }
+    assert.equal([...s.device.textures].filter(texture => texture.volume).length,0);
 });
 
 test("models share pages without overlapping",() => {

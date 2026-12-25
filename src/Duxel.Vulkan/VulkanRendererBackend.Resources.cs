@@ -263,7 +263,7 @@ public sealed unsafe partial class VulkanRendererBackend
     private ulong CreateBoundImage(
         int width, int height, Format format, ImageTiling tiling, ImageUsageFlags usage,
         MemoryPropertyFlags properties, SampleCountFlags samples, bool shareTextMemory,
-        out Image image, out DeviceMemory memory, out StaticMemorySlice slice, out bool hostTransfer, uint mipLevels = 1)
+        out Image image, out DeviceMemory memory, out StaticMemorySlice slice, out bool hostTransfer, uint mipLevels = 1, int depth = 1)
     {
         var queueFamilies = stackalloc uint[2];
         uint queueFamilyIndexCount = 0;
@@ -282,8 +282,8 @@ public sealed unsafe partial class VulkanRendererBackend
         imageInfo[0] = new ImageCreateInfo
         {
             SType = StructureType.ImageCreateInfo,
-            ImageType = ImageType.Type2D,
-            Extent = new Extent3D((uint)width, (uint)height, 1),
+            ImageType = depth > 1 ? ImageType.Type3D : ImageType.Type2D,
+            Extent = new Extent3D((uint)width, (uint)height, (uint)depth),
             MipLevels = mipLevels,
             ArrayLayers = 1,
             Format = format,
@@ -344,13 +344,13 @@ public sealed unsafe partial class VulkanRendererBackend
     }
 
     private ImageView CreateImageView(Image image, Format format, ComponentMapping components = default,
-        ImageAspectFlags aspect = ImageAspectFlags.ColorBit, uint mipLevels = 1)
+        ImageAspectFlags aspect = ImageAspectFlags.ColorBit, uint mipLevels = 1, ImageViewType type = ImageViewType.Type2D)
     {
         var viewInfo = new ImageViewCreateInfo
         {
             SType = StructureType.ImageViewCreateInfo,
             Image = image,
-            ViewType = ImageViewType.Type2D,
+            ViewType = type,
             Format = format,
             Components = components,
             SubresourceRange = new ImageSubresourceRange

@@ -37,10 +37,12 @@ internal abstract class RenderLabPage : IObserverPage, IObserverNaturalPage, IGa
     private string? _source;
     private UiSizedBox? _previewBox;
     private float _sceneHeight = 220;
+    /// <summary>The share of the height below the controls that the scene takes.</summary>
+    protected virtual float SceneShare => .4f;
 
     void IObserverNaturalPage.PrepareContent(UiImmediateContext ui)
     {
-        _sceneHeight = MathF.Max(180, MathF.Round((ui.GetContentRegionAvail().Y - 360) * .4f));
+        _sceneHeight = MathF.Max(180, MathF.Round((ui.GetContentRegionAvail().Y - 360) * SceneShare));
         if (_previewBox is { } box && box.Options.Height != _sceneHeight)
             box.Options = box.Options with { Height = _sceneHeight };
     }
@@ -53,6 +55,33 @@ internal abstract class RenderLabPage : IObserverPage, IObserverNaturalPage, IGa
     private GallerySample<UiWidget> Sample => _sample ??= CreateSample();
     public IReadOnlyList<IGallerySample> Samples => _samples ??= [Sample];
     UiWidget IObserverNaturalPage.MeasureRoot => Sample;
+
+    private double _gpuTotal, _gpuSince;
+    private int _gpuFrames;
+    protected double GpuMilliseconds { get; private set; }
+
+    /// <summary>Average the GPU time over half a second, so that the reading below the scene stays legible.
+    /// Call it in every presented frame. A scene at rest has no reading.</summary>
+    protected void MeasureGpu(UiImmediateContext ui, bool moving)
+    {
+        if (!moving)
+        {
+            GpuMilliseconds = 0;
+            return;
+        }
+        double now = ui.GetTime(), microseconds = ui.GetRendererFrameMetrics().GpuRenderMicroseconds;
+        if (microseconds > 0)
+        {
+            _gpuTotal += microseconds;
+            _gpuFrames++;
+        }
+        ui.RequestGpuTiming();
+        if (now - _gpuSince < .5) return;
+        GpuMilliseconds = _gpuFrames == 0 ? 0 : Math.Round(_gpuTotal / _gpuFrames / 1000, 2);
+        _gpuTotal = 0;
+        _gpuFrames = 0;
+        _gpuSince = now;
+    }
 
     protected static UiFluentButton Button(string label, Action action) => Fluent.Button(label, action);
     protected static UiWidget Switch(string label, Func<bool> read, Action<bool> write) =>

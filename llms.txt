@@ -49,6 +49,7 @@ These links track main. Match the consuming app's resolved package version befor
 - [Compressed textures and mesh materials](https://raw.githubusercontent.com/dimohy/Duxel/main/docs/texture-compression.md) — Compare TSNC and lossless glyph storage. Choose a KTX 2 mip level for BC, ASTC or ETC2/EAC in Duxel 0.7.1.
 - [Material viewer](https://raw.githubusercontent.com/dimohy/Duxel/main/samples/fba/duxel_material.cs) — Run a local procedural material or load a TSNC file on Vulkan.
 - [Rendering experiments](https://raw.githubusercontent.com/dimohy/Duxel/main/docs/rendering.md) — Share font and Vulkan caches across apps, compare frame time and memory across releases, measure CPU draw-list time, inspect layer reuse and scale 3D separately from the UI.
+- [Light grid](https://raw.githubusercontent.com/dimohy/Duxel/main/docs/light-grid.md) — Light a 3D world with lamps, rooms and the visible sky from Duxel 0.7.2. Fill cells around the viewer and set the strengths for each frame.
 - [Games and the editor](https://raw.githubusercontent.com/dimohy/Duxel/main/docs/game.md) — Match Gallery package references to Duxel.Game runtime, shared scenes and Game Studio.
 - [Offscreen rendering](https://raw.githubusercontent.com/dimohy/Duxel/main/docs/offscreen.md) — Draw into RGBA8 and depth buffers, combine layers and save an image.
 - [Gallery page names](https://raw.githubusercontent.com/dimohy/Duxel/main/samples/Duxel.Gallery/GalleryNavigation.cs): Identify a page before requesting a presentation check.
@@ -70,6 +71,7 @@ These links track main. Match the consuming app's resolved package version befor
 - [웹 갤러리](https://raw.githubusercontent.com/dimohy/Duxel/main/docs/browser.ko.md) — WebAssembly 빌드, WebGPU 렌더링, WebGL 2 호환과 정적 웹 서버 실행.
 - [갤러리 안내](https://raw.githubusercontent.com/dimohy/Duxel/main/docs/gallery-navigation.ko.md) — API 레퍼런스, YAML 편집과 종합 예제.
 - [렌더링 실험](https://raw.githubusercontent.com/dimohy/Duxel/main/docs/rendering.ko.md) — 앱 간 캐시 공유, 장면 재사용, 3D 해상도 조절과 렌더링 측정값 해석.
+- [빛 격자](https://raw.githubusercontent.com/dimohy/Duxel/main/docs/light-grid.ko.md) — Duxel 0.7.2부터 등불과 실내의 빛, 하늘빛을 칸에 담아 3D 세계를 비추는 방법.
 - [게임과 에디터](https://raw.githubusercontent.com/dimohy/Duxel/main/docs/game.ko.md) — 갤러리와 게임 스튜디오에서 같은 장면을 실행하는 방법.
 - [창을 열지 않고 화면 그리기](https://raw.githubusercontent.com/dimohy/Duxel/main/docs/offscreen.ko.md) — CPU에서 색과 깊이를 계산하고 장면을 합성해 PNG 파일로 저장하는 방법.
 - [위젯 세트](https://raw.githubusercontent.com/dimohy/Duxel/main/docs/widget-sets.ko.md): 패키지, 테마, Fluent 2 밀도, 분할선 선택.

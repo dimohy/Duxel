@@ -15,7 +15,7 @@ public sealed unsafe partial class VulkanRendererBackend
         public uint SecondOffset, LastOffset;
     }
 
-    private readonly Pipeline[] _materialPipelines = new Pipeline[20];
+    private readonly Pipeline[] _materialPipelines = new Pipeline[40];
     private struct ResidentModel
     {
         public MeshBuffer Buffer;
@@ -28,11 +28,11 @@ public sealed unsafe partial class VulkanRendererBackend
     private int MaterialIndex(UiMeshMaterial material) => material.Decoder is not { } model
         ? 0 : (model.Width == 16 ? 1 : 2) + (UseVectorDecoder(model) ? 2 : 0);
 
-    private Pipeline SelectMeshPipeline(UiMeshBatch batch, bool solid)
+    private Pipeline SelectMeshPipeline(UiMeshBatch batch, bool solid, bool light)
     {
         bool skinned = !batch.Joints.IsEmpty;
-        if (batch.Material is not { } material) return GetMeshPipeline(solid, skinned);
-        int decoder = MaterialIndex(material), index = decoder + (solid ? 5 : 0) + (skinned ? 10 : 0);
+        if (batch.Material is not { } material) return GetMeshPipeline(solid, skinned, light);
+        int decoder = MaterialIndex(material), index = decoder + (solid ? 5 : 0) + (skinned ? 10 : 0) + (light ? 20 : 0);
         if (_materialPipelines[index].Handle == 0)
         {
             var name = decoder switch
@@ -42,7 +42,7 @@ public sealed unsafe partial class VulkanRendererBackend
             };
             fixed (Pipeline* target = &_materialPipelines[index])
                 CreateCustomDepthPipeline(LoadEmbeddedShader("Duxel.Vulkan.Shaders.mesh.vert.spv"),
-                    LoadEmbeddedShader($"Duxel.Vulkan.Shaders.{name}.frag.spv"), target, DepthPass.Mesh, solid, skinned);
+                    LoadEmbeddedShader($"Duxel.Vulkan.Shaders.{name}{(light ? "_light" : "")}.frag.spv"), target, DepthPass.Mesh, solid, skinned);
         }
         return _materialPipelines[index];
     }

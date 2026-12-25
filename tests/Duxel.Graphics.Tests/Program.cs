@@ -144,6 +144,18 @@ if (args is [_, "mesh-memory"])
     return;
 }
 
+if (args is [var lightTimesOutput, "light-grid-benchmark"])
+{
+    MeshLightGridTests.RunBenchmark(lightTimesOutput);
+    return;
+}
+
+if (args is [var lightGridOutput, "light-grid"])
+{
+    MeshLightGridTests.Run(lightGridOutput);
+    return;
+}
+
 if (args is [var meshSceneOutput, "mesh-scenes"])
 {
     MeshSceneTests.Run(meshSceneOutput);

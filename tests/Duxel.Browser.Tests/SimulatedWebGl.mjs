@@ -33,6 +33,24 @@ export function meshInstances({count,instances,index,vertex,instance,bone,firstB
     });
 }
 
+// A volume of a light grid. Both simulated devices keep its cells like this.
+export function volume([width,height,depth],bytes) {
+    const cells = new Uint8Array(width*height*depth*bytes);
+    return {
+        cells, writes:0,
+        write([x,y,z],[w,h,d],data) {
+            assert(x>=0 && y>=0 && z>=0 && x+w<=width && y+h<=height && z+d<=depth,"A write stays inside the volume");
+            assert.equal(data.byteLength,w*h*d*bytes,"A write has every cell of its box");
+            const source = new Uint8Array(data.buffer,data.byteOffset,data.byteLength);
+            for (let k=0;k<d;k++) for (let j=0;j<h;j++) {
+                const from = (k*h+j)*w*bytes;
+                cells.set(source.subarray(from,from+w*bytes),((z+k)*height+y+j)*width*bytes+x*bytes);
+            }
+            this.writes++;
+        }
+    };
+}
+
 // The uniforms that remain after the preprocessor.
 function activeUniforms(sources) {
     const names = new Set();
@@ -57,8 +75,8 @@ export function simulatedWebGl() {
     const calls = {}, draws = [], live = new Set(), units = {}, enabled = new Set(), fences = new Set();
     const canvas = {picture:[]};
     // compiled is the answer of KHR_parallel_shader_compile for programs that nothing has waited for.
-    const state = {calls,draws,live,canvas,fences,tables:[],error:0,uploaded:0,compiled:true,gpu:"ANGLE (Intel)"};
-    const defaultArray = {attributes:[]};
+    const state = {calls,draws,live,canvas,fences,textures:new Set(),tables:[],error:0,uploaded:0,compiled:true,gpu:"ANGLE (Intel)"};
+    const defaultArray = {attributes:[]}, volumeUnits = {};
     let array = defaultArray, vertices = null, block = null, unit = "TEXTURE0", framebuffer = null, program = null;
     const bound = type => type === "ELEMENT_ARRAY_BUFFER" ? array.indices : type === "UNIFORM_BUFFER" ? block : vertices;
     const read = buffer => {
@@ -69,8 +87,14 @@ export function simulatedWebGl() {
     const target = () => framebuffer ? framebuffer.COLOR_ATTACHMENT0 ?? framebuffer.DEPTH_ATTACHMENT : canvas;
     // WebGL rejects a draw when any sampler of its program could read the target, even if the shader never does.
     const checkSamplers = () => {
-        for (const name of program.samplers)
-            assert.notEqual(units["TEXTURE"+(program.uniforms[name] ?? 0)],target(),name+" never holds the target of the draw");
+        const types = new Map();
+        for (const [name,type] of program.samplers) {
+            const at = program.uniforms[name] ?? 0, texture = (type === "sampler3D" ? volumeUnits : units)["TEXTURE"+at];
+            assert.notEqual(texture,target(),name+" never holds the target of the draw");
+            assert.equal(types.get(at) ?? type,type,"A unit serves one type of sampler in each program");
+            types.set(at,type);
+            assert(type !== "sampler3D" || texture?.volume,name+" has a volume");
+        }
     };
     const sample = (name,sampler) => {
         assert.equal(program.uniforms[sampler] ?? 0,Number(name.slice(7)),"The sampler "+sampler+" reads its own unit");
@@ -102,7 +126,9 @@ export function simulatedWebGl() {
         attachShader(item,shader) { item.sources.push(shader.source); },
         linkProgram(item) {
             item.names = activeUniforms(item.sources);
-            item.samplers = item.names.filter(name => new RegExp("sampler2D\\s+"+name+"\\b").test(item.sources.join("\n")));
+            const code = item.sources.join("\n");
+            item.samplers = item.names.map(name => [name,new RegExp("uniform[^;(]*\\b(sampler\\dD)\\s[^;(]*\\b"+name.replace(/\[.*/,"")+"\\b").exec(code)?.[1]])
+                .filter(([,type]) => type);
         },
         getProgramParameter(item,name) {
             if (name === "ACTIVE_UNIFORMS") return item.names.length;
@@ -136,9 +162,34 @@ export function simulatedWebGl() {
             canvas.written = undefined;
         },
         activeTexture(name) { unit = name; },
-        bindTexture(_,texture) { units[unit] = texture; },
+        createTexture() {
+            const texture = {};
+            state.textures.add(texture);
+            return texture;
+        },
+        bindTexture(type,texture) {
+            assert(!texture || state.textures.has(texture),"A deleted texture is never bound");
+            (type === "TEXTURE_3D" ? volumeUnits : units)[unit] = texture;
+        },
         deleteTexture(texture) {
-            for (const name in units) if (units[name] === texture) units[name] = null;
+            state.textures.delete(texture);
+            for (const bindings of [units,volumeUnits])
+                for (const name in bindings) if (bindings[name] === texture) bindings[name] = null;
+        },
+        texStorage3D(_,levels,format,...size) {
+            const texture = volumeUnits[unit];
+            assert.equal(levels,1);
+            assert(!texture.volume,"A volume gets its storage once");
+            texture.volume = volume(size,{RGBA16F:8,RGBA8_SNORM:4,R16F:2}[format]);
+            texture.format = format;
+        },
+        texSubImage3D(_,level,x,y,z,width,height,depth,format,type,data) {
+            const texture = volumeUnits[unit];
+            assert.deepEqual([level,texture.format,type,data.constructor],{
+                RGBA16F:[0,"RGBA16F","HALF_FLOAT",Uint16Array], RGBA8_SNORM:[0,"RGBA8_SNORM","BYTE",Int8Array], R16F:[0,"R16F","HALF_FLOAT",Uint16Array]
+            }[texture.format]);
+            assert.equal(format,texture.format === "R16F" ? "RED" : "RGBA");
+            texture.volume.write([x,y,z],[width,height,depth],data);
         },
         texImage2D(_,__,format,width,height,...rest) {
             const pixels = rest.at(-1), texture = units[unit];
@@ -231,7 +282,9 @@ export function simulatedWebGl() {
                 opacity:solid ? 1 : uniforms.opacity, blended:enabled.has("BLEND"), mapping:uniforms.projectionMap,
                 maps:[["TEXTURE8","normalMap"],["TEXTURE9","armMap"],["TEXTURE10","latent3"]].slice(0,maps).map(x => sample(...x)),
                 network:width ? [Number(width),uniforms.activationType,new Float32Array(block.data.buffer)[0]] : null,
-                shadow:uniforms.shadow[0]>0 ? sample("TEXTURE6","shadowAtlas") : null
+                shadow:uniforms.shadow[0]>0 ? sample("TEXTURE6","shadowAtlas") : null,
+                light:program.names.includes("nearLight") ? {constants:uniforms["grid[0]"],
+                    volumes:["nearLight","farLight","nearSides","farSides","nearSteady","farSteady"].map(name => volumeUnits["TEXTURE"+uniforms[name]].volume.cells)} : null
             });
             for (const item of items) target().picture.push({...item,...draw});
         }

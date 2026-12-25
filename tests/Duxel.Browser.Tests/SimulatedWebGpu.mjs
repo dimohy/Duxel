@@ -1,7 +1,7 @@
 // Runs the actual WebGPU renderer on a simulated device. As on a real one, queue writes run at once and
 // the passes of a frame run in order at submission. The picture of a texture is the list of draws in it.
 import assert from "node:assert/strict";
-import { memory, meshInstances } from "./SimulatedWebGl.mjs";
+import { memory, meshInstances, volume } from "./SimulatedWebGl.mjs";
 
 globalThis.GPUBufferUsage = {UNIFORM:64,VERTEX:32,INDEX:16,COPY_DST:8,STORAGE:128};
 globalThis.GPUTextureUsage = {COPY_SRC:1,COPY_DST:2,TEXTURE_BINDING:4,RENDER_ATTACHMENT:16};
@@ -26,13 +26,21 @@ const { createWebGpu } = await import(new URL("webgpu.js",root));
 function simulatedDevice() {
     const textures = new Set(), buffers = new Set(), alive = resource => assert(!resource.destroyed,"A destroyed resource is never used");
     const device = {
-        textures, buffers, created:0, groups:0, features:new Set(),
+        textures, buffers, created:0, groups:0, pipelines:[], features:new Set(),
         limits:{minUniformBufferOffsetAlignment:256,maxTextureDimension2D:8192},
         lost:new Promise(() => {}),
         pushErrorScope() {}, popErrorScope:async () => null, addEventListener(_,listener) { device.fail = message => listener({error:{message}}); }, destroy() {},
         createBindGroupLayout:() => ({}), createPipelineLayout:() => ({}), createShaderModule:() => ({}), createSampler:() => ({}),
-        createRenderPipelineAsync:async descriptor => descriptor, createComputePipelineAsync:async descriptor => descriptor,
-        createRenderPipeline:descriptor => descriptor,
+        createRenderPipelineAsync:async descriptor => {
+            device.pipelines.push(descriptor.label);
+            await device.compiling;
+            return descriptor;
+        },
+        createComputePipelineAsync:async descriptor => descriptor,
+        createRenderPipeline(descriptor) {
+            device.pipelines.push("Now "+descriptor.label);
+            return descriptor;
+        },
         createBuffer({size,usage}) {
             const buffer = new GPUBuffer(device,size);
             buffer.usage = usage;
@@ -43,9 +51,12 @@ function simulatedDevice() {
             device.groups++;
             return {entries};
         },
-        createTexture({size:[width,height],format,usage,sampleCount=1}) {
+        createTexture({size:[width,height,...depth],dimension="2d",format,usage,sampleCount=1}) {
+            const cells = {rgba16float:8,rgba8snorm:4,r16float:2}[format];
+            assert.equal(depth.length,Number(dimension==="3d"));
             const texture = {
                 width,height,format,usage,sampleCount,picture:null,
+                volume:dimension==="3d" ? volume([width,height,...depth],cells) : null, cellBytes:cells,
                 createView:() => ({texture}),
                 destroy() {
                     alive(texture);
@@ -117,9 +128,12 @@ function simulatedDevice() {
                 const source = new Uint8Array(data.buffer ?? data,(data.byteOffset ?? 0)+start*size,length*size);
                 buffer.data.set(source,offset);
             },
-            writeTexture({texture},bytes) {
+            writeTexture({texture,origin},bytes,{bytesPerRow,rowsPerImage},size) {
                 alive(texture);
-                texture.picture = "image "+bytes[0];
+                if (texture.volume) {
+                    assert.deepEqual([bytesPerRow,rowsPerImage],[size[0]*texture.cellBytes,size[1]]);
+                    texture.volume.write(origin,size,bytes);
+                } else texture.picture = "image "+bytes[0];
             },
             submit(buffers) {
                 device.passes = buffers.flat();
@@ -190,7 +204,7 @@ function simulatedDevice() {
         assert.notEqual(input.resource.buffer,output.resource.buffer);
         storage(output)[0] = (preserve ? storage(input)[0] : 0)+1;
     }
-    function meshes({groups:[scene,material],vertices,indices,pipeline:{label,fragment},offset,range},words,read,casting) {
+    function meshes({groups:[scene,material,lights],vertices,indices,pipeline:{label,fragment},offset,range},words,read,casting) {
         const floats = new Float32Array(words.buffer,offset,words.length);
         const numbers = ({buffer,offset},stride) => {
             alive(buffer);
@@ -210,7 +224,11 @@ function simulatedDevice() {
         if (!casting) Object.assign(draw,{opacity:floats[59],blended:Boolean(fragment.targets[0].blend),mapping:[...floats.subarray(60,64)],
             maps:label.endsWith("scene") ? [] : material.slice(1).filter(e => e.resource.texture).map(read),
             network:network && [new Uint32Array(network)[0]*4,new Uint32Array(network)[1],new Float32Array(network)[4]],
-            shadow:floats[56]>0 ? atlas : null});
+            shadow:floats[56]>0 ? atlas : null,
+            light:/^(Solid l|L)ight /.test(label) ? {constants:[...floats.subarray(68,116)],volumes:lights.slice(1).map(e => {
+                alive(e.resource.texture);
+                return e.resource.texture.volume.cells;
+            })} : null});
         return items.map(item => ({...item,...draw}));
     }
     return device;
