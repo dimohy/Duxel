@@ -71,6 +71,25 @@ test("retained layers upload once, and dynamic lists in every frame", t => {
     assert.equal(s.draw(() => { s.triangles(...a,1,8,1); s.triangles(...b,2,7); }),72);
 });
 
+test("rectangles take turns with the order of their triangles", t => {
+    t.mock.timers.enable({apis:["setTimeout"]});
+    const s = webGlScreen(), {device,renderer} = s, bytes = content(9,160);
+    s.frame(() => {
+        renderer.target(0,0,0,800,600,0,0,s.heap.put(new Float32Array([0,0,9,9,20,0,9,9,40,0,9,9])),3);
+        renderer.upload(2,s.heap.put(bytes),bytes.length);
+        s.layer();
+        renderer.state(0,0,800,600,0,0,1,0,0,false,0,false);
+        for (const n of [1,1,2,1,3,1]) renderer.draw(1,0,0,n,n);
+        // A partial repaint draws each of two rectangles in the areas that it touches.
+        for (const area of [1,2,1,2,2,3,1,3]) {
+            renderer.state(0,0,800,600,0,0,1,0,0,false,0,false,area);
+            renderer.draw(1,0,0,1,1);
+        }
+    });
+    // The shader takes turns inside a draw. The next draw goes on after its last rectangle.
+    assert.deepEqual(device.turns.slice(-14),[0,1,0,0,1,0,1,1,0,0,1,1,0,0].map(x => x ^ device.turns.at(-14)));
+});
+
 test("clip records upload again only after another list or a change", t => {
     t.mock.timers.enable({apis:["setTimeout"]});
     const s = listScreen(), a = content(1,64), b = content(2,64);

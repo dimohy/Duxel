@@ -20,6 +20,24 @@ test("an animated paint group keeps its texture, attachments and bind groups", a
     assert.equal(s.device.groups,groups);
 });
 
+test("rectangles take turns with the order of their triangles", async t => {
+    timers(t);
+    const s = await webGpuScreen(), {turns} = s.device;
+    s.frame(null,[[1,0]]);
+    s.frame(() => {
+        s.renderer.target(0,0,0,800,600,0,0,s.heap.put(new Float32Array([0,0,9,9,20,0,9,9,40,0,9,9])),3);
+        s.content(800,600,[[1,0]]);
+        for (const n of [1,1,2,1,3,1]) s.renderer.draw(1,0,1,n,n);
+        // A partial repaint draws each of two rectangles in the areas that it touches.
+        for (const area of [1,2,1,2,2,3,1,3]) {
+            s.renderer.state(0,0,800,600,0,0,1,1,0,false,0,false,area);
+            s.renderer.draw(1,0,1,1,1);
+        }
+    });
+    // The shader takes turns inside a draw. The next draw goes on after its last rectangle.
+    assert.deepEqual(turns.slice(-14),[0,1,0,0,1,0,1,1,0,0,1,1,0,0].map(x => x ^ turns.at(-14)));
+});
+
 test("a draw that samples a group before its next update still sees the old picture", async t => {
     timers(t);
     const s = await webGpuScreen();

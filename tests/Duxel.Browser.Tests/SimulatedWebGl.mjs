@@ -72,10 +72,10 @@ function activeUniforms(sources) {
 }
 
 export function simulatedWebGl() {
-    const calls = {}, draws = [], live = new Set(), units = {}, enabled = new Set(), fences = new Set();
+    const calls = {}, draws = [], turns = [], live = new Set(), units = {}, enabled = new Set(), fences = new Set();
     const canvas = {picture:[]};
     // compiled is the answer of KHR_parallel_shader_compile for programs that nothing has waited for.
-    const state = {calls,draws,live,canvas,fences,textures:new Set(),tables:[],error:0,uploaded:0,compiled:true,gpu:"ANGLE (Intel)"};
+    const state = {calls,draws,turns,live,canvas,fences,textures:new Set(),tables:[],error:0,uploaded:0,compiled:true,gpu:"ANGLE (Intel)"};
     const defaultArray = {attributes:[]}, volumeUnits = {};
     let array = defaultArray, vertices = null, block = null, unit = "TEXTURE0", framebuffer = null, program = null;
     const bound = type => type === "ELEMENT_ARRAY_BUFFER" ? array.indices : type === "UNIFORM_BUFFER" ? block : vertices;
@@ -251,8 +251,9 @@ export function simulatedWebGl() {
             checkSamplers();
             draws.push({vertices:read(array.attributes[0]),indices:read(array.indices)});
         },
-        drawArraysInstanced() {
+        drawArraysInstanced(_,start) {
             checkSamplers();
+            turns.push(start/6);
             draws.push({shapes:read(array.attributes[1])});
             target().picture?.push({first:array.first,source:sample("TEXTURE0","image")});
         },

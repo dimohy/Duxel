@@ -143,7 +143,7 @@ function createRenderer(context, device, format, programs, runtime) {
     let groupTimer = 0;
     const bindGroup = bindGroups(device);
     const lastClip = new Int32Array(4);
-    let lastPipeline, lastVertices, lastIndices;
+    let lastPipeline, lastVertices, lastIndices, turn = 0, area = 0, lastArea = 0, lastCount = 0;
     const dynamicOffset = new Uint32Array(1);
 
     function applyClip() {
@@ -485,6 +485,7 @@ function createRenderer(context, device, format, programs, runtime) {
         scissor[0]=l; scissor[1]=t; scissor[2]=r-l; scissor[3]=b-t;
     }
     function state(x,y,w,h,tx,ty,alpha,textureId,secondary,tint,clip,backdrop,repair=0) {
+        area = repair;
         clipState(x,y,w,h,repair);
         if (!visible) return;
         applyClip();
@@ -521,7 +522,12 @@ function createRenderer(context, device, format, programs, runtime) {
             pass.drawIndexed(count,1,offset,variant);
             stats.triangles += count/3;
         } else {
-            pass.draw(4,n);
+            // Some GPUs leave a faint line on the diagonal when multisampling covers a rectangle with an equal one
+            // whose triangles come in the same order. Neighbours therefore take turns, here and in the shader.
+            // A partial repaint draws a command once for each area, in ascending order. All of these are one turn.
+            if (area<=lastArea) turn = (turn+lastCount)&1;
+            lastArea = area || Infinity; lastCount = n;
+            pass.draw(4,n,turn*4);
             stats.triangles += 2*n;
             stats.variants[mode] = (stats.variants[mode] || 0)+n;
         }

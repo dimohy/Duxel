@@ -98,6 +98,7 @@ public sealed partial class UiDrawListBuilder
             var vertices = _vertices.AsSpan()[vertexStart..];
             var indices = _indices.AsSpan()[indexStart..];
             var bounds = new SpriteBounds();
+            var swap = false;
             for (var i = 0; i < count; i++)
             {
                 ref readonly var s = ref sprites[i];
@@ -109,11 +110,14 @@ public sealed partial class UiDrawListBuilder
                 vertices[vertex + 3] = new(new(s.Min.X, s.Max.Y), new(s.UvMin.X, s.UvMax.Y), s.Tint);
                 var first = (uint)(vertexStart + vertex);
                 indices[index] = first;
-                indices[index + 1] = first + 1;
-                indices[index + 2] = first + 2;
+                // See AddQuadIndices.
+                swap = i == 0 ? SwapsQuad(vertexStart, indexStart)
+                    : !swap && s.Min.X == sprites[i - 1].Min.X && s.Min == sprites[i - 1].Min && s.Max == sprites[i - 1].Max;
+                indices[index + 1] = first + (swap ? 2u : 1u);
+                indices[index + 2] = first + (swap ? 3u : 2u);
                 indices[index + 3] = first;
-                indices[index + 4] = first + 2;
-                indices[index + 5] = first + 3;
+                indices[index + 4] = first + (swap ? 1u : 2u);
+                indices[index + 5] = first + (swap ? 2u : 3u);
                 bounds.Include(s.Min, s.Max);
             }
             AddCommand(new(_currentClipRect, texture, (uint)indexStart, (uint)(count * 6), 0,
