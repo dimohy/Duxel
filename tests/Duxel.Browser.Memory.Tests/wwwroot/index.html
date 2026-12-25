@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <title>Mesh memory</title>
+    <link rel="icon" href="data:,">
+    <link rel="stylesheet" href="./duxel/duxel.css">
+</head>
+<body>
+    <canvas id="duxel" tabindex="0" aria-label="Mesh memory"></canvas>
+    <div id="status" role="status"><strong>Mesh memory</strong><progress></progress></div>
+    <script type="module">
+        const status = document.querySelector("#status");
+        try {
+            const { start } = await import("./duxel/duxel.js");
+            await start(document.querySelector("#duxel"), status);
+        } catch (error) {
+            status.textContent = error.message;
+            console.error(String(error), error.stack);
+        }
+    </script>
+</body>
+</html>

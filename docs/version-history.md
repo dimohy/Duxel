@@ -1,5 +1,13 @@
 # Duxel version history
 
+## Next version
+
+- 3D apps need less graphics memory in browsers. In a test that shows other meshes every three seconds, the mesh buffers took 52 MB instead of 123 MB for 16 MB of meshes in the picture. Shared buffers are smaller, large meshes have buffers of their own size, and meshes outside the picture may take 24 MB. They still rest there for up to 30 seconds, so turning the camera back does not upload them again.
+- When new geometry takes the place of old geometry, for example with other vertex colors, call `MarkReplaced()` on the old one. Its [GPU copy](game.md) leaves at once instead of after 30 seconds, in browsers and with Vulkan. In a test that replaces six of 150 meshes every second, the buffers took 27 MB instead of 61 MB for 24 MB of meshes. Browsers also free the copy of geometry that the garbage collector has removed.
+- A page that stops drawing also frees the meshes that have left the picture.
+- Safari's engine requests the program, the assets and the font data [once instead of twice](browser.md#host-a-c-screen) on a first visit. It also takes every script from the new version after an update. Before, a tab that was open during an update could load old scripts with the new program and fail to start.
+- When a page stops after an error, the console shows the message in Safari too, and the restart button is easier to tap. A graphics device that is lost with the reason `destroyed` now restarts the page instead of leaving a frozen picture.
+
 ## 0.7.3
 
 - Browsers on NVIDIA graphics no longer show a faint diagonal line where a gradient, a rectangle or an image is drawn directly over one with the same corners. **Light grid** in the web Gallery had such a line in its sky. The shapes and colors stay the same.

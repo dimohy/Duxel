@@ -30,7 +30,7 @@ export async function createWebGpu(canvas, loading, onError, onLost) {
         onError(new Error(event.error.message));
     });
     device.lost.then(info => {
-        if (info.reason !== "destroyed") onLost(new Error("WebGPU device lost. " + info.message));
+        if (!renderer.disposed) onLost(new Error("WebGPU device lost. " + info.message));
     });
     const info = adapter.info;
     renderer.statistics.adapter = [info?.vendor,info?.architecture].filter(Boolean).join(" ");
@@ -659,6 +659,7 @@ function createRenderer(context, device, format, programs, runtime) {
             stats.shadowDraws,stats.postPasses,stats.modelHits+stats.streamHits,stats.modelCreates,stats.meshColorPixels,stats.gpuMicroseconds];
     }
     function dispose() {
+        this.disposed = true;
         clearTimeout(groupTimer);
         timer?.dispose();
         particles.dispose();

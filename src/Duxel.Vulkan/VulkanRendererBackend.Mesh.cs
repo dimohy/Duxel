@@ -103,18 +103,27 @@ public sealed unsafe partial class VulkanRendererBackend
         bool full = _meshResidentBytes > _meshBudgetBytes;
         long idle = full ? 1000 : MeshIdleMilliseconds;
         foreach (var (key, value) in _meshCache)
-            if (_meshTime - value.LastUse > idle && value.LastUse < previousFrame) _idleMeshes.Add(key);
+        {
+            if (value.LastUse >= previousFrame) continue;
+            if (key.Replaced) DropMesh(key, value);
+            else if (_meshTime - value.LastUse > idle) _idleMeshes.Add(key);
+        }
         if (full) _idleMeshes.Sort((a, b) => _meshCache[a].LastUse.CompareTo(_meshCache[b].LastUse));
         foreach (var key in _idleMeshes)
         {
             var old = _meshCache[key];
             if (_meshTime - old.LastUse <= MeshIdleMilliseconds && _meshResidentBytes <= _meshBudgetBytes) break;
-            _meshResidentBytes -= (long)old.Vertices.Capacity + old.Indices.Capacity;
-            ReleaseMeshBuffer(old.Vertices, true);
-            ReleaseMeshBuffer(old.Indices, true);
-            _meshCache.Remove(key);
+            DropMesh(key, old);
         }
         _idleMeshes.Clear();
+    }
+
+    private void DropMesh(UiMeshGeometry geometry, ResidentMesh mesh)
+    {
+        _meshResidentBytes -= (long)mesh.Vertices.Capacity + mesh.Indices.Capacity;
+        ReleaseMeshBuffer(mesh.Vertices, true);
+        ReleaseMeshBuffer(mesh.Indices, true);
+        _meshCache.Remove(geometry);
     }
 
     /// <summary>A solid surface has no holes, so it needs no blending and hidden samples can be rejected before shading.</summary>

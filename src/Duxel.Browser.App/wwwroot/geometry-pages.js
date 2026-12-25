@@ -1,7 +1,8 @@
 // The models of a renderer share a few vertex and index buffers, because selecting other buffers costs
 // more than a draw. A page is one pair of them. create and destroy belong to the graphics API.
+// A large model draws for longer than that and would leave a large hole, so it gets a page of its own size.
 export const vertexBytes = 56; // UiMeshVertex
-const smallest = 4096, largest = 65536, indicesPerVertex = 3;
+const smallest = 4096, largest = 16384, alone = 4096, indicesPerVertex = 2;
 
 // Free ranges are sorted by their start and never touch each other.
 function take(free, size) {
@@ -43,13 +44,15 @@ export function geometryPages({ create, destroy }) {
     // Returns the id. The caller uploads the vertices at model.base and the indices at model.first.
     function add(vertices, indices) {
         let model = null;
-        for (let i = 0; i < pages.length && !model; i++) model = place(pages[i], vertices, indices);
+        const shared = vertices < alone;
+        if (shared) for (let i = 0; i < pages.length && !model; i++) model = place(pages[i], vertices, indices);
         if (!model) {
             // One small model should not take megabytes, and many models should not need many pages.
-            const size = Math.max(vertices, Math.min(largest, smallest * 2 ** pages.length));
-            const indexCount = Math.max(indices, size * indicesPerVertex);
+            // The next models probably need about as many indices for a vertex as this one.
+            const size = shared ? Math.min(largest, smallest * 2 ** pages.filter(page => page.shared).length) : vertices;
+            const indexCount = shared ? Math.max(indices, Math.ceil(size * Math.max(indicesPerVertex, Math.min(6, indices / vertices)))) : indices;
             const page = Object.assign(create(size, indexCount), {
-                models: 0, vertices: [{ start: 0, size }], indices: [{ start: 0, size: indexCount }]
+                shared, models: 0, vertices: [{ start: 0, size }], indices: [{ start: 0, size: indexCount }]
             });
             pages.push(page);
             model = place(page, vertices, indices);

@@ -1168,9 +1168,10 @@ async function sceneAndInputChecks(browser, base, scale) {
             };
             await move("Control+End", sampleSource.length);
             await move("Home", sampleSource.length - 1);
-            await paint(() => page.keyboard.press("ArrowUp"));
+            // Any other frame, such as the one of the blinking caret, can come before the key.
+            await page.keyboard.press("ArrowUp");
+            await page.waitForFunction(([name, end]) => duxel.semantics().some(n => n.name === name && n.caret < end), [name, sampleSource.length - 1]);
             const start = (await node(name)).caret;
-            assert(start < sampleSource.length - 1, title + " preceding row");
             await move("Shift+ArrowDown", sampleSource.length - 1, start);
             await move("Shift+ArrowDown", sampleSource.length, start);
             assert.equal(await word(), sampleSource.slice(start), title + " missing final brace");

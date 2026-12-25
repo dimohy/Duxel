@@ -140,21 +140,23 @@ internal static unsafe partial class BrowserRenderer
         _sceneBytes = size;
     }
 
-    // Models stay on the GPU while frames draw them. The geometry refers to its entry, not the other way around.
-    private sealed class ResidentModel
+    // Models stay on the GPU while frames draw them. The app owns the geometry, so an entry does not keep it alive.
+    private sealed class ResidentModel(UiMeshGeometry geometry)
     {
+        public readonly WeakReference<UiMeshGeometry> Owner = new(geometry);
         public int Id, Bytes;
         public long LastUse;
     }
 
-    private const long ModelBudget = 96 * 1024 * 1024;
+    // Browsers end a tab that takes too much memory, and phones do so early. This is for models that no frame draws.
+    private const long IdleModelBudget = 24 * 1024 * 1024;
     private static readonly List<ResidentModel> Models = [];
-    private static long _frameTime, _modelTrimTime, _modelBytes;
+    private static long _frameTime, _modelTrimTime;
 
     private static int ModelId(UiMeshGeometry geometry)
     {
         if (geometry.BrowserModel is not ResidentModel model)
-            geometry.BrowserModel = model = new();
+            geometry.BrowserModel = model = new(geometry);
         if (model.Id == 0)
         {
             model.Bytes = geometry.Vertices.Length * sizeof(UiMeshVertex) + geometry.Indices.Length * sizeof(uint);
@@ -162,34 +164,66 @@ internal static unsafe partial class BrowserRenderer
             fixed (uint* indices = geometry.Indices)
                 model.Id = Model((int)vertices, geometry.Vertices.Length, (int)indices, geometry.Indices.Length);
             Models.Add(model);
-            _modelBytes += model.Bytes;
         }
         model.LastUse = _frameTime;
         return model.Id;
     }
 
-    // Runs between frames, so nothing that is being recorded still needs a model. Free what no frame has drawn
-    // for 30 seconds. Above the budget, free the models that have rested longest first.
+    // Runs between frames, so nothing that is being recorded still needs a model. A camera that turns back soon needs
+    // the same models again, so they rest for up to 30 seconds. Above the budget, free those that have rested longest.
+    // Models that nobody can draw again leave at once.
     private static void TrimModels()
     {
         if (_frameTime - _modelTrimTime < 500) return;
         _modelTrimTime = _frameTime;
-        if (_modelBytes > ModelBudget) Models.Sort(static (a, b) => a.LastUse.CompareTo(b.LastUse));
         var models = CollectionsMarshal.AsSpan(Models);
+        long idleBytes = 0;
         int kept = 0;
         foreach (var model in models)
         {
             long idle = _frameTime - model.LastUse;
-            if (idle > 30000 || (idle > 1000 && _modelBytes > ModelBudget)) Release(model);
-            else models[kept++] = model;
+            if (idle > 30000 || idle > 0 && (!model.Owner.TryGetTarget(out var geometry) || geometry.Replaced))
+            {
+                Release(model);
+                continue;
+            }
+            if (idle > 1000) idleBytes += model.Bytes;
+            models[kept++] = model;
         }
         Models.RemoveRange(kept, Models.Count - kept);
+        if (idleBytes <= IdleModelBudget) return;
+        Models.Sort(static (a, b) => a.LastUse.CompareTo(b.LastUse));
+        int freed = 0;
+        for (; idleBytes > IdleModelBudget; freed++)
+        {
+            idleBytes -= Models[freed].Bytes;
+            Release(Models[freed]);
+        }
+        Models.RemoveRange(0, freed);
+    }
+
+    /// <summary>Milliseconds until a page that draws nothing more should trim its models and light grids, or -1.</summary>
+    internal static double NextTrim()
+    {
+        long due = long.MaxValue, newest = 0, bytes = 0;
+        foreach (var model in Models)
+        {
+            if (model.LastUse == _frameTime) continue;
+            if (!model.Owner.TryGetTarget(out var geometry) || geometry.Replaced) due = _frameTime;
+            due = Math.Min(due, model.LastUse + 30001);
+            newest = Math.Max(newest, model.LastUse);
+            bytes += model.Bytes;
+        }
+        if (bytes > IdleModelBudget) due = Math.Min(due, newest + 1001);
+        due = Math.Max(due, _modelTrimTime + 500);
+        foreach (var volumes in Lights)
+            if (volumes.LastUse != _frameTime) due = Math.Min(due, volumes.LastUse + 30001);
+        return due == long.MaxValue ? -1 : Math.Max(1, due - _frameTime);
     }
 
     private static void Release(ResidentModel model)
     {
         DropModel(model.Id);
-        _modelBytes -= model.Bytes;
         model.Id = 0;
     }
 

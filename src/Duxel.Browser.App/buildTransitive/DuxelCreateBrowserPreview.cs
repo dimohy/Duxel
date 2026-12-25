@@ -19,7 +19,7 @@ public sealed class DuxelCreateBrowserPreview : Task
     {
         const string marker = "<link rel=\"stylesheet\" href=\"./duxel/duxel.css\">";
         // The single file has nothing left to download.
-        string html = Regex.Replace(Read("index.html"), "\\s*<link rel=\"(?:module)?preload\"[^>]*>", "");
+        string html = Regex.Replace(Read("index.html"), "\\s*(?:<link rel=\"(?:module)?preload\"[^>]*>|<script src=\"\\./duxel/start\\.js\"></script>)", "");
         int at = html.IndexOf(marker, StringComparison.Ordinal);
         if (at < 0)
         {
@@ -38,7 +38,7 @@ public sealed class DuxelCreateBrowserPreview : Task
             .Where(name => name == "dotnet.js" || name == "duxel.assets" || boot.Contains("\"" + name + "\""))
             .Select(name => "_framework/" + name)
             .Concat(Directory.EnumerateFiles(Path.Combine(WebRoot, "duxel"), "*.js")
-                .Select(file => "duxel/" + Path.GetFileName(file)))
+                .Select(file => "duxel/" + Path.GetFileName(file)).Where(name => name != "duxel/start.js"))
             .Concat((Assets ?? Array.Empty<ITaskItem>()).Select(item => item.ItemSpec.Replace('\\', '/')))
             .Distinct(StringComparer.Ordinal).OrderBy(name => name, StringComparer.Ordinal);
 

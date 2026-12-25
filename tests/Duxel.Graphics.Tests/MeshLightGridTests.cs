@@ -281,7 +281,12 @@ internal static class MeshLightGridTests
             if (!fixture.RenderSubmit(data)) throw new InvalidOperationException("Expected a submission.");
             Check(renderer.LastFrameMetrics.MeshLightUploadBytes == 0, "a disposed grid draws its last frame without a new copy");
         }
-        for (int i = 0; i < 2; i++) Capture(fixture, moment, default);
+        for (int i = 0; i < 2; i++)
+        {
+            // A fast GPU can finish both frames within one step of the clock.
+            renderer.ValidationAgeMeshes(16);
+            Capture(fixture, moment, default);
+        }
         Check(renderer.ValidationLightGrids == 0, "a disposed grid leaves after its last frame");
     }
 

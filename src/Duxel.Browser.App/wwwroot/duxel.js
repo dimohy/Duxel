@@ -1,5 +1,5 @@
 import { dotnet, duxelExports } from "../_framework/dotnet.js";
-import { fetchAssets, mountAssets, resourceDownloads, shapeShaders } from "./assets.js";
+import { fetchAssets, mountAssets, resourceDownloads, shapeShaders, useRequestedFiles } from "./assets.js";
 import { createRenderer as createWebGl } from "./webgl.js";
 import { createWebGpu } from "./webgpu.js";
 import { createTextServices } from "./text.js";
@@ -16,6 +16,7 @@ export async function start(canvas, status, contacts = null) {
     const { signal } = events;
     // Compile the shaders while the browser fetches, compiles and mounts the app.
     const packed = fetchAssets();
+    useRequestedFiles(dotnet);
     const loading = Promise.all([dotnet.create(), packed]).then(async ([runtime, assets]) => {
         await mountAssets(runtime.Module.FS, assets, text.loadAsset);
         return runtime;

@@ -557,3 +557,39 @@ test("models share pages without overlapping",() => {
         assert.equal(pages.size,0);
     }
 });
+
+test("shared buffers are little larger than the models in them",() => {
+    const next = random(3);
+    // Blocks have six indices for four corners. A closed smooth shape has about six for each vertex.
+    const blocks = () => { const quads = 100+next(next(4) ? 600 : 2500); return [quads*4,quads*6]; };
+    const smooth = () => { const vertices = 200+next(next(4) ? 2000 : 8000); return [vertices,vertices*6-36]; };
+    for (const make of [blocks,smooth,() => next(2) ? blocks() : smooth()]) {
+        let size = 0, used = 0, pages = 0, sum = 0, most = 0;
+        const geometry = geometryPages({
+            create(vertices,indices) { const bytes = vertices*56+indices*4; size += bytes; pages++; return {bytes}; },
+            destroy(page) { size -= page.bytes; pages--; }
+        });
+        const add = () => { const [vertices,indices] = make(), bytes = vertices*56+indices*4; used += bytes; return {id:geometry.add(vertices,indices),bytes}; };
+        const remove = ({id,bytes}) => { geometry.remove(id); used -= bytes; };
+        const places = [];
+        for (let step=0;step<60;step++) {
+            // Walk to another place and replace a third of its models. The last three places stay.
+            places.push(Array.from({length:60+next(60)},add));
+            for (let i=0;i<30;i++) {
+                const at = next(places.at(-1).length);
+                remove(places.at(-1)[at]);
+                places.at(-1)[at] = add();
+            }
+            if (places.length>3) places.shift().forEach(remove);
+            if (step<5) continue;
+            sum += size/used/55;
+            most = Math.max(most,pages/geometry.count);
+        }
+        assert(sum<1.4,"The buffers take "+sum.toFixed(2)+" times the size of the models");
+        assert(most<.6,"Most models share a page");
+    }
+    // One small model does not take megabytes.
+    let bytes = 0;
+    geometryPages({create(vertices,indices) { bytes = vertices*56+indices*4; return {}; },destroy() {}}).add(24,36);
+    assert(bytes<300000);
+});

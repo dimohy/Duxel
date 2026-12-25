@@ -44,11 +44,15 @@ internal static unsafe partial class BrowserRenderer
         PlanRepairs(data, background, canvasExtent);
         UpdateOutlines(data);
         if (_repairs.Count == 0 && data.TextureUpdates.Count == 0)
+        {
+            TrimModels();
+            TrimLightGrids();
             return new(_timingSupported, 0, 0, 0, 0, 0, 0, 0, 0)
             {
                 VSyncEnabled = vsync, PresentationSequence = _sequence, PresentationMode = UiPresentationMode.Other,
                 RepaintHighlightActive = _outlines.Count > 0, RepaintHighlightDeadlineTicks = _outlineUntil
             };
+        }
 
         Begin((int)background.Rgba, profile);
         _lightUploadBytes = 0;

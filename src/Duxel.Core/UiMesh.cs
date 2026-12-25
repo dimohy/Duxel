@@ -40,6 +40,14 @@ public sealed class UiMeshGeometry
     /// <summary>What the browser renderer keeps about its GPU copy, so that it does not look it up for every draw.</summary>
     internal object? BrowserModel { get; set; }
 
+    /// <summary>The app does not expect to draw this geometry again.</summary>
+    internal bool Replaced { get; private set; }
+
+    /// <summary>Say that another geometry has taken the place of this one. Renderers free its GPU copy soon after
+    /// the last frame that draws it, instead of keeping it for a camera that may turn back. The geometry stays usable.
+    /// Drawing it again uploads it again.</summary>
+    public void MarkReplaced() => Replaced = true;
+
     public UiMeshGeometry(ReadOnlySpan<UiMeshVertex> vertices, ReadOnlySpan<uint> indices)
         : this(vertices.ToArray(), indices.ToArray(), 0)
     {

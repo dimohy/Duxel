@@ -171,6 +171,12 @@ const cases = {
         await reloaded(page, 1);
         await advances(page);
     },
+    async "a device that something else destroys reloads the page"(page) {
+        if (page.renderer !== "webgpu") return;
+        await page.evaluate(() => faults.device.destroy());
+        await reloaded(page, 1);
+        await advances(page);
+    },
     async "repeated losses stop at a restart button"(page) {
         for (let i = 1; i <= 2; i++) {
             await lose(page);

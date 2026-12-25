@@ -69,7 +69,7 @@ NuGet imports the [build targets](../src/Duxel.Browser.App/buildTransitive/Duxel
 2. Call `BrowserApp.Run(screen)` and return from Main. The host processes pending inputs in order, renders scheduled frames and waits between events. Use `continuous: true` for an always-running simulation, or pass an `animate` callback. Bind an enabled `UiRelativePointer` for right-button camera motion. Pointer lock depends on browser permission.
 3. Import `start` from `./duxel/duxel.js` and pass it the canvas and loading indicator. A successful first frame sets `data-ready="true"` on the canvas. Use `window.duxel.stats` to inspect frame counts and draw statistics. Only the local test runner with a verification build can list and select Gallery pages. Follow the stylesheet link and module loading pattern in [index.html](../samples/Duxel.Gallery.Browser/wwwroot/index.html).
 
-From 0.7.1, publishing adds a link to `index.html` for every file that the start needs. The browser requests the program, the font data and all modules of the host at once instead of finding them one after another. The links go right after `<link rel="stylesheet" href="./duxel/duxel.css">`, so keep that line unchanged. If your page loads modules of its own, add a line such as `<link rel="modulepreload" href="./game.js">` for each of them.
+Publishing writes `duxel/start.js` and loads it from `index.html`. This script requests the program, the assets and the font data as soon as the page opens. In Chrome and Edge it also requests all modules of the host at once instead of finding them one after another. Safari and Firefox find the modules by themselves, because Safari would take them from an older version of your site. The script goes right before `<link rel="stylesheet" href="./duxel/duxel.css">`, so keep that line unchanged. It has a file of its own, so a Content Security Policy with `script-src 'self'` allows it. Versions 0.7.1 to 0.7.3 add links to the page instead.
 
 The Gallery starts with **V-Sync** and **Event-driven mode** on. For a throughput test, turn both switches off. The browser host posts one task at a time through `MessageChannel` and pauses when the WebGPU queue falls behind. The FPS counter measures how often the host submits frames. The browser decides which frames reach the display. Turn the switches back on to reduce power use. Drawing stops on a hidden tab.
 
@@ -145,6 +145,14 @@ The [recovery test](../scripts/Test-BrowserRecovery.cjs) injects frame exception
 
 ```sh
 node scripts/Test-BrowserRecovery.cjs artifacts/gallery-browser/wwwroot artifacts/browser-recovery
+```
+
+The [start test](../scripts/Test-BrowserStart.cjs) checks that a first visit requests every file once and that a reload after an update takes no file from the old version. The [memory test](../tests/Duxel.Browser.Memory.Tests/Test-BrowserMemory.cjs) replaces and hides meshes for a minute and compares the mesh buffers with the picture. It needs its own small app.
+
+```sh
+node scripts/Test-BrowserStart.cjs artifacts/gallery-browser/wwwroot
+dotnet publish tests/Duxel.Browser.Memory.Tests -c Release -o artifacts/browser-memory
+node tests/Duxel.Browser.Memory.Tests/Test-BrowserMemory.cjs artifacts/browser-memory/wwwroot
 ```
 
 The tests of the page's JavaScript need only Node.js 21 or later. With simulated graphics devices they check which buffers both renderers reuse, how they draw 3D scenes and recover from errors, and when the next frame starts.

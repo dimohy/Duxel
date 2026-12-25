@@ -65,6 +65,39 @@ internal static class MeshMemoryTests
 
         using (var fixture = CreateFixture(1))
         {
+            // New colors need a new mesh. The app says that the old one will not come back.
+            var renderer = fixture.Renderer;
+            UiMeshGeometry ball = CreateBall(48, 32), other = CreateBall(6, 4);
+            void Draw(params UiMeshGeometry[] meshes)
+            {
+                renderer.ValidationAgeMeshes(600);
+                fixture.Capture(ui => DrawMeshes(ui, meshes));
+            }
+            Draw(ball, other);
+            var first = renderer.ValidationMeshes;
+            for (int i = 0; i < 20; i++)
+            {
+                ball.MarkReplaced();
+                ball = CreateBall(48, 32);
+                Draw(ball, other);
+            }
+            Draw(ball, other);
+            Draw(ball, other);
+            Check(renderer.ValidationMeshes == (first.Count, first.Bytes, 0), "replaced meshes leave without a wait");
+            ball.MarkReplaced();
+            for (int i = 0; i < 4; i++) Draw(ball, other);
+            Check(renderer.ValidationMeshes == (first.Count, first.Bytes, 0), "a replaced mesh stays while frames draw it");
+            Draw(other);
+            Draw(other);
+            Draw(other);
+            Check(renderer.ValidationMeshes.Count == 1, "it leaves after the last one");
+            Draw(ball, other);
+            Check(renderer.ValidationMeshes == first with { Uploaded = renderer.ValidationMeshes.Uploaded } && renderer.ValidationMeshes.Uploaded > 0,
+                "drawing it again uploads it again");
+        }
+
+        using (var fixture = CreateFixture(1))
+        {
             var renderer = fixture.Renderer;
             if (!renderer.ValidationSeparateMemory)
             {

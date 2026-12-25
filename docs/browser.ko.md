@@ -69,7 +69,7 @@ python -m http.server 51879 --bind 127.0.0.1 --directory artifacts/gallery-brows
 2. `BrowserApp.Run(screen)`을 호출한 뒤 Main에서 반환합니다. 호스트는 입력을 순서대로 처리하고 예약된 시각에 화면을 그립니다. 그 사이에는 다음 이벤트를 기다립니다. 계속 움직이는 게임에는 `continuous: true`를 쓰거나 `animate` 콜백으로 갱신 여부를 정하세요. 오른쪽 버튼으로 시점을 돌리려면 활성화한 `UiRelativePointer`를 연결합니다. 포인터 잠금은 브라우저가 허용할 때 동작합니다.
 3. `./duxel/duxel.js`에서 `start`를 가져와 캔버스와 로딩 표시 요소를 넘깁니다. 첫 화면을 그리면 캔버스에 `data-ready="true"`가 붙습니다. 브라우저 개발자 도구에서 `window.duxel.stats`로 프레임 수와 그리기 통계를 확인할 수 있습니다. 검증용 빌드에서만 로컬 검사 도구가 갤러리 화면을 조회하고 전환할 수 있습니다. [index.html](../samples/Duxel.Gallery.Browser/wwwroot/index.html)의 스타일시트 링크와 모듈 로딩 방식을 참고하세요.
 
-0.7.1부터는 게시할 때 시작에 필요한 파일의 링크를 `index.html`에 모두 적어 넣습니다. 브라우저는 파일을 하나씩 찾아가지 않고 프로그램과 글꼴 데이터, 호스트의 모듈을 한꺼번에 요청합니다. 링크는 `<link rel="stylesheet" href="./duxel/duxel.css">` 바로 뒤에 들어가므로 이 줄은 그대로 두세요. 직접 만든 모듈도 불러온다면 `<link rel="modulepreload" href="./game.js">` 같은 줄을 모듈마다 추가하세요.
+게시하면 `duxel/start.js`가 만들어지고 `index.html`이 이 파일을 불러옵니다. 이 스크립트는 페이지가 열리자마자 프로그램과 앱 자료, 글꼴 데이터를 요청합니다. Chrome과 Edge에서는 호스트의 모듈도 하나씩 찾아가지 않고 한꺼번에 요청합니다. Safari는 모듈을 미리 요청하면 사이트의 옛 버전에서 가져오기 때문에, Safari와 Firefox는 모듈을 직접 찾아 받습니다. 스크립트는 `<link rel="stylesheet" href="./duxel/duxel.css">` 바로 앞에 들어가므로 이 줄은 그대로 두세요. 별도 파일이라서 `script-src 'self'`인 콘텐츠 보안 정책(CSP)에서도 실행됩니다. 0.7.1부터 0.7.3까지는 스크립트 대신 페이지에 링크를 넣습니다.
 
 갤러리를 열면 **V-Sync**와 **이벤트 대기 모드**가 켜져 있습니다. 초당 몇 프레임까지 처리할 수 있는지 확인하려면 두 스위치를 모두 끄세요. 이때 브라우저 호스트는 `MessageChannel`로 다음 프레임을 하나씩 예약하고, WebGPU가 앞서 받은 명령을 처리하지 못하면 기다립니다. FPS는 호스트가 초당 몇 번 그리기 명령을 제출했는지 나타냅니다. 이 중 어떤 프레임을 화면에 표시할지는 브라우저가 결정합니다. 측정을 마치면 두 스위치를 다시 켜서 전력 소모를 줄이세요. 탭을 숨기면 그리기를 멈춥니다.
 
@@ -145,6 +145,14 @@ node scripts/Test-GalleryBrowser.cjs artifacts/gallery-verification/wwwroot arti
 
 ```sh
 node scripts/Test-BrowserRecovery.cjs artifacts/gallery-browser/wwwroot artifacts/browser-recovery
+```
+
+[시작 검사](../scripts/Test-BrowserStart.cjs)는 첫 방문에서 파일을 한 번씩만 요청하는지, 새 버전을 올린 뒤 새로 고치면 옛 파일이 섞이지 않는지 확인합니다. [메모리 검사](../tests/Duxel.Browser.Memory.Tests/Test-BrowserMemory.cjs)는 1분 동안 메시를 바꾸고 숨기면서 메시 버퍼의 크기를 화면에 보이는 메시와 비교합니다. 이 검사에는 작은 전용 앱을 씁니다.
+
+```sh
+node scripts/Test-BrowserStart.cjs artifacts/gallery-browser/wwwroot
+dotnet publish tests/Duxel.Browser.Memory.Tests -c Release -o artifacts/browser-memory
+node tests/Duxel.Browser.Memory.Tests/Test-BrowserMemory.cjs artifacts/browser-memory/wwwroot
 ```
 
 페이지의 JavaScript 시험은 Node.js 21 이상만 있으면 실행할 수 있습니다. 가상 그래픽 장치로 두 렌더러가 어떤 버퍼를 재사용하는지, 3D 장면을 어떻게 그리고 오류에서 어떻게 복구하는지, 다음 프레임을 언제 시작하는지 확인합니다.

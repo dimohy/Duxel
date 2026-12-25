@@ -1,9 +1,22 @@
+// The published page requests its largest files before this module arrives. Each request serves one reader.
+function requested(name, url) {
+    const request = globalThis.duxelFiles?.[name];
+    if (!request) return null;
+    delete globalThis.duxelFiles[name];
+    const again = () => fetch(url, { cache: "no-cache" });
+    return request.then(response => response.ok ? response : again(), again);
+}
+// The .NET loader asks for every file here, and scripts must stay addresses.
+export function useRequestedFiles(dotnet) {
+    if (globalThis.duxelFiles) dotnet.withResourceLoader((type, name, url) => requested(name, url) ?? url);
+}
+
 // Files live in the app's private Emscripten filesystem. The browser can
 // download the data and compile the executable in parallel.
 export async function fetchAssets() {
     const preview = await globalThis.duxelPreview;
     const url = preview ? preview("_framework/duxel.assets") : new URL("../_framework/duxel.assets", import.meta.url);
-    const response = await fetch(url);
+    const response = await (requested("duxel.assets", url) ?? fetch(url));
     if (!response.ok) throw new Error("Duxel assets HTTP " + response.status);
     return response.arrayBuffer();
 }

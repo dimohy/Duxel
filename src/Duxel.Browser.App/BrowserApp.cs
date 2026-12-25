@@ -127,7 +127,9 @@ public static partial class BrowserApp
         if (_continuous || _animate?.Invoke() == true) return 0;
         int wait = state.GetScheduledFrameWaitMilliseconds(state.TimeSeconds);
         // The rounding of the wait would add up over the frames of an animation.
-        return wait > 0 && state.NextScheduledFrameTimeSeconds is { } next ? Math.Min(wait, (next - state.TimeSeconds) * 1000) : wait;
+        if (wait > 0 && state.NextScheduledFrameTimeSeconds is { } next) return Math.Min(wait, (next - state.TimeSeconds) * 1000);
+        // Meshes that have left the picture must not stay on the GPU because nothing else happens.
+        return wait < 0 ? BrowserRenderer.NextTrim() : wait;
     }
 
     internal static void Pointer(double x, double y, int buttons, double wheelX, double wheelY, int modifiers, bool touch)

@@ -9,6 +9,12 @@ const messages = {
         "画面已停止", "请重新开始。", "重新开始", "使用 WebGL 2 重新打开"]
 };
 
+// The stack does not contain the message in every browser.
+export function describe(error) {
+    const { stack } = error, text = String(error);
+    return !stack ? text : stack.includes(text) ? stack : text + "\n" + stack;
+}
+
 /**
  * Decide what a page does after an error. An isolated error is logged and the
  * next frame repaints everything. A lost device or a persistent error reloads
@@ -31,7 +37,7 @@ export function createRecovery(status, stop, repaint) {
                 recover(error);
                 return;
             }
-            console.error(String(error.stack ?? error));
+            console.error(describe(error));
         }
         repaint();
     }
@@ -40,7 +46,7 @@ export function createRecovery(status, stop, repaint) {
         if (stopped) return;
         stopped = true;
         stop();
-        console.error(String(error.stack ?? error));
+        console.error(describe(error));
         // Without storage there is no way to detect a reload loop.
         let recent;
         try {
