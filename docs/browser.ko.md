@@ -39,11 +39,11 @@ python -m http.server 51879 --bind 127.0.0.1 --directory artifacts/gallery-brows
 - 탐색기에서 배포 폴더의 `index.html`을 열면 같은 폴더의 `preview.html`로 이동합니다. HTTP나 HTTPS로 서비스할 때는 `preview.html`을 생략해도 됩니다. 웹 서버가 `.wasm`은 `application/wasm`으로, `.js`는 `text/javascript`로 보내도록 설정하세요. `_framework/`, `duxel/`, `fonts/`를 포함해 폴더 구조를 유지합니다. 미리 압축한 파일을 보낼 때는 압축 형식에 맞는 응답 헤더도 보내야 합니다. 이를 지원하지 않는 서버에서는 원본 파일을 그대로 보내면 됩니다.
 - `_framework/dotnet.native.wasm` 하나에 코드가 들어 있습니다. 빌드할 때 호출할 함수와 리소스를 지정하고 사용하지 않는 코드를 제거합니다. IL 인터프리터나 ReadyToRun 실행 경로는 없습니다. `_framework/duxel.assets`는 글꼴, 예제 등 공개 파일을 담습니다. `.br` 파일은 원본과 같은 URL에서 `Content-Encoding: br`로 전송하세요.
 
-0.7.1에서는 마우스의 뒤로 가기와 앞으로 가기 버튼, 방문 기록 이동 단축키와 화면 확대·축소를 브라우저가 처리합니다. 주소창으로 이동할 때는 브라우저에서 지원하는 **Alt+D**나 **Ctrl+L** 등을 사용하세요. **F5**, **F6**, **F11**, **F12**와 **Ctrl+S**, **Ctrl+F** 같은 단축키도 브라우저가 쓰므로 앱의 단축키는 다른 키로 정하세요. 전체 목록은 [input.js](../src/Duxel.Browser.App/wwwroot/input.js)에 있습니다. 갤러리는 메뉴를 선택할 때마다 브라우저의 방문 기록을 추가하지 않습니다. 앞으로 갈 기록이 없으면 앞으로 가기 버튼을 눌러도 현재 페이지에 머뭅니다.
+0.7.2에서는 마우스의 뒤로 가기와 앞으로 가기 버튼, 방문 기록 이동 단축키와 화면 확대·축소를 브라우저가 처리합니다. 주소창으로 이동할 때는 브라우저에서 지원하는 **Alt+D**나 **Ctrl+L** 등을 사용하세요. **F5**, **F6**, **F11**, **F12**와 **Ctrl+S**, **Ctrl+F** 같은 단축키도 브라우저가 쓰므로 앱의 단축키는 다른 키로 정하세요. 전체 목록은 [input.js](../src/Duxel.Browser.App/wwwroot/input.js)에 있습니다. 갤러리는 메뉴를 선택할 때마다 브라우저의 방문 기록을 추가하지 않습니다. 앞으로 갈 기록이 없으면 앞으로 가기 버튼을 눌러도 현재 페이지에 머뭅니다.
 
 ## C# 화면 연결하기
 
-[브라우저 호스트 패키지](https://www.nuget.org/packages/Duxel.Browser.App/0.7.1)을 쓰면 NuGet이 [빌드 설정](../src/Duxel.Browser.App/buildTransitive/Duxel.Browser.App.targets)을 자동으로 가져옵니다. 프로젝트를 직접 참조한다면 [갤러리 예제](../samples/Duxel.Gallery.Browser/Duxel.Gallery.Browser.csproj)처럼 해당 파일을 명시적으로 가져오세요. `RuntimeIdentifier`나 `PublishReadyToRun`은 설정하지 않습니다.
+[브라우저 호스트 패키지](https://www.nuget.org/packages/Duxel.Browser.App/0.7.2)을 쓰면 NuGet이 [빌드 설정](../src/Duxel.Browser.App/buildTransitive/Duxel.Browser.App.targets)을 자동으로 가져옵니다. 프로젝트를 직접 참조한다면 [갤러리 예제](../samples/Duxel.Gallery.Browser/Duxel.Gallery.Browser.csproj)처럼 해당 파일을 명시적으로 가져오세요. `RuntimeIdentifier`나 `PublishReadyToRun`은 설정하지 않습니다.
 
 ```xml
 <Project Sdk="Microsoft.NET.Sdk">
@@ -59,7 +59,7 @@ python -m http.server 51879 --bind 127.0.0.1 --directory artifacts/gallery-brows
   </PropertyGroup>
   <ItemGroup>
     <SupportedPlatform Include="browser" />
-    <PackageReference Include="Duxel.Browser.App" Version="0.7.1" />
+    <PackageReference Include="Duxel.Browser.App" Version="0.7.2" />
     <Content Include="wwwroot/index.html" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>
@@ -102,7 +102,7 @@ python -m http.server 51879 --bind 127.0.0.1 --directory artifacts/gallery-brows
 
 ## 필요할 때 텍스처 불러오기
 
-Duxel 0.7.1의 두 웹 렌더러는 법선 맵과 표면 속성을 적용합니다. 기기가 지원하는 압축 텍스처도 그대로 쓸 수 있습니다. `ui.TextureFeatures`로 [GPU가 바로 읽을 수 있는 형식](texture-compression.ko.md#기기에-맞는-ktx-2-파일과-밉-레벨-고르기)을 고르세요. 필요할 때 내려받을 파일은 `wwwroot/resources/`에 넣고 `Materials.alpine-lake-astc.ktx2`처럼 경로를 뺀 파일 이름만 넘깁니다.
+Duxel 0.7.2의 두 웹 렌더러는 법선 맵과 표면 속성을 적용합니다. 기기가 지원하는 압축 텍스처도 그대로 쓸 수 있습니다. `ui.TextureFeatures`로 [GPU가 바로 읽을 수 있는 형식](texture-compression.ko.md#기기에-맞는-ktx-2-파일과-밉-레벨-고르기)을 고르세요. 필요할 때 내려받을 파일은 `wwwroot/resources/`에 넣고 `Materials.alpine-lake-astc.ktx2`처럼 경로를 뺀 파일 이름만 넘깁니다.
 
 ```csharp
 if (!BrowserApp.RequestResource(name)) return;

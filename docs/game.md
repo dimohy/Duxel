@@ -6,18 +6,18 @@
 
 1. [Launch Gallery](../README.md#run-the-gallery) on Windows or Linux.
 2. Under **Combined examples**, open **Moonlake**. Watch a perfect run or start a race. Use the pointer or the left and right arrow keys to steer between the buoys. Switch cameras during a race and replay it after the last gate.
-3. Under **Rendering experiments**, open **Windpost 3D**. Drag the sky to orbit the windmill. Turn off **Turn windmill** and toggle **Cast shadows**, **Point light** and **Post-processing** one at a time. Change **More islands** to compare instance and mesh batch counts. A shadow pass can draw the same batches again. Check the Studio **Profiler** for GPU draw counts. See [3D render scale](rendering.md#scale-3d-rendering-independently) to adjust scene resolution in Gallery 0.7.1.
+3. Under **Rendering experiments**, open **Windpost 3D**. Drag the sky to orbit the windmill. Turn off **Turn windmill** and toggle **Cast shadows**, **Point light** and **Post-processing** one at a time. Change **More islands** to compare instance and mesh batch counts. A shadow pass can draw the same batches again. Check the Studio **Profiler** for GPU draw counts. See [3D render scale](rendering.md#scale-3d-rendering-independently) to adjust scene resolution in Gallery 0.7.2.
 4. Open the C# files below the preview. `WindpostPage.cs` belongs to Gallery. `WindpostScene.cs` and `MeshBatch.cs` come from the versions of the packages used to build it.
 
 ## Choose a dependency
 
-The Windows and Linux Gallery projects reference both [Duxel.Game](https://www.nuget.org/packages/Duxel.Game/0.7.2) and [Duxel.Scenes](https://www.nuget.org/packages/Duxel.Scenes/0.7.2). NuGet restores both with the Gallery. The general desktop hosts have no dependency on the game packages. The editor is a separate .NET tool.
+The Windows and Linux Gallery projects reference both [Duxel.Game](https://www.nuget.org/packages/Duxel.Game/0.7.3) and [Duxel.Scenes](https://www.nuget.org/packages/Duxel.Scenes/0.7.3). NuGet restores both with the Gallery. The general desktop hosts have no dependency on the game packages. The editor is a separate .NET tool.
 
-Duxel.Game 0.7.2 requires .NET 11. The .NET 8–10 desktop Gallery builds keep the 0.4.786 game packages. For a .NET 11 desktop app with a Duxel host, add the packages you use.
+Duxel.Game 0.7.3 requires .NET 11. The .NET 8–10 desktop Gallery builds keep the 0.4.786 game packages. For a .NET 11 desktop app with a Duxel host, add the packages you use.
 
 ```sh
-dotnet add package Duxel.Game --version 0.7.2
-dotnet add package Duxel.Scenes --version 0.7.2
+dotnet add package Duxel.Game --version 0.7.3
+dotnet add package Duxel.Scenes --version 0.7.3
 ```
 
 For your own game, see the [one-file Light Trail example](https://github.com/dimohy/Duxel.Game/blob/main/samples/fba/LightTrail.cs). Read input on each pass with `GameInputMap.Read`. Advance the simulation once on the presentation pass. Multiple cameras can draw the resulting state. [Moonlake in split view](https://github.com/dimohy/Duxel.Game/blob/main/samples/Duxel.Moonlake/Program.cs) follows this pattern.
@@ -41,7 +41,7 @@ To capture an app frame, assign a [DuxelFrameCapture](../src/Duxel.App/DuxelFram
 Run these commands with the .NET 11 SDK and a Vulkan driver in a writable directory.
 
 ```sh
-dotnet tool install Duxel.GameStudio --version 0.7.2 --tool-path ./.tools
+dotnet tool install Duxel.GameStudio --version 0.7.3 --tool-path ./.tools
 ./.tools/duxel-studio --scene Windpost
 ```
 

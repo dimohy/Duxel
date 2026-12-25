@@ -5,7 +5,7 @@ Add Material 3 controls to a Duxel app on Windows or Linux. The `Duxel.Material3
 For a C# project, use `Duxel.Windows.App` or `Duxel.Linux.App` as the host. Add the Material 3 package at the same release version.
 
 ```sh
-dotnet add package Duxel.Material3 --version 0.7.1
+dotnet add package Duxel.Material3 --version 0.7.2
 ```
 
 For a YAML app, also reference `Duxel.Dsl` and declare `using: [Material, Dux]` in the view. The Material 3 package can be used on its own alongside the host and compiler.
