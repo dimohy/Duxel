@@ -855,6 +855,31 @@ public sealed partial class UiDrawListBuilder
         AddRectFilled(rect, color, _currentTexture, _currentClipRect);
     }
 
+    // Some GPUs leave a faint line on the shared diagonal when multisampling covers a surface with a second one
+    // that has the same corners and the same triangle order. Drawing the second one's triangles in the other order
+    // avoids it and gives the same picture.
+    private void AddQuadIndices(uint startVertex)
+    {
+        var swap = SwapsQuad((int)startVertex, _indices.Count);
+        _indices.Add(startVertex);
+        _indices.Add(startVertex + (swap ? 2u : 1u));
+        _indices.Add(startVertex + (swap ? 3u : 2u));
+        _indices.Add(startVertex);
+        _indices.Add(startVertex + (swap ? 1u : 2u));
+        _indices.Add(startVertex + (swap ? 2u : 3u));
+    }
+
+    // Whether the quad at vertex v and index i covers the one just before it and that one has the normal order.
+    private bool SwapsQuad(int v, int i)
+    {
+        if (v < 4 || i < 6 || _indices[i - 6] != (uint)v - 4 || _indices[i - 5] != (uint)v - 3)
+            return false;
+        for (var corner = 0; corner < 4; corner++)
+            if (_vertices[v + corner].Position != _vertices[v + corner - 4].Position)
+                return false;
+        return true;
+    }
+
     public void AddRectFilledMultiColor(UiRect rect, UiColor colUprLeft, UiColor colUprRight, UiColor colBotRight, UiColor colBotLeft)
     {
         if (!IsPresentationPass)
@@ -868,12 +893,7 @@ public sealed partial class UiDrawListBuilder
         _vertices.Add(new UiDrawVertex(new UiVector2(rect.X + rect.Width, rect.Y + rect.Height), default, colBotRight));
         _vertices.Add(new UiDrawVertex(new UiVector2(rect.X, rect.Y + rect.Height), default, colBotLeft));
 
-        _indices.Add(startVertex + 0);
-        _indices.Add(startVertex + 1);
-        _indices.Add(startVertex + 2);
-        _indices.Add(startVertex + 0);
-        _indices.Add(startVertex + 2);
-        _indices.Add(startVertex + 3);
+        AddQuadIndices(startVertex);
 
         AddCommand(new UiDrawCommand(_currentClipRect, _currentTexture, startIndex, 6, 0, Bounds: rect, HasBounds: true));
     }
@@ -899,12 +919,7 @@ public sealed partial class UiDrawListBuilder
         _vertices.Add(new UiDrawVertex(c, default, color));
         _vertices.Add(new UiDrawVertex(d, default, color));
 
-        _indices.Add(startVertex + 0);
-        _indices.Add(startVertex + 1);
-        _indices.Add(startVertex + 2);
-        _indices.Add(startVertex + 0);
-        _indices.Add(startVertex + 2);
-        _indices.Add(startVertex + 3);
+        AddQuadIndices(startVertex);
 
         AddCommand(new UiDrawCommand(_currentClipRect, _currentTexture, startIndex, 6, 0, Bounds: CreateQuadBounds(a, b, c, d), HasBounds: true));
     }
@@ -922,12 +937,7 @@ public sealed partial class UiDrawListBuilder
         _vertices.Add(new UiDrawVertex(c, default, color));
         _vertices.Add(new UiDrawVertex(d, default, color));
 
-        _indices.Add(startVertex + 0);
-        _indices.Add(startVertex + 1);
-        _indices.Add(startVertex + 2);
-        _indices.Add(startVertex + 0);
-        _indices.Add(startVertex + 2);
-        _indices.Add(startVertex + 3);
+        AddQuadIndices(startVertex);
 
         AddCommand(new UiDrawCommand(_currentClipRect, textureId, startIndex, 6, 0, Bounds: CreateQuadBounds(a, b, c, d), HasBounds: true));
     }
@@ -1374,12 +1384,7 @@ public sealed partial class UiDrawListBuilder
         _vertices.Add(new UiDrawVertex(p3, uv3, color3));
         _vertices.Add(new UiDrawVertex(p4, uv4, color4));
 
-        _indices.Add(startVertex + 0);
-        _indices.Add(startVertex + 1);
-        _indices.Add(startVertex + 2);
-        _indices.Add(startVertex + 0);
-        _indices.Add(startVertex + 2);
-        _indices.Add(startVertex + 3);
+        AddQuadIndices(startVertex);
 
         AddCommand(new UiDrawCommand(clipRect, textureId, startIndex, 6, 0, Bounds: CreateQuadBounds(p1, p2, p3, p4), HasBounds: true,
             CircleCutoutIndexPlusOne: paintMask) { TintFromTextureAlpha = tintFromTextureAlpha });

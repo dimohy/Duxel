@@ -10,6 +10,36 @@ internal static class RoundedGradientTests
     {
         var previousSamples=renderer.LastFrameMetrics.MsaaSamples;
         var color=new UiColor(255,255,255);var prefix=new UiRect(4,4,12,12);var root=new UiRect(36,32,140,48);
+        // A surface over one with the same corners takes the other triangle order. Some GPUs show a line on the diagonal otherwise.
+        void Surfaces(UiImmediateContext ui,bool all)
+        {
+            var list=ui.GetWindowDrawList();var blue=new UiColor(20,40,160);var red=new UiColor(200,90,60);
+            UiVector2 a=new(root.X,root.Y),b=new(root.X+root.Width,root.Y),c=new(root.X+root.Width,root.Y+root.Height),d=new(root.X,root.Y+root.Height);
+            list.PushTexture(white);
+            if(all){list.AddRectFilledMultiColor(root,blue,blue,color,color);list.AddQuadFilled(a,b,c,d,blue);list.AddImageQuad(white,a,b,c,d,default,default,default,default,red);
+                list.AddSprites(white,[new(a,c,default,default,blue),new(a,c,default,default,red),new(a,c,default,default,blue)]);}
+            list.AddRectFilledMultiColor(root,red,red,blue,blue);
+            list.AddRectFilledMultiColor(root with {X=root.X+1},red,red,blue,blue);
+            list.PopTexture();
+        }
+        var orders=new List<bool>();
+        var stacked=build(ui=>Surfaces(ui,true));
+        foreach(var list in stacked.DrawLists)
+            for(var i=0;i+5<list.Indices.Count;i+=6)
+            {
+                var first=list.Indices[i];
+                if(list.Vertices[(int)first].Position.Y!=root.Y||list.Vertices[(int)first+2].Position.Y!=root.Y+root.Height)continue;
+                uint[] order=[list.Indices[i+1]-first,list.Indices[i+2]-first,list.Indices[i+3]-first,list.Indices[i+4]-first,list.Indices[i+5]-first];
+                check(order is [1,2,0,2,3] or [2,3,0,1,2],"a surface keeps its two triangles in either order");
+                orders.Add(order[0]==2);
+            }
+        check(orders is [false,true,false,true,false,true,false,false],"equal surfaces take turns with their triangle order: "+string.Join(',',orders));
+        foreach(var samples in new[]{1,4})
+        {
+            renderer.SetMsaaSamples(samples);
+            check(capture("surface-over-equal-"+samples,ui=>Surfaces(ui,true)).SequenceEqual(capture("surface-alone-"+samples,ui=>Surfaces(ui,false))),
+                "an opaque surface hides equal surfaces at MSAA"+samples);
+        }
         foreach(var samples in new[]{1,4})
         {
             renderer.SetMsaaSamples(samples);

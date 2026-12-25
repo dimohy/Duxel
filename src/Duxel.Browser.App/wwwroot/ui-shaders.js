@@ -63,7 +63,7 @@ out vec4 pixel;
 void main() { pixel = paint(sampleInk(texcoord, tint), opacity * clipOpacity()); }
 `;
 
-export const shapes = projection + packing + `layout(location=0) in vec2 corner;
+export const shapes = projection + packing + `layout(location=0) in vec2 place;
 layout(location=1) in uvec4 rect;
 layout(location=2) in uvec4 params;
 layout(location=3) in uvec4 extra;
@@ -78,6 +78,10 @@ flat out vec4 border;
 flat out vec4 data;
 flat out uvec4 options;
 void main() {
+    // The other order of the triangles for every second rectangle. See draw() in webgl.js.
+    vec2 corner = (gl_InstanceID & 1) == 1 ? 1.0 - place : place;
+    // Indexed surfaces join the first and third corner. So do sprite quads. The others join the second and fourth.
+    if (mode != 13) corner.x = 1.0 - corner.x;
     vec4 r = uintBitsToFloat(rect);
     fill = unpackColor(params.x);
     border = unpackColor(params.w);

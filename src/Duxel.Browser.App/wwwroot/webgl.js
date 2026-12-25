@@ -157,7 +157,9 @@ export function createRenderer(canvas, runtime, onError) {
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     gl.depthFunc(gl.LEQUAL);
     gl.bindBuffer(gl.ARRAY_BUFFER, corners);
-    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([0,0, 1,0, 1,1, 0,0, 1,1, 0,1]), gl.STATIC_DRAW);
+    // The second six vertices draw the same two triangles in the other order. See draw().
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([0,0, 1,0, 1,1, 0,0, 1,1, 0,1,
+        1,1, 0,1, 0,0, 1,1, 0,0, 1,0]), gl.STATIC_DRAW);
 
     function attrib(i, count, type, stride, offset, divisor = 0, integer = false) {
         gl.enableVertexAttribArray(i);
@@ -169,7 +171,7 @@ export function createRenderer(canvas, runtime, onError) {
     const scenes = meshScenes(gl, { link, ready, finished, attrib, newTexture, limit, runtime, textures, white, statistics, allocates, nvidia });
     const effects = sceneEffects(gl, link, ready, newTexture, allocates);
     const particles = particleRenderer(gl, link, ready, newTexture, runtime);
-    let clear, targetBuffer, layerDepth;
+    let clear, targetBuffer, layerDepth, turn = 0, area = 0, lastArea = 0, lastCount = 0;
     const meshMapping = new Float32Array(4), identity = new Float32Array([1,1,0,0]);
     const activeViewport = new Int32Array(4), screenClip = new Int32Array(4);
     const filters = new Map();
@@ -597,6 +599,7 @@ export function createRenderer(canvas, runtime, onError) {
         if (visible) screenClip.set([l, s.height-b, r-l, b-t]);
     }
     function state(x, y, w, h, tx, ty, alpha, textureId, secondary, tint, clip, backdrop, repair = 0) {
+        area = repair;
         clipState(x, y, w, h, repair);
         if (!visible) return;
         gl.scissor(...screenClip);
@@ -669,7 +672,12 @@ export function createRenderer(canvas, runtime, onError) {
                 gl.vertexAttribI4ui(1+i, 0, 0, 0, 0);
             }
         }
-        gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, n);
+        // Some GPUs leave a faint line on the diagonal when multisampling covers a rectangle with an equal one
+        // whose triangles come in the same order. Neighbours therefore take turns, here and in the shader.
+        // A partial repaint draws a command once for each area, in ascending order. All of these are one turn.
+        if (area <= lastArea) turn = (turn + lastCount) & 1;
+        lastArea = area || Infinity; lastCount = n;
+        gl.drawArraysInstanced(gl.TRIANGLES, turn * 6, 6, n);
         statistics.triangles += 2 * n;
         statistics.variants[mode] = (statistics.variants[mode] || 0) + n;
     }

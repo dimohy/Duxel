@@ -51,8 +51,12 @@ struct Quad {
 }
 
 @vertex fn quad(@builtin(vertex_index) vi: u32, @builtin(instance_index) instance: u32) -> Quad {
-    let corner = vec2f(f32(vi & 1u), f32(vi >> 1u));
+    // The other order of the triangles for every second rectangle. See draw() in webgpu.js.
+    let place = select(vi&3u,3u-(vi&3u),(((vi>>2u)+instance)&1u)==1u);
     let mode = draw.range.x;
+    var corner = vec2f(f32(place & 1u), f32(place >> 1u));
+    // Indexed surfaces join the first and third corner. So do sprite quads. The others join the second and fourth.
+    if mode==13u { corner.x = 1.0-corner.x; }
     let start = draw.range.y;
     var rect: vec4f;
     var shape: vec2f;

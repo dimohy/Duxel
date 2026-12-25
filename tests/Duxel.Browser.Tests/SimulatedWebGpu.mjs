@@ -26,7 +26,7 @@ const { createWebGpu } = await import(new URL("webgpu.js",root));
 function simulatedDevice() {
     const textures = new Set(), buffers = new Set(), alive = resource => assert(!resource.destroyed,"A destroyed resource is never used");
     const device = {
-        textures, buffers, created:0, groups:0, pipelines:[], features:new Set(),
+        textures, buffers, created:0, groups:0, turns:[], pipelines:[], features:new Set(),
         limits:{minUniformBufferOffsetAlignment:256,maxTextureDimension2D:8192},
         lost:new Promise(() => {}),
         pushErrorScope() {}, popErrorScope:async () => null, addEventListener(_,listener) { device.fail = message => listener({error:{message}}); }, destroy() {},
@@ -78,6 +78,7 @@ function simulatedDevice() {
                     passes.push(pass);
                     const draw = (...range) => {
                         assert.equal(open,pass);
+                        if (range.length === 3) device.turns.push(range[2]/4);
                         pass.draws.push({...state,groups:[...state.groups],vertices:[...state.vertices],range});
                     };
                     return {
