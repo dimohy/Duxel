@@ -10,7 +10,8 @@ layout(buffer_reference, std430, buffer_reference_align=16) readonly buffer Filt
     vec4 params[36];
 };
 #define P(i) Filter(inputData.xy).params[i]
-#define PIXEL(uv,level) textureLod(textures[nonuniformEXT(inputData.z)],uv,level).rgb
+// The filter is one triangle and its slot is a push constant, so the index is dynamically uniform.
+#define PIXEL(uv,level) textureLod(textures[inputData.z],uv,level).rgb
 #elif defined(DUXEL_WGSL)
 layout(set=0, binding=0, std140) uniform Filter { vec4 params[36]; };
 layout(set=0, binding=1) uniform texture2D sheet;
