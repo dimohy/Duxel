@@ -316,6 +316,14 @@ public sealed unsafe partial class VulkanRendererBackend
 
     private bool _dualSourceBlendEnabled;
 
+    // With two color outputs, Intel blends overlapping shapes that are close in draw order in the wrong order.
+    // This happens inside one draw, also with a minimal shader and without MSAA (device 7d67, driver 101.8826).
+    // Only flat subpixel text and backdrop groups need a factor for each channel, so all other paint uses one
+    // color output there.
+    private bool _limitsDualSourceBlend;
+
+    private bool UsesDualSourceBlend(bool channelCoverage) => _dualSourceBlendEnabled && (channelCoverage || !_limitsDualSourceBlend);
+
     private unsafe void CreateDevice()
     {
         var queuePriority = 1.0f;
@@ -361,6 +369,8 @@ public sealed unsafe partial class VulkanRendererBackend
             SelectValidationViewportClipPlanes(ref _viewportClipPlanesEnabled);
             _dualSourceBlendEnabled = availableFeatures.Features.DualSrcBlend != 0;
             SelectValidationDualSourceBlend(ref _dualSourceBlendEnabled);
+            _limitsDualSourceBlend = _devicePolicy.Vendor == VulkanGpuVendor.Intel;
+            SelectValidationDualSourceBlendLimit(ref _limitsDualSourceBlend);
             TextureFeatures = new(availableFeatures.Features.TextureCompressionBC != 0, MaterialMaps: true)
             {
                 AstcLdr = availableFeatures.Features.TextureCompressionASTC_LDR != 0,
@@ -476,6 +486,7 @@ public sealed unsafe partial class VulkanRendererBackend
     }
     partial void SelectValidationSwapchainMaintenance(ref bool enabled);
     partial void SelectValidationDualSourceBlend(ref bool enabled);
+    partial void SelectValidationDualSourceBlendLimit(ref bool limited);
     partial void SelectValidationViewportClipPlanes(ref bool enabled);
     partial void SelectValidationStandardSampleLocations(ref bool enabled);
 

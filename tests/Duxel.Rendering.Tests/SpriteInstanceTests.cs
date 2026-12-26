@@ -75,6 +75,7 @@ internal static class SpriteInstanceTests
                     check(before > after.DynamicUploadBytes, $"Sprite upload {before} -> {after.DynamicUploadBytes} bytes at {samples}x");
             }
         }
+        CheckOrder(renderer, capture, check, white);
         renderer.SetMsaaSamples(1);
         capture("sprite-release", ui =>
         {
@@ -82,6 +83,46 @@ internal static class SpriteInstanceTests
             if (ui.IsPresentationPass)
                 ui.QueueTextureUpdate(new(UiTextureUpdateKind.Destroy, atlas, UiTextureFormat.Rgba8Unorm, 0, 0, default));
         });
+    }
+
+    // Some GPUs blend overlapping shapes that are neighbours in one draw in the wrong order.
+    // Every pair has its own cell, so drawing all lower sprites first must give the same picture.
+    private static void CheckOrder(VulkanRendererBackend renderer, Func<string, Action<UiImmediateContext>, byte[]> capture,
+        Action<bool, string> check, UiTextureId white)
+    {
+        const int Columns = 60, Rows = 44, Cell = 5, Side = 3, Pairs = Columns * Rows;
+        var neighbours = new UiSprite[2 * Pairs];
+        var apart = new UiSprite[2 * Pairs];
+        var random = new Random(3);
+        for (int i = 0; i < Pairs; i++)
+        {
+            int x = Cell * (i % Columns), y = Cell * (i / Columns);
+            neighbours[2 * i] = apart[i] = Square(x, y, new(255, 214, 138));
+            neighbours[2 * i + 1] = apart[Pairs + i] =
+                Square(x + random.Next(Cell - Side + 1), y + random.Next(Cell - Side + 1), new(200, 0, 60, 160));
+        }
+        static UiSprite Square(int x, int y, UiColor color) => new(new(x, y), new(x + Side, y + Side), default, new(1, 1), color);
+        foreach (int samples in new[] { 1, 4 })
+        {
+            renderer.SetMsaaSamples(samples);
+            byte[] Draw(string name, UiSprite[] sprites, bool instanced) => capture($"sprite-order-{samples}-{name}", ui =>
+            {
+                if (!ui.IsPresentationPass) return;
+                var draw = ui.GetWindowDrawList();
+                draw.AddRectFilled(new(0, 0, Cell * Columns, Cell * Rows), new UiColor(19, 29, 40), white);
+                if (instanced) draw.AddSpriteInstances(white, sprites);
+                else draw.AddSprites(white, sprites);
+            });
+            var reference = Draw("reference", apart, false);
+            foreach (bool instanced in new[] { false, true })
+            {
+                var result = Draw(instanced ? "instanced" : "batched", neighbours, instanced);
+                int different = 0;
+                for (int i = 0; i < result.Length; i += 4)
+                    if (!result.AsSpan(i, 4).SequenceEqual(reference.AsSpan(i, 4))) different++;
+                check(different == 0, $"Overlapping sprites keep their order at {samples}x instanced={instanced} ({different} pixels differ)");
+            }
+        }
     }
 
     private static void CheckBounds(Action<bool, string> check, UiTextureId texture)

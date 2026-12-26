@@ -4,7 +4,7 @@ public sealed unsafe partial class VulkanRendererBackend
 {
     private LegacyRenderPasses? _legacyRenderPasses;
     private bool _legacyPassHasDepth;
-    private readonly Pipeline[] _legacyFlatPipelinesWithDepth = new Pipeline[4];
+    private readonly Pipeline[] _legacyFlatPipelinesWithDepth = new Pipeline[6];
 
     private void BeginRendering(CommandBuffer commandBuffer, RenderingInfo* info, Extent2D targetExtent,
         Format? format = null, SampleCountFlags? samples = null)
@@ -38,15 +38,16 @@ public sealed unsafe partial class VulkanRendererBackend
         _vk.DestroyImageView(_device, view, null);
     }
 
-    private Pipeline GetFlatPipelineWithDepth(bool cutout = false, bool backdrop = false)
+    private Pipeline GetFlatPipelineWithDepth(bool cutout = false, bool backdrop = false, bool subpixelText = false)
     {
-        var index = LegacyFlatPipelineIndex(cutout, backdrop);
+        var index = LegacyFlatPipelineIndex(cutout, backdrop, subpixelText);
         if (_legacyFlatPipelinesWithDepth[index].Handle == 0)
-            CreateGraphicsPipeline(circleCutout: cutout, backdropComposite: backdrop, flatWithDepth: true);
+            CreateGraphicsPipeline(circleCutout: cutout, backdropComposite: backdrop, flatWithDepth: true, subpixelText: subpixelText);
         return _legacyFlatPipelinesWithDepth[index];
     }
 
-    private static int LegacyFlatPipelineIndex(bool cutout, bool backdrop) => (cutout ? 1 : 0) + (backdrop ? 2 : 0);
+    private static int LegacyFlatPipelineIndex(bool cutout, bool backdrop, bool subpixelText)
+        => (cutout ? 1 : 0) + (backdrop ? 2 : subpixelText ? 4 : 0);
 
     private sealed class LegacyRenderPasses(Device device)
     {

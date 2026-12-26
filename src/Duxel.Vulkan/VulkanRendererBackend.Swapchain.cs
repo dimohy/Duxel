@@ -385,6 +385,13 @@ public sealed unsafe partial class VulkanRendererBackend
             _vk.DestroyPipeline(_device, _circleCutoutPipelines[index], null);
             _circleCutoutPipelines[index] = default;
         }
+        for (var index = 0; index < _subpixelTextPipelines.Length; index++)
+        {
+            if (_subpixelTextPipelines[index].Handle == 0)
+                continue;
+            _vk.DestroyPipeline(_device, _subpixelTextPipelines[index], null);
+            _subpixelTextPipelines[index] = default;
+        }
 
         if (_sharedCameraDepthReadPipeline.Handle is not 0)
         {
@@ -452,6 +459,11 @@ public sealed unsafe partial class VulkanRendererBackend
             _vk.DestroyShaderModule(_device, _circleCutoutFragmentShaderModule, null);
             _circleCutoutFragmentShaderModule = default;
         }
+        if (_subpixelTextCutoutFragmentShaderModule.Handle != 0)
+        {
+            _vk.DestroyShaderModule(_device, _subpixelTextCutoutFragmentShaderModule, null);
+            _subpixelTextCutoutFragmentShaderModule = default;
+        }
 
         if (_depthMask4VertexShaderModule.Handle != 0)
         {
@@ -473,6 +485,11 @@ public sealed unsafe partial class VulkanRendererBackend
         {
             _vk.DestroyShaderModule(_device, _fragmentShaderModule, null);
             _fragmentShaderModule = default;
+        }
+        if (_subpixelTextFragmentShaderModule.Handle != 0)
+        {
+            _vk.DestroyShaderModule(_device, _subpixelTextFragmentShaderModule, null);
+            _subpixelTextFragmentShaderModule = default;
         }
     }
 

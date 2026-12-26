@@ -51,7 +51,7 @@ public sealed unsafe partial class VulkanRendererBackend
             && !classification.IsTriangleCommand && !classification.StaticPrimitiveUsesTriangleGeometry
             && HasOpaqueAnalyticMaterial(drawList, in command);
         ApplyPaintPipeline(frameContext.CommandBuffer, command.CircleCutoutIndexPlusOne != 0, command.IsBackdropComposite,
-            ref pipelineState, opaqueMaterial, meshPipeline);
+            ref pipelineState, opaqueMaterial, meshPipeline, (textureIndexAndMode & SubpixelCoverageModeBit) != 0);
         // Draw mode 0 = indexed triangle pulling; mode 1 = primitive instance expansion.
         var usesTriangleGeometry = classification.IsTriangleCommand
             || classification.StaticPrimitiveUsesTriangleGeometry;

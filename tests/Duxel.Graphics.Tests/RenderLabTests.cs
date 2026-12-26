@@ -354,8 +354,8 @@ internal static class RenderLabTests
         Check(speed.SamplePairs == 30 && speed.Observation.Contains("AddSpriteInstances") &&
             speed.Observation.Contains("AddSprites") && !speed.Observation.Contains("AddImage"),
             "same-input CPU comparison between batched quads and GPU sprite instances");
-        Check(reference.SequenceEqual(Region(instanced, skyOnly)), "both sprite paths produce identical stars");
         fixture.WriteCapturePng(Path.Combine(output, "sprite-instances.png"), instanced);
+        Check(reference.SequenceEqual(Region(instanced, skyOnly)), "both sprite paths produce identical stars");
         Act("UiDrawListBuilder.Sprites.cs");
         Check(speed.Samples[0].Source == GallerySample.LocalizeSource(GalleryPageSource.ReadRaw("UiDrawListBuilder.Sprites")), "selected API source");
         ClickScene(Pointer(Canvas(speed.Title)));

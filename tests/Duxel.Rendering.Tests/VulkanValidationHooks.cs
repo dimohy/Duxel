@@ -125,6 +125,9 @@ public sealed unsafe partial class VulkanRendererBackend
     partial void SelectValidationDualSourceBlend(ref bool enabled)
         => enabled &= Environment.GetEnvironmentVariable("DUXEL_TEST_DISABLE_DUAL_SOURCE_BLEND") != "1";
 
+    partial void SelectValidationDualSourceBlendLimit(ref bool limited)
+        => limited = Environment.GetEnvironmentVariable("DUXEL_TEST_LIMIT_DUAL_SOURCE_BLEND") is { Length: > 0 } value ? value == "1" : limited;
+
     partial void SelectValidationViewportClipPlanes(ref bool enabled)
         => enabled &= Environment.GetEnvironmentVariable("DUXEL_TEST_DISABLE_VIEWPORT_CLIP") != "1";
     partial void SelectValidationStandardSampleLocations(ref bool enabled)

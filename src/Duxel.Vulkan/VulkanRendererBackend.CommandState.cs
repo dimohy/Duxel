@@ -13,6 +13,8 @@ public sealed unsafe partial class VulkanRendererBackend
         public int DepthMode;
         /// <summary>The depth mode changed and the next paint selection must bind a pipeline.</summary>
         public bool BindPending;
+        /// <summary>The bound pipeline is the separate one for subpixel text.</summary>
+        public bool SubpixelText;
         public Pipeline MeshPipeline;
         /// <summary>The address of the mesh view that replaced a part of the pushed layer transform, or zero.</summary>
         public ulong MeshView;
