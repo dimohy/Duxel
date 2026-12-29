@@ -55,6 +55,9 @@ internal sealed class UiSurfaceDamage(bool stableFillEdges = true)
                 }
         }
 
+        // Each snapshot owns framebuffer bounds as well as its draw bytes. A
+        // resize can leave a command identical but move the pixels it covers.
+        bool sameDisplay = HasHistory && _display == display;
         bool samePrefix = true;
         foreach (var list in data.DrawLists.AsSpan())
         {
@@ -73,7 +76,7 @@ internal sealed class UiSurfaceDamage(bool stableFillEdges = true)
                     composited.Contains(view) && view.EditorViewport.Width <= 0)
                     continue;
                 int index = _current.Count;
-                var old = index < _previous.Count ? _previous[index] : null;
+                var old = sameDisplay && index < _previous.Count ? _previous[index] : null;
                 var texture = TextureRevisions.GetValueOrDefault(command.TextureId);
                 var paired = command.SecondaryTextureId is { } other ? TextureRevisions.GetValueOrDefault(other) : 0;
                 // The shared tracker applies command.Translation to both the geometry and its local clip.
@@ -102,7 +105,7 @@ internal sealed class UiSurfaceDamage(bool stableFillEdges = true)
 
             }
         }
-        if (HasHistory && _display == display)
+        if (sameDisplay)
         {
             Repairs = layerChanges;
             Damage.CompareDamageCommands(_previous, _current, ref Repairs);

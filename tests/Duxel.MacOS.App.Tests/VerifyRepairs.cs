@@ -37,11 +37,12 @@ internal sealed unsafe partial class MetalRendererBackend
         // dm_end has waited for both copies. It returns RGBA, whereas our
         // intermediate readback is still in the native canvas's BGRA order.
         var updated = new ReadOnlySpan<byte>((void*)_repairedBgra, reference.Length);
-        int changed = 0, maximum = 0, at = 0;
+        int changed = 0, mismatchedPixels = 0, maximum = 0, at = 0;
         for (int pixel = 0; pixel < reference.Length; pixel += 4)
         {
             if (updated[pixel + 2] == reference[pixel] && updated[pixel + 1] == reference[pixel + 1] &&
                 updated[pixel] == reference[pixel + 2] && updated[pixel + 3] == reference[pixel + 3]) continue;
+            mismatchedPixels++;
             for (int channel = 0; channel < 4; channel++)
             {
                 int source = channel is 0 or 2 ? 2 - channel : channel;
@@ -66,7 +67,7 @@ internal sealed unsafe partial class MetalRendererBackend
         (_previous, _reference) = (_reference, _previous);
         _consecutive = true;
         var tile = repairs.Bounds;
-        var details = $"tile={tile.X},{tile.Y},{tile.Width},{tile.Height} changes={changed} max={maximum} at={at%width},{at/width} regions={repairs.Count} pixels={repairs.Pixels} frame={_repairFrame} deltaPixels={deltaPixels}";
+        var details = $"tile={tile.X},{tile.Y},{tile.Width},{tile.Height} changes={changed} max={maximum} at={at%width},{at/width} regions={repairs.Count} pixels={repairs.Pixels} frame={_repairFrame} deltaPixels={deltaPixels} mismatchedPixels={mismatchedPixels}";
         Console.WriteLine($"[metal-repair] {details}");
         if (maximum != 0 || deltaPixels > repairs.Pixels) throw new InvalidOperationException($"Metal repair mismatch. {details}");
     }

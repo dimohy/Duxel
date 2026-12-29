@@ -6,11 +6,46 @@ internal static class LiquidGlassDamageTests
 {
     public static void Run(string output, Action<bool, string> check)
     {
+        ReprojectOnResize(check);
         PreviewOverflow(output, check);
         Compare(output, 1, check);
         Compare(output, 4, check);
         CheckMarks(output, check);
         GalleryRepaintTests.Run(output, check);
+    }
+
+    private static void ReprojectOnResize(Action<bool, string> check)
+    {
+        const int width = 320, height = 180;
+        using var device = new Fixture(2, true, PresentationTestPlatform.CreatePixelSized(width, height));
+        using var full = new Fixture(2, false, PresentationTestPlatform.CreatePixelSized(width, height));
+        device.Renderer.ValidationReuseReadback = false;
+        bool visible = true;
+        void Draw(UiImmediateContext ui)
+        {
+            var list = ui.GetWindowDrawList();
+            list.AddRectFilled(new(8, 8, 16, 12), new(80, 80, 80), ui.WhiteTextureId);
+            if (visible)
+                list.AddRectFilledRounded(new(160, 80, 16, 8), new(0, 122, 255), ui.WhiteTextureId, 3, new(150, 70, 40, 40));
+        }
+
+        // Keep the same draw command while changing its screen projection. Warm
+        // every swapchain image before removing the mark, so the removal is local.
+        void Frame(float scale)
+        {
+            using var data = device.Build(Draw);
+            var projected = data with { DisplaySize = new(width / scale, height / scale), FramebufferScale = new(scale, scale) };
+            var reference = full.Render(projected);
+            var actual = device.Render(projected);
+            check(actual.AsSpan().SequenceEqual(reference), $"Vulkan repairs after a scale change match a full draw, scale={scale}, visible={visible}");
+        }
+        Frame(1.25f);
+        for (int i = 0; i < 10; ++i) Frame(1);
+        check(device.Renderer.LastFrameMetrics.RepaintBounds == default, "Unchanged frames settle after a display scale change");
+        visible = false;
+        Frame(1);
+        var repaint = device.Renderer.LastFrameMetrics.RepaintBounds;
+        check(repaint == new UiRect(158, 78, 20, 12), $"The removed mark uses its new pixel bounds, got {repaint}");
     }
 
     private static void PreviewOverflow(string output, Action<bool, string> check)

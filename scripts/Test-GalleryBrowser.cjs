@@ -102,6 +102,28 @@ async function waitForTextureReadout(page, title) {
         duxel.semantics().some(n => n.name.includes(unit) && n.name.includes(" · ")), { title, unit });
 }
 
+function screenshotDifference(page, a, b) {
+    return page.evaluate(async ([first,second]) => {
+        const read = async png => {
+            const image = await createImageBitmap(new Blob([Uint8Array.from(atob(png), c => c.charCodeAt(0))],{type:"image/png"}));
+            const ctx = new OffscreenCanvas(image.width,image.height).getContext("2d");
+            ctx.drawImage(image,0,0);
+            const pixels = ctx.getImageData(0,0,image.width,image.height).data;
+            image.close();
+            return pixels;
+        };
+        const [x,y] = await Promise.all([read(first),read(second)]);
+        if (x.length !== y.length) throw Error("Screenshots have different sizes");
+        let total = 0, peak = 0;
+        for (let i = 0; i < x.length; i++) {
+            const delta = Math.abs(x[i]-y[i]);
+            total += delta;
+            peak = Math.max(peak,delta);
+        }
+        return { mean:total/x.length, peak };
+    }, [a.toString("base64"),b.toString("base64")]);
+}
+
 async function exercise(page, base) {
     const errors = [];
     page.on("pageerror", e => errors.push(e.stack || e.message));
@@ -526,7 +548,10 @@ async function exercise(page, base) {
                 await page.emulateMedia({ reducedMotion: "reduce" });
                 await click("Widget theme", "ComboBox");
                 await waitFor(() => duxel.semantics().some(n => n.role === "Option" && n.name === "Fluent 2" && n.w > 0));
-                assert(settled.equals(await page.screenshot({ clip })), "Material menu text changed after the opening animation");
+                // Rendering into a smaller target can round glyph coverage differently
+                // along a single stem. Compare the pixels, independent of PNG encoding.
+                const diff = await screenshotDifference(page, settled, await page.screenshot({ clip }));
+                assert(diff.mean < .03 && diff.peak <= 8, "Material menu text changed after the opening animation " + JSON.stringify(diff));
                 await page.emulateMedia({ reducedMotion: null });
             }
             await click(theme, "Option");
@@ -1551,25 +1576,7 @@ async function sceneAndInputChecks(browser, base, scale) {
         };
         // MSAA edge coverage can round by one or two channel units across a replay.
         // Compare visible pixels, independent of PNG metadata or encoding.
-        const difference = async (a,b) => page.evaluate(async ([first,second]) => {
-            const read = async png => {
-                const image = await createImageBitmap(new Blob([Uint8Array.from(atob(png), c => c.charCodeAt(0))],{type:"image/png"}));
-                const ctx = new OffscreenCanvas(image.width,image.height).getContext("2d");
-                ctx.drawImage(image,0,0);
-                const pixels = ctx.getImageData(0,0,image.width,image.height).data;
-                image.close();
-                return pixels;
-            };
-            const [x,y] = await Promise.all([read(first),read(second)]);
-            if (x.length !== y.length) throw Error("Layer preview changed size");
-            let total = 0, peak = 0;
-            for (let i = 0; i < x.length; i++) {
-                const delta = Math.abs(x[i]-y[i]);
-                total += delta;
-                peak = Math.max(peak,delta);
-            }
-            return { mean:total/x.length, peak };
-        }, [a.toString("base64"),b.toString("base64")]);
+        const difference = (a, b) => screenshotDifference(page, a, b);
         const same = async (a,b) => {
             const { mean, peak } = await difference(a,b);
             assert(mean < .03 && peak <= 4, "Cache changed the visible layers "+JSON.stringify({mean,peak}));

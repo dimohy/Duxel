@@ -3,6 +3,7 @@
 ## 0.7.10
 
 - Material 3 menu labels stay sharp after the opening animation. The menu and its shadow now share a pixel-aligned image without changing where you click.
+- Changing the window size or display scale no longer leaves pieces of the previous sidebar icons or labels behind. Metal, Vulkan and the browser renderers recalculate which pixels to redraw even when a control itself has not changed.
 
 ## 0.7.9
 

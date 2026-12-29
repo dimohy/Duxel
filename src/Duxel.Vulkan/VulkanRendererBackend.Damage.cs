@@ -189,13 +189,17 @@ public sealed unsafe partial class VulkanRendererBackend
         return retained;
     }
 
+    // Even an identical draw has different pixel bounds after a projection
+    // change. A full repaint of the acquired image alone cannot refresh them.
+    private UiDamageCommand? PreviousDamageCommand(int slot) =>
+        _damageLatestImage.Epoch == _damageEpoch && slot < _damageLatest.Count ? _damageLatest[slot] : null;
+
     private void AppendRetainedDamageLayer(UiDrawList list, string key, ulong revision, UiLayer3D plane,
         RetainedDamageLayer retained, in CommandFrameContext context)
     {
         var commandRevision = list.Commands.OpacityRevision;
         var textureRevision = _paintTextureRevisions.GetValueOrDefault(retained.Texture);
-        var slot = _damageCurrent.Count;
-        var previous = slot < _damageLatest.Count ? _damageLatest[slot] : null;
+        var previous = PreviousDamageCommand(_damageCurrent.Count);
         if (previous is not null && previous.RetainedCommandRevision == commandRevision && previous.Key == key
             && previous.Revision == revision && previous.ProjectedPlane == plane && previous.TextureRevision == textureRevision)
         {
@@ -226,10 +230,9 @@ public sealed unsafe partial class VulkanRendererBackend
             var source = BackdropSourcePixels(backdrop, in command, in context, out _);
             _damageTracker.AddBackdropSource(source);
         }
-        var slot = _damageCurrent.Count;
         var textureRevision = _paintTextureRevisions.GetValueOrDefault(command.TextureId);
         var secondaryRevision = command.SecondaryTextureId is { } secondary ? _paintTextureRevisions.GetValueOrDefault(secondary) : 0;
-        var previous = slot < _damageLatest.Count ? _damageLatest[slot] : null;
+        var previous = PreviousDamageCommand(_damageCurrent.Count);
         var snapshot = _damageTracker.Capture(list, in command, key, revision, widget, plane,
             textureRevision, secondaryRevision, previous, _damageFree);
         if (plane is { } projection && !ReferenceEquals(previous, snapshot))

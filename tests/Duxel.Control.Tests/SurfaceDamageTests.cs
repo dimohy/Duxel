@@ -44,6 +44,7 @@ internal static class SurfaceDamageTests
 
     internal static void Run(Action<bool, string> check)
     {
+        Resize(check);
         foreach (var vertical in new[] { false, true })
         {
             var stable = new UiSurfaceDamage();
@@ -74,6 +75,43 @@ internal static class SurfaceDamageTests
             Frame(120.25f);
             check(stable.Repairs.Count == 0 && interpolated.Repairs.Count == 0,
                 $"Stationary tracks need no repair at 2x, vertical={vertical}");
+        }
+    }
+
+    private static void Resize(Action<bool, string> check)
+    {
+        // Keep the draw bytes (including the local clip) identical through a resize.
+        // The old icon must be erased at its latest physical location when it disappears.
+        UiVector2 size = new(256, 144);
+        foreach (var (logical, origin, pixels) in new[]
+        {
+            (new UiVector2(192, 120), default(UiVector2), size),
+            (size, new UiVector2(16, 12), size),
+            (size, default, new UiVector2(320, 180))
+        })
+        {
+            var surface = new UiSurfaceDamage();
+            void Frame(UiVector2 extent, UiVector2 offset, UiVector2 target, bool visible = true)
+            {
+                UiRect clip = new(0, 0, 256, 144);
+                var list = new UiDrawListBuilder(clip);
+                if (visible)
+                    list.AddRectFilledRounded(new(96, 60, 16, 8), new(0xff007aff), new(2), 3, clip);
+                using var data = new UiDrawData(extent, offset, new(target.X / extent.X, target.Y / extent.Y),
+                    0, 0, list.Build(), UiPooledList<UiTextureUpdate>.FromArray([]));
+                surface.PlanRepairs(data, default, target);
+            }
+
+            Frame(logical, origin, pixels);
+            Frame(size, default, size);
+            check(!surface.Partial && surface.CommandBounds(0) == new UiRect(94, 58, 20, 12),
+                $"Display changes reproject unchanged command bounds from {logical}, {origin}, {pixels}");
+            Frame(size, default, size);
+            check(surface.Partial && surface.Repairs.Count == 0,
+                "Unchanged content needs no repair after the new projection is cached");
+            Frame(size, default, size, visible: false);
+            check(surface.Partial && surface.Repairs.Count == 1 && surface.Repairs[0] == new UiRect(94, 58, 20, 12),
+                "Removing a rescaled icon repairs only its current pixel bounds");
         }
     }
 }
