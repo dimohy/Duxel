@@ -1,5 +1,9 @@
 # Duxel version history
 
+## 0.7.7
+
+- On macOS, Liquid Glass keeps single-line switch labels at the same height when you switch between Duxel and AppKit. The Gallery now checks all four toolbar labels in both appearances and four languages.
+
 ## 0.7.6
 
 - The Gallery keeps the selected menu item in view when you switch themes. The Liquid Glass toolbar now uses the same size and type style for all four switches and aligns the settings icon with them.

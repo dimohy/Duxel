@@ -117,31 +117,48 @@ internal sealed partial class MacInputProbe
                     string caption = GalleryText.Get(resource);
                     yield return Page(page);
                     yield return Settle(480);
-                    var title = stem == "heading";
-                    UiAccessibilityNode Caption() => stem switch
+                    UiAccessibilityNode Caption(string key, string text) => key switch
                     {
-                        "text" or "heading" or "binding" => Node(caption, UiAccessibilityRole.Label),
+                        "text" or "heading" or "binding" => Node(text, UiAccessibilityRole.Label),
                         "popup" => Node(GalleryText.Get("Frequency"), ComboBox),
-                        "toggle" => Node(caption, Switch),
-                        "selected" or "segment" => Node(caption, RadioButton),
-                        _ => Node(caption)
+                        "theme" => Node(GalleryText.Get("Toggle theme"), Switch),
+                        "toggle" or "vsync" or "events" or "repaints" => Node(text, Switch),
+                        "selected" or "segment" => Node(text, RadioButton),
+                        _ => Node(text)
                     };
-                    var original = Caption();
-                    var bounds = original.Bounds;
+                    // The four toolbar switches share the Widget.Switch capture.
+                    // Keep an independent ink box and font check for each label.
+                    (string Key, string Text)[] labels = stem == "toggle"
+                        ? [(stem, caption), ("vsync", "V-Sync"), ("events", GalleryText.Get("Event-driven mode")),
+                           ("repaints", GalleryText.Get("Highlight repaints")), ("theme", GalleryText.Get("Light mode"))]
+                        : [(stem, caption)];
                     var tone = light ? "light" : "dark";
-                    Console.WriteLine(FormattableString.Invariant(
-                        $"TYPE {stem} {tone} {bounds.X} {bounds.Y} {bounds.Width} {bounds.Height} {_ui.ContentScale}"));
+                    var samples = labels.Select(item => (item.Key, item.Text, Original: Caption(item.Key, item.Text))).ToArray();
+                    foreach (var (key, _, original) in samples)
+                    {
+                        var bounds = original.Bounds;
+                        Console.WriteLine(FormattableString.Invariant(
+                            $"TYPE {key} {tone} {bounds.X} {bounds.Y} {bounds.Width} {bounds.Height} {_ui.ContentScale}"));
+                    }
                     foreach (var painter in new[] { GlassControlRenderer.Duxel, GlassControlRenderer.AppKit })
                     {
                         _observer.GlassRenderer = painter;
                         yield return Settle(430);
                         var id = $"{stem}-{tone}-{painter}";
-                        yield return Expect(id + " same layout and value", () => _ui.IsHostWindowActive &&
-                            Caption().Bounds == bounds && Caption().Checked == original.Checked &&
-                            Caption().Selected == original.Selected && Caption().Value == original.Value);
-                        dx_test_caption_font(caption);
-                        yield return Expect(id + " native title", () =>
-                            dx_test_caption_font(null) == (painter == GlassControlRenderer.Duxel ? 0 : title ? 1600 : 1300));
+                        foreach (var (key, text, original) in samples)
+                        {
+                            var check = $"{key}-{tone}-{painter}";
+                            yield return Expect(check + " same layout and value", () =>
+                            {
+                                var actual = Caption(key, text);
+                                return _ui.IsHostWindowActive && actual.Bounds == original.Bounds &&
+                                    actual.Checked == original.Checked && actual.Selected == original.Selected &&
+                                    actual.Value == original.Value;
+                            });
+                            dx_test_caption_font(text);
+                            int expectedSize = painter == GlassControlRenderer.Duxel ? 0 : key == "heading" ? 1600 : 1300;
+                            yield return Expect(check + " native title", () => dx_test_caption_font(null) == expectedSize);
+                        }
                         yield return WindowShot(id);
                     }
                 }

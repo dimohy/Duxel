@@ -135,7 +135,8 @@ let arguments = CommandLine.arguments
 // window. Compare each caption in place, down to its four ink insets.
 func compareCaptions(_ directory: URL) {
     let log = lines(directory.appendingPathExtension("out"))
-    let names = ["checkbox","files","shared","button","radio","text","binding","popup","toggle","selected","segment","heading"]
+    let switches = ["toggle","vsync","events","repaints","theme"]
+    let names = ["checkbox","files","shared","button","radio","text","binding","popup","selected","segment","heading"] + switches
     let keys = Set(names.flatMap { id in ["dark","light"].map { id + "-" + $0 } })
     var seen = Set<String>()
     print("control\tappearance\tscale\tAppKitInsets\tDuxelInsets\tcaptionRGB\texactRGB\tinkRGB")
@@ -147,8 +148,10 @@ func compareCaptions(_ directory: URL) {
         guard keys.contains(key), seen.insert(key).inserted else { fail("Unexpected caption \(key)") }
         let limits = p[3...6].compactMap { Double($0) }.filter { $0.isFinite && (0...4096).contains($0) }
         guard limits.count == 4 else { fail("Invalid bounds \(line)") }
-        let a = Raster(directory.appendingPathComponent(key+"-AppKit.png"))
-        let b = Raster(directory.appendingPathComponent(key+"-Duxel.png"))
+        let isSwitch = switches.contains(p[1])
+        let image = isSwitch ? "toggle-"+p[2] : key
+        let a = Raster(directory.appendingPathComponent(image+"-AppKit.png"))
+        let b = Raster(directory.appendingPathComponent(image+"-Duxel.png"))
         let sx = Int((limits[0]*Double(scale)).rounded()), sy = Int((limits[1]*Double(scale)).rounded())
         let w = Int((limits[2]*Double(scale)).rounded()), h = Int((limits[3]*Double(scale)).rounded())
         guard a.width == b.width, a.height == b.height, sx+w <= a.width, sy+h <= a.height,
@@ -159,7 +162,7 @@ func compareCaptions(_ directory: URL) {
         case "button", "selected", "segment": (xs, xe, ys) = (6*scale, w-6*scale, 3*scale)
         case "popup": (xs, xe, ys) = (6*scale, w-24*scale, 3*scale)
         case "text", "heading", "binding": (xs, xe, ys) = (0, w, 0)
-        case "toggle": (xs, xe, ys) = (58*scale, w, 0)
+        case _ where isSwitch: (xs, xe, ys) = (58*scale, w, 0)
         case "radio": (xs, xe, ys) = (20*scale, min(w, 112*scale), 0)
         default: (xs, xe, ys) = (20*scale, w, 0)
         }

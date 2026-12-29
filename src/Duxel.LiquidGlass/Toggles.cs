@@ -350,11 +350,15 @@ public static partial class Glass
                     {
                         using var face = c.BeginTypography<UiRegularTypeface, Body>();
                         var block = c.MeasureTextBlock(_text);
-                        // AppKit positions a native label in its line box. For every
-                        // Duxel size center the glyphs, including the small switch.
-                        float y = cy - block.Size.Y * .5f;
-                        if (!palette.UsesAppKit || c.Immediate.TextScale != 1)
-                            y = c.IndicatorBlockY(block, cy, y, snapInk: palette.CaptionInk(c.IsEnabled));
+                        // AppKit rounds a fractional field origin up. Center the same
+                        // ink first, then put the native field on the device pixel grid.
+                        float y = c.IndicatorBlockY(block, cy, cy - block.Size.Y * .5f,
+                            snapInk: palette.CaptionInk(c.IsEnabled));
+                        if (palette.UsesAppKit && c.Immediate.TextScale == 1)
+                        {
+                            float scale = c.Immediate.ContentScale;
+                            y = MathF.Round(y * scale, MidpointRounding.AwayFromZero) / scale;
+                        }
                         using var clip = block.Size.X > width ? c.Clip(new(x, r.Y, width, r.Height)) : default;
                         PaintDesktopLabel(c, palette, UiSystemControl.Label,
                             new(x, y, block.Size.X, block.Size.Y), _text, block);
