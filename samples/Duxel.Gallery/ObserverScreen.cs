@@ -8,6 +8,8 @@ namespace Duxel.Gallery;
 internal sealed partial class ObserverScreen : UiScreen, IDisposable
 {
     internal const float TitleBarHeight = 48;
+    private const float ContentInset = 8;
+    private const float ToolbarSpacing = 14;
     partial void BeginNavigationProfile();
     partial void BeginToolbarProfile();
     partial void BeginPageProfile();
@@ -345,21 +347,21 @@ internal sealed partial class ObserverScreen : UiScreen, IDisposable
         if (controlsInTitleBar)
         {
             _windowTitle = Widget.Text(GalleryNavigation.LocalizedTitle);
-            _options = Dux.Wrap(new(Spacing : 14, RunSpacing : 8, CrossAlignment : UiWrapCrossAlignment.Center),
+            _options = Dux.Wrap(new(Spacing: ToolbarSpacing, RunSpacing: 8, CrossAlignment: UiWrapCrossAlignment.Center),
                 VSync(), EventMode(), Repaint(), headerActions);
             _pageStatus = status;
         }
         else
         {
             _headerActions = Dux.Padding(headerActions, default);
-            _toolbarSwitches = Dux.Row(new(Spacing: 16, MainAxisSize: UiMainAxisSize.Min, CrossAxisAlignment: UiCrossAxisAlignment.Center),
+            _toolbarSwitches = Dux.Row(new(Spacing: ToolbarSpacing, MainAxisSize: UiMainAxisSize.Min, CrossAxisAlignment: UiCrossAxisAlignment.Center),
                 VSync(), EventMode(), Repaint());
             _toolbar = Dux.ConstrainedBox(Dux.Row(new(Spacing: 16, CrossAxisAlignment: UiCrossAxisAlignment.Center),
                 Dux.Expanded(status), _toolbarSwitches), new(0, float.PositiveInfinity, 0, float.PositiveInfinity));
             _toolbarScroll = Dux.ScrollView(_toolbar, new(UiScrollAxis.Horizontal));
             _toolbarScroll.AccessibleName = GalleryText.Get("Gallery status and options");
-            _options = Dux.Column(new(Spacing : 8, MainAxisSize : UiMainAxisSize.Min),
-                Dux.Row(new(Spacing : 16, CrossAxisAlignment : UiCrossAxisAlignment.Center), Dux.Expanded(_toolbarScroll), _headerActions), Fluent.Divider());
+            _options = Dux.Row(new(Spacing: ToolbarSpacing, CrossAxisAlignment: UiCrossAxisAlignment.Center),
+                Dux.Expanded(_toolbarScroll), _headerActions);
         }
         var catalog = new CatalogPage();
         _widgetTheme = new(() => WidgetTheme.Name, value =>
@@ -609,7 +611,7 @@ internal sealed partial class ObserverScreen : UiScreen, IDisposable
         int presentation = glass ? 2 : galleryTheme == Material3Theme.Widgets ? 1 : 0;
         _navigation.ApplyShell(presentation);
         foreach (var choice in _themedControls) choice.Select(presentation);
-        ui.EnableRootViewportContentLayout(contentPadding: 8);
+        ui.EnableRootViewportContentLayout(contentPadding: ContentInset);
         _currentUi = ui;
         bool rateChanged = false;
         if (ui.IsPresentationPass)
@@ -688,7 +690,7 @@ internal sealed partial class ObserverScreen : UiScreen, IDisposable
         {
             var loose = new UiBoxConstraints(0, float.PositiveInfinity, 0, float.PositiveInfinity);
             var themeSize = header.Child!.MeasureConstrained(ui, loose);
-            var viewportWidth = MathF.Max(1, ui.GetContentRegionAvail().X - themeSize.X - 16);
+            var viewportWidth = MathF.Max(1, ui.GetContentRegionAvail().X - themeSize.X - ToolbarSpacing);
             // Switches vary by language, theme and text scale. Shorten the
             // counters first and keep a stable width as the numbers change.
             var switchWidth = _toolbarSwitches!.MeasureConstrained(ui, loose).X + 16;
@@ -704,8 +706,23 @@ internal sealed partial class ObserverScreen : UiScreen, IDisposable
             var gutter = viewportWidth < toolbarWidth ? ui.ScrollViewScrollbarThickness : 0;
             header.Options = new(0, 0, 0, gutter);
             scroll.Options = new(UiScrollAxis.Horizontal, Width: viewportWidth, Height: toolbarSize.Y + gutter);
+
+            // The native caption already owns its separator and bottom inset.
+            // Give the in-page toolbar the same geometry without adding a layout
+            // row for the rule. A larger text size or a scrollbar can extend it.
+            var start = ui.GetCursorScreenPos();
+            var top = _compactNavigation ? start.Y : start.Y - ContentInset;
+            var height = MathF.Max(TitleBarHeight, toolbarSize.Y);
+            var bottom = top + height + gutter;
+            var width = ui.GetContentRegionAvail().X;
+            ui.SetCursorScreenPos(new(start.X, top + (height - toolbarSize.Y) * .5f));
+            _options.Render(ui);
+            if (ui.IsPresentationPass)
+                ui.GetWindowDrawList().AddRectFilled(new(start.X, bottom - 1, width, 1),
+                    ui.GetColorU32(UiStyleColor.Border), ui.WhiteTextureId);
+            ui.SetCursorScreenPos(new(start.X, bottom + ContentInset));
         }
-        if (!controlsInTitleBar && !compactBrowser)
+        else if (!controlsInTitleBar && !compactBrowser)
             _options.Render(ui);
         if (!statusInTitleBar)
             _pageStatus?.Render(ui);
@@ -766,7 +783,9 @@ internal sealed partial class ObserverScreen : UiScreen, IDisposable
         var controlsRight = captionLeft - rightGap;
         var available = MathF.Max(0, controlsRight - titleX - titleSize.X - 32);
         var controlsSize = _options.MeasureConstrained(ui, new(0, float.PositiveInfinity, 0, float.PositiveInfinity));
-        var fits = controlsSize.X <= available && controlsSize.Y <= TitleBarHeight - 4;
+        // A Material switch reserves the full 48-point hit area even though
+        // the painted track is smaller. Keep that area intact in the caption.
+        var fits = controlsSize.X <= available && controlsSize.Y <= TitleBarHeight;
         var controlsLeft = fits ? controlsRight - controlsSize.X : captionLeft;
         if (fits)
         {
@@ -775,11 +794,10 @@ internal sealed partial class ObserverScreen : UiScreen, IDisposable
         }
         if (_pageStatus is { } status)
         {
-            const float statusGap = 22;
-            var statusLeft = titleX + titleSize.X + statusGap;
+            var statusLeft = titleX + titleSize.X + ToolbarSpacing;
             var statusSize = status.MeasureConstrained(ui, new(0, float.PositiveInfinity, 0, float.PositiveInfinity));
             // Reserve width for changing counters so the status does not jump between rows during rendering.
-            statusInTitleBar = statusLeft + MathF.Max(statusSize.X, 320) + statusGap <= controlsLeft
+            statusInTitleBar = statusLeft + MathF.Max(statusSize.X, 320) + ToolbarSpacing <= controlsLeft
                 && statusSize.Y <= TitleBarHeight - 4;
             if (statusInTitleBar)
             {
@@ -789,7 +807,7 @@ internal sealed partial class ObserverScreen : UiScreen, IDisposable
         }
         ui.SetTitleBarDragRegions([new(0, 0, controlsLeft, TitleBarHeight)]);
         ui.SetViewportTopInset(TitleBarHeight);
-        ui.EnableRootViewportContentLayout(contentPadding: 8);
+        ui.EnableRootViewportContentLayout(contentPadding: ContentInset);
         return fits;
     }
 

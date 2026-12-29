@@ -152,6 +152,19 @@ internal static class LiquidGlassVisualTests
         var savedPage = screen.SelectedPage;
         var savedShell = screen.GalleryTheme;
         var savedTheme = screen.WidgetTheme;
+        screen.SelectedPage = "macOS / SearchBox";
+        foreach (var name in new[] { "Fluent 2", "Material 3", "Liquid Glass" })
+        {
+            screen.GalleryTheme = Widget.GetTheme(name);
+            Frame();
+            Frame(null, .32f);
+            var toggle = Find("V-Sync", UiAccessibilityRole.Switch, menu: true);
+            check(Mid(toggle).Y == ObserverScreen.TitleBarHeight * .5f
+                && screen.PageOrigin.Y == ObserverScreen.TitleBarHeight + 8,
+                $"{name} fits in the Windows caption without displacing the example");
+            if (name == "Material 3")
+                check(toggle.Height == 48, "The Material title switch keeps its full hit area");
+        }
         screen.GalleryTheme = screen.WidgetTheme = Widget.GetTheme("Liquid Glass");
         CheckTitleSwitch();
         void CheckTitleSwitch()

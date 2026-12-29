@@ -677,6 +677,7 @@ async function exercise(page, base) {
     await waitFor(() => duxel.semantics().some(n => n.name === "Search" && n.value === "ａ"));
     await page.keyboard.press("Escape");
 
+    let exampleTop;
     for (const theme of ["Fluent 2", "Material 3", "Liquid Glass"]) {
         const query = new URLSearchParams({ lang: "en", theme: "dark", galleryTheme: theme,
             widgetTheme: theme, page: "macOS / SearchBox" });
@@ -702,6 +703,12 @@ async function exercise(page, base) {
                 && (width === 860 || controls.length === 5), theme + " missing toolbar controls at " + width);
             assert(Math.max(...centers) - Math.min(...centers) <= .5,
                 theme + " toolbar centers at " + width + ": " + centers.join(", "));
+            if (width >= 1280) {
+                assert(centers.every(y => Math.abs(y - 24) <= .5), theme + " must center on the 48px title bar");
+                const field = await element("Search", "SearchBox");
+                exampleTop ??= field.y;
+                assert.equal(field.y, exampleTop, theme + " must keep the example aligned at " + width);
+            }
         }
     }
     const search = await element("Search", "SearchBox");

@@ -1,5 +1,9 @@
 # Duxel version history
 
+## 0.7.9
+
+- On wide screens the Gallery uses the same toolbar height and spacing on Windows, Linux, macOS and the web. The first example stays in place when you change the Gallery theme. Material 3 switches fit in the Windows title bar and keep their full hit area.
+
 ## 0.7.8
 
 - Liquid Glass switch labels line up with the thumb at fractional display scales. At 125% scale, the browser tests check all four toolbar labels in Chromium, Firefox and WebKit and verify that holding down V-Sync keeps its label in place.
