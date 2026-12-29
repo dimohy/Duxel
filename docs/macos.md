@@ -17,7 +17,7 @@ xcrun --sdk macosx --show-sdk-version
 bash run-gallery-macos.sh
 ```
 
-For the macOS 27 appearance, check that the command prints a 27.x SDK version. If Xcode selects an older SDK but Command Line Tools contains SDK 27, run the following commands instead. The subshell keeps the selection local to this run.
+For the macOS 27 appearance, check that `xcrun` prints a 27.x SDK version. If Xcode selects an older SDK but Command Line Tools contains SDK 27, run the following commands instead. The subshell keeps the selection local to this run.
 
 ```bash
 (

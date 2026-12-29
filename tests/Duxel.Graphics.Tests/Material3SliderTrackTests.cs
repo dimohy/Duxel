@@ -559,8 +559,31 @@ internal static class Material3SliderTrackTests
             var rangeRow = (int)(lowerBounds.Y + lowerBounds.Height / 2);
             var lowerPixels = Focus("Inset lower");
             var upperPixels = Focus("Inset upper");
-            check(Pixel(lowerPixels, lowerCenter + 9, rangeRow) == outer && Pixel(lowerPixels, upperCenter - 19, rangeRow) != outer &&
-                Pixel(upperPixels, upperCenter - 19, rangeRow) == outer && Pixel(upperPixels, lowerCenter + 9, rangeRow) != outer,
+            // The 40 x 42 outline has only two straight rows. When the line above it
+            // changes height, coverage at the joint with the arc can round by one
+            // channel level. Check the full two-color stroke and its outer boundary.
+            bool HasRing(byte[] focused, byte[] idle, int edge, int inward)
+            {
+                if (Pixel(focused, edge - inward, rangeRow) != Backdrop) return false;
+                for (int i = 0; i < 4; i++)
+                {
+                    int x = edge + i * inward;
+                    if (Pixel(idle, x, rangeRow) != Backdrop) return false;
+                    var actual = Pixel(focused, x, rangeRow).Rgba;
+                    var expected = (i < 2 ? outer : inner).Rgba;
+                    if ((actual >> 24) != (expected >> 24)) return false;
+                    for (int shift = 0; shift < 24; shift += 8)
+                        if (Math.Abs((byte)(actual >> shift) - (byte)(expected >> shift)) > 1) return false;
+                }
+                // Each stroke must also have its exact requested color near the center.
+                for (int y = rangeRow - 1; y <= rangeRow + 1; y++)
+                    if (Pixel(focused, edge + inward, y) == outer && Pixel(focused, edge + 3 * inward, y) == inner)
+                        return true;
+                return false;
+            }
+
+            check(HasRing(lowerPixels, upperPixels, lowerCenter + 9, -1) &&
+                HasRing(upperPixels, lowerPixels, upperCenter - 20, 1),
                 $"RTL focuses each differently sized range handle independently, including overflow at the track ends " +
                 $"(centers={lowerCenter}/{upperCenter}, row={rangeRow}, " +
                 $"ring={Pixel(lowerPixels, lowerCenter + 9, rangeRow).Rgba:X8}/{Pixel(upperPixels, upperCenter - 19, rangeRow).Rgba:X8})");
