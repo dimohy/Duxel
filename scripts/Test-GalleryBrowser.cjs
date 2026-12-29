@@ -106,7 +106,10 @@ function screenshotDifference(page, a, b) {
     return page.evaluate(async ([first,second]) => {
         const read = async png => {
             const image = await createImageBitmap(new Blob([Uint8Array.from(atob(png), c => c.charCodeAt(0))],{type:"image/png"}));
-            const ctx = new OffscreenCanvas(image.width,image.height).getContext("2d");
+            const canvas = document.createElement("canvas");
+            canvas.width = image.width;
+            canvas.height = image.height;
+            const ctx = canvas.getContext("2d");
             ctx.drawImage(image,0,0);
             const pixels = ctx.getImageData(0,0,image.width,image.height).data;
             image.close();
