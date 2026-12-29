@@ -88,6 +88,20 @@ const server = http.createServer((req, res) => {
     fs.createReadStream(asset).pipe(res);
 });
 
+// A first draw can still be the loading frame. The readout appears only
+// after the texture is available. Its units are shared by all four locales.
+const textureReadouts = new Map([
+    ["Texture formats and mip levels", " B · "],
+    ["Texture compression", " KiB"]
+]);
+
+async function waitForTextureReadout(page, title) {
+    const unit = textureReadouts.get(title);
+    if (!unit) return;
+    await page.waitForFunction(({ title, unit }) => gallery.selection() === title &&
+        duxel.semantics().some(n => n.name.includes(unit) && n.name.includes(" · ")), { title, unit });
+}
+
 async function exercise(page, base) {
     const errors = [];
     page.on("pageerror", e => errors.push(e.stack || e.message));
@@ -187,6 +201,7 @@ async function exercise(page, base) {
         const report = [];
         for (const title of titles) {
             if (await page.evaluate(() => gallery.selection()) !== title) await select(title);
+            await waitForTextureReadout(page, title);
             // Let the browser composite the new frame, including newly loaded text.
             await page.evaluate(async () => {
                 await document.fonts.ready;
@@ -815,11 +830,9 @@ async function standalone(browser) {
         await page.screenshot({ path: path.join(output, "standalone.png") });
         if (verify) {
             // Switch from an idle page without a pointer event to force the first caption to lay itself out.
-            for (const [title, reading] of [["Texture formats and mip levels", " · 밉 레벨 "],
-                ["Texture compression", " KiB"]]) {
+            for (const title of textureReadouts.keys()) {
                 await page.evaluate(title => gallery.select(title), title);
-                await page.waitForFunction(({ title, reading }) => gallery.selection() === title &&
-                    duxel.semantics().some(n => n.name.includes(reading)), { title, reading });
+                await waitForTextureReadout(page, title);
             }
         }
         assert.equal(errors.length, 0, errors.slice(0, 4).join("\n"));
