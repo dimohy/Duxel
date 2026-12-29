@@ -149,6 +149,11 @@ public sealed partial class UiImmediateContext
         var pointerPressed = _leftMousePressed || _rightMousePressed || _middleMousePressed;
         var targetPressed = hovered && pointerPressed;
         owner.PointerDismissed = pointerInside && (owner.PointerDismissed || targetPressed);
+        // A tooltip can cover another trigger. Crossing that surface must not
+        // hand off the hint to the control behind it. Keep press dismissal
+        // and keyboard focus independent of this hover decision.
+        if (_tooltipSurfaceUnderPointer is { } surface && !ReferenceEquals(surface, owner))
+            hovered = false;
         if (visible is { } externalVisible)
         {
             ObserveControlledTooltip<TBehavior>(owner, externalVisible, visibilityCallback, text, options, semantics,
@@ -205,6 +210,7 @@ public sealed partial class UiImmediateContext
 
     internal void EndTooltipTargets()
     {
+        var previousSurface = _tooltipSurfaceUnderPointer;
         _tooltipSurfaceUnderPointer = null;
         if (_tooltipHostVisibility.IsHidden)
         {
@@ -281,6 +287,9 @@ public sealed partial class UiImmediateContext
         _tooltipCandidateSemantics = null;
         ResolveControlledTooltips(now);
         DispatchTooltipVisibility();
+        // In event-driven mode the pointer may still be over a newly exposed trigger.
+        if (previousSurface is { IsOpen: false })
+            RequestFrameAt(now);
         if (_tooltipOwner is { } active)
         {
             if (!active.IsOpen || _tooltipHiding)

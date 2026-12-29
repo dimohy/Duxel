@@ -138,8 +138,27 @@ internal static class TooltipTargetTests
         Check(!delayed.First.IsOpen && delayed.Paints == 0 && delayed.State.NextScheduledFrameTimeSeconds is null,
             "hide deadline closes once and leaves no scheduled work");
         RunControlled(Check);
+        RunCoveredTrigger(Check, false);
+        RunCoveredTrigger(Check, true);
         RunOverlappingSurfaces(Check);
         RunScrollbars(Check);
+    }
+
+    private static void RunCoveredTrigger(Action<bool, string> check, bool controlled)
+    {
+        using var scene = new Scene(secondVisible: controlled ? false : null) { SecondOrigin = new(72, 40) };
+        var requested = false;
+        scene.Second.VisibleChangeRequested = change => requested = change.Visible;
+        scene.Frame(.01f, new(30, 70));
+        scene.Frame(.26f, new(30, 70));
+        scene.Frame(.01f, new(80, 44));
+        scene.Frame(.30f, new(80, 44));
+        var mode = controlled ? "controlled" : "automatic";
+        check(scene.First.IsOpen && !scene.Second.IsOpen && !requested,
+            $"The visible tooltip shields a covered {mode} trigger from hover");
+        scene.Frame(.01f, new(125, 54));
+        check(requested && (controlled || scene.Second.IsOpen),
+            $"Moving onto the exposed part of the {mode} trigger hands off the tooltip");
     }
 
     private static void RunScrollbars(Action<bool, string> check)
@@ -349,6 +368,7 @@ internal static class TooltipTargetTests
         internal UiState State => _context.State;
         internal string FirstId = string.Empty;
         internal bool HideSecond, Disabled, PopupAfter, EscapePressed;
+        internal UiVector2 SecondOrigin = new(140, 60);
         internal bool OverlapSurfaces;
         internal bool LeftPressed, LeftReleased;
         internal float RemainingWheel;
@@ -399,7 +419,7 @@ internal static class TooltipTargetTests
                     (moved ?? First).Render(ui);
                     if (!HideSecond)
                     {
-                        ui.SetCursorScreenPos(new(140, 60));
+                        ui.SetCursorScreenPos(SecondOrigin);
                         Second.Render(ui);
                     }
                 }

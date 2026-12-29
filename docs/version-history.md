@@ -2,6 +2,7 @@
 
 ## 0.7.9
 
+- Moving over the theme switch's tooltip no longer opens the copy button's tooltip underneath it. Returning to the switch before the hint closes keeps it visible.
 - On wide screens the Gallery uses the same toolbar height and spacing on Windows, Linux, macOS and the web. The first example stays in place when you change the Gallery theme. Material 3 switches fit in the Windows title bar and keep their full hit area.
 
 ## 0.7.8
