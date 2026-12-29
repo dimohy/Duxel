@@ -4,7 +4,7 @@
 
 ## Match the app version first
 
-1. Read the app's `#:package` directives, `PackageReference` entries or project references. For floating versions, inspect the restored `project.assets.json`. Note the target framework, Windows or Linux host, widget set and whether the UI uses YAML, C# or both.
+1. Read the app's `#:package` directives, `PackageReference` entries or project references. For floating versions, inspect the restored `project.assets.json`. Note the target framework, Windows, Linux, macOS or browser host, widget set and whether the UI uses YAML, C# or both.
 2. For **NuGet 0.7.3**, check signatures at the repository commit in the package’s .nuspec file. When building from source, check the local files and [build properties](../Directory.Build.props).
 3. For a web-only lookup, take the repository-relative path from the table below and append it to `https://raw.githubusercontent.com/dimohy/Duxel/main/`. For example, [read the actual button overloads](https://raw.githubusercontent.com/dimohy/Duxel/main/src/Duxel.Material3/Buttons.cs). If a path is absent at an older tag, search that tag for the symbol. For a specific version, replace main with the commit hash.
 
@@ -12,7 +12,8 @@
 
 | Task | Read together | Check |
 | --- | --- | --- |
-| Shared controls and layout (0.7.4 source) | [Packages](widget-sets.md) · [YAML](dsl.md#start-with-common-widgets) · [Widget](../src/Duxel.Core/Widget.cs) · [Example](../tests/Fixtures/WidgetThemes/Profile.duxel) | Use `Widget` and `Dux` in C#. Use short names in YAML. Inspect `Widget.Themes` for the app's available themes. |
+| Shared controls and layout (0.7.6 source) | [Packages](widget-sets.md) · [YAML](dsl.md#start-with-common-widgets) · [Widget](../src/Duxel.Core/Widget.cs) · [Example](../tests/Fixtures/WidgetThemes/Profile.duxel) | Use `Widget` and `Dux` in C#. Use short names in YAML. Inspect `Widget.Themes` for the app's available themes. |
+| Run on a Mac | [Setup](macos.md) · [Launcher](../run-gallery-macos.sh) · [AppKit host](../src/Duxel.MacOS.App/DuxelMacApp.cs) | Run `bash run-gallery-macos.sh`. Metal renders the screen. Liquid Glass supplies the default widget styles. |
 | Try an immediate-mode widget | [Widgets and input](gallery-navigation.md#immediate-mode-gui) · [Example catalog](../samples/Duxel.Gallery/Immediate/SampleScreen.cs) | Find an API, change its value and compare the C# below the preview. |
 | Look up a call | [API guide](gallery-navigation.md#use-a-widget-in-an-app) and [reference generator](../samples/Duxel.Gallery.ReferenceGenerator/GalleryReferenceGenerator.cs) | Check each overload, its defaults and the package version. |
 | Edit code | [CodeEditor](../src/Duxel.Core/UiCodeEditor.cs), [C# parameter help](../src/Duxel.Core/UiCSharpCall.cs) and [YAML suggestions](../samples/Duxel.Gallery/GalleryYamlCompletions.cs) | Check keyboard actions and the [live preview](dsl.md#edit-yaml-in-the-gallery). |

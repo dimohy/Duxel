@@ -2,7 +2,7 @@
 
 [Launch Gallery on Windows or Linux](../README.md#run-the-gallery) or [run the current source on macOS](macos.md). Try the immediate-mode GUI and the widget sets, then inspect their C# examples.
 
-From the repository root, run `./run-gallery.ps1` on Windows, `./run-gallery-linux.ps1` on Linux or `bash run-gallery-macos.sh` on macOS. The steps below use the 0.7.5 checkout.
+From the repository root, run `./run-gallery.ps1` on Windows, `./run-gallery-linux.ps1` on Linux or `bash run-gallery-macos.sh` on macOS. The steps below use the 0.7.6 checkout.
 
 ## Compare themes on the same controls
 
@@ -124,14 +124,17 @@ To verify a particular sequence of pages, use `./run-gallery.ps1 -VerifyPages @(
 
 ### Capture localized Gallery screens
 
-Run these commands from the repository root. Gallery opens in the requested language, captures its own pages in order, then exits. The saved language preference stays unchanged. On Windows and Linux, build from source with verification enabled to use `--capture-pages`. The Windows source launcher enables this automatically for `-VerifyPages`. Published packages omit these commands.
+Run these commands from the repository root. Gallery opens in the requested language, captures its own pages in order, then exits. The saved language preference stays unchanged. Use a verification build for `--capture-pages` on all three platforms. The macOS launcher enables verification when you pass capture arguments. The Windows source launcher enables this automatically for `-VerifyPages`. Published packages omit these commands.
 
 ```sh
 dotnet run --project samples/Duxel.Gallery -c Release -f net11.0-windows -p:DuxelGalleryVerification=true -- --capture-pages artifacts/gallery-en en "Windpost 3D" SizedBox
 dotnet run --project samples/Duxel.Gallery.Linux -c Release -f net11.0 -p:DuxelGalleryVerification=true -- --capture-pages artifacts/gallery-linux-en en "개요"
+bash run-gallery-macos.sh --capture-pages artifacts/gallery-mac-en en "macOS / Appearance" "Liquid Glass / Checkbox" "Moonlake (expanded)"
 ```
 
-Choose a fresh folder and a language tag (`en`, `ko`, `ja` or `zh-Hans`). Page IDs stay the same across languages. The first command writes `001-en.png`, `002-en.png` and `result.json`. The JSON pairs each ID with its localized title and screenshot. For bilingual guides, capture each page twice and check the menu and controls in each image. Capture waits for the GPU, so measure performance in a separate run.
+Choose a fresh folder and a language tag (`en`, `ko`, `ja` or `zh-Hans`). Page IDs stay the same across languages. The first command writes `001-en.png`, `002-en.png` and `result.json`. The JSON pairs each ID with its localized title and screenshot. For bilingual guides, capture each page twice and check the menu and controls in each image. For `Moonlake (expanded)`, the capture opens Moonlake and presses **Enlarge scene** before saving the image. Capture waits for the GPU, so measure performance in a separate run.
+
+Captures respect the desktop text size setting. Set `DUXEL_GALLERY_CAPTURE_TEXT_SCALE=1` for a capture only when comparing desktops at 100%. `DUXEL_GALLERY_SHELL_THEME` sets the sidebar and toolbar theme. `DUXEL_GALLERY_START_THEME` sets the theme for common controls. Set both to `Liquid Glass` and leave `DUXEL_GALLERY_CAPTURE_FILTER` unset to keep the full list, or give the filter a theme name to narrow the list. You can also [capture the web Gallery](browser.md).
 
 When the default Linux Gallery runs on WSLg, it uses the installed Windows fonts and accessibility text size if the Windows files and interop are available. WSLg controls the window scale for each monitor.
 

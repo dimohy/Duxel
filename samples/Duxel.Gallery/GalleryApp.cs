@@ -34,8 +34,8 @@ public static class GalleryApp
         var services = ObserverServices.CreateWindows();
         using var screen = args.Length == 0 ? new GalleryLocalizedScreen(services, session, controlsInTitleBar: true) : null;
 #if DUXEL_GALLERY_VERIFICATION
-        using var verificationObserver = args.Length != 0 ? new ObserverScreen(services, session, captureLanguage ?? GalleryLanguage.Korean) : null;
-        verificationObserver?.ApplyStartThemes();
+        using var verificationObserver = args.Length != 0
+            ? ObserverPresentationVerificationScreen.CreateObserver(services, session, captureLanguage) : null;
         var benchmark = bench ? new ObserverBenchmarkVerificationScreen(verificationObserver!, session, args[1], args[2..]) : null;
         var verification = !bench && verificationObserver is not null
             ? new ObserverPresentationVerificationScreen(verificationObserver, session, args[1],
@@ -46,7 +46,13 @@ public static class GalleryApp
         var options = DuxelApp.Options<ObserverDesign>(screen!,
 #endif
             title: GalleryNavigation.WindowTitle, width: GalleryNavigation.InitialWindowWidth, height: 900, vsync: false);
+        bool titleBar = screen is not null;
 #if DUXEL_GALLERY_VERIFICATION
+        if (captureLanguage.HasValue)
+        {
+            titleBar = true;
+            options = options with { Font = ObserverPresentationVerificationScreen.CaptureFonts(options.Font, captureLanguage) };
+        }
         try
         {
 #endif
@@ -61,8 +67,8 @@ public static class GalleryApp
                 {
                     MinWidth = 1120,
                     MinHeight = 720,
-                    TitleBarMode = screen is null ? options.Window.TitleBarMode : DuxelTitleBarMode.ExtendedContent,
-                    DuxelTitleBarHeight = screen is null ? options.Window.DuxelTitleBarHeight : ObserverScreen.TitleBarHeight,
+                    TitleBarMode = titleBar ? DuxelTitleBarMode.ExtendedContent : options.Window.TitleBarMode,
+                    DuxelTitleBarHeight = titleBar ? ObserverScreen.TitleBarHeight : options.Window.DuxelTitleBarHeight,
                     IconPath = Path.Combine(AppContext.BaseDirectory, "Assets", "Brand", "duxel.ico")
                 },
                 Frame = options.Frame with

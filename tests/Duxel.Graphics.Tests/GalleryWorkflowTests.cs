@@ -936,7 +936,8 @@ internal static class GalleryWorkflowTests
             fixture.Context.SetDesign(design);
             using var tree = new UiAccessibilityTree();
             fixture.Context.SetAccessibilityTree(tree);
-            using var gallery = new ObserverScreen(ObserverServices.CreateWindows(), language: language);
+            using var gallery = new ObserverScreen(ObserverServices.CreateWindows(), language: language,
+                requestLanguage: static _ => throw new InvalidOperationException("Workspace captures have a fixed language."));
             foreach (var (page, name) in new[] { (ProjectBoardPage.PageTitle, "project-board"), (DocumentLibraryPage.PageTitle, "document-library"),
                 (OrderDeskPage.PageTitle, "orders"), (SupportInboxPage.PageTitle, "inbox"), ("Moonlake", "moonlake"), ("MarkdownLabel", "label"), ("CodeEditor", "codeeditor"), (GalleryYamlPage.PageTitle, "yaml"), ("Button", "button"), ("TeachingPopover", "teaching") })
             {
@@ -965,6 +966,37 @@ internal static class GalleryWorkflowTests
                     return false;
                 }
                 var nodes = tree.CaptureSnapshot().Elements.Select(element => element.Node).Where(node => !node.Offscreen).ToArray();
+                void ClickControl(string name, float? offset = null)
+                {
+                    var bounds = tree.CaptureSnapshot().Elements.Single(e => e.Node.Name == name && !e.Node.Offscreen).Node.Bounds;
+                    var point = new UiVector2(bounds.X + (offset ?? bounds.Width / 2), bounds.Y + bounds.Height / 2);
+                    var idle = new UiInputState(point, false, false, false, false, false, false, 0, 0, [], [], default, default);
+                    fixture.Capture(Draw, idle with { LeftMouseDown = true, LeftMousePressed = true });
+                    fixture.Capture(Draw, idle with { LeftMouseReleased = true });
+                    fixture.Capture(Draw);
+                }
+                if (page == OrderDeskPage.PageTitle && width >= 1000)
+                {
+                    var latte = GalleryText.Get("Café latte");
+                    ClickControl(GalleryText.Format("Add {0}", latte));
+                    ClickControl(GalleryText.Format("Increase {0}", latte));
+                    ClickControl(GalleryText.Format("Add {0}", GalleryText.Get("Berry donut")));
+                    ClickControl(GalleryText.Get("Reusable cups · ₩300 off each drink"), 20);
+                    // Switching the Gallery chrome must preserve the live order and its discount.
+                    var previousTheme = gallery.GalleryTheme;
+                    gallery.GalleryTheme = Widget.GetTheme("Material 3");
+                    fixture.Capture(Draw);
+                    fixture.Capture(Draw);
+                    var order = fixture.Capture(Draw);
+                    check(tree.CaptureSnapshot().Elements.Any(e => e.Node.Name == "₩11,600" && !e.Node.Offscreen),
+                        $"Order summary shows the discounted total in {language}");
+                    check(tree.CaptureSnapshot().Elements.Any(e => e.Node.Role == UiAccessibilityRole.Link &&
+                        e.Node.IsCurrent && !e.Node.Offscreen && e.Node.Name == gallery.SelectedNavigationLabel),
+                        $"The current order page remains visible after changing the Gallery theme in {language}");
+                    fixture.WriteCapturePng(Path.Combine(directory, $"orders-active-{label}.png"), order);
+                    gallery.GalleryTheme = previousTheme;
+                    fixture.Capture(Draw);
+                }
                 if (page == OrderDeskPage.PageTitle && language == GalleryLanguage.Korean)
                 {
                     // In an ellipsized label only three dots near the baseline occupy
@@ -1027,11 +1059,7 @@ internal static class GalleryWorkflowTests
                 check(markersVisible, $"{name}: {language} heading and key controls fit at {width} DIP");
                 if (page == ProjectBoardPage.PageTitle)
                 {
-                    var toggle = tree.CaptureSnapshot().Elements.Single(e => e.Node.Name == GalleryText.Get("Board view")).Node.Bounds;
-                    var point = new UiVector2(toggle.X + 12, toggle.Y + toggle.Height / 2);
-                    var idle = new UiInputState(point, false, false, false, false, false, false, 0, 0, [], [], default, default);
-                    fixture.Capture(Draw, idle with { LeftMouseDown = true, LeftMousePressed = true });
-                    fixture.Capture(Draw, idle with { LeftMouseReleased = true });
+                    ClickControl(GalleryText.Get("Board view"), 12);
                     pixels = fixture.Capture(Draw);
                     fixture.WriteCapturePng(Path.Combine(directory, $"cards-{label}.png"), pixels);
                     check(tree.CaptureSnapshot().Elements.Any(e => e.Node.Name == GalleryText.Format("{0} · {1}",

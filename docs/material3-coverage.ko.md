@@ -21,7 +21,7 @@
 
 [검색](#검색) · [입력란](#텍스트-입력란) · [메뉴](#선택과-메뉴) · [버튼](#버튼과-플로팅-도구-모음) · [테마](#테마와-표면) · [대화상자](#대화상자와-날짜-시간)
 
-아래 YAML 예제는 Duxel 0.7.4에서 `using: [Material]`을 한 번 선언하고 위젯과 상태 타입을 짧은 이름으로 씁니다. [Material 3 예제](../samples/Duxel.Material3.Sample/MaterialFilters.duxel) · [YAML 이름 사용법](dsl.ko.md#공통-위젯으로-시작하기)
+아래 YAML 예제는 Duxel 0.7.6에서 `using: [Material]`을 한 번 선언하고 위젯과 상태 타입을 짧은 이름으로 씁니다. [Material 3 예제](../samples/Duxel.Material3.Sample/MaterialFilters.duxel) · [YAML 이름 사용법](dsl.ko.md#공통-위젯으로-시작하기)
 
 ## 칩
 

@@ -7,7 +7,7 @@ public readonly partial struct UiControlContext
     internal void TypographyIndicatorText(string text, UiRect bounds, UiVector2 textSize, UiColor color) =>
         _ui.PaintTypographyIndicatorText(text, bounds, textSize, color);
 
-    internal float IndicatorBlockY(in UiControlTextBlock block, float indicatorCenter, float naturalY, bool snapInk = false) =>
+    internal float IndicatorBlockY(in UiControlTextBlock block, float indicatorCenter, float naturalY, UiColor? snapInk = null) =>
         _ui.AlignIndicatorBlockY(block, indicatorCenter, naturalY, snapInk);
 }
 
@@ -30,15 +30,16 @@ public sealed partial class UiImmediateContext
             throw new InvalidOperationException("Indicator text rendering failed.");
     }
 
-    internal float AlignIndicatorBlockY(in UiControlTextBlock block, float centerY, float naturalY, bool snapInk)
+    internal float AlignIndicatorBlockY(in UiControlTextBlock block, float centerY, float naturalY, UiColor? snapInk)
     {
         if (!IsPresentationPass || block.LineCount == 0 || block.GetLine(0).Text.Length == 0)
             return naturalY;
         var text = block.GetLine(0).Text;
         var leading = (_controlTypographyHeight - (_controlTypographyMetrics.Ascent + _controlTypographyMetrics.Descent) / _contentScale) / 2;
-        if (snapInk && _textSettings.PixelSnap && _platformTextBackend is IPlatformTextBlendBackend && !IsVectorTextLayer())
+        if (snapInk is { } color && _textSettings.PixelSnap && !IsVectorTextLayer())
         {
-            var key = CreateDirectTextCacheKey(text, _pushedFontSize) with { ShortLived = _useShortDirectTextCache };
+            var key = DirectTextPaintKey(text, _pushedFontSize, color,
+                _controlTextShadow is null && _controlTextBrush is null && _controlTextDrawStyle is null);
             if (!TryGetOrCreateDirectText(key, out var entry))
                 throw new InvalidOperationException("Indicator glyph metrics are unavailable.");
             entry = EnsureDirectTextPixels(key, entry);
@@ -56,7 +57,7 @@ public sealed partial class UiImmediateContext
         return ink.CenteredOrigin(centerY) - (_controlTypographyMetrics.Ascent - ink.BaselineOrigin) / _contentScale - leading;
     }
 
-    // DirectWrite masks can include empty rows and faint ClearType fringes.
+    // Raster masks can include font padding and faint antialiasing fringes.
     // Keep edges at one quarter coverage or more, before gamma correction.
     // Cache the two insets before the pooled bitmap goes to the GPU.
     private static (int Top, int Bottom) MeasureInkTrim(in PlatformTextRasterizeResult raster)

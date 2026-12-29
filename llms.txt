@@ -1,12 +1,12 @@
 # Duxel
 
-> Duxel builds desktop UI in C# or YAML. Windows and Linux use Vulkan. The 0.7.4 checkout adds an AppKit host with Metal for macOS. Use Widget for controls and Dux for layout in C#, or omit prefixes and imports in common YAML views. The project SDK selects a platform theme. Explicitly referenced themes are available through Widget.Themes.
+> Duxel builds UI in C# or YAML. macOS uses AppKit, Core Text and Metal. Windows and Linux use Vulkan. The web Gallery uses WebAssembly with WebGPU or WebGL 2. Use Widget for controls and Dux for layout in C#, or omit prefixes and imports in common YAML views. The project SDK selects a platform theme. Explicitly referenced themes are available through Widget.Themes.
 
 Base URL: https://raw.githubusercontent.com/dimohy/Duxel/main/
 
 These links track main. Match the consuming app's resolved package version before copying APIs. For NuGet 0.7.3 use the repository commit recorded in the package's .nuspec file in place of main. The shared and desktop libraries support .NET 8–11. Duxel.Game 0.7.3 and Duxel.Browser.App target .NET 11. Only native WebAssembly export uses the pinned .NET 12 development compiler and browser runtime on Windows x64. The file-based examples below use the .NET 11 SDK and a graphical session with Vulkan.
 
-## Common controls in the 0.7.4 checkout
+## Common controls in the 0.7.6 checkout
 
 - [Widget API](https://raw.githubusercontent.com/dimohy/Duxel/main/src/Duxel.Core/Widget.cs) and [registered themes](https://raw.githubusercontent.com/dimohy/Duxel/main/src/Duxel.Core/UiWidgetThemes.cs)
 - [Shared YAML view](https://raw.githubusercontent.com/dimohy/Duxel/main/tests/Fixtures/WidgetThemes/Profile.duxel) and [C# entry point](https://raw.githubusercontent.com/dimohy/Duxel/main/tests/Fixtures/WidgetThemes/Program.cs)
@@ -22,6 +22,7 @@ These links track main. Match the consuming app's resolved package version befor
 - [AI guide and source map](https://raw.githubusercontent.com/dimohy/Duxel/main/docs/duxel-agent-reference.md): Version matching, API lookup, YAML menu example and troubleshooting.
 - [Package selection](https://raw.githubusercontent.com/dimohy/Duxel/main/docs/widget-sets.md): Choose a host, theme, Fluent 2 density and resizable pane layout.
 - [macOS](https://raw.githubusercontent.com/dimohy/Duxel/main/docs/macos.md) — Use the AppKit host and Metal, and compare controls against native reference images.
+- [Mac launcher](https://raw.githubusercontent.com/dimohy/Duxel/main/run-gallery-macos.sh) and [macOS host](https://raw.githubusercontent.com/dimohy/Duxel/main/src/Duxel.MacOS.App/DuxelMacApp.cs) — Run `bash run-gallery-macos.sh` on a Mac with the .NET 11 SDK and Apple Command Line Tools.
 - [Liquid Glass](https://raw.githubusercontent.com/dimohy/Duxel/main/docs/liquid-glass.md) Liquid Glass for macOS 27, 34 control pages and the SweepPage transition.
 - [Gallery and Quick Note](https://raw.githubusercontent.com/dimohy/Duxel/main/README.md): Published Gallery launchers, two-file app, Hot Reload and expected results.
 - [C# without YAML](https://raw.githubusercontent.com/dimohy/Duxel/main/docs/getting-started-fba.md): Current NuGet example. Copy the two Host files below.
@@ -83,6 +84,7 @@ These links track main. Match the consuming app's resolved package version befor
 - [창을 열지 않고 화면 그리기](https://raw.githubusercontent.com/dimohy/Duxel/main/docs/offscreen.ko.md) — CPU에서 색과 깊이를 계산하고 장면을 합성해 PNG 파일로 저장하는 방법.
 - [위젯 세트](https://raw.githubusercontent.com/dimohy/Duxel/main/docs/widget-sets.ko.md): 패키지, 테마, Fluent 2 밀도, 분할선 선택.
 - [macOS](https://raw.githubusercontent.com/dimohy/Duxel/main/docs/macos.ko.md) — AppKit과 Metal로 앱을 실행하고 기본 위젯과 비교하는 방법.
+- [Mac 실행 스크립트](https://raw.githubusercontent.com/dimohy/Duxel/main/run-gallery-macos.sh)와 [macOS 호스트](https://raw.githubusercontent.com/dimohy/Duxel/main/src/Duxel.MacOS.App/DuxelMacApp.cs) — .NET 11 SDK와 Apple 명령줄 도구를 설치한 Mac에서 `bash run-gallery-macos.sh`를 실행합니다.
 - [Liquid Glass](https://raw.githubusercontent.com/dimohy/Duxel/main/docs/liquid-glass.ko.md) macOS 27용 공통 위젯과 Liquid Glass 전용 위젯 34종, SweepPage 전환 효과.
 - [YAML 안내](https://raw.githubusercontent.com/dimohy/Duxel/main/docs/dsl.ko.md): 상태, 바인딩과 C# 동작.
 - [Material 3 구현 현황](https://raw.githubusercontent.com/dimohy/Duxel/main/docs/material3-coverage.ko.md): 구성요소별 동작과 사용법.

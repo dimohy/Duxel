@@ -1654,18 +1654,10 @@ public sealed partial class UiImmediateContext
             return true;
         }
 
-        var opacity = (byte)(color.Rgba >> 24);
-        bool bakeInk = opacity > 0 && (opacity < 255 || inkGain != 1) && _controlTypographyHeight > 0 && _controlTextMotion is null &&
-            geometry is null && shadow is null && brush is null && drawStyle is null &&
-            _textToneBackend is IPlatformControlInkBackend;
-        var renderKey = CreateDirectTextCacheKey(text, fontSize) with
-        {
-            ShortLived = _useShortDirectTextCache,
-            InkCoverage = bakeInk ? (ushort)Math.Clamp(MathF.Round(opacity * inkGain), 1, 510) : (ushort)0,
-            RasterTone = centered && settings.PixelSnap && _textToneBackend is { } masks
-                ? masks.GetRasterVariant(color, position.X * _contentScale - MathF.Round(position.X * _contentScale))
-                : _textToneBackend?.GetRasterTone(color) ?? 0
-        };
+        var renderKey = DirectTextPaintKey(text, fontSize, color,
+            geometry is null && shadow is null && brush is null && drawStyle is null,
+            inkGain, centered && settings.PixelSnap ? position.X : null);
+        bool bakeInk = renderKey.InkCoverage != 0;
         if (!TryGetOrCreateDirectText(renderKey, out var entry))
         {
             return false;
@@ -1761,6 +1753,24 @@ public sealed partial class UiImmediateContext
         KeepAliveUntilSeconds = entry.KeepAliveUntilSeconds > 0
             ? _state.TimeSeconds + DirectTextDocumentMaxIdleSeconds : 0
     };
+
+    // A label's ink bounds and its pixels must come from the same mask,
+    // including the foreground-dependent variants used by Canvas and Core Text.
+    private DirectTextCacheKey DirectTextPaintKey(string text, float fontSize, UiColor color,
+        bool plain, float inkGain = 1, float? centeredX = null)
+    {
+        var opacity = (byte)(color.Rgba >> 24);
+        bool bakeInk = plain && opacity > 0 && (opacity < 255 || inkGain != 1) &&
+            _controlTypographyHeight > 0 && _controlTextMotion is null && _textToneBackend is IPlatformControlInkBackend;
+        return CreateDirectTextCacheKey(text, fontSize) with
+        {
+            ShortLived = _useShortDirectTextCache,
+            InkCoverage = bakeInk ? (ushort)Math.Clamp(MathF.Round(opacity * inkGain), 1, 510) : (ushort)0,
+            RasterTone = centeredX is { } x && _textToneBackend is { } masks
+                ? masks.GetRasterVariant(color, x * _contentScale - MathF.Round(x * _contentScale))
+                : _textToneBackend?.GetRasterTone(color) ?? 0
+        };
+    }
 
     private DirectTextCacheKey CreateDirectTextCacheKey(string text, float fontSize) =>
         new(_directTextPrimaryFontPath!, _directTextSecondaryFontPath, text, fontSize, _directTextBackendGeneration)

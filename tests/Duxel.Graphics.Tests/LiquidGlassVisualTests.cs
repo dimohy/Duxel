@@ -156,8 +156,9 @@ internal static class LiquidGlassVisualTests
         CheckTitleSwitch();
         void CheckTitleSwitch()
         {
-            // The small Light mode switch sits inside both a theme selector and a tooltip.
+            // The Light mode switch sits inside both a theme selector and a tooltip.
             // The lifted lens crosses the track on the left when off, on the right when on.
+            const int trackWidth = 54, trackHeight = 24, captionStart = trackWidth + 6;
             screen.SelectedPage = "Widget.Switch";
             Frame();
             foreach (bool on in new[] { false, true })
@@ -165,23 +166,39 @@ internal static class LiquidGlassVisualTests
                 Frame(null, .6f);
                 var rest = Frame();
                 var bounds = Find("Toggle theme", UiAccessibilityRole.Switch, menu: true);
+                if (!on)
+                {
+                    check(bounds.Height == trackHeight, "All four title switches use the regular control size");
+                    // Layout centers can agree even when the glyphs sit too high.
+                    int first = height, last = -1;
+                    for (int row = (int)bounds.Y; row < bounds.Y + bounds.Height; row++)
+                        for (int col = (int)bounds.X + captionStart; col < bounds.X + bounds.Width; col++)
+                        {
+                            var index = (row * width + col) * 4;
+                            if (rest[index + 1] < 96) continue;
+                            first = Math.Min(first, row);
+                            last = Math.Max(last, row);
+                        }
+                    check(last > first && MathF.Abs((first + last + 1) * .5f - Mid(bounds).Y) <= 1,
+                        $"Light mode glyphs {first}..{last} line up with the switch at {Mid(bounds).Y}");
+                }
                 var drag = window.DragRegion;
-                float x = bounds.X, y = Mid(bounds).Y - 10;
-                var point = new UiVector2(x + (on ? 30 : 14), y + 10);
+                float x = bounds.X, y = Mid(bounds).Y - trackHeight / 2;
+                var point = new UiVector2(x + (on ? trackWidth - 16 : 16), Mid(bounds).Y);
                 var held = Hold(point, .28f);
                 string name = on ? "title-switch-on" : "title-switch-off";
                 Save(name + "-rest", rest);
                 Save(name + "-held", held);
-                int top = Diff(rest, held, new(x, y - 3, 44, 3), 2);
-                int bottom = Diff(rest, held, new(x, y + 20, 44, 4), 2);
-                int side = Diff(rest, held, new(on ? x + 44 : x - 6, y, 6, 20), 2);
+                int top = Diff(rest, held, new(x, y - 3, trackWidth, 3), 2);
+                int bottom = Diff(rest, held, new(x, y + trackHeight, trackWidth, 4), 2);
+                int side = Diff(rest, held, new(on ? x + trackWidth : x - 6, y, 6, trackHeight), 2);
                 check(top > 12 && bottom > 12 && side > 12,
                     $"{name} paints the lifted lens beyond the track (top {top}, bottom {bottom}, side {side})");
                 // A faint shadow reaches the first glyph when on. A moving glyph
                 // changes the foreground by much more than the shadow does.
                 check(Find("Toggle theme", UiAccessibilityRole.Switch, menu: true) == bounds &&
-                    window.DragRegion == drag && bounds.Width > 50 &&
-                    Diff(rest, held, new(x + 50, y, bounds.Width - 50, 20), 24) == 0,
+                    window.DragRegion == drag && bounds.Width > captionStart &&
+                    Diff(rest, held, new(x + captionStart, y, bounds.Width - captionStart, trackHeight), 24) == 0,
                     $"{name} preserves the switch bounds, caption and title drag region while held");
                 Up(point);
                 Frame();
@@ -198,19 +215,21 @@ internal static class LiquidGlassVisualTests
         // The same editor appears on its own, within a column and on the
         // comparison page. Its focus ring belongs outside the editing bounds.
         foreach (bool light in new[] { false, true })
-        foreach (string key in new[] { "Widget.TextField", "Widget.Text", SharedWidgetsPage.PageTitle })
+        foreach (string key in new[] { "Widget.TextField", "Widget.Text", SharedWidgetsPage.PageTitle, DeskGallery.Prefix + "SearchBox" })
         {
             context.SetTheme((light ? UiCompiledDesign.Windows11 : UiCompiledDesign.Windows11Dark).Theme);
-            string sample = light ? "light-" + key : key;
+            bool search = key == DeskGallery.Prefix + "SearchBox";
+            string sample = (light ? "light-" : "") + (search ? "SearchBox" : key);
             screen.SelectedPage = key;
             Frame();
             Frame(null, .4f);
-            var field = Find("Display name", UiAccessibilityRole.Edit);
+            var field = search ? Find("Search", UiAccessibilityRole.SearchBox) : Find("Display name", UiAccessibilityRole.Edit);
             var before = Frame();
             Save(sample + "-idle", before);
             Click(field);
             var active = Frame();
             Save(sample + "-focus", active);
+            if (search) Type("서울");
             Frame(idle with { KeyEvents = [new(UiKey.A, true, KeyModifiers.Ctrl)] });
             var selected = Frame(idle with { KeyEvents = [new(UiKey.A, false, default)] });
             Save(sample + "-selected", selected);
@@ -247,15 +266,16 @@ internal static class LiquidGlassVisualTests
                     leftEdge >= (h - 16) * 2 && rightEdge >= (h - 16) * 2,
                     $"{sample} has a complete external focus ring ({top}, {rightEdge}, {bottom}, {leftEdge})");
                 // AppKit's rounded text bezel spans one more pixel inside the field.
-                int inner = Diff(before, image, new(x + 12, y, w - 24, 1), 15);
-                int next = Diff(before, image, new(x + 12, y + 1, w - 24, 1), 15);
-                check(inner == w - 24 && next == 0, $"{sample} draws one inner pixel ({inner}, {next})");
+                int inset = search ? 16 : 12;
+                int inner = Diff(before, image, new(x + inset, y, w - 2 * inset, 1), 15);
+                int next = Diff(before, image, new(x + inset, y + 1, w - 2 * inset, 1), 15);
+                check(inner == w - 2 * inset && next == 0, $"{sample} draws one inner pixel ({inner}, {next})");
                 foreach (int cx in new[] { x - 3, x + w - 6 })
                     foreach (int cy in new[] { y - 3, y + h - 6 })
                     {
                         int arc = Diff(before, image, new(cx, cy, 9, 9), 15);
                         int outer = Diff(before, image, new(cx < x ? cx : cx + 8, cy < y ? cy : cy + 8, 1, 1), 15);
-                        check(arc is >= 54 and <= 58 && outer == 0,
+                        check((search ? arc is >= 36 and <= 40 : arc is >= 54 and <= 58) && outer == 0,
                             $"{sample} draws a rounded corner at {cx}, {cy} ({arc} pixels)");
                     }
             }
@@ -267,7 +287,13 @@ internal static class LiquidGlassVisualTests
                 Diff(before, blurred, new(x - 3, y, 3, h), 0) == 0 &&
                 Diff(before, blurred, new(x + w, y, 3, h), 0) == 0,
                 $"{sample} restores the entire background around the field on blur");
-            if (!light)
+            if (search)
+            {
+                Click(field);
+                Click(Find("Clear search"));
+                Click(new(field.X + field.Width + 15, field.Y, 4, 4));
+            }
+            else if (!light)
             {
                 Click(field);
                 Frame(idle with { KeyEvents = [new(UiKey.A, true, KeyModifiers.Ctrl)] });

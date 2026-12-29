@@ -26,7 +26,7 @@ internal enum GalleryDestinationKind { Overview, Fluent, Duxel, Integration, Dia
 internal enum GalleryFilter { All, Common, Fluent, Material, Glass }
 
 internal sealed record GalleryDestination(string Key, string Label, string Page, string Section, string Category,
-    bool Planned, GalleryFilter Filter);
+    bool Planned, GalleryFilter Filter, string GroupKey);
 
 /// <summary>Canonical component routes borrow persistent example pages; menu state never owns those pages.</summary>
 internal sealed class GalleryNavigation : IDisposable
@@ -181,7 +181,7 @@ internal sealed class GalleryNavigation : IDisposable
                 if (route.RegisteredAt is not null && pending.Contains(route.Page))
                     throw new InvalidOperationException("A planned route cannot have a menu registration time.");
                 var destination = new GalleryDestination(route.Key, route.Label, route.Page, section,
-                    GalleryText.Get(label), pending.Contains(route.Page), filter);
+                    GalleryText.Get(label), pending.Contains(route.Page), filter, key);
                 _routes.Add(route.Key, destination);
                 _destinations.Add(destination);
                 _pageKinds.Add(route.Page, kind);
@@ -394,6 +394,15 @@ internal sealed class GalleryNavigation : IDisposable
         }
         _root = Dux.SizedBox(Dux.Column(new(Spacing: 8, CrossAxisAlignment: UiCrossAxisAlignment.Stretch),
             Dux.Padding(header, new(8, 6, 8, 0)), Dux.Padding(_menuSearch, new(8, 0)), Dux.Expanded(_search)));
+#if DUXEL_GALLERY_VERIFICATION
+        // Reproduce a filtered sidebar independently from the shell and preview themes.
+        if (Environment.GetEnvironmentVariable("DUXEL_GALLERY_CAPTURE_FILTER")?.Trim() is { Length: > 0 } initial)
+        {
+            var option = Array.FindIndex(options, item => item.Value == initial || item.Text == initial);
+            if (option < 0) throw new ArgumentException($"Unknown Gallery capture filter '{initial}'.");
+            ApplyFilter(Enum.Parse<GalleryFilter>(options[option].Value), selectPage: false);
+        }
+#endif
     }
 
     // Only a design-specific example owns a theme. The current menu
@@ -470,6 +479,12 @@ internal sealed class GalleryNavigation : IDisposable
 
     internal void ApplyShell(int presentation)
     {
+        // A new theme changes row heights. Reveal the selected row in the new layout
+        // without reopening a group that the user collapsed or clearing a search.
+        if (_menuSearch.Active != presentation && _search.Query.Length == 0 &&
+            _selection.Value is { } selected && _routes.TryGetValue(selected, out var destination) &&
+            (_filter == GalleryFilter.All || _filter == destination.Filter) && _navigation.IsExpanded(destination.GroupKey))
+            _navigation.RevealDestination(selected);
         _menuSearch.Select(presentation);
         _filterPicker.Select(presentation);
     }

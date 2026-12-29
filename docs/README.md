@@ -2,7 +2,7 @@
 
 [한국어](README.ko.md) · [Project README](../README.md)
 
-Start at the [Gallery launch commands](../README.md#run-the-gallery) to try a widget without cloning. For an AI assistant use the [raw index](../llms.txt) and [API source map](duxel-agent-reference.md).
+Try a widget in the [web Gallery](https://duxel.slogs.dev/gallery/?lang=en), [run it with Metal on macOS](macos.md#run-the-gallery) or [launch it on Windows and Linux](../README.md#run-the-gallery). For an AI assistant use the [raw index](../llms.txt) and [API source map](duxel-agent-reference.md).
 
 | Task | Guide contents |
 | --- | --- |

@@ -2,7 +2,7 @@
 
 [Windows 또는 Linux에서 갤러리를 실행](../README.ko.md#갤러리-실행하기)하거나 [macOS에서 현재 소스를 실행](macos.ko.md)하세요. 즉시 모드 GUI와 각 위젯 세트를 직접 조작하고 예제의 C# 코드를 볼 수 있습니다.
 
-저장소 루트에서 Windows는 `./run-gallery.ps1`, Linux는 `./run-gallery-linux.ps1`, macOS는 `bash run-gallery-macos.sh`를 실행하세요. 아래 설명은 0.7.5 소스 기준입니다.
+저장소 루트에서 Windows는 `./run-gallery.ps1`, Linux는 `./run-gallery-linux.ps1`, macOS는 `bash run-gallery-macos.sh`를 실행하세요. 아래 설명은 0.7.6 소스 기준입니다.
 
 ## 같은 위젯으로 테마 비교하기
 
@@ -124,14 +124,17 @@ Windows 개발 환경에서는 `./run-gallery.ps1`로 Windows 창을, `./run-gal
 
 ### 갤러리를 원하는 언어로 캡처하기
 
-저장소 루트에서 다음 명령을 실행하면 개인 언어 설정을 바꾸지 않고 갤러리 창을 엽니다. 지정한 순서로 화면을 캡처한 후 창이 닫힙니다. Windows와 Linux 모두 소스에서 검증용 빌드를 만들면 `--capture-pages`를 사용할 수 있습니다. `-VerifyPages`를 지정한 소스 실행기는 검증용 빌드를 자동으로 선택합니다. 일반 배포 파일에는 검사 명령이 없습니다.
+저장소 루트에서 다음 명령을 실행하면 개인 언어 설정을 바꾸지 않고 갤러리 창을 엽니다. 지정한 순서로 화면을 캡처한 후 창이 닫힙니다. 세 운영체제 모두 검증용 빌드에서 `--capture-pages`를 지원합니다. macOS 실행 스크립트에 캡처 인수를 주면 검증용으로 빌드합니다. `-VerifyPages`를 지정한 소스 실행기는 검증용 빌드를 자동으로 선택합니다. 일반 배포 파일에는 검사 명령이 없습니다.
 
 ```sh
 dotnet run --project samples/Duxel.Gallery -c Release -f net11.0-windows -p:DuxelGalleryVerification=true -- --capture-pages artifacts/gallery-ko ko "Windpost 3D" SizedBox
 dotnet run --project samples/Duxel.Gallery.Linux -c Release -f net11.0 -p:DuxelGalleryVerification=true -- --capture-pages artifacts/gallery-linux-ko ko "개요"
+bash run-gallery-macos.sh --capture-pages artifacts/gallery-mac-ko ko "macOS / Appearance" "Liquid Glass / Checkbox" "Moonlake (expanded)"
 ```
 
-새 폴더와 언어 코드(`ko`, `en`, `ja`, `zh-Hans`)를 지정하세요. 페이지 식별자는 언어에 따라 바뀌지 않습니다. 첫 번째 명령은 `001-ko.png`, `002-ko.png`와 `result.json`을 만듭니다. JSON에는 각 페이지의 식별자와 번역된 제목, 이미지 파일 이름이 기록됩니다. 두 언어로 문서를 만들 때는 같은 페이지를 두 번 캡처하고 메뉴와 실제 화면의 언어를 확인하세요. 캡처는 GPU의 작업이 끝나기를 기다리므로 성능을 측정할 때는 끄세요.
+새 폴더와 언어 코드(`ko`, `en`, `ja`, `zh-Hans`)를 지정하세요. 페이지 식별자는 언어에 따라 바뀌지 않습니다. 첫 번째 명령은 `001-ko.png`, `002-ko.png`와 `result.json`을 만듭니다. JSON에는 각 페이지의 식별자와 번역된 제목, 이미지 파일 이름이 기록됩니다. 두 언어로 문서를 만들 때는 같은 페이지를 두 번 캡처하고 메뉴와 실제 화면의 언어를 확인하세요. `Moonlake (expanded)`는 캡처용으로 지정할 수 있는 장면입니다. 갤러리에서 **장면 확대** 버튼을 누른 뒤 결과를 저장합니다. 캡처는 GPU의 작업이 끝나기를 기다리므로 성능을 측정할 때는 끄세요.
+
+기본 캡처에는 운영체제의 글자 크기 설정이 반영됩니다. 세 운영체제를 같은 조건에서 비교할 때만 캡처 명령에 `DUXEL_GALLERY_CAPTURE_TEXT_SCALE=1`을 지정하세요. `DUXEL_GALLERY_SHELL_THEME`으로 메뉴와 상단 도구 모음의 테마를, `DUXEL_GALLERY_START_THEME`으로 공통 위젯의 테마를 정합니다. 두 값을 `Liquid Glass`로 맞추고 `DUXEL_GALLERY_CAPTURE_FILTER`를 비워 두면 전체 목록이 보입니다. 목록을 줄이려면 필터에 테마 이름을 지정하세요. [웹 갤러리 캡처 방법](browser.ko.md)도 참고하세요.
 
 WSLg에서 Linux 갤러리를 기본 설정으로 열면 Windows 파일과 프로그램에 접근할 수 있는 환경에서 Windows 글꼴과 접근성의 글자 크기 설정을 가져옵니다. 화면별 창 배율은 WSLg가 적용합니다.
 

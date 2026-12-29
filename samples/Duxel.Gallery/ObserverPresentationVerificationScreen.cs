@@ -15,8 +15,30 @@ internal sealed class ObserverPresentationVerificationScreen : UiScreen
     private int _savedPages;
     internal DuxelFrameCapture? Capture { get; }
 
-    // Reuse page verification, including validation of page IDs and the fresh output directory.
-    // Both hosts accept the same capture arguments after any Linux font paths.
+    // Include the normal Settings button when capturing the Gallery. A capture
+    // owns its locale for the whole run and must not write the user's settings.
+    internal static ObserverScreen CreateObserver(ObserverServices services, DuxelAppSession session, GalleryLanguage? language)
+    {
+        var observer = new ObserverScreen(services, session, language ?? GalleryLanguage.Korean,
+            requestLanguage: language.HasValue ? static _ => throw new InvalidOperationException("A capture has a fixed language.") : null,
+            controlsInTitleBar: language.HasValue && OperatingSystem.IsWindows());
+        observer.ApplyStartThemes();
+        return observer;
+    }
+
+    // Normal captures include the user's accessibility settings. A matched
+    // comparison can request the same text scale on all three desktops.
+    internal static DuxelFontOptions CaptureFonts(DuxelFontOptions fonts, GalleryLanguage? language)
+    {
+        if (language is null || Environment.GetEnvironmentVariable("DUXEL_GALLERY_CAPTURE_TEXT_SCALE") is not { Length: > 0 } value)
+            return fonts;
+        if (!float.TryParse(value, System.Globalization.NumberStyles.AllowDecimalPoint,
+            System.Globalization.CultureInfo.InvariantCulture, out var scale) || !float.IsFinite(scale) || scale <= 0)
+            throw new ArgumentException("DUXEL_GALLERY_CAPTURE_TEXT_SCALE must be a positive number.");
+        return fonts with { TextScaleOverride = scale };
+    }
+
+    // All hosts accept the same capture arguments after any Linux font paths.
     internal static GalleryLanguage? ParseCapture(ref string[] args, bool allowFonts = false)
     {
         int start = allowFonts && args.Length > 5 && args[5] == "--capture-pages" ? 5 : 0;
@@ -39,6 +61,7 @@ internal sealed class ObserverPresentationVerificationScreen : UiScreen
         bool SvgFeatures = false, bool? LightTheme = null, bool? SvgTargetBackground = null, bool SvgArcs = false,
         bool NavAction = false, string? DrawerAction = null, bool HolidayOutage = false, bool TemporalPicker = false, bool LiveHoliday = false,
         float SvgRotation = 0);
+    private const string ExpandedMoonlake = "Moonlake (expanded)";
     private readonly Scenario[] _scenarios;
     private readonly List<ObserverPresentationPresentedPage> _presented = [];
     private readonly Stopwatch _clock = Stopwatch.StartNew();
@@ -75,6 +98,7 @@ internal sealed class ObserverPresentationVerificationScreen : UiScreen
         if (pages is not null)
         {
             var knownPages = observer.PageTitles.ToHashSet(StringComparer.Ordinal);
+            if (captureLanguage.HasValue && knownPages.Contains("Moonlake")) knownPages.Add(ExpandedMoonlake);
             foreach (var page in pages)
                 if (!knownPages.Contains(page))
                     throw new ArgumentException($"Unknown Gallery verification page '{page}'.", nameof(pages));
@@ -82,7 +106,7 @@ internal sealed class ObserverPresentationVerificationScreen : UiScreen
         Directory.CreateDirectory(_output);
         if (pages is not null || liveHoliday)
         {
-            _scenarios = pages?.Select(static page => new Scenario(page, page)).ToArray()
+            _scenarios = pages?.Select(static page => new Scenario(page, page == ExpandedMoonlake ? "Moonlake" : page)).ToArray()
                 ?? [new("Calendar live Korean holiday", "공휴일 제공자", LiveHoliday : true)];
             Write(false, null);
             return;
@@ -266,6 +290,18 @@ internal sealed class ObserverPresentationVerificationScreen : UiScreen
                 ?? throw new InvalidOperationException("Linux camera verification requires the initial SVG page presentation.");
             _observer.SvgPage.ConfigureBrowserPreview(zoom, _scenarios[_index].SvgRotation, highResolution: _highResolutionCamera);
         }
+        if (_warmupFrames == 1 && _scenarios[_index].Name == ExpandedMoonlake)
+        {
+            var tree = ui.AccessibilityTree ?? throw new InvalidOperationException("Moonlake needs the Gallery accessibility tree.");
+            var buttons = tree.CaptureSnapshot().Elements.Where(element =>
+                element.Node.Role == UiAccessibilityRole.Button && !element.Node.Offscreen);
+            if (!buttons.Any(button => button.Node.Name == GalleryText.Get("Restore scene size")))
+            {
+                var expand = buttons.Single(button => button.Node.Name == GalleryText.Get("Enlarge scene"));
+                if (tree.RequestAction(expand.Node.Id, expand.RuntimeId, UiAccessibilityAction.Invoke, wait: false) != UiAccessibilityResult.Success)
+                    throw new InvalidOperationException("The Moonlake scene could not be enlarged.");
+            }
+        }
         if (_warmupFrames == 1 && _scenarios[_index].Markdown != MarkdownExample.None)
         {
             var tree = ui.AccessibilityTree ?? throw new InvalidOperationException("The Markdown probe requires its actual accessibility tree.");
@@ -295,7 +331,7 @@ internal sealed class ObserverPresentationVerificationScreen : UiScreen
         if (_warmupFrames >= 1 && _yamlProbe is { Ready: false } yaml)
         {
             if (_warmupFrames > 24)
-                throw new InvalidOperationException($"The live YAML probe stalled at {yaml.Stage}. {_observer.YamlPage.Editor.Preview.Error}");
+                throw new InvalidOperationException($"The live YAML probe stalled at {yaml.DescribeStage(ui.AccessibilityTree!)}. {_observer.YamlPage.Editor.Preview.Error}");
             yaml.Advance(ui.AccessibilityTree ?? throw new InvalidOperationException("The YAML probe needs the Gallery accessibility tree."));
         }
         if (_warmupFrames >= 1 && _temporalProbe is { Ready: false } probe)
@@ -372,6 +408,10 @@ internal sealed class ObserverPresentationVerificationScreen : UiScreen
                 throw new InvalidOperationException("The SVG background switch rejected its input.");
         }
         _observer.Render(ui);
+        if (_warmupFrames == 8 && _scenarios[_index].Name == ExpandedMoonlake &&
+            !ui.AccessibilityTree!.CaptureSnapshot().Elements.Any(item => item.Node.Role == UiAccessibilityRole.Button &&
+                !item.Node.Offscreen && item.Node.Name == GalleryText.Get("Restore scene size")))
+            throw new InvalidOperationException("The enlarged Moonlake scene did not appear.");
         if (_warmupFrames > 8 && !MarkdownReady(_scenarios[_index]))
             throw new InvalidOperationException("The Markdown example command did not settle within eight frames.");
         if (_scenarios[_index].ParagraphDirection is { } requestedDirection && _paragraphToggleFrame >= 0

@@ -4,15 +4,15 @@ Duxel 화면은 YAML로 작성하고 `.duxel` 파일로 저장합니다. 빌드�
 
 ## 공통 위젯으로 시작하기
 
-0.7.4 소스와 이 소스에서 만든 패키지로 실행하는 예제입니다. 정식 패키지 0.7.3을 쓰는 예제는 [Quick Note](#quick-note-실행)를 참고하세요.
+0.7.6 소스와 이 소스에서 만든 패키지로 실행하는 예제입니다. 정식 패키지 0.7.3을 쓰는 예제는 [Quick Note](#quick-note-실행)를 참고하세요.
 
-Windows나 macOS에서 아래 세 파일을 한 폴더에 저장하세요. 0.7.4 패키지가 있는 NuGet 소스를 등록한 환경에서 `dotnet run`을 실행합니다. [플랫폼별 테마 선택 방법](widget-sets.ko.md#앱에-넣을-테마-선택하기)을 참고하세요.
+Windows나 macOS에서 아래 세 파일을 한 폴더에 저장하세요. 0.7.6 패키지가 있는 NuGet 소스를 등록한 환경에서 `dotnet run`을 실행합니다. [플랫폼별 테마 선택 방법](widget-sets.ko.md#앱에-넣을-테마-선택하기)을 참고하세요.
 
 **Profile.csproj**
 
 ~~~xml
 <Project Sdk="Microsoft.NET.Sdk">
-  <Sdk Name="Duxel.Dsl" Version="0.7.4" />
+  <Sdk Name="Duxel.Dsl" Version="0.7.6" />
   <PropertyGroup>
     <TargetFramework>net11.0</TargetFramework>
     <OutputType>Exe</OutputType>
@@ -119,7 +119,7 @@ view:
 
 ## Duxel.Dsl 사용
 
-아래 파일 기반 앱은 배포된 **0.7.3**을 사용합니다. 이 버전에서 이름을 짧게 쓰려면 각 그룹을 직접 가져옵니다. 0.7.4에서는 [공통 위젯 예제](#공통-위젯으로-시작하기)처럼 가져올 그룹을 생략할 수 있습니다.
+아래 파일 기반 앱은 배포된 **0.7.3**을 사용합니다. 이 버전에서 이름을 짧게 쓰려면 각 그룹을 직접 가져옵니다. 0.7.6에서는 [공통 위젯 예제](#공통-위젯으로-시작하기)처럼 가져올 그룹을 생략할 수 있습니다.
 
 Fluent 2를 쓰려면 아래처럼 참조하고 `.duxel` 화면에 `using: [Fluent, Dux]`를 적습니다.
 
@@ -137,7 +137,7 @@ Material 3를 쓰려면 아래처럼 참조하고 `.duxel` 화면에 `using: [Ma
 
 두 경우 모두 `Duxel.Generated.Views`의 `DslHost.Run(options, args)`로 앱을 실행합니다. 기존 앱을 `Duxel.Dsl`이 포함된 릴리스로 올릴 때는 `Duxel.FluentDsl` 참조를 `Duxel.Dsl`로 바꾸고 위젯 패키지도 같은 버전으로 맞춥니다. 기존 `.duxel` 파일과 `using` 선언은 그대로 쓸 수 있습니다. 기존 앱의 `FluentDslHost.Run` 호출도 동작합니다.
 
-0.7.3에서 Liquid Glass를 쓰려면 `Duxel.Dsl`과 `Duxel.LiquidGlass`를 0.7.3으로 맞추고 `using: [Dux, Glass]`를 추가하세요. [0.7.4 예제](liquid-glass.ko.md#yaml로-화면-만들기)는 `Glass`만 가져옵니다.
+0.7.3에서 Liquid Glass를 쓰려면 `Duxel.Dsl`과 `Duxel.LiquidGlass`를 0.7.3으로 맞추고 `using: [Dux, Glass]`를 추가하세요. [0.7.6 예제](liquid-glass.ko.md#yaml로-화면-만들기)는 `Glass`만 가져옵니다.
 
 같은 결과를 재현하려면 위 예제처럼 두 패키지의 버전을 고정하세요. 최신 안정판을 받으려면 두 참조의 버전을 모두 `@*`로 바꾸고, 미리 보기까지 포함하려면 `@*-*`를 쓰세요. [NuGet의 유동 버전](https://learn.microsoft.com/ko-kr/nuget/concepts/dependency-resolution#floating-versions)을 쓰면 패키지마다 다른 버전이 선택될 수 있습니다. 새 버전을 확인할 때는 시작 파일이 있는 폴더에서 아래 명령을 실행하세요. 두 패키지의 버전이 맞는지 확인한 뒤 앱을 다시 시작하세요.
 
@@ -155,7 +155,7 @@ Linux에서는 이 명령에도 `-- "$(fc-match -f '%{file}' sans-serif)"`를 �
 
 [FBA 진입 파일](../samples/fba/fluent_dsl/app.cs)은 `DuxelViewFiles=Views/**/*.duxel`로 YAML 화면 6개를, `#:include Actions/*.cs`로 C# 동작 파일을 포함합니다. 경로는 진입 파일을 기준으로 적습니다. 개별 YAML 경로를 세미콜론으로 나눠 지정할 수도 있습니다. 패키지는 YAML을 컴파일러와 파일 감시에 전달합니다. 프로젝트 파일을 쓰는 앱에서는 `AdditionalFiles`로 YAML 파일을 지정할 수 있습니다.
 
-운영체제마다 같은 진입 파일에서 `DslHost.Run(options, args)`를 호출합니다. 빌드할 때 패키지가 운영체제에 맞는 호스트를 선택합니다. 런타임 식별자를 지정하면 해당 대상을 따릅니다. Linux에서는 명령줄로 설치된 글꼴을 받습니다. 0.7.4 소스에서는 macOS에서 [AppKit과 Metal을 쓰는 호스트](macos.ko.md)를 선택합니다. Mac에서 실행하려면 이 소스로 만든 패키지를 같은 버전으로 맞추세요. macOS 전용 위젯을 짧은 이름으로 쓸 때는 `using: [Glass]`를 추가하면 됩니다.
+운영체제마다 같은 진입 파일에서 `DslHost.Run(options, args)`를 호출합니다. 빌드할 때 패키지가 운영체제에 맞는 호스트를 선택합니다. 런타임 식별자를 지정하면 해당 대상을 따릅니다. Linux에서는 명령줄로 설치된 글꼴을 받습니다. 0.7.6 소스에서는 macOS에서 [AppKit과 Metal을 쓰는 호스트](macos.ko.md)를 선택합니다. Mac에서 실행하려면 이 소스로 만든 패키지를 같은 버전으로 맞추세요. macOS 전용 위젯을 짧은 이름으로 쓸 때는 `using: [Glass]`를 추가하면 됩니다.
 
 | 메뉴 | 해 볼 동작 | YAML |
 | --- | --- | --- |
@@ -207,11 +207,11 @@ view:
 | `Slider` | `label`과 실수 상태에 연결할 `value`를 지정합니다. `minimum`, `maximum`, `step`, `width`를 조절할 수 있습니다. |
 | `ProgressBar` | `label`, 0~1 사이의 값을 읽을 `progress`, 선택 속성 `width` |
 
-0.7.4에서 이 화면은 현재 테마를 따릅니다. Fluent 2 전용 입력란이 필요한 곳에서는 `Fluent.Input`을 쓰세요. 파일 전체에서 짧게 `Input`으로 쓰려면 `using: [Fluent]`를 추가합니다. 이때 `Button`도 Fluent 2 버튼을 가리킵니다. 공통 버튼을 유지하려면 그 자리에 `Widget.Button`을 쓰세요.
+0.7.6에서 이 화면은 현재 테마를 따릅니다. Fluent 2 전용 입력란이 필요한 곳에서는 `Fluent.Input`을 쓰세요. 파일 전체에서 짧게 `Input`으로 쓰려면 `using: [Fluent]`를 추가합니다. 이때 `Button`도 Fluent 2 버튼을 가리킵니다. 공통 버튼을 유지하려면 그 자리에 `Widget.Button`을 쓰세요.
 
 ### 한 화면에 두 테마를 함께 표시하기
 
-테마를 전환할 때는 패키지를 여러 개 참조해도 `Text`로 충분합니다. 두 테마의 위젯을 동시에 표시하려면 아래처럼 이름을 구분하세요. 이 예제는 0.7.4에서 앱이 `Duxel.Fluent2`와 `Duxel.Material3`를 모두 참조할 때 동작합니다.
+테마를 전환할 때는 패키지를 여러 개 참조해도 `Text`로 충분합니다. 두 테마의 위젯을 동시에 표시하려면 아래처럼 이름을 구분하세요. 이 예제는 0.7.6에서 앱이 `Duxel.Fluent2`와 `Duxel.Material3`를 모두 참조할 때 동작합니다.
 
 ~~~yaml
 schema: 1
@@ -321,7 +321,7 @@ Fluent `TextField`에서 `inputOptions: { preserveLineBreaks: true }`를 지정�
 
 ## 다른 .duxel 파일에서 위젯 재사용하기
 
-`component`로 정의한 위젯은 같은 프로젝트의 다른 화면에서 이름으로 배치할 수 있습니다. 0.7.4에서는 아래 두 파일 모두 `using` 없이 공통 위젯과 레이아웃을 사용합니다.
+`component`로 정의한 위젯은 같은 프로젝트의 다른 화면에서 이름으로 배치할 수 있습니다. 0.7.6에서는 아래 두 파일 모두 `using` 없이 공통 위젯과 레이아웃을 사용합니다.
 
 `StatusCard.duxel`
 

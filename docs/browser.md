@@ -139,6 +139,14 @@ dotnet publish samples/Duxel.Gallery.Browser -c Release -p:DuxelGalleryVerificat
 node scripts/Test-GalleryBrowser.cjs artifacts/gallery-verification/wwwroot artifacts/browser-interactions --verify
 ```
 
+To compare the verification build with the [desktop Gallery](gallery-navigation.md), capture the same pages and language on both. Set `DUXEL_GALLERY_SHELL_THEME` and `DUXEL_GALLERY_START_THEME` to the same theme name for the toolbar and common widgets.
+
+```bash
+node scripts/Test-GalleryBrowser.cjs artifacts/gallery-verification/wwwroot artifacts/browser-en --capture-pages en Widget.Switch "macOS / SearchBox"
+```
+
+Omit the page IDs after the language code to capture every page. Use a new output directory for each run. `pages.json` records each screenshot, renderer and missing texture count. `--verify` also checks the toolbar’s switch and label alignment and tests the search field’s focus outline while typing and clearing text.
+
 The test checks for a single Wasm module with native exports. It exercises touch scrolling, long press, copy and menu navigation in Chromium. The test serves the app below a subpath, opens every Gallery page, checks for browser errors and missing textures, and exercises text composition, buttons, resizing, nested clips, particles, 3D shadows and post-processing. It saves screenshots and page timings. By default the test uses the browser’s graphics configuration and prints the active renderer. Use `DUXEL_RENDERER=webgpu` to require automatic selection of WebGPU and `DUXEL_RENDERER=webgl2` to force the compatibility pass. Set `DUXEL_BROWSER=msedge` for Edge. With Playwright's matching browser downloads installed, `firefox` and `webkit` run the same tests with Korean text insertion. The composition preview uses the Chromium DevTools protocol on Chrome and Edge. Set `DUXEL_WEBGL=software` on Chromium to check SwiftShader as well. Verify both rendering paths when changing shaders.
 
 The [recovery test](../scripts/Test-BrowserRecovery.cjs) injects frame exceptions, graphics errors and device losses into a published Gallery with both renderers. It works with public output.

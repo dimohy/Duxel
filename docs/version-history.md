@@ -1,5 +1,12 @@
 # Duxel version history
 
+## 0.7.6
+
+- The Gallery keeps the selected menu item in view when you switch themes. The Liquid Glass toolbar now uses the same size and type style for all four switches and aligns the settings icon with them.
+- Liquid Glass aligns single-line labels with the visible switch and checkbox marks. Focused search fields draw the full rounded outline. Material 3 controls use their text style when measuring a single line.
+- The web Gallery matches desktop Hangul widths and weights more closely. The browser now measures its base font to preserve line spacing and button height in the **Widgets and input** example.
+- The [Mac setup guide](macos.md) covers the Metal launcher and packaging. [Desktop](gallery-navigation.md) and [web](browser.md) captures can use matching languages and themes. The YAML editor check now covers pasted Windows line endings on every desktop.
+
 ## 0.7.5
 
 - In the Gallery's Liquid Glass theme, the **Light mode** switch in the title bar keeps its full rounded outline when you press and hold it. The thumb can expand beyond the track without moving the label or enlarging the click target.

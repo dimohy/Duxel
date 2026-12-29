@@ -10,7 +10,7 @@ import { createFrameRate } from "./frame-rate.js";
 
 /** Start an actual .NET entry point. Assets are relative to this module, including in a subdirectory. */
 export async function start(canvas, status, contacts = null) {
-    const text = createTextServices();
+    const text = createTextServices(canvas.style.fontFamily);
     const query = new URLSearchParams(location.search);
     const events = new AbortController();
     const { signal } = events;

@@ -21,7 +21,7 @@ For a specific widget, find its `ReferenceComponent` in the [TSV](material3-cove
 
 [Search](#search) · [Text fields](#text-fields) · [Menus](#selection-and-menus) · [Buttons](#buttons-and-floating-toolbars) · [Themes](#themes-and-surfaces) · [Dialogs](#dialogs-date-and-time)
 
-The YAML examples use Duxel 0.7.4 with one `using: [Material]` declaration for short widget and state type names. [Material 3 sample](../samples/Duxel.Material3.Sample/MaterialFilters.duxel) · [YAML naming rules](dsl.md#start-with-common-widgets)
+The YAML examples use Duxel 0.7.6 with one `using: [Material]` declaration for short widget and state type names. [Material 3 sample](../samples/Duxel.Material3.Sample/MaterialFilters.duxel) · [YAML naming rules](dsl.md#start-with-common-widgets)
 
 ## Chips
 

@@ -23,6 +23,29 @@
             await openPage();
         }
 
+        async function loadHangul() {
+            // Prefer the same Hangul metrics as the desktop Noto Sans CJK.
+            // Malgun Gothic uses a full em instead of 920 units per em. Scale
+            // only those glyphs, leaving Latin and punctuation untouched.
+            const unicodeRange = "U+1100-11FF,U+3130-318F,U+A960-A97F,U+AC00-D7FF";
+            // GalleryText.ConfigureFonts uses one regular CJK face for every
+            // weight. Avoid synthetic bold and pin the axis on variable fonts.
+            const hangul = { unicodeRange, weight: "100 900", variationSettings: '"wght" 400' };
+            const faces = [new FontFace("GalleryHangul",
+                'local("Noto Sans KR"), local("Noto Sans CJK KR")', hangul)];
+            if ("sizeAdjust" in FontFace.prototype)
+                faces.push(new FontFace("GalleryHangul", 'local("Malgun Gothic")', { ...hangul, sizeAdjust: "92%" }));
+            for (const face of faces) {
+                try {
+                    return await face.load();
+                } catch (error) {
+                    // Local fonts can be unavailable or blocked by the browser.
+                    if (error.name !== "NetworkError" && error.name !== "NotAllowedError") throw error;
+                }
+            }
+            return null;
+        }
+
         async function openPage() {
             try {
                 const asset = await globalThis.duxelPreview ?? (path => path);
@@ -33,9 +56,16 @@
                 const cjk = new FontFace("GalleryCJK",
                     'local("Malgun Gothic"), local("Apple SD Gothic Neo"), local("Noto Sans CJK KR"), ' +
                     `url("${asset("./fonts/NotoSansCJKsc-Regular.otf")}") format("opentype")`);
-                const [{ start }, fallback] = await Promise.all([import(asset("./duxel/duxel.js")), windmill ? null : cjk.load()]);
+                const [{ start }, fallback, hangul] = await Promise.all([
+                    import(asset("./duxel/duxel.js")), windmill ? null : cjk.load(), windmill ? null : loadHangul()
+                ]);
                 if (fallback) document.fonts.add(fallback);
-                const site = await start(document.querySelector("#duxel"), status);
+                const canvas = document.querySelector("#duxel");
+                if (hangul) {
+                    document.fonts.add(hangul);
+                    canvas.style.fontFamily = '"Segoe UI", GalleryHangul, system-ui, "Malgun Gothic", GalleryCJK, sans-serif';
+                }
+                const site = await start(canvas, status);
                 const gallery = site.exports.GallerySite;
                 if (windmill) {
                     window.windmill = gallery.Weather;

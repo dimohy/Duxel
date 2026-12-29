@@ -7,6 +7,11 @@ namespace Duxel.Browser;
 /// <summary>Preserve transitions even when press and release arrive before a single animation frame.</summary>
 internal sealed partial class BrowserInput : IUiClipboard, IUiDeferredPaste, IUiImeHandler
 {
+    private static readonly UiTextSettings TextSettings = UiTextSettings.Default with
+    {
+        LineHeightScale = new Duxel.App.DuxelFrameOptions().LineHeightScale
+    };
+
     private readonly List<UiInputState> _pending = [];
     private readonly HashSet<UiKey> _held = [];
     private UiVector2 _position = new(-1000, -1000);
@@ -150,12 +155,12 @@ internal sealed partial class BrowserInput : IUiClipboard, IUiDeferredPaste, IUi
     internal void BeginFrame(UiContext context, UiFrameInfo frame, UiRect clip)
     {
         if (_pending.Count == 0)
-            context.NewFrame(frame, Snapshot(), clip, UiTextSettings.Default);
+            context.NewFrame(frame, Snapshot(), clip, TextSettings);
         else
         {
             if (_pending[^1].MousePosition != _position)
                 _pending.Add(Snapshot());
-            context.NewInputBatch(frame, _pending.ToArray(), clip, UiTextSettings.Default);
+            context.NewInputBatch(frame, _pending.ToArray(), clip, TextSettings);
             _pending.Clear();
         }
     }

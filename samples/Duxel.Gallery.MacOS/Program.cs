@@ -58,6 +58,7 @@ catch (ArgumentException error)
     Console.Error.WriteLine(error.Message);
     return 2;
 }
+fonts = ObserverPresentationVerificationScreen.CaptureFonts(fonts, language);
 using var locale = GalleryText.Use(language ?? GalleryLanguage.Korean);
 bool pages = args is ["--verify-pages", _, _, ..];
 bool verify = pages || args is ["--verify" or "--verify-live-holidays", _];
@@ -69,8 +70,7 @@ if (args.Length != 0 && !(verify || click || list || bench))
     Console.Error.WriteLine("Invalid Gallery verification arguments. Use --list-pages to list available pages.");
     return 2;
 }
-using var observer = args.Length == 0 ? null : new ObserverScreen(services, session, language ?? GalleryLanguage.Korean);
-observer?.ApplyStartThemes();
+using var observer = args.Length == 0 ? null : ObserverPresentationVerificationScreen.CreateObserver(services, session, language);
 if (list)
 {
     foreach (var title in observer!.PageTitles) Console.WriteLine(title);

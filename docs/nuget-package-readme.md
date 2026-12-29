@@ -2,7 +2,7 @@
 
 Use C# to build a retained widget tree, draw in immediate mode or combine the two. Windows and Linux use Vulkan. The macOS host uses Metal.
 
-For an app targeting Windows or macOS, add `<Sdk Name="Duxel.App" Version="0.7.4" />` inside a `Microsoft.NET.Sdk` project, or use `Duxel.Dsl` as the additional SDK for YAML. Restore chooses Fluent 2 on Windows and Liquid Glass on macOS. For an Android target, the SDK adds Material 3 controls. An Android rendering host is not included.
+For an app targeting Windows or macOS, add `<Sdk Name="Duxel.App" Version="0.7.6" />` inside a `Microsoft.NET.Sdk` project, or use `Duxel.Dsl` as the additional SDK for YAML. Restore chooses Fluent 2 on Windows and Liquid Glass on macOS. For an Android target, the SDK adds Material 3 controls. An Android rendering host is not included.
 
 ```csharp
 using Duxel.App;

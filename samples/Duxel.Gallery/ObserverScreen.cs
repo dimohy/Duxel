@@ -170,16 +170,18 @@ internal sealed partial class ObserverScreen : UiScreen, IDisposable
     private readonly UiWidget _options;
     private readonly GlassThemeScope _glassScope = new();
     private readonly List<GalleryChoice> _themedControls = [];
-    private readonly UiSizedBox? _toolbar;
+    private readonly UiWidget? _toolbarSwitches;
+    private readonly UiConstrainedBox? _toolbar;
     private readonly UiScrollView? _toolbarScroll;
-    private readonly UiWidget? _headerActions;
+    private readonly UiPadding? _headerActions;
     private readonly UiWidget? _pageStatus;
     private readonly UiWidget? _windowTitle;
     private readonly UiFluentDialog? _settings;
     private UiImmediateContext? _currentUi;
     private string _rendererStatus = "";
     private string _rateStatus = "";
-    private bool _showRatesOnly;
+    private string _briefStatus = "";
+    private string? _toolbarSummary;
     internal int ClickCount => _controls.ClickCount;
     internal float ControlsValue
     {
@@ -192,6 +194,7 @@ internal sealed partial class ObserverScreen : UiScreen, IDisposable
     internal void FreezeDiagnosticsForMeasurement()
     {
         FreezeDiagnosticText = true;
+        _briefStatus = "250 FPS";
         _rateStatus = "250.0 FPS · 4.00ms";
         _rendererStatus = "250.0 FPS · 4.00ms | P 100 · D 1 · U 4.0KB · C 0";
     }
@@ -234,7 +237,7 @@ internal sealed partial class ObserverScreen : UiScreen, IDisposable
                 var origin = new UiVector2((start.X + end.X) / 2, (start.Y + end.Y) / 2);
                 _currentUi.RequestTheme(theme, new UiThemeTransition(origin));
             });
-        UiWidget ThemeSwitch(bool showLabel = true)
+        UiWidget ThemeSwitch(bool showLabel = true, bool compact = false)
         {
             var material = Material.Switch(showLabel ? themeLabel : string.Empty, scheme);
             if (!showLabel) material.AccessibleName = themeLabel;
@@ -242,7 +245,7 @@ internal sealed partial class ObserverScreen : UiScreen, IDisposable
                 UiSwitchIcon.Create<GalleryLightThemeIcon>(new(128, 69, 0), new(255, 232, 169))),
                 material,
                 Glass.Switch(showLabel ? GalleryText.Get("Light mode") : string.Empty, scheme,
-                    new(Size: GlassSize.Small, AccessibleName: themeLabel)));
+                    new(Size: compact ? GlassSize.Small : GlassSize.Medium, AccessibleName: themeLabel)));
         }
         var statusHint = OperatingSystem.IsMacOS()
             ? GalleryText.Get("UI FPS excludes idle time. Metal FPS counts presentations per second. With V-Sync off, this can exceed the display refresh rate.")
@@ -251,7 +254,7 @@ internal sealed partial class ObserverScreen : UiScreen, IDisposable
             ? GalleryText.Get("FPS counts frames submitted per active second. The display has its own refresh rate. Turn off V-Sync and Event-driven mode to measure throughput.")
                 + "\n" + GalleryText.Get("P frames submitted / D draw calls / U bytes uploaded / C cache hits")
             : GalleryText.Get("P : presentations / D : draw calls / U : uploaded bytes / C : cache hits");
-        var status = Fluent.Tooltip(Fluent.Caption1(() => _showRatesOnly ? _rateStatus : _rendererStatus),
+        var status = Fluent.Tooltip(Fluent.Caption1(() => _toolbarSummary ?? _rendererStatus),
             statusHint, ToolbarTooltipOptions);
         UiWidget Toggle(string text,UiBinding<bool> value) =>
             Widget.Switch(text, value);
@@ -348,13 +351,15 @@ internal sealed partial class ObserverScreen : UiScreen, IDisposable
         }
         else
         {
-            _headerActions = headerActions;
-            _toolbar = Dux.SizedBox(Dux.Row(new(Spacing : 16, CrossAxisAlignment : UiCrossAxisAlignment.Center),
-                Dux.Expanded(status), VSync(), EventMode(), Repaint()));
+            _headerActions = Dux.Padding(headerActions, default);
+            _toolbarSwitches = Dux.Row(new(Spacing: 16, MainAxisSize: UiMainAxisSize.Min, CrossAxisAlignment: UiCrossAxisAlignment.Center),
+                VSync(), EventMode(), Repaint());
+            _toolbar = Dux.ConstrainedBox(Dux.Row(new(Spacing: 16, CrossAxisAlignment: UiCrossAxisAlignment.Center),
+                Dux.Expanded(status), _toolbarSwitches), new(0, float.PositiveInfinity, 0, float.PositiveInfinity));
             _toolbarScroll = Dux.ScrollView(_toolbar, new(UiScrollAxis.Horizontal));
             _toolbarScroll.AccessibleName = GalleryText.Get("Gallery status and options");
             _options = Dux.Column(new(Spacing : 8, MainAxisSize : UiMainAxisSize.Min),
-                Dux.Row(new(Spacing : 16, CrossAxisAlignment : UiCrossAxisAlignment.Start), Dux.Expanded(_toolbarScroll), headerActions), Fluent.Divider());
+                Dux.Row(new(Spacing : 16, CrossAxisAlignment : UiCrossAxisAlignment.Center), Dux.Expanded(_toolbarScroll), _headerActions), Fluent.Divider());
         }
         var catalog = new CatalogPage();
         _widgetTheme = new(() => WidgetTheme.Name, value =>
@@ -474,7 +479,7 @@ internal sealed partial class ObserverScreen : UiScreen, IDisposable
         _compactHeader = OperatingSystem.IsBrowser() && openSettings is not null
             ? Dux.Row(new(Spacing : 4, CrossAxisAlignment : UiCrossAxisAlignment.Center),
                 HeaderButton<GalleryNavigationIcon>(navigationLabel, OpenNavigation), title,
-                Dux.Expanded(new HeaderThemeSwitch(ThemeSwitch(), ThemeSwitch(showLabel: false))),
+                Dux.Expanded(new HeaderThemeSwitch(ThemeSwitch(compact: true), ThemeSwitch(showLabel: false, compact: true))),
                 HeaderButton<SettingsTabIcon>(GalleryText.Get("Settings"), openSettings))
             : Dux.Row(new(Spacing : 12, CrossAxisAlignment : UiCrossAxisAlignment.Center),
                 Widget.Button(navigationLabel, OpenNavigation), Dux.Expanded(title));
@@ -617,13 +622,16 @@ internal sealed partial class ObserverScreen : UiScreen, IDisposable
                 // frame, not the running cadence. Show the cost until a sample is ready.
                 double elapsed = System.Diagnostics.Stopwatch.GetElapsedTime(_firstFrameStart).TotalSeconds;
                 double first = Math.Max(0, elapsed - ui.HostIdleWaitSeconds);
-                _performance = GalleryText.Format("First frame {0} ms", (first * 1000).ToString("F0"));
+                var milliseconds = (first * 1000).ToString("F0");
+                _performance = GalleryText.Format("First frame {0} ms", milliseconds);
+                _briefStatus = milliseconds + " ms";
                 _fps = new();
                 rateChanged = true;
             }
             else if (_fps.TickExcludingIdle(ui.HostIdleWaitSeconds) is { Updated: true } fps)
             {
                 _performance = $"{fps.Fps:F1} FPS · {fps.ElapsedSeconds * 1000d / fps.Frames:F2}ms";
+                _briefStatus = $"{fps.Fps:F0} FPS";
                 rateChanged = true;
             }
         }
@@ -678,15 +686,24 @@ internal sealed partial class ObserverScreen : UiScreen, IDisposable
         BeginToolbarProfile();
         if (!compactBrowser && _toolbar is { } toolbar && _toolbarScroll is { } scroll && _headerActions is { } header)
         {
-            var themeSize = header.MeasureConstrained(ui, new(0, float.PositiveInfinity, 0, float.PositiveInfinity));
-            var statusWidth = MathF.Max(1, ui.GetContentRegionAvail().X - themeSize.X - 16);
-            var toolbarWidth = MathF.Max(720, statusWidth);
-            // Reserve space for both Mac frame rates before the fixed-width switches.
-            _showRatesOnly = metrics.DisplayedSequence.HasValue && toolbarWidth < 940;
-            toolbar.Options = new(Width: toolbarWidth);
-            var toolbarSize = toolbar.MeasureConstrained(ui, new(0, float.PositiveInfinity, 0, float.PositiveInfinity));
-            scroll.Options = new(UiScrollAxis.Horizontal, Width: statusWidth,
-                Height: toolbarSize.Y + (statusWidth < toolbarWidth ? ui.GetFrameHeightWithSpacing() : 0));
+            var loose = new UiBoxConstraints(0, float.PositiveInfinity, 0, float.PositiveInfinity);
+            var themeSize = header.Child!.MeasureConstrained(ui, loose);
+            var viewportWidth = MathF.Max(1, ui.GetContentRegionAvail().X - themeSize.X - 16);
+            // Switches vary by language, theme and text scale. Shorten the
+            // counters first and keep a stable width as the numbers change.
+            var switchWidth = _toolbarSwitches!.MeasureConstrained(ui, loose).X + 16;
+            var showMetal = metrics.DisplayedSequence.HasValue;
+            var toolbarWidth = MathF.Max(viewportWidth, switchWidth + (showMetal ? 240 : 64) * ui.TextScale);
+            var counterWidth = (toolbarWidth - switchWidth) / ui.TextScale;
+            _toolbarSummary = counterWidth < 148 && !showMetal ? _briefStatus
+                : counterWidth < (showMetal ? 460 : 320) ? _rateStatus : null;
+            // Center both groups on the controls, excluding the space reserved
+            // below the scrolling group for a horizontal scrollbar.
+            toolbar.Options = new(toolbarWidth, toolbarWidth, themeSize.Y, float.PositiveInfinity);
+            var toolbarSize = toolbar.MeasureConstrained(ui, loose);
+            var gutter = viewportWidth < toolbarWidth ? ui.ScrollViewScrollbarThickness : 0;
+            header.Options = new(0, 0, 0, gutter);
+            scroll.Options = new(UiScrollAxis.Horizontal, Width: viewportWidth, Height: toolbarSize.Y + gutter);
         }
         if (!controlsInTitleBar && !compactBrowser)
             _options.Render(ui);

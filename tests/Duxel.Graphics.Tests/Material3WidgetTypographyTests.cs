@@ -87,12 +87,21 @@ internal static class Material3WidgetTypographyTests
         check(shape.MenuShape is { CutCorners: true, Corners: { TopLeft: 12 } } && shape.ExplicitMenuShape is { CutCorners: false, Radius: 0 },
             "A dropdown uses the current ExtraSmall outline and retains an explicit rectangular outline");
 
+        // The font rasterizer's ink or texture height must not become line
+        // spacing. In particular, every slider adds one default text line.
+        using var plainText = Material.Text("Threshold");
+        using var plainSlider = Material.Slider("Threshold", new UiState<float>(.5f).Binding, 0, 1);
         using var plainButton = Material.Button("Preview", NoAction);
         UiVector2 plainSize = default, themedSize = default, restoredSize = default;
         using var empty = Dux.SizedBox();
         Frame(empty, ui =>
         {
             var limits = new UiBoxConstraints(0, 320, 0, 180);
+            var label = plainText.MeasureConstrained(ui, limits);
+            var slider = plainSlider.MeasureConstrained(ui, limits with { MaxHeight = float.PositiveInfinity });
+            check(label.Y == 20 && slider.Y == 70, $"Default Material text uses the BodyMedium line height ({label.Y}, slider {slider.Y})");
+            using (ui.BeginFluentProvider(new(shape.Theme)))
+                check(plainText.MeasureConstrained(ui, limits).Y == 28, "Default Material text follows the theme's BodyMedium override");
             plainSize = plainButton.MeasureConstrained(ui, limits);
             using (ui.BeginFluentProvider(new(shape.Theme)))
                 themedSize = plainButton.MeasureConstrained(ui, limits);

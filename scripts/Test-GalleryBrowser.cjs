@@ -1,5 +1,6 @@
 // node scripts/Test-GalleryBrowser.cjs path/to/wwwroot new-artifact-folder [--verify]
-// Use --verify only with a DuxelGalleryVerification=true build.
+// Append --capture-pages <en|ko|ja|zh-Hans> [page IDs...] instead of --verify for a visual audit.
+// Both options require a DuxelGalleryVerification=true build.
 // Checks the native WebAssembly module, compressed resources and browser rendering surface.
 const { strict: assert } = require("node:assert");
 const { once } = require("node:events");
@@ -21,8 +22,10 @@ const types = {
     ".png": "image/png", ".svg": "image/svg+xml", ".otf": "font/otf"
 };
 
-const verify = process.argv[4] === "--verify";
-assert(verify || process.argv.length === 4, "Use wwwroot outputDirectory [--verify]");
+const capture = process.argv[4] === "--capture-pages";
+const verify = capture || process.argv[4] === "--verify";
+assert(capture ? ["en", "ko", "ja", "zh-Hans"].includes(process.argv[5]) : process.argv.length === (verify ? 5 : 4),
+    "Use wwwroot outputDirectory [--verify | --capture-pages language [page IDs...]]");
 
 async function checkWebHeader(page, korean) {
     const version = fs.readFileSync(path.join(__dirname, "../Directory.Build.props"), "utf8")
@@ -158,6 +161,42 @@ async function exercise(page, base) {
             title + " did not paint the screen: " + JSON.stringify(info.renderer));
         assert.equal(errors.length, 0, title + "\n" + errors.slice(0, 4).join("\n"));
         return info.renderer;
+    }
+    if (capture) {
+        const language = process.argv[5];
+        const query = new URLSearchParams({ lang: language, theme: "dark",
+            galleryTheme: process.env.DUXEL_GALLERY_SHELL_THEME || "Fluent 2",
+            widgetTheme: process.env.DUXEL_GALLERY_START_THEME || "Fluent 2" });
+        await page.setViewportSize({ width: 1440, height: 900 });
+        await page.emulateMedia({ reducedMotion: "reduce" });
+        await open("?" + query);
+        const pages = await page.evaluate(() => gallery.pages());
+        const titles = process.argv.length > 6 ? process.argv.slice(6) : pages;
+        assert(titles.length > 0 && new Set(titles).size === titles.length, "Expected distinct page IDs");
+        for (const title of titles) assert(pages.includes(title), "Unknown page: " + title);
+        const report = [];
+        for (const title of titles) {
+            if (await page.evaluate(() => gallery.selection()) !== title) await select(title);
+            // Let the browser composite the new frame, including newly loaded text.
+            await page.evaluate(async () => {
+                await document.fonts.ready;
+                await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+            });
+            const name = String(report.length + 1).padStart(3, "0") + "-" + language;
+            await snapshot(name);
+            const info = await page.evaluate(() => ({
+                title: gallery.selection(), backend: duxel.stats.renderer.backend,
+                missing: duxel.stats.renderer.missing, nodes: duxel.semantics().length
+            }));
+            assert.equal(info.title, title);
+            if (expected) assert.equal(info.backend, expected, title);
+            assert(info.nodes > 0 && info.missing === 0, title);
+            assert.equal(errors.length, 0, errors.slice(0, 4).join("\n"));
+            report.push({ ...info, screenshot: name + ".png" });
+        }
+        fs.writeFileSync(path.join(output, "pages.json"), JSON.stringify(report, null, 2));
+        console.log("Captured", report.length, "pages", query.toString());
+        return;
     }
     await open("?lang=ko");
     await checkWebHeader(page, true);
@@ -346,6 +385,16 @@ async function exercise(page, base) {
 
     await open("?lang=ko&theme=light&page=Widgets%20and%20input");
     await waitFor(() => duxel.semantics().some(n => n.name === "물약 사용" && n.role === "Button"));
+    // The desktop frame height is 1.2 lines at 16 px plus 7 px of padding
+    // on each side. A blank atlas must not collapse the browser's line box.
+    const expectedHeight = await page.evaluate(() => {
+        const ctx = document.createElement("canvas").getContext("2d");
+        ctx.font = "2048px " + (document.querySelector("#duxel").style.fontFamily || "system-ui, sans-serif");
+        const m = ctx.measureText("Hg");
+        return ((m.fontBoundingBoxAscent || 2048) + (m.fontBoundingBoxDescent || 512)) / 2048 * 16 * 1.2 + 14;
+    });
+    const clear = await element("지우기", "Button");
+    assert(Math.abs(clear.h - expectedHeight) < .5, `Immediate button height: ${clear.h} vs ${expectedHeight}`);
     await snapshot("immediate-player");
     await click("물약 사용", "Button");
     await waitFor(() => duxel.semantics().some(n => n.value?.includes("int uses = 1;")));
@@ -597,6 +646,70 @@ async function exercise(page, base) {
     await page.keyboard.insertText("ａ");
     await waitFor(() => duxel.semantics().some(n => n.name === "Search" && n.value === "ａ"));
     await page.keyboard.press("Escape");
+
+    for (const theme of ["Fluent 2", "Material 3", "Liquid Glass"]) {
+        const query = new URLSearchParams({ lang: "en", theme: "dark", galleryTheme: theme,
+            widgetTheme: theme, page: "macOS / SearchBox" });
+        await open("?" + query);
+        let wide;
+        for (const width of [1440, 860, 1280]) {
+            await page.setViewportSize({ width, height: 900 });
+            await waitFor(w => duxel.stats.size[0] === w &&
+                duxel.semantics().some(n => n.name === "Settings" && n.x + n.w > w - 16 && n.x + n.w <= w), width);
+            const controls = await page.evaluate(() => duxel.semantics().filter(n => n.y < 60 &&
+                (n.role === "Switch" || n.role === "Button" && n.name === "Settings")));
+            if (width === 1440) wide = new Map(controls.map(n => [n.name, n.w]));
+            if (width === 1280) for (const n of controls)
+                assert(Math.abs(n.w - wide.get(n.name)) <= .5, theme + " clips " + n.name + " after resizing");
+            if (theme === "Liquid Glass" && width !== 860) {
+                const encoded = (await page.screenshot()).toString("base64");
+                const offsets = await page.evaluate(inspectPixels, { encoded, check: "toolbar-ink", box: controls });
+                assert(offsets.length === 5 && offsets.every(v => Math.abs(v) <= 1),
+                    `Liquid Glass toolbar ink at ${width}: ${offsets.join(", ")}`);
+            }
+            const centers = controls.map(n => n.y + n.h / 2);
+            assert(controls.some(n => n.name === "V-Sync") && controls.some(n => n.name === "Toggle theme")
+                && (width === 860 || controls.length === 5), theme + " missing toolbar controls at " + width);
+            assert(Math.max(...centers) - Math.min(...centers) <= .5,
+                theme + " toolbar centers at " + width + ": " + centers.join(", "));
+        }
+    }
+    const search = await element("Search", "SearchBox");
+    async function checkFocusRing(focused, box = search) {
+        const encoded = (await page.screenshot()).toString("base64");
+        const edges = await page.evaluate(inspectPixels, { encoded, check: "search-ring", box });
+        assert(edges.every(v => focused ? v >= .9 : v === 0), "Search ring coverage: " + edges.join(", "));
+    }
+    await checkFocusRing(false);
+    await click("Search", "SearchBox");
+    await waitFor(() => document.activeElement.tagName === "TEXTAREA");
+    await checkFocusRing(true);
+    await page.keyboard.insertText("서울");
+    await waitFor(() => duxel.semantics().some(n => n.role === "SearchBox" && n.value === "서울"));
+    await checkFocusRing(true);
+    await click("Clear search", "Button");
+    await waitFor(() => duxel.semantics().some(n => n.name === "Search" && !n.value));
+    await checkFocusRing(true);
+    await page.mouse.click(search.x - 2, search.y + search.h / 2);
+    await waitFor(() => !duxel.semantics().some(n => n.role === "SearchBox" && n.focus));
+    await checkFocusRing(false);
+
+    // The navigation column has different clipping parents from the example.
+    await open("?" + new URLSearchParams({ lang: "ko", theme: "light", galleryTheme: "Liquid Glass",
+        page: "macOS / SearchBox" }));
+    const menuSearch = await element("갤러리 메뉴 검색", "SearchBox");
+    await click(menuSearch.name, menuSearch.role);
+    // A pending resize or hover frame can precede the frame that transfers IME focus.
+    await waitFor(() => document.activeElement.tagName === "TEXTAREA");
+    await page.keyboard.insertText("버튼");
+    await waitFor(name => duxel.semantics().some(n => n.name === name && n.value === "버튼"), menuSearch.name);
+    await checkFocusRing(true, menuSearch);
+    await page.keyboard.press("Escape");
+    await waitFor(name => duxel.semantics().some(n => n.name === name && !n.value), menuSearch.name);
+    await click("검색", "SearchBox");
+    await checkFocusRing(false, menuSearch);
+    await checkFocusRing(true, await element("검색", "SearchBox"));
+    await open("?lang=en&theme=light");
 
     const pages = await page.evaluate(() => gallery.pages());
     assert.equal(pages.filter(page => page.startsWith("Liquid Glass / ")).length, 21);
@@ -969,6 +1082,48 @@ function inspectPixels({ encoded, check, box, viewport }) {
                 }
             }
             return count;
+        }
+        if (check === "toolbar-ink") {
+            // Measure the painted thumb, glyphs and gear. A line box can be
+            // centered while its fallback font sits several pixels too high.
+            function ink(item, left, right) {
+                let first = buffer.height, last = -1;
+                scan(item.x + left, item.y, item.x + right, item.y + item.h, (k, r, g, b) => {
+                    if (Math.min(r, g, b) < 96) return false;
+                    const row = Math.floor(k / (4 * buffer.width));
+                    first = Math.min(first, row);
+                    last = Math.max(last, row);
+                    return true;
+                });
+                if (last <= first) throw Error("Missing painted control: " + item.name);
+                return (first + last + 1) / (2 * sy);
+            }
+            return box.map(item => {
+                const center = item.y + item.h / 2;
+                if (item.role === "Button") return ink(item, 0, item.w) - center;
+                if (item.h !== 24) throw Error("Unexpected switch size: " + item.name);
+                const thumb = ink(item, 0, 54);
+                const label = ink(item, 60, item.w);
+                return Math.max(Math.abs(thumb - center), Math.abs(label - thumb));
+            });
+        }
+        if (check === "search-ring") {
+            // Sample the two outer pixels on each straight edge. A ring
+            // clipped to the field still paints blue pixels in its corners.
+            const blue = (_, r, g, b) => b > r + 60 && g > r + 30;
+            const left = Math.round(x * sx), top = Math.round(y * sy);
+            const width = Math.round(w * sx), height = Math.round(h * sy);
+            const dx = Math.round(16 * sx), dy = Math.round(9 * sy);
+            const tx = Math.round(2 * sx), ty = Math.round(2 * sy);
+            function coverage(x, y, w, h) {
+                return scan(x / sx, y / sy, (x + w) / sx, (y + h) / sy, blue) / (w * h);
+            }
+            return [
+                coverage(left + dx, top - ty, width - dx * 2, ty),
+                coverage(left + dx, top + height, width - dx * 2, ty),
+                coverage(left - tx, top + dy, tx, height - dy * 2),
+                coverage(left + width, top + dy, tx, height - dy * 2)
+            ];
         }
         if (check === "compact-title")
             return scan(x, y, x + w, y + h, (_, r, g, b) => Math.min(r, g, b) > 125);
@@ -1460,6 +1615,27 @@ async function checkTextCoverage(browser, base) {
         for (const [theme, bg, fg] of [["light", 247, 31], ["dark", 32, 243]]) {
             await page.goto(rendererQuery(base + "?lang=ko&page=Font%20atlas&theme=" + theme), { waitUntil: "domcontentloaded" });
             await page.waitForFunction(() => window.duxel?.stats?.frames >= 2 && window.bodySample, null, { timeout: 60000 });
+            const hangul = await page.evaluate(() => {
+                if (![...document.fonts].some(f => f.family === "GalleryHangul")) return null;
+                const canvas = document.createElement("canvas");
+                const ctx = canvas.getContext("2d", { willReadFrequently: true });
+                function coverage(weight) {
+                    ctx.clearRect(0, 0, canvas.width, canvas.height);
+                    ctx.font = weight + " 100px " + document.querySelector("#duxel").style.fontFamily;
+                    ctx.fillText("갤러리", 0, 110);
+                    const data = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+                    let sum = 0;
+                    for (let i = 3; i < data.length; i += 4) sum += data[i];
+                    return sum;
+                }
+                const ink = [400, 600, 700].map(coverage);
+                return { ink, advance: ctx.measureText("갤러리").width / 3 };
+            });
+            if (hangul) {
+                assert(Math.abs(hangul.advance - 92) < 0.5, `Unexpected Hangul advance: ${hangul.advance}`);
+                assert(hangul.ink.every(v => v > 0 && v === hangul.ink[0]),
+                    `Hangul should use the same regular face as desktop across weights: ${hangul.ink}`);
+            }
             const png = await page.screenshot({ clip: { x: 393, y: 100, width: 900, height: 34 }, scale: "device" });
             const [actual, reference] = await page.evaluate(async ({ png, bg, fg }) => {
                 const image = await createImageBitmap(new Blob([Uint8Array.from(atob(png), c => c.charCodeAt(0))]));
@@ -1547,6 +1723,7 @@ async function run() {
     for (const method of ["Pages", "Selection", "Select", "Semantics"])
         assert.equal(exports.includes("duxel_GallerySite_" + method), verify, "Unexpected build mode for " + method);
     assert(!files.some(f => /\.(?:symbols|cpuprofile)$/i.test(f)), "Diagnostic artifacts found");
+    if (capture) assert(!fs.existsSync(output), "Use a new capture directory");
     fs.mkdirSync(output, { recursive: true });
     assert(!fs.existsSync(path.join(output, "browser.log")) && !fs.existsSync(path.join(output, "pages.json")), "Use a new output directory");
     server.listen(0, "127.0.0.1");
@@ -1557,7 +1734,7 @@ async function run() {
     } : {});
     console.log(channel, browser.version());
     try {
-        await standalone(browser);
+        if (!capture) await standalone(browser);
         const page = await browser.newPage({ viewport: { width: 1280, height: 900 }, locale: "ko-KR" });
         const base = "http://127.0.0.1:" + server.address().port + "/demo/";
         if (!verify) {
@@ -1568,6 +1745,7 @@ async function run() {
         }
         await exercise(page, base);
         await page.close();
+        if (capture) return;
         await require("./Test-GalleryBrowser.Controls.cjs")(browser,
             rendererQuery(base + "?lang=ko&page=" + encodeURIComponent("가상 목록")));
         if (engine === chromium) {

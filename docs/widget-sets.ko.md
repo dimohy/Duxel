@@ -4,9 +4,9 @@
 
 ## 앱에 넣을 테마 선택하기
 
-0.7.4 소스에서 만든 패키지를 기준으로 설명합니다. [0.7.3 패키지](#073-패키지)에는 아래 프로젝트 SDK와 공통 위젯이 없습니다.
+0.7.6 소스에서 만든 패키지를 기준으로 설명합니다. [0.7.3 패키지](#073-패키지)에는 아래 프로젝트 SDK와 공통 위젯이 없습니다.
 
-앱의 `Microsoft.NET.Sdk` 프로젝트에서 `<Project>` 바로 아래에 한 줄을 추가하세요. C#만 쓴다면 `<Sdk Name="Duxel.App" Version="0.7.4" />`를, [YAML도 쓴다면](dsl.ko.md#공통-위젯으로-시작하기) `<Sdk Name="Duxel.Dsl" Version="0.7.4" />`를 추가합니다. 둘 중 하나만 사용합니다.
+앱의 `Microsoft.NET.Sdk` 프로젝트에서 `<Project>` 바로 아래에 한 줄을 추가하세요. C#만 쓴다면 `<Sdk Name="Duxel.App" Version="0.7.6" />`를, [YAML도 쓴다면](dsl.ko.md#공통-위젯으로-시작하기) `<Sdk Name="Duxel.Dsl" Version="0.7.6" />`를 추가합니다. 둘 중 하나만 사용합니다.
 
 | 대상 | 기본 테마와 패키지 | 실행 환경 |
 | --- | --- | --- |
@@ -40,8 +40,8 @@ YAML에서는 `using`과 접두사를 생략하고 `Column`, `Text`, `Switch`처
 갤러리처럼 여러 테마를 지원하려면 기본 테마에 더해 사용할 패키지만 같은 버전으로 참조하세요. 예를 들어 Windows 앱의 `<ItemGroup>`에 아래 두 줄을 넣으면 세 테마를 선택할 수 있습니다.
 
 ~~~xml
-<PackageReference Include="Duxel.Material3" Version="0.7.4" />
-<PackageReference Include="Duxel.LiquidGlass" Version="0.7.4" />
+<PackageReference Include="Duxel.Material3" Version="0.7.6" />
+<PackageReference Include="Duxel.LiquidGlass" Version="0.7.6" />
 ~~~
 
 빌드할 때 소스 생성기가 앱이 참조한 테마를 등록합니다. 선택 목록은 `Widget.Themes`에서 가져오고 초기값은 `Widget.DefaultTheme`으로 정하세요. 다음 예제에서는 `view`를 한 번만 만들고 사용자가 선택한 이름을 `Choose`에 전달합니다. 기존 입력값과 콜백을 유지합니다.

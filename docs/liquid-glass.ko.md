@@ -2,7 +2,7 @@
 
 [English](liquid-glass.md) · [위젯 세트](widget-sets.ko.md) · [갤러리](gallery-navigation.ko.md)
 
-0.7.4 소스에서 **Liquid Glass**는 macOS 27에 맞춘 테마입니다. 갤러리에서 위젯 34개와 데스크톱 설정, SweepPage 전환 효과를 확인할 수 있습니다. 검색창 위의 **예제 필터**에서 **Liquid Glass**를 고르면 전용 예제가 보입니다. **공통 항목 → 위젯 테마 비교**에서는 예제 위의 버튼으로 같은 위젯을 세 가지 테마로 비교할 수 있습니다. 갤러리의 사이드바와 도구 모음은 **설정 → 갤러리 테마**에서 따로 바꿉니다.
+0.7.6 소스에서 **Liquid Glass**는 macOS 27에 맞춘 테마입니다. 갤러리에서 위젯 34개와 데스크톱 설정, SweepPage 전환 효과를 확인할 수 있습니다. 검색창 위의 **예제 필터**에서 **Liquid Glass**를 고르면 전용 예제가 보입니다. **공통 항목 → 위젯 테마 비교**에서는 예제 위의 버튼으로 같은 위젯을 세 가지 테마로 비교할 수 있습니다. 갤러리의 사이드바와 도구 모음은 **설정 → 갤러리 테마**에서 따로 바꿉니다.
 
 ### 일반 위젯과 배경 위에 띄우는 위젯
 
@@ -61,7 +61,7 @@ static UiWidget Checkout(Action showReceipt, bool reduceMotion)
 
 ## YAML로 화면 만들기
 
-0.7.4에서 `Column`은 바로 쓸 수 있습니다. 아래 예제에서는 `RangeSlider`와 유리 재질의 `Button`을 사용하기 위해 `Duxel.LiquidGlass`를 참조하고 `Glass`만 가져옵니다. 소스 생성기가 중첩된 옵션의 형식까지 검사합니다. [Fields.duxel](../tests/Fixtures/LiquidGlass/Fields.duxel)에서 슬라이더와 초기화 버튼을 골라 짧게 구성한 예제입니다.
+0.7.6에서 `Column`은 바로 쓸 수 있습니다. 아래 예제에서는 `RangeSlider`와 유리 재질의 `Button`을 사용하기 위해 `Duxel.LiquidGlass`를 참조하고 `Glass`만 가져옵니다. 소스 생성기가 중첩된 옵션의 형식까지 검사합니다. [Fields.duxel](../tests/Fixtures/LiquidGlass/Fields.duxel)에서 슬라이더와 초기화 버튼을 골라 짧게 구성한 예제입니다.
 
 ```yaml
 schema: 1

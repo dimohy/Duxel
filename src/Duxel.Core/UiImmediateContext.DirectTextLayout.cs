@@ -58,8 +58,9 @@ public sealed partial class UiImmediateContext
             entry = entry with
             {
                 PendingPixels = pixels.RgbaPixels,
-                InkTrim = _platformTextBackend is IPlatformTextBlendBackend && pixels.LineBaselines == default
-                    ? MeasureInkTrim(pixels) : default,
+                // Single lines may have an explicit pair of equal baselines
+                // (FreeType) or no separate baseline metadata (Canvas).
+                InkTrim = pixels.LineBaselines.First == pixels.LineBaselines.Last ? MeasureInkTrim(pixels) : default,
                 PixelOwner = pixels.PixelOwner,
                 HasRasterPixels = true
             };

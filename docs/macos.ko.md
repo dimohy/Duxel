@@ -8,9 +8,11 @@
 
 Mac의 CPU에 맞춰 만든 독립 실행형 **Duxel Gallery.app**은 더블 클릭해서 바로 열 수 있습니다. .NET 런타임과 네이티브 라이브러리가 앱에 들어 있습니다. Metal로 실행하므로 Vulkan이나 MoltenVK를 설치할 필요가 없습니다.
 
-소스에서 빌드하려면 Mac에 [global.json](../global.json)에서 지정한 .NET SDK와 Apple 명령줄 도구가 필요합니다. 빌드할 때 `xcrun --sdk macosx clang`으로 네이티브 라이브러리를 만듭니다. Mac에 로그인하고 터미널에서 저장소 루트로 이동해 실행합니다.
+소스에서 실행하려면 [global.json](../global.json)에 맞는 [.NET 11 SDK](https://dotnet.microsoft.com/en-us/download/dotnet/11.0)를 설치하세요. Apple Silicon을 쓰는 Mac에서는 Arm64를 선택합니다. [Apple 명령줄 도구](https://developer.apple.com/documentation/xcode/installing-the-command-line-tools/)가 없다면 터미널에서 `xcode-select --install`을 실행하고 설치를 마치세요. 아래 명령은 새 폴더에 소스를 내려받고 `xcrun`으로 SDK를 확인한 뒤 갤러리를 엽니다. 이미 소스를 받았다면 저장소 루트에서 마지막 두 줄만 실행하세요.
 
 ```bash
+git clone --depth 1 https://github.com/dimohy/Duxel.git
+cd Duxel
 xcrun --sdk macosx --show-sdk-version
 bash run-gallery-macos.sh
 ```
@@ -29,12 +31,15 @@ Duxel은 선택한 macOS SDK로 네이티브 라이브러리를 빌드합니다.
 
 **위젯 테마 비교**에서 이름을 바꾸고 세 테마를 전환하세요. **Liquid Glass → 데스크톱 설정 → 화면 모드 설정**에서는 라이트, 다크, 자동, 강조 색상과 사이드바 색상 강도를 조절할 수 있습니다. 이 값은 예제 안에서만 바뀝니다. 앱 전체에 쓸 테마는 **설정 → 갤러리 테마**에서 선택하세요.
 
+[![맥 미니에서 실행한 Liquid Glass 화면 모드 설정 예제. 자동, 라이트, 다크 모드와 강조 색상, 사이드바 색상 강도를 조절합니다.](images/gallery-macos-appearance.ko.png)](https://duxel.slogs.dev/gallery/?lang=ko&page=macOS%20%2F%20Appearance&galleryTheme=Liquid%20Glass&widgetTheme=Liquid%20Glass)
+
 Apple Silicon용 독립 실행 앱을 만들려면 새 출력 경로를 지정합니다. 아래 명령은 로컬 실행용으로 앱에 서명합니다. 외부 배포를 위한 서명과 배포 준비는 별도입니다.
 
 ```bash
 dotnet publish samples/Duxel.Gallery.MacOS -c Release -f net11.0 -r osx-arm64 \
   --self-contained true -p:PublishSingleFile=true -o artifacts/mac-publish
-bash scripts/Bundle-MacGallery.sh artifacts/mac-publish 0.7.4 "artifacts/Duxel Gallery.app"
+version=$(dotnet msbuild samples/Duxel.Gallery.MacOS/Duxel.Gallery.MacOS.csproj -nologo -getProperty:DuxelVersion)
+bash scripts/Bundle-MacGallery.sh artifacts/mac-publish "$version" "artifacts/Duxel Gallery.app"
 open "artifacts/Duxel Gallery.app"
 ```
 

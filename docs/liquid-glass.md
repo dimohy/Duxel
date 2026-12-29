@@ -2,7 +2,7 @@
 
 [한국어](liquid-glass.ko.md) · [Widget sets](widget-sets.md) · [Gallery](gallery-navigation.md)
 
-In the 0.7.4 source, **Liquid Glass** is the macOS 27 theme. The Gallery has 34 control pages, a desktop settings preview and the SweepPage transition. Choose **Liquid Glass** in the **Example filter** above the search box to see its examples. To try the same controls in all three designs, open **Shared controls → Widget themes** and use the buttons above the example. To change the Gallery's sidebar and toolbar separately, open **Settings → Gallery theme**.
+In the 0.7.6 source, **Liquid Glass** is the macOS 27 theme. The Gallery has 34 control pages, a desktop settings preview and the SweepPage transition. Choose **Liquid Glass** in the **Example filter** above the search box to see its examples. To try the same controls in all three designs, open **Shared controls → Widget themes** and use the buttons above the example. To change the Gallery's sidebar and toolbar separately, open **Settings → Gallery theme**.
 
 ### Standard and floating controls
 
@@ -61,7 +61,7 @@ For asynchronous work, see the [payment and direction examples](../samples/Duxel
 
 ## Write a YAML view
 
-In 0.7.4, `Column` is available by default. This example references `Duxel.LiquidGlass` and imports `Glass` for `RangeSlider` and the glass-specific `Button` options. Nested options are type checked by the generator. This shorter version of [Fields.duxel](../tests/Fixtures/LiquidGlass/Fields.duxel) binds a slider and adds a reset action.
+In 0.7.6, `Column` is available by default. This example references `Duxel.LiquidGlass` and imports `Glass` for `RangeSlider` and the glass-specific `Button` options. Nested options are type checked by the generator. This shorter version of [Fields.duxel](../tests/Fixtures/LiquidGlass/Fields.duxel) binds a slider and adds a reset action.
 
 ```yaml
 schema: 1

@@ -4,15 +4,15 @@ Write Duxel views in YAML and save them as `.duxel` files. The `Duxel.Dsl` sourc
 
 ## Start with common widgets
 
-This example uses matching 0.7.4 packages built from this checkout. For the published 0.7.3 packages, see [Quick Note](#run-quick-note).
+This example uses matching 0.7.6 packages built from this checkout. For the published 0.7.3 packages, see [Quick Note](#run-quick-note).
 
-Save these three files in one directory on Windows or macOS. With a NuGet source containing the 0.7.4 packages, run `dotnet run`. See [which theme ships with the app](widget-sets.md#choose-themes-for-an-app).
+Save these three files in one directory on Windows or macOS. With a NuGet source containing the 0.7.6 packages, run `dotnet run`. See [which theme ships with the app](widget-sets.md#choose-themes-for-an-app).
 
 **Profile.csproj**
 
 ~~~xml
 <Project Sdk="Microsoft.NET.Sdk">
-  <Sdk Name="Duxel.Dsl" Version="0.7.4" />
+  <Sdk Name="Duxel.Dsl" Version="0.7.6" />
   <PropertyGroup>
     <TargetFramework>net11.0</TargetFramework>
     <OutputType>Exe</OutputType>
@@ -119,7 +119,7 @@ The [playground](../samples/Duxel.Gallery/GalleryYamlPreview.cs) parses the edit
 
 ## Use Duxel.Dsl
 
-The file-based examples below use the published **0.7.3** packages. That version requires explicit imports for short names. For 0.7.4, [start with common widgets](#start-with-common-widgets).
+The file-based examples below use the published **0.7.3** packages. That version requires explicit imports for short names. For 0.7.6, [start with common widgets](#start-with-common-widgets).
 
 For Fluent 2, add these directives and use `using: [Fluent, Dux]` in the `.duxel` view.
 
@@ -137,7 +137,7 @@ For Material 3, add these directives and use `using: [Material, Dux]` in the `.d
 
 Both use `DslHost.Run(options, args)` from `Duxel.Generated.Views`. When moving an existing app to a release that provides `Duxel.Dsl`, replace the `Duxel.FluentDsl` package reference with `Duxel.Dsl` and use the same release version for the widget packages. Keep the existing `.duxel` files and their imports. The previous `FluentDslHost.Run` entry point remains available for existing apps.
 
-For Liquid Glass in 0.7.3, reference `Duxel.Dsl` and `Duxel.LiquidGlass` at 0.7.3 and add `using: [Dux, Glass]`. The [0.7.4 view](liquid-glass.md#write-a-yaml-view) imports only `Glass`.
+For Liquid Glass in 0.7.3, reference `Duxel.Dsl` and `Duxel.LiquidGlass` at 0.7.3 and add `using: [Dux, Glass]`. The [0.7.6 view](liquid-glass.md#write-a-yaml-view) imports only `Glass`.
 
 For a reproducible build, pin both references as shown above. To follow the latest stable packages, use `@*` on **both** references. Use `@*-*` to include prereleases. [NuGet floating versions](https://learn.microsoft.com/en-us/nuget/concepts/dependency-resolution#floating-versions) can resolve different versions for different packages. Check the resolved versions before adopting an update. To refresh the restore, run this in the entry file directory and then start the app again.
 
@@ -155,7 +155,7 @@ On Linux, append `-- "$(fc-match -f '%{file}' sans-serif)"` here as well.
 
 The [FBA entry](../samples/fba/fluent_dsl/app.cs) sets `DuxelViewFiles=Views/**/*.duxel` to include all six screens. Use `#:include Actions/*.cs` for their C# actions. Both paths are relative to the entry file. You can also give `DuxelViewFiles` a semicolon-separated list of individual paths. The package forwards the YAML files to the compiler and watcher. Project-based apps can use `AdditionalFiles`.
 
-The same entry calls `DslHost.Run(options, args)` on each platform. During the build, the package selects the desktop host for the current operating system or the explicit runtime identifier. On Linux it takes the installed font path from the command line. The 0.7.4 source also selects the [AppKit and Metal host](macos.md) on macOS. Use matching packages built from that source for Mac support. Add `using: [Glass]` for short names of macOS-specific controls.
+The same entry calls `DslHost.Run(options, args)` on each platform. During the build, the package selects the desktop host for the current operating system or the explicit runtime identifier. On Linux it takes the installed font path from the command line. The 0.7.6 source also selects the [AppKit and Metal host](macos.md) on macOS. Use matching packages built from that source for Mac support. Add `using: [Glass]` for short names of macOS-specific controls.
 
 | Open | Try | YAML |
 | --- | --- | --- |
@@ -207,11 +207,11 @@ See the [common controls](../samples/Duxel.Gallery/YamlExamples/GalleryWidgetThe
 | `Slider` | `label` and a float binding in `value`, optional `minimum`, `maximum`, `step` and `width` |
 | `ProgressBar` | `label`, `progress` with a value from 0 to 1, optional `width` |
 
-In 0.7.4 this view follows the active theme. Use `Fluent.Input` for a Fluent 2 field. To use `Input` as a short name throughout a file, add `using: [Fluent]`. That import also makes `Button` a Fluent 2 control. Write `Widget.Button` to keep an individual button theme-aware.
+In 0.7.6 this view follows the active theme. Use `Fluent.Input` for a Fluent 2 field. To use `Input` as a short name throughout a file, add `using: [Fluent]`. That import also makes `Button` a Fluent 2 control. Write `Widget.Button` to keep an individual button theme-aware.
 
 ### Display two themes together
 
-Use `Text` when switching the active theme, even if the app references multiple packages. To display two designs at once, qualify those controls. This 0.7.4 example references both `Duxel.Fluent2` and `Duxel.Material3`.
+Use `Text` when switching the active theme, even if the app references multiple packages. To display two designs at once, qualify those controls. This 0.7.6 example references both `Duxel.Fluent2` and `Duxel.Material3`.
 
 ~~~yaml
 schema: 1
@@ -319,7 +319,7 @@ Declare `EditorLayout: { type: TextInputLayoutState }` under `state` and pass `t
 
 ## Reuse a widget from another .duxel file
 
-Declare a reusable widget with `component`. Views in the same project can place it by name. Both files below use common controls and layouts without imports in 0.7.4.
+Declare a reusable widget with `component`. Views in the same project can place it by name. Both files below use common controls and layouts without imports in 0.7.6.
 
 `StatusCard.duxel`
 

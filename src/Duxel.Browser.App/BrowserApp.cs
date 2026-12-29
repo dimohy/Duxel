@@ -68,7 +68,20 @@ public static partial class BrowserApp
         if (_context is not null)
             throw new InvalidOperationException("The page already owns a Duxel screen.");
         UiImageTexture.ImageDecoder = Images;
-        var context = new UiContext(new(1, 1, UiTextureFormat.Rgba8Unorm, [255, 255, 255, 255]), new(1), new(2))
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(fontSize);
+        if (!float.IsFinite(fontSize)) throw new ArgumentOutOfRangeException(nameof(fontSize));
+
+        // Canvas supplies the rasters, but immediate-mode layout still needs the
+        // base font's line box, including on empty lines. Measure at a large em
+        // so that the browser's integer pixel rounding does not add up over rows.
+        const float em = 2048;
+        if (!TextBackend.TryGetFontMetrics(Typography.Regular, em, out var metrics))
+            throw new InvalidOperationException("Could not measure the browser's default font.");
+        var unit = fontSize / em;
+        var atlas = new UiFontAtlas(1, 1, UiTextureFormat.Rgba8Unorm, [255, 255, 255, 255],
+            new Dictionary<int, UiGlyphInfo>(), new Dictionary<uint, float>(),
+            metrics.Ascent * unit, -metrics.Descent * unit, metrics.LineGap * unit, -1);
+        var context = new UiContext(atlas, new(1), new(2))
         {
             QueryTextureFeatures = static () => BrowserRenderer.Features
         };

@@ -4,9 +4,9 @@
 
 ## Choose themes for an app
 
-These instructions use packages built from the 0.7.4 checkout. For the published packages, see [packages in 0.7.3](#packages-in-073).
+These instructions use packages built from the 0.7.6 checkout. For the published packages, see [packages in 0.7.3](#packages-in-073).
 
-Add one SDK element inside a `Microsoft.NET.Sdk` project. Use `<Sdk Name="Duxel.App" Version="0.7.4" />` for C# or `<Sdk Name="Duxel.Dsl" Version="0.7.4" />` for [C# and YAML](dsl.md#start-with-common-widgets).
+Add one SDK element inside a `Microsoft.NET.Sdk` project. Use `<Sdk Name="Duxel.App" Version="0.7.6" />` for C# or `<Sdk Name="Duxel.Dsl" Version="0.7.6" />` for [C# and YAML](dsl.md#start-with-common-widgets).
 
 | Target | Default theme and package | Host |
 | --- | --- | --- |
@@ -40,8 +40,8 @@ In YAML, use names like `Column`, `Text` and `Switch` without imports or prefixe
 To offer more choices, add matching versions of the other theme packages you want to ship. For example, these two lines in an `<ItemGroup>` give a Windows app all three themes.
 
 ~~~xml
-<PackageReference Include="Duxel.Material3" Version="0.7.4" />
-<PackageReference Include="Duxel.LiquidGlass" Version="0.7.4" />
+<PackageReference Include="Duxel.Material3" Version="0.7.6" />
+<PackageReference Include="Duxel.LiquidGlass" Version="0.7.6" />
 ~~~
 
 The source generator registers the themes referenced by the application. Populate the picker from `Widget.Themes` and start with `Widget.DefaultTheme`. Create the view once and pass the selected name to `Choose`. Input state and callbacks stay on the same view.

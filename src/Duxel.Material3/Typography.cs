@@ -179,7 +179,10 @@ public static partial class Material
         public static UiVector2 Measure(UiControlContext context, string text)
         {
             var defaults = context.TextDefaults;
-            return defaults.HasTypography ? context.MeasureTypography(text, defaults) : context.MeasureText(text, 14);
+            // A platform's glyph bounds can be shorter or taller than the
+            // Material line. Keep the default single line on the same grid.
+            return defaults.HasTypography ? context.MeasureTypography(text, defaults)
+                : context.MeasureTypography(text, ToTextDefaults(context.Theme, Material3TextStyle.BodyMedium), wrap: false);
         }
 
         public static void Render(UiControlContext context, string text, UiColor? color)
@@ -190,7 +193,7 @@ public static partial class Material
             if (defaults.HasTypography)
                 context.TypographyWrapped(text, defaults, color);
             else
-                context.TextAtSize(text, 14, color ?? defaults.Color);
+                context.Typography(text, ToTextDefaults(context.Theme, Material3TextStyle.BodyMedium), color ?? defaults.Color, wrap: false);
         }
     }
 

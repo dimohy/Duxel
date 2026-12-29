@@ -18,7 +18,8 @@ public sealed partial class UiImmediateContext
             throw new ArgumentOutOfRangeException(nameof(scale));
         _displayFramebufferScale = scale;
     }
-    internal float ScrollViewScrollbarThickness => ScrollbarSize;
+    /// <summary>Space reserved for a visible ScrollView scrollbar in the current style, in layout units.</summary>
+    public float ScrollViewScrollbarThickness => ScrollbarSize;
     internal UiScrollLayout MeasureScrollView(UiControlContext context, UiWidget child, UiScrollOptions options)
     {
         options.Validate();

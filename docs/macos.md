@@ -8,9 +8,11 @@
 
 Open a self-contained **Duxel Gallery.app** directly on a Mac with the matching CPU architecture. It carries its own .NET runtime and native libraries. The Metal path needs neither Vulkan nor MoltenVK.
 
-To build the current source, use the SDK in [global.json](../global.json) and the Apple command line tools on a Mac. The build uses `xcrun --sdk macosx clang` for the native bridge. Run these commands from the repository root in a graphical session.
+Install the [.NET 11 SDK](https://dotnet.microsoft.com/en-us/download/dotnet/11.0) selected by [global.json](../global.json). Choose Arm64 on Apple silicon. If you need [Apple’s Command Line Tools](https://developer.apple.com/documentation/xcode/installing-the-command-line-tools/), run `xcode-select --install` and complete the installer. Open Terminal and run the following commands. If you already have the source, run the last two lines from the repository root.
 
 ```bash
+git clone --depth 1 https://github.com/dimohy/Duxel.git
+cd Duxel
 xcrun --sdk macosx --show-sdk-version
 bash run-gallery-macos.sh
 ```
@@ -29,12 +31,15 @@ Duxel uses the selected macOS SDK for the native bridge. Changing the SDK versio
 
 Edit a name in **Widget themes** and try each theme. In **Liquid Glass → Desktop settings → Appearance settings**, choose light, dark or automatic mode and change the accent and sidebar tint. These options affect the preview only. Use **Settings → Gallery theme** to change the Gallery itself.
 
+[![Liquid Glass Appearance settings running on a Mac mini. Choose a color scheme and accent, then adjust the sidebar tint.](images/gallery-macos-appearance.png)](https://duxel.slogs.dev/gallery/?lang=en&page=macOS%20%2F%20Appearance&galleryTheme=Liquid%20Glass&widgetTheme=Liquid%20Glass)
+
 To build a self-contained app on Apple silicon, use fresh output paths. The bundler creates a local ad hoc signature. Public distribution requires separate signing and release preparation.
 
 ```bash
 dotnet publish samples/Duxel.Gallery.MacOS -c Release -f net11.0 -r osx-arm64 \
   --self-contained true -p:PublishSingleFile=true -o artifacts/mac-publish
-bash scripts/Bundle-MacGallery.sh artifacts/mac-publish 0.7.4 "artifacts/Duxel Gallery.app"
+version=$(dotnet msbuild samples/Duxel.Gallery.MacOS/Duxel.Gallery.MacOS.csproj -nologo -getProperty:DuxelVersion)
+bash scripts/Bundle-MacGallery.sh artifacts/mac-publish "$version" "artifacts/Duxel Gallery.app"
 open "artifacts/Duxel Gallery.app"
 ```
 

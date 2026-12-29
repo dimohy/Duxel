@@ -12,7 +12,8 @@
 
 | 작업 | 함께 읽을 파일 | 확인할 사항 |
 | --- | --- | --- |
-| 공통 위젯과 레이아웃(0.7.4 소스) | [패키지](widget-sets.ko.md) · [YAML](dsl.ko.md#공통-위젯으로-시작하기) · [Widget](../src/Duxel.Core/Widget.cs) · [예제](../tests/Fixtures/WidgetThemes/Profile.duxel) | C#은 `Widget`과 `Dux`를 사용합니다. YAML에서는 기본 이름만 씁니다. 앱이 참조한 테마는 `Widget.Themes`에서 확인합니다. |
+| 공통 위젯과 레이아웃(0.7.6 소스) | [패키지](widget-sets.ko.md) · [YAML](dsl.ko.md#공통-위젯으로-시작하기) · [Widget](../src/Duxel.Core/Widget.cs) · [예제](../tests/Fixtures/WidgetThemes/Profile.duxel) | C#은 `Widget`과 `Dux`를 사용합니다. YAML에서는 기본 이름만 씁니다. 앱이 참조한 테마는 `Widget.Themes`에서 확인합니다. |
+| Mac에서 실행하기 | [설치와 실행](macos.ko.md) · [실행 스크립트](../run-gallery-macos.sh) · [AppKit 호스트](../src/Duxel.MacOS.App/DuxelMacApp.cs) | `bash run-gallery-macos.sh`로 실행합니다. macOS에서는 Metal이 화면을 그리고 Liquid Glass가 위젯 모양을 정합니다. |
 | 즉시 모드 위젯 조작 | [위젯과 입력](gallery-navigation.ko.md#즉시-모드-gui) · [예제 목록](../samples/Duxel.Gallery/Immediate/SampleScreen.cs) | 위젯 이름이나 API로 예제를 검색하고 조작한 뒤 값과 C# 코드를 대조합니다. |
 | API 호출법 찾기 | [갤러리 안내](gallery-navigation.ko.md#위젯을-앱에-가져오기)와 [레퍼런스 생성기](../samples/Duxel.Gallery.ReferenceGenerator/GalleryReferenceGenerator.cs) | 오버로드별 매개변수, 기본값과 패키지 버전을 확인합니다. |
 | 코드 편집기 사용 | [CodeEditor](../src/Duxel.Core/UiCodeEditor.cs), [C# 인자 안내](../src/Duxel.Core/UiCSharpCall.cs)와 [YAML 자동 완성](../samples/Duxel.Gallery/GalleryYamlCompletions.cs) | 단축키 동작과 [실시간 미리보기](dsl.ko.md#갤러리에서-yaml-편집하기)를 확인합니다. |

@@ -67,6 +67,9 @@ public class UiSearchBox<TBehavior, TPresentation> : UiControlWidget, IUiLabelTa
     private readonly UiTextInputOwner _editor = new();
     private UiSearchBoxOptions _options;
     private bool _reportedFocus;
+    // RenderSearchBox clips painting to the presentation's PaintBounds. Plain
+    // layout parents must not clip an external focus ring to the input target.
+    internal override bool AllowsContentOverflow => true;
     public Action<string>? Submitted { get; set; }
     public Action<bool>? FocusChanged { get; set; }
     public Action? EscapePressed { get; set; }

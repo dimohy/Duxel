@@ -2,27 +2,37 @@
 
 # Duxel · C# UI for Windows, Linux, macOS and the web
 
-Build screens with **C# and .NET**. Duxel uses Vulkan on Windows and Linux, Metal on macOS, and WebAssembly with WebGPU in the browser. Arrange widgets in C# or YAML, or draw each frame with the immediate-mode GUI.
+[한국어](README.ko.md) · [Try the Gallery](https://duxel.slogs.dev/gallery/?lang=en) · [Start on macOS](#start-on-macos) · [Documentation](docs/README.md) · [Examples](docs/fba-run-samples.md) · [Version history](docs/version-history.md)
 
-[한국어](README.ko.md) · [Documentation](docs/README.md) · [Examples](docs/fba-run-samples.md) · [Release history](docs/version-history.md) · [AI guide](docs/duxel-agent-reference.md)
+Build a screen in **C# or YAML** and keep its state when you switch between Fluent 2, Material 3 and Liquid Glass. Duxel draws with **Metal on macOS** and **Vulkan on Windows and Linux**. In the browser, the same C# runs as WebAssembly with WebGPU or WebGL 2.
 
-**[NuGet 0.7.3](https://www.nuget.org/packages/Duxel.App/0.7.3)** · .NET 8–11 libraries · .NET 11 SDK for these file-based apps. Start with the [Gallery](#run-the-gallery), [YAML](#yaml-quickstart-with-fluent-2) or [C#](docs/getting-started-fba.md). To adapt a Gallery example with an AI assistant, [try this prompt](#build-with-an-ai-assistant).
+[![Moonlake in the Duxel Gallery on macOS. A sailboat crosses the moonlit lake beneath snow-capped peaks. The Liquid Glass sidebar and scene controls surround the preview.](docs/images/gallery-macos.png)](https://duxel.slogs.dev/gallery/?lang=en&page=Moonlake&galleryTheme=Liquid%20Glass&widgetTheme=Liquid%20Glass)
 
-[New in 0.7.3](docs/version-history.md#073) · [Compare textures and font atlases](docs/texture-compression.md) · [Local speech recognition](docs/speech.md) · [Frame time and memory](docs/rendering.md#frame-time-and-memory) · Play Moonlake, orbit the Windpost islands and inspect the engine code in [Gallery](docs/game.md). Build or edit a game in [Duxel.Game](https://github.com/dimohy/Duxel.Game).
+*Moonlake · macOS 27.3.1 · Apple M2 Pro · Metal · 125% text size* &nbsp; [Open the scene](https://duxel.slogs.dev/gallery/?lang=en&page=Moonlake&galleryTheme=Liquid%20Glass&widgetTheme=Liquid%20Glass) or [explore the C#](docs/game.md).
 
-**In the 0.7.4 checkout**, try the [macOS Gallery](docs/macos.md) and [common controls](docs/widget-sets.md). Use `Column`, `Switch` and `Button` directly in [YAML](docs/dsl.md#start-with-common-widgets). Open **Widget themes** to compare Fluent 2, Material 3 and [Liquid Glass](docs/liquid-glass.md). The launchers below use the published 0.7.3 packages.
+## Start on macOS
 
-[Apache License 2.0](LICENSE) · [Attribution](NOTICE) · Copyright 2026 dimohy
+Install the [.NET 11 SDK](https://dotnet.microsoft.com/en-us/download/dotnet/11.0) for your Mac and [Apple's Command Line Tools](https://developer.apple.com/documentation/xcode/installing-the-command-line-tools/). If the tools are missing, run `xcode-select --install` and finish the installer. Then run these commands in Terminal.
+
+~~~bash
+git clone --depth 1 https://github.com/dimohy/Duxel.git
+cd Duxel
+bash run-gallery-macos.sh
+~~~
+
+An AppKit window opens. Duxel uses Core Text and renders directly with Metal. You don't need Vulkan or MoltenVK. The **macOS 27** theme is **Liquid Glass**. Open **Settings → Gallery theme** to change the sidebar and toolbar. The filter above the search box only changes which examples you see.
+
+[Mac setup and .app packaging](docs/macos.md) · [Liquid Glass controls](docs/liquid-glass.md) · [Compare widget themes](https://duxel.slogs.dev/gallery/?lang=en&page=Widget%20themes)
 
 ## Run the Gallery
 
-**[Open the web Gallery](https://duxel.slogs.dev/gallery/?lang=en)** · Try the windmill on the [Duxel homepage](https://duxel.slogs.dev/?lang=en). Swipe to scroll through code or hold a word to copy it. The Gallery runs C# compiled to WebAssembly with CoreCLR NativeAOT. Duxel falls back to WebGL 2 if WebGPU is unavailable. Extract the [offline Gallery 0.7.0 ZIP](https://github.com/dimohy/Duxel/releases/download/v0.7.0/Duxel.Gallery-0.7.0-browser.zip) and open `preview.html`, or [build from source](docs/browser.md).
+**[Open the web Gallery](https://duxel.slogs.dev/gallery/?lang=en)** to try a widget, copy its C# and [adapt it with an AI assistant](#build-with-an-ai-assistant). You can also [run a C# file](docs/getting-started-fba.md) or [start with Fluent 2 and YAML](#yaml-quickstart-with-fluent-2).
 
-**[Download Duxel Gallery for Windows x64 (0.7.0 ZIP)](https://github.com/dimohy/Duxel/releases/download/v0.7.0/Duxel.Gallery-0.7.0-win-x64-nativeaot.zip)**. Extract the whole archive and open `Duxel.Gallery.exe` in the extracted folder. This NativeAOT build needs a Vulkan driver. You can run it without installing .NET.
+| Windows · Material 3 · Vulkan | Ubuntu 24.04 on WSLg · Fluent 2 · Vulkan |
+| --- | --- |
+| [![Order desk on Windows with a grid of drinks and pastries alongside the order summary](docs/images/gallery-windows.png)](https://duxel.slogs.dev/gallery/?lang=en&page=Order%20desk) | [![Windmill Hill on Ubuntu with controls for wind speed, time of day and lighting](docs/images/gallery-linux.png)](https://duxel.slogs.dev/gallery/?lang=en&page=Windmill%20Hill) |
 
-Download the [0.7.0 local packages](https://github.com/dimohy/Duxel/releases/download/v0.7.0/Duxel-0.7.0-packages.zip) from GitHub. The file-based examples below use 0.7.3 from NuGet.org.
-
-To run a file-based launcher instead, install the [.NET 11 SDK](https://dotnet.microsoft.com/en-us/download/dotnet/11.0) and use a graphical desktop with Vulkan. Run the command in an empty directory to avoid overwriting an existing launcher.
+The screenshots and Mac commands use the [0.7.6 source](docs/version-history.md#076). The two launchers below use [NuGet 0.7.3](https://www.nuget.org/packages/Duxel.App/0.7.3). The libraries target .NET 8–11. Run these file-based apps with the .NET 11 SDK on a graphical desktop with Vulkan. Start in an empty directory.
 
 ### Windows · PowerShell
 
@@ -40,11 +50,12 @@ Use Bash on Linux or WSLg with X11/Xwayland and Vulkan. [Linux setup](docs/linux
 curl -fsSLO https://raw.githubusercontent.com/dimohy/Duxel/v0.7.3/samples/fba/duxel_gallery_linux.cs && dotnet run --file duxel_gallery_linux.cs
 ~~~
 
-| Windows · 0.5.10 | Linux · 0.5.10 · Ubuntu 24.04 on WSL (X11) |
-| --- | --- |
-| ![Duxel Gallery overview on Windows](docs/images/gallery-windows.png) | ![Duxel Gallery overview on Ubuntu 24.04 running in WSL with X11](docs/images/gallery-linux.png) |
+### Run without installing .NET
 
-Both launchers open the overview. Select **Feature index** to find a control or **YAML playground** to edit a view. [Browse the examples and run from source](docs/gallery-navigation.md).
+- Extract the entire [Windows x64 0.7.0 ZIP](https://github.com/dimohy/Duxel/releases/download/v0.7.0/Duxel.Gallery-0.7.0-win-x64-nativeaot.zip) and run `Duxel.Gallery.exe`. This NativeAOT build needs a Vulkan driver.
+- Extract the [offline web Gallery 0.7.0 ZIP](https://github.com/dimohy/Duxel/releases/download/v0.7.0/Duxel.Gallery-0.7.0-browser.zip) and open `preview.html`. [Browser build guide](docs/browser.md) · [Local 0.7.0 packages](https://github.com/dimohy/Duxel/releases/download/v0.7.0/Duxel-0.7.0-packages.zip)
+
+[Browse examples and run from source](docs/gallery-navigation.md) · [Try the windmill on the homepage](https://duxel.slogs.dev/?lang=en)
 
 ## Built with Duxel · DiskCanopy
 
@@ -56,7 +67,9 @@ The app uses Duxel’s Fluent 2 Standard and Compact presets, resizable panes an
 
 ## Choose a widget set
 
-For YAML, pair `Duxel.Dsl` with the widget packages you use. For C#, select a platform host and your widgets. [Package and theme guide](docs/widget-sets.md)
+Use [common controls](docs/widget-sets.md) such as `Widget.Button` and `Widget.Switch` with layouts such as `Dux.Column` in C#. In [YAML built from the 0.7.6 source](docs/dsl.md#start-with-common-widgets), write `Column`, `Switch` and `Button` without prefixes or imports. Include just the theme you ship, or reference several packages to offer a choice like the Gallery does.
+
+For theme-specific widgets in **NuGet 0.7.3**, use these YAML imports.
 
 | Widget set | NuGet package | YAML import |
 | --- | --- | --- |
@@ -190,10 +203,8 @@ Open **Fluent controls** in the Gallery, try a button and copy its C# from CodeV
 - [NativeAOT publishing](docs/native-aot.md) — build a small Fluent 2 app and inspect what ships.
 - [Vulkan rendering and scenes](docs/rendering.md) — combine controls, sprites and camera layers in one window.
 - [Desktop comparison](docs/desktop-comparison.md) — compare deployment, startup and sustained rendering under the recorded test conditions.
-
-[Virtual list demo](docs/fba-run-samples.md) · The example below keeps 12 rows of a 100,000-item list on screen.
-
-![The inventory sample showing 12 row widgets for 100,000 items](docs/images/duxel-0.4.0-inventory.png)
+- [Texture compression and font atlases](docs/texture-compression.md) · [Local speech recognition](docs/speech.md) · [Frame time and memory](docs/rendering.md#frame-time-and-memory)
+- [Duxel.Game](https://github.com/dimohy/Duxel.Game) lets you edit scenes and build games.
 
 ## License
 

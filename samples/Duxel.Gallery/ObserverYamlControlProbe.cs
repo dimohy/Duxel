@@ -31,10 +31,18 @@ internal sealed class ObserverYamlControlProbe
                 - TextField: { label: "Probe input", value: { bind: Message }, width: 212 }
                 - Text: { text: { read: Message } }
                 - Button: { label: "{{_button}}", onClick: SaveProbe }
-            """;
+            """.ReplaceLineEndings("\n");
     }
 
-    internal string Stage => _step.ToString();
+    internal string DescribeStage(UiAccessibilityTree tree)
+    {
+        var nodes = tree.CaptureSnapshot().Elements;
+        bool Visible(string name, UiAccessibilityRole role) =>
+            nodes.Any(item => item.Node.Name == name && item.Node.Role == role && !item.Node.Offscreen);
+        return $"{_step} (revision {_editor.Preview.Revision}, source matches: {_editor.Source == _source}, " +
+            $"button visible: {Visible(_button, UiAccessibilityRole.Button)}, input visible: {Visible("Probe input", UiAccessibilityRole.Edit)}, " +
+            $"invocations: {_editor.Invocations})";
+    }
     internal bool Ready => _step == Step.Complete;
     internal ObserverYamlChecks Evidence => Ready
         ? new(_button, _value, "SaveProbe", _lastValid, _editor.Preview.Revision)
@@ -59,7 +67,10 @@ internal sealed class ObserverYamlControlProbe
         switch (_step)
         {
             case Step.Open:
-                if (preview.Error is null && Present(GalleryText.Get("Quick note")) && Send(label, UiAccessibilityRole.Edit, _source))
+                // Exercise a Windows paste on every host. The multiline editor stores LF
+                // regardless of the line endings in the checkout or source archive.
+                if (preview.Error is null && Present(GalleryText.Get("Quick note")) &&
+                    Send(label, UiAccessibilityRole.Edit, _source.ReplaceLineEndings("\r\n")))
                     _step = Step.Edit;
                 break;
             case Step.Edit:

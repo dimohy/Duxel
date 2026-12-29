@@ -2,7 +2,7 @@
 
 [English](README.md) · [프로젝트 README](../README.ko.md)
 
-저장소를 복제하지 않고 위젯을 써 보려면 [갤러리 실행 명령](../README.ko.md#갤러리-실행하기)부터 살펴보세요. AI와 함께 작업할 때는 [문서 원문 목록](../llms.txt)과 [API별 소스 위치](duxel-agent-reference.ko.md)를 이용하세요.
+[웹 갤러리](https://duxel.slogs.dev/gallery/?lang=ko)에서 바로 위젯을 써 보세요. 내 컴퓨터에서는 [macOS에서 Metal로 실행](macos.ko.md#갤러리-실행하기)하거나 [Windows와 Linux용 실행 명령](../README.ko.md#갤러리-실행하기)을 사용하세요. AI와 함께 작업할 때는 [문서 원문 목록](../llms.txt)과 [API별 소스 위치](duxel-agent-reference.ko.md)를 이용하세요.
 
 | 작업 | 안내 내용 |
 | --- | --- |

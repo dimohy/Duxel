@@ -2,27 +2,37 @@
 
 # Duxel · Windows, Linux, macOS와 웹을 위한 C# UI
 
-**C#과 .NET**으로 데스크톱 앱과 웹 화면을 만듭니다. Windows와 Linux는 Vulkan, macOS는 Metal, 웹은 WebAssembly와 WebGPU를 사용합니다. C#이나 YAML로 위젯을 배치하고 즉시 모드 GUI로 프레임마다 화면을 그릴 수 있습니다.
+[English](README.md) · [웹 갤러리 열기](https://duxel.slogs.dev/gallery/?lang=ko) · [macOS에서 시작하기](#macos에서-시작하기) · [문서](docs/README.ko.md) · [예제](docs/fba-run-samples.ko.md) · [버전 이력](docs/version-history.ko.md)
 
-[English](README.md) · [문서](docs/README.ko.md) · [예제](docs/fba-run-samples.ko.md) · [버전 이력](docs/version-history.ko.md) · [AI 안내](docs/duxel-agent-reference.ko.md)
+**C#이나 YAML**로 화면을 한 번 만들면 입력한 값을 그대로 두고 Fluent 2, Material 3, Liquid Glass로 바꿔 볼 수 있습니다. **macOS에서는 Metal**, **Windows와 Linux에서는 Vulkan**으로 화면을 그립니다. 웹에서는 같은 C# 코드를 WebAssembly로 실행하고 WebGPU나 WebGL 2로 그립니다.
 
-**[NuGet 0.7.3](https://www.nuget.org/packages/Duxel.App/0.7.3)** · 라이브러리는 .NET 8~11을 지원합니다. 아래 파일 기반 앱은 .NET 11 SDK로 실행합니다. [갤러리](#갤러리-실행하기)에서 위젯을 살펴보거나 [YAML](#fluent-2-yaml로-앱-시작하기) 또는 [C#](docs/getting-started-fba.ko.md)으로 시작하세요. AI와 함께 예제를 바꾸려면 [이 요청문](#ai와-함께-앱-수정하기)을 사용하세요.
+[![macOS에서 실행한 Duxel 갤러리. Liquid Glass 메뉴 옆으로 눈 덮인 산과 달빛이 비치는 호수, 작은 돛단배가 보입니다.](docs/images/gallery-macos.ko.png)](https://duxel.slogs.dev/gallery/?lang=ko&page=Moonlake&galleryTheme=Liquid%20Glass&widgetTheme=Liquid%20Glass)
 
-[0.7.3에서 달라진 점](docs/version-history.ko.md#073) · [텍스처 압축과 글꼴 아틀라스 비교](docs/texture-compression.ko.md) · [기기에서 음성을 글로 바꾸기](docs/speech.ko.md) · [프레임 처리 시간과 메모리](docs/rendering.ko.md#프레임-처리-시간과-메모리) · [갤러리](docs/game.ko.md)에서 Moonlake 경기를 해 보고 윈드포스트의 섬을 둘러보세요. [Duxel.Game](https://github.com/dimohy/Duxel.Game/blob/main/README.ko.md)에서 직접 장면을 편집하고 게임을 만들 수 있습니다.
+*Moonlake · macOS 27.3.1 · Apple M2 Pro · Metal · 글자 크기 125%* &nbsp; [직접 조작하기](https://duxel.slogs.dev/gallery/?lang=ko&page=Moonlake&galleryTheme=Liquid%20Glass&widgetTheme=Liquid%20Glass) · [C#으로 장면을 그리는 방법](docs/game.ko.md)
 
-**0.7.4 소스**에서 [macOS 갤러리](docs/macos.ko.md)와 [공통 위젯](docs/widget-sets.ko.md)을 사용해 보세요. [YAML](docs/dsl.ko.md#공통-위젯으로-시작하기)에 `Column`, `Switch`, `Button`을 바로 쓰고 **위젯 테마 비교**에서 Fluent 2, Material 3, [Liquid Glass](docs/liquid-glass.ko.md)를 전환할 수 있습니다. 아래 실행 예제는 공개 패키지 0.7.3을 사용합니다.
+## macOS에서 시작하기
 
-[Apache License 2.0](LICENSE) · [저작권 고지](NOTICE) · Copyright 2026 dimohy
+Mac에 맞는 [.NET 11 SDK](https://dotnet.microsoft.com/en-us/download/dotnet/11.0)와 [Apple 명령줄 도구](https://developer.apple.com/documentation/xcode/installing-the-command-line-tools/)를 설치하세요. 명령줄 도구가 없다면 터미널에서 `xcode-select --install`을 실행합니다. 설치가 끝나면 다음 세 줄로 갤러리를 열 수 있습니다.
+
+~~~bash
+git clone --depth 1 https://github.com/dimohy/Duxel.git
+cd Duxel
+bash run-gallery-macos.sh
+~~~
+
+AppKit 창이 열리면 Duxel이 Core Text로 글자를 배치하고 Metal로 화면을 그립니다. Vulkan이나 MoltenVK를 설치할 필요가 없습니다. **macOS 27**의 기본 테마는 **Liquid Glass**입니다. 사이드바와 도구 모음의 테마는 **설정 → 갤러리 테마**에서 바꾸세요. 검색창 위의 필터는 목록에 표시할 예제를 고를 때 씁니다.
+
+[Mac 개발 환경과 .app 만들기](docs/macos.ko.md) · [Liquid Glass 위젯](docs/liquid-glass.ko.md) · [같은 위젯으로 세 테마 비교하기](https://duxel.slogs.dev/gallery/?lang=ko&page=Widget%20themes)
 
 ## 갤러리 실행하기
 
-**[웹 갤러리 열기](https://duxel.slogs.dev/gallery/?lang=ko)** · [Duxel 홈페이지](https://duxel.slogs.dev/)에서 풍차를 움직여 보세요. 코드를 손가락으로 밀어 읽고 단어를 길게 눌러 복사할 수 있습니다. 갤러리는 C# 코드를 CoreCLR NativeAOT로 미리 컴파일해 실행합니다. WebGPU를 시작할 수 없으면 WebGL 2로 자동 전환합니다. [오프라인 갤러리 0.7.0 ZIP](https://github.com/dimohy/Duxel/releases/download/v0.7.0/Duxel.Gallery-0.7.0-browser.zip)을 풀고 `preview.html`을 열거나 [소스에서 빌드](docs/browser.ko.md)하세요.
+**[웹 갤러리](https://duxel.slogs.dev/gallery/?lang=ko)**에서 위젯을 골라 조작하고 C# 코드를 복사해 [AI와 함께 바꿔 보세요](#ai와-함께-앱-수정하기). [C# 파일 하나로 실행](docs/getting-started-fba.ko.md)하거나 [Fluent 2와 YAML로 시작](#fluent-2-yaml로-앱-시작하기)할 수도 있습니다.
 
-**[Windows x64용 Duxel 갤러리 내려받기 (0.7.0 ZIP)](https://github.com/dimohy/Duxel/releases/download/v0.7.0/Duxel.Gallery-0.7.0-win-x64-nativeaot.zip)**. 압축을 모두 풀고 그 폴더에서 `Duxel.Gallery.exe`를 실행하세요. NativeAOT로 빌드해 .NET SDK나 런타임을 설치할 필요가 없습니다. Vulkan을 지원하는 그래픽 드라이버가 필요합니다.
+| Windows · Material 3 · Vulkan | Ubuntu 24.04(WSLg) · Fluent 2 · Vulkan |
+| --- | --- |
+| [![Windows에서 실행한 카페 주문 예제. 음료와 디저트 메뉴 옆에 주문 내역이 보입니다.](docs/images/gallery-windows.ko.png)](https://duxel.slogs.dev/gallery/?lang=ko&page=Order%20desk) | [![Ubuntu에서 실행한 풍차 언덕 예제. 풍속과 시간대, 창문 조명을 조절할 수 있습니다.](docs/images/gallery-linux.ko.png)](https://duxel.slogs.dev/gallery/?lang=ko&page=Windmill%20Hill) |
 
-0.7.0 [로컬 패키지 모음](https://github.com/dimohy/Duxel/releases/download/v0.7.0/Duxel-0.7.0-packages.zip)은 GitHub에서 받으세요. 아래 파일 기반 실행 예제는 NuGet.org에 게시된 0.7.3을 사용합니다.
-
-파일 기반 실행기를 사용하려면 [.NET 11 SDK](https://dotnet.microsoft.com/en-us/download/dotnet/11.0)와 Vulkan을 지원하는 데스크톱이 필요합니다. 같은 이름의 파일을 덮어쓰지 않도록 빈 폴더에서 실행하세요.
+위 화면과 Mac 실행 명령은 [0.7.6 소스](docs/version-history.ko.md#076)를 기준으로 합니다. 아래 두 명령은 [NuGet 0.7.3](https://www.nuget.org/packages/Duxel.App/0.7.3)을 사용합니다. 라이브러리는 .NET 8~11을 지원합니다. 파일 기반 앱을 실행하려면 .NET 11 SDK와 Vulkan을 지원하는 데스크톱 환경이 필요합니다. 빈 폴더에서 실행하세요.
 
 ### Windows · PowerShell
 
@@ -40,11 +50,12 @@ Linux의 Bash에서 실행합니다. X11/Xwayland와 Vulkan이 준비된 WSLg에
 curl -fsSLO https://raw.githubusercontent.com/dimohy/Duxel/v0.7.3/samples/fba/duxel_gallery_linux.cs && dotnet run --file duxel_gallery_linux.cs
 ~~~
 
-| Windows · 0.5.10 | Linux · 0.5.10 · Ubuntu 24.04, WSL의 X11 환경 |
-| --- | --- |
-| ![Windows에서 실행한 Duxel 갤러리의 개요 화면](docs/images/gallery-windows.ko.png) | ![WSL의 Ubuntu 24.04에서 X11로 실행한 Duxel 갤러리의 개요 화면](docs/images/gallery-linux.ko.png) |
+### 설치 없이 실행하기
 
-두 명령 모두 갤러리의 개요 화면을 엽니다. **기능 찾아보기**에서 원하는 컨트롤을 찾거나 **YAML 실습실**에서 코드를 바꿔 가며 화면을 확인해 보세요. [갤러리 사용법과 소스 실행](docs/gallery-navigation.ko.md)
+- [Windows x64용 0.7.0 ZIP](https://github.com/dimohy/Duxel/releases/download/v0.7.0/Duxel.Gallery-0.7.0-win-x64-nativeaot.zip)을 모두 풀고 `Duxel.Gallery.exe`를 실행하세요. Vulkan 드라이버가 필요합니다.
+- [오프라인 웹 갤러리 0.7.0 ZIP](https://github.com/dimohy/Duxel/releases/download/v0.7.0/Duxel.Gallery-0.7.0-browser.zip)을 풀고 `preview.html`을 여세요. [웹 빌드 안내](docs/browser.ko.md) · [0.7.0 로컬 패키지](https://github.com/dimohy/Duxel/releases/download/v0.7.0/Duxel-0.7.0-packages.zip)
+
+[갤러리 사용법과 소스 실행](docs/gallery-navigation.ko.md) · [홈페이지에서 풍차 움직여 보기](https://duxel.slogs.dev/?lang=ko)
 
 ## Duxel로 만든 앱 · DiskCanopy
 
@@ -56,7 +67,9 @@ Duxel의 Fluent 2 일반 모드와 Compact 모드, 영역의 크기를 조절하
 
 ## 위젯 세트 선택하기
 
-YAML 앱은 `Duxel.Dsl`에 필요한 위젯 패키지를 추가합니다. C#으로만 화면을 만들 때는 운영체제에 맞는 호스트와 위젯 패키지를 선택하세요. [패키지와 테마 선택](docs/widget-sets.ko.md)
+[공통 위젯](docs/widget-sets.ko.md)은 C#에서 `Widget.Button`, `Widget.Switch`처럼 씁니다. 레이아웃은 `Dux.Column`으로 구성하세요. [0.7.6 소스로 만든 YAML 앱](docs/dsl.ko.md#공통-위젯으로-시작하기)에서는 `using`이나 접두사 없이 `Column`, `Switch`, `Button`을 바로 쓸 수 있습니다. 앱에 필요한 테마만 추가하세요. 여러 테마를 비교하려면 갤러리처럼 해당 패키지를 함께 참조하세요.
+
+아래 표는 **NuGet 0.7.3**에서 각 테마의 전용 위젯을 YAML로 쓰는 방법입니다.
 
 | 위젯 세트 | NuGet 패키지 | YAML 선언 |
 | --- | --- | --- |
@@ -190,10 +203,8 @@ dotnet watch --file samples/fba/fluent_dsl_quickstart/app.cs
 - [NativeAOT 배포](docs/native-aot.ko.md)에서는 작은 Fluent 2 앱을 빌드하고 배포할 파일을 확인합니다.
 - [Vulkan 렌더링과 장면 구성](docs/rendering.ko.md)에서는 한 창에 컨트롤과 스프라이트, 카메라 레이어를 함께 그립니다.
 - [데스크톱 프레임워크 비교](docs/desktop-comparison.ko.md)에서 배포 크기와 시작 시간, 연속 렌더링 속도를 측정 조건과 함께 살펴보세요.
-
-[가상 목록 예제](docs/fba-run-samples.ko.md)에서는 10만 개 항목 중 화면에 필요한 행만 생성합니다. 아래 화면에서는 12개를 생성했습니다.
-
-![10만 항목 중 행 위젯 12개를 생성한 재고 목록 예제 화면](docs/images/duxel-0.4.0-inventory.png)
+- [텍스처 압축과 글꼴 아틀라스](docs/texture-compression.ko.md), [기기에서 음성을 글로 바꾸기](docs/speech.ko.md), [프레임 처리 시간과 메모리](docs/rendering.ko.md#프레임-처리-시간과-메모리)를 살펴보세요.
+- [Duxel.Game](https://github.com/dimohy/Duxel.Game/blob/main/README.ko.md)에서 장면을 편집하고 게임을 만들어 보세요.
 
 ## 라이선스
 

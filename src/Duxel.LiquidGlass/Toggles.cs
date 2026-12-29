@@ -326,11 +326,13 @@ public static partial class Glass
                     {
                         using var face = c.BeginTypography<UiRegularTypeface,Body>();
                         var label = c.MeasureTextBlock(_text);
-                        // Center the visible glyphs, including a fallback font's
-                        // ascent, without changing the hit target or line height.
-                        float y = c.IndicatorBlockY(label, box.Y + box.Height * .5f, r.Y, snapInk: true);
+                        // AppKit keeps the baseline stable for captions with descenders.
+                        // On other hosts trim the padding around fallback glyphs.
+                        var captionInk = palette.CaptionInk(c.IsEnabled);
+                        float y = c.IndicatorBlockY(label, box.Y + box.Height * .5f, r.Y,
+                            snapInk: c.Immediate.SystemAppearance.CompositesLayers ? null : captionInk);
                         c.TypographyTextBlock(label,new(box.X+W+6,y,Math.Max(0,r.Width-W-6),r.Height),
-                            palette.CaptionInk(c.IsEnabled));
+                            captionInk);
                     }
                 }
                 if (action.FocusVisible) MacFocus(c,box,rad,palette);
@@ -343,13 +345,16 @@ public static partial class Glass
                     float cy = Mid(r).Y;
                     var ink = c.IsEnabled ? palette.Ink : palette.Disabled;
                     bool two = _options.Description is { Length: > 0 };
-                    if (_switch && !two && !c.RightToLeft && H == 24 && _text.Length <= 256 &&
+                    if (_switch && !two && !c.RightToLeft && _text.Length <= 256 &&
                         _text.AsSpan().IndexOfAny('\r', '\n', '\t') < 0)
                     {
                         using var face = c.BeginTypography<UiRegularTypeface, Body>();
                         var block = c.MeasureTextBlock(_text);
-                        float y = c.IndicatorBlockY(block, cy, cy - block.Size.Y * .5f, snapInk: true);
-                        if (c.Immediate.SystemAppearance.CompositesLayers) y = cy - block.Size.Y * .5f;
+                        // AppKit positions a native label in its line box. For every
+                        // Duxel size center the glyphs, including the small switch.
+                        float y = cy - block.Size.Y * .5f;
+                        if (!palette.UsesAppKit || c.Immediate.TextScale != 1)
+                            y = c.IndicatorBlockY(block, cy, y, snapInk: palette.CaptionInk(c.IsEnabled));
                         using var clip = block.Size.X > width ? c.Clip(new(x, r.Y, width, r.Height)) : default;
                         PaintDesktopLabel(c, palette, UiSystemControl.Label,
                             new(x, y, block.Size.X, block.Size.Y), _text, block);

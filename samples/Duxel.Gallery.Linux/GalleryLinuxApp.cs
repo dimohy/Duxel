@@ -34,6 +34,9 @@ public static class GalleryLinuxApp
             FontSize = 16,
             FastStartup = false
         };
+#if DUXEL_GALLERY_VERIFICATION
+        fonts = ObserverPresentationVerificationScreen.CaptureFonts(fonts, captureLanguage);
+#endif
         var galleryFonts = GalleryText.ConfigureFonts(fonts);
         var services = new ObserverServices(LinuxUiImageDecoder.Shared, new SvgFontOptions("Observer UI",
         [
@@ -44,7 +47,7 @@ public static class GalleryLinuxApp
 #if DUXEL_GALLERY_VERIFICATION
         using var localized = verifyMode is null ? new GalleryLocalizedScreen(services, session) : null;
         using var observer = verifyMode is not null && verifyMode != "--verify-presentation-reuse"
-            ? new ObserverScreen(services, session, captureLanguage ?? GalleryLanguage.Korean) : null;
+            ? ObserverPresentationVerificationScreen.CreateObserver(services, session, captureLanguage) : null;
         if (verifyMode == "--verify-presentation-reuse")
         {
             using var platform = new LinuxX11PlatformBackend(new(640, 360, "Duxel / owned native presentation probe")

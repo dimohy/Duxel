@@ -20,7 +20,7 @@ function iconBytes(bytes) {
 }
 
 // Only embedded images and fonts are decoded. Rendering never fetches an arbitrary file name.
-export function createTextServices() {
+export function createTextServices(defaultFamily) {
     const surface = document.createElement("canvas");
     const ctx = surface.getContext("2d", { willReadFrequently: true });
     const fonts = new Map(), images = new Map();
@@ -68,7 +68,7 @@ export function createTextServices() {
         const weight = variants.findLast(v => /^\d+$/.test(v)) || 400;
         const italic = variants.includes("italic") ? "italic " : "";
         const family = fonts.get(path) ?? (path === "mono" ? 'Consolas, "Cascadia Mono", monospace, GalleryCJK' :
-            'system-ui, "Segoe UI", "Malgun Gothic", GalleryCJK, sans-serif');
+            defaultFamily || 'system-ui, "Segoe UI", "Malgun Gothic", GalleryCJK, sans-serif');
         const fallback = Array.from(fonts.values()).join(",");
         face = italic + weight + " " + size + "px " + family + (fallback ? "," + fallback : "");
         ctx.font = face;
