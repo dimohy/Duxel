@@ -691,9 +691,16 @@ async function exercise(page, base) {
     }
     const search = await element("Search", "SearchBox");
     async function checkFocusRing(focused, box = search) {
-        const encoded = (await page.screenshot()).toString("base64");
-        const edges = await page.evaluate(inspectPixels, { encoded, check: "search-ring", box });
-        assert(edges.every(v => focused ? v >= .9 : v === 0), "Search ring coverage: " + edges.join(", "));
+        // A hover frame can still show the old field. Wait for the actual focus
+        // transfer before checking the first composited image of the new state.
+        await waitFor(({ name, focused }) => duxel.semantics().some(n =>
+            n.role === "SearchBox" && n.name === name && n.focus === focused), { name: box.name, focused });
+        await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
+        const image = await page.screenshot();
+        const edges = await page.evaluate(inspectPixels, { encoded: image.toString("base64"), check: "search-ring", box });
+        const matches = edges.every(v => focused ? v >= .9 : v === 0);
+        if (!matches) fs.writeFileSync(path.join(output, "search-ring-failure.png"), image);
+        assert(matches, `Search ring coverage for ${box.name} (focused=${focused}): ${edges.join(", ")}`);
     }
     await checkFocusRing(false);
     await click("Search", "SearchBox");
