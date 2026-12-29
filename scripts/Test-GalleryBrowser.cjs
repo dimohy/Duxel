@@ -1177,6 +1177,22 @@ function inspectPixels({ encoded, check, box, viewport }) {
             });
             return { ink, core, clipped: scan(x, y + h - 2, x + w, y + h, bright) };
         }
+        if (check === "switch-label") {
+            // The raised lens casts a shadow into the margin. Compare the
+            // label strokes so the shadow cannot masquerade as moving type.
+            let top = buffer.height, bottom = -1, sum = 0;
+            const bright = (_, r, g, b) => Math.min(r, g, b) >= 128;
+            const thumb = scan(x, y, x + 54, y + h, bright);
+            const count = scan(x + 60, y, x + w, y + h, (k, r, g, b) => {
+                if (!bright(k, r, g, b)) return false;
+                const row = Math.floor(k / (4 * buffer.width));
+                top = Math.min(top, row);
+                bottom = Math.max(bottom, row);
+                sum += row;
+                return true;
+            });
+            return { top, bottom, mean: sum / count, count, thumb };
+        }
         if (check === "toolbar-ink") {
             // Measure the painted thumb, glyphs and gear. A line box can be
             // centered while its fallback font sits several pixels too high.
@@ -1686,6 +1702,30 @@ async function sceneAndInputChecks(browser, base, scale) {
             await paint(() => page.mouse.move(310, 170));
             assert(!await page.evaluate(() => performance.getEntriesByType("measure")
                 .some(e => e.name.startsWith("clr.callCsFunction:duxel:"))), "Interop retained per-draw timings");
+        }
+        if (!Number.isInteger(scale)) {
+            // A 25-device-pixel thumb and a 15-pixel caption can both be
+            // within half a pixel of the track, a full pixel apart.
+            const query = new URLSearchParams({ inspect: "1", lang: "ko", theme: "dark",
+                page: "Widget.Switch", galleryTheme: "Liquid Glass", widgetTheme: "Liquid Glass" });
+            await page.goto(rendererQuery(base + "?" + query), { waitUntil: "domcontentloaded" });
+            await page.waitForFunction(() => window.duxel?.stats?.frames >= 2);
+            const switches = await page.evaluate(() => duxel.semantics().filter(n =>
+                n.role === "Switch" && n.y < 48));
+            assert.equal(switches.length, 4);
+            const offsets = await pixels("toolbar-ink", switches, "switch-labels");
+            assert(offsets.every(v => v * scale <= .501), "Switch ink in CSS pixels: " + offsets.join(", "));
+            const item = switches.find(n => n.name === "V-Sync");
+            const rest = await pixels("switch-label", item, "switch-rest");
+            assert(rest.count > 100, "Missing V-Sync label");
+            await page.mouse.move(item.x + 27, item.y + item.h / 2);
+            await paint(() => page.mouse.down());
+            await page.waitForTimeout(280);
+            const held = await pixels("switch-label", item, "switch-held");
+            await page.mouse.up();
+            assert(held.thumb < rest.thumb / 2, "The thumb did not lift");
+            assert(held.top === rest.top && held.bottom === rest.bottom && Math.abs(held.mean - rest.mean) < .1,
+                "Lifting the switch moved its label");
         }
         assert.deepEqual(errors, []);
         console.log("Passed scene and pointer regressions, scale", scale);

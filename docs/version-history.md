@@ -1,5 +1,10 @@
 # Duxel version history
 
+## 0.7.8
+
+- Liquid Glass switch labels line up with the thumb at fractional display scales. The browser test checks their position at 125% scale while the switch is at rest and while you hold it down.
+- At some window widths, browser zoom placed a canvas edge between device pixels and blurred text. The web renderer now lays out the page on the same pixel grid it uses for drawing.
+
 ## 0.7.7
 
 - On macOS, Liquid Glass keeps single-line switch labels at the same height when you switch between Duxel and AppKit. The Gallery now checks all four toolbar labels in both appearances and four languages.

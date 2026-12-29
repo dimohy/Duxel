@@ -263,6 +263,8 @@ public static partial class Glass
                 // switch the entire group to its Metal fallback mid-gesture.
                 bool layerLabel = _switch && _text.Length > 0 && !action.FocusVisible &&
                     H == 24 && W == 54 && DesktopLayers.Supports(c,palette);
+                float k = H / 24;
+                var thumb = Move(Center(box,32*k,20*k),(p-.5f)*travel*(c.RightToLeft ? -1 : 1),0);
                 using (var control = !action.FocusVisible && (_switch ? H == 24 && W == 54 :
                     _options.Shape == GlassCheckboxShape.Rounded && (withCaption || _text.Length == 0) && H == 16)
                     ? SystemView(c,palette,_switch ? UiSystemControl.Switch : UiSystemControl.Checkbox,
@@ -279,10 +281,8 @@ public static partial class Glass
                         && SystemPart(c,palette,_switch ? UiSystemControl.Switch : UiSystemControl.Checkbox,box,value,!_switch && action.Held);
                     // A title can overlap a neighbouring control's shadow. Compose the
                     // title and its mark together so their paint order remains intact.
-                    float k = H / 24;
                     float lift = motion.Reduced || palette.Opaque || palette.Contrast ? 0 : press;
                     float scale = 1 + lift * (_options.LensScale-1);
-                    var thumb = Move(Center(box,32*k,20*k),(p-.5f)*travel*(c.RightToLeft ? -1 : 1),0);
                     float growth = MathF.Max(0,scale-1);
                     var lens = Move(Center(thumb,k*(32*scale + 7*growth),k*(20*scale + 4*growth)),0,.5f*k*lift);
                     using var layers = native || action.FocusVisible ? default
@@ -350,6 +350,11 @@ public static partial class Glass
                     {
                         using var face = c.BeginTypography<UiRegularTypeface, Body>();
                         var block = c.MeasureTextBlock(_text);
+                        // On fractional displays the thumb and glyphs may round
+                        // in opposite directions. Follow the resting image through
+                        // the whole press, even while the glass lens is raised.
+                        if (!ui.SystemAppearance.CompositesLayers && !palette.UsesAppKit && !palette.Contrast)
+                            cy = Mid(UiImmediateContext.SnapControlImage(thumb, ui.ContentScale)).Y;
                         // AppKit rounds a fractional field origin up. Center the same
                         // ink first, then put the native field on the device pixel grid.
                         float y = c.IndicatorBlockY(block, cy, cy - block.Size.Y * .5f,

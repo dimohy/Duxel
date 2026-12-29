@@ -143,6 +143,13 @@ public sealed partial class UiImmediateContext
         return entry;
     }
 
+    // Use the same origin when positioning a caption next to a rasterized control.
+    internal static UiRect SnapControlImage(UiRect bounds, float scale) => bounds with
+    {
+        X = MathF.Round(bounds.X * scale) / scale,
+        Y = MathF.Round(bounds.Y * scale) / scale
+    };
+
     // Reuse the context's LRU and texture retirement path. A middle strip can
     // stretch horizontally without changing the radius, icon or edge pixels.
     internal void PaintControlImage(UiImageSource source, UiRect pixels, UiRect bounds, float scale, float left, float right,
@@ -151,11 +158,7 @@ public sealed partial class UiImmediateContext
         EnsureNotMeasuring();
         // Centered controls can start halfway between pixels. The platform
         // has already rasterized its glyphs at display resolution.
-        bounds = bounds with
-        {
-            X = MathF.Round(bounds.X * scale) / scale,
-            Y = MathF.Round(bounds.Y * scale) / scale
-        };
+        bounds = SnapControlImage(bounds, scale);
         var clip = IntersectRect(CurrentClipRect,bounds);
         if (clip.Width <= 0 || clip.Height <= 0) return;
         var texture = (_imageTextureCache ??= new(this)).Use(source,source.Width,source.Height);

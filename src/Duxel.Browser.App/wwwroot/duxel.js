@@ -202,7 +202,9 @@ export async function start(canvas, status, contacts = null) {
             parked = 0;
             canvasBounds = bounds;
             renderer.statistics.repaintRegions = renderer.statistics.repaintPixels = 0;
-            const wait = host.Frame(rate.time(time), bounds.width, bounds.height, scale, idle, !document.hasFocus(), reducedMotion.matches);
+            // Use the same pixel grid for layout and projection. At fractional
+            // zoom, stretching a snapped glyph over half a pixel softens its edges.
+            const wait = host.Frame(rate.time(time), w / scale, h / scale, scale, idle, !document.hasFocus(), reducedMotion.matches);
             // Without display pacing, the WebGL error check after every drawn frame also limits the queued commands.
             if (!gpu && !synced) renderer.checkErrors();
             if (gpu && !synced && ++submitted % groupSize === 0) {
