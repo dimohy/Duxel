@@ -32,7 +32,7 @@ internal sealed class HolidayProviderPage : IObserverPage, IObserverNaturalPage,
         internal IReadOnlyList<IGallerySample> Samples { get; }
         internal Content()
         {
-            var year = DateTime.Today.Year;
+            var year = UiLocalTime.Today.Year;
             _offline = new([new(new(year, 1, 1), GalleryText.Get("New Year's Day"))]);
             _provider = new(_http);
             var sample = GallerySample.Create(() => Dux.Calendar(_value.Binding, new(System : _system,

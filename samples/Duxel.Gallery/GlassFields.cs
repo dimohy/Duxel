@@ -153,16 +153,26 @@ internal static partial class GlassExamples
             var send = new GlassDateReelController();
             var locale = GalleryText.RegionalCultureName;
             string result = "";
-            static DateTime At(int days) => DateTime.Today.AddDays(days).AddHours(9);
-            static int NextMonday() => 7 - ((int)DateTime.Today.DayOfWeek + 6) % 7;
-            var reel = Glass.DateReel(GalleryText.Get("Send at"), options: new(MinuteStep: 5, Locale: locale),
-                defaultValue: At(1), controller: send,
+            const int step = 5;
+            static DateTime Tomorrow() => UiLocalTime.Today.AddDays(1).AddHours(9);
+            static DateTime NextMonday()
+            {
+                var today = UiLocalTime.Today;
+                return today.AddDays(7 - ((int)today.DayOfWeek + 6) % 7).AddHours(9);
+            }
+            static DateTime InAnHour()
+            {
+                var next = UiLocalTime.At(DateTimeOffset.UtcNow.AddHours(1).AddMinutes(step / 2d));
+                return next.Date.AddHours(next.Hour).AddMinutes(next.Minute / step * step);
+            }
+            var reel = Glass.DateReel(GalleryText.Get("Send at"), options: new(MinuteStep: step, Locale: locale),
+                defaultValue: Tomorrow(), controller: send,
                 onValueChange: date => result = date?.ToString("f", System.Globalization.CultureInfo.GetCultureInfo(locale)) ?? "");
             var shortcuts = Dux.Wrap(new(Spacing: 8, RunSpacing: 8, Alignment: UiMainAxisAlignment.Center),
-                Glass.Button(GalleryText.Get("In an hour"), () => send.Value = DateTime.Today.AddHours(Math.Min(23, DateTime.Now.Hour + 1)),
+                Glass.Button(GalleryText.Get("In an hour"), () => send.Value = InAnHour(),
                     new(GlassSize.Small, new(GlassMaterial.Tinted, Color: new(248, 111, 22), Foreground: new(255, 255, 255)))),
-                Glass.Button(GalleryText.Get("Tomorrow, 9:00"), () => send.Value = At(1), new(GlassSize.Small)),
-                Glass.Button(GalleryText.Get("Monday, 9:00"), () => send.Value = At(NextMonday()),
+                Glass.Button(GalleryText.Get("Tomorrow, 9:00"), () => send.Value = Tomorrow(), new(GlassSize.Small)),
+                Glass.Button(GalleryText.Get("Monday, 9:00"), () => send.Value = NextMonday(),
                     new(GlassSize.Small, new(GlassMaterial.Tinted, Color: new(142, 55, 226)))));
             return Dux.Column(new(Spacing: 16, MainAxisSize: UiMainAxisSize.Min, CrossAxisAlignment: UiCrossAxisAlignment.Center),
                 reel, shortcuts, GlassText.Caption(() => result));

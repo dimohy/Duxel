@@ -326,7 +326,7 @@ public static partial class Material
             UiPickerText.ShapeDigits(year.ToString(CultureInfo.InvariantCulture), model.Culture), () => choose(year))
     {
         internal bool Selected => model.Value.Month.Year == year;
-        internal bool Current => DateTime.Today.Year == year;
+        internal bool Current => UiLocalTime.Today.Year == year;
         internal Material3DatePickerColors Colors { get; } = colors;
         private MaterialColorTransition? _fill, _ink;
         private string? _navigateName, _displayedName;

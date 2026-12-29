@@ -921,6 +921,34 @@ async function compactHeader(page, base) {
     }
 }
 
+async function localClock(browser, base) {
+    // Force the same instant across midnight, a fractional offset and a DST change.
+    const cases = [
+        ["Asia/Seoul", "2026-12-31T16:37:44Z", "01:37", "January 2027"],
+        ["Asia/Kathmandu", "2026-12-31T16:37:44Z", "22:22", "December 2026"],
+        ["America/Los_Angeles", "2026-03-08T09:59:30Z", "01:59", "March 2026"],
+        ["America/Los_Angeles", "2026-03-08T10:00:30Z", "03:00", "March 2026"]
+    ];
+    for (const [timezoneId, instant, time, month] of cases) {
+        const page = await browser.newPage({ timezoneId, locale: "en-US", viewport: { width: 1440, height: 900 } });
+        try {
+            await page.clock.setFixedTime(new Date(instant));
+            const route = new URLSearchParams({ lang: "en", galleryTheme: "Liquid Glass", page: "Liquid Glass / SlideToConfirm" });
+            await page.goto(rendererQuery(base + "?" + route));
+            await page.waitForFunction(() => window.duxel?.stats?.frames >= 2 && !!window.gallery);
+            const clock = await page.evaluate(() => duxel.semantics().find(n => /^\d{2}:\d{2}$/.test(n.name))?.name);
+            assert.equal(clock, time, "Alarm in " + timezoneId + " at " + instant);
+            await page.evaluate(() => gallery.select("Calendar"));
+            await page.waitForFunction(() => gallery.selection() === "Calendar" && duxel.semantics().some(n => n.role === "Grid"));
+            const header = await page.evaluate(() => duxel.semantics().find(n => n.role === "Grid").name);
+            assert.equal(header, month, "Calendar in " + timezoneId + " at " + instant);
+        } finally {
+            await page.close();
+        }
+    }
+    console.log("Passed local alarm and calendar across midnight, fractional offsets and daylight saving time");
+}
+
 async function mobile(browser, base) {
     const context = await browser.newContext({
         viewport: { width: 390, height: 844 }, isMobile: true, deviceScaleFactor: 3, locale: "ko-KR", hasTouch: true
@@ -1825,6 +1853,7 @@ async function run() {
         if (capture) return;
         await require("./Test-GalleryBrowser.Controls.cjs")(browser,
             rendererQuery(base + "?lang=ko&page=" + encodeURIComponent("가상 목록")));
+        await localClock(browser, base);
         if (engine === chromium) {
             await mobile(browser, base);
             for (const scale of [1, 1.25, 2]) await sceneAndInputChecks(browser, base, scale);

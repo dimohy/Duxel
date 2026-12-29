@@ -12,7 +12,7 @@ internal static partial class GlassExamples
             bool over = false;
             var label = Glass.Badge(GalleryText.Get("New"), new(Appearance: new(GlassMaterial.Tinted, Tint: .82f,
                 Color: new(245, 73, 0), Foreground: new(255, 255, 255))), () => over);
-            string month = DateTime.Today.ToString("MMMM", System.Globalization.CultureInfo.GetCultureInfo("tr-TR"));
+            string month = UiLocalTime.Today.ToString("MMMM", System.Globalization.CultureInfo.GetCultureInfo("tr-TR"));
             var copy = Dux.Column(new(Spacing: 8, MainAxisSize: UiMainAxisSize.Min), GlassText.Title(month),
                 new UiInlineText([new(GalleryText.Get("Try sliders, switches and checkboxes in Liquid Glass."))]));
             var tile = Dux.PaintBehind(Dux.Container(copy, new(Padding: new(24), Width: 320)), (c, r) =>
@@ -37,10 +37,11 @@ internal static partial class GlassExamples
             UiWidget Event(string name, string time) => Dux.Column(new(Spacing: 1, MainAxisSize: UiMainAxisSize.Min),
                 GlassText.Strong(name), GlassText.Caption(time));
             var culture = System.Globalization.CultureInfo.GetCultureInfo(GalleryText.RegionalCultureName);
+            var today = UiLocalTime.Today;
             var calendar = Glass.Card(Dux.Column(new(Spacing: 8, MainAxisSize: UiMainAxisSize.Min),
                 Dux.Row(new(MainAxisAlignment: UiMainAxisAlignment.SpaceBetween, CrossAxisAlignment: UiCrossAxisAlignment.Center),
-                    GlassText.Strong(DateTime.Today.ToString("dddd", culture)),
-                    GlassText.Headline(DateTime.Today.ToString("dd", culture))),
+                    GlassText.Strong(today.ToString("dddd", culture)),
+                    GlassText.Headline(today.ToString("dd", culture))),
                 Event(GalleryText.Get("Design review"), GalleryText.Get("10:00 · Studio")), Event(GalleryText.Get("Team standup"), GalleryText.Get("14:30 · Room 4"))),
                 new(Padding: 16, Width: 256));
             var cardSize = new UiBoxConstraints(0, float.PositiveInfinity, 176, float.PositiveInfinity);

@@ -87,9 +87,9 @@ internal static partial class GlassExamples
                 GlassIcons.Clock.Paint(c, bounds, c.Theme.Text, default));
             var heading = Dux.Row(new(Spacing: 8, MainAxisSize: UiMainAxisSize.Min, CrossAxisAlignment: UiCrossAxisAlignment.Center),
                 icon, GlassText.Subtitle(GalleryText.Get("Time to wake up")));
-            var time = Dux.PaintBehind(GlassText.Display(() => DateTime.Now.ToString("HH:mm")), (c, bounds) =>
+            var time = Dux.PaintBehind(GlassText.Display(() => UiLocalTime.Now.ToString("HH:mm")), (c, bounds) =>
             {
-                var now = DateTime.Now;
+                var now = UiLocalTime.Now;
                 c.RequestFrameAt(c.TimeSeconds + 60 - now.Second - now.Millisecond / 1000d);
             });
             var clock = Dux.Column(new(Spacing: 4, MainAxisSize: UiMainAxisSize.Min), heading, time);

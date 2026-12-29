@@ -148,7 +148,7 @@ internal sealed partial class GlassDateReelControl : GlassWidget
     {
         if (step is < 1 or > 60)
             throw new ArgumentOutOfRangeException(nameof(step));
-        var time = DateTime.Now;
+        var time = UiLocalTime.Now;
         return time.Date.AddHours(time.Hour).AddMinutes((time.Minute + step / 2) / step * step);
     }
     private long Key(DateTime d) => Options.Mode switch

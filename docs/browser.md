@@ -100,6 +100,8 @@ Both renderers receive 2D draw commands in batches. WebGPU can reuse an unchange
 
 Font shaping, SVG filters, text outlines and subpixel antialiasing can differ from the native backends. Provide WGSL in `UiShaderBrushProgram.WebGpuShaderBody` and GLSL ES in `WebGlShaderBody` for custom brushes. Desktop native APIs and arbitrary filesystem access are unavailable.
 
+For a clock or calendar, call `BrowserApp.Initialize()` first, then read `UiLocalTime.Now` or `UiLocalTime.Today` from `Duxel.Core`. Use `UiLocalTime.At(instant)` to display a scheduled time. The browser supplies the UTC offset for that instant, including daylight saving changes. The WebAssembly runtime omits the time zone database, so `DateTime.Now` alone can display UTC.
+
 ## Load a texture on demand
 
 In Duxel 0.7.3 both browser renderers support mapped normals, material properties and compressed textures when the device exposes the required features. Choose a [GPU-ready variant](texture-compression.md#select-one-ktx-2-variant-and-mip-level) using `ui.TextureFeatures`. Place optional files under `wwwroot/resources/`. Use a single filename such as `Materials.alpine-lake-astc.ktx2`.

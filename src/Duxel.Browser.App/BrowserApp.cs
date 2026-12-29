@@ -30,8 +30,14 @@ public static partial class BrowserApp
     /// <summary>Set up the browser services after the loader mounts the app's data files.</summary>
     public static void Initialize()
     {
-        IcuUnicode.Browser = new BrowserUnicode();
+        InstallPlatformServices();
         TextBackend.FontsChanged();
+    }
+
+    private static void InstallPlatformServices()
+    {
+        IcuUnicode.Browser = new BrowserUnicode();
+        UiLocalTime.BrowserOffsetMinutes = UtcOffsetMinutes;
         UiImageTexture.ImageDecoder = Images;
     }
 
@@ -67,7 +73,7 @@ public static partial class BrowserApp
         ArgumentNullException.ThrowIfNull(screen);
         if (_context is not null)
             throw new InvalidOperationException("The page already owns a Duxel screen.");
-        UiImageTexture.ImageDecoder = Images;
+        InstallPlatformServices();
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(fontSize);
         if (!float.IsFinite(fontSize)) throw new ArgumentOutOfRangeException(nameof(fontSize));
 
@@ -86,7 +92,6 @@ public static partial class BrowserApp
             QueryTextureFeatures = static () => BrowserRenderer.Features
         };
         context.SetDesign(UiCompiledDesign.Windows11Dark);
-        IcuUnicode.Browser = new BrowserUnicode();
         context.SetPlatformTextBackend((BrowserText)Text);
         context.SetDirectTextPrimaryFontPath(Typography.Regular);
         context.SetDirectTextEnabled(true);
@@ -178,6 +183,9 @@ public static partial class BrowserApp
         _screen = null;
         _relative = null;
     }
+
+    [JSImport("utcOffsetMinutes", "duxel")]
+    private static partial int UtcOffsetMinutes(double unixMilliseconds);
 
     [JSImport("requestFrame", "duxel")]
     public static partial void RequestFrame();

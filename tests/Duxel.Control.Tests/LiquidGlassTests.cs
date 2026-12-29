@@ -12,6 +12,7 @@ internal static partial class LiquidGlassTests
         SweepPreparation(check);
         Sweep(check);
         Notifications(check);
+        LocalClock(check);
         Reel(check);
         Accordion(check);
         Search(check);
@@ -1628,6 +1629,28 @@ internal static partial class LiquidGlassTests
         pair.Tick(120);
         check(pair.Filters.All(p => p[15].W == 0) && Math.Abs(Gap() - 10) < .01f,
             "The tile light fades as the single gap rests");
+    }
+
+    private static void LocalClock(Action<bool, string> check)
+    {
+        var before = new DateTimeOffset(2026, 3, 8, 1, 59, 0, TimeSpan.FromHours(-8));
+        var after = before.AddMinutes(1);
+        check(UiLocalTime.At(before).EqualsExact(before.ToLocalTime()), "Desktop clock uses the system zone");
+        var previous = UiLocalTime.BrowserOffsetMinutes;
+        try
+        {
+            UiLocalTime.BrowserOffsetMinutes = ms => ms < after.ToUnixTimeMilliseconds() ? -480 : -420;
+            check(UiLocalTime.At(before).EqualsExact(before)
+                && UiLocalTime.At(after).EqualsExact(new DateTimeOffset(2026, 3, 8, 3, 0, 0, TimeSpan.FromHours(-7))),
+                "The reel uses the offset of the scheduled instant across daylight saving time");
+            UiLocalTime.BrowserOffsetMinutes = _ => 345;
+            check(UiLocalTime.At(after).TimeOfDay == new TimeSpan(15, 45, 0),
+                "An open calendar follows a new device zone with a fractional-hour offset");
+        }
+        finally
+        {
+            UiLocalTime.BrowserOffsetMinutes = previous;
+        }
     }
 
     private static void Reel(Action<bool, string> check)

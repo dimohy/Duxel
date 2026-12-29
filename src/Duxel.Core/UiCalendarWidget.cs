@@ -27,7 +27,7 @@ public readonly record struct UiCalendarAppearance(UiColor Surface, UiColor Text
 public abstract partial class UiCalendarView : UiControlWidget
 {
     private readonly UiCultureCalendar _defaultSystem = new();
-    private readonly DateOnly _today = DateOnly.FromDateTime(DateTime.Today);
+    private readonly DateOnly _today = DateOnly.FromDateTime(UiLocalTime.Today);
     private UiCalendarOptions _options;
     private UiCalendarMonth? _month;
     private string[] _cellKeys = [];

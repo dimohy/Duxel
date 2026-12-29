@@ -124,7 +124,8 @@ internal static partial class GlassExamples
     private static GlassDemo WeekdayReel() => Demo("Weekdays", () =>
     {
         var day = new GlassDateReelController();
-        DateTime monday = DateTime.Today.AddDays((8 - (int)DateTime.Today.DayOfWeek) % 7);
+        var today = UiLocalTime.Today;
+        DateTime monday = today.AddDays((8 - (int)today.DayOfWeek) % 7);
         var date = Glass.DateReel(GalleryText.Get("Weekdays"), options: new(Mode: GlassDateMode.Date,
             Min: monday, Max: monday.AddDays(11), Locale: GalleryText.RegionalCultureName,
             Unavailable: value => value.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday,
@@ -139,7 +140,7 @@ internal static partial class GlassExamples
 
     private static GlassDemo ClockReel() => Demo("24-hour clock", () =>
     {
-        var time = new UiState<DateTime?>(DateTime.Today.AddHours(16).AddMinutes(45));
+        var time = new UiState<DateTime?>(UiLocalTime.Today.AddHours(16).AddMinutes(45));
         var hours = new GlassDateReelOptions(Mode: GlassDateMode.Time,
             MinuteStep: 15, HourCycle: GlassHourCycle.TwentyFour, Locale: GalleryText.RegionalCultureName);
         return Dux.Column(new(Spacing: 10, MainAxisSize: UiMainAxisSize.Min, CrossAxisAlignment: UiCrossAxisAlignment.Center),

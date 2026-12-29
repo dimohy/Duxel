@@ -270,6 +270,7 @@ export async function start(canvas, status, contacts = null) {
         ...text, unicode, gl: renderer, requestFrame,
         fetchResource: resourceDownloads(runtime.Module.FS, requestFrame, signal),
         normalize: (text, decompose) => text.normalize(decompose ? "NFKD" : "NFKC"),
+        utcOffsetMinutes: unixMilliseconds => -new Date(unixMilliseconds).getTimezoneOffset(),
         query: key => query.get(key) || "",
         setTitle(title) { document.title = title; },
         setQuery(key, value) {

@@ -100,6 +100,8 @@ python -m http.server 51879 --bind 127.0.0.1 --directory artifacts/gallery-brows
 
 글자 배치와 윤곽선, SVG 필터와 가장자리 표현은 운영체제용 렌더러와 다를 수 있습니다. 사용자 지정 브러시는 `UiShaderBrushProgram.WebGpuShaderBody`에 WGSL을, `WebGlShaderBody`에 GLSL ES를 지정하세요. 데스크톱 전용 네이티브 API를 호출하거나 PC의 임의 경로에서 파일을 읽을 수는 없습니다.
 
+시계나 달력에 현지 시각을 표시하려면 `BrowserApp.Initialize()`를 호출한 뒤 `Duxel.Core`의 `UiLocalTime.Now`나 `UiLocalTime.Today`를 사용하세요. 예약한 시각은 `UiLocalTime.At(instant)`로 변환하세요. 브라우저에서 해당 시점의 UTC 시차를 가져오므로 서머타임이 바뀌어도 현지 시각으로 표시됩니다. WebAssembly 런타임에는 시간대 데이터베이스가 없어 `DateTime.Now`를 그대로 쓰면 UTC로 표시될 수 있습니다.
+
 ## 필요할 때 텍스처 불러오기
 
 Duxel 0.7.3의 두 웹 렌더러는 법선 맵과 표면 속성을 적용합니다. 기기가 지원하는 압축 텍스처도 그대로 쓸 수 있습니다. `ui.TextureFeatures`로 [GPU가 바로 읽을 수 있는 형식](texture-compression.ko.md#기기에-맞는-ktx-2-파일과-밉-레벨-고르기)을 고르세요. 필요할 때 내려받을 파일은 `wwwroot/resources/`에 넣고 `Materials.alpine-lake-astc.ktx2`처럼 경로를 뺀 파일 이름만 넘깁니다.

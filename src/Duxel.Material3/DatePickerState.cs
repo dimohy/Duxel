@@ -79,7 +79,7 @@ internal sealed class DatePickerModel
         Culture = CultureInfo.ReadOnly(snapshot);
         SelectableDates = selectableDates ?? new();
         SelectsRange = selectsRange;
-        var today = DateOnly.FromDateTime(DateTime.Today);
+        var today = DateOnly.FromDateTime(UiLocalTime.Today);
         var initial = Bound(month ?? start) ?? (today < Bounds.Minimum ? Bounds.Minimum : today > Bounds.Maximum ? Bounds.Maximum : today);
         State = new(new(null, null, FirstOfMonth(initial), mode));
         SetSelection(start, end);

@@ -26,7 +26,7 @@ internal sealed class CalendarPage(bool range, UiTypographyFonts? fonts) : IObse
         private bool _latin;
         private readonly UiTypographyFonts? _fonts;
         private readonly List<UiThemeProvider> _localizedHosts = [];
-        private readonly DateOnly _today = DateOnly.FromDateTime(DateTime.Today);
+        private readonly DateOnly _today = DateOnly.FromDateTime(UiLocalTime.Today);
         private readonly UiCalendarDateRange _blackout;
         internal UiCalendarView Preview { get; }
         internal UiWidget Root { get; }
