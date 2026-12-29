@@ -4,23 +4,6 @@ namespace Duxel.Core;
 
 public sealed partial class UiImmediateContext
 {
-    // Keep the captured text on the framebuffer grid when an animated surface
-    // settles. The input and the transform still use the unrounded dialog bounds.
-    private UiRect DialogCaptureBounds(UiRect bounds)
-    {
-        var scale = ContentScale;
-        float x = MathF.Floor(bounds.X * scale), y = MathF.Floor(bounds.Y * scale);
-        static float Extent(float pixels, float scale)
-        {
-            float size = Math.Max(1, pixels) / scale;
-            // Paint groups round fractional extents up to a full pixel.
-            return (double)size * scale > Math.Max(1, pixels) ? MathF.BitDecrement(size) : size;
-        }
-        return new(x / scale, y / scale,
-            Extent(MathF.Ceiling((bounds.X + bounds.Width) * scale) - x, scale),
-            Extent(MathF.Ceiling((bounds.Y + bounds.Height) * scale) - y, scale));
-    }
-
     internal void ReplayDialogContent(UiDialogContentLayer layer)
     {
         if (!IsPresentationPass || layer.Opacity <= 0)
@@ -220,7 +203,7 @@ public sealed partial class UiImmediateContext
             var shadow = input.Shadow ??= new(shadowOptions);
             shadow.Options = shadowOptions;
             if (options.MotionEnabled)
-                motionCapture = BeginInteractivePaintGroup(input.SurfacePaint ??= new(), DialogCaptureBounds(shadow.Options.PaintBounds(bounds)));
+                motionCapture = BeginInteractivePaintGroup(input.SurfacePaint ??= new(), PixelAlignedCaptureBounds(shadow.Options.PaintBounds(bounds)));
             if (motionActive)
                 motionCoordinates = BeginWidgetAffineSpace(matrix, motion.Scale, viewport, rasterScale: 1);
             if (effect is not null)
@@ -230,7 +213,7 @@ public sealed partial class UiImmediateContext
                 {
                     if (options.MotionEnabled)
                         throw new InvalidOperationException("A dialog cannot combine surface and content motion.");
-                    motionCapture = BeginInteractivePaintGroup(layer.Paint, DialogCaptureBounds(bounds));
+                    motionCapture = BeginInteractivePaintGroup(layer.Paint, PixelAlignedCaptureBounds(bounds));
                     motion = new(layer.Scale, layer.Opacity, 1);
                     matrix = layer.Resolve(bounds);
                     if (!matrix.IsIdentity)

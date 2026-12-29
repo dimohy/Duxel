@@ -1,5 +1,9 @@
 # Duxel version history
 
+## 0.7.10
+
+- Material 3 menu labels stay sharp after the opening animation. The menu and its shadow now share a pixel-aligned image without changing where you click.
+
 ## 0.7.9
 
 - Moving over the theme switch's tooltip no longer opens the copy button's tooltip underneath it. Returning to the switch before the hint closes keeps it visible.

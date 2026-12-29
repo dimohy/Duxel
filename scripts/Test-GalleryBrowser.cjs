@@ -515,6 +515,20 @@ async function exercise(page, base) {
             await click("Widget theme", "ComboBox");
             await waitFor(value => duxel.semantics().some(n =>
                 n.name === value && n.role === "Option" && n.w > 0 && n.h > 0), theme);
+            if (current.value === "Material 3") {
+                // A fractional shadow must not resample the text after the menu stops growing.
+                await page.waitForTimeout(500);
+                const row = await element("Fluent 2", "Option");
+                const clip = { x: row.x + 8, y: row.y + 6, width: row.w - 16, height: row.h - 12 };
+                const settled = await page.screenshot({ clip });
+                await page.keyboard.press("Escape");
+                await waitFor(() => !duxel.semantics().some(n => n.role === "Option" && n.w > 0 && n.h > 0));
+                await page.emulateMedia({ reducedMotion: "reduce" });
+                await click("Widget theme", "ComboBox");
+                await waitFor(() => duxel.semantics().some(n => n.role === "Option" && n.name === "Fluent 2" && n.w > 0));
+                assert(settled.equals(await page.screenshot({ clip })), "Material menu text changed after the opening animation");
+                await page.emulateMedia({ reducedMotion: null });
+            }
             await click(theme, "Option");
         }
         await waitFor(value => gallery.selection() === "Widget.Switch" &&

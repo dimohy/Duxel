@@ -53,6 +53,23 @@ public sealed partial class UiImmediateContext
         finally { EndInteractivePaintGroup(capture, completed, opacity, alphaTint: alphaTint); }
     }
 
+    // Keep the captured text on the framebuffer grid when an animated surface
+    // settles. The input and the transform still use the unrounded bounds.
+    private UiRect PixelAlignedCaptureBounds(UiRect bounds)
+    {
+        var scale = ContentScale;
+        float x = MathF.Floor(bounds.X * scale), y = MathF.Floor(bounds.Y * scale);
+        static float Extent(float pixels, float scale)
+        {
+            float size = Math.Max(1, pixels) / scale;
+            // Paint groups round fractional extents up to a full pixel.
+            return (double)size * scale > Math.Max(1, pixels) ? MathF.BitDecrement(size) : size;
+        }
+        return new(x / scale, y / scale,
+            Extent(MathF.Ceiling((bounds.X + bounds.Width) * scale) - x, scale),
+            Extent(MathF.Ceiling((bounds.Y + bounds.Height) * scale) - y, scale));
+    }
+
     // Live controls run once at their displayed coordinates; only their paint is captured.
     private InteractivePaintCapture BeginInteractivePaintGroup(UiPaintGroup group, UiRect bounds,
         UiPaintGroupTextMode textMode = UiPaintGroupTextMode.Projected, bool cropToPaint = false)

@@ -667,7 +667,7 @@ public sealed partial class UiImmediateContext
                         ? surface.Style.Shadow.PaintBounds(bounds)
                         : bounds with { Height = bounds.Height + 2 }, paintWindow);
                     if (IsPresentationPass && captureBounds.Width > 0 && captureBounds.Height > 0)
-                        entranceCapture = BeginInteractivePaintGroup(popupMotion.Paint, captureBounds);
+                        entranceCapture = BeginInteractivePaintGroup(popupMotion.Paint, PixelAlignedCaptureBounds(captureBounds));
                     opacity = motion.Opacity;
                 }
                 else if (IsPresentationPass && state.Entrance is { StartedAt: { } started } entrance)

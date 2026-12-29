@@ -657,13 +657,19 @@ internal static class Material3MenuItemRenderingTests
             open.Binding, [Material.DropdownMenuItem("preview", "Preview document")], _ => { }, new UiMenuOptions(190, 48, 8));
         var backgroundClicks = 0;
         using var backgroundAction = Material.Button("Behind menu", () => backgroundClicks++);
+        UiRect? capturedBounds = null;
         byte[] Frame(UiInputState? input = null, bool reduceMotion = false) => fixture.Capture(ui =>
         {
             ui.EnableRootViewportContentLayout(contentPadding: 12);
             ui.GetWindowDrawList().AddRectFilled(new(0, 0, Width, Height), Material3Theme.Light.Theme.WindowBg, ui.WhiteTextureId);
             menu.Render(ui);
             backgroundAction.Render(ui);
-        }, input ?? Idle, prefersReducedMotion: reduceMotion);
+        }, input ?? Idle, observeTextureUploads: updates =>
+        {
+            foreach (var update in updates)
+                if (update.PaintGroup is { Content: var group })
+                    capturedBounds = group.Bounds;
+        }, prefersReducedMotion: reduceMotion);
         UiAccessibilityNode? FindMenu() => tree.CaptureSnapshot().Elements.Where(item => item.Node.Role == UiAccessibilityRole.Menu && item.Node.Name == name)
             .Select(item => (UiAccessibilityNode?)item.Node).SingleOrDefault();
 
@@ -676,6 +682,10 @@ internal static class Material3MenuItemRenderingTests
         fixture.Context.State.AdvanceTime(.45f);
         var expanded = Frame();
         var final = FindMenu()!.Value.Bounds;
+        check(capturedBounds is { } pixels && pixels.X == MathF.Floor(pixels.X) && pixels.Y == MathF.Floor(pixels.Y) &&
+            pixels.Width == MathF.Ceiling(pixels.Width) && pixels.Height == MathF.Ceiling(pixels.Height) &&
+            pixels.Width > final.Width && pixels.Height > final.Height,
+            $"The menu and its shadow share a pixel-aligned capture at rest ({capturedBounds})");
         var x = (int)(final.X + final.Width * .85f);
         var y = (int)(final.Y + final.Height * .38f);
         var background = Pixel(closedPixels, x, y);
