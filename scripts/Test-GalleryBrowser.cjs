@@ -694,6 +694,37 @@ async function exercise(page, base) {
     await waitFor(() => !duxel.semantics().some(n => n.role === "SearchBox" && n.focus));
     await checkFocusRing(false);
 
+    {
+        const widths = await page.evaluate(async () => {
+            const { createTextServices } = await import("./duxel/text.js");
+            const { text } = createTextServices("sans-serif");
+            return ["i", "W", "글", "A\u0301"].map(s => {
+                const args = ["", 14, s, .25, false];
+                const [, , , , advance] = text.metrics(...args);
+                return [advance, text.advances(...args, false), text.advances(...args, true)];
+            });
+        });
+        for (const [width, natural, hinted] of widths) {
+            assert(Math.abs(natural.at(-1) - width) < .01, "Editable text retains subpixel advances");
+            assert(Math.abs(hinted.at(-1) - .25 - Math.round(width - .25)) < .01,
+                "Static text snaps the glyph advance and keeps fractional tracking");
+        }
+    }
+
+    {
+        await select("Material 3 / Text");
+        const samples = await page.evaluate(() => duxel.semantics().filter(n => n.name === "Compose" && n.role === "Label"));
+        const [solid, outline] = samples;
+        assert(outline && solid.x === outline.x && solid.y < outline.y, "Missing fill and stroke examples");
+        const encodedText = (await page.screenshot()).toString("base64");
+        const [fill, stroke] = await Promise.all([solid, outline].map(box =>
+            page.evaluate(inspectPixels, { encoded: encodedText, check: "text-outline", box })));
+        assert(fill.core > 0 && stroke.ink > fill.ink * .25 && stroke.core < fill.core * .25,
+            "Text outline was empty or filled: " + JSON.stringify({ fill, stroke }));
+        assert(solid.h >= 29 && outline.h >= 29 && !fill.clipped && !stroke.clipped,
+            "The 29 px text must fit its line, including descenders");
+    }
+
     // The navigation column has different clipping parents from the example.
     await open("?" + new URLSearchParams({ lang: "ko", theme: "light", galleryTheme: "Liquid Glass",
         page: "macOS / SearchBox" }));
@@ -1082,6 +1113,19 @@ function inspectPixels({ encoded, check, box, viewport }) {
                 }
             }
             return count;
+        }
+        if (check === "text-outline") {
+            const bright = k => pixels[k] > 140;
+            // An ordinary bold glyph has a solid core. A 1.5 px outline
+            // still has edges, but should have very few solid 3x3 patches.
+            const ink = scan(x, y, x + w, y + h, bright);
+            const stride = 4 * buffer.width;
+            const core = scan(x, y, x + w, y + h, k => {
+                for (let j = k - stride; j <= k + stride; j += stride)
+                    if (!bright(j - 4) || !bright(j) || !bright(j + 4)) return false;
+                return true;
+            });
+            return { ink, core, clipped: scan(x, y + h - 2, x + w, y + h, bright) };
         }
         if (check === "toolbar-ink") {
             // Measure the painted thumb, glyphs and gear. A line box can be

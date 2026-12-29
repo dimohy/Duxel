@@ -82,6 +82,10 @@ public readonly record struct UiTextDefaults(float? FontSize = null, float? Line
     internal bool HasParagraphStyle => TextAlign is not null and not UiParagraphAlignment.Unspecified ||
         TextDirection is not null and not UiTextParagraphDirection.Unspecified ||
         TextIndent.HasValue || LineHeightStyle.HasValue || IncludeFontPadding == true || ParagraphWrapping.HasValue;
+    // Use the default 14/20 ratio only when no explicit or inherited line
+    // height is present. A fixed 20-DIP line clips larger glyphs.
+    internal static float DefaultLineHeight(float fontSize) => fontSize * (20f / 14f);
+
     internal bool HasTypography => FontSize.HasValue || LineHeight.HasValue || Weight.HasValue || LetterSpacing.HasValue
         || Decoration is not null and not UiTextDecoration.None || BaselineShift is not null and not 0 || HasBackground
         || FontFeatureSettings is not null || LocaleList is not null || HasFontFaceOptions
@@ -243,7 +247,8 @@ public sealed partial class UiImmediateContext
     }
 
     internal UiControlTypographyScope BeginDefaultTypography(UiTextDefaults style, bool hasText)
-        => BeginControlTypographyCore(style.FontSize ?? 14, style.LineHeight ?? 20, style.LetterSpacing ?? 0, hasText, 1,
+        => BeginControlTypographyCore(style.FontSize ?? 14, style.LineHeight ?? UiTextDefaults.DefaultLineHeight(style.FontSize ?? 14),
+            style.LetterSpacing ?? 0, hasText, 1,
             style.Weight switch
             {
                 UiTextWeight.Semibold => UiSemiboldTypeface.Select,

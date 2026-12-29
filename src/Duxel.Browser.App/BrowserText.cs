@@ -32,7 +32,7 @@ internal sealed partial class BrowserText : IPlatformTextBackend, IPlatformTextL
         int width, int height, double baseline, double offset, int tone);
 
     [JSImport("text.advances", "duxel")]
-    private static partial double[] Advances(string font, double size, string text, double spacing, bool rtl);
+    private static partial double[] Advances(string font, double size, string text, double spacing, bool rtl, bool hinted);
 
     public string GetFontVariantResource(string fontResource, PlatformFontSimulation simulation)
         => fontResource + (simulation.HasFlag(PlatformFontSimulation.Bold) ? ":700" : "")
@@ -104,7 +104,7 @@ internal sealed partial class BrowserText : IPlatformTextBackend, IPlatformTextL
 
     public PlatformTextLineGeometry CreateLineGeometry(in PlatformTextMeasureRequest request, bool vectorMetrics)
     {
-        var advances = Advances(request.FontPath, request.FontSize, request.Text, request.LetterSpacing, request.RightToLeft);
+        var advances = Advances(request.FontPath, request.FontSize, request.Text, request.LetterSpacing, request.RightToLeft, false);
         return Geometry(request.Text, advances, request.RightToLeft);
     }
 
@@ -132,14 +132,30 @@ internal sealed partial class BrowserText : IPlatformTextBackend, IPlatformTextL
         => RasterizeParagraphRun(run, 7);
 
     public PlatformTextParagraphRaster RasterizeParagraphRun(PlatformTextParagraphRun run, byte tone)
+        => RasterizeParagraphRun(run, tone, 1);
+
+    private PlatformTextParagraphRaster RasterizeParagraphRun(PlatformTextParagraphRun run, byte tone, int scale)
     {
         var text = new StringBuilder();
         var glyphs = run.Glyphs.Span;
-        foreach (var glyph in glyphs) text.Append(new Rune((int)glyph.Index));
+        float advance = 0;
+        int clusters = 0;
+        foreach (var glyph in glyphs)
+        {
+            text.Append(new Rune((int)glyph.Index));
+            advance += glyph.Advance;
+            if (glyph.Advance > 0) clusters++;
+        }
         var rtl = (run.BidiLevel & 1) != 0;
         var source = text.ToString();
-        TryRasterize(new(run.FontPath, null, source, run.FontSize) { RightToLeft = rtl }, tone, out var result);
-        var left = run.Origin.X - (rtl ? result.Advance : 0);
-        return new(result.Width, result.Height, result.RgbaPixels, new(left + result.OriginX, run.Origin.Y - result.Baseline));
+        var size = run.FontSize * scale;
+        // Canvas shapes the complete run, including ligatures. Match its
+        // tracking to the laid-out advance without stretching the glyphs.
+        TryLayout(new(run.FontPath, null, source, size) { RightToLeft = rtl }, out var natural);
+        var gap = advance * scale - natural.Advance;
+        var spacing = clusters > 0 && MathF.Abs(gap) > 1f / 64 ? gap / clusters : 0;
+        TryRasterize(new(run.FontPath, null, source, size) { RightToLeft = rtl, LetterSpacing = spacing }, tone, out var result);
+        var left = run.Origin.X * scale - (rtl ? result.Advance : 0);
+        return new(result.Width, result.Height, result.RgbaPixels, new(left + result.OriginX, run.Origin.Y * scale - result.Baseline));
     }
 }

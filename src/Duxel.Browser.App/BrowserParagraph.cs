@@ -21,7 +21,8 @@ internal sealed partial class BrowserText
         {
             var style = styles[i];
             TryGetFontMetrics(style.FontPath, style.FontSize, out metrics[i]);
-            Advances(style.FontPath, style.FontSize, text.Substring(style.Start, style.Length), style.LetterSpacing, rtl)
+            Advances(style.FontPath, style.FontSize, text.Substring(style.Start, style.Length), style.LetterSpacing, rtl,
+                request.UseHintedAdvances)
                 .CopyTo(widths, style.Start);
         }
         var objects = new Dictionary<int, PlatformTextParagraphObject>();

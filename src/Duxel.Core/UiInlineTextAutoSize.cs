@@ -58,7 +58,7 @@ public sealed partial class UiImmediateContext
 
         UiTextDefaults Defaults(float size)
         {
-            var height = source.AutoSizeLineHeight ?? TextDefaults.LineHeight ?? size * (20f / 14f);
+            var height = source.AutoSizeLineHeight ?? TextDefaults.LineHeight ?? UiTextDefaults.DefaultLineHeight(size);
             return new(FontSize: size, LineHeight: MathF.Max(size, height));
         }
 

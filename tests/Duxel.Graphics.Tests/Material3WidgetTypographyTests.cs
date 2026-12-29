@@ -100,6 +100,12 @@ internal static class Material3WidgetTypographyTests
             var label = plainText.MeasureConstrained(ui, limits);
             var slider = plainSlider.MeasureConstrained(ui, limits with { MaxHeight = float.PositiveInfinity });
             check(label.Y == 20 && slider.Y == 70, $"Default Material text uses the BodyMedium line height ({label.Y}, slider {slider.Y})");
+            using var large = Material.Text("Compose", new UiTextDefaults(FontSize: 29, Weight: UiTextWeight.Bold));
+            using var fixedLine = Material.Text("Compose", new UiTextDefaults(FontSize: 29, LineHeight: 36));
+            var largeSize = large.MeasureConstrained(ui, limits);
+            check(MathF.Abs(largeSize.Y - 29 * (20f / 14f)) < .01f,
+                $"A custom size keeps the default line-height ratio without clipping descenders ({largeSize.Y})");
+            check(fixedLine.MeasureConstrained(ui, limits).Y == 36, "An explicit line height still takes precedence");
             using (ui.BeginFluentProvider(new(shape.Theme)))
                 check(plainText.MeasureConstrained(ui, limits).Y == 28, "Default Material text follows the theme's BodyMedium override");
             plainSize = plainButton.MeasureConstrained(ui, limits);

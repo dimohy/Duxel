@@ -8,7 +8,7 @@ Build a screen in **C# or YAML** and keep its state when you switch between Flue
 
 [![Moonlake in the Duxel Gallery on macOS. A sailboat crosses the moonlit lake beneath snow-capped peaks. The Liquid Glass sidebar and scene controls surround the preview.](docs/images/gallery-macos.png)](https://duxel.slogs.dev/gallery/?lang=en&page=Moonlake&galleryTheme=Liquid%20Glass&widgetTheme=Liquid%20Glass)
 
-*Moonlake · macOS 27.3.1 · Apple M2 Pro · Metal · 125% text size* &nbsp; [Open the scene](https://duxel.slogs.dev/gallery/?lang=en&page=Moonlake&galleryTheme=Liquid%20Glass&widgetTheme=Liquid%20Glass) or [explore the C#](docs/game.md).
+*Moonlake · macOS 27.3.1 · Apple M2 Pro · Metal · 125% text size* &nbsp; [Open the scene](https://duxel.slogs.dev/gallery/?lang=en&page=Moonlake&galleryTheme=Liquid%20Glass&widgetTheme=Liquid%20Glass) and choose **Enlarge scene**. [Explore the C#](docs/game.md).
 
 ## Start on macOS
 
@@ -30,7 +30,7 @@ An AppKit window opens. Duxel uses Core Text and renders directly with Metal. Yo
 
 | Windows · Material 3 · Vulkan | Ubuntu 24.04 on WSLg · Fluent 2 · Vulkan |
 | --- | --- |
-| [![Order desk on Windows with a grid of drinks and pastries alongside the order summary](docs/images/gallery-windows.png)](https://duxel.slogs.dev/gallery/?lang=en&page=Order%20desk) | [![Windmill Hill on Ubuntu with controls for wind speed, time of day and lighting](docs/images/gallery-linux.png)](https://duxel.slogs.dev/gallery/?lang=en&page=Windmill%20Hill) |
+| [![Order desk on Windows with a grid of drinks and pastries alongside the order summary](docs/images/gallery-windows.png)](https://duxel.slogs.dev/gallery/?lang=en&page=Order%20desk&galleryTheme=Material%203&widgetTheme=Material%203) | [![Windmill Hill on Ubuntu with controls for wind speed, time of day and lighting](docs/images/gallery-linux.png)](https://duxel.slogs.dev/gallery/?lang=en&page=Windmill%20Hill&galleryTheme=Fluent%202&widgetTheme=Fluent%202) |
 
 The screenshots and Mac commands use the [0.7.6 source](docs/version-history.md#076). The two launchers below use [NuGet 0.7.3](https://www.nuget.org/packages/Duxel.App/0.7.3). The libraries target .NET 8–11. Run these file-based apps with the .NET 11 SDK on a graphical desktop with Vulkan. Start in an empty directory.
 

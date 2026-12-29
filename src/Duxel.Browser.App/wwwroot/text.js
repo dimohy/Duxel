@@ -102,7 +102,7 @@ export function createTextServices(defaultFamily) {
     }
 
     // Retain UTF-16 boundaries. Avoid measuring every prefix of a long source line.
-    function advances(font, size, text, spacing, rtl) {
+    function advances(font, size, text, spacing, rtl, hinted) {
         configure(font, size, spacing, rtl);
         const result = new Array(text.length).fill(0);
         let sum = 0;
@@ -118,9 +118,15 @@ export function createTextServices(defaultFamily) {
             result[index + segment.length - 1] = Math.max(0, width);
             sum += Math.max(0, width);
         }
-        if (sum > 0 && !/[\r\n]/.test(text)) {
-            const factor = ctx.measureText(text).width / sum;
-            for (let i = 0; i < result.length; ++i) result[i] *= factor;
+        const factor = sum > 0 && !/[\r\n]/.test(text) ? ctx.measureText(text).width / sum : 1;
+        // Static paragraphs snap the glyph advance on desktop. Keep tracking
+        // and the shaping adjustment fractional, including kerning.
+        for (let i = 0; i < result.length; ++i) {
+            const width = result[i];
+            if (width === 0) continue;
+            const natural = width - spacing;
+            const delta = hinted ? Math.round(natural) - natural : 0;
+            result[i] = Math.max(0, width * factor + delta);
         }
         return result;
     }

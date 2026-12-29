@@ -8,7 +8,7 @@
 
 [![macOS에서 실행한 Duxel 갤러리. Liquid Glass 메뉴 옆으로 눈 덮인 산과 달빛이 비치는 호수, 작은 돛단배가 보입니다.](docs/images/gallery-macos.ko.png)](https://duxel.slogs.dev/gallery/?lang=ko&page=Moonlake&galleryTheme=Liquid%20Glass&widgetTheme=Liquid%20Glass)
 
-*Moonlake · macOS 27.3.1 · Apple M2 Pro · Metal · 글자 크기 125%* &nbsp; [직접 조작하기](https://duxel.slogs.dev/gallery/?lang=ko&page=Moonlake&galleryTheme=Liquid%20Glass&widgetTheme=Liquid%20Glass) · [C#으로 장면을 그리는 방법](docs/game.ko.md)
+*Moonlake · macOS 27.3.1 · Apple M2 Pro · Metal · 글자 크기 125%* &nbsp; [예제를 연 뒤](https://duxel.slogs.dev/gallery/?lang=ko&page=Moonlake&galleryTheme=Liquid%20Glass&widgetTheme=Liquid%20Glass) **장면 확대**를 눌러 보세요. [C#으로 장면을 그리는 방법](docs/game.ko.md)
 
 ## macOS에서 시작하기
 
@@ -30,7 +30,7 @@ AppKit 창이 열리면 Duxel이 Core Text로 글자를 배치하고 Metal로 �
 
 | Windows · Material 3 · Vulkan | Ubuntu 24.04(WSLg) · Fluent 2 · Vulkan |
 | --- | --- |
-| [![Windows에서 실행한 카페 주문 예제. 음료와 디저트 메뉴 옆에 주문 내역이 보입니다.](docs/images/gallery-windows.ko.png)](https://duxel.slogs.dev/gallery/?lang=ko&page=Order%20desk) | [![Ubuntu에서 실행한 풍차 언덕 예제. 풍속과 시간대, 창문 조명을 조절할 수 있습니다.](docs/images/gallery-linux.ko.png)](https://duxel.slogs.dev/gallery/?lang=ko&page=Windmill%20Hill) |
+| [![Windows에서 실행한 카페 주문 예제. 음료와 디저트 메뉴 옆에 주문 내역이 보입니다.](docs/images/gallery-windows.ko.png)](https://duxel.slogs.dev/gallery/?lang=ko&page=Order%20desk&galleryTheme=Material%203&widgetTheme=Material%203) | [![Ubuntu에서 실행한 풍차 언덕 예제. 풍속과 시간대, 창문 조명을 조절할 수 있습니다.](docs/images/gallery-linux.ko.png)](https://duxel.slogs.dev/gallery/?lang=ko&page=Windmill%20Hill&galleryTheme=Fluent%202&widgetTheme=Fluent%202) |
 
 위 화면과 Mac 실행 명령은 [0.7.6 소스](docs/version-history.ko.md#076)를 기준으로 합니다. 아래 두 명령은 [NuGet 0.7.3](https://www.nuget.org/packages/Duxel.App/0.7.3)을 사용합니다. 라이브러리는 .NET 8~11을 지원합니다. 파일 기반 앱을 실행하려면 .NET 11 SDK와 Vulkan을 지원하는 데스크톱 환경이 필요합니다. 빈 폴더에서 실행하세요.
 
