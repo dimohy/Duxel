@@ -166,6 +166,50 @@ vec4 toastHead(vec2 p) {
     return vec4(frost(p,sigma)*alpha,alpha);
 }
 
+// Glass push buttons use a short bevel. Measure the reflection inward from
+// the nearest horizontal and vertical edges so enlarging the title never
+// stretches a corner. Stops are in a 24-point optical design space. The
+// intensity is an offset in sRGB code values on top of the live backdrop.
+float commandReflection(vec2 inset, bool lower, bool dark, float d, float side) {
+    float u = inset.x, v = inset.y;
+    // The broad highlight, grazing reflection and narrow specular lip
+    // have different falloffs. They converge along the curved corner.
+    vec4 face, tail, wall, lip;
+    float tilt;
+    if (dark) {
+        face = lower ? vec4(8.635,5.747,3.614,1.6) : vec4(9.395,6.079,3.932,1.6);
+        tail = lower ? vec4(1.149,0.4,4.163,8.52) : vec4(-0.058,0.094,4.094,9.985);
+        wall = lower ? vec4(3.34,0.147,0.101,0.396) : vec4(4.37,1.115,0.631,0.402);
+        lip = lower ? vec4(-8.575,29.965,1.177,9.762) : vec4(-10.857,29.205,0.995,9.486);
+        tilt = lower ? 1.307 : 1.739;
+    } else {
+        face = lower ? vec4(3.948,4.414,3.741,3.221) : vec4(3.644,3.672,1.899,1.002);
+        tail = lower ? vec4(2.189,0.4,0.391,13.621) : vec4(0.202,-0.02,4.671,9.908);
+        wall = lower ? vec4(0.923,-0.67,-0.685,0.453) : vec4(3.72,2.617,0.502,0.404);
+        lip = lower ? vec4(0.273,2.469,3.928,7.154) : vec4(-0.241,2.065,3.652,8.258);
+        tilt = lower ? 0.932 : -0.132;
+    }
+    vec4 a = clamp((vec4(v)-vec4(1.5,2.5,3.5,6.5))/vec4(1.0,1.0,3.0,1.25),0.0,1.0);
+    float center = face.x + dot(a,vec4(face.yzw,tail.x)-face)
+        + (tail.y-tail.x)*clamp((v-7.75)/3.75,0.0,1.0);
+    vec3 b = clamp((vec3(v)-vec3(1.5,3.5,7.5))/vec3(2.0,4.0,4.0),0.0,1.0);
+    float rim = wall.x + dot(b,wall.yzw-wall.xyz);
+    float along = smoothstep(tail.z,tail.w,u+tilt*smoothstep(1.5,6.5,v));
+    float light = mix(rim,center,along)
+        + mix(lip.x,lip.y,smoothstep(lip.z,lip.w,u))*(1.0-smoothstep(0.5,1.5,v));
+    // Curvature rolls the reflection off towards the side wall.
+    vec4 edge = dark ? vec4(-1.193,1.74,0.16,-0.36) : vec4(-0.141,0.302,0.119,-0.157);
+    float normal = dark ? mix(0.864,-2.137,side) : mix(2.809,-3.238,side);
+    light += normal*max(0.0,1.0-4.0*d)*max(0.0,d+0.5);
+    float front = 1.0-smoothstep(1.5,3.5,v);
+    float back = smoothstep(2.0,4.0,v)*(1.0-smoothstep(4.0,7.0,v));
+    light += edge.x*front*(1.0-smoothstep(1.5,4.0,u)) + edge.y*back*(1.0-smoothstep(0.0,3.3,u));
+    light += edge.z*(1.0-smoothstep(1.0,4.0,v))*(1.0-smoothstep(3.0,6.0,u))
+        * (1.0-smoothstep(-0.7,-0.25,d));
+    light += edge.w*smoothstep(4.9,6.4,v)*(1.0-smoothstep(6.4,7.7,v))*(1.0-smoothstep(2.4,6.0,u));
+    return light / 255.0;
+}
+
 void main() {
     vec2 px = gl_FragCoord.xy;
 #ifdef GL_ES
@@ -219,8 +263,14 @@ void main() {
     }
     float mask = 1.0 - smoothstep(-aa,aa,d);
     vec4 shadow = P(15);
+    // Negative selects a command bezel. Its highlights follow the top
+    // and bottom faces, while a dark keyline separates the sides.
+    bool command = shadow.w < 0.0;
+    // When the display can composite ink, the last transparent coat is
+    // applied above the shader. Retain the refraction and reflection here.
+    float coat = clamp(-1.0-shadow.w,0.0,0.75);
     float vertical = 0.08 + smoothstep(-0.1,0.9,n.y)*0.92;
-    float fall = mix(smoothstep(-4.0*unit,14.0*unit,d),1.0,shadow.w);
+    float fall = mix(smoothstep(-4.0*unit,14.0*unit,d),1.0,max(0.0,shadow.w));
     float shade = 0.0;
     if (shadow.x>0.0 && fall>0.0) {
         float contact = shape(p-vec2(0.0,shadow.z));
@@ -231,6 +281,52 @@ void main() {
     // Optical attenuation is linear. Blend the equivalent black over the
     // encoded backdrop for every lens, including buttons and their droplets.
     vec4 outside = vec4(0.0,0.0,0.0,1.0-pow(1.0-shade,1.0/2.2));
+    vec2 inset = (halfSize-abs(p))*(12.0/halfSize.y);
+    float side = 0.0;
+    float edgeDistance = d/aa;
+    // A depressed key grows about four percent around the contact point.
+    // Keep the separation of shadow and lip continuous with its scale.
+    float lift = clamp((halfSize.y / max(60.0*unit,0.001)-1.0)*25.0,0.0,1.0);
+    if (command) {
+        bool dark = tint.r>0.5;
+        vec2 curve = max(vec2(0.0),vec2(6.0)-inset);
+        side = curve.x/max(0.001,length(curve));
+        float diagonal = 4.0*side*(1.0-side);
+        vec4 profile = dark ? vec4(1.2822,0.4458,0.5639,0.0637) : vec4(1.2008,0.0115,0.1043,0.105);
+        float distanceToEdge = edgeDistance-profile.y+profile.z*side-profile.w*diagonal;
+        mask = clamp(0.5-distanceToEdge*profile.x,0.0,1.0);
+        mask -= (dark ? 0.6351 : 0.2286)*mask*(1.0-mask)*(2.0*mask-1.0);
+        float y = clamp(inset.y/12.0,0.0,1.0);
+        float wall = y*(2.0-y);
+        float alpha = dark ? 0.1062+0.0985*wall : 0.0968+0.0874*wall;
+        if (p.y>0.0) alpha += dark ? 0.0079 : 0.0107;
+        // The blurred keyline is reconstructed from half-resolution
+        // samples. Resolve its phase on the physical (not local) pixel
+        // grid, fading this subpixel correction at higher densities.
+        vec2 phase = (fract(0.5*px)-0.5)*sign(p)*4.0;
+        float band = smoothstep(0.04,0.36,edgeDistance)*(1.0-smoothstep(0.53,0.98,edgeDistance));
+        float incidence = 1.0-smoothstep(0.25,0.51,edgeDistance);
+        float scatter = -phase.x+phase.y*0.62+1.2*(1.0-incidence)
+            + 1.3*(side-0.70);
+        if (dark) scatter -= 1.84*incidence*phase.x;
+        alpha -= min(1.0,aa)*band*scatter*(dark ? 0.036 : 0.004);
+        float lineWidth = (dark ? 1.4352 : 1.1583)/aa;
+        float edgeAA = dark ? 0.3796 : 0.4385;
+        outside.a = max(outside.a,alpha*(1.0-smoothstep(lineWidth-edgeAA,lineWidth+edgeAA,edgeDistance)));
+        float verticalEdge = smoothstep(0.0,1.0,side);
+        if (dark) {
+            // Dark keys have a narrow side wall and no horizontal fringe.
+            mask *= clamp(0.5+inset.y/aa,0.0,1.0);
+            outside.a = mix(outside.a,0.68*verticalEdge*(1.0-smoothstep(0.55,1.45,edgeDistance)),
+                smoothstep(0.0,0.43,-min(inset.x,inset.y)/aa));
+        } else {
+            outside.a += (0.093*verticalEdge-0.015)*smoothstep(0.0,0.45,-min(inset.x,inset.y)/aa)*
+                (1.0-smoothstep(0.55,1.45,edgeDistance));
+            float graze = smoothstep(0.48,1.24,edgeDistance);
+            outside.a *= 1.0-mix(0.66,0.24,verticalEdge)*smoothstep(0.0,0.62,lift);
+            outside.a *= 1.0-0.90*graze*lift;
+        }
+    }
     vec4 glint = P(19);
     vec2 radial = (p-glint.xy)/max(glint.z,1.0);
     float glow = glint.w*exp(-dot(radial,radial))+nearbyGlow;
@@ -247,7 +343,14 @@ void main() {
     }
     float opacity = P(2).x*P(7).z;
     outside *= share;
-    if (cover<=0.0 || mask<=0.0) {
+    if (coat>0.0) {
+        // The circular coat can cross the continuous bevel. Compute its
+        // coverage even on pixels that receive only the outer shadow.
+        float edge = length(max(vec2(0.0),vec2(6.0)-inset))-6.0;
+        float slope = 1.0-0.36*min(1.0,4.8*side*(1.0-side));
+        coat *= clamp(0.5-slope*edge/aa,0.0,1.0);
+    }
+    if (cover<=0.0 || (mask<=0.0 && coat<=0.0)) {
         outputColor = outside*opacity*(1.0-mask);
         return;
     }
@@ -309,6 +412,44 @@ void main() {
             glass = sigma>0.0 ? mix(clear,glass,surface.y) : clear;
         }
         glass = mix(vec3(dot(glass,vec3(0.2126,0.7152,0.0722))),glass,surface.w);
+    }
+    if (command) {
+        // Resolve the background before the control's own light. The
+        // opacity of a pressed key and its residual glow are independent.
+        vec3 color = mix(glass,tint.rgb,tint.w);
+        if (glow>0.0) {
+            float value = max(dot(color,vec3(0.2126,0.7152,0.0722)),0.0001);
+            color *= pow(value,1.0/(1.0+glow))/value;
+        }
+        float reflected = commandReflection(inset,p.y>0.0,tint.r>0.5,edgeDistance,side);
+        // A raised lip redirects a portion of the contact light away
+        // from the face. Its specular highlight fades before the tint.
+        if (tint.r>0.5) {
+            float high = smoothstep(0.0,0.53,lift)*smoothstep(0.0,0.5,glint.w);
+            float lip = 1.0-smoothstep(1.0,1.5,inset.y);
+            reflected -= (12.0/255.0)*high*lip*smoothstep(1.5,6.0,inset.x);
+            // The near reflection peaks at the inner edge of the keyline.
+            float turn = 1.0-smoothstep(0.35,1.33,abs(inset.x+inset.y-5.0));
+            reflected += (turn*4.0-1.22)*(1.0-smoothstep(1.5,2.6,min(inset.x,inset.y)))
+                *smoothstep(0.5,1.5,min(inset.x,inset.y))*(1.0-smoothstep(4.0,6.0,max(inset.x,inset.y)))/255.0;
+        }
+        // A faint violet fringe appears where the light enters the bevel.
+        float dispersion = (tint.r>0.5 || p.y>0.0) ? 0.0 :
+            smoothstep(2.3,3.55,inset.x)*(1.0-smoothstep(5.0,7.0,inset.x))*
+            smoothstep(2.5,3.5,inset.y)*(1.0-smoothstep(3.5,6.0,inset.y));
+        color += vec3(reflected,reflected-0.45*dispersion/255.0,reflected);
+        if (coat>0.0) {
+            vec3 under = glass * (1.0-outside.a);
+            vec3 resolved = floor(color*255.0+0.5)/255.0;
+            vec3 covered = mask*resolved+(mix(under,resolved,mask)-tint.rgb)*coat/(1.0-coat);
+            color = covered/max(0.0001,mask);
+            // At grazing angles the tint can exceed the color left inside
+            // the bevel. Resolve that remainder against its outer shadow.
+            float spill = -min(0.0,covered.r)/max(0.001,glass.r*(1.0-mask));
+            outside.a = min(1.0,outside.a+spill);
+        }
+        outputColor = mix(outside,vec4(clamp(color,0.0,1.0),1.0),mask*cover)*opacity;
+        return;
     }
     float up = max(0.0,-dir.y), down = max(0.0,dir.y);
     float right = max(0.0,dir.x), left = max(0.0,-dir.x);

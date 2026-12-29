@@ -10,9 +10,9 @@ internal static partial class PresentationTestPlatform
         => new(CreateOptions(width, height, orderedInput));
 
     // Pixel samplers index readbacks using these dimensions, independent of monitor scale.
-    internal static WindowsPlatformBackend CreatePixelSized(int width, int height)
+    internal static WindowsPlatformBackend CreatePixelSized(int width, int height, bool orderedInput = false)
     {
-        var platform = WindowsPlatformBackend.CreatePixelSizedValidationWindow(CreateOptions(width, height, orderedInput: false));
+        var platform = WindowsPlatformBackend.CreatePixelSizedValidationWindow(CreateOptions(width, height, orderedInput));
         var actual = platform.FramebufferSize;
         if (actual == new PlatformSize(width, height))
             return platform;
@@ -35,6 +35,17 @@ internal static partial class PresentationTestPlatform
         => ConfigureFonts(context);
 
     internal static void ConfigureFonts(UiContext context) => ControlFontFixture.Configure(context);
+
+    internal static nint WheelScreenPoint(nint window, UiVector2 client)
+    {
+        var point = new System.Drawing.Point((int)client.X, (int)client.Y);
+        if (ClientToScreen(window, ref point) == 0)
+            throw new System.ComponentModel.Win32Exception(Marshal.GetLastPInvokeError());
+        return unchecked((nint)((uint)(ushort)point.X | ((uint)(ushort)point.Y << 16)));
+    }
+
+    [LibraryImport("user32.dll", SetLastError = true)]
+    private static partial int ClientToScreen(nint window, ref System.Drawing.Point point);
 
     [LibraryImport("user32.dll", EntryPoint = "PostMessageW", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]

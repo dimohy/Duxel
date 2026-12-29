@@ -15,7 +15,7 @@ internal sealed class TabOverflowBodies : UiWidget
         _bodies = items.Select((item, index) =>
         {
             var count = counts[index];
-            var button = Fluent.Button(string.Format(counterFormat, item.Label, count.Value));
+            var button = Widget.Button(string.Format(counterFormat, item.Label, count.Value));
             button.Activated = () => button.Label = string.Format(counterFormat, item.Label, ++count.Value);
             OwnChild(item.Value, button);
             return (item.Value, (UiWidget)button);

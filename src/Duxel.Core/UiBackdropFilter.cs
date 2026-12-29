@@ -11,6 +11,22 @@ public sealed class UiBackdropFilterProgram
     internal ReadOnlySpan<byte> Code => _code;
     internal string WebGl { get; } = string.Empty;
     internal string WebGpu { get; } = string.Empty;
+    internal string Metal { get; } = string.Empty;
+
+    /// <summary>Load only the shader used by the current platform, including Metal on macOS.</summary>
+    public static UiBackdropFilterProgram Load(Func<byte[]> vulkan, Func<string> webGl, Func<string> webGpu,
+        Func<string> metal)
+    {
+        ArgumentNullException.ThrowIfNull(metal);
+        return OperatingSystem.IsMacOS() ? new(metal()) : Load(vulkan, webGl, webGpu);
+    }
+
+    private UiBackdropFilterProgram(string metal)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(metal);
+        _code = [];
+        Metal = metal;
+    }
 
     /// <summary>Construct a program for this platform only. Unused shader formats are never loaded.</summary>
     public static UiBackdropFilterProgram Load(Func<byte[]> vulkan, Func<string> webGl, Func<string> webGpu)
@@ -94,6 +110,7 @@ internal sealed class UiBackdropFilterDraw
     {
         get;
     }
+    internal UiSystemControlVisual? Control { get; init; }
     internal ReadOnlySpan<Vector4> Parameters => _parameters;
     private readonly Vector4[] _parameters;
 
@@ -173,8 +190,14 @@ public sealed partial class UiImmediateContext
         var clip = IntersectRect(CurrentClipRect, bounds);
         if (clip.Width <= 0 || clip.Height <= 0)
             return null;
+        if (PrefersReducedTransparency)
+        {
+            _builder.AddRectFilledRounded(fallbackBounds, fallback, _whiteTexture, radius, clip);
+            return null;
+        }
         // Retain a real surface for renderers without a scene texture and for projected layers.
-        var draw = new UiBackdropFilterDraw(program, bounds, parameters, sampleMargin, snapshot, maximumBlur);
+        var draw = new UiBackdropFilterDraw(program, bounds, parameters, sampleMargin, snapshot, maximumBlur)
+            { Control = _builder.SystemControl };
         _builder.PushCommandUserData(draw);
         try
         {

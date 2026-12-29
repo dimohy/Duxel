@@ -1,0 +1,12 @@
+schema: 1
+screen: GalleryWidgetRadioGroup
+state:
+  Layout: { type: 'string?', initial: list }
+view:
+  RadioGroup:
+    label: "Layout"
+    selection: { bind: Layout }
+    items:
+      - { value: list, label: "List" }
+      - { value: grid, label: "Grid" }
+      - { value: detail, label: "Details", enabled: false }

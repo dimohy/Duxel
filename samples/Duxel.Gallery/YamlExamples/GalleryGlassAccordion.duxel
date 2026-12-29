@@ -1,6 +1,6 @@
 schema: 1
 screen: GalleryGlassAccordion
-using: [Dux, Glass]
+using: [Glass]
 view:
   Accordion:
     label: "Common questions"

@@ -358,6 +358,7 @@ public sealed partial class UiContext(
         if (_frameInfo.PrefersReducedMotion != frameInfo.PrefersReducedMotion ||
             windowInsetsChanged ||
             _frameInfo.SystemColorScheme != frameInfo.SystemColorScheme ||
+            _frameInfo.SystemAppearance != frameInfo.SystemAppearance ||
             _frameInfo.PopupWorkArea != frameInfo.PopupWorkArea ||
             _frameInfo.HostDisplayBounds != frameInfo.HostDisplayBounds ||
             _frameInfo.ScreenReaderEnabled != frameInfo.ScreenReaderEnabled ||
@@ -1078,6 +1079,7 @@ public sealed partial class UiContext(
         ui.UseProjectedGlyphText = UseProjectedGlyphText;
         ui.HostIdleWaitSeconds = _frameInfo.IdleWaitSeconds;
         ui.SystemColorScheme = _frameInfo.SystemColorScheme;
+        ui.SystemAppearance = _frameInfo.SystemAppearance;
         ui.HostPrefersReducedMotion = _frameInfo.PrefersReducedMotion;
         ui.SupportsBackdropFilters = _frameInfo.SupportsBackdropFilters;
         ui.InputDevices = _frameInfo.InputDevices;

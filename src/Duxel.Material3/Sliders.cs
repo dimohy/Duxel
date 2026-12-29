@@ -101,6 +101,13 @@ public static partial class Material
     private static UiWidget CreateSlider(string label, UiBinding<float> value, float minimum, float maximum,
         float? step, bool vertical, Material3ValueLabel valueLabel = Material3ValueLabel.None, bool reversed = false,
         Action? onValueChangeFinished = null, Material3SliderAppearance? appearance = null, Material3SliderState? state = null)
+        => Dux.Column(new UiFlexOptions(Spacing: 2), Text(label),
+            CreateSliderControl(label, value, minimum, maximum, step, vertical, valueLabel, reversed,
+                onValueChangeFinished, appearance, state));
+
+    private static UiSliderControl CreateSliderControl(string label, UiBinding<float> value, float minimum, float maximum,
+        float? step, bool vertical, Material3ValueLabel valueLabel = Material3ValueLabel.None, bool reversed = false,
+        Action? onValueChangeFinished = null, Material3SliderAppearance? appearance = null, Material3SliderState? state = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(label);
         ValidateValueLabel(valueLabel);
@@ -116,7 +123,7 @@ public static partial class Material
             slider.AttachInteractionSource(source);
         var composition = new SliderComposition(appearance, labels, range: false);
         slider.AttachDecoration(composition.Decoration, appearance?.Thumb, appearance?.Track, labels?.Content);
-        return Dux.Column(new UiFlexOptions(Spacing: 2), Text(label), slider);
+        return slider;
     }
 
     private readonly struct MaterialSliderBehavior : IUiSliderBehavior

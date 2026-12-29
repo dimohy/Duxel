@@ -454,7 +454,7 @@ public sealed partial class UiImmediateContext
                     if (shadowStyle is { } styledShadow)
                         styledShadow.PaintShadow(context, shadowBounds, shadow, surfaceScaleY);
                     else
-                        context.BoxShadow(shadow, shadowBounds, metrics.CornerRadius);
+                        context.BoxShadowFittingBudget(shadow, shadowBounds, metrics.CornerRadius);
                 }
             }
             if (surfaceStyle is { } style)

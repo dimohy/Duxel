@@ -23,6 +23,7 @@ internal class GalleryChoice(UiWidget[] children) : UiArrangedChildrenWidget(chi
         RequestRebuild();
     }
 
+    protected override bool PreserveChildOverflow => true;
     protected override bool ShouldRenderChild(int index) => index == ArrangedIndex;
 
     protected override UiVector2 ArrangeChildren(UiControlContext context, Span<UiRect> bounds)

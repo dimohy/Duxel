@@ -59,7 +59,8 @@ internal static class SelectGalleryTests
         using var screen = new ObserverScreen(ObserverServices.CreateWindows()) { FreezeDiagnosticText = true, SelectedPage = "Select" };
         void Route(UiImmediateContext ui) { Background(ui); screen.Render(ui); }
         fixture.Capture(Route);
-        var link = tree.CaptureSnapshot().Elements.Single(e => e.Node.Role == UiAccessibilityRole.Link && e.Node.Name == "Select");
+        var link = tree.CaptureSnapshot().Elements.Single(e => e.Node.Role == UiAccessibilityRole.Link &&
+            e.Node.Name == "Select" && e.Node.IsCurrent == true);
         check(!Fluent.MissingComponentNames.Contains("Select") && screen.SourceCountForPage("Select") == 3
             && link.Node.ItemStatus != "NEW",
             "Select stays implemented with three samples");

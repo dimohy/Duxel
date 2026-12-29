@@ -1,6 +1,6 @@
 schema: 1
 screen: GalleryGlassDialog
-using: [Dux, Glass]
+using: [Glass]
 view:
   Dialog:
     trigger: "Close draft"

@@ -15,10 +15,16 @@ public static class GalleryApp
         if (!Console.IsOutputRedirected)
             Console.OutputEncoding = new System.Text.UTF8Encoding(false);
 #if DUXEL_GALLERY_VERIFICATION
+        if (args is ["--verify-style", var path, var scheme])
+        {
+            MacStyleProbe.Run(path, scheme, DuxelWindowsApp.Run);
+            return;
+        }
         var captureLanguage = ObserverPresentationVerificationScreen.ParseCapture(ref args);
         using var locale = GalleryText.Use(captureLanguage ?? GalleryLanguage.Korean);
         var verifyPages = args is ["--verify-pages", _, _, ..];
-        if (args.Length != 0 && !verifyPages && (args.Length != 2 || args[0] is not ("--verify" or "--verify-live-holidays")))
+        var bench = args is ["--benchmark", _, _, ..];
+        if (args.Length != 0 && !verifyPages && !bench && (args.Length != 2 || args[0] is not ("--verify" or "--verify-live-holidays")))
             throw new ArgumentException("Use --verify <fresh output directory>, --verify-live-holidays <fresh output directory>, or --verify-pages <fresh output directory> <page> [<page> ...].");
 #else
         if (args.Length != 0) throw new ArgumentException("The Gallery does not accept arguments.");
@@ -29,11 +35,13 @@ public static class GalleryApp
         using var screen = args.Length == 0 ? new GalleryLocalizedScreen(services, session, controlsInTitleBar: true) : null;
 #if DUXEL_GALLERY_VERIFICATION
         using var verificationObserver = args.Length != 0 ? new ObserverScreen(services, session, captureLanguage ?? GalleryLanguage.Korean) : null;
-        var verification = verificationObserver is not null
+        verificationObserver?.ApplyStartThemes();
+        var benchmark = bench ? new ObserverBenchmarkVerificationScreen(verificationObserver!, session, args[1], args[2..]) : null;
+        var verification = !bench && verificationObserver is not null
             ? new ObserverPresentationVerificationScreen(verificationObserver, session, args[1],
                 liveHoliday : args[0] == "--verify-live-holidays", pages: verifyPages ? args[2..] : null,
                 captureLanguage: captureLanguage) : null;
-        var options = DuxelApp.Options<ObserverDesign>(verification is null ? screen! : verification,
+        var options = DuxelApp.Options<ObserverDesign>((UiScreen?)benchmark ?? (UiScreen?)verification ?? screen!,
 #else
         var options = DuxelApp.Options<ObserverDesign>(screen!,
 #endif
@@ -66,7 +74,7 @@ public static class GalleryApp
                     EnableIdleFrameSkip = true,
                     UseEventDrivenPlatformLoop = true,
 #if DUXEL_GALLERY_VERIFICATION
-                    IsAnimationActiveProvider = () => !(screen?.UpdateOnlyOnChange ?? verificationObserver!.UpdateOnlyOnChange)
+                    IsAnimationActiveProvider = () => bench || !(screen?.UpdateOnlyOnChange ?? verificationObserver!.UpdateOnlyOnChange)
 #else
                     IsAnimationActiveProvider = () => !screen!.UpdateOnlyOnChange
 #endif
@@ -78,6 +86,7 @@ public static class GalleryApp
             }, session);
 #if DUXEL_GALLERY_VERIFICATION
             verification?.Complete();
+            benchmark?.Complete();
         }
         catch (Exception error)
         {

@@ -1,6 +1,5 @@
 schema: 1
 screen: GalleryScroll
-using: [Dux, Fluent]
 view:
   SizedBox:
     $width: 260
@@ -9,7 +8,7 @@ view:
       $axis: Vertical
       Column:
         - $spacing: 10
-        - Text: { text: "Settings", style: Title2 }
+        - Text: { text: "Settings" }
         - Switch: { label: "Wi-Fi", value: { bind: Wifi } }
         - Switch: { label: "Bluetooth", value: { bind: Bluetooth } }
         - Switch: { label: "VPN", value: { bind: Vpn } }

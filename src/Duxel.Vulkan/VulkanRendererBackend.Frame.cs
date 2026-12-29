@@ -194,6 +194,7 @@ public sealed unsafe partial class VulkanRendererBackend
             }
 
             Check(waitResult);
+            ReleaseCompletedImageFence(_imagesInFlight, frameData.InFlight);
             RecordCompletedGraphicsFrame(frameData);
             FlushRetiredRenderTargets(frameData);
             CollectRetiredPresentations(frameData);
@@ -237,6 +238,15 @@ public sealed unsafe partial class VulkanRendererBackend
         ObserveValidationWait("acquire-image-complete");
         imageIndex = acquiredImageIndex;
         return true;
+    }
+
+    // A frame slot's fence will be reset for a new submission. An image it
+    // finished earlier must not start waiting for that unrelated submission.
+    internal static void ReleaseCompletedImageFence(Span<Fence> imagesInFlight, Fence completed)
+    {
+        foreach (ref var owner in imagesInFlight)
+            if (owner.Handle == completed.Handle)
+                owner = default;
     }
 
     private long WaitForFrameImageFence(uint imageIndex, FrameResources frameData)

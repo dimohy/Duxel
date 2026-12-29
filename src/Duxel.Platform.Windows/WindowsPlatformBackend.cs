@@ -492,7 +492,7 @@ public sealed partial class WindowsPlatformBackend : IPlatformBackend, IWin32Pla
         UpdateHostVisibility(_windowHandle);
         UpdateWindowInsets(_windowHandle);
 
-        _accessibilityHost = new WindowsAccessibility(_windowHandle, RequestAccessibilityCleanup);
+        _accessibilityHost = new WindowsAccessibility(_windowHandle, RequestAccessibilityCleanup, RequestScrollFlush);
 
         _imeHandler = new WindowsImeHandler(_windowHandle, options.FrameInvalidated, _inputBackend.ResetCharacterSequence,
             options.EnableOrderedInput ? _inputBackend.CaptureIme : null);
@@ -1361,6 +1361,11 @@ public sealed partial class WindowsPlatformBackend : IPlatformBackend, IWin32Pla
         {
             Interlocked.Exchange(ref _accessibilityFocusPosted, 0);
             _accessibilityHost?.SynchronizeFocus();
+            return 0;
+        }
+        if (message == WmAccessibilityScroll || message == WmTimer && wParam == WmAccessibilityScroll)
+        {
+            ProcessScrollFlush(hwnd, message);
             return 0;
         }
         if (message == WmAccessibilityCleanup)
@@ -2258,19 +2263,18 @@ public sealed partial class WindowsPlatformBackend : IPlatformBackend, IWin32Pla
             var charCount = _charEvents.Count;
             var wheel = _wheel;
             var horizontal = _wheelHorizontal;
+            // A wheel packet may arrive without a preceding move. It carries a signed screen point,
+            // unless an owned popup has already mapped it into the owner's client coordinates.
+            if (ownerPoint is null && message is WmMouseWheel or WmMouseHWheel or WmNcMouseMove)
+            {
+                var point = PointFromLParam(lParam);
+                if (_hwnd == 0 || !ScreenToClient(_hwnd, ref point))
+                    return;
+                ownerPoint = new(point.x, point.y);
+            }
             var messagePosition = ownerPoint ?? new(GetXFromLParam(lParam), GetYFromLParam(lParam));
             switch (message)
             {
-                case WmNcMouseMove:
-                    {
-                        var point = PointFromLParam(lParam);
-                        if (_hwnd != nint.Zero && ScreenToClient(_hwnd, ref point))
-                        {
-                            _mousePosition = new UiVector2(point.x, point.y);
-                        }
-
-                        break;
-                    }
                 case WmSetCursor when wParam == (nuint)_hwnd && (lParam & 0xffff) == HtClient:
                     if (!_trackingClientMouseLeave)
                     {
@@ -2283,6 +2287,7 @@ public sealed partial class WindowsPlatformBackend : IPlatformBackend, IWin32Pla
                         _trackingClientMouseLeave = TrackMouseEventNative(ref tracking);
                     }
                     break;
+                case WmNcMouseMove:
                 case WmMouseMove:
                     _mousePosition = messagePosition;
                     break;
@@ -2322,10 +2327,11 @@ public sealed partial class WindowsPlatformBackend : IPlatformBackend, IWin32Pla
                     SetMouseButton(UiMouseButton.Middle, false);
                     break;
                 case WmMouseWheel:
+                case WmMouseHWheel:
                     {
-                        _mousePosition = ownerPoint ?? _mousePosition;
+                        _mousePosition = messagePosition;
                         var delta = GetWheelDeltaFromWParam(wParam) / 120f;
-                        if (IsKeyDown(VkShift))
+                        if (message == WmMouseHWheel || IsKeyDown(VkShift))
                         {
                             _wheelHorizontal += delta;
                         }
@@ -2335,10 +2341,6 @@ public sealed partial class WindowsPlatformBackend : IPlatformBackend, IWin32Pla
                         }
                         break;
                     }
-                case WmMouseHWheel:
-                    _mousePosition = ownerPoint ?? _mousePosition;
-                    _wheelHorizontal += GetWheelDeltaFromWParam(wParam) / 120f;
-                    break;
                 case WmKeyDown:
                 case WmSysKeyDown:
                     {

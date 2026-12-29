@@ -1,0 +1,13 @@
+schema: 1
+screen: GalleryDeskSegmentedControl
+using: [Glass]
+state:
+  Period: { type: 'string?', initial: day }
+view:
+  SegmentedControl:
+    label: "Calendar view"
+    selection: { bind: Period }
+    items:
+      - { value: day, label: "Day" }
+      - { value: week, label: "Week" }
+      - { value: month, label: "Month" }

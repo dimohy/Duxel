@@ -10,10 +10,10 @@ internal sealed class RotationMotionPreview : UiWidget
 
     protected override IUiView Build(UiBuildContext context) => context.Child("rotation", () =>
         Dux.Column(new(Spacing : 10, MainAxisSize : UiMainAxisSize.Min),
-            Fluent.Subtitle2(GalleryText.Get("Toggle rotation")),
+            Widget.Text(GalleryText.Get("Toggle rotation"), UiTextRole.Subtitle),
             Dux.Wrap(new(Spacing : 8, RunSpacing : 8),
-                Fluent.Button(GalleryText.Get("Rotate marker"), () => _rotated = !_rotated),
-                Fluent.Switch(GalleryText.Get("Reduced motion"), _reducedMotion.Binding)),
+                Widget.Button(GalleryText.Get("Rotate marker"), () => _rotated = !_rotated),
+                Widget.Switch(GalleryText.Get("Reduced motion"), _reducedMotion.Binding)),
             new Track(this)));
 
     private sealed class Track(RotationMotionPreview owner) : UiControlWidget

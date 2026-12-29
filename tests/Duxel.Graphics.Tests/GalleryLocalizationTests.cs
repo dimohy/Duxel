@@ -279,6 +279,38 @@ internal static class GalleryLocalizationTests
                 ?? throw new InvalidOperationException("The settings gear was not published.");
             check(settingsButton.Bounds.Width <= settingsButton.Bounds.Height + 1f,
                 "Gallery settings uses a square icon button with a localized accessible name");
+            var themePath = Path.ChangeExtension(path, "theme.txt");
+            void ChooseGalleryTheme(string name, bool save)
+            {
+                Invoke("Settings");
+                var picker = Find("Gallery theme", UiAccessibilityRole.ComboBox)
+                    ?? throw new InvalidOperationException("The Gallery theme control is missing from Settings.");
+                Click(picker.Bounds);
+                Frame();
+                var option = tree.CaptureSnapshot().Elements.Select(e => e.Node)
+                    .Single(n => n.Name == name && n.Role == UiAccessibilityRole.Option && !n.Offscreen);
+                Click(option.Bounds);
+                Frame();
+                check(Find("Gallery theme", UiAccessibilityRole.ComboBox)?.Value == name, "Draft gallery theme " + name);
+                Invoke(save ? "Apply" : "Cancel");
+                Frame();
+            }
+            var originalFilter = Find("Example filter", UiAccessibilityRole.ComboBox)?.Value;
+            ChooseGalleryTheme("Liquid Glass", false);
+            check(!File.Exists(themePath), "Cancel leaves the gallery theme unchanged");
+            foreach (var name in new[] { "Material 3", "Liquid Glass", "Fluent 2" })
+            {
+                ChooseGalleryTheme(name, true);
+                check(File.ReadAllText(themePath) == name && File.ReadAllText(path) == "en" &&
+                    Find("Overview", UiAccessibilityRole.Pane) is not null && originalFilter is not null &&
+                    Find("Example filter", UiAccessibilityRole.ComboBox)?.Value == originalFilter,
+                    $"Applying {name} saves the gallery appearance without changing the example filter or language");
+                using var again = new GalleryLocalizedScreen(services, new DuxelAppSession(), path);
+                Render(again);
+                Render(again);
+                check(again.GalleryTheme.Name == name, $"New Gallery instances restore {name}");
+                Frame();
+            }
             Invoke("Feature index", UiAccessibilityRole.Link);
             Invoke("DataGrid");
             check(Find("DataGrid", UiAccessibilityRole.Pane) is not null, "Feature index opens the live DataGrid route");
@@ -358,6 +390,7 @@ internal static class GalleryLocalizationTests
         {
             CultureInfo.CurrentUICulture = systemLanguage;
             File.Delete(path);
+            File.Delete(Path.ChangeExtension(path, "theme.txt"));
         }
     }
 
@@ -1259,7 +1292,7 @@ internal static class GalleryLocalizationTests
     internal static void CaptureOverview(string output, Action<bool, string> check)
     {
         using var locale = GalleryText.Use(GalleryLanguage.English);
-        using var fixture = new PresentationReuseTests.Fixture(1, true, PresentationTestPlatform.Create(1280, 900));
+        using var fixture = new PresentationReuseTests.Fixture(1, true, PresentationTestPlatform.CreatePixelSized(1280, 900));
         using var tree = new UiAccessibilityTree();
         using var screen = new ObserverScreen(ObserverServices.CreateWindows(), language : GalleryLanguage.English,
             requestLanguage : _ => { }) { FreezeDiagnosticText = true };

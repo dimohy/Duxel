@@ -25,6 +25,65 @@ public sealed partial class UiImmediateContext
         return next;
     }
 
+    private double RenderOwnedScrollbar(UiScrollOwner owner, UiRect track, double offset, double maximum, double contentExtent,
+        bool horizontal, bool reverse, bool reveal, bool coalesceMoves = true)
+    {
+        var (length, thickness) = horizontal ? (track.Width, track.Height) : (track.Height, track.Width);
+        if (maximum <= 0 || thickness <= 4 || length <= 0)
+        {
+            owner.ReleaseAxis(horizontal);
+            return offset;
+        }
+        owner.UseAxis(horizontal);
+        var trackId = horizontal ? owner.HorizontalId : owner.VerticalId;
+        if (reveal)
+            MarkScrollbarInteraction(trackId);
+        return RenderPreciseScrollbar(trackId, track, offset, maximum, contentExtent, CurrentClipRect, horizontal,
+            reverse : reverse, coalesceMoves : coalesceMoves);
+    }
+
+    private double GetCapturedScrollbarOffset(UiScrollOwner owner, UiRect track, double offset, double maximum,
+        double contentExtent, bool horizontal, bool reverse)
+    {
+        var length = horizontal ? track.Width : track.Height;
+        var thickness = horizontal ? track.Height : track.Width;
+        if (!_leftMouseDown || maximum <= 0 || length <= 0 || thickness <= 4
+            || _state.PreciseScrollbarDrag is not { } drag || _state.ActiveId != drag.Id
+            || drag.Id != (horizontal ? owner.HorizontalId : owner.VerticalId))
+            return offset;
+        var travel = (double)length - PreciseThumbExtent(length, contentExtent, horizontal);
+        return travel <= 0 ? offset : GetPreciseThumbOffset(drag, horizontal ? _mousePosition.X : _mousePosition.Y,
+            horizontal ? track.X : track.Y, travel, maximum, reverse ? -1 : 1);
+    }
+
+    private double ApplyOwnedWheel(double offset, double maximum, float step, bool horizontal, bool singleAxis,
+        bool consumeAtEdge = false)
+    {
+        ref var axis = ref (horizontal ? ref _mouseWheelHorizontal : ref _mouseWheel);
+        var wheel = axis;
+        var next = ApplyScrollWheel(offset, maximum, step, ref axis, consumeAtEdge);
+        // A standalone pane has nowhere to hand off an outward wheel. Clamp
+        // the whole run once. A reversal still starts a separate input step.
+        if (wheel != 0 && axis == 0 && singleAxis && !_leftMouseDown && _state.ActiveId is null
+            && _state.PreviousPopupBlockingRects.Count == 0 && float.IsFinite(wheel))
+        {
+            var room = consumeAtEdge ? double.PositiveInfinity : wheel * step < 0 ? maximum - next : next;
+            if (room > 0)
+                _state.WheelCoalescing = (wheel, room / Math.Abs(step), horizontal);
+        }
+        return next;
+    }
+
+    private double ApplyScrollWheel(double offset, double maximum, float step, ref float wheel, bool consumeAtEdge = false)
+    {
+        if (maximum <= 0 || MathF.Abs(wheel) <= 0.001f)
+            return offset;
+        var next = Math.Clamp(offset - (double)wheel * step, 0, maximum);
+        if (next != offset || consumeAtEdge)
+            wheel = 0;
+        return next;
+    }
+
     /// <summary>
     /// Applies an alpha multiplier to a color's alpha channel.
     /// </summary>

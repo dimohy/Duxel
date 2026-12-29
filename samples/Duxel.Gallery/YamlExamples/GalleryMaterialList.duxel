@@ -1,6 +1,6 @@
 schema: 1
 screen: GalleryMaterialList
-using: [Dux, Material]
+using: [Material]
 view:
   Column:
     - $spacing: 8

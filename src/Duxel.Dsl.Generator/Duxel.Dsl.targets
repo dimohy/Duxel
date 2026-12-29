@@ -13,17 +13,18 @@
   <PropertyGroup>
     <_DuxelDslHost Condition="$([System.String]::Copy('$(RuntimeIdentifier)').StartsWith('win'))">Windows</_DuxelDslHost>
     <_DuxelDslHost Condition="$([System.String]::Copy('$(RuntimeIdentifier)').StartsWith('linux-'))">Linux</_DuxelDslHost>
+    <_DuxelDslHost Condition="$([System.String]::Copy('$(RuntimeIdentifier)').StartsWith('osx'))">MacOS</_DuxelDslHost>
     <_DuxelDslHost Condition="'$(_DuxelDslHost)' == '' and $([MSBuild]::IsOSPlatform('Windows'))">Windows</_DuxelDslHost>
     <_DuxelDslHost Condition="'$(_DuxelDslHost)' == '' and $([MSBuild]::IsOSPlatform('Linux'))">Linux</_DuxelDslHost>
+    <_DuxelDslHost Condition="'$(_DuxelDslHost)' == '' and $([MSBuild]::IsOSPlatform('OSX'))">MacOS</_DuxelDslHost>
   </PropertyGroup>
 
   <!-- Each host provides its own runner registration. Compile against just the selected host. -->
   <Target Name="SelectDuxelDslHost" AfterTargets="ResolveLockFileReferences">
-    <ItemGroup Condition="'$(_DuxelDslHost)' == 'Windows'">
-      <Reference Remove="@(Reference)" Condition="'%(Reference.NuGetPackageId)' == 'Duxel.Linux.App'" />
-    </ItemGroup>
-    <ItemGroup Condition="'$(_DuxelDslHost)' == 'Linux'">
-      <Reference Remove="@(Reference)" Condition="'%(Reference.NuGetPackageId)' == 'Duxel.Windows.App'" />
+    <ItemGroup Condition="'$(_DuxelDslHost)' != ''">
+      <Reference Remove="@(Reference)" Condition="'$(_DuxelDslHost)' != 'Windows' and '%(Reference.NuGetPackageId)' == 'Duxel.Windows.App'" />
+      <Reference Remove="@(Reference)" Condition="'$(_DuxelDslHost)' != 'Linux' and '%(Reference.NuGetPackageId)' == 'Duxel.Linux.App'" />
+      <Reference Remove="@(Reference)" Condition="'$(_DuxelDslHost)' != 'MacOS' and '%(Reference.NuGetPackageId)' == 'Duxel.MacOS.App'" />
     </ItemGroup>
   </Target>
 </Project>

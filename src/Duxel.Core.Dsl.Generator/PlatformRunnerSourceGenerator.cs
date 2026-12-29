@@ -11,16 +11,18 @@ public sealed class PlatformRunnerSourceGenerator : IIncrementalGenerator
     {
         var platforms = context.CompilationProvider.Select(static (compilation, _) =>
         {
-            // Platform assemblies register themselves. Consumers may reference both.
+            // Platform assemblies register themselves. Consumers may reference several hosts.
             bool HasHost(string name) => compilation.GetTypeByMetadataName(name) is { } type &&
                 !SymbolEqualityComparer.Default.Equals(type.ContainingAssembly, compilation.Assembly);
-            if (compilation.GetTypeByMetadataName("Duxel.App.DuxelApp") is null) return (Windows: false, Linux: false);
-            return (Windows: HasHost("Duxel.Windows.App.DuxelWindowsApp"), Linux: HasHost("Duxel.Linux.App.DuxelLinuxApp"));
+            if (compilation.GetTypeByMetadataName("Duxel.App.DuxelApp") is null)
+                return (Windows: false, Linux: false, MacOS: false);
+            return (Windows: HasHost("Duxel.Windows.App.DuxelWindowsApp"),
+                Linux: HasHost("Duxel.Linux.App.DuxelLinuxApp"), MacOS: HasHost("Duxel.MacOS.App.DuxelMacApp"));
         });
 
         context.RegisterSourceOutput(platforms, static (sourceProductionContext, hosts) =>
         {
-            if (!hosts.Windows && !hosts.Linux) return;
+            if (!hosts.Windows && !hosts.Linux && !hosts.MacOS) return;
             var calls = new StringBuilder();
             if (hosts.Windows)
                 calls.AppendLine("        if (global::System.OperatingSystem.IsWindows())")
@@ -28,6 +30,9 @@ public sealed class PlatformRunnerSourceGenerator : IIncrementalGenerator
             if (hosts.Linux)
                 calls.AppendLine("        if (global::System.OperatingSystem.IsLinux())")
                     .AppendLine("            DuxelApp.RegisterRunner(global::Duxel.Linux.App.DuxelLinuxApp.Run);");
+            if (hosts.MacOS)
+                calls.AppendLine("        if (global::System.OperatingSystem.IsMacOS())")
+                    .AppendLine("            DuxelApp.RegisterRunner(global::Duxel.MacOS.App.DuxelMacApp.Run);");
 
             var source = $$"""
 using System.Runtime.CompilerServices;

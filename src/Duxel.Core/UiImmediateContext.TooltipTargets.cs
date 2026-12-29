@@ -112,7 +112,9 @@ public sealed partial class UiImmediateContext
         TooltipAccessibilityScope? semantics = null;
         try
         {
-            focused = RenderAllocatedChild(_builder, target, bounds, bounds, constrainLayout: true);
+            // A focus ring or pressed thumb may extend past the tooltip's hover area.
+            var paintClip = target.AllowsVisualOverflow ? ControlClipRect : bounds;
+            focused = RenderAllocatedChild(_builder, target, bounds, paintClip, constrainLayout: true);
         }
         finally
         {

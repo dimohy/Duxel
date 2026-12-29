@@ -1,8 +1,8 @@
 <img src="samples/Duxel.Gallery/Assets/Brand/duxel-mark.svg" width="72" height="72" alt="Duxel logo">
 
-# Duxel · C# UI for Windows, Linux and the web
+# Duxel · C# UI for Windows, Linux, macOS and the web
 
-Build screens with **C# and .NET**. Duxel uses Vulkan on Windows and Linux, and WebAssembly with WebGPU in the browser. Lay out Fluent 2, Material 3, Liquid Glass or Dux controls in C# or YAML, or draw each frame with the immediate-mode GUI.
+Build screens with **C# and .NET**. Duxel uses Vulkan on Windows and Linux, Metal on macOS, and WebAssembly with WebGPU in the browser. Arrange widgets in C# or YAML, or draw each frame with the immediate-mode GUI.
 
 [한국어](README.ko.md) · [Documentation](docs/README.md) · [Examples](docs/fba-run-samples.md) · [Release history](docs/version-history.md) · [AI guide](docs/duxel-agent-reference.md)
 
@@ -10,7 +10,7 @@ Build screens with **C# and .NET**. Duxel uses Vulkan on Windows and Linux, and 
 
 [New in 0.7.3](docs/version-history.md#073) · [Compare textures and font atlases](docs/texture-compression.md) · [Local speech recognition](docs/speech.md) · [Frame time and memory](docs/rendering.md#frame-time-and-memory) · Play Moonlake, orbit the Windpost islands and inspect the engine code in [Gallery](docs/game.md). Build or edit a game in [Duxel.Game](https://github.com/dimohy/Duxel.Game).
 
-In the Gallery, choose [Liquid Glass](docs/liquid-glass.md) above the search box to explore 20 widgets and a page transition.
+**In the 0.7.4 checkout**, try the [macOS Gallery](docs/macos.md) and [common controls](docs/widget-sets.md). Use `Column`, `Switch` and `Button` directly in [YAML](docs/dsl.md#start-with-common-widgets). Open **Widget themes** to compare Fluent 2, Material 3 and [Liquid Glass](docs/liquid-glass.md). The launchers below use the published 0.7.3 packages.
 
 [Apache License 2.0](LICENSE) · [Attribution](NOTICE) · Copyright 2026 dimohy
 

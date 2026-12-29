@@ -80,6 +80,7 @@ public sealed partial class UiImmediateContext
     public float TextScale => _textSettings.Scale;
     /// <summary>The host's current light or dark preference, even while an app overrides its theme.</summary>
     public UiSystemColorScheme? SystemColorScheme { get; internal set; }
+    public UiSystemAppearance SystemAppearance { get; internal set; }
     public UiInputDevices InputDevices { get; internal set; }
     /// <summary>Physical framebuffer pixels per layout unit on the currently rendered surface.</summary>
     public UiVector2 DisplayFramebufferScale => _displayFramebufferScale;
@@ -206,6 +207,7 @@ public sealed partial class UiImmediateContext
         internal bool ShortLived { get; init; }
         internal bool RightToLeft { get; init; }
         internal byte RasterTone { get; init; }
+        internal ushort InkCoverage { get; init; }
         internal float LetterSpacing { get; init; }
         internal float? ShadowSigma { get; init; }
         internal int MaxIdleFrames => ShortLived ? ShortDirectTextCacheMaxIdleFrames : DirectTextCacheMaxIdleFrames;
@@ -224,7 +226,7 @@ public sealed partial class UiImmediateContext
         public bool Equals(DirectTextCacheKey other) => FontPath == other.FontPath && SecondaryFontPath == other.SecondaryFontPath
             && Text == other.Text && FontSize == other.FontSize && BackendGeneration == other.BackendGeneration
             && ShortLived == other.ShortLived && RightToLeft == other.RightToLeft && LetterSpacing == other.LetterSpacing
-            && RasterTone == other.RasterTone && ShadowSigma == other.ShadowSigma
+            && RasterTone == other.RasterTone && InkCoverage == other.InkCoverage && ShadowSigma == other.ShadowSigma
             && (ReferenceEquals(ParagraphIdentity, other.ParagraphIdentity)
                 || ParagraphRun is { } run && other.ParagraphRun is { } otherRun && run.RasterEquals(otherRun)
                 || WholeParagraph is { } paragraph && other.WholeParagraph is { } otherParagraph
@@ -234,7 +236,7 @@ public sealed partial class UiImmediateContext
             ? HashCode.Combine(run.RasterHash, BackendGeneration, ShortLived, ShadowSigma, RasterTone)
             // An app uses few font files, so hashing their long paths would add cost without spreading the keys.
             : HashCode.Combine(Text, FontSize, BackendGeneration,
-                WholeParagraph?.RasterHash ?? 0, ShortLived, HashCode.Combine(RightToLeft, LetterSpacing, ShadowSigma, RasterTone));
+                WholeParagraph?.RasterHash ?? 0, ShortLived, HashCode.Combine(RightToLeft, LetterSpacing, ShadowSigma, RasterTone, InkCoverage));
     }
     private long _directTextBackendGeneration;
     private ulong _directTextBackendRevision;
@@ -259,7 +261,9 @@ public sealed partial class UiImmediateContext
         PlatformShapedGlyphRun? ShapedGlyphs = null,
         UiTextureFormat TextureFormat = UiTextureFormat.Rgba8Unorm,
         double KeepAliveUntilSeconds = 0,
-        UiTextBaselines LineBaselines = default);
+        UiTextBaselines LineBaselines = default,
+        UiSvgRaster? CaptionMask = null,
+        (int Top, int Bottom) InkTrim = default);
     private readonly record struct UiWindowCanvasState(UiDrawListBuilder DrawList, UiVector2 Origin, UiRect Rect, bool HasClipRect);
     private readonly record struct StyleColorEntry(UiStyleColor Color, UiColor Previous);
     private readonly record struct StyleVarEntry(UiStyleVar Var, float PrevX, float PrevY, bool IsVector);
@@ -1533,7 +1537,12 @@ public sealed partial class UiImmediateContext
         var effectiveSettings = GetEffectiveTextSettings(settings, lineHeightOverride);
         if (TryMeasureDirectText(text, effectiveSettings, out var measured, includeBaselineOffset))
         {
-            var minLineHeight = lineHeightOverride * effectiveSettings.LineHeightScale * effectiveSettings.Scale;
+            // PushFontSize stores physical pixels for rasterization. Direct text
+            // measurements and the layout constraints are in logical units.
+            var logicalSize = _pushedFontSize > 0f
+                ? _pushedFontSize / _contentScale
+                : lineHeightOverride * effectiveSettings.Scale;
+            var minLineHeight = logicalSize * effectiveSettings.LineHeightScale;
             if (measured.Y < minLineHeight)
             {
                 measured = new UiVector2(measured.X, minLineHeight);
@@ -1604,7 +1613,9 @@ public sealed partial class UiImmediateContext
         UiTextGeometricTransform? geometry = null,
         UiTextShadow? shadow = null,
         UiTextDrawStyle? drawStyle = null,
-        UiTextBrush? brush = null)
+        UiTextBrush? brush = null,
+        bool centered = false,
+        float inkGain = 1)
     {
         size = default;
         // Painting is handled without rasterization; input layout was measured independently.
@@ -1643,10 +1654,17 @@ public sealed partial class UiImmediateContext
             return true;
         }
 
+        var opacity = (byte)(color.Rgba >> 24);
+        bool bakeInk = opacity > 0 && (opacity < 255 || inkGain != 1) && _controlTypographyHeight > 0 && _controlTextMotion is null &&
+            geometry is null && shadow is null && brush is null && drawStyle is null &&
+            _textToneBackend is IPlatformControlInkBackend;
         var renderKey = CreateDirectTextCacheKey(text, fontSize) with
         {
             ShortLived = _useShortDirectTextCache,
-            RasterTone = _textToneBackend?.GetRasterTone(color) ?? 0
+            InkCoverage = bakeInk ? (ushort)Math.Clamp(MathF.Round(opacity * inkGain), 1, 510) : (ushort)0,
+            RasterTone = centered && settings.PixelSnap && _textToneBackend is { } masks
+                ? masks.GetRasterVariant(color, position.X * _contentScale - MathF.Round(position.X * _contentScale))
+                : _textToneBackend?.GetRasterTone(color) ?? 0
         };
         if (!TryGetOrCreateDirectText(renderKey, out var entry))
         {
@@ -1681,6 +1699,14 @@ public sealed partial class UiImmediateContext
         // Baseline-align: use font ascent to position all words with baselines at the same Y
         var yOffset = (entry.FontAscent - entry.Baseline) * logicalScale;
         var rasterOrigin = RasterTextOrigin(position.X + entry.OriginX * logicalScale, position.Y + yOffset, settings.PixelSnap);
+        if (drawList.SystemControl is { Part: UiSystemControl.Drawing, CaptionScale: not 1 } caption && geometry is null)
+        {
+            // Scale cached coverage around its control, after baseline snapping.
+            var pivot = caption.Bounds;
+            float cx = pivot.X + pivot.Width * .5f, cy = pivot.Y + pivot.Height * .5f;
+            rasterOrigin = new(cx + (rasterOrigin.X-cx)*caption.CaptionScale, cy + (rasterOrigin.Y-cy)*caption.CaptionScale);
+            logicalScale *= caption.CaptionScale;
+        }
         var rasterX = rasterOrigin.X;
         if (geometry is null && (rasterX + entry.Width * logicalScale <= clipRect.X
             || rasterX >= clipRect.X + clipRect.Width
@@ -1690,12 +1716,16 @@ public sealed partial class UiImmediateContext
             return true;
         }
 
-        if (gradient is null && geometry is null && TryDrawShapedGlyphs(drawList, renderKey, entry, rasterOrigin, color, clipRect))
+        if (bakeInk) color = new(color.Rgba | 0xff000000u);
+        if (drawList.SystemControl is null && !bakeInk && gradient is null && geometry is null && TryDrawShapedGlyphs(drawList, renderKey, entry, rasterOrigin, color, clipRect))
         {
             _directTextPaintedKeys.Add(renderKey);
             return true;
         }
         entry = EnsureDirectTextPixels(renderKey, entry);
+        if (drawList.SystemControl is { Part: UiSystemControl.Drawing } visual &&
+            gradient is null && geometry is null && shadow is null && drawStyle is null)
+            entry = AddCaptionLayer(visual, renderKey, entry, rasterOrigin, logicalScale, color, clipRect);
         entry = EnsureDirectTextTexture(renderKey, entry, codeRun: _retainCodeLineNumbers);
 
         if (entry.TextureId is { } texId && entry.Width > 0 && entry.Height > 0)

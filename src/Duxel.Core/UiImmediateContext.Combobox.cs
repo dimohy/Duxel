@@ -32,10 +32,13 @@ public sealed partial class UiImmediateContext
         var widget = _accessibilityWidget;
         var previousBlocking = _blockingKeyboardTier;
         var secondaryAction = completion?.SecondaryAction;
+        // Before the first popup is created, both identifiers can be null.
+        // A missing focus owner must not transfer focus into this editor.
+        bool MenuHasFocus() => popup.Root is { } ownerId && _state.FocusedId == ownerId;
         var menuHadFocus = popup.Open && popup.Root is { } popupRoot && !_state.IsControlFocusLeaving(popupRoot);
         if (popup.Open && IsRegisteredMenu(popup))
             _blockingKeyboardTier = _popupTierDepth;
-        using var clip = context.Clip(secondaryAction is null ? bounds : completion!.Anchor);
+        using var clip = context.Clip(secondaryAction is null ? TPresentation.EditorClip(bounds) : completion!.Anchor);
         using var typography = TPresentation.BeginText(context, field);
         try
         {
@@ -55,7 +58,7 @@ public sealed partial class UiImmediateContext
             if (_accessibility?.Take(root, UiAccessibilityAction.Focus) is { } focus)
                 ApplyAccessibilityFocus(editorId, bounds, focus);
             ApplyAccessibilityValue(root, ref text, options.MaxLength, false, bounds);
-            if (!options.SplitMenuAnchors && _state.FocusedId == popup.Root)
+            if (!options.SplitMenuAnchors && MenuHasFocus())
                 _state.FocusedId = _ownedControlFocus = editorId;
             var arrowFrame = bounds;
             if (secondaryAction is not null)
@@ -155,7 +158,7 @@ public sealed partial class UiImmediateContext
             }
             var editedSource = text;
             var editedText = edit.Changed || text != initialText;
-            var focusOutside = _state.FocusedId != editorId && _state.FocusedId != popup.Root && _state.FocusedId != root;
+            var focusOutside = _state.FocusedId != editorId && !MenuHasFocus() && _state.FocusedId != root;
             if (!options.Freeform && (popup.DismissalVersion != filtered.HandledDismissalVersion
                 || filtered.HadFocus && !edit.Active && focusOutside && !popup.Open))
                 text = selection.Multiple ? string.Empty : selection.Text;
@@ -276,7 +279,7 @@ public sealed partial class UiImmediateContext
                     focusOnOpen: secondaryMovesFocus ? true : null, focusedEditor: editorFocused ? editorId : null);
             }
             finally { _keyEvents = popupKeys; }
-            if (options.SplitMenuAnchors && popup.Open && chooseFromMenu && _state.FocusedId == popup.Root)
+            if (options.SplitMenuAnchors && popup.Open && chooseFromMenu && MenuHasFocus())
             {
                 filtered.Navigated = true;
                 _state.NavCursorVisible = true;
@@ -287,7 +290,7 @@ public sealed partial class UiImmediateContext
                 }
             }
             else if ((!options.SplitMenuAnchors || !menuHadFocus || !popup.Open || editorFocused || arrow.Activated) &&
-                (_state.FocusedId == popup.Root || _state.FocusedId == root || editorFocused && popup.Open))
+                (MenuHasFocus() || _state.FocusedId == root || editorFocused && popup.Open))
                 _state.FocusedId = _ownedControlFocus = editorId;
             if (preserveEditorUntilDismissal && !popup.Open && _state.FocusedId != editorId && _state.ActiveId == editorId)
             {

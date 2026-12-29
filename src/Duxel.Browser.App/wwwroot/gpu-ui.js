@@ -221,7 +221,13 @@ fn maskAlpha(q: Quad, first: u32) -> f32 {
         let uv = bitcast<vec2f>(q.options.yz)+(q.at-q.data.xy)*q.data.zw;
         return textureSampleLevel(secondary,linear,uv,0)*(maskAlpha(q,first)*coverage);
     } else if q.box.w>0 {
-        c = mix(c,q.border,saturate(.5+(d+q.box.w)/aa));
+        // Accumulate the two subpixel areas in premultiplied space, including translucent borders.
+        let inner = saturate(.5-(d+q.box.w)/aa);
+        let fillAlpha = c.a*inner;
+        let edgeAlpha = q.border.a*max(inside-inner,0.0);
+        let alpha = (fillAlpha+edgeAlpha)*coverage;
+        if alpha<.001 { discard; }
+        return vec4f((c.rgb*fillAlpha+q.border.rgb*edgeAlpha)*coverage,alpha);
     }
     return ink(c,coverage*inside);
 }

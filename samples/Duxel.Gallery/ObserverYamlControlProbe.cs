@@ -23,13 +23,12 @@ internal sealed class ObserverYamlControlProbe
         _source = $$"""
             schema: 1
             screen: Runtime{{suffix}}
-            using: [Dux, Fluent]
             state:
               Message: "Ready"
             view:
               Column:
                 - $spacing: 8
-                - Input: { label: "Probe input", value: { bind: Message }, width: 212 }
+                - TextField: { label: "Probe input", value: { bind: Message }, width: 212 }
                 - Text: { text: { read: Message } }
                 - Button: { label: "{{_button}}", onClick: SaveProbe }
             """;

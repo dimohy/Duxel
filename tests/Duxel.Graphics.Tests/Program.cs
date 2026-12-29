@@ -102,9 +102,9 @@ if (args is [var svgGalleryProfileOutput, "gallery-svg-profile"])
     return;
 }
 
-if (args is ["gallery-navigation-profile"])
+if (args is ["gallery-navigation-profile"] or ["gallery-navigation-profile", "--themes"])
 {
-    CodeViewPerformanceTests.MeasureGalleryNavigation();
+    CodeViewPerformanceTests.MeasureGalleryNavigation(args.Length == 2);
     return;
 }
 
@@ -927,7 +927,7 @@ if (args.Length == 2 && args[1] == "gallery-icon-assets")
     return;
 }
 
-if (args is [_, "gallery-glass-visual" or "gallery-glass-damage" or "gallery-glass-only" or "gallery-workflows-only" or "gallery-workspaces-visual" or "gallery-carousel-outline" or "gallery-reference-input-only"])
+if (args is [_, "gallery-glass-focus" or "gallery-glass-visual" or "gallery-glass-damage" or "gallery-glass-only" or "gallery-shared-only" or "gallery-workflows-only" or "gallery-workspaces-visual" or "gallery-carousel-outline" or "gallery-reference-input-only"])
 {
     Directory.CreateDirectory(args[0]);
     var passed = new List<string>();
@@ -944,12 +944,17 @@ if (args is [_, "gallery-glass-visual" or "gallery-glass-damage" or "gallery-gla
         GalleryWorkflowTests.CaptureWorkspaces(args[0], CheckGalleryWorkflow);
     else if (args[1] == "gallery-carousel-outline")
         GalleryWorkflowTests.RunCarouselOutline(args[0], CheckGalleryWorkflow);
-    else if (args[1] == "gallery-glass-visual")
-        LiquidGlassVisualTests.Run(args[0], CheckGalleryWorkflow);
+    else if (args[1] is "gallery-glass-visual" or "gallery-glass-focus")
+        LiquidGlassVisualTests.Run(args[0], CheckGalleryWorkflow, focusOnly: args[1] == "gallery-glass-focus");
     else if (args[1] == "gallery-glass-damage")
         LiquidGlassDamageTests.Run(args[0], CheckGalleryWorkflow);
+    else if (args[1] == "gallery-shared-only")
+        LiquidGlassGalleryTests.Run(CheckGalleryWorkflow, sharedOnly: true);
     else if (args[1] == "gallery-glass-only")
+    {
+        MetalControlPlanTests.Run(CheckGalleryWorkflow);
         LiquidGlassGalleryTests.Run(CheckGalleryWorkflow);
+    }
     else
         GalleryWorkflowTests.Run(CheckGalleryWorkflow);
     File.WriteAllText(Path.Combine(args[0], "result.json"), JsonSerializer.Serialize(new GraphicsResult(

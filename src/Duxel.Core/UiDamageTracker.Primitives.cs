@@ -4,6 +4,10 @@ namespace Duxel.Core;
 
 internal sealed partial class UiDamageTracker
 {
+    // An edge-only repair requires unchanged coverage everywhere else on
+    // the same primitive, including its antialiased edges and paint mask.
+    internal bool StableFillEdges { get; init; } = true;
+
     // A draw command can batch a moving thumb with hundreds of stationary marks.
     // Its aggregate bounds are a culling bound, not the bounds of every edit.
     private bool TryGetPrimitiveDamage(UiDamageCommand before, UiDamageCommand after, ref UiRepaintRegions damage)
@@ -55,7 +59,7 @@ internal sealed partial class UiDamageTracker
             // Negative records encode affine/mask data rather than rectangles.
             if (oldRecord.BorderThickness < 0 || newRecord.BorderThickness < 0)
                 return false;
-            if (command.VertexOffset == (uint)UiRectGeometryVariant.Filled
+            if (StableFillEdges && command.VertexOffset == (uint)UiRectGeometryVariant.Filled
                 && TryGetFillEdgeDamage(oldRecord, newRecord, out var edge))
                 IncludePrimitiveBounds(ref damage, edge, in command);
             else

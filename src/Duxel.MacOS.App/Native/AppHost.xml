@@ -1,0 +1,35 @@
+<Project>
+  <!-- Include changes to the active toolchain in incremental native builds. -->
+  <PropertyGroup Condition="$([MSBuild]::IsOSPlatform('OSX'))">
+    <_DuxelMacToolchain>$(BaseIntermediateOutputPath)duxel-mac/$(Configuration)/$(TargetFramework)/$(RuntimeIdentifier)/toolchain.txt</_DuxelMacToolchain>
+  </PropertyGroup>
+  <Target Name="DuxelRecordMacToolchain" Condition="'$(_DuxelMacToolchain)' != ''">
+    <Exec Command="/usr/bin/xcrun --sdk macosx --show-sdk-version &amp;&amp; /usr/bin/xcrun --sdk macosx --find clang"
+          ConsoleToMSBuild="true" StandardOutputImportance="Low">
+      <Output TaskParameter="ConsoleOutput" ItemName="_DuxelMacTools" />
+    </Exec>
+    <WriteLinesToFile File="$(_DuxelMacToolchain)" Lines="@(_DuxelMacTools);$(MACOSX_DEPLOYMENT_TARGET)"
+                      Overwrite="true" WriteOnlyWhenDifferent="true" />
+    <ItemGroup>
+      <FileWrites Include="$(_DuxelMacToolchain)" />
+    </ItemGroup>
+  </Target>
+
+  <!-- Work on the generated intermediate before copying or single-file bundling.
+       Never edit the apphost template in the .NET SDK or a user's signed output. -->
+  <PropertyGroup Condition="$([MSBuild]::IsOSPlatform('OSX')) and '$(DuxelUseAppKitSdk)' != 'false'">
+    <_DuxelSetAppKitSdk>/bin/bash &quot;$(MSBuildThisFileDirectory)SetAppKitSdk.sh&quot;</_DuxelSetAppKitSdk>
+  </PropertyGroup>
+  <Target Name="DuxelSetAppHostSdk" AfterTargets="_CreateAppHost"
+          Condition="'$(_DuxelSetAppKitSdk)' != '' and '$(TargetPlatformIdentifier)' != 'android' and ('$(RuntimeIdentifier)' == '' or $(RuntimeIdentifier.StartsWith('osx-'))) and Exists('$(AppHostIntermediatePath)')">
+    <Exec Command="$(_DuxelSetAppKitSdk) &quot;$(AppHostIntermediatePath)&quot;" />
+  </Target>
+  <Target Name="DuxelSetSingleFileHostSdk" AfterTargets="_CreateSingleFileHost"
+          Condition="'$(_DuxelSetAppKitSdk)' != '' and $(RuntimeIdentifier.StartsWith('osx-')) and Exists('$(SingleFileHostIntermediatePath)')">
+    <Exec Command="$(_DuxelSetAppKitSdk) &quot;$(SingleFileHostIntermediatePath)&quot;" />
+  </Target>
+  <Target Name="DuxelSetPublishHostSdk" AfterTargets="_CreateAppHostForPublish"
+          Condition="'$(_DuxelSetAppKitSdk)' != '' and $(RuntimeIdentifier.StartsWith('osx-')) and Exists('$(AppHostForPublishIntermediatePath)')">
+    <Exec Command="$(_DuxelSetAppKitSdk) &quot;$(AppHostForPublishIntermediatePath)&quot;" />
+  </Target>
+</Project>

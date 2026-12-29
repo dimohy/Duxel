@@ -2,7 +2,15 @@
 
 [한국어](liquid-glass.ko.md) · [Widget sets](widget-sets.md) · [Gallery](gallery-navigation.md)
 
-The Gallery includes 20 Liquid Glass widgets and one page transition. Choose **Liquid Glass** above the navigation search box. On a phone, open the menu first, pick a theme and then choose a page. The theme selector filters the menu. The light and dark switch changes the colors.
+In the 0.7.4 source, **Liquid Glass** is the macOS 27 theme. The Gallery has 34 control pages, a desktop settings preview and the SweepPage transition. Choose **Liquid Glass** in the **Example filter** above the search box to see its examples. To try the same controls in all three designs, open **Shared controls → Widget themes** and use the buttons above the example. To change the Gallery's sidebar and toolbar separately, open **Settings → Gallery theme**.
+
+### Standard and floating controls
+
+Use a [common control](widget-sets.md#choose-themes-for-an-app) such as `Widget.Button` or `Widget.Switch` in a shared screen. In [YAML](dsl.md#start-with-common-widgets), use `Button` or `Switch` without an import. Use a theme-specific call for desktop features such as `Glass.Toolbar`, `Glass.Stepper` or `Glass.Sheet`.
+
+A regular control such as a push button uses the content surface. For a prominent action over an image, pass `new GlassButtonOptions { Style = GlassButtonStyle.Glass }`. A custom `GlassAppearance` also selects a floating surface. In the desktop settings preview, compare light and dark appearance, sidebar tint and reduced transparency.
+
+See Apple's [components](https://developer.apple.com/design/human-interface-guidelines/components), [materials](https://developer.apple.com/design/human-interface-guidelines/materials) and [motion](https://developer.apple.com/design/human-interface-guidelines/motion) guidance. The [macOS verification guide](macos.md#compare-controls-with-appkit) explains how to compare sizes and rendered states with AppKit. The controls below also work with the 0.7.3 package where indicated.
 
 [Open ActionButton in the web Gallery](https://duxel.slogs.dev/gallery/?lang=en&page=Liquid%20Glass%20%2F%20ActionButton) or [launch Gallery 0.7.3 on Windows or Linux](../README.md#run-the-gallery).
 
@@ -53,17 +61,17 @@ For asynchronous work, see the [payment and direction examples](../samples/Duxel
 
 ## Write a YAML view
 
-Reference `Duxel.Dsl` and `Duxel.LiquidGlass` together. Import `Glass` to resolve widget names. Nested options are type checked by the generator. This shorter version of [Fields.duxel](../tests/Fixtures/LiquidGlass/Fields.duxel) binds a slider and adds a reset action.
+In 0.7.4, `Column` is available by default. This example references `Duxel.LiquidGlass` and imports `Glass` for `RangeSlider` and the glass-specific `Button` options. Nested options are type checked by the generator. This shorter version of [Fields.duxel](../tests/Fixtures/LiquidGlass/Fields.duxel) binds a slider and adds a reset action.
 
 ```yaml
 schema: 1
 screen: Listening
-using: [Dux, Glass]
+using: [Glass]
 state:
   Volume: { type: float, initial: 40 }
 view:
   Column:
-    - spacing: 12
+    - $spacing: 12
     - RangeSlider:
         label: "Volume"
         value: { bind: Volume }
@@ -88,7 +96,7 @@ using var settings = ListeningView.Create(onReset: state => state.Volume.Value =
     requestFrame: DuxelApp.RequestFrame);
 ```
 
-## Browse all 76 examples
+## Browse 76 glass examples
 
 Pick a tab to see its C# source below the preview. Use **Edit YAML** for the page's declarative example. **API reference** lists parameters and overloads. On narrow screens, use the tab overflow menu to reach the remaining examples.
 
@@ -120,6 +128,6 @@ Pick a tab to see its C# source below the preview. Use **Edit YAML** for the pag
 
 Try a pointer click followed by Tab. The keyboard focus indicator appears when you navigate with keys. In **DropdownMenu → Options**, open with the pointer and press Down to reach the first command. Reopen with Enter to start on that command. Escape returns to the trigger. A select list starts at the current option. In **Toaster**, F6 moves focus into the stack.
 
-Vulkan, WebGPU and WebGL 2 use the current Duxel frame. Text metrics and the exact refraction of a live background can vary between renderers. HTML form submission, CSS classes and DOM element references map to application bindings, options and widgets. In **DateReel**, confirming a typed minute with a step rounds the stored value to the displayed minute.
+Metal, Vulkan, WebGPU and WebGL 2 use the current Duxel frame. Text metrics and the exact refraction of a live background can vary between renderers. HTML form submission, CSS classes and DOM element references map to application bindings, options and widgets. In **DateReel**, confirming a typed minute with a step rounds the stored value to the displayed minute.
 
-The [reference implementation](https://github.com/bilalgursen/liquid-glass/tree/eb79ea775ff7f099145a2731c4468dc756337fbf/src/components/liquid-glass) and [upstream examples](https://liquidglass.onemorethink.dev/docs) define the interaction model. The upstream carousel is an experimental, unexported component. The MIT notices for [Liquid Glass UI](../src/Duxel.LiquidGlass/ThirdParty/LiquidGlass-LICENSE.txt), [Distortion Waves](../src/Duxel.LiquidGlass/ThirdParty/DistortionWaves-LICENSE.txt) and [Glisse](../src/Duxel.LiquidGlass/ThirdParty/Glisse-LICENSE.txt) ship under `third-party/` in the package.
+Some custom effects and examples draw on the [web implementation](https://github.com/bilalgursen/liquid-glass/tree/eb79ea775ff7f099145a2731c4468dc756337fbf/src/components/liquid-glass) and [upstream examples](https://liquidglass.onemorethink.dev/docs). The upstream carousel is an experimental, unexported component. The MIT notices for [Liquid Glass UI](../src/Duxel.LiquidGlass/ThirdParty/LiquidGlass-LICENSE.txt), [Distortion Waves](../src/Duxel.LiquidGlass/ThirdParty/DistortionWaves-LICENSE.txt) and [Glisse](../src/Duxel.LiquidGlass/ThirdParty/Glisse-LICENSE.txt) ship under `third-party/` in the package.

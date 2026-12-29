@@ -5,12 +5,12 @@ namespace Duxel.LiquidGlass;
 
 internal readonly record struct GlassDrop(UiVector2 Center, float Radius, float Softness);
 internal readonly record struct GlassNeck(UiRect Panel, float Radius, float Softness, float Anchor, float Reach);
-internal readonly record struct GlassLight(UiVector2 Origin, float Intensity, float Glow = 0, float Reach = 0, float Halo = 0);
+internal readonly record struct GlassLight(UiVector2 Origin, float Intensity, float Glow = 0, float Reach = 0, float Halo = 0, float CompositedTint = 0);
 
 // Spatial values in the reference control's design units. Unlike a button,
 // a thumb has a resting material and a different lens while held.
 internal readonly record struct GlassThumbOptics(float Rest, float Scale,
-    float Refract, float AtRest, bool Segment = false);
+    float Refract, float AtRest, bool Segment = false, bool FadeRim = false);
 
 /// <summary>The optical layer is submitted at its actual position in the UI command stream.</summary>
 internal static partial class GlassLens
@@ -19,7 +19,15 @@ internal static partial class GlassLens
         UiBackdropFilterProgram.Load(ReadSpirV,
             static () => File.ReadAllText("/.duxel/Duxel.LiquidGlass.backdrop.glsl") + "\n" +
                 File.ReadAllText("/.duxel/Duxel.LiquidGlass.glass.glsl"),
-            static () => File.ReadAllText("/.duxel/Duxel.LiquidGlass.glass.wgsl")));
+            static () => File.ReadAllText("/.duxel/Duxel.LiquidGlass.glass.wgsl"), static () => ReadMetal("glass")));
+
+    internal static string ReadMetal(string name)
+    {
+        using var source = typeof(GlassLens).Assembly.GetManifestResourceStream($"Duxel.LiquidGlass.{name}.metal")
+            ?? throw new InvalidOperationException($"Missing Liquid Glass shader '{name}'.");
+        using var reader = new StreamReader(source);
+        return reader.ReadToEnd();
+    }
 
     internal static readonly UiColor Black = new(24, 24, 28);
     internal static readonly UiColor White = new(255, 255, 255);
@@ -52,9 +60,17 @@ internal static partial class GlassLens
         new((color.Rgba & 0xffffff) | ((uint)Math.Clamp(MathF.Round((color.Rgba >> 24) * factor), 0, 255) << 24));
     internal static UiColor Mix(UiColor a, UiColor b, float factor)
     {
-        var v = Vector4.Lerp(Channels(a), Channels(b), Math.Clamp(factor, 0, 1)) * 255 + new Vector4(0.5f);
+        return SpringTint(a,b,Math.Clamp(factor,0,1));
+    }
+    // Spring displacement can go past the destination. Only the resulting
+    // color channels have a hard limit, not the animated displacement.
+    internal static UiColor SpringTint(UiColor a, UiColor b, float displacement)
+    {
+        var v = Vector4.Clamp(Vector4.Lerp(Channels(a), Channels(b), displacement), Vector4.Zero, Vector4.One);
+        v = v * 255 + new Vector4(.5f);
         return new((byte)v.X, (byte)v.Y, (byte)v.Z, (byte)v.W);
     }
+
     private static Vector4 Channels(UiColor color) =>
         new Vector4(color.Rgba & 255, color.Rgba >> 8 & 255, color.Rgba >> 16 & 255, color.Rgba >> 24) / 255;
     internal static UiRect Expand(UiRect r, float pad) => new(r.X - pad, r.Y - pad, r.Width + 2 * pad, r.Height + 2 * pad);
@@ -156,7 +172,7 @@ internal static partial class GlassLens
         fields[10] = new(bevel * (optics?.Bevel ?? 1),
             bezel ? .5f * width * bend : unit * (44 - 7 * press) * bend,
             width > 0 ? optics!.Zoom : magnification ?? style.Magnify, style.Blur);
-        fields[11] = new(.12f * (.55f + .45f * press) * style.Shadow, softness, shadowY, style.ShadowFlush ? 1 : 0);
+        fields[11] = new(.12f * (.55f + .45f * press) * style.Shadow, softness, shadowY, style.CommandBezel ? -1-light.CompositedTint : style.ShadowFlush ? 1 : 0);
         fields[12] = new(style.Light, style.FrostMix, style.FrostEdge, style.Saturation);
         fields[13] = Channels((dark ? style.DarkBorder : null) ?? style.Border ?? default);
         // Positive = radial scale, negative = bezel width in layout units, zero = edge.
@@ -168,6 +184,11 @@ internal static partial class GlassLens
             width > 0 ? optics!.RimShine : style.BendCurve, tinted ? -ContentCeiling(body, ink) : style.ColorSpread, .1f);
         if (thumb.Scale > 0)
         {
+            if (thumb.FadeRim)
+            {
+                fields[13].W *= press;
+                fields[14].X *= press;
+            }
             float clear = thumb.Segment ? press : 1 - cover;
             float centerBlur = 4 - 3.65f * clear;
             float rimBlur = 4 - 1.8f * clear;

@@ -540,7 +540,8 @@ internal sealed class ObserverPresentationVerificationScreen : UiScreen
 
     private void Write(bool completed, string? failure) => File.WriteAllText(Path.Combine(_output, "result.json"),
         JsonSerializer.Serialize(new ObserverPresentationVerification(RuntimeInformation.FrameworkDescription,
-            "actual shared Observer UI and Vulkan QueuePresent acknowledgements; not a pixel comparison", completed,
+            OperatingSystem.IsMacOS() ? "actual shared Observer UI and Metal submissions; not a pixel comparison"
+                : "actual shared Observer UI and Vulkan QueuePresent acknowledgements; not a pixel comparison", completed,
             failure, _scenarios.Length, _presented.ToArray(),
             _index < _scenarios.Length ? _scenarios[_index].Name : null),
             ObserverPresentationVerificationJson.Default.ObserverPresentationVerification));

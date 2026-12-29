@@ -10,6 +10,7 @@ internal static class LiquidGlassDamageTests
         Compare(output, 1, check);
         Compare(output, 4, check);
         CheckMarks(output, check);
+        GalleryRepaintTests.Run(output, check);
     }
 
     private static void PreviewOverflow(string output, Action<bool, string> check)
@@ -292,7 +293,10 @@ internal static class LiquidGlassDamageTests
         tone = new(166, 110, 80);
         spot = new(132, 55, 189);
         var primitive = Render("split-batch");
-        check(primitive.RepaintRegionCount == 2 && primitive.RepaintPixelCount == 71 * 30 + 259 * 131,
+        // The same edits were measured independently above. Changing both at
+        // once must not enlarge either area or fill the gap between them.
+        check(primitive.RepaintRegionCount == 2 &&
+            primitive.RepaintPixelCount == small.Width * small.Height + local.Width * local.Height,
             $"{samples}x split changes in one batch expand only the region underneath glass");
         Settle();
         // Change the last triangle at the same time: prefix/suffix matching alone

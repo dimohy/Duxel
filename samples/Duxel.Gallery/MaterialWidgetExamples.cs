@@ -1991,8 +1991,9 @@ internal static class MaterialWidgetExamples
             var status = new UiState<string>("");
             return Dux.Column(new UiFlexOptions(Spacing: 12),
                 Material.TooltipBox(Material.OutlinedButton(GalleryText.Get("Filter options"), tooltip.Show),
-                    Material.Surface(Dux.Row(new UiFlexOptions(Spacing: 12),
-                        Material.Text(GalleryText.Get("Apply these filter settings?")),
+                    Material.Surface(Dux.Row(new UiFlexOptions(Spacing: 12, MainAxisSize: UiMainAxisSize.Min,
+                        CrossAxisAlignment: UiCrossAxisAlignment.Center),
+                        Dux.Flexible(Material.Text(GalleryText.Get("Apply these filter settings?"))),
                         Material.TextButton(GalleryText.Get("Apply"), () =>
                         {
                             status.Value = GalleryText.Get("Changes saved");
@@ -2277,8 +2278,24 @@ internal static class MaterialWidgetExamples
         }) with { ApiText = "Material.ModalBottomSheet · Material3SheetState · onDismiss · WindowInsets · ShowScrim · SecurePolicy" },
         OverlaySample(nameof(Material.ModalDrawerSheet), static (title, open, body) => Material.ModalDrawerSheet(title, open, body, closeLabel: GalleryText.Get("Close")),
             Navigation, closeLabel: true),
-        OverlaySample(nameof(Material.DismissibleDrawerSheet), static (title, open, body) => Material.DismissibleDrawerSheet(title, open, body, closeLabel: GalleryText.Get("Close")),
-            Navigation, closeLabel: true),
+        FromSnippet(nameof(Material.DismissibleDrawerSheet), Navigation, OverlayDescription, () =>
+        {
+            var open = new UiState<bool>(false);
+            // The surrounding scroll view has unbounded height. An inline
+            // drawer needs a finite cross extent even on its first open.
+            var drawer = Material.DismissibleDrawerSheet(GalleryText.Get("Filter options"), open.Binding,
+                Material.Text(GalleryText.Get("Apply these filter settings?")), closeLabel: GalleryText.Get("Close"));
+            return Dux.Column(new UiFlexOptions(Spacing: 8),
+                Material.Button(GalleryText.Get("More options"), () => open.Value = true),
+                Dux.SizedBox(drawer, height: 176));
+        }, """
+        var open = new UiState<bool>(false);
+        var drawer = Material.DismissibleDrawerSheet(GalleryText.Get("Filter options"), open.Binding,
+            Material.Text(GalleryText.Get("Apply these filter settings?")), closeLabel: GalleryText.Get("Close"));
+        var example = Dux.Column(new UiFlexOptions(Spacing: 8),
+            Material.Button(GalleryText.Get("More options"), () => open.Value = true),
+            Dux.SizedBox(drawer, height: 176));
+        """),
         ModalWideDestinationSample(),
         FromSnippet(nameof(Material.PermanentDrawerSheet), Navigation, SurfaceDescription, () =>
         {

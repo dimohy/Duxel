@@ -69,19 +69,19 @@ internal sealed class TemporalPickerPage(TemporalPickerKind kind, UiTypographyFo
                 Preview = typed.Preview; typed.BindSource(Read, Source); sample = typed; view = typed;
             }
             _fontHost = host!; Samples = [sample];
-            var culture = Fluent.Dropdown(GalleryText.Get("Display locale"), new UiBinding<string?>(() => _culture, value => ChangeCulture(value!)),
+            var culture = Widget.Select(GalleryText.Get("Display locale"), new UiBinding<string?>(() => _culture, value => ChangeCulture(value!)),
                 [GalleryCalendarCulture.GalleryOption, GalleryCalendarCulture.SystemOption, new("ko-KR", GalleryText.Get("South Korea")), new("en-US", GalleryText.Get("United States")), new("en-GB", GalleryText.Get("United Kingdom")),
-                 new("ar-SA", GalleryText.Get("Saudi Arabia")), new("he-IL", GalleryText.Get("Israel · Hebrew calendar")), new("th-TH", GalleryText.Get("Thailand · Buddhist calendar")), new("ja-JP", GalleryText.Get("Japan · Era calendar"))], new(Width : 240, ExpandLabel : GalleryText.Get("Choose locale")));
-            var controls = new List<UiWidget> { culture, Fluent.Button(GalleryText.Get("Clear value"), Clear) };
+                 new("ar-SA", GalleryText.Get("Saudi Arabia")), new("he-IL", GalleryText.Get("Israel · Hebrew calendar")), new("th-TH", GalleryText.Get("Thailand · Buddhist calendar")), new("ja-JP", GalleryText.Get("Japan · Era calendar"))], width: 240);
+            var controls = new List<UiWidget> { culture, Widget.Button(GalleryText.Get("Clear value"), Clear) };
             if (kind != TemporalPickerKind.Date)
             {
-                controls.Add(Fluent.Button(GalleryText.Get("Toggle 12- or 24-hour time"), () => SetTime(TimeOptions with
+                controls.Add(Widget.Button(GalleryText.Get("Toggle 12- or 24-hour time"), () => SetTime(TimeOptions with
                 { HourCycle = TimeOptions.HourCycle == UiTimeHourCycle.Hours24 ? UiTimeHourCycle.Hours12 : UiTimeHourCycle.Hours24 })));
-                controls.Add(Fluent.Button(GalleryText.Get("Toggle seconds"), () => SetTime(TimeOptions with { ShowSeconds = !TimeOptions.ShowSeconds })));
+                controls.Add(Widget.Button(GalleryText.Get("Toggle seconds"), () => SetTime(TimeOptions with { ShowSeconds = !TimeOptions.ShowSeconds })));
             }
             Root = Dux.Column(new(Spacing : 16, MainAxisSize : UiMainAxisSize.Min),
                 Dux.Wrap(new(Spacing : 8, RunSpacing : 8), controls.ToArray()),
-                Fluent.Body1(() => GalleryText.Format("Stored value: {0}", (kind == TemporalPickerKind.Date ? _date.Value?.ToString("O", CultureInfo.InvariantCulture)
+                Widget.Text(() => GalleryText.Format("Stored value: {0}", (kind == TemporalPickerKind.Date ? _date.Value?.ToString("O", CultureInfo.InvariantCulture)
                     : kind == TemporalPickerKind.Time ? _time.Value?.ToString("O", CultureInfo.InvariantCulture)
                     : _combined.Value?.ToString("O", CultureInfo.InvariantCulture)) ?? GalleryText.Get("None"))), view);
         }

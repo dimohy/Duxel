@@ -1,10 +1,10 @@
 schema: 1
 screen: GalleryGlassMenu
-using: [Dux, Glass]
+using: [Glass]
 state:
   Sidebar: true
 view:
-  Glass.Menu:
+  Menu:
     label: "View"
     items:
       - { value: sidebar, label: "Sidebar", kind: Checkbox, checked: { bind: Sidebar }, closeOnSelect: false }

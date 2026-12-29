@@ -8,6 +8,7 @@ internal static class DialogExitTests
         ControlFontFixture.Configure(context);
         using var tree = new UiAccessibilityTree();
         context.SetAccessibilityTree(tree);
+        CheckCaptureGrid(context, check);
         var reads = 0;
         var calls = 0;
         var backgroundCalls = 0;
@@ -209,6 +210,39 @@ internal static class DialogExitTests
         context.Dispose();
         check(Disposed(finalPaint), "Disposing the host releases remaining frozen exit owners");
     }
+    private static void CheckCaptureGrid(UiContext context, Action<bool, string> check)
+    {
+        using var centered = Fluent.Dialog("Centered", Fluent.Body1("Text"), options: new(Width: 360));
+        var input = new UiInputState(new(-100, -100), false, false, false, false, false, false, 0, 0, [], [], default, default);
+        UiPaintGroupContent? paint = null;
+        var screen = new Screen(ui =>
+        {
+            ui.EnableRootViewportContentLayout(contentPadding: 0);
+            centered.Render(ui);
+            paint = centered.Input.SurfacePaint?.For(ui).Content;
+        });
+        centered.Show();
+        foreach (var scale in new[] { 1f, 1.25f, 2f })
+        {
+            context.SetContentScale(scale);
+            foreach (float delta in new[] { 0f, .3f })
+            {
+                context.NewFrame(new(delta, new(801, 601), new(scale, scale)), input, new(0, 0, 801, 601), UiTextSettings.Default);
+                context.Render(screen);
+                using var data = context.GetDrawData();
+            }
+            var natural = centered.Input.NaturalBounds;
+            var shadow = centered.Input.Shadow!.Options.PaintBounds(natural);
+            float x = MathF.Floor(shadow.X * scale), y = MathF.Floor(shadow.Y * scale);
+            check(paint is not null && MathF.Abs(paint.Bounds.X * scale - x) < .001f && MathF.Abs(paint.Bounds.Y * scale - y) < .001f
+                && paint.PixelWidth == MathF.Ceiling((shadow.X + shadow.Width) * scale) - x
+                && paint.PixelHeight == MathF.Ceiling((shadow.Y + shadow.Height) * scale) - y
+                && natural.X == 220.5f && centered.Input.Bounds == natural,
+                $"Dialog captures the full shadow on the {scale}x pixel grid while preserving centered input coordinates");
+        }
+        context.SetContentScale(1);
+    }
+
     private sealed class Screen(Action<UiImmediateContext> render) : UiScreen
     {
         public override void Render(UiImmediateContext ui) => render(ui);

@@ -1,6 +1,6 @@
 schema: 1
 component: StatusCard
-using: [Dux, Fluent]
+using: [Fluent]
 inputs:
   Title: string
   Description: string

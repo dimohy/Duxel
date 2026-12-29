@@ -79,6 +79,32 @@ public sealed partial class UiImmediateContext
             contentDrag.Advance(this, InterruptVerticalMotion(root));
             offset = offset with { Y = Math.Clamp(view.PhysicalVerticalOffset, 0, maximum.Y) };
         }
+        var verticalTrack = new UiRect(rightToLeft ? origin.X : origin.X + layout.Viewport.X, origin.Y, gutter, layout.Viewport.Y);
+        var horizontalTrack = new UiRect(viewport.X, origin.Y + layout.Viewport.Y, layout.Viewport.X, layout.Size.Y - layout.Viewport.Y);
+        // A single owner knows the new position before painting. Keep the
+        // content, accessibility viewport and thumb on the same input sample.
+        // A nested child or a scroll connection still gets first refusal.
+        bool direct = view.Options.OwnsWheelInput && _verticalScrollAncestor.Node is null
+            && view.NestedScrollConnection is null && CanContinueViewportDrag && !_layoutPointerBlocked;
+        UiVector2? paintedWheelOffset = null;
+        if (direct)
+        {
+            offset = new(
+                (float)GetCapturedScrollbarOffset(owner, horizontalTrack, offset.X, maximum.X, layout.Content.X, true, false),
+                (float)GetCapturedScrollbarOffset(owner, verticalTrack, offset.Y, maximum.Y, layout.Content.Y, false, false));
+            if (IsScrollHoverable(root, CurrentClipRect))
+            {
+                var step = GetFrameHeight() * 3f;
+                var singleAxis = _mouseWheel == 0 || _mouseWheelHorizontal == 0;
+                var beforeWheel = offset;
+                var standalone = _currentWindowId is null && !HasCurrentChild && CurrentScrollContentViewport is null;
+                offset = new(
+                    (float)ApplyOwnedWheel(offset.X, maximum.X, step, true, singleAxis, standalone),
+                    (float)ApplyOwnedWheel(offset.Y, maximum.Y, step, false, singleAxis, standalone));
+                if (offset != beforeWheel)
+                    paintedWheelOffset = offset;
+            }
+        }
         var previousParent = _accessibilityParent;
         if (_accessibility is { } tree)
         {
@@ -134,36 +160,22 @@ public sealed partial class UiImmediateContext
             offset = offset with { Y = Math.Clamp(view.PhysicalVerticalOffset, 0, maximum.Y) };
         offset = ApplyControlScrollReveal(revealVersion, viewport, enclosingClip, offset, maximum);
         offset = ConsumeTextDragScroll(dragScrollRevision, offset, maximum);
-        if (IsScrollHoverable(root, CurrentClipRect))
+        if (!direct && IsScrollHoverable(root, CurrentClipRect))
         {
             var step = GetFrameHeight() * 3f;
             offset = new(
                 ApplyScrollWheel(offset.X, maximum.X, step, ref _mouseWheelHorizontal),
                 trackVertical && !_layoutPointerBlocked ? (float)ApplyRoutedVerticalWheel(view, vertical.Parent, offset.Y, step) : offset.Y);
         }
-        var verticalTrack = new UiRect(rightToLeft ? origin.X : origin.X + layout.Viewport.X, origin.Y, gutter, layout.Viewport.Y);
-        if (maximum.Y > 0 && verticalTrack.Width > 4 && verticalTrack.Height > 0)
-        {
-            owner.UseAxis(horizontal: false);
-            offset = offset with
-            {
-                Y = RenderScrollbarV(owner.VerticalId, verticalTrack, offset.Y, maximum.Y, layout.Content.Y, CurrentClipRect)
-            };
-        }
-        else
-            owner.ReleaseAxis(horizontal: false);
-        var horizontalTrack = new UiRect(viewport.X, origin.Y + layout.Viewport.Y, layout.Viewport.X, layout.Size.Y - layout.Viewport.Y);
-        if (maximum.X > 0 && horizontalTrack.Height > 4 && horizontalTrack.Width > 0)
-        {
-            owner.UseAxis(horizontal: true);
-            offset = offset with
-            {
-                X = RenderScrollbarH(owner.HorizontalId, horizontalTrack, offset.X, maximum.X, layout.Content.X, CurrentClipRect)
-            };
-        }
-        else
-            owner.ReleaseAxis(horizontal: true);
+        offset = new(
+            (float)RenderOwnedScrollbar(owner, horizontalTrack, offset.X, maximum.X, layout.Content.X,
+                horizontal: true, reverse: false, reveal: false, coalesceMoves: direct),
+            (float)RenderOwnedScrollbar(owner, verticalTrack, offset.Y, maximum.Y, layout.Content.Y,
+                horizontal: false, reverse: false, reveal: false, coalesceMoves: direct));
         FinishLayoutBox(origin, layout.Size);
+        // Rows and thumb already used this physical wheel offset. A reveal,
+        // deferred child scroll or track press can still require a follow-up.
+        bool wheelPresented = paintedWheelOffset == offset;
         offset = offset with
         {
             X = ReverseHorizontalScroll(offset.X, maximum.X, rightToLeft),
@@ -171,7 +183,7 @@ public sealed partial class UiImmediateContext
         };
         verticalConnection?.ContentOffsetChanged(view.Options.ReverseVertical
             ? offset.Y : vertical.Route?.ContentOffset(view, offset.Y) ?? offset.Y);
-        if (offset != requested)
+        if (offset != requested && !wheelPresented)
             _requestFrame?.Invoke();
         return offset;
     }

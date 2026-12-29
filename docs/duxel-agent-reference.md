@@ -12,6 +12,7 @@
 
 | Task | Read together | Check |
 | --- | --- | --- |
+| Shared controls and layout (0.7.4 source) | [Packages](widget-sets.md) · [YAML](dsl.md#start-with-common-widgets) · [Widget](../src/Duxel.Core/Widget.cs) · [Example](../tests/Fixtures/WidgetThemes/Profile.duxel) | Use `Widget` and `Dux` in C#. Use short names in YAML. Inspect `Widget.Themes` for the app's available themes. |
 | Try an immediate-mode widget | [Widgets and input](gallery-navigation.md#immediate-mode-gui) · [Example catalog](../samples/Duxel.Gallery/Immediate/SampleScreen.cs) | Find an API, change its value and compare the C# below the preview. |
 | Look up a call | [API guide](gallery-navigation.md#use-a-widget-in-an-app) and [reference generator](../samples/Duxel.Gallery.ReferenceGenerator/GalleryReferenceGenerator.cs) | Check each overload, its defaults and the package version. |
 | Edit code | [CodeEditor](../src/Duxel.Core/UiCodeEditor.cs), [C# parameter help](../src/Duxel.Core/UiCSharpCall.cs) and [YAML suggestions](../samples/Duxel.Gallery/GalleryYamlCompletions.cs) | Check keyboard actions and the [live preview](dsl.md#edit-yaml-in-the-gallery). |

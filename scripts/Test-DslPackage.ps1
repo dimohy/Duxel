@@ -80,11 +80,11 @@ try {
     $configPath = Join-Path $output 'NuGet.Config'
     $config.Save($configPath)
     function Assert-ResolvedPackages {
-        param([string]$Sample, [hashtable]$Expected, [string]$WidgetPackage)
+        param([string]$Sample, [hashtable]$Expected, [string[]]$WidgetPackage)
         $assetsFile = Get-ChildItem -LiteralPath $env:ArtifactsPath -Filter project.assets.json -Recurse -File
         $assets = Get-Content -LiteralPath $assetsFile.FullName -Raw | ConvertFrom-Json -AsHashtable
         foreach ($theme in 'Duxel.Fluent2', 'Duxel.Material3', 'Duxel.LiquidGlass') {
-            if ($theme -ne $WidgetPackage -and ($assets.libraries.Keys -like "$theme/*")) {
+            if ($theme -notin $WidgetPackage -and ($assets.libraries.Keys -like "$theme/*")) {
                 throw "$Sample restored the unused $theme package."
             }
         }
@@ -158,6 +158,9 @@ try {
             "duxel.windows.app/$hostVersion" = $runtimeSource
             "duxel.linux.app/$hostVersion" = $runtimeSource
         }
+        if ($CandidateVersion -and (Test-Path -LiteralPath "$runtimeSource/Duxel.MacOS.App.$hostVersion.nupkg")) {
+            $expectedPackages["duxel.macos.app/$hostVersion"] = $runtimeSource
+        }
         Assert-ResolvedPackages $sample $expectedPackages 'Duxel.Fluent2'
         & dotnet build $app --no-restore
         if ($Run) {
@@ -171,6 +174,9 @@ try {
         )
         if ($RuntimeVersion -eq $sourceVersion -or (Test-Path -LiteralPath "$runtimeSource/Duxel.LiquidGlass.$RuntimeVersion.nupkg")) {
             $fixtures += @{ Theme = 'Liquid Glass'; Package = 'Duxel.LiquidGlass'; Name = 'glass'; Directory = 'LiquidGlass' }
+        }
+        if ([version]($RuntimeVersion.Split('-')[0]) -ge [version]'0.7.4' -and (Test-Path -LiteralPath "$runtimeSource/Duxel.LiquidGlass.$RuntimeVersion.nupkg")) {
+            $fixtures += @{ Theme = 'macOS controls'; Package = 'Duxel.LiquidGlass'; Name = 'desktop'; Directory = 'GlassDesktop' }
         }
         foreach ($fixture in $fixtures) {
             $sample = "$($fixture.Name)-only"
@@ -192,6 +198,9 @@ try {
                 "duxel.windows.app/$RuntimeVersion" = $runtimeSource
                 "duxel.linux.app/$RuntimeVersion" = $runtimeSource
             }
+            if (Test-Path -LiteralPath "$runtimeSource/Duxel.MacOS.App.$RuntimeVersion.nupkg") {
+                $expected["duxel.macos.app/$RuntimeVersion"] = $runtimeSource
+            }
             Assert-ResolvedPackages $sample $expected $fixture.Package
             & dotnet build $project --no-restore @properties
             if ($Run) {
@@ -200,6 +209,67 @@ try {
                 & dotnet run --project $project --no-build @properties -- $font $cjk
             }
             Write-Output "Verified independent $($fixture.Theme) C# and YAML with Duxel.Dsl $CandidateVersion."
+        }
+    }
+    # Selecting the SDK imports the YAML analyzer at build time. Only the target host
+    # and the requested themes should enter the application dependency graph.
+    if ($CandidateVersion -and ($IsWindows -or $IsMacOS) -and
+        [version]($RuntimeVersion.Split('-')[0]) -ge [version]'0.7.4' -and
+        (Test-Path -LiteralPath "$runtimeSource/Duxel.LiquidGlass.$RuntimeVersion.nupkg")) {
+        $rid = [Runtime.InteropServices.RuntimeInformation]::RuntimeIdentifier
+        $platform = if ($IsWindows) { 'Windows' } else { 'MacOS' }
+        $primary = if ($IsWindows) { 'Duxel.Fluent2' } else { 'Duxel.LiquidGlass' }
+        $names = [ordered]@{ 'Duxel.Fluent2' = 'Fluent 2'; 'Duxel.Material3' = 'Material 3'; 'Duxel.LiquidGlass' = 'Liquid Glass' }
+        $other = @($names.Keys | Where-Object { $_ -ne $primary })
+        $fixture = Join-Path $repoRoot 'tests/Fixtures/WidgetThemes'
+        foreach ($case in 'default', 'pair1', 'pair2', 'all', 'CSharp') {
+            $sample = "widgets-$case"
+            $dir = Join-Path $output $sample
+            $env:ArtifactsPath = Join-Path $output "$sample-artifacts"
+            $null = New-Item -ItemType Directory -Path $dir
+            Copy-Item -Path "$fixture/*" -Destination $dir
+            $sdk = if ($case -eq 'CSharp') { 'Duxel.App' } else { 'Duxel.Dsl' }
+            $version = if ($case -eq 'CSharp') { $RuntimeVersion } else { $CandidateVersion }
+            $extra = @(switch ($case) { 'pair1' { $other[0] } 'pair2' { $other[1] } 'all' { $other } })
+            $project = Join-Path $dir 'Probe.csproj'
+            $xml = [xml](Get-Content -Raw -LiteralPath $project)
+            $xml.Project.SelectSingleNode('Sdk').SetAttribute('Name', $sdk)
+            $xml.Project.SelectSingleNode('Sdk').SetAttribute('Version', $version)
+            $property = $xml.CreateElement('ExtraThemes')
+            $property.InnerText = $extra -join ';'
+            $null = $xml.Project.PropertyGroup.AppendChild($property)
+            $xml.Save($project)
+            $publish = Join-Path $env:ArtifactsPath 'delivered'
+            Push-Location $dir
+            try {
+                & dotnet publish $project -r $rid --self-contained false -c Release -o $publish `
+                    "-p:DuxelVersion=$RuntimeVersion" "-p:ProbeLanguage=$case"
+            } finally { Pop-Location }
+            $expected = @{
+                "duxel.app/$RuntimeVersion" = $runtimeSource
+                "duxel.$($platform.ToLowerInvariant()).app/$RuntimeVersion" = $runtimeSource
+            }
+            $themes = @($names.Keys | Where-Object { $_ -eq $primary -or $_ -in $extra })
+            foreach ($theme in $themes) { $expected["$($theme.ToLowerInvariant())/$RuntimeVersion"] = $runtimeSource }
+            Assert-ResolvedPackages $sample $expected $themes
+            foreach ($package in @($names.Keys) + @('Duxel.Windows.App', 'Duxel.Linux.App', 'Duxel.MacOS.App')) {
+                if ((Test-Path -LiteralPath "$publish/$package.dll") -ne ($package -in $themes -or $package -eq "Duxel.$platform.App")) {
+                    throw "$sample published an unexpected set of runtime assemblies for $package."
+                }
+            }
+            if ((Test-Path -LiteralPath "$publish/FluentSystemIcons-Regular.ttf") -ne ('Duxel.Fluent2' -in $themes) -or
+                (Test-Path -LiteralPath "$publish/Duxel.Material3.Hyphenation/manifest.json") -ne ('Duxel.Material3' -in $themes)) {
+                throw "$sample published unexpected theme assets."
+            }
+            $executable = Join-Path $publish $(if ($IsWindows) { 'Probe.exe' } else { 'Probe' })
+            $expectedNames = ($themes | ForEach-Object { $names[$_] }) -join '|'
+            $report = & $executable
+            if ($report -cne "PASS default=$($names[$primary]) themes=$expectedNames clicks=$($themes.Count)") {
+                throw "$sample failed to select or switch themes. $report"
+            }
+            if ($Run -and $case -eq 'default') { & $executable --host }
+            $bytes = (Get-ChildItem -LiteralPath $publish -File -Recurse | Measure-Object -Property Length -Sum).Sum
+            Write-Output "$sample $bytes bytes. $report"
         }
     }
 } finally {

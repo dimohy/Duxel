@@ -1,11 +1,11 @@
 <Project>
   <!-- Record opt-in test builds in the assembly as well as the current MSBuild
        invocation. Packing without rebuilding can otherwise pick up stale test DLLs. -->
-  <ItemGroup Condition="'$(DuxelValidationHooks)' == 'true' or '$(DuxelGalleryVerification)' == 'true' or '$(DuxelSampleVerification)' == 'true'">
+  <ItemGroup Condition="'$(DuxelValidationHooks)' == 'true' or '$(DuxelGalleryVerification)' == 'true' or '$(DuxelSampleVerification)' == 'true' or '$(DuxelMetalValidation)' == 'true'">
     <AssemblyMetadata Include="DuxelVerificationOnly" Value="true" />
   </ItemGroup>
   <Target Name="RejectDuxelVerificationPackage" BeforeTargets="GenerateNuspec"
-          Condition="'$(DuxelValidationHooks)' == 'true' or '$(DuxelGalleryVerification)' == 'true' or '$(DuxelSampleVerification)' == 'true'">
+          Condition="'$(DuxelValidationHooks)' == 'true' or '$(DuxelGalleryVerification)' == 'true' or '$(DuxelSampleVerification)' == 'true' or '$(DuxelMetalValidation)' == 'true'">
     <Error Text="Test builds cannot be packed. Rebuild without verification properties before packaging." />
   </Target>
   <!-- The 0.5 game runtime requires .NET 11. Keep the existing Gallery
@@ -23,24 +23,26 @@
     </None>
   </ItemGroup>
 
-  <Target Name="DuxelInjectAnalyzerForWindowsProjectReference"
+  <Target Name="DuxelInjectAnalyzerForAppProjectReference"
           BeforeTargets="CoreCompile">
     <ItemGroup>
-      <_DuxelWindowsAppReference Include="@(ProjectReference)"
-                                 Condition="'%(ProjectReference.Filename)' == 'Duxel.Windows.App' Or '%(ProjectReference.Filename)' == 'Duxel.App'" />
+      <_DuxelAppReference Include="@(ProjectReference)"
+                                 Condition="'%(ProjectReference.Filename)' == 'Duxel.Windows.App' Or '%(ProjectReference.Filename)' == 'Duxel.Linux.App'
+                                     Or '%(ProjectReference.Filename)' == 'Duxel.MacOS.App' Or '%(ProjectReference.Filename)' == 'Duxel.App'
+                                     Or '%(ProjectReference.Filename)' == 'Duxel.Browser.App'" />
       <_DuxelGeneratorReference Include="@(ProjectReference)"
                                 Condition="'%(ProjectReference.Filename)' == 'Duxel.Core.Dsl.Generator'" />
     </ItemGroup>
 
-    <MSBuild Condition="'@(_DuxelWindowsAppReference)' != '' and '@(_DuxelGeneratorReference)' == ''"
+    <MSBuild Condition="'@(_DuxelAppReference)' != '' and '@(_DuxelGeneratorReference)' == ''"
              Projects="$(MSBuildThisFileDirectory)src/Duxel.Core.Dsl.Generator/Duxel.Core.Dsl.Generator.csproj"
              Targets="GetTargetPath"
              RemoveProperties="TargetFramework;RuntimeIdentifier;SelfContained;PublishAot">
       <Output TaskParameter="TargetOutputs" ItemName="_DuxelImplicitGeneratorPath" />
     </MSBuild>
-    <Error Condition="'@(_DuxelWindowsAppReference)' != '' and '@(_DuxelGeneratorReference)' == '' and ('@(_DuxelImplicitGeneratorPath)' == '' or !Exists('@(_DuxelImplicitGeneratorPath)'))"
+    <Error Condition="'@(_DuxelAppReference)' != '' and '@(_DuxelGeneratorReference)' == '' and ('@(_DuxelImplicitGeneratorPath)' == '' or !Exists('@(_DuxelImplicitGeneratorPath)'))"
            Text="DUXEL-GENERATOR-MISSING: build the local Duxel source generator before compiling its consumer." />
-    <ItemGroup Condition="'@(_DuxelWindowsAppReference)' != '' and '@(_DuxelGeneratorReference)' == ''">
+    <ItemGroup Condition="'@(_DuxelAppReference)' != '' and '@(_DuxelGeneratorReference)' == ''">
       <Analyzer Include="@(_DuxelImplicitGeneratorPath)" />
       <AdditionalFiles Include="$(MSBuildThisFileDirectory)src\Duxel.Fluent2\Assets\FluentIcons\FluentSystemIcons-Regular.json" Exclude="@(AdditionalFiles)" />
       <AdditionalFiles Include="$(MSBuildThisFileDirectory)src\Duxel.Fluent2\Assets\FluentIcons\FluentSystemIcons-Filled.json" Exclude="@(AdditionalFiles)" />

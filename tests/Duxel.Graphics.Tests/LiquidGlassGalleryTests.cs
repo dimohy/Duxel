@@ -3,7 +3,7 @@ using Duxel.Gallery;
 
 internal static class LiquidGlassGalleryTests
 {
-    internal static void Run(Action<bool, string> check)
+    internal static void Run(Action<bool, string> check, bool sharedOnly = false)
     {
         using var locale = GalleryText.Use(GalleryLanguage.English);
         using var context = new UiContext(new(1, 1, UiTextureFormat.Rgba8Unorm, [255, 255, 255, 255]), new(1), new(2));
@@ -88,33 +88,246 @@ internal static class LiquidGlassGalleryTests
             });
         }
 
-        const string themeLabel = "Widget theme";
+        const string filterLabel = "Example filter";
         const string search = "Search gallery menu";
         const string glass = "Liquid Glass";
-        string? Theme() => Find(themeLabel, UiAccessibilityRole.ComboBox).Value;
+        // Include off-screen links and collapsible groups. A filter, an implicit scroll-to or
+        // changing the sidebar presentation all change this snapshot.
+        string[] Sidebar() => tree.CaptureSnapshot().Elements.Select(e => e.Node)
+            .Where(n => n.Role == UiAccessibilityRole.Link && n.Bounds.X < GalleryNavigation.PaneWidth ||
+                n.Role == UiAccessibilityRole.Button && n.Expansion is not null && n.Bounds.X < GalleryNavigation.PaneWidth)
+            .Select(n => $"{n.Id}|{n.Name}|{n.Bounds}|{n.Expansion}|{n.IsCurrent}|{n.Offscreen}").ToArray();
+
+        if (sharedOnly)
+        {
+            check(Widget.Themes.Select(theme => theme.Name).SequenceEqual(["Fluent 2", "Material 3", glass])
+                && Widget.DefaultTheme.Name == "Fluent 2", "The Windows Gallery discovers all included packages and prefers Fluent 2");
+            // A regular Gallery page inherits the shell until a local design
+            // is chosen. Changing its renderer must not rebuild the example.
+            gallery.SelectedPage = "위젯 배치";
+            Settle(6);
+            const string visual = "Visual transform (keep layout size)";
+            const string reset = "Reset shared margins";
+            Click(visual, UiAccessibilityRole.Checkbox);
+            Click(reset, UiAccessibilityRole.Button);
+            var resetHeights = new HashSet<float>();
+            var checkboxId = Find(visual, UiAccessibilityRole.Checkbox).Id;
+            foreach (var theme in Widget.Themes)
+            {
+                gallery.GalleryTheme = theme;
+                Settle(6);
+                var box = Find(visual, UiAccessibilityRole.Checkbox);
+                resetHeights.Add(Find(reset, UiAccessibilityRole.Button).Bounds.Height);
+                check(box.Id == checkboxId && box.Checked == true &&
+                    Find("Shared left margin", UiAccessibilityRole.Slider).Range?.Value == 0 &&
+                    gallery.WidgetTheme == theme && Filter() == "All themes" &&
+                    Find("Widget theme", UiAccessibilityRole.ComboBox).Value == theme.Name,
+                    $"Widget layout inherits {theme.Name} and retains the transform and margins");
+                check(Visible().Any(n => n.Role == UiAccessibilityRole.Edit &&
+                    n.Value?.Contains("Widget.Button(", StringComparison.Ordinal) == true &&
+                    !n.Value.Contains("Fluent.Button(", StringComparison.Ordinal)),
+                    $"Widget layout shows the common Button source under {theme.Name}");
+                check(gallery.ThemeForPage("위젯 배치") == (theme, true) &&
+                    gallery.ThemeForPage("Fluent") == (Widget.GetTheme("Fluent 2"), false) &&
+                    gallery.ThemeForPage("Material 3") == (Widget.GetTheme("Material 3"), false) &&
+                    gallery.ThemeForPage(GlassGallery.All[0].Page) == (Widget.GetTheme(glass), false),
+                    $"{theme.Name} keeps dedicated examples on their original design");
+            }
+            check(resetHeights.Count == 3, "Widget layout uses three different button geometries");
+            Click("Widget theme", UiAccessibilityRole.ComboBox);
+            Settle(5);
+            Click("Fluent 2", UiAccessibilityRole.Option);
+            Settle(5);
+            check(gallery.GalleryTheme.Name == glass && gallery.WidgetTheme == Widget.DefaultTheme &&
+                Find(visual, UiAccessibilityRole.Checkbox).Checked == true &&
+                Find("Shared left margin", UiAccessibilityRole.Slider).Range?.Value == 0 &&
+                Filter() == "All themes", "Widget layout overrides the example design without changing the shell or filter");
+            gallery.GalleryTheme = Widget.DefaultTheme;
+            gallery.SelectedPage = SharedWidgetsPage.PageTitle;
+            Settle(6);
+            const string field = "Display name";
+            const string notification = "Allow notifications";
+            const string sound = "Play a sound";
+            const string level = "Notification volume";
+            string source = Find("C# example source", UiAccessibilityRole.Edit).Value ?? "";
+            check(source.Contains("using Duxel.Core;") && source.Contains("Widget.TextField(") &&
+                !source.Contains("Duxel.Fluent2") && !source.Contains("Duxel.Material3") && !source.Contains("Duxel.LiquidGlass"),
+                "The shared example requires no theme-specific imports");
+            var originalId = Find(field, UiAccessibilityRole.Edit).Id;
+            Click(field, UiAccessibilityRole.Edit);
+            Key(UiKey.A, KeyModifiers.Ctrl);
+            Type("Seoul");
+            Settle();
+            check(Find(field, UiAccessibilityRole.Edit).Value == "Seoul", "Edit the shared text field");
+            Click(notification, UiAccessibilityRole.Switch);
+            Click(sound, UiAccessibilityRole.Checkbox);
+            Click("Grid", UiAccessibilityRole.RadioButton);
+            Click("Frequency", UiAccessibilityRole.ComboBox);
+            Settle(6);
+            Click("Once a week", UiAccessibilityRole.Option);
+            Click(level, UiAccessibilityRole.Slider);
+            var volume = Find(level, UiAccessibilityRole.Slider).Range?.Value;
+            check(volume is > 40 and < 60, $"The level is adjustable ({volume})");
+            Click("Apply", UiAccessibilityRole.Button);
+
+            var sizes = new HashSet<float>();
+            var menuBefore = Sidebar();
+            var pickerBefore = Find(filterLabel, UiAccessibilityRole.ComboBox).Bounds;
+            check(menuBefore.Length >= gallery.PageTitles.Count(), "The sidebar contains the full catalog");
+            foreach (var themeName in new[] { "Liquid Glass", "Fluent 2", "Material 3", "Liquid Glass" })
+            {
+                if (gallery.WidgetTheme.Name != themeName) Click(themeName, UiAccessibilityRole.RadioButton);
+                Settle(8);
+                check(gallery.SelectedPage == SharedWidgetsPage.PageTitle && gallery.WidgetTheme.Name == themeName && Filter() == "All themes",
+                    $"Changing to {themeName} keeps the shared page selected");
+                check(menuBefore.SequenceEqual(Sidebar()) && pickerBefore == Find(filterLabel, UiAccessibilityRole.ComboBox).Bounds,
+                    $"{themeName} keeps sidebar entries, order, expansion, selection, width and position");
+                var edit = Find(field, UiAccessibilityRole.Edit);
+                sizes.Add(edit.Bounds.Height);
+                check(edit.Id == originalId && edit.Value == "Seoul",
+                    $"{themeName} preserves the editor value and identity ({edit.Id} / {edit.Value})");
+                check(Find(notification, UiAccessibilityRole.Switch).Checked == false &&
+                    Find(sound, UiAccessibilityRole.Checkbox).Checked == false,
+                    $"{themeName} preserves the switch and checkbox");
+                check(Find("Grid", UiAccessibilityRole.RadioButton).Selected == true &&
+                    Find("Frequency", UiAccessibilityRole.ComboBox).Value == "Once a week",
+                    $"{themeName} preserves the segment and menu selection");
+                check(Find(level, UiAccessibilityRole.Slider).Range?.Value == volume && Seen("Applied 1 times"),
+                    $"{themeName} preserves the slider and invokes Apply exactly once");
+            }
+            check(sizes.Count == 3, "The shared field adopts all three control geometries");
+            foreach (var chrome in Widget.Themes)
+            {
+                gallery.GalleryTheme = chrome;
+                Settle(8);
+                var navigation = Sidebar();
+                var geometry = Find(filterLabel, UiAccessibilityRole.ComboBox).Bounds;
+                var fieldSizes = new HashSet<float>();
+                foreach (var body in Widget.Themes)
+                {
+                    if (gallery.WidgetTheme != body) Click(body.Name, UiAccessibilityRole.RadioButton);
+                    Settle(6);
+                    var edit = Find(field, UiAccessibilityRole.Edit);
+                    fieldSizes.Add(edit.Bounds.Height);
+                    check(gallery.WidgetTheme == body && Filter() == "All themes" && gallery.GalleryTheme == chrome &&
+                        gallery.SelectedPage == SharedWidgetsPage.PageTitle && edit.Id == originalId && edit.Value == "Seoul" &&
+                        Find(filterLabel, UiAccessibilityRole.ComboBox).Bounds == geometry && navigation.SequenceEqual(Sidebar()),
+                        $"Independent Gallery and widget designs: {chrome.Name} / {body.Name}");
+                }
+                check(fieldSizes.Count == 3, $"All three designs render inside {chrome.Name} navigation");
+            }
+            gallery.GalleryTheme = Widget.DefaultTheme;
+            Settle(6);
+            Click("Reset", UiAccessibilityRole.Button);
+            check(Find(field, UiAccessibilityRole.Edit).Value == "Duxel" &&
+                Find("List", UiAccessibilityRole.RadioButton).Selected == true &&
+                Find(notification, UiAccessibilityRole.Switch).Checked == true && Seen("Applied 0 times"),
+                "Reset updates every retained control after repeated changes");
+            foreach (var page in gallery.PageTitles.Where(p => p.StartsWith(SharedControlPage.Prefix, StringComparison.Ordinal)))
+            {
+                gallery.SelectedPage = page;
+                Settle(5);
+                var example = Find("C# example source", UiAccessibilityRole.Edit).Value ?? "";
+                check(example.StartsWith("using Duxel.Core;", StringComparison.Ordinal) &&
+                    example.Split("using ").Length == 2 && example.Contains("\nUiWidget example = ", StringComparison.Ordinal) &&
+                    !example.Contains("Func<UiWidget>", StringComparison.Ordinal) && !example.Contains("GalleryText.", StringComparison.Ordinal),
+                    $"{page} needs one import and no Gallery factory");
+                check(gallery.ApisForPage(page).SequenceEqual([page]) &&
+                    example.Contains(page, StringComparison.Ordinal) &&
+                    Seen("Edit YAML") && Seen("API reference"), $"{page} is a live example with its own source, YAML and API");
+                var lesson = GalleryYamlLesson.For(page, gallery.ApisForPage(page))!;
+                var yaml = lesson.Read();
+                check(lesson.Title == page && yaml.Contains(page[SharedControlPage.Prefix.Length..] + ":", StringComparison.Ordinal)
+                    && !yaml.Contains("using:", StringComparison.Ordinal) && !yaml.Contains("Widget.", StringComparison.Ordinal)
+                    && !yaml.Contains("Dux.", StringComparison.Ordinal),
+                    $"{page} opens a short YAML example without imports or prefixes");
+                var beforePage = Sidebar();
+                if (page == "Widget.TextField")
+                {
+                    Click(field, UiAccessibilityRole.Edit);
+                    Key(UiKey.A, KeyModifiers.Ctrl);
+                    Type("Busan");
+                }
+                if (page == "Widget.Button") Click("Apply", UiAccessibilityRole.Button);
+                if (page == "Widget.Switch") Click(notification, UiAccessibilityRole.Switch);
+                if (page == "Widget.Checkbox") Click(sound, UiAccessibilityRole.Checkbox);
+                if (page is "Widget.RadioGroup" or "Widget.SegmentedControl") Click("Grid", UiAccessibilityRole.RadioButton);
+                if (page == "Widget.Select")
+                {
+                    Click("Frequency", UiAccessibilityRole.ComboBox);
+                    Settle(6);
+                    Click("Once a week", UiAccessibilityRole.Option);
+                }
+                if (page is "Widget.ProgressBar" or "Widget.Slider") Click(level, UiAccessibilityRole.Slider);
+                Settle(4);
+                foreach (var theme in new[] { "Fluent 2", "Material 3", glass })
+                {
+                    Click("Widget theme", UiAccessibilityRole.ComboBox);
+                    Settle(5);
+                    Click(theme, UiAccessibilityRole.Option);
+                    Settle(5);
+                    check(gallery.WidgetTheme.Name == theme && Filter() == "All themes",
+                        $"{page} switches the example to {theme} without filtering the menu");
+                    check(gallery.SelectedPage == page && beforePage.SequenceEqual(Sidebar()) && page switch
+                    {
+                        "Widget.TextField" => Find(field, UiAccessibilityRole.Edit).Value == "Busan",
+                        "Widget.Switch" => Find(notification, UiAccessibilityRole.Switch).Checked == false,
+                        "Widget.Checkbox" => Find(sound, UiAccessibilityRole.Checkbox).Checked == false,
+                        "Widget.Button" => Seen("Applied 1 times"),
+                        "Widget.RadioGroup" or "Widget.SegmentedControl" => Find("Grid", UiAccessibilityRole.RadioButton).Selected == true,
+                        "Widget.Select" => Find("Frequency", UiAccessibilityRole.ComboBox).Value == "Once a week",
+                        "Widget.ProgressBar" or "Widget.Slider" => Find(level, UiAccessibilityRole.Slider).Range?.Value is > 40 and < 60,
+                        "Widget.Text" => Seen("Profile name") && Seen("Duxel"),
+                        _ => false
+                    }, $"{page} keeps its value and navigation under {theme}");
+                    if (page == "Widget.RadioGroup")
+                    {
+                        check(!Find("Details", UiAccessibilityRole.RadioButton).Enabled,
+                            $"Disabled radio under {theme}");
+                        Click("Grid", UiAccessibilityRole.RadioButton);
+                        Key(UiKey.DownArrow);
+                        check(Find("List", UiAccessibilityRole.RadioButton).Selected == true,
+                            $"Radio selection skips the disabled item under {theme}");
+                        Key(UiKey.UpArrow);
+                        check(Find("Grid", UiAccessibilityRole.RadioButton).Selected == true,
+                            $"Radio selection reverses under {theme}");
+                    }
+                }
+            }
+            return;
+        }
+
+        string? Filter() => Find(filterLabel, UiAccessibilityRole.ComboBox).Value;
         void Pick(string label)
         {
-            Click(themeLabel, UiAccessibilityRole.ComboBox);
+            Click(filterLabel, UiAccessibilityRole.ComboBox);
             Settle(5);
             Click(label, UiAccessibilityRole.Option);
             Settle(4);
-            check(Theme() == label, $"Theme selector shows {label}");
+            check(Filter() == label, $"Example filter shows {label}");
         }
 
         Settle();
-        check(Theme() == "All themes" && GlassGallery.All.Length == 21 &&
-            GlassGallery.All.Count(example => example.IsWidget) == 20 &&
-            GlassGallery.All.Select(example => example.Name).Distinct().Count() == 21,
-            "All themes are available at startup, counting the 20 widgets separately from the sweep");
+        var names = GlassGallery.All.Where(e => e.IsWidget).Select(e => e.Name)
+            .Concat(DeskGallery.All.Where(e => e.IsWidget).Select(e => e.Name)).ToArray();
+        check(Filter() == "All themes" && names.Length >= 33 &&
+            names.Distinct(StringComparer.Ordinal).Count() == names.Length &&
+            GlassGallery.All.Single(e => !e.IsWidget).Name == "SweepPage" &&
+            DeskGallery.All.Single(e => !e.IsWidget).Name == "Appearance" &&
+            names.All(name => GalleryApiIndex.Find("Glass." + name) is not null),
+            "Unique public controls exclude appearance settings and the sweep animation");
         check(!Seen("60 Fluent 2 widgets") && !Seen("159 Material 3 widgets")
-            && !Visible().Any(node => node.Name == themeLabel && node.Role == UiAccessibilityRole.Label),
-            "The closed theme selector does not repeat its label or present a row of counts");
-        Click(themeLabel, UiAccessibilityRole.ComboBox);
+            && !Visible().Any(node => node.Name == filterLabel && node.Role == UiAccessibilityRole.Label),
+            "The closed example filter does not repeat its label or present a row of counts");
+        Click(filterLabel, UiAccessibilityRole.ComboBox);
         Settle(5);
-        check(Find("All themes", UiAccessibilityRole.Option).Hint == "239 widgets across three themes"
+        check(Visible().Count(node => node.Role == UiAccessibilityRole.Option) == 5
+            && Find("All themes", UiAccessibilityRole.Option).Hint == $"{60 + 159 + names.Length} widgets across three themes"
+            && Seen("Shared controls")
+            && !Visible().Any(node => node.Role == UiAccessibilityRole.Option && node.Name is "macOS style" or "macOS")
             && Find("Fluent 2", UiAccessibilityRole.Option).Hint == "60 widgets"
             && Find("Material 3", UiAccessibilityRole.Option).Hint == "159 widgets"
-            && Find(glass, UiAccessibilityRole.Option).Hint == "20 widgets · 1 effect",
+            && Find(glass, UiAccessibilityRole.Option).Hint == $"macOS 27 · {names.Length} widgets · 1 effect",
             "Per-theme counts are available in the open list without counting the sweep as a widget");
         Key(UiKey.Escape);
         Settle(5);
@@ -125,32 +338,84 @@ internal static class LiquidGlassGalleryTests
         {
             width = windowWidth;
             Settle(4);
-            var box = Find(themeLabel, UiAccessibilityRole.ComboBox).Bounds;
+            var box = Find(filterLabel, UiAccessibilityRole.ComboBox).Bounds;
             var field = Find(search, UiAccessibilityRole.SearchBox).Bounds;
             const int limit = 74;
             check(box.Width >= 135 && box.X >= field.X - 1 && box.X + box.Width <= field.X + field.Width + 1
                 && box.Y + box.Height < field.Y && field.Y <= limit,
-                $"The theme selector and search fit at {windowWidth} px ({box}, {field})");
+                $"The example filter and search fit at {windowWidth} px ({box}, {field})");
         }
         foreach (var scale in new[] { 1.25f, 1.5f })
         {
             textScale = scale;
             width = 1120;
             Settle(4);
-            var box = Find(themeLabel, UiAccessibilityRole.ComboBox).Bounds;
+            var box = Find(filterLabel, UiAccessibilityRole.ComboBox).Bounds;
             var field = Find(search, UiAccessibilityRole.SearchBox).Bounds;
             check(Math.Abs(box.X - field.X) < 1 && Math.Abs(box.Width - field.Width) < 1
                 && box.Y + box.Height < field.Y && field.Y < 110,
-                $"The theme selector and search align without overlap at {scale:P0} text size");
+                $"The example filter and search align without overlap at {scale:P0} text size");
             Pick(glass);
-            Pick("All themes");
+            Pick("Fluent 2");
         }
         textScale = 1;
         width = 1440;
         Settle(4);
+        string[] Links() => tree.CaptureSnapshot().Elements.Select(e => e.Node)
+            .Where(n => n.Role == UiAccessibilityRole.Link && n.Bounds.X < GalleryNavigation.PaneWidth)
+            .Select(n => n.Id.ToString()).Order().ToArray();
+        gallery.WidgetTheme = Widget.GetTheme("Material 3");
+        foreach (var shell in Widget.Themes)
+        {
+            gallery.GalleryTheme = shell;
+            Settle(6);
+            Pick("All themes");
+            var all = Links();
+            var sets = new List<string>();
+            foreach (var (filter, landing) in new[]
+            {
+                ("Shared controls", SharedWidgetsPage.PageTitle), ("Fluent 2", "Fluent"),
+                ("Material 3", "Material 3"), (glass, GlassGallery.All[0].Page)
+            })
+            {
+                Pick(filter);
+                var links = Links();
+                sets.AddRange(links);
+                check(links.Length > 0 && links.Length < all.Length && gallery.SelectedPage == landing &&
+                    gallery.WidgetTheme.Name == "Material 3" && gallery.GalleryTheme == shell,
+                    $"{shell.Name} filters to {filter} with its own page and retains both themes");
+            }
+            check(sets.Order().SequenceEqual(all), $"{shell.Name} partitions the entire navigation without duplicates");
+            var current = gallery.SelectedPage;
+            Pick("All themes");
+            check(Links().SequenceEqual(all) && gallery.SelectedPage == current, "Restoring all themes keeps the chosen example");
+            Pick("Fluent 2");
+        }
+        gallery.GalleryTheme = Widget.DefaultTheme;
+        gallery.WidgetTheme = Widget.DefaultTheme;
+        Settle(6);
         Pick(glass);
-        check(gallery.SelectedPage == "Liquid Glass / Button" && Seen("Play") && !Seen("Material 3 examples"),
-            "Switching to Liquid Glass opens its first example and hides other themes");
+        foreach (var entry in DeskGallery.All.Where(e => e.IsWidget))
+        {
+            gallery.SelectedPage = entry.Page;
+            Settle(4);
+            string snippet = Find("C# example source", UiAccessibilityRole.Edit).Value ?? "";
+            check(snippet.Contains("UiWidget example = ", StringComparison.Ordinal)
+                && snippet.Contains("Glass." + entry.Name, StringComparison.Ordinal)
+                && !snippet.Contains("Func<UiWidget>", StringComparison.Ordinal)
+                && !snippet.Contains("GalleryText.", StringComparison.Ordinal),
+                $"The desktop {entry.Name} sample shows a directly usable declaration");
+        }
+        gallery.SelectedPage = "macOS / Appearance";
+        Settle(5);
+        check(gallery.SelectedPage == "macOS / Appearance" && Seen("Appearance settings"),
+            "The same menu opens the macOS appearance page");
+        foreach (var name in new[] { "Button", "Switch", "Checkbox" })
+        {
+            check(gallery.NavigationLabelForPage(GlassGallery.Prefix + name) == name &&
+                gallery.PageTitles.Count(p => p == GlassGallery.Prefix + name || p == DeskGallery.Prefix + name) == 1,
+                $"A single Liquid Glass page covers {name} and its variants");
+        }
         Click(search, UiAccessibilityRole.SearchBox);
         Type("Glass.DateReel");
         Settle();
@@ -164,20 +429,24 @@ internal static class LiquidGlassGalleryTests
         Click(search, UiAccessibilityRole.SearchBox);
         Type("Material.Button");
         Settle();
-        check(!Visible().Any(node => node.Name.EndsWith(" · Material 3", StringComparison.Ordinal)),
-            "Search results obey the current theme");
-        Pick("Fluent 2");
-        check(gallery.SelectedPage == "Fluent" && Find(search, UiAccessibilityRole.SearchBox).Value == "Material.Button",
-            "Changing themes keeps the search term for comparisons and selects the Fluent overview");
-        Pick("Material 3");
-        check(gallery.SelectedPage == "Material 3" && Seen("Button · Material 3"), "Results update when switching themes");
+        check(!Seen("Button · Material 3"), "Liquid Glass excludes Material results");
+        foreach (var name in new[] { "Shared controls", "Material 3", "Fluent 2", "All themes", glass })
+        {
+            Pick(name);
+            bool includes = name is "Material 3" or "All themes";
+            check(Find(search, UiAccessibilityRole.SearchBox).Value == "Material.Button" &&
+                Seen("Button · Material 3") == includes && gallery.WidgetTheme == Widget.DefaultTheme,
+                $"{name} preserves the query and refreshes the result set");
+        }
         Click(search, UiAccessibilityRole.SearchBox);
         Key(UiKey.Escape);
-        Settle();
-        Pick("Shared controls");
-        check(gallery.SelectedPage == "개요", "Common pages remain accessible through the selector");
+        Settle(6);
+        gallery.SelectedPage = "Liquid Glass / DateReel";
+        Settle(6);
         Pick("All themes");
-        check(gallery.SelectedPage == "개요", "Restoring all themes keeps the current destination");
+        check(gallery.SelectedPage == "Liquid Glass / DateReel" && Visible().Any(n => n.IsCurrent && n.Name == "DateReel"),
+            "Restoring all examples reveals the current destination");
+        Pick("Fluent 2");
 
         int count = 0;
         foreach (var (name, tabs) in new (string Name, string[] Captions)[]
@@ -208,10 +477,11 @@ internal static class LiquidGlassGalleryTests
             var page = GlassGallery.Prefix + name;
             gallery.SelectedPage = page;
             Settle(3);
-            check(Theme() == glass && gallery.SelectedNavigationLabel == name &&
-                gallery.NavigationLabelForPage(page) == name && gallery.SourceCountForPage(page) == tabs.Length &&
+            var label = name;
+            check(Filter() == glass && gallery.WidgetTheme == Widget.DefaultTheme && gallery.SelectedNavigationLabel == label &&
+                gallery.NavigationLabelForPage(page) == label && gallery.SourceCountForPage(page) == tabs.Length &&
                 gallery.ApisForPage(page).Contains("Glass." + name) && Seen("Edit YAML") && Seen("API reference"),
-                $"{name} has a deep link, matching theme, source, YAML and API");
+                $"{name} has a deep link, source, YAML and API without changing the global selection");
             string? previous = null;
             foreach (var caption in tabs)
             {
@@ -221,6 +491,7 @@ internal static class LiquidGlassGalleryTests
                 check(!string.IsNullOrEmpty(source) && source.Contains("Glass." + name, StringComparison.Ordinal)
                     && !System.Text.RegularExpressions.Regex.IsMatch(source, @"\b(?:Fluent|Material)\.")
                     && !source.Contains("GalleryText.", StringComparison.Ordinal)
+                    && !source.Contains("UiFluent", StringComparison.Ordinal)
                     && source != previous && (tabs.Length == 1 || Find(caption, UiAccessibilityRole.Tab).Selected == true),
                     $"{name} / {caption} displays its own implementation");
                 if (name == "Card" && caption == "Frost")
@@ -252,11 +523,23 @@ internal static class LiquidGlassGalleryTests
 
         width = 390;
         height = 844;
-        Settle();
+        gallery.SelectedPage = "Liquid Glass / Button";
+        Settle(6);
+        Click("Play", UiAccessibilityRole.Tab);
+        Key(UiKey.End);
+        Key(UiKey.Enter);
+        Settle(15);
+        check(Find("Custom content", UiAccessibilityRole.Tab).Selected == true,
+            "End and Enter reveal and activate the last Liquid Glass example on a narrow screen");
+        Key(UiKey.Home);
+        Key(UiKey.Enter);
+        Settle(15);
+        check(Find("Play", UiAccessibilityRole.Tab).Selected == true,
+            "Home restores the first example without changing keyboard focus");
         Click("Open navigation", UiAccessibilityRole.Button);
         Settle(10);
-        Pick("Shared controls");
-        check(gallery.CompactNavigationOpen, "A narrow theme change leaves the drawer open to choose a page");
+        Pick("Material 3");
+        check(gallery.CompactNavigationOpen, "A narrow filter change leaves the drawer open to choose a page");
         Pick(glass);
         Click(search, UiAccessibilityRole.SearchBox);
         Type("Glass.Toaster");

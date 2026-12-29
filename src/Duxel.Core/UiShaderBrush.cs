@@ -20,6 +20,10 @@ public sealed class UiShaderBrushProgram
     /// fn shade(point: vec2f, first: vec4f, second: vec4f, third: vec4f) -> vec4f. Return straight RGBA.</summary>
     public string? WebGpuShaderBody { get; init; }
 
+    /// <summary>Optional Metal implementation of float4 shade(float2 point, float4 first, float4 second,
+    /// float4 third). Supply the function body and return straight RGBA.</summary>
+    public string? MetalShaderBody { get; init; }
+
     public UiShaderBrushProgram(ReadOnlySpan<byte> spirv)
     {
         // Validate the dispatch contract before it reaches the renderer. Shader compilation

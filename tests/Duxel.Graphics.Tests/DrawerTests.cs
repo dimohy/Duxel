@@ -21,6 +21,7 @@ internal static class DrawerTests
         using var tree = new UiAccessibilityTree();
         context.SetAccessibilityTree(tree);
         VerifyFractionalSurfaceHeight(context, check);
+        VerifyHighDpiOverlay(check);
         VerifySwipeWhileOpening(context, check);
         var memo = new UiState<string>("Retained text");
         var saved = 0;
@@ -375,6 +376,32 @@ internal static class DrawerTests
         {
             return true;
         }
+    }
+
+    private static void VerifyHighDpiOverlay(Action<bool, string> check)
+    {
+        using var context = new UiContext(new(1, 1, UiTextureFormat.Rgba8Unorm, [255, 255, 255, 255]), new(1), new(2));
+        ControlFontFixture.Configure(context);
+        context.SetContentScale(2);
+        using var tree = new UiAccessibilityTree();
+        context.SetAccessibilityTree(tree);
+        using var drawer = Fluent.OverlayDrawer(new UiDrawerHeader("Bottom"), new UiDrawerBody(Fluent.Body1("Body")),
+            options: new(Position: UiDrawerPosition.Bottom, Size: UiDrawerSize.Medium, MotionEnabled: false));
+        drawer.Show();
+        context.NewFrame(new(1f / 60, new(1440, 900), new(2, 2)),
+            new(new(-100, -100), false, false, false, false, false, false, 0, 0, [], [], default, default),
+            new(0, 0, 1440, 900), UiTextSettings.Default);
+        context.Render(new Screen(ui =>
+        {
+            ui.EnableRootViewportContentLayout(contentPadding: 0);
+            drawer.Render(ui);
+        }));
+        using var frame = context.GetDrawData();
+        check(tree.CaptureSnapshot().Elements.Any(e => e.Node.Name == "Bottom" && e.Node.Role == UiAccessibilityRole.Dialog
+                && e.Node.Bounds.Width == 1440 && e.Node.Bounds.Height == 592),
+            "A 2x bottom drawer retains its full logical width and medium height");
+        check(frame.TextureUpdates.Any(t => t.IsColorImage && t.Width > 1440 && (long)t.Width * t.Height <= 4_194_304),
+            "A high-DPI drawer fits its shadow within the preparation budget");
     }
 
     private static void VerifyFractionalSurfaceHeight(UiContext context, Action<bool, string> check)

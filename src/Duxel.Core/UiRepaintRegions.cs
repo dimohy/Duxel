@@ -141,8 +141,14 @@ internal sealed partial class UiDamageTracker
             return;
         if (!_sparseDamageEnabled && regions.Count > 1)
             regions = new(regions.Bounds);
-        if (_backdropSources.Count == 0)
-            return;
+        ExpandBackdropRepairs(ref regions, _backdropSources);
+    }
+
+    internal static bool ExpandBackdropRepairs(ref UiRepaintRegions regions, List<BackdropRegion> sources)
+    {
+        if (sources.Count == 0 || regions.Count == 0)
+            return false;
+        bool filtered = false;
         while (true)
         {
             int count = regions.Count;
@@ -150,24 +156,25 @@ internal sealed partial class UiDamageTracker
             for (int i = 0; i < count; i++)
             {
                 var region = regions[i];
-                ExpandBackdropRepair(ref region);
+                filtered |= IncludeBackdropSources(ref region, sources);
                 expanded.Add(region);
             }
             regions = expanded;
             // A merge may have enclosed other filter sources between the two
             // rectangles. Every additional iteration reduces the region count.
             if (regions.Count == count)
-                return;
+                return filtered;
         }
     }
 
     // The shader reads pixels drawn earlier in this pass, not the last
     // composite in the acquired image. A repair crossing a lens must rebuild
     // its source, including the halo used for refraction and downsampling.
-    private readonly List<UiRect> _backdropSources = [];
+    internal readonly record struct BackdropRegion(UiRect Source, UiRect Trigger);
+    private readonly List<BackdropRegion> _backdropSources = [];
 
     private static bool SameBackdrop(UiBackdropFilterDraw a, UiBackdropFilterDraw b) =>
-        a.Program == b.Program && a.Snapshot == b.Snapshot && a.Bounds == b.Bounds &&
+        a.Program == b.Program && a.Snapshot == b.Snapshot && a.Bounds == b.Bounds && a.Control == b.Control &&
         a.SampleMargin == b.SampleMargin && a.LastLevel == b.LastLevel &&
         a.Parameters.SequenceEqual(b.Parameters);
 
@@ -178,15 +185,27 @@ internal sealed partial class UiDamageTracker
         // Rounding the eventual scissor outward can cross a neighbouring edge.
         float x = MathF.Floor(pixels.X), y = MathF.Floor(pixels.Y);
         pixels = new(x, y, MathF.Ceiling(pixels.X + pixels.Width) - x, MathF.Ceiling(pixels.Y + pixels.Height) - y);
+        IncludeBackdropSources(ref pixels, _backdropSources);
+    }
+
+    // A backend may batch several repairs into a single scissor. A lens in
+    // the gap can pull adjacent lenses into the same replay, in either order.
+    internal static bool IncludeBackdropSources(ref UiRect pixels, List<BackdropRegion> sources)
+    {
+        bool filtered = false;
         UiRect previous;
         do
         {
             previous = pixels;
-            foreach (var source in _backdropSources)
-                if (source.X < pixels.X + pixels.Width && source.X + source.Width > pixels.X &&
-                    source.Y < pixels.Y + pixels.Height && source.Y + source.Height > pixels.Y)
+            foreach (var (source, trigger) in sources)
+                if (trigger.X < pixels.X + pixels.Width && trigger.X + trigger.Width > pixels.X &&
+                    trigger.Y < pixels.Y + pixels.Height && trigger.Y + trigger.Height > pixels.Y)
+                {
+                    filtered = true;
                     UiRepaintRegions.Union(ref pixels, source);
+                }
         }
         while (pixels != previous);
+        return filtered;
     }
 }

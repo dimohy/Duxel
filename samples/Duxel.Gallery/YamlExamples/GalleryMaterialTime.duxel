@@ -1,6 +1,6 @@
 schema: 1
 screen: GalleryMaterialTime
-using: [Dux, Material]
+using: [Material]
 state:
   Minutes: 555
 view:

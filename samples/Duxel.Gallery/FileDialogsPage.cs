@@ -29,10 +29,10 @@ internal sealed class FileDialogsPage : IObserverPage, IObserverNaturalPage
         var folder = new UiFileDialogRequest(UiFileDialogKind.SelectFolder, GalleryText.Get("Select folder"), start) { Culture = culture };
         _root = Dux.Column(new(Spacing: 12, MainAxisSize: UiMainAxisSize.Min),
             Dux.Wrap(new(Spacing: 8, RunSpacing: 8),
-                Fluent.Button(GalleryText.Get("Open files"), () => Show(open)),
-                Fluent.Button(GalleryText.Get("Save as"), () => Show(save)),
-                Fluent.Button(GalleryText.Get("Select folder"), () => Show(folder))),
-            Fluent.Body1(Status));
+                Widget.Button(GalleryText.Get("Open files"), () => Show(open)),
+                Widget.Button(GalleryText.Get("Save as"), () => Show(save)),
+                Widget.Button(GalleryText.Get("Select folder"), () => Show(folder))),
+            Widget.Text(Status));
     }
 
     private void Show(UiFileDialogRequest request)

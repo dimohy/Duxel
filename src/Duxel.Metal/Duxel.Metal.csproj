@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFrameworks>$(DuxelTargetFrameworks)</TargetFrameworks>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <DisableRuntimeMarshalling>true</DisableRuntimeMarshalling>
+    <IsPackable>false</IsPackable>
+    <Version>$(DuxelVersion)</Version>
+  </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Duxel.MacOS.App" />
+    <InternalsVisibleTo Include="Duxel.Graphics.Tests" Condition="'$(DuxelValidationHooks)' == 'true'" />
+    <ProjectReference Include="../Duxel.Core/Duxel.Core.csproj" />
+    <EmbeddedResource Include="Shaders/*.metal" LogicalName="Duxel.Metal.%(Filename)%(Extension)" />
+    <Compile Include="../../tests/Duxel.MacOS.App.Tests/VerifyRepairs.cs" Link="VerifyRepairs.cs"
+             Condition="'$(DuxelMetalValidation)' == 'true'" />
+  </ItemGroup>
+</Project>

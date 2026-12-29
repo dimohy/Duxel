@@ -77,6 +77,14 @@ public sealed partial class UiImmediateContext
         return scope;
     }
 
+    /// <summary>Use a compiled widget design for a local rendering or measurement scope.</summary>
+    public UiControlThemeScope UseWidgetTheme(in UiCompiledDesign design)
+    {
+        var scope = new UiControlThemeScope(this);
+        ApplyControlTheme(design.Theme, design.Tokens, design.ControlSkins);
+        return scope;
+    }
+
     private void ApplyControlTheme(in UiTheme palette, UiDesignTokens? tokens, UiControlSkins? controlSkins)
     {
         // System contrast colors remain authoritative inside nested app themes.

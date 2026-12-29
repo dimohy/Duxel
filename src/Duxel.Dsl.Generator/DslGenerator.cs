@@ -29,10 +29,12 @@ public sealed class DslGenerator : IIncrementalGenerator
         {
             var windows = compilation.GetTypeByMetadataName("Duxel.Windows.App.DuxelWindowsApp") is not null;
             var linux = compilation.GetTypeByMetadataName("Duxel.Linux.App.DuxelLinuxApp") is not null;
-            return (windows, linux) switch
+            var mac = compilation.GetTypeByMetadataName("Duxel.MacOS.App.DuxelMacApp") is not null;
+            return (windows, linux, mac) switch
             {
-                (true, false) => DslEmitter.WindowsHost,
-                (false, true) => DslEmitter.LinuxHost,
+                (true, false, false) => DslEmitter.WindowsHost,
+                (false, true, false) => DslEmitter.LinuxHost,
+                (false, false, true) => DslEmitter.MacOSHost,
                 _ => null
             };
         });

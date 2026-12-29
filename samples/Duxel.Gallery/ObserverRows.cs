@@ -8,6 +8,7 @@ internal sealed class ObserverRows(string rowLabel, string rowName, string value
     private readonly string[] _nameParts = rowName.Split("{0}", StringSplitOptions.None);
     internal IReadOnlyDictionary<int, string> Values => _values;
     internal void SetValue(int key, string value) => _values[key] = value;
+    internal float RowHeight = 40;
     internal bool Swapped;
     internal int Created, Disposed;
     private int Key(int index) => Swapped ? index switch { 0 => 999_999_999, 999_999_999 => 0, _ => index } : index;
@@ -36,10 +37,10 @@ internal sealed class ObserverRows(string rowLabel, string rowName, string value
         var key = Key(index);
         var keyText = GetKey(index);
         var initial = string.Format(rowName, keyText);
-        var input = Fluent.Input(rowLabel, new UiBinding<string>(() => _values.GetValueOrDefault(key, initial), value => SetValue(key, value)), 256);
+        var input = Widget.TextField(rowLabel, new UiBinding<string>(() => _values.GetValueOrDefault(key, initial), value => SetValue(key, value)), 256);
         input.AccessibleName = string.Format(valueName, keyText);
         return new RowLifetime(this, Dux.Row(new(Spacing : 12, CrossAxisAlignment : UiCrossAxisAlignment.Center),
-            Fluent.Caption1(string.Format(keyLabel, keyText)), Dux.Expanded(input)));
+            Widget.Text(string.Format(keyLabel, keyText)), Dux.Expanded(input)));
     }
     public void Bind(UiWidget widget, int index) { }
     private sealed class RowLifetime : UiControlWidget
@@ -55,7 +56,7 @@ internal sealed class ObserverRows(string rowLabel, string rowName, string value
 
 internal sealed class ObserverRowExtents(ObserverRows source, bool horizontal = false) : IUiVirtualListExtentIndex
 {
-    public double GetBoundary(int index) => (double)(index / 2) * (horizontal ? 760 : 100)
-        + (index % 2 == 0 ? 0 : horizontal ? 340 : 36);
+    public double GetBoundary(int index) => (double)(index / 2) * (horizontal ? 760 : 2 * source.RowHeight + 20)
+        + (index % 2 == 0 ? 0 : horizontal ? 340 : source.RowHeight - 4);
     public int FindIndexByKey(string key, int itemCount) => source.FindAccessibleItem(UiVirtualItemSearchProperty.AutomationId, key, 0, itemCount);
 }

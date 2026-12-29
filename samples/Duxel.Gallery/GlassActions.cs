@@ -7,8 +7,21 @@ internal static partial class GlassExamples
 {
     internal static GlassDemo[] Button() =>
     [
-        Demo("Play", () => Glass.Button(GalleryText.Get("Play"), () => { },
-            new GlassButtonOptions(GlassSize.ExtraLarge, new(Tint: 0), GlassIcons.Play, GlassIconPosition.Start))),
+        Demo("Play", () =>
+        {
+            var total = new UiState<int>(0);
+            return Dux.Column(new(Spacing: 16, MainAxisSize: UiMainAxisSize.Min),
+                Glass.Text(GalleryText.Get("Preview"),emphasized: true),
+                Dux.Wrap(new(Spacing: 9, RunSpacing: 10, CrossAlignment: UiWrapCrossAlignment.Center),
+                    Glass.Button(GalleryText.Get("Play"), () => total.Value++,
+                        new(Icon: GlassIcons.Play, IconPosition: GlassIconPosition.Start)),
+                    Glass.Button(GalleryText.Get("Increment"), () => total.Value++,
+                        new GlassButtonOptions { Style = GlassButtonStyle.Primary }),
+                    Glass.Button(GalleryText.Get("Reset"), () => total.Value = 0),
+                    Glass.Button(GalleryText.Get("Subtract"), () => total.Value--,
+                        new GlassButtonOptions { Style = GlassButtonStyle.Destructive }),
+                    Glass.Text(() => total.Value.ToString())));
+        }, GlassBackdrop.Plain),
         Demo("Size and tint", () =>
         {
             var blue = new GlassAppearance(GlassMaterial.Tinted);
@@ -148,7 +161,7 @@ internal static partial class GlassExamples
             var tabs = Glass.Tabs(GalleryText.Get("Tools"), selection.Binding, tools, new GlassTabsOptions(GlassSize.Large, Vertical: true));
             var info = Dux.Column(new(Spacing: 4, MainAxisSize: UiMainAxisSize.Min),
                 GlassText.Strong(() => Array.Find(tools, item => item.Value == selection.Value)!.Label),
-                new UiText<Func<string>, UiGetterTextSource, UiFluentWrappedTextPresentation>(() => selection.Value switch
+                Glass.Text(() => selection.Value switch
                 {
                     "select" => GalleryText.Get("Move, align and resize layers"), "crop" => GalleryText.Get("Trim frame to 16:9 or 4:5"),
                     "type" => GalleryText.Get("Add heading or caption text"), _ => GalleryText.Get("Group, mask and reorder")

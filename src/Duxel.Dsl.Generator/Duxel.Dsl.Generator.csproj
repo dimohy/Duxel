@@ -27,8 +27,10 @@
     </ItemGroup>
   </Target>
   <Target Name="SetDslPackageFiles" BeforeTargets="GenerateNuspec" DependsOnTargets="InitializeSourceControlInformation">
+    <WriteLinesToFile File="$(IntermediateOutputPath)Sdk.props" Overwrite="true" WriteOnlyWhenDifferent="true"
+                      Lines="&lt;Project&gt;&lt;PropertyGroup&gt;&lt;_DuxelWidgetVersion&gt;$(DuxelVersion)&lt;/_DuxelWidgetVersion&gt;&lt;_DuxelYamlSdk&gt;true&lt;/_DuxelYamlSdk&gt;&lt;/PropertyGroup&gt;&lt;/Project&gt;" />
     <PropertyGroup>
-      <NuspecProperties>$(NuspecProperties);analyzer=$(TargetPath);yaml=$(PkgYamlDotNet)/lib/netstandard2.0/YamlDotNet.dll;commit=$(SourceRevisionId)</NuspecProperties>
+      <NuspecProperties>$(NuspecProperties);sdkProps=$([System.IO.Path]::GetFullPath('$(IntermediateOutputPath)Sdk.props','$(MSBuildProjectDirectory)'));analyzer=$(TargetPath);yaml=$(PkgYamlDotNet)/lib/netstandard2.0/YamlDotNet.dll;commit=$(SourceRevisionId)</NuspecProperties>
     </PropertyGroup>
   </Target>
 </Project>

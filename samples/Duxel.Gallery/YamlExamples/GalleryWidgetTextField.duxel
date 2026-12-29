@@ -1,0 +1,6 @@
+schema: 1
+screen: GalleryWidgetTextField
+state:
+  Name: "Duxel"
+view:
+  TextField: { label: "Display name", value: { bind: Name }, maxLength: 40 }

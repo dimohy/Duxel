@@ -12,3 +12,4 @@ DUXWGT005 | UI.WidgetTheme | Error | Invalid component discovery declaration
 DUXWGT006 | UI.WidgetTheme | Error | Invalid official component catalog
 DUXWGT007 | UI.WidgetTheme | Error | Incomplete official component factories
 DUXWGT008 | UI.WidgetTheme | Error | Invalid compiled Fluent icon or glyph catalog
+DUXWGT009 | UI.WidgetTheme | Error | Invalid widget theme export

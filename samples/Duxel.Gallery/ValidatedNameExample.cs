@@ -9,7 +9,7 @@ internal sealed class ValidatedNameExample : UiWidget
     internal ValidatedNameExample(UiState<string> name)
     {
         _name = name;
-        _field = Fluent.Field(Fluent.Input(GalleryText.Get("Name"), name.Binding, 256, 460));
+        _field = Fluent.Field(Widget.TextField(GalleryText.Get("Name"), name.Binding, 256, 460));
         _field.Width = 460;
         OwnChild("field", _field);
     }

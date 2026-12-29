@@ -1,0 +1,7 @@
+schema: 1
+screen: GalleryWidgetButton
+view:
+  Row:
+    - $spacing: 12
+    - Button: { label: "Reset", onClick: Reset }
+    - Button: { label: "Apply", onClick: Apply, role: Primary }

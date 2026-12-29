@@ -156,8 +156,23 @@ public interface IPlatformTextBackend
 internal interface IPlatformTextToneBackend
 {
     byte GetRasterTone(UiColor foreground);
+    // Some system fonts resolve a centered title at a fractional origin
+    // before placing the completed bitmap on the pixel grid. The variant
+    // changes coverage only, never line metrics or hit-test geometry.
+    byte GetRasterVariant(UiColor foreground, float offsetX) => GetRasterTone(foreground);
     bool TryRasterize(in PlatformTextRasterizeRequest request, byte tone, out PlatformTextRasterizeResult result);
     PlatformTextParagraphRaster RasterizeParagraphRun(PlatformTextParagraphRun run, byte tone);
+}
+
+// A control label may be composited into an 8-bit alpha mask by the
+// platform before blending against the destination. Variable paint effects
+// and document text continue to use the color-independent raster cache.
+// Coverage 255 is normal. A material can boost partially covered glyphs
+// while preserving the same foreground and geometry.
+internal interface IPlatformControlInkBackend : IPlatformTextToneBackend
+{
+    bool TryRasterizeControl(in PlatformTextRasterizeRequest request, byte tone, ushort coverage,
+        out PlatformTextRasterizeResult result);
 }
 
 // Raw LCD samples stay color-independent in the atlas. A renderer can specialize

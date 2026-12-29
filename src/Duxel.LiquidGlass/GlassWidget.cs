@@ -18,16 +18,19 @@ internal abstract class GlassWidget : UiControlWidget
         bold ? context.BeginTypography<UiSemiboldTypeface>(size, MathF.Ceiling(size * 1.4f), 0) :
             context.BeginTypography<UiMediumTypeface>(size, MathF.Ceiling(size * 1.4f), 0);
 
+    protected virtual UiControlTypographyScope BeginContentText(UiControlContext context) =>
+        Font(context, ResolveFontSize(context), true);
+
     protected sealed override UiVector2 MeasureContent(UiControlContext context)
     {
-        using var typography = Font(context, ResolveFontSize(context), true);
+        using var typography = BeginContentText(context);
         return Measure(context);
     }
 
     protected sealed override void RenderControl(UiImmediateContext ui)
     {
         var c = new UiControlContext(ui);
-        using var typography = Font(c, ResolveFontSize(c), true);
+        using var typography = BeginContentText(c);
         var size = c.ConstrainToLayout(Measure(c));
         var at = ui.AllocateLayoutBox(size);
         if (size.X <= 0 || size.Y <= 0)
@@ -125,7 +128,7 @@ internal struct GlassSwap
     private double _since;
 
     internal void Paint(UiControlContext c, in GlassMotion motion, string text, UiRect bounds, UiColor color,
-        bool restart = false, bool quick = false, float blur = 0)
+        bool restart = false, bool quick = false, float blur = 0, bool useBaseline = false, float inkGain = 1)
     {
         if (_last != text || restart)
         {
@@ -147,7 +150,10 @@ internal struct GlassSwap
         if (_letters is not { } letters || motion.Reduced || elapsed >= duration + .01 * (letters.Length - 1))
         {
             _letters = null;
-            GlassWidget.Label(c, text, bounds, color, blur: blur);
+            if (useBaseline)
+                c.Immediate.PaintTypographyButtonText(text, bounds, c.MeasureText(text), color, inkGain: inkGain);
+            else
+                GlassWidget.Label(c, text, bounds, color, blur: blur);
             return;
         }
 

@@ -90,6 +90,7 @@ public sealed record GlassAppearance(
     {
         get; init;
     }
+    internal bool CommandBezel { get; init; }
     internal float OutlineShade
     {
         get; init;

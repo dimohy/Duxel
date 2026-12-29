@@ -1,6 +1,6 @@
 schema: 1
 screen: CustomVerticalViewport
-using: [Dux, Material, DemoScroll]
+using: [Material]
 state:
   AbsorbSpeed: false
   OuterOffset: { type: float, initial: 0 }

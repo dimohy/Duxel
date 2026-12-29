@@ -14,7 +14,9 @@ void Check(bool condition, string name)
 ControlKeyboardTests.Run(Check);
 ProgressWidgetTests.Run(Check);
 ProgressMotionTests.Run(Check);
+SurfaceDamageTests.Run(Check);
 LiquidGlassTests.Run(Check);
+DeskThemeTests.Run(Check);
 AccessibilityPublicationTests.Run(Check);
 ProgressAccessibilityTests.Run(Check);
 SelectionPolicyTests.Run(Check);

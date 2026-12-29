@@ -1,7 +1,7 @@
 namespace Duxel.Core;
 
 [Flags]
-public enum UiDrawCommandFeatures { None = 0, Callbacks = 1, GpuParticles = 2, Mesh = 4, BackdropFilter = 8 }
+public enum UiDrawCommandFeatures { None = 0, Callbacks = 1, GpuParticles = 2, Mesh = 4, BackdropFilter = 8, SystemControls = 16 }
 
 internal sealed record UiCommandFeaturesSnapshot(ulong Stamp, int Count, UiDrawCommandFeatures Features, int Sprites);
 
@@ -35,6 +35,8 @@ public sealed partial record class UiDrawList
             if (command.UserData is UiGpuParticleFrame) features |= UiDrawCommandFeatures.GpuParticles;
             if (command.UserData is UiMeshBatch) features |= UiDrawCommandFeatures.Mesh;
             if (command.UserData is UiBackdropFilterDraw) features |= UiDrawCommandFeatures.BackdropFilter;
+            if (command.UserData is UiSystemControlVisual or UiBackdropFilterDraw { Control: not null })
+                features |= UiDrawCommandFeatures.SystemControls;
             if (command.IsSpritePrimitive) sprites = checked(sprites + (int)command.PrimitiveInstanceCount);
         }
         return features;

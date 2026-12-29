@@ -1,6 +1,6 @@
 schema: 1
 screen: GalleryMaterialCards
-using: [Dux, Material]
+using: [Material]
 state:
   Enabled: true
 view:

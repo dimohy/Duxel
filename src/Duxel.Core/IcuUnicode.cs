@@ -75,6 +75,11 @@ internal sealed class IcuUnicode(nint library, string suffix) : IParagraphUnicod
                 if (TryLoad(Path.Combine(Environment.SystemDirectory, name), "", out var iterator))
                     return iterator!;
         }
+        else if (OperatingSystem.IsMacOS())
+        {
+            if (TryLoad("/usr/lib/libicucore.A.dylib", "", out var iterator))
+                return iterator!;
+        }
         else if (OperatingSystem.IsLinux())
         {
             // ICU's runtime package installs a major-version soname. The unversioned symlink

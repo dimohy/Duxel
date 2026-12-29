@@ -1,6 +1,6 @@
 schema: 1
 screen: GalleryMaterialFilters
-using: [Dux, Material]
+using: [Material]
 state:
   Offline: true
   Recent: false

@@ -1,6 +1,6 @@
 schema: 1
 screen: GalleryGlassInput
-using: [Dux, Glass]
+using: [Glass]
 state:
   Address: ""
 view:

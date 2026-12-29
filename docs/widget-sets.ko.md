@@ -2,16 +2,57 @@
 
 [English](widget-sets.md)
 
-| 위젯 세트 | NuGet 참조 | 위젯 팩터리와 테마 | YAML 가져오기 |
-| --- | --- | --- | --- |
-| Dux | 플랫폼 호스트 | `Dux` | `Dux` |
-| Fluent 2 | `Duxel.Fluent2` | `Duxel.Core.Fluent`, `Duxel.Fluent2.Fluent2Theme` | `Fluent` |
-| Material 3 | `Duxel.Material3` | `Duxel.Material3.Material`, `Material3Theme` | `Material` |
-| [Liquid Glass](liquid-glass.ko.md) | `Duxel.LiquidGlass` | `Duxel.LiquidGlass.Glass`, `GlassAppearance` | `Glass` |
+## 앱에 넣을 테마 선택하기
 
-**C#**으로만 화면을 만들 때는 [운영체제에 맞는 호스트](getting-started-fba.ko.md)를 하나 고르세요. 공통 런타임이 함께 설치됩니다. 사용할 위젯 세트만 추가하면 됩니다. Fluent 2 아이콘 글꼴은 Fluent 2 패키지에 들어 있습니다.
+0.7.4 소스에서 만든 패키지를 기준으로 설명합니다. [0.7.3 패키지](#073-패키지)에는 아래 프로젝트 SDK와 공통 위젯이 없습니다.
 
-**YAML**을 쓸 때는 [Duxel.Dsl](dsl.ko.md#duxeldsl-사용)이 두 호스트를 모두 가져오고 빌드할 때 하나를 선택합니다. 사용할 위젯 패키지도 같은 버전으로 추가하세요. 갤러리는 세 위젯 세트를 모두 참조합니다.
+앱의 `Microsoft.NET.Sdk` 프로젝트에서 `<Project>` 바로 아래에 한 줄을 추가하세요. C#만 쓴다면 `<Sdk Name="Duxel.App" Version="0.7.4" />`를, [YAML도 쓴다면](dsl.ko.md#공통-위젯으로-시작하기) `<Sdk Name="Duxel.Dsl" Version="0.7.4" />`를 추가합니다. 둘 중 하나만 사용합니다.
+
+| 대상 | 기본 테마와 패키지 | 실행 환경 |
+| --- | --- | --- |
+| Windows | Fluent 2 · `Duxel.Fluent2` | `Duxel.Windows.App`, Vulkan |
+| [macOS](macos.ko.md) | [Liquid Glass](liquid-glass.ko.md) · `Duxel.LiquidGlass` | `Duxel.MacOS.App`, Metal |
+| Android | Material 3 · `Duxel.Material3` | 위젯과 리소스를 패키징할 수 있습니다. Android용 렌더링 호스트는 아직 없습니다. |
+
+복원할 때 대상 프레임워크와 런타임 식별자(RID)로 기본 패키지를 정합니다. 일반 `net11.0` 프로젝트에서 RID를 생략하면 빌드하는 컴퓨터의 플랫폼을 따릅니다. 다른 플랫폼용으로 빌드할 때는 `-r win-x64`나 `-r osx-arm64`처럼 대상을 지정하세요. macOS용 네이티브 라이브러리는 Mac에서 빌드합니다. Linux와 브라우저에서는 해당 호스트와 원하는 테마를 직접 참조하세요. 일반 `PackageReference`와 파일 기반 앱은 기존처럼 패키지를 직접 선택합니다.
+
+### 화면을 한 번 작성하기
+
+C#에서 `using Duxel.Core;` 한 줄로 레이아웃과 공통 위젯을 작성합니다. `Dux.Row`, `Dux.Column`, `Dux.SizedBox`는 배치를 맡습니다. `Widget`은 현재 테마로 `Button`, `Checkbox`, `Switch`, `TextField`, `Select`, `RadioGroup`, `SegmentedControl`, `Slider`, `ProgressBar`, `Text`를 그립니다.
+
+~~~csharp
+using Duxel.App;
+using Duxel.Core;
+
+var enabled = new UiState<bool>(true);
+using var view = Dux.Column(new(Spacing: 8, MainAxisSize: UiMainAxisSize.Min),
+    Widget.Text("Profile"),
+    Widget.Switch("Notifications", enabled.Binding));
+DuxelApp.Run(DuxelApp.Options(view, "Settings", 480, 300));
+~~~
+
+`Widget.Text("프로필", UiTextRole.Title)`처럼 글자의 용도를 지정하면 각 테마가 글꼴과 줄 높이를 정합니다. 제목은 `Title`, 소제목은 `Subtitle`, 여러 줄에 걸친 설명은 `Description`을 사용하세요. 본문은 `Widget.Text("이름")`처럼 용도를 생략해도 됩니다. Liquid Glass의 기본 글자 크기는 본문과 체크박스 옆 문구가 13pt, 페이지 제목이 16pt입니다. 사용자가 설정한 글자 배율은 그대로 적용합니다.
+
+YAML에서는 `using`과 접두사를 생략하고 `Column`, `Text`, `Switch`처럼 씁니다. [YAML 원본](../tests/Fixtures/WidgetThemes/Profile.duxel)과 [C# 진입점](../tests/Fixtures/WidgetThemes/Program.cs)을 함께 확인해 보세요.
+
+### 실행 중 테마 바꾸기
+
+갤러리처럼 여러 테마를 지원하려면 기본 테마에 더해 사용할 패키지만 같은 버전으로 참조하세요. 예를 들어 Windows 앱의 `<ItemGroup>`에 아래 두 줄을 넣으면 세 테마를 선택할 수 있습니다.
+
+~~~xml
+<PackageReference Include="Duxel.Material3" Version="0.7.4" />
+<PackageReference Include="Duxel.LiquidGlass" Version="0.7.4" />
+~~~
+
+빌드할 때 소스 생성기가 앱이 참조한 테마를 등록합니다. 선택 목록은 `Widget.Themes`에서 가져오고 초기값은 `Widget.DefaultTheme`으로 정하세요. 다음 예제에서는 `view`를 한 번만 만들고 사용자가 선택한 이름을 `Choose`에 전달합니다. 기존 입력값과 콜백을 유지합니다.
+
+~~~csharp
+var name = new UiState<string>("Duxel");
+using var view = Widget.Theme(Widget.TextField("Name", name.Binding), Widget.DefaultTheme.Compile());
+void Choose(string theme) => view.ApplyDesign(Widget.GetTheme(theme).Compile());
+~~~
+
+테마별 고유 기능이 필요한 곳에서만 `Fluent`, `Material`, `Glass`를 직접 씁니다. 예를 들어 `Glass.Stepper`는 항상 Liquid Glass 모양입니다. 공통 위젯의 테마를 바꿔도 이 위젯은 그 모양을 유지합니다.
 
 ## Fluent 2에서 색 선택하기
 
@@ -53,6 +94,23 @@ var guide = Fluent.TeachingPopover("갤러리 둘러보기",
 Fluent 2의 [팝오버 배치](https://fluent2.microsoft.design/components/web/react/core/popover/usage)와 [단계별 도움말](https://fluent2.microsoft.design/components/web/react/core/teachingpopover/usage) 지침도 참고하세요.
 
 ## 코드 편집기와 서식 있는 라벨
+
+**CodeView에서 원본의 특정 줄 강조하기**
+
+`UiCodeLanguages.FromFileName`은 파일 확장자를 보고 Java, SQL, XML, JSP, JavaScript, JSON, HTML, C#, YAML에 맞춰 구문을 강조합니다. 파일을 직접 읽지 않으며, 지원하지 않는 확장자는 일반 텍스트로 표시합니다. XML 매퍼에서는 쿼리 태그 안에 있는 SQL도 구분합니다.
+
+```csharp
+var view = new UiCodeView(source, new UiCodeViewOptions(Wrap: false, MaximumVisibleLines: null)
+{
+    Language = UiCodeLanguages.FromFileName("Orders.java"),
+    Compact = true,
+    FirstLineNumber = 19,
+    InitialLine = 24,
+    Highlight = new UiCodeLineHighlight(24, 26)
+});
+```
+
+이 예제에서 `source`는 원본 파일의 19행부터 가져온 코드입니다. 삼각형은 24행을 가리키고, 배경은 24행부터 26행까지 강조합니다. `InitialLine`은 처음 열 때 한 번만 적용합니다. 마우스로 선택한 텍스트를 유지하면서 24행으로 돌아가려면 `view.RevealLine(24)`를 호출하세요.
 
 **CodeView**나 **CodeEditor**에서 맨 위로 이동한 뒤 **Shift+↓**로 한 줄씩 선택해 보세요. 마지막 줄 첫 칸에서 **Shift+↓**를 한 번 더 누르면 닫는 중괄호까지 복사할 수 있습니다. **↓**만 누르면 선택이 해제됩니다.
 

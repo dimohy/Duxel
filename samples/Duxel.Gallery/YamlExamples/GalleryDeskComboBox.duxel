@@ -1,0 +1,17 @@
+schema: 1
+screen: GalleryDeskComboBox
+using: [Glass]
+state:
+  Query: ""
+  Folder: { type: 'string?', initial: null }
+view:
+  ComboBox:
+    label: "Folder"
+    text: { bind: Query }
+    selection: { bind: Folder }
+    placeholder: "Choose a folder"
+    width: 240
+    items:
+      - { value: documents, text: "Documents" }
+      - { value: downloads, text: "Downloads" }
+      - { value: desktop, text: "Desktop" }

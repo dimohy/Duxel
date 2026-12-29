@@ -19,6 +19,9 @@ public abstract class UiArrangedChildrenWidget : UiMultiChildWidget
     }
     protected abstract UiVector2 ArrangeChildren(UiControlContext context, Span<UiRect> bounds);
     protected virtual bool ShouldRenderChild(int index) => true;
+    /// <summary>Let children with out-of-bounds effects paint up to the inherited clip. Layout and hit bounds stay unchanged.</summary>
+    protected virtual bool PreserveChildOverflow => false;
+    internal override bool AllowsContentOverflow => PreserveChildOverflow;
     protected virtual bool CanRetainPreparedArrangement => true;
     private UiVector2 PrepareLayout(UiControlContext context, bool render = false)
     {

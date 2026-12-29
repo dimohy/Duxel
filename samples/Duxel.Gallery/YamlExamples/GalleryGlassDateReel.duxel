@@ -1,6 +1,6 @@
 schema: 1
 screen: GalleryGlassDateReel
-using: [Dux, Glass]
+using: [Glass]
 view:
   DateReel:
     label: "Send at"

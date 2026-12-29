@@ -49,12 +49,12 @@ internal static class GalleryComponentExamples
         // Keep the pasted example self-contained without embedding hundreds of API descriptions.
         string Parameter(UiCodeParameter p) => $"new({GallerySample.String(p.Name)}, {GallerySample.String(p.Declaration)}, {GallerySample.String(p.Documentation)})";
         string Overload(UiCodeParameter[] group) => "        [" + string.Join(", ", group.Select(Parameter)) + "]";
-        var calls = new[] { "Fluent.Button", "Material.Button", "Dux.CodeEditor" }.Select(name =>
+        var calls = new[] { "Widget.Button", "Dux.CodeEditor", "Fluent.Button", "Material.Button", "Glass.Button" }.Select(name =>
             $"    {GallerySample.String(name)} =>\n    [\n{string.Join(",\n", GetParameters(name).Select(Overload))}\n    ],");
         var names = GalleryApiIndex.EditorMembers;
         var rows = names.Chunk(4).Select(row => "    " + string.Join(", ", row.Select(GallerySample.String)));
         var declarations = "static string[] GetFactoryNames() =>\n[\n" + string.Join(",\n", rows) + "\n];";
-        declarations = "// " + GalleryText.Get("This example includes parameter help for three methods. The Gallery uses the complete API catalog.") +
+        declarations = "// " + GalleryText.Get("This example includes parameter help for five methods. The Gallery uses the complete API catalog.") +
             "\nstatic UiCodeParameter[][] GetParameters(string name) => name switch\n{\n" +
             string.Join("\n", calls) + "\n    _ => []\n};\n\n" + declarations;
         var sample = GallerySample.Create<UiWidget>(() => create(names, GetParameters), "var factoryNames = GetFactoryNames();",
@@ -178,8 +178,7 @@ internal static class GalleryComponentExamples
 
             UiWidget Preview(string label, bool clipToBounds)
             {
-                var button = Fluent.Button(label, () => clicks.Value++);
-                button.Size = new(148, 36);
+                var button = Dux.SizedBox(Widget.Button(label, () => clicks.Value++), width: 148, height: 36);
                 var fade = Dux.Animate(button, fading, new(Opacity: .4f), transition: transition);
                 var rotate = Dux.Animate(fade, rotating, new(RotationDegrees: -24), transition: transition);
                 var scale = Dux.Animate(rotate, scaling, new(Scale: 1.2f), transition: transition);
@@ -189,17 +188,17 @@ internal static class GalleryComponentExamples
             }
 
             return Dux.Column(new(Spacing: 10, MainAxisSize: UiMainAxisSize.Min),
-                Fluent.Subtitle2("Dux.Animate"),
-                Fluent.Body1(GalleryText.Get("Switch effects on and off to combine them. The button still responds while it moves.")),
+                Widget.Text("Dux.Animate", UiTextRole.Subtitle),
+                Widget.Text(GalleryText.Get("Switch effects on and off to combine them. The button still responds while it moves.")),
                 Dux.Wrap(new(Spacing: 18, RunSpacing: 8),
-                    Fluent.Switch(GalleryText.Get("Move right"), moving.Binding),
-                    Fluent.Switch(GalleryText.Get("Scale up"), scaling.Binding),
-                    Fluent.Switch(GalleryText.Get("Tilt left"), rotating.Binding),
-                    Fluent.Switch(GalleryText.Get("Reduce opacity"), fading.Binding)),
+                    Widget.Switch(GalleryText.Get("Move right"), moving.Binding),
+                    Widget.Switch(GalleryText.Get("Scale up"), scaling.Binding),
+                    Widget.Switch(GalleryText.Get("Tilt left"), rotating.Binding),
+                    Widget.Switch(GalleryText.Get("Reduce opacity"), fading.Binding)),
                 Dux.Wrap(new(Spacing: 18, RunSpacing: 8),
                     Preview(GalleryText.Get("Allow overflow"), clipToBounds: false),
                     Preview(GalleryText.Get("Clip to original bounds"), clipToBounds: true)),
-                Fluent.Caption1(() => GalleryText.Format("Button clicks: {0}", clicks.Value)));
+                Widget.Text(() => GalleryText.Format("Button clicks: {0}", clicks.Value)));
         });
         var timing = MotionExample(() => new MotionPreview(), """
             var transition = new UiFloatTransition(0);
@@ -316,19 +315,19 @@ internal static class GalleryComponentExamples
     [
         Example("SizedBox", "Choose a fixed width and height for a child.", () =>
             Dux.Wrap(new(Spacing : 12, RunSpacing : 8),
-                Dux.SizedBox(Fluent.Button("208 × 52"), width : 208, height : 52),
-                Dux.SizedBox(Fluent.Button(GalleryText.Get("Width 180")), width : 180),
-                Dux.SizedBox(Fluent.Button(GalleryText.Get("Height 52")), height : 52),
-                Dux.SizedBox(Fluent.Button(GalleryText.Get("Natural size"))),
+                Dux.SizedBox(Widget.Button("208 × 52"), width : 208, height : 52),
+                Dux.SizedBox(Widget.Button(GalleryText.Get("Width 180")), width : 180),
+                Dux.SizedBox(Widget.Button(GalleryText.Get("Height 52")), height : 52),
+                Dux.SizedBox(Widget.Button(GalleryText.Get("Natural size"))),
                 Dux.Row(new(Spacing : 8), Fluent.Badge(GalleryText.Get("Left")), Dux.SizedBox(width : 32),
                     Fluent.Badge(GalleryText.Get("32 px gap"))))),
         Example("ConstrainedBox", "Set minimum and maximum dimensions for a child.", () =>
             Dux.Wrap(new(Spacing : 12, RunSpacing : 8),
-                Dux.ConstrainedBox(Fluent.Button("160–240 × 40–56"), new(160, 240, 40, 56)),
-                Dux.ConstrainedBox(Fluent.Button("Tight : 140 × 48"), UiBoxConstraints.Tight(new(140, 48))),
-                Dux.ConstrainedBox(Fluent.Button("Loose : ≤ 200 × 56"), UiBoxConstraints.Loose(new(200, 56))))),
+                Dux.ConstrainedBox(Widget.Button("160–240 × 40–56"), new(160, 240, 40, 56)),
+                Dux.ConstrainedBox(Widget.Button("Tight : 140 × 48"), UiBoxConstraints.Tight(new(140, 48))),
+                Dux.ConstrainedBox(Widget.Button("Loose : ≤ 200 × 56"), UiBoxConstraints.Loose(new(200, 56))))),
         Example("Expand", "Fill the finite width and height supplied by the parent.", () =>
-            Dux.SizedBox(Dux.Expand(Fluent.Button("240 × 64")), width : 240, height : 64)),
+            Dux.SizedBox(Dux.Expand(Widget.Button("240 × 64")), width : 240, height : 64)),
         Example("Align", "Align a child within the space available.", () =>
         {
             (string Name, UiAlignment Alignment)[] positions =
@@ -348,30 +347,30 @@ internal static class GalleryComponentExamples
                     ui.GetColorU32(UiStyleColor.Separator));
             })) { AccessibleName = GalleryText.Format("Alignment frame {0}", name) };
             UiWidget Cell(string name, UiAlignment alignment) => Dux.Stack(new(Fit : UiStackFit.Expand), Frame(name),
-                Dux.Align(Fluent.Button(name), alignment));
+                Dux.Align(Widget.Button(name), alignment));
             return Dux.Column(new(Spacing : 14, MainAxisSize : UiMainAxisSize.Min),
                 Dux.SizedBox(Dux.UniformGrid(new(3, CrossAxisSpacing : 12, MainAxisSpacing : 12, MainAxisExtent : 64),
                     [..positions.Select(position => Cell(position.Name, position.Alignment))]), width : 450),
                 Dux.Wrap(new(Spacing : 12, RunSpacing : 12),
                     Dux.SizedBox(Cell("Custom (-0.5, 0.5)", new(-.5f, .5f)), width : 142, height : 64),
-                    Dux.Align(Fluent.Button("Width 1.5×"), UiAlignment.TopLeft, widthFactor : 1.5f),
-                    Dux.Align(Fluent.Button("Height 2×"), UiAlignment.BottomRight, heightFactor : 2),
+                    Dux.Align(Widget.Button("Width 1.5×"), UiAlignment.TopLeft, widthFactor : 1.5f),
+                    Dux.Align(Widget.Button("Height 2×"), UiAlignment.BottomRight, heightFactor : 2),
                     Dux.Align(Fluent.Badge("Width 1.5×, Height 2×"), UiAlignment.BottomRight, widthFactor : 1.5f, heightFactor : 2)));
         }),
         Example("Center", "Center a child horizontally and vertically.", () =>
             Dux.Wrap(new(Spacing : 12, RunSpacing : 8),
-                Dux.SizedBox(Dux.Center(Fluent.Button("Center")), width : 240, height : 72),
-                Dux.Center(Fluent.Button("1.5× width"), widthFactor : 1.5f),
-                Dux.Center(Fluent.Button("2× height"), heightFactor : 2),
-                Dux.Center(Fluent.Button("Both factors"), widthFactor : 1.5f, heightFactor : 2))),
+                Dux.SizedBox(Dux.Center(Widget.Button("Center")), width : 240, height : 72),
+                Dux.Center(Widget.Button("1.5× width"), widthFactor : 1.5f),
+                Dux.Center(Widget.Button("2× height"), heightFactor : 2),
+                Dux.Center(Widget.Button("Both factors"), widthFactor : 1.5f, heightFactor : 2))),
         Example("Padding", "Add spacing inside the layout around a child.", () =>
-            Dux.Wrap(new(Spacing : 12, RunSpacing : 8), Dux.Padding(Fluent.Button("Uniform : 16"), new(16)),
-                Dux.Padding(Fluent.Button("Left : 24, Top : 8"), new(24, 8, 0, 0)))),
+            Dux.Wrap(new(Spacing : 12, RunSpacing : 8), Dux.Padding(Widget.Button("Uniform : 16"), new(16)),
+                Dux.Padding(Widget.Button("Left : 24, Top : 8"), new(24, 8, 0, 0)))),
         Example("Container", "Combine margin and padding around content.", () =>
             Dux.Wrap(new(Spacing : 12, RunSpacing : 8),
-                Dux.Container(Fluent.Button("Padding : 16, Margin : 8"), new(Padding : new(16), Margin : new(8))),
-                Dux.Container(Fluent.Button("BottomRight"), new(Alignment : UiAlignment.BottomRight, Width : 180, Height : 72)),
-                Dux.Container(Fluent.Button("Min width : 140"), new(Constraints : new(140, 200, 32, 56))))),
+                Dux.Container(Widget.Button("Padding : 16, Margin : 8"), new(Padding : new(16), Margin : new(8))),
+                Dux.Container(Widget.Button("BottomRight"), new(Alignment : UiAlignment.BottomRight, Width : 180, Height : 72)),
+                Dux.Container(Widget.Button("Min width : 140"), new(Constraints : new(140, 200, 32, 56))))),
         FlexExamples("Row", true),
         FlexExamples("Column", false),
         WrapExamples("Wrap", false),
@@ -380,43 +379,43 @@ internal static class GalleryComponentExamples
         GridExamples("HorizontalGrid", true),
         Example("Stack", "Layer widgets in the same space.", () =>
             Dux.Wrap(new(Spacing : 12, RunSpacing : 8), [..Enum.GetValues<UiStackFit>().Select(fit =>
-                Dux.SizedBox(Dux.Stack(new(UiAlignment.Center, fit), Fluent.Card(fit.ToString(), Fluent.Body1(fit.ToString())),
+                Dux.SizedBox(Dux.Stack(new(UiAlignment.Center, fit), Fluent.Card(fit.ToString(), Widget.Text(fit.ToString())),
                     Dux.Positioned(Fluent.Badge(fit.ToString()), new(Right : 6, Bottom : 6))), width : 180, height : 64))])),
         Example("Positioned", "Anchor a child to the edges of a Stack.", () =>
             Dux.Wrap(new(Spacing : 12, RunSpacing : 8),
                 Dux.SizedBox(Dux.Stack(new(Fit : UiStackFit.Expand),
-                    Dux.Positioned(Fluent.Button("Left + top"), new(Left : 8, Top : 8)),
-                    Dux.Positioned(Fluent.Button("Right + bottom"), new(Right : 8, Bottom : 8)),
-                    Dux.Positioned(Fluent.Button("Both sides"), new(Left : 8, Right : 8, Top : 48)),
-                    Dux.Positioned(Fluent.Button("140 × 32"), new(Left : 8, Top : 100, Width : 140, Height : 32)),
+                    Dux.Positioned(Widget.Button("Left + top"), new(Left : 8, Top : 8)),
+                    Dux.Positioned(Widget.Button("Right + bottom"), new(Right : 8, Bottom : 8)),
+                    Dux.Positioned(Widget.Button("Both sides"), new(Left : 8, Right : 8, Top : 48)),
+                    Dux.Positioned(Widget.Button("140 × 32"), new(Left : 8, Top : 100, Width : 140, Height : 32)),
                     Dux.Positioned(Fluent.Badge("Stack alignment"))), width : 260, height : 180))),
         Example("ScrollView", "Scroll content inside a fixed viewport.", () =>
         {
             UiWidget Row(int i) => Dux.Row(new(Spacing : 6, MainAxisSize : UiMainAxisSize.Min),
-                [..Enumerable.Range(1, 8).Select(j => Dux.SizedBox(Fluent.Button($"{i},{j}"), width : 52))]);
+                [..Enumerable.Range(1, 8).Select(j => Dux.SizedBox(Widget.Button($"{i},{j}"), width : 52))]);
             UiWidget Content(UiScrollAxis axis) => axis switch
             {
                 UiScrollAxis.Horizontal => Row(1),
                 UiScrollAxis.Vertical => Dux.Column(new(Spacing : 6, MainAxisSize : UiMainAxisSize.Min),
-                    [..Enumerable.Range(1, 7).Select(i => Fluent.Button(i.ToString()))]),
+                    [..Enumerable.Range(1, 7).Select(i => Widget.Button(i.ToString()))]),
                 _ => Dux.Column(new(Spacing : 6, MainAxisSize : UiMainAxisSize.Min),
                     [..Enumerable.Range(1, 7).Select(Row)])
             };
             return Dux.Wrap(new(Spacing : 12, RunSpacing : 10), [..Enum.GetValues<UiScrollAxis>().Select(axis =>
-                Dux.Column(new(Spacing : 4, MainAxisSize : UiMainAxisSize.Min), Fluent.Caption1(axis.ToString()),
+                Dux.Column(new(Spacing : 4, MainAxisSize : UiMainAxisSize.Min), Widget.Text(axis.ToString()),
                     Dux.ScrollView(Content(axis), new(axis, Width : 182, Height : 116)))),
-                Dux.Column(new(Spacing : 4, MainAxisSize : UiMainAxisSize.Min), Fluent.Caption1("RightToLeft"),
+                Dux.Column(new(Spacing : 4, MainAxisSize : UiMainAxisSize.Min), Widget.Text("RightToLeft"),
                     Dux.ScrollView(Content(UiScrollAxis.Horizontal), new(UiScrollAxis.Horizontal, Width : 182, Height : 116) { RightToLeft = true }))]);
         }),
         Example("Expanded", "Use the row's remaining width.", () =>
-            Dux.SizedBox(Dux.Row(new(Spacing : 8), Fluent.Button("Fixed"), Dux.Expanded(Fluent.Button("Flex 1")),
-                Dux.Expanded(Fluent.Button("Flex 2"), flex : 2)), width : 320)),
+            Dux.SizedBox(Dux.Row(new(Spacing : 8), Widget.Button("Fixed"), Dux.Expanded(Widget.Button("Flex 1")),
+                Dux.Expanded(Widget.Button("Flex 2"), flex : 2)), width : 320)),
         Example("Flexible", "Allow a child to use part of the remaining width.", () =>
-            Dux.SizedBox(Dux.Row(new(Spacing : 8), Dux.Flexible(Fluent.Button("Flex 1")),
-                Dux.Flexible(Fluent.Button("Flex 2"), flex : 2), Fluent.Button("Fixed")), width : 320)),
+            Dux.SizedBox(Dux.Row(new(Spacing : 8), Dux.Flexible(Widget.Button("Flex 1")),
+                Dux.Flexible(Widget.Button("Flex 2"), flex : 2), Widget.Button("Fixed")), width : 320)),
         Example("FlexSpacer", "Reserve remaining width between siblings.", () =>
-            Dux.SizedBox(Dux.Row(new(Spacing : 8), Fluent.Button("1"), Dux.FlexSpacer(), Fluent.Button("2"),
-                Dux.FlexSpacer(flex : 2), Fluent.Button("3")), width : 320)),
+            Dux.SizedBox(Dux.Row(new(Spacing : 8), Widget.Button("1"), Dux.FlexSpacer(), Widget.Button("2"),
+                Dux.FlexSpacer(flex : 2), Widget.Button("3")), width : 320)),
         OverflowExamplesFor("Overflow", false),
         OverflowExamplesFor("VerticalOverflow", true)
     ];
@@ -427,12 +426,12 @@ internal static class GalleryComponentExamples
             UiWidget Case(string label, UiFlexOptions options)
             {
                 UiWidget[] children = options.CrossAxisAlignment is UiCrossAxisAlignment.FirstBaseline or UiCrossAxisAlignment.LastBaseline
-                    ? [Fluent.Caption1("1\n1"), Fluent.Body1("2"), Fluent.Title3("3")]
-                    : [Dux.SizedBox(Fluent.Button("1"), width : 38, height : 30),
-                        Dux.SizedBox(Fluent.Button("2"), width : 66, height : 35), Dux.SizedBox(Fluent.Button("3"), width : 48, height : 42)];
+                    ? [Widget.Text("1\n1"), Widget.Text("2"), Widget.Text("3", UiTextRole.Title)]
+                    : [Dux.SizedBox(Widget.Button("1"), width : 38, height : 30),
+                        Dux.SizedBox(Widget.Button("2"), width : 66, height : 35), Dux.SizedBox(Widget.Button("3"), width : 48, height : 42)];
                 var content = direction.Value ? (UiWidget)Dux.Row(options, children) : Dux.Column(options, children);
                 UiBoxConstraints bounds = direction.Value ? new(0, 200, 52, 52) : new(200, 200, 0, 152);
-                return Dux.Column(new(Spacing : 5, MainAxisSize : UiMainAxisSize.Min), Fluent.Caption1(label),
+                return Dux.Column(new(Spacing : 5, MainAxisSize : UiMainAxisSize.Min), Widget.Text(label),
                     Dux.ConstrainedBox(content, bounds));
             }
             return Dux.Wrap(new(Spacing : 14, RunSpacing : 12),
@@ -448,11 +447,11 @@ internal static class GalleryComponentExamples
         {
             UiWidget Case(string label, UiWrapOptions options)
             {
-                UiWidget[] children = [Dux.SizedBox(Fluent.Button("1"), width : 58),
-                    Dux.SizedBox(Fluent.Button("2"), width : 70), Dux.SizedBox(Fluent.Button("3"), width : 64, height : 46),
-                    Dux.SizedBox(Fluent.Button("4"), width : 58), Dux.SizedBox(Fluent.Button("5"), width : 58)];
+                UiWidget[] children = [Dux.SizedBox(Widget.Button("1"), width : 58),
+                    Dux.SizedBox(Widget.Button("2"), width : 70), Dux.SizedBox(Widget.Button("3"), width : 64, height : 46),
+                    Dux.SizedBox(Widget.Button("4"), width : 58), Dux.SizedBox(Widget.Button("5"), width : 58)];
                 var content = direction.Value ? (UiWidget)Dux.VerticalWrap(options, children) : Dux.Wrap(options, children);
-                return Dux.Column(new(Spacing : 5, MainAxisSize : UiMainAxisSize.Min), Fluent.Caption1(label),
+                return Dux.Column(new(Spacing : 5, MainAxisSize : UiMainAxisSize.Min), Widget.Text(label),
                     Dux.SizedBox(content, width : 200, height : 138));
             }
             return Dux.Wrap(new(Spacing : 14, RunSpacing : 12),
@@ -467,9 +466,9 @@ internal static class GalleryComponentExamples
         {
             UiWidget Case(string label, UiUniformGridOptions options)
             {
-                UiWidget[] children = [..Enumerable.Range(1, 6).Select(i => Fluent.Button(i.ToString()))];
+                UiWidget[] children = [..Enumerable.Range(1, 6).Select(i => Widget.Button(i.ToString()))];
                 var grid = direction.Value ? (UiWidget)Dux.HorizontalGrid(options, children) : Dux.UniformGrid(options, children);
-                return Dux.Column(new(Spacing : 5, MainAxisSize : UiMainAxisSize.Min), Fluent.Caption1(label),
+                return Dux.Column(new(Spacing : 5, MainAxisSize : UiMainAxisSize.Min), Widget.Text(label),
                     direction.Value ? Dux.SizedBox(grid, height : 132) : Dux.SizedBox(grid, width : 192));
             }
             return Dux.Wrap(new(Spacing : 14, RunSpacing : 12),
@@ -482,12 +481,12 @@ internal static class GalleryComponentExamples
         {
             UiWidget Case(string label, UiOverflowOptions options, bool prioritizeLast = false, bool wide = false)
             {
-                UiWidget[] items = [..Enumerable.Range(1, 5).Select(i => Dux.SizedBox(Fluent.Button(i.ToString()), width : 50, height : 30))];
+                UiWidget[] items = [..Enumerable.Range(1, 5).Select(i => Dux.SizedBox(Widget.Button(i.ToString()), width : 50, height : 30))];
                 int[]? priorities = prioritizeLast ? [0, 0, 0, 0, 2] : null;
                 var indicator = Fluent.Badge("+", new(UiBadgeSize.Small));
                 var overflow = direction.Value ? (UiWidget)Dux.VerticalOverflow(items, indicator, options, priorities)
                     : Dux.Overflow(items, indicator, options, priorities);
-                return Dux.Column(new(Spacing : 5, MainAxisSize : UiMainAxisSize.Min), Fluent.Caption1(label),
+                return Dux.Column(new(Spacing : 5, MainAxisSize : UiMainAxisSize.Min), Widget.Text(label),
                     Dux.SizedBox(overflow, width : direction.Value ? 65 : wide ? 300 : 180,
                         height : direction.Value ? wide ? 186 : 108 : 32));
             }
@@ -670,9 +669,9 @@ internal static class GalleryComponentExamples
                     .. UiInlineTextRun.Code("bool Wrap = true"),
                     new("   "),
                     .. UiInlineTextRun.Markdown(GalleryText.Get("This **label** wraps without a scrollbar."))]))),
-        EditorExample("Type Fluent.Button( to see the current parameter. Ctrl+Space lists methods or named arguments. Enter or Tab inserts a suggestion. Esc closes it. Ctrl+Shift+Space reopens parameter help and Alt+↑/↓ switches overloads.", (factoryNames, GetParameters) =>
+        EditorExample("Type Widget.Button( to see the current parameter. Ctrl+Space lists methods or named arguments. Enter or Tab inserts a suggestion. Esc closes it. Ctrl+Shift+Space reopens parameter help and Alt+↑/↓ switches overloads.", (factoryNames, GetParameters) =>
         {
-            var source = new UiState<string>("UiWidget Build()\n{\n    return Fluent.Button(\"Save\");\n}");
+            var source = new UiState<string>("UiWidget Build()\n{\n    return Widget.Button(\"Save\");\n}");
             var editor = Dux.CodeEditor("C#", source.Binding, new(Height: 230, Wrap: true)
             {
                 ToolbarLabels = GalleryText.CodeEditorLabels(),
@@ -692,7 +691,7 @@ internal static class GalleryComponentExamples
                         var i = before.Length - 1;
                         while (i > 0 && Identifier(before[i - 1])) i--;
                         scope = before[i..^1].ToString();
-                        if (scope is not ("Fluent" or "Material" or "Dux")) return null;
+                        if (scope is not ("Widget" or "Dux" or "Fluent" or "Material" or "Glass")) return null;
                     }
                     else if (!request.Explicit && start == request.Caret)
                         return null;
@@ -701,7 +700,7 @@ internal static class GalleryComponentExamples
                         call.CompleteNames(request, GetParameters(call.Name)) is { } arguments)
                         return arguments;
 
-                    string[] roots = ["Fluent", "Dux", "Material", "UiWidget", "UiCodeEditorOptions",
+                    string[] roots = ["Widget", "Dux", "Fluent", "Material", "Glass", "UiWidget", "UiCodeEditorOptions",
                         "UiState", "new", "return", "var"];
                     var qualifier = scope is null ? "" : scope + ".";
                     var prefix = qualifier + request.Text[start..request.Caret];

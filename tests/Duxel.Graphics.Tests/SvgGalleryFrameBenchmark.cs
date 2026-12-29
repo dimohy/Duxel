@@ -43,8 +43,9 @@ internal static class SvgGalleryFrameBenchmark
             var center = new UiVector2(bounds.X + 96, bounds.Y + bounds.Height / 2);
             Post(0x0200, center, 0);
             platform.PollEvents();
-            Wheel("scroll-down", -5);
-            Wheel("scroll-up", 5);
+            var wheelPoint = PresentationTestPlatform.WheelScreenPoint(platform.WindowHandle, center);
+            Wheel("scroll-down", -5, wheelPoint);
+            Wheel("scroll-up", 5, wheelPoint);
             Draw("settle-position", [idle]);
             if (cycle % 3 == 0)
                 DragThumb();
@@ -70,10 +71,10 @@ internal static class SvgGalleryFrameBenchmark
         }
         fixture.WriteCapturePng(Path.Combine(output, "end.png"), fixture.Capture(gallery.Render, idle));
 
-        void Wheel(string phase, short delta)
+        void Wheel(string phase, short delta, nint wheelPoint)
         {
             for (var i = 0; i < 64; i++)
-                Send(0x020A, (nuint)((uint)(ushort)delta << 16), 0);
+                Send(0x020A, (nuint)((uint)(ushort)delta << 16), wheelPoint);
             Native(phase);
         }
 
@@ -325,6 +326,7 @@ internal static class SvgGalleryFrameBenchmark
                 throw new InvalidOperationException("The test needs a viewport dominated by source code.");
             var x = (ushort)(clip.X + clip.Width / 2);
             var y = (ushort)(clip.Y + clip.Height / 2);
+            var wheelPoint = PresentationTestPlatform.WheelScreenPoint(platform.WindowHandle, new(x, y));
             Post(0x0200, 0, unchecked((nint)((uint)x | ((uint)y << 16))));
             platform.PollEvents();
             for (var frame = -4; frame < 16; frame++)
@@ -332,7 +334,7 @@ internal static class SvgGalleryFrameBenchmark
                 const int packetCount = 64;
                 var delta = frame % 2 == 0 ? (short)-5 : (short)5;
                 for (var i = 0; i < packetCount; i++)
-                    Post(0x020A, (nuint)((uint)(ushort)delta << 16), 0);
+                    Post(0x020A, (nuint)((uint)(ushort)delta << 16), wheelPoint);
                 platform.PollEvents();
                 var batch = platform.Input.Snapshot.OrderedInputs!.Where(input => input.MouseWheel != 0).ToArray();
                 if (batch.Length != packetCount || batch.Any(input => input.MousePosition != new UiVector2(x, y)))

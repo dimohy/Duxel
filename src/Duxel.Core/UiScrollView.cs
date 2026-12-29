@@ -12,6 +12,11 @@ public readonly record struct UiScrollOptions(UiScrollAxis Axis = UiScrollAxis.V
     public bool RightToLeft { get; init; }
     /// <summary>Starts vertical scrolling at the bottom. The child keeps its layout order.</summary>
     public bool ReverseVertical { get; init; }
+    /// <summary>Apply wheel input before laying out the scrolled content and combine compatible
+    /// input samples. Use for a single scroll owner, such as a navigation pane. Leave unset
+    /// when descendants handle wheel events. A standalone root pane also consumes wheel
+    /// samples at the ends of a scrollable axis. Nested routes retain child-first dispatch.</summary>
+    public bool OwnsWheelInput { get; init; }
     /// <summary>Allows mouse drags to scroll vertical content, in addition to touch gestures.</summary>
     public bool AllowMouseContentDrag { get; init; }
     /// <summary>Reserve space for each configured scrollbar even when the content fits.

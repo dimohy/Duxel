@@ -10,19 +10,44 @@ using Duxel.Platform.Windows;
 
 internal static class CodeViewPerformanceTests
 {
-    internal static void MeasureGalleryNavigation()
+    internal static void MeasureGalleryNavigation(bool compareThemes)
+    {
+        if (!compareThemes)
+        {
+            MeasureGalleryNavigation(null);
+            return;
+        }
+        using var locale = GalleryText.Use(GalleryLanguage.Korean);
+        foreach (var name in new[] { "Fluent 2", "Material 3", "Liquid Glass" })
+            MeasureGalleryNavigation(name);
+    }
+
+    private static void MeasureGalleryNavigation(string? theme)
     {
         using var tree = new UiAccessibilityTree();
-        using var fixture = new PresentationReuseTests.Fixture(3, true, PresentationTestPlatform.CreatePixelSized(1280, 900));
+        var platform = PresentationTestPlatform.CreatePixelSized(1280, 900, orderedInput: theme != null);
+        using var fixture = new PresentationReuseTests.Fixture(3, true, platform);
         fixture.Context.SetDesign(UiCompiledDesign.Windows11);
         fixture.Context.SetAccessibilityTree(tree);
         using var gallery = new ObserverScreen(ObserverServices.CreateWindows())
             { FreezeDiagnosticText = true, ProfileRenderSections = true };
         var idle = new UiInputState(new(-100, -100), false, false, false, false, false, false, 0, 0, [], [], default, default);
+        if (theme != null)
+        {
+            gallery.GalleryTheme = Widget.GetTheme(theme);
+            gallery.WidgetTheme = Widget.GetTheme("Liquid Glass");
+            gallery.SelectedPage = "Widget.TextField";
+            var fonts = GalleryText.ConfigureFonts(new());
+            fixture.Context.SetDirectTextSecondaryFontPath(fonts.DirectTextSecondaryFontPath);
+            fixture.Context.SetTypographyFonts(fonts.Typography);
+        }
         long navigation = 0;
+        int passes = 0;
 
         void Draw(UiImmediateContext ui)
         {
+            passes++;
+            if (theme != null) ui.SupportsBackdropFilters = true;
             gallery.Render(ui);
             navigation += gallery.RenderSectionTicks.Navigation;
         }
@@ -43,21 +68,96 @@ internal static class CodeViewPerformanceTests
 
         using (var setup = fixture.Build(Draw, idle))
             fixture.RenderSubmit(setup);
-        foreach (var mode in new[] { "", "dropdown", "", "dropdown", "scroll" })
+        if (theme != null)
+        {
+            var position = new UiVector2(132, 520);
+            var menu = gallery.NavigationScroll;
+            var packet = idle with { MousePosition = position, MouseWheel = -1f / 16 };
+            var inputs = Enumerable.Repeat(packet, 16).ToArray();
+            double[] times = new double[80];
+            int late = 0, count = 0;
+            float travelled = 0;
+            for (int step = -20; step < times.Length; step++)
+            {
+                if (step % 20 == 0)
+                {
+                    menu.Offset = default;
+                    using var home = fixture.Build(Draw, idle);
+                    fixture.RenderSubmit(home);
+                }
+                var y = menu.Offset.Y;
+                passes = 0;
+                var start = Stopwatch.GetTimestamp();
+                using var data = fixture.Build(Draw, null, orderedInputs: inputs);
+                if (!fixture.RenderSubmit(data)) throw new InvalidOperationException("Dropped scroll submission.");
+                if (step < 0) continue;
+                times[step] = Stopwatch.GetElapsedTime(start).TotalMilliseconds;
+                count += passes;
+                travelled += menu.Offset.Y - y;
+                var node = tree.CaptureSnapshot().Elements.Single(e =>
+                    e.Node.Name == GalleryText.Get("Gallery navigation") && e.Node.Scroll != null).Node;
+                if (Math.Abs(node.Scroll!.Value.Offset.Y - menu.Offset.Y) > .1f) late++;
+            }
+            Array.Sort(times);
+            Console.WriteLine(FormattableString.Invariant(
+                $"theme='{theme}' wheelPackets={inputs.Length * times.Length} passes={count} late={late} travelled={travelled:F2} median_ms={times[40]:F3} p95_ms={times[75]:F3}"));
+            if (late != 0 || count > times.Length * 2 || Math.Abs(travelled - times.Length * 90f) > .1f)
+                throw new InvalidOperationException($"{theme} dropped wheel travel, redrew per packet or presented a stale offset.");
+
+            // Exercise the Windows message path too. Alternating 7 and 8
+            // high-resolution units gives one detent in the same 16 packets.
+            void Post(uint message, nuint buttons, nint point)
+            {
+                if (!PresentationTestPlatform.PostMessage(platform.WindowHandle, message, buttons, point))
+                    throw new InvalidOperationException("Failed to post a Gallery navigation message.");
+            }
+            var wheelPoint = PresentationTestPlatform.WheelScreenPoint(platform.WindowHandle, position);
+            Post(0x0200, 0, (int)position.X | ((int)position.Y << 16));
+            platform.PollEvents();
+            foreach (short direction in new short[] { -1, 1 })
+            {
+                for (var i = 0; i < inputs.Length; i++)
+                {
+                    var delta = (short)(direction * (7 + i % 2));
+                    Post(0x020A, (nuint)((uint)(ushort)delta << 16), wheelPoint);
+                }
+                platform.PollEvents();
+                var batch = platform.Input.Snapshot.OrderedInputs!.Where(input => input.MouseWheel != 0).ToArray();
+                if (batch.Length != inputs.Length || batch.Any(input => input.MousePosition != position))
+                    throw new InvalidOperationException($"Expected a Win32 wheel burst over the menu, received {batch.Length} packets.");
+                var startY = menu.Offset.Y;
+                passes = 0;
+                using var submitted = fixture.Build(Draw, batch[0], pollEvents: false, orderedInputs: batch);
+                var deltaY = menu.Offset.Y - startY;
+                var pane = tree.CaptureSnapshot().Elements.Single(e =>
+                    e.Node.Name == GalleryText.Get("Gallery navigation") && e.Node.Scroll != null).Node;
+                if (!fixture.RenderSubmit(submitted) || passes > 2 || Math.Abs(deltaY + direction * 90) > .1f ||
+                    Math.Abs(pane.Scroll!.Value.Offset.Y - menu.Offset.Y) > .1f)
+                    throw new InvalidOperationException($"{theme} Win32 menu scroll took {passes} passes for {deltaY} DIP.");
+                Console.WriteLine(FormattableString.Invariant(
+                    $"theme='{theme}' win32Packets={batch.Length} passes={passes} step={deltaY:F2}"));
+            }
+        }
+        foreach (var mode in theme == null ? new[] { "", "dropdown", "", "dropdown", "scroll" } : new[] { "", "scroll" })
         {
             var scrolling = mode == "scroll";
             var query = scrolling ? "" : mode;
-            SetQuery(query);
+            if (theme == null) SetQuery(query);
             var navigations = new long[240];
             var compositions = new long[navigations.Length];
             var submissions = new long[navigations.Length];
             var reused = 0;
+            var elapsed = new long[navigations.Length];
+            var pixels = new long[navigations.Length];
+            float distance = 0;
+            int steps = 0;
             for (var frame = -80; frame < navigations.Length; frame++)
             {
                 navigation = 0;
+                var before = gallery.NavigationScroll.Offset.Y;
                 var start = Stopwatch.GetTimestamp();
                 var input = scrolling && frame >= 0
-                    ? idle with { MousePosition = new(132, 520), MouseWheel = -.5f } : idle;
+                    ? idle with { MousePosition = new(132, 520), MouseWheel = theme != null && frame / 60 % 2 != 0 ? .5f : -.5f } : idle;
                 using var data = fixture.Build(Draw, input);
                 var composed = Stopwatch.GetTimestamp();
                 if (!fixture.RenderSubmit(data))
@@ -65,6 +165,11 @@ internal static class CodeViewPerformanceTests
                 var submitted = Stopwatch.GetTimestamp();
                 if (frame >= 0)
                 {
+                    var delta = gallery.NavigationScroll.Offset.Y - before;
+                    if (delta != 0) steps++;
+                    distance += Math.Abs(delta);
+                    pixels[frame] = fixture.Renderer.LastFrameMetrics.RepaintPixelCount;
+                    elapsed[frame] = submitted - start;
                     navigations[frame] = navigation;
                     compositions[frame] = composed - start;
                     submissions[frame] = submitted - composed;
@@ -73,6 +178,15 @@ internal static class CodeViewPerformanceTests
                 }
             }
             var nodes = tree.CaptureSnapshot().Elements;
+            if (theme != null)
+            {
+                Array.Sort(elapsed);
+                Console.WriteLine(FormattableString.Invariant(
+                    $"theme='{theme}' mode={mode} steps={steps} distance={distance:F1} nav_ms={MedianMilliseconds(navigations):F4} ui_ms={MedianMilliseconds(compositions):F4} renderer_ms={MedianMilliseconds(submissions):F4} total_ms={MedianMilliseconds(elapsed):F4} p95_ms={elapsed[227] * 1000d / Stopwatch.Frequency:F4} avgPixels={pixels.Average():F0}"));
+                if (scrolling && (steps != navigations.Length || distance < 5000))
+                    throw new InvalidOperationException($"Wheel input lost in the {theme} sidebar.");
+                continue;
+            }
             var sidebar = nodes.Single(element => element.Node.Role == UiAccessibilityRole.SearchBox);
             if (sidebar.Node.Value != query)
                 throw new InvalidOperationException("The Gallery benchmark did not enter the requested search mode.");

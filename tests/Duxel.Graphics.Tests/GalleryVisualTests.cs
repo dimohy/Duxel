@@ -71,7 +71,7 @@ internal static class GalleryVisualTests
         void Capture(int width, int height, GalleryLanguage language, UiCompiledDesign design)
         {
             using var locale = GalleryText.Use(language);
-            using var fixture = new PresentationReuseTests.Fixture(1, true, PresentationTestPlatform.Create(width, height));
+            using var fixture = new PresentationReuseTests.Fixture(1, true, PresentationTestPlatform.CreatePixelSized(width, height));
             using var tree = new UiAccessibilityTree();
             using var gallery = new ObserverScreen(ObserverServices.CreateWindows())
                 { SelectedPage = "기존 API", FreezeDiagnosticText = true };
@@ -141,7 +141,7 @@ internal static class GalleryVisualTests
     internal static void Run(string output, Action<bool, string> check)
     {
         NavSectionHeaderTests.RunGpu(Path.Combine(output, "nav-sections"), check);
-        using var fixture = new PresentationReuseTests.Fixture(1, true, PresentationTestPlatform.Create(1280, 900));
+        using var fixture = new PresentationReuseTests.Fixture(1, true, PresentationTestPlatform.CreatePixelSized(1280, 900));
         using var gallery = new ObserverScreen(ObserverServices.CreateWindows()) { FreezeDiagnosticText = true };
         using var tree = new UiAccessibilityTree();
         fixture.Context.SetTheme(UiCompiledDesign.Windows11Dark.Theme);
@@ -255,16 +255,18 @@ internal static class GalleryVisualTests
             }
         }
         Capture("개요", "gallery-overview");
-        // Inspect every destination before a direct link narrows the menu to one widget family.
+        // All themes share this menu. The comparison group and a section heading can have the same title.
         var headerNodes = tree.CaptureSnapshot().Elements;
         var navigationRoot = headerNodes.Single(element => element.Node.Role == UiAccessibilityRole.Navigation && element.Node.Name == "갤러리 탐색").Node.Id;
-        foreach (var label in new[] { "Fluent controls", "Duxel widgets", "System integration", "Development tools" }.Select(GalleryText.Get))
+        foreach (var label in new[] { "Rendering APIs", "Fluent controls", "Material 3", "Liquid Glass", "Duxel widgets", "System integration", "Development tools" }.Select(GalleryText.Get))
         {
-            var section = headerNodes.Single(element => element.Node.ParentId == navigationRoot && element.Node.Name == label).Node;
-            check(section.Role == UiAccessibilityRole.Label && !section.Focusable && !section.SupportsInvoke && section.Expansion is null,
+            var section = headerNodes.Single(element => element.Node.ParentId == navigationRoot &&
+                element.Node.Name == label && element.Node.Role == UiAccessibilityRole.Label &&
+                string.IsNullOrEmpty(element.Node.Hint)).Node;
+            check(!section.Focusable && !section.SupportsInvoke && section.Expansion is null,
                 "Gallery uses a passive common section header rather than a category button : " + label);
         }
-        var picker = headerNodes.Single(element => element.Node.Name == GalleryText.Get("Widget theme")
+        var picker = headerNodes.Single(element => element.Node.Name == GalleryText.Get("Example filter")
             && element.Node.Role == UiAccessibilityRole.ComboBox).Node;
         var search = headerNodes.Single(element => element.Node.Name == GalleryText.Get("Search gallery menu")
             && element.Node.Role == UiAccessibilityRole.SearchBox).Node;
@@ -276,7 +278,7 @@ internal static class GalleryVisualTests
             "The navigation header does not repeat the title bar");
         check(picker.Bounds.Y < 40 && search.Bounds.Y < 106 && theme.Bounds.Y < 40 && theme.Bounds.X > 900
             && status.Bounds.X == contentPanel.Bounds.X && status.Bounds.X > picker.Bounds.X + picker.Bounds.Width,
-            "The theme picker and search fit in a compact header alongside the content options");
+            "The example filter and search fit in a compact header alongside the content options");
         var now = DateTimeOffset.UtcNow;
         var koreaOffset = TimeSpan.FromHours(9);
         var experimentsAdded = new DateTimeOffset(2026, 12, 3, 10, 45, 26, koreaOffset);
@@ -316,8 +318,17 @@ internal static class GalleryVisualTests
         var registeredGlass = destinations.Where(GlassLink).ToArray();
         check(registeredGlass.Length == glassMenus.Count && registeredGlass.All(element =>
             element.Node.ItemStatus == (glassNew ? newBadge : null)), "Every Liquid Glass page follows its own registration date");
+        var deskMenus = DeskGallery.All.Select(entry => (GalleryText.Get(entry.Group),
+            entry.IsWidget ? entry.Name : GalleryText.Get("Appearance settings"))).ToHashSet();
+        bool DeskLink(UiAccessibilityElement element) => deskMenus.Contains((Category(element)!, element.Node.Name));
+        var deskNew = GalleryNavigation.IsNewMenu(new(2026, 12, 28, 2, 16, 0, koreaOffset), now);
+        var registeredDesk = destinations.Where(DeskLink).ToArray();
+        check(registeredDesk.Length == deskMenus.Count &&
+            deskMenus.SetEquals(registeredDesk.Select(link => (Category(link)!, link.Node.Name))) &&
+            registeredDesk.All(element => element.Node.ItemStatus == (deskNew ? newBadge : null)),
+            $"Every macOS page follows its own registration date ({registeredDesk.Length}/{deskMenus.Count})");
         var newMenus = destinations.Where(element => element.Node.ItemStatus == newBadge
-                && !GlassLink(element) && !materialCategories.Contains(Category(element)!)).Select(element => element.Node.Name).ToHashSet(StringComparer.Ordinal);
+                && !GlassLink(element) && !DeskLink(element) && !materialCategories.Contains(Category(element)!)).Select(element => element.Node.Name).ToHashSet(StringComparer.Ordinal);
         check(newMenus.SetEquals(registrationGroups.Where(group => GalleryNavigation.IsNewMenu(group.Added, now))
             .SelectMany(group => group.Menus).Select(key => key switch
             {

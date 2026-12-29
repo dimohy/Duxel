@@ -38,17 +38,22 @@ public sealed partial class DuxelAppSession
     }
 
     public void RunCore(DuxelAppOptions options, IPlatformBackend platform)
-        => RunCore(options, platform, null);
+        => RunCore(options, platform, platform as IDesktopRendererSource ?? new VulkanRendererSource(platform, null));
+
+    // Keep the Vulkan fallback unreachable to the linker for a host with its own renderer.
+    internal void RunWithPlatformRenderer<T>(DuxelAppOptions options, T platform)
+        where T : IPlatformBackend, IDesktopRendererSource
+        => RunCore(options, platform, platform);
 
     internal void RunWithPlatform(DuxelAppOptions options, IReadOnlyList<string> surfaceExtensions,
         Func<IPlatformBackend> createPlatform)
     {
         using var instanceStartup = new VulkanInstanceStartup(surfaceExtensions);
         using var platform = createPlatform();
-        RunCore(options, platform, instanceStartup);
+        RunCore(options, platform, new VulkanRendererSource(platform, instanceStartup));
     }
 
-    private void RunCore(DuxelAppOptions options, IPlatformBackend platform, VulkanInstanceStartup? instanceStartup)
+    private void RunCore(DuxelAppOptions options, IPlatformBackend platform, IDesktopRendererSource source)
     {
         ArgumentNullException.ThrowIfNull(options);
         ArgumentNullException.ThrowIfNull(platform);
@@ -62,7 +67,7 @@ public sealed partial class DuxelAppSession
         var previousFontAtlasDiagnosticsLog = UiFontAtlasBuilder.DiagnosticsLog;
         try
         {
-            RunSession(options, platform, instanceStartup);
+            RunSession(options, platform, source);
         }
         finally
         {
@@ -73,15 +78,14 @@ public sealed partial class DuxelAppSession
         }
     }
 
-    private void RunSession(DuxelAppOptions options, IPlatformBackend platform, VulkanInstanceStartup? instanceStartup)
+    private void RunSession(DuxelAppOptions options, IPlatformBackend platform, IDesktopRendererSource source)
     {
         var window = options.Window;
         var rendererOptions = options.Renderer;
         var fontOptions = options.Font;
         var frameOptions = options.Frame;
         var platformEventWake = platform as IPlatformEventWakeBackend;
-        var ownedMenus = platform is IPlatformOwnedPopupHost popupHost && platformEventWake is { } ownsPopupWake
-            ? new DuxelOwnedMenuPopups(popupHost, ownsPopupWake) : null;
+        var ownedMenus = source.CreateMenuPopups();
         if (frameOptions.RequiresPlatformEventWake && platformEventWake is null)
             throw new NotSupportedException("An event-driven platform loop requires IPlatformEventWakeBackend.");
         var useEventDrivenPlatformLoop = platformEventWake is not null && frameOptions.UseEventDrivenPlatformLoop;
@@ -94,6 +98,7 @@ public sealed partial class DuxelAppSession
         (UiColor Caption, UiColor Text, UiColor Border)? queuedWindowColors = null;
         var observedColorScheme = platformThemeProvider?.ColorScheme;
         var observedForcedColors = platformThemeProvider?.ForcedColors;
+        var observedAppearance = platformThemeProvider?.SystemAppearance ?? default;
         var followsPlatformTheme = DuxelApp.UsesPlatformDefaultTheme(options);
         var contentScale = platform.ContentScale;
         if (fontOptions.TextScaleOverride is { } textScaleOverride && (!float.IsFinite(textScaleOverride) || textScaleOverride <= 0))
@@ -153,16 +158,7 @@ public sealed partial class DuxelAppSession
                 _ => 4,
             };
         EmitStartupTiming("RendererBegin");
-        using var rendererStartup = new RendererStartup(platform, new VulkanRendererOptions(
-            rendererOptions.MinImageCount,
-            window.VSync,
-            requestedMsaaSamples,
-            rendererOptions.FontLinearSampling,
-            options.FontTextureId,
-            options.WhiteTextureId,
-            rendererDiagnosticsLog,
-            rendererOptions.MaxFramesInFlight
-        ) { CollectFrameMetrics = rendererOptions.CollectFrameMetrics }, instanceStartup);
+        using var rendererStartup = new RendererStartup(platform, options, requestedMsaaSamples, rendererDiagnosticsLog, source);
 
         var renderedFrameNumber = 0;
         long lastPresentedResizeSequence = 0;
@@ -327,6 +323,13 @@ public sealed partial class DuxelAppSession
         var renderThreadWaiting = 0;
 
 
+        void PublishInput()
+        {
+            if (!UpdateSnapshot()) return;
+            RequestFrame();
+            frameWakeSignal.Set();
+        }
+
         bool UpdateSnapshot()
         {
             var snapshot = AppInputSnapshots.Copy(platform.Input.Snapshot);
@@ -386,7 +389,7 @@ public sealed partial class DuxelAppSession
             var lastRenderedBlinkState = true;
             var lastSubmitTimeMs = 0f;
             long idleWaitTicks = 0;
-            VulkanRendererBackend? readyRenderer = null;
+            IDesktopRendererBackend? readyRenderer = null;
 
             void FinishRendererStartup()
             {
@@ -415,7 +418,8 @@ public sealed partial class DuxelAppSession
                 renderer.SetClearColor(work.ClearColor);
                 var t3 = Stopwatch.GetTimestamp();
                 var rendererAllocatedBefore = work.AllocationSample.HasValue ? GC.GetAllocatedBytesForCurrentThread() : 0;
-                ownedMenus?.PrepareFrame(renderer, work.Data.OwnedMenuPopups);
+                if (ownedMenus is not null)
+                    ownedMenus.PrepareFrame(renderer, work.Data.OwnedMenuPopups);
                 bool frameAccepted;
                 if (options.Frame.Capture is { Pending: true } capture)
                 {
@@ -784,6 +788,7 @@ public sealed partial class DuxelAppSession
                         IsWindowCaptureExcluded = platform.IsWindowCaptureExcluded,
                         IdleWaitSeconds = idleWaitSeconds,
                         SystemColorScheme = platformThemeProvider?.ColorScheme,
+                        SystemAppearance = platformThemeProvider?.SystemAppearance ?? default,
                         PrefersReducedMotion = platformThemeProvider?.PrefersReducedMotion == true,
                         ScreenReaderEnabled = accessibilityBackend?.ScreenReaderEnabled == true,
                         MinimumNotificationDurationSeconds = platformThemeProvider?.MinimumNotificationDurationSeconds ?? 0,
@@ -798,10 +803,11 @@ public sealed partial class DuxelAppSession
                     {
                         var colorScheme = platformThemeProvider.ColorScheme;
                         var forcedColors = platformThemeProvider.ForcedColors;
-                        if ((followsPlatformTheme && observedColorScheme != colorScheme)
+                        if ((followsPlatformTheme && (observedColorScheme != colorScheme || observedAppearance != frameInfo.SystemAppearance))
                             || (options.RespectSystemForcedColors && observedForcedColors != forcedColors))
                         {
                             observedColorScheme = colorScheme;
+                            observedAppearance = frameInfo.SystemAppearance;
                             observedForcedColors = forcedColors;
                             effectiveDesign = DuxelApp.ResolveEffectiveDesign(options, platform);
                             theme = effectiveDesign.Theme;
@@ -978,6 +984,7 @@ public sealed partial class DuxelAppSession
                 _fileDialogs = platform as IPlatformFileDialogs;
                 _wakeFileDialogs = platformEventWake;
             }
+            if (platform is IDesktopControlTracking tracking) tracking.PublishTrackingInput = PublishInput;
             renderThread.Start();
             started = true;
 
@@ -1023,12 +1030,7 @@ public sealed partial class DuxelAppSession
                 }
 
                 DispatchFileDialog();
-                var hasInputChange = UpdateSnapshot();
-                if (hasInputChange)
-                {
-                    RequestFrame();
-                    frameWakeSignal.Set();
-                }
+                PublishInput();
                 if (Interlocked.Exchange(ref pendingWindowTheme, null) is { } windowColors)
                     windowThemeController!.SetWindowColors(windowColors.Caption, windowColors.Text, windowColors.Border);
                 platform.SetMouseCursor((UiMouseCursor)Volatile.Read(ref cursorValue));
@@ -1061,6 +1063,7 @@ public sealed partial class DuxelAppSession
             }
             finally
             {
+                if (platform is IDesktopControlTracking tracking) tracking.PublishTrackingInput = null;
                 lock (_platformWakeGate)
                 {
                     _fileDialogRequest?.Completion.TrySetException(new InvalidOperationException("The session closed before the file dialog completed."));
@@ -1087,28 +1090,30 @@ public sealed partial class DuxelAppSession
     private sealed class RendererStartup : IDisposable
     {
         private readonly IPlatformBackend _platform;
-        private readonly Task<VulkanRendererBackend>? _pending;
-        private readonly VulkanRendererBackend? _renderer;
-        private readonly bool _projectedGlyphsRequested = VulkanRendererBackend.ReadProjectedGlyphsRequested();
+        private readonly Task<IDesktopRendererBackend>? _pending;
+        private readonly IDesktopRendererBackend? _renderer;
+        private readonly bool _projectedGlyphsRequested;
         private long _readyTimestamp;
 
-        public RendererStartup(IPlatformBackend platform, VulkanRendererOptions options, VulkanInstanceStartup? instanceStartup)
+        public RendererStartup(IPlatformBackend platform, DuxelAppOptions app, int samples, Action<string>? diagnostics,
+            IDesktopRendererSource source)
         {
             _platform = platform;
-            if (platform.VulkanSurface?.SupportsBackgroundInitialization is true)
-                _pending = Task.Run(() => CreateRenderer(options, instanceStartup));
+            _projectedGlyphsRequested = source.ProjectedGlyphsRequested;
+            if (source.SupportsBackgroundInitialization)
+                _pending = Task.Run(CreateRenderer);
             else
-                _renderer = CreateRenderer(options, instanceStartup);
+                _renderer = CreateRenderer();
+
+            IDesktopRendererBackend CreateRenderer()
+            {
+                var renderer = source.CreateRenderer(app, samples, diagnostics);
+                Volatile.Write(ref _readyTimestamp, Stopwatch.GetTimestamp());
+                return renderer;
+            }
         }
 
         public long ReadyTimestamp => Volatile.Read(ref _readyTimestamp);
-
-        private VulkanRendererBackend CreateRenderer(VulkanRendererOptions options, VulkanInstanceStartup? instanceStartup)
-        {
-            var renderer = new VulkanRendererBackend(_platform, options, instanceStartup, _projectedGlyphsRequested);
-            Volatile.Write(ref _readyTimestamp, Stopwatch.GetTimestamp());
-            return renderer;
-        }
 
         public bool CanPrepareFirstFrame(Task<UiFontAtlas>? fullAtlas)
         {
@@ -1121,7 +1126,7 @@ public sealed partial class DuxelAppSession
             return !_pending.IsCompleted;
         }
 
-        public VulkanRendererBackend GetRenderer() => _renderer ?? _pending!.GetAwaiter().GetResult();
+        public IDesktopRendererBackend GetRenderer() => _renderer ?? _pending!.GetAwaiter().GetResult();
 
         public void Dispose()
         {

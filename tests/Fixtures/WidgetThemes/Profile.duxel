@@ -1,0 +1,12 @@
+schema: 1
+screen: Profile
+state:
+  Name: "Duxel"
+  Alerts: true
+view:
+  Column:
+    - $spacing: 8
+    - Text: { text: Profile }
+    - TextField: { label: Name, value: { bind: Name } }
+    - Switch: { label: Notifications, value: { bind: Alerts } }
+    - Button: { label: Save, onClick: Save }

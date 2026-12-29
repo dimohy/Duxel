@@ -1,0 +1,6 @@
+schema: 1
+screen: GalleryWidgetCheckbox
+state:
+  Sound: true
+view:
+  Checkbox: { label: "Play a sound", value: { bind: Sound } }

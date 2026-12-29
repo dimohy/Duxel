@@ -1,4 +1,5 @@
 using Duxel.Core;
+using Duxel.Fluent2;
 using Duxel.Gallery;
 
 internal static class OpacityMaskGalleryTests
@@ -6,7 +7,7 @@ internal static class OpacityMaskGalleryTests
     internal static void Run(string output, Action<bool, string> check)
     {
         using var fixture = new PresentationReuseTests.Fixture(1, true, PresentationTestPlatform.Create(1000, 800));
-        fixture.Context.SetDesign(UiCompiledDesign.Windows11Dark);
+        fixture.Context.SetDesign(Fluent2Theme.Dark);
         using var sample = new OpacityMaskSample();
         using var frame = new GalleryPageFrame(new Page(sample));
         byte[] Capture()

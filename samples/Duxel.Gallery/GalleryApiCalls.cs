@@ -1,5 +1,6 @@
 using System.Runtime.CompilerServices;
 using Duxel.Core;
+using Duxel.LiquidGlass;
 using Duxel.Material3;
 
 namespace Duxel.Gallery;
@@ -9,6 +10,26 @@ internal static class GalleryApiCalls
 {
     internal static string? For(string key) => key switch
     {
+        "Glass.TabList" => Call(() =>
+        {
+            var week = GalleryText.Get("Week");
+            var period = new UiState<string?>(week);
+            return Glass.TabList(GalleryText.Get("Range"), [GalleryText.Get("Day"), week, GalleryText.Get("Month")], period.Binding);
+        }),
+        "Glass.Provider" => Call(() =>
+        {
+            return Glass.Provider(Glass.Group(Glass.Text(GalleryText.Get("Appearance settings"))), GlassTheme.System);
+        }),
+        "Glass.DynamicProvider" => Call(() =>
+        {
+            var theme = new UiState<GlassTheme>(GlassTheme.System);
+            var reduce = theme.Binding.Map(t => t.ReduceTransparency, (t, value) => t with { ReduceTransparency = value });
+            return Glass.DynamicProvider(Glass.Group(Dux.Column(new(Spacing: 12, MainAxisSize: UiMainAxisSize.Min),
+                Glass.Button(GalleryText.Get("Light mode"), () => theme.Value = theme.Value with { Scheme = GlassScheme.Light }),
+                Glass.Button(GalleryText.Get("Dark mode"), () => theme.Value = theme.Value with { Scheme = GlassScheme.Dark }),
+                Glass.Button(GalleryText.Get("Automatic mode"), () => theme.Value = theme.Value with { Scheme = GlassScheme.System }),
+                Glass.Switch(GalleryText.Get("Reduce transparency"), reduce))), theme.Binding);
+        }),
         "UiCodeSignature" or "UiCodeSignatureHelp" => Call(() =>
         {
             var source = new UiState<string>("Greet(");

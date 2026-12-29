@@ -1,0 +1,35 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <Product>Duxel Gallery</Product>
+    <Description>Duxel Gallery for macOS with a native Metal renderer.</Description>
+    <OutputType>Exe</OutputType>
+    <TargetFrameworks>$(DuxelTargetFrameworks)</TargetFrameworks>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <IsPackable>false</IsPackable>
+    <Version>$(DuxelVersion)</Version>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/Duxel.MacOS.App/Duxel.MacOS.App.csproj" />
+    <PackageReference Include="HarfBuzzSharp.NativeAssets.macOS" Version="$(DuxelHarfBuzzVersion)" />
+    <None Include="../../src/Duxel.LiquidGlass/ThirdParty/*-LICENSE.txt" Link="ThirdParty/LiquidGlass/%(Filename)%(Extension)"
+          CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+  <Import Project="../Duxel.Gallery/Gallery.DesktopItems.targets" />
+  <Import Project="../../src/Duxel.MacOS.App/Native/AppHost.xml" />
+  <PropertyGroup Condition="('$(DuxelMacInputTests)' == 'true' or '$(DuxelMetalValidation)' == 'true') and '$(DuxelGalleryVerification)' == 'true' and $([MSBuild]::IsOSPlatform('OSX'))">
+    <_DuxelInputOutput>$(BaseIntermediateOutputPath)duxel-input/$(Configuration)/$(TargetFramework)/$(RuntimeIdentifier)/libDuxelMacTests.dylib</_DuxelInputOutput>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(_DuxelInputOutput)' != ''">
+    <_InputSource Include="../../tests/Duxel.MacOS.App.Tests/Input.m;../../tests/Duxel.MacOS.App.Tests/Motion.m;../../tests/Duxel.MacOS.App.Tests/StyleWindow.m;../../tests/Duxel.MacOS.App.Tests/VerifyRepairs.m" />
+    <_InputHeader Include="../../src/Duxel.Metal/Native/Metal.h" />
+    <None Include="$(_DuxelInputOutput)" Link="libDuxelMacTests.dylib"
+          CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="Never" />
+  </ItemGroup>
+  <Target Name="BuildMacGalleryInput" BeforeTargets="CoreCompile" DependsOnTargets="DuxelRecordMacToolchain" Condition="'@(_InputSource)' != ''"
+          Inputs="@(_InputSource);@(_InputHeader);$(MSBuildThisFileFullPath);$(_DuxelMacToolchain)" Outputs="$(_DuxelInputOutput)">
+    <MakeDir Directories="$([System.IO.Path]::GetDirectoryName('$(_DuxelInputOutput)'))" />
+    <Exec Command="/usr/bin/xcrun --sdk macosx clang -dynamiclib -O2 -Wall -Werror -fobjc-arc -framework AppKit -framework QuartzCore -framework Metal -framework ScreenCaptureKit -framework CoreMedia -framework CoreVideo @(_InputSource->'&quot;%(FullPath)&quot;', ' ') -o &quot;$(_DuxelInputOutput)&quot;" />
+  </Target>
+</Project>

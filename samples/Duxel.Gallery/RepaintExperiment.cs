@@ -32,22 +32,22 @@ internal sealed class RepaintExperiment : UiControlWidget
     internal RepaintExperiment()
     {
         _controls = Dux.Column(new(Spacing : 10, MainAxisSize : UiMainAxisSize.Min),
-            Fluent.Body1(GalleryText.Get("Type or enable automatic text updates and compare the result with the fixed panel below.")),
-            Fluent.Body1(GalleryText.Get("The highlight fades after 0.2 seconds. Redrawing to clear it is counted separately from repainting changed content.")),
-            Fluent.Body1(GalleryText.Get("The repaint highlight in the top toolbar applies to all pages. The toolbar statistics freeze while highlighting is active.")),
+            Widget.Text(GalleryText.Get("Type or enable automatic text updates and compare the result with the fixed panel below.")),
+            Widget.Text(GalleryText.Get("The highlight fades after 0.2 seconds. Redrawing to clear it is counted separately from repainting changed content.")),
+            Widget.Text(GalleryText.Get("The repaint highlight in the top toolbar applies to all pages. The toolbar statistics freeze while highlighting is active.")),
             Dux.Wrap(new(Spacing : 16, RunSpacing : 8),
-                Fluent.Switch(GalleryText.Get("Update text automatically (60 Hz)"), _running.Binding),
-                Fluent.Switch(GalleryText.Get("CPU profiling"), _profile.Binding),
-                Fluent.Button(GalleryText.Get("Update once"), Advance),
-                Fluent.Button(GalleryText.Get("Read measurements"), Snapshot)),
-            Fluent.Input(GalleryText.Get("Repaint observer input"), _text.Binding, 512),
-            Fluent.Caption1(() => _snapshot),
-            Fluent.Caption1(() => _cpuSnapshot));
-        _textView = Fluent.Body1(() => string.Format(GalleryText.Get("Updates: {0:D8} / {1}"), _revision, _text.Value));
+                Widget.Switch(GalleryText.Get("Update text automatically (60 Hz)"), _running.Binding),
+                Widget.Switch(GalleryText.Get("CPU profiling"), _profile.Binding),
+                Widget.Button(GalleryText.Get("Update once"), Advance),
+                Widget.Button(GalleryText.Get("Read measurements"), Snapshot)),
+            Widget.TextField(GalleryText.Get("Repaint observer input"), _text.Binding, 512),
+            Widget.Text(() => _snapshot),
+            Widget.Text(() => _cpuSnapshot));
+        _textView = Widget.Text(() => string.Format(GalleryText.Get("Updates: {0:D8} / {1}"), _revision, _text.Value));
         _fixedView = Dux.Column(new(Spacing : 12, MainAxisSize : UiMainAxisSize.Min),
-            Fluent.Title3(GalleryText.Get("Fixed panel")),
-            Fluent.Body1(GalleryText.Get("This panel reuses its content when the text changes.")),
-            Fluent.Body1(GalleryText.Get("A green border shows when the GPU repaints this panel.")));
+            Widget.Text(GalleryText.Get("Fixed panel"), UiTextRole.Title),
+            Widget.Text(GalleryText.Get("This panel reuses its content when the text changes.")),
+            Widget.Text(GalleryText.Get("A green border shows when the GPU repaints this panel.")));
         _host = new(new UiView(RenderContents)) { AccessibleName = GalleryText.Get("Repaint experiment") };
         OwnChild("host", _host);
         OwnChild("controls", _controls);

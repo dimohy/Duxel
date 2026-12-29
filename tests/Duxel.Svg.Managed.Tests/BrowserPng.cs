@@ -5,6 +5,8 @@ internal static class BrowserPng
 {
     internal static void Write(string file, int width, int height, byte[] rgba)
     {
+        if (width < 1 || height < 1 || rgba.Length != checked(width * height * 4))
+            throw new ArgumentException($"Expected an exact {width}x{height} RGBA capture, got {rgba.Length} bytes.", nameof(rgba));
         using var output = File.Create(file);
         output.Write(new byte[] { 137, 80, 78, 71, 13, 10, 26, 10 });
         Span<byte> header = stackalloc byte[13];

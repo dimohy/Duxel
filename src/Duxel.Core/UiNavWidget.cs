@@ -15,7 +15,11 @@ public readonly record struct UiNavOptions(float Width = 260, bool RightToLeft =
     public UiNavOptions() : this(260, false) { }
 }
 public readonly record struct UiNavRowContent(string Label, UiMenuIcon Icon, UiNavBadge? Badge, bool Category, string Description = "", bool Disclosure = true, bool HasSecondaryAction = false, bool SectionHeader = false);
-public readonly record struct UiNavRowLayout(UiVector2 Size, UiControlTextBlock Text, UiVector2 BadgeSize, UiControlTextBlock Description);
+public readonly record struct UiNavRowLayout(UiVector2 Size, UiControlTextBlock Text, UiVector2 BadgeSize, UiControlTextBlock Description)
+{
+    internal float IconCenterY(bool category, float textTop, float rowCenter) =>
+        category && Text.LineCount > 0 ? textTop + Text.GetLine(0).Size.Y / 2 : rowCenter;
+}
 
 /// <summary>Input for a category disclosure or a destination row.</summary>
 public readonly ref struct UiNavInput
@@ -57,6 +61,9 @@ public interface IUiNavPresentation
     static virtual bool CanRetainMeasurement => false;
     // Only opt in if a plain, unbreakable label has an exact height without shaping.
     internal static virtual float? SingleWordItemHeight(UiControlContext context, float width) => null;
+    // A presentation may nest the whole destination surface, including its
+    // focus, pointer and accessibility bounds, under its parent.
+    internal static virtual float ChildInset(UiControlContext context, in UiNavGroup parent, float width) => 0;
     static virtual UiRect SecondaryActionBounds(UiRect row, UiNavOptions options) =>
         throw new NotSupportedException("This navigation presentation must arrange secondary actions.");
     static virtual void PaintSecondaryAction(UiControlContext context, UiNavSecondaryAction action, UiRect bounds,
@@ -241,11 +248,13 @@ public class UiNav<TPresentation> : UiControlWidget where TPresentation : IUiNav
         var rows = new UiNavRow[count];
         var next = 0;
         var singleLine = retain && count > 0 ? TPresentation.SingleWordItemHeight(context, width) : null;
+        bool rtl = EffectiveOptions(context.RightToLeft).RightToLeft;
         var y = 0f;
         for (var g = 0; g < _groups.Length; g++)
         {
             if (!IsGroupVisible(g)) continue;
             var group = _groups[g];
+            float indent = TPresentation.ChildInset(context, group, width);
             Add(-1, new(group.Label, group.Icon, null, true, group.Description, group.Collapsible, SectionHeader : group.IsSectionHeader));
             if (IsGroupExpanded(g))
                 for (var i = 0; i < group.Items.Length; i++)
@@ -256,17 +265,19 @@ public class UiNav<TPresentation> : UiControlWidget where TPresentation : IUiNav
             if (!group.IsSectionHeader) y += 8;
             void Add(int item, UiNavRowContent content)
             {
-                if (singleLine is { } height && item >= 0 && content.Icon.IsEmpty && content.Badge is null
+                float inset = item >= 0 ? indent : 0;
+                float rowWidth = width - inset;
+                if (inset == 0 && singleLine is { } height && item >= 0 && content.Icon.IsEmpty && content.Badge is null
                     && !content.HasSecondaryAction && content.Label.AsSpan().IndexOfAny(" \t\r\n") < 0)
                 {
                     rows[next++] = new(g, item, content, null, new(0, y, width, height));
                     y += height;
                     return;
                 }
-                var measured = TPresentation.Measure(context, content, width);
+                var measured = TPresentation.Measure(context, content, rowWidth);
                 if (!float.IsFinite(measured.Size.X) || !float.IsFinite(measured.Size.Y) || measured.Size.X < 0 || measured.Size.Y <= 0)
                     throw new InvalidOperationException("Navigation presentation returned invalid extents.");
-                rows[next++] = new(g, item, content, measured, new(0, y, width, measured.Size.Y));
+                rows[next++] = new(g, item, content, measured, new(rtl ? 0 : inset, y, rowWidth, measured.Size.Y));
                 y += measured.Size.Y;
             }
         }

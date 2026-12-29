@@ -41,16 +41,16 @@ internal static unsafe partial class BrowserRenderer
         }
         _frameTime = Environment.TickCount64;
         CompileLightPrograms();
-        PlanRepairs(data, background, canvasExtent);
+        Damage.PlanRepairs(data, background, canvasExtent);
         UpdateOutlines(data);
-        if (_repairs.Count == 0 && data.TextureUpdates.Count == 0)
+        if (Damage.Repairs.Count == 0 && data.TextureUpdates.Count == 0)
         {
             TrimModels();
             TrimLightGrids();
             return new(_timingSupported, 0, 0, 0, 0, 0, 0, 0, 0)
             {
                 VSyncEnabled = vsync, PresentationSequence = _sequence, PresentationMode = UiPresentationMode.Other,
-                RepaintHighlightActive = _outlines.Count > 0, RepaintHighlightDeadlineTicks = _outlineUntil
+                RepaintHighlightActive = Damage.Outlines.Count > 0, RepaintHighlightDeadlineTicks = Damage.OutlineUntil
             };
         }
 
@@ -103,7 +103,7 @@ internal static unsafe partial class BrowserRenderer
                     update.IsColorImage, update.PreserveColorChannels,
                     update.Format is UiTextureFormat.Rgba8Unorm or UiTextureFormat.Rgba8Srgb && IsOpaque(payload.Span));
         }
-        if (_repairs.Count != 0)
+        if (Damage.Repairs.Count != 0)
             RenderLists(0, new(data.DisplayPos.X, data.DisplayPos.Y, data.DisplaySize.X, data.DisplaySize.Y), 0, 0, data.DrawLists);
         var stats = End();
         TrimModels();
@@ -117,9 +117,9 @@ internal static unsafe partial class BrowserRenderer
         {
             PresentationIntervalSeconds = interval, PresentationTimestampTicks = now, VSyncEnabled = vsync,
             PresentationSequence = ++_sequence, PresentationMode = UiPresentationMode.Other,
-            RepaintBounds = _repairs.Bounds,
-            RepaintRegionCount = _repairs.Count, RepaintPixelCount = _repairs.Pixels,
-            RepaintHighlightActive = _outlines.Count > 0, RepaintHighlightDeadlineTicks = _outlineUntil,
+            RepaintBounds = Damage.Repairs.Bounds,
+            RepaintRegionCount = Damage.Repairs.Count, RepaintPixelCount = Damage.Repairs.Pixels,
+            RepaintHighlightActive = Damage.Outlines.Count > 0, RepaintHighlightDeadlineTicks = Damage.OutlineUntil,
             SpriteInstances = stats[2], MeshInstances = stats[3], MeshTriangles = stats[4], MeshDrawCalls = stats[5],
             ShadowDrawCalls = stats[6], MeshPostPasses = stats[7], MeshColorPixels = stats[10],
             MeshLightUploadBytes = _lightUploadBytes
@@ -149,12 +149,12 @@ internal static unsafe partial class BrowserRenderer
     {
         const int capacity = 256;
         DrawRecord* records = stackalloc DrawRecord[capacity];
-        int commandIndex = 0, count = target == 0 && _partial ? _repairs.Count : 0;
+        int commandIndex = 0, count = target == 0 && Damage.Partial ? Damage.Repairs.Count : 0;
         UiRect* areas = stackalloc UiRect[UiRepaintRegions.Capacity];
         for (int i = 0; i < count; i++)
-            areas[i] = _repairs[i];
+            areas[i] = Damage.Repairs[i];
         // Without a history, the next frame draws the whole canvas again. A paint group is always drawn as a whole.
-        bool onePass = _webGpu && (target != 0 || !_hasHistory) && StaysOpen(lists);
+        bool onePass = _webGpu && (target != 0 || !Damage.HasHistory) && StaysOpen(lists);
         Target(target, bounds.X, bounds.Y, bounds.Width, bounds.Height, width, height, (int)areas, count, onePass);
         for (int i = 0; i < lists.Count; i++)
         {
@@ -213,7 +213,7 @@ internal static unsafe partial class BrowserRenderer
                 if (command.Callback is { } callback) { callback(list, command); continue; }
                 if (count > 0 && command.ElementCount == 0)
                     continue;
-                uint mask = count > 0 ? RepairMask(_previous[commandIndex++].Bounds) : 1;
+                uint mask = count > 0 ? RepairMask(Damage.CommandBounds(commandIndex++)) : 1;
                 if (mask == 0)
                     continue;
                 var clip = command.ClipRect;
@@ -292,7 +292,7 @@ internal static unsafe partial class BrowserRenderer
         return true;
     }
 
-    // A partial frame has no callbacks, meshes or particles, and _previous has one entry for each command
+    // A partial frame has no callbacks, meshes or particles, and Damage has one entry for each command
     // with elements. Count them, so the next list still finds its own entries after this one is skipped.
     private static bool TouchesRepair(UiDrawList list, int first, out int commands)
     {
@@ -300,7 +300,7 @@ internal static unsafe partial class BrowserRenderer
         foreach (ref readonly var command in list.Commands.AsSpan())
         {
             if (command.ElementCount == 0) continue;
-            if (RepairMask(_previous[first + commands++].Bounds) != 0) return true;
+            if (RepairMask(Damage.CommandBounds(first + commands++)) != 0) return true;
         }
         return false;
     }

@@ -1,6 +1,6 @@
 schema: 1
 screen: MaterialFilters
-using: [Material, Dux, DemoScroll]
+using: [Material]
 state:
   NavigationDestination: { type: 'string?', initial: all }
   DirectAllSelected: true
@@ -12,7 +12,7 @@ state:
   DirectModalRailOpen: false
   ModalDestinationDrawerOpen: false
   InlineDestinationDrawerOpen: false
-  Artwork: { type: Material.SvgDocument }
+  Artwork: { type: SvgDocument }
   ArtworkTint: { type: color, initial: '#346656' }
   SummaryInteraction: { type: interactionSource }
   FilterButtonInteraction: { type: interactionSource }
@@ -32,31 +32,31 @@ state:
   TabScrollTarget: { type: 'float?', initial: null }
   TabScrollMaximum: { type: float, initial: 0 }
   RecentTabInteraction: { type: interactionSource }
-  FilterTabIndicator: { type: Material.TabIndicatorLayout }
+  FilterTabIndicator: { type: TabIndicatorLayout }
   GalleryItem: 1
-  GalleryHero: { type: Material.CarouselState }
-  GalleryHeroItems: { type: Material.CarouselItems }
+  GalleryHero: { type: CarouselState }
+  GalleryHeroItems: { type: CarouselItems }
   GalleryBrowseItem: 0
   GalleryFreeItem: 0
-  SwipePreviewState: { type: Material.SwipeToDismissBoxState }
+  SwipePreviewState: { type: SwipeToDismissBoxState }
   Refreshing: false
   RefreshDistance: { type: float, initial: 0 }
-  MatchRange: { type: Material.RangeSliderState }
+  MatchRange: { type: RangeSliderState }
   LowerMatchInteraction: { type: interactionSource }
   UpperMatchInteraction: { type: interactionSource }
   SelectedDate: ""
-  ReminderMinutes: { type: Material.ScrollFieldState }
-  ReminderItems: { type: Material.ScrollFieldItems }
+  ReminderMinutes: { type: ScrollFieldState }
+  ReminderItems: { type: ScrollFieldItems }
   ReminderInteraction: { type: interactionSource }
   MaskedInput: ""
   MaskedInputEnabled: true
   ShowMaskedInput: false
   SearchInvalid: false
-  TonalTextLayout: { type: Dux.TextInputLayoutState }
+  TonalTextLayout: { type: TextInputLayoutState }
   TonalLayoutSummary: ""
-  PreviewFont: { type: Dux.TypographyFonts }
+  PreviewFont: { type: TypographyFonts }
   PresetLabelProgress: { type: float, initial: 0 }
-  SampleParagraphLayout: { type: Dux.ParagraphLayoutState }
+  SampleParagraphLayout: { type: ParagraphLayoutState }
   SampleParagraphSummary: ""
   Reference: "AB12345678\r\nCD98765432\rEF12"
   Notes: Meet at North Square tomorrow.
@@ -80,42 +80,42 @@ state:
   SearchFieldInteraction: { type: interactionSource }
   MultilineQuery: ""
   SubmittedMultilineQuery: ""
-  MultilineSearchScroll: { type: Dux.TextScrollState }
-  NotesScroll: { type: Dux.TextScrollState }
-  NotesParagraph: { type: Dux.TextDisplayParagraphStyling }
+  MultilineSearchScroll: { type: TextScrollState }
+  NotesScroll: { type: TextScrollState }
+  NotesParagraph: { type: TextDisplayParagraphStyling }
   ReferenceCodeInteraction: { type: interactionSource }
-  ReferenceCodeStyling: { type: Dux.TextDisplayStyling }
-  SearchTransition: { type: Material.SearchBarState }
-  ContainedSearchTransition: { type: Material.SearchBarState }
-  DockedSearchTransition: { type: Material.SearchBarState }
-  GappedSearchTransition: { type: Material.SearchBarState }
+  ReferenceCodeStyling: { type: TextDisplayStyling }
+  SearchTransition: { type: SearchBarState }
+  ContainedSearchTransition: { type: SearchBarState }
+  DockedSearchTransition: { type: SearchBarState }
+  GappedSearchTransition: { type: SearchBarState }
   SearchBarOffset: { type: float, initial: 0 }
   SearchBarContentPosition: { type: float, initial: 0 }
-  ReportBarState: { type: Material.AppBarState }
+  ReportBarState: { type: AppBarState }
   ReportBarOffset: { type: float, initial: -12 }
   ReportBodyPosition: { type: float, initial: 0 }
   ReportBarMoves: true
   ExploreBottomBar: false
-  StandaloneBarBehavior: { type: Material.AppBarScrollBehavior }
+  StandaloneBarBehavior: { type: AppBarScrollBehavior }
   PresetScroll: { type: float, initial: 0 }
   PresetScrollTarget: { type: float, initial: 0 }
   PresetScrollMaximum: { type: float, initial: 0 }
   PreviewWidth: { type: float, initial: 0.5 }
   PreviewGrip: { type: interactionSource }
-  ScaffoldNotifications: { type: Material.SnackbarHostState }
-  FilterHelp: { type: Material.TooltipState }
-  FilterHelpPlacement: { type: Dux.PopupPositionProvider }
-  StandardSheetState: { type: Material.BottomSheetScaffoldState }
-  InlineSheetState: { type: Material.SheetState }
-  ModalSheetState: { type: Material.SheetState }
+  ScaffoldNotifications: { type: SnackbarHostState }
+  FilterHelp: { type: TooltipState }
+  FilterHelpPlacement: { type: PopupPositionProvider }
+  StandardSheetState: { type: BottomSheetScaffoldState }
+  InlineSheetState: { type: SheetState }
+  ModalSheetState: { type: SheetState }
   QuickActionsOpen: false
   FabPreviewChecked: false
   FabLabelExpanded: true
   FabVisible: true
   ToolbarsExpanded: true
   FilterToolbarAccessibilityCollapsed: false
-  ToolbarExit: { type: Material.FloatingToolbarState }
-  ToolbarScroll: { type: Material.FloatingToolbarScrollBehavior }
+  ToolbarExit: { type: FloatingToolbarState }
+  ToolbarScroll: { type: FloatingToolbarScrollBehavior }
   SplitOptionsSelected: false
   SurfaceSelected: false
   SurfaceChecked: false
@@ -127,15 +127,15 @@ state:
   SegmentInteraction: { type: interactionSource }
   QuickAction: ""
   QuickActionChecked: false
-  QuickAppBarMenu: { type: Material.AppBarMenuState }
-  Date: { type: Material.DatePickerState }
-  DateRange: { type: Material.DateRangePickerState }
-  DialogDate: { type: Material.DatePickerState }
+  QuickAppBarMenu: { type: AppBarMenuState }
+  Date: { type: DatePickerState }
+  DateRange: { type: DateRangePickerState }
+  DialogDate: { type: DatePickerState }
   DateDialogOpen: false
   AlertOpen: false
   BasicAlertOpen: false
-  Time: { type: Material.TimePickerState }
-  DialogTime: { type: Material.TimePickerState }
+  Time: { type: TimePickerState }
+  DialogTime: { type: TimePickerState }
   TimeDialogOpen: false
   VibrantTimeDialogOpen: false
   TimeDialogMode: 0
@@ -546,7 +546,7 @@ view:
                   - value: all
                     label: All files
                     content:
-                      Dux.Row:
+                      Row:
                         - spacing: 4
                           crossAxisAlignment: Center
                         - Text: { text: All files }
@@ -567,7 +567,7 @@ view:
                       BadgedBox:
                         content: { Icon: { symbol: Check } }
                         badge: { Badge: { text: "99+" } }
-            - Dux.Row:
+            - Row:
                 - spacing: 8
                 - Tab:
                     label: All files
@@ -602,7 +602,7 @@ view:
                       - { value: recent, label: Recent activity, symbol: More, leadingIcon: true }
                       - { value: downloads, label: Downloads, enabled: false }
                       - { value: alerts, label: Notifications, symbol: Check, iconOnly: true }
-            - Dux.Row:
+            - Row:
                 - spacing: 8
                 - OutlinedButton: { label: Scroll to start, onClick: ScrollTabsToStart }
                 - OutlinedButton: { label: Scroll to end, onClick: ScrollTabsToEnd }
@@ -1946,12 +1946,12 @@ view:
                 label: Cut corners
                 onClick: OpenSurfaceSummary
                 options: { cornerRadius: 18, cutCorners: true, border: { width: 1 }, shadowElevation: 3 }
-                content: { Dux.SizedBox: { width: 125, height: 48, child: { Text: { text: Cut corners } } } }
+                content: { SizedBox: { width: 125, height: 48, child: { Text: { text: Cut corners } } } }
             - Surface:
                 label: Hexagonal surface
                 onClick: OpenSurfaceSummary
                 options: { polygon: { sides: 6 }, border: { width: 1 }, shadowElevation: 3 }
-                content: { Dux.SizedBox: { width: 125, height: 48, child: { Text: { text: Hexagonal surface } } } }
+                content: { SizedBox: { width: 125, height: 48, child: { Text: { text: Hexagonal surface } } } }
             - Surface:
                 label: Notched surface
                 onClick: OpenSurfaceSummary
@@ -1967,7 +1967,7 @@ view:
                       - { x: 0, y: 1 }
                   shadowElevation: 3
                   border: { width: 1 }
-                content: { Dux.SizedBox: { width: 125, height: 48, child: { Text: { text: Notched surface } } } }
+                content: { SizedBox: { width: 125, height: 48, child: { Text: { text: Notched surface } } } }
             - Surface:
                 label: Individually rounded corners
                 onClick: OpenSurfaceSummary
@@ -1979,7 +1979,7 @@ view:
                     bottomStart: { radius: 8 }
                   border: { width: 1 }
                   shadowElevation: 3
-                content: { Dux.SizedBox: { width: 180, height: 48, child: { Text: { text: Individually rounded corners } } } }
+                content: { SizedBox: { width: 180, height: 48, child: { Text: { text: Individually rounded corners } } } }
             - SwipeToDismissBox:
                 label: Dismiss the suggestion
                 state: { ref: SwipePreviewState }

@@ -2,6 +2,61 @@
 
 Write Duxel views in YAML and save them as `.duxel` files. The `Duxel.Dsl` source generator compiles the views, typed state, and bindings into C# at build time. For package dependencies and themes, see [widget sets](widget-sets.md).
 
+## Start with common widgets
+
+This example uses matching 0.7.4 packages built from this checkout. For the published 0.7.3 packages, see [Quick Note](#run-quick-note).
+
+Save these three files in one directory on Windows or macOS. With a NuGet source containing the 0.7.4 packages, run `dotnet run`. See [which theme ships with the app](widget-sets.md#choose-themes-for-an-app).
+
+**Profile.csproj**
+
+~~~xml
+<Project Sdk="Microsoft.NET.Sdk">
+  <Sdk Name="Duxel.Dsl" Version="0.7.4" />
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+</Project>
+~~~
+
+**Profile.duxel**
+
+~~~yaml
+schema: 1
+screen: Profile
+state:
+  Name: "Duxel"
+  Alerts: true
+view:
+  Column:
+    - $spacing: 8
+    - Text: { text: Profile }
+    - TextField: { label: Name, value: { bind: Name } }
+    - Switch: { label: Notifications, value: { bind: Alerts } }
+    - Button: { label: Save, onClick: Save }
+~~~
+
+**Program.cs**
+
+~~~csharp
+using Duxel.App;
+using Duxel.Generated.Views;
+
+using var profile = ProfileView.Create(
+    onSave: state => Console.WriteLine(state.Name.Value),
+    requestFrame: DuxelApp.RequestFrame);
+DuxelApp.Run(DuxelApp.Options(profile.View, "Profile", 480, 320));
+~~~
+
+Omit `using` in a shared view. `Column`, `Row` and `SizedBox` arrange the layout. `Text`, `Switch` and `Button` follow the active theme. Change the theme on the existing view to keep its values and handlers.
+
+For a theme-specific control, qualify just that call, such as `Glass.Card`, or import `using: [Glass]`. Explicit imports and local components are checked first. A name with no match falls back to common widgets and layouts. Resolve a collision with a name like `Widget.Button` or `Glass.Button`. An explicit `using: []` disables the implicit lookup. Adding another theme package does not add a YAML import.
+
+The same rules apply to reference types in `state`. For example, the [shader sample](../samples/Duxel.Gallery/YamlExamples/MaterialShaderText.duxel) uses `type: ShaderBrush`. With `using: [Glass]` you can write `type: Toaster` as in the [notification sample](../samples/Duxel.Gallery/YamlExamples/GalleryGlassToaster.duxel). In the Gallery, press Ctrl+Space after `type:` to see the types available in the preview.
+
 ## Run Quick Note
 
 Install the [.NET 11 SDK](https://dotnet.microsoft.com/en-us/download/dotnet/11.0) and use a graphical desktop with Vulkan. Clone Duxel and run these commands from the repository root. Keep [the YAML view](../samples/fba/fluent_dsl_quickstart/QuickNote.duxel) beside [the C# entry file](../samples/fba/fluent_dsl_quickstart/app.cs). This Fluent 2 sample uses [Duxel.Dsl 0.7.3](https://www.nuget.org/packages/Duxel.Dsl/0.7.3). The package adds the adjacent `.duxel` files to the build and watcher.
@@ -32,19 +87,20 @@ Follow the [Quick Note Hot Reload example](../README.md#update-the-running-app-w
 
 ## Edit YAML in the Gallery
 
-Run `./run-gallery.ps1` and open **YAML playground → A live note**. You can also choose **Edit YAML** from a widget page. The Gallery includes 48 editable examples, including 21 for Liquid Glass. The [lesson list](../samples/Duxel.Gallery/GalleryYamlLessons.cs) maps each widget to a working `.duxel` file.
+Run `./run-gallery.ps1` and open **YAML playground → A live note**. You can also choose **Edit YAML** from a widget page. Among the 74 editable examples, **Widget themes** shows the common controls together. Open one control under **Common controls** to edit it on its own. The [lesson list](../samples/Duxel.Gallery/GalleryYamlLessons.cs) maps each widget to a working `.duxel` file.
 
 ~~~yaml
 schema: 1
 screen: GalleryNote
-using: [Dux, Fluent]
 state:
   Note: "Duxel"
 view:
   Column:
     - $spacing: 12
-    - Text: { style: Title2, text: "Quick note" }
-    - Input: { label: "Note", value: { bind: Note }, width: 280 }
+    - Text: { text: "Quick note" }
+    - TextField:
+        label: "Note"
+        value: { bind: Note }
     - Text: { text: { read: Note } }
     - Button: { label: "Save", onClick: Save }
 ~~~
@@ -53,7 +109,7 @@ view:
 2. Type in the **Note** field in the preview. The input writes to `Note` through `bind`. The next line reads that same state. Click **Save** to inspect the action name. The playground records the call. Your app supplies its handler in C#.
 3. Remove the closing brace on the last line. The diagnostic points to the edit and the last valid preview stays available. Restore the brace to continue. **Reset example** restores the selected lesson. **Copy YAML** copies your current source.
 
-![An incomplete Button mapping, property suggestions and the last working preview](images/gallery-yaml-completion.png)
+![A live note using Column, Text, TextField and Button without imports, alongside its preview](images/gallery-yaml-playground.png)
 
 ### What runs in NativeAOT
 
@@ -63,7 +119,7 @@ The [playground](../samples/Duxel.Gallery/GalleryYamlPreview.cs) parses the edit
 
 ## Use Duxel.Dsl
 
-In a file-based app, reference `Duxel.Dsl` and the widget set you intend to use. Use the same release version for all Duxel packages.
+The file-based examples below use the published **0.7.3** packages. That version requires explicit imports for short names. For 0.7.4, [start with common widgets](#start-with-common-widgets).
 
 For Fluent 2, add these directives and use `using: [Fluent, Dux]` in the `.duxel` view.
 
@@ -81,19 +137,7 @@ For Material 3, add these directives and use `using: [Material, Dux]` in the `.d
 
 Both use `DslHost.Run(options, args)` from `Duxel.Generated.Views`. When moving an existing app to a release that provides `Duxel.Dsl`, replace the `Duxel.FluentDsl` package reference with `Duxel.Dsl` and use the same release version for the widget packages. Keep the existing `.duxel` files and their imports. The previous `FluentDslHost.Run` entry point remains available for existing apps.
 
-A view can use both sets when the app references both widget packages. Qualify shared widget names, such as `Fluent.Text` and `Material.Text`, to choose the intended widget.
-
-For [Liquid Glass views](liquid-glass.md#write-a-yaml-view), reference `Duxel.Dsl` and `Duxel.LiquidGlass` at version 0.7.3 and import `using: [Dux, Glass]`. Use `Glass.Button` to disambiguate when multiple sets are in scope.
-
-~~~yaml
-schema: 1
-screen: Mixed
-using: [Fluent, Material, Dux]
-view:
-  Dux.Column:
-    - Fluent.Text: { text: Fluent title }
-    - Material.Text: { text: Material title }
-~~~
+For Liquid Glass in 0.7.3, reference `Duxel.Dsl` and `Duxel.LiquidGlass` at 0.7.3 and add `using: [Dux, Glass]`. The [0.7.4 view](liquid-glass.md#write-a-yaml-view) imports only `Glass`.
 
 For a reproducible build, pin both references as shown above. To follow the latest stable packages, use `@*` on **both** references. Use `@*-*` to include prereleases. [NuGet floating versions](https://learn.microsoft.com/en-us/nuget/concepts/dependency-resolution#floating-versions) can resolve different versions for different packages. Check the resolved versions before adopting an update. To refresh the restore, run this in the entry file directory and then start the app again.
 
@@ -111,7 +155,7 @@ On Linux, append `-- "$(fc-match -f '%{file}' sans-serif)"` here as well.
 
 The [FBA entry](../samples/fba/fluent_dsl/app.cs) sets `DuxelViewFiles=Views/**/*.duxel` to include all six screens. Use `#:include Actions/*.cs` for their C# actions. Both paths are relative to the entry file. You can also give `DuxelViewFiles` a semicolon-separated list of individual paths. The package forwards the YAML files to the compiler and watcher. Project-based apps can use `AdditionalFiles`.
 
-The same entry calls `DslHost.Run(options, args)` on both platforms. During the build, the package selects the desktop host for the current operating system or the explicit runtime identifier. On Linux it takes the installed font path from the command line.
+The same entry calls `DslHost.Run(options, args)` on each platform. During the build, the package selects the desktop host for the current operating system or the explicit runtime identifier. On Linux it takes the installed font path from the command line. The 0.7.4 source also selects the [AppKit and Metal host](macos.md) on macOS. Use matching packages built from that source for Mac support. Add `using: [Glass]` for short names of macOS-specific controls.
 
 | Open | Try | YAML |
 | --- | --- | --- |
@@ -139,18 +183,46 @@ These screenshots show the Windows FBA after using each sample.
 ```yaml
 schema: 1
 screen: Settings
-using: [Fluent]
 state:
+  Email: ""
   Status: Ready
 view:
-  Dux.Column:
-    - spacing: 12
-    - Input: { label: Email address, value: { bind: Email } }
+  Column:
+    - $spacing: 12
+    - TextField: { label: Email address, value: { bind: Email } }
     - Button: { label: Save, onClick: Save }
     - Text: { text: { read: Status } }
 ```
 
-`using: [Fluent, Dux]` lets you use names such as `Input` and `Column` within that file. You can also write qualified names such as `Fluent.Input`. Use a qualified name when imports make a short name ambiguous.
+See the [common controls](../samples/Duxel.Gallery/YamlExamples/GalleryWidgetThemes.duxel) and [radio group](../samples/Duxel.Gallery/YamlExamples/GalleryWidgetRadioGroup.duxel) examples for these properties.
+
+| Common control | YAML properties |
+| --- | --- |
+| `Text` | Set `text` to a string or `{ read: Name }`. |
+| `Button` | Use `label` and `onClick` for an action. Optionally mark the main action with `role: Primary`. |
+| `TextField` | `label`, a string binding in `value`, optional `maxLength` and `width` |
+| `Switch`, `Checkbox` | `label` and a boolean binding in `value` |
+| `Select` | `label`, `selection` and `items`. Each item has a `value` and `text`. |
+| `RadioGroup`, `SegmentedControl` | `label`, `selection` and `items`. Each item has a `value` and a `label`. |
+| `Slider` | `label` and a float binding in `value`, optional `minimum`, `maximum`, `step` and `width` |
+| `ProgressBar` | `label`, `progress` with a value from 0 to 1, optional `width` |
+
+In 0.7.4 this view follows the active theme. Use `Fluent.Input` for a Fluent 2 field. To use `Input` as a short name throughout a file, add `using: [Fluent]`. That import also makes `Button` a Fluent 2 control. Write `Widget.Button` to keep an individual button theme-aware.
+
+### Display two themes together
+
+Use `Text` when switching the active theme, even if the app references multiple packages. To display two designs at once, qualify those controls. This 0.7.4 example references both `Duxel.Fluent2` and `Duxel.Material3`.
+
+~~~yaml
+schema: 1
+screen: Mixed
+view:
+  Column:
+    - Fluent.Text: { text: Fluent title }
+    - Material.Text: { text: Material title }
+~~~
+
+### Theme-specific options and layout
 
 Use `Fluent.Menu` to attach a menu to your own `anchor` widget. Bind `expanded` to a boolean and `selected` to a string, and pass the available values through `choices`. To handle an outside press, Escape or an accessibility collapse, set `onDismissRequest` to an action that clears the open state when the menu should close. Set `useWindowWorkArea: true` to respect the host window's work area. `Dux.Menu` supports the same bindings and uses the active theme.
 
@@ -173,21 +245,21 @@ Prefix a built-in layout property with `$` to distinguish it from child widgets 
 ```yaml
 Column:
   - $spacing: 8
-  - Fluent.Text: { text: Title }
-  - Fluent.Text: { text: Description }
+  - Text: { text: Title }
+  - Text: { text: Description }
 ```
 
 | Widget | YAML properties |
 | --- | --- |
-| `Dux.Column`, `Dux.Row` | `children`, optional `spacing` |
-| `Dux.Padding` | `all`, `child` |
-| `Dux.Wrap` | `children`, optional `spacing` and `runSpacing` |
-| `Dux.UniformGrid` | `columns` (positive integer), `children`, optional `spacing` on both axes and `rowHeight` |
-| `Dux.Stack` | `children`, optional `fit` of `Loose`, `Expand`, or `Passthrough`. Give `Expand` a bounded width and height. Later children draw above earlier children. |
-| `Dux.SizedBox` | `child`, optional `width` and `height` |
-| `Dux.ScrollView` | `child`, optional `axis: Vertical`, `Horizontal`, or `Both`, optional `width` and `height`, and optional `allowMouseContentDrag: true` for vertical mouse dragging. Use `stableScrollbarGutter: true` to reserve space on each enabled axis so the viewport keeps its size as content changes. |
-| `Dux.PageSwitch` | `selected: { ref: Page }` references an integer state. `children` lists pages in order, starting at index 0. |
-| `Dux.Animate` | `active: { ref: Moving }` selects a visual pose for one child. See [Animate a widget](#animate-a-widget). |
+| `Column`, `Row` | `children`, optional `spacing` |
+| `Padding` | `all`, `child` |
+| `Wrap` | `children`, optional `spacing` and `runSpacing` |
+| `UniformGrid` | `columns` (positive integer), `children`, optional `spacing` on both axes and `rowHeight` |
+| `Stack` | `children`, optional `fit` of `Loose`, `Expand`, or `Passthrough`. Give `Expand` a bounded width and height. Later children draw above earlier children. |
+| `SizedBox` | `child`, optional `width` and `height` |
+| `ScrollView` | `child`, optional `axis: Vertical`, `Horizontal`, or `Both`, optional `width` and `height`, and optional `allowMouseContentDrag: true` for vertical mouse dragging. Use `stableScrollbarGutter: true` to reserve space on each enabled axis so the viewport keeps its size as content changes. Set `ownsWheelInput: true` to scroll before drawing the contents of a single pane, such as a menu. Leave it off if a child also handles the wheel. |
+| `PageSwitch` | `selected: { ref: Page }` references an integer state. `children` lists pages in order, starting at index 0. |
+| `Animate` | `active: { ref: Moving }` selects a visual pose for one child. See [Animate a widget](#animate-a-widget). |
 | `Fluent.Text` | `text` (literal or `read`), optional typography `style` and `options` |
 | `Fluent.Input`, `Fluent.Textarea` | `label`, `value` (string binding), optional `maxLength`, `width`, `textLayoutState`, `onTextLayout`, and `textGeometricTransform`. Textarea also accepts `height`. |
 | `Fluent.Switch`, `Fluent.Checkbox` | `label`, `value` (bool binding) |
@@ -201,11 +273,11 @@ Layout sizes and gaps accept finite, nonnegative numbers. `UniformGrid` needs a 
 
 `PageSwitch` creates the selected page on demand and disposes it when the selection changes. Bind a tab row or navigation control to the same state with `{ bind: Page }`. Store values that should survive navigation in the parent screen's `state`. [Working page switch example](../samples/Duxel.Material3.Sample/MaterialFilters.duxel)
 
-To supply a display formatter, declare `Formatter: { type: Dux.TextDisplayTransformation }` in `state` and set `displayTransformation: { ref: Formatter }` on `Fluent.Input` or `Fluent.Textarea`. Pass the callback to the generated `Create(inputFormatter: ...)` method. Its edits affect the displayed value. The binding holds the source text.
+To supply a display formatter, declare `Formatter: { type: TextDisplayTransformation }` in `state` and set `displayTransformation: { ref: Formatter }` on `Fluent.Input` or `Fluent.Textarea`. Pass the callback to the generated `Create(inputFormatter: ...)` method. Its edits affect the displayed value. The binding holds the source text.
 
-To style part of an editor's displayed text, declare `Styler: { type: Dux.TextDisplayStyling }` in `state` and set `displayStyling: { ref: Styler }`. Provide the callback with `Create(inputStyler: ...)`. It receives the text after the formatter runs, and returns the displayed UTF-16 ranges to style.
+To style part of an editor's displayed text, declare `Styler: { type: TextDisplayStyling }` in `state` and set `displayStyling: { ref: Styler }`. Provide the callback with `Create(inputStyler: ...)`. It receives the text after the formatter runs, and returns the displayed UTF-16 ranges to style.
 
-For paragraph formatting, declare `Paragraph: { type: Dux.TextDisplayParagraphStyling }` and set `displayParagraphStyling: { ref: Paragraph }` on `Fluent.Input` or `Fluent.Textarea`. Pass `Create(inputParagraph: ...)` a callback that returns `UiTextParagraphStyleRange` values. In a textarea, a range can start a new visual line while the bound text retains its original line breaks. For a single-line input, specify one range across the entire displayed value.
+For paragraph formatting, declare `Paragraph: { type: TextDisplayParagraphStyling }` and set `displayParagraphStyling: { ref: Paragraph }` on `Fluent.Input` or `Fluent.Textarea`. Pass `Create(inputParagraph: ...)` a callback that returns `UiTextParagraphStyleRange` values. In a textarea, a range can start a new visual line while the bound text retains its original line breaks. For a single-line input, specify one range across the entire displayed value.
 
 When the callback sets a paragraph line height, it can also set `LineHeightStyle = new(UiLineHeightAlignment.Center, UiLineHeightTrim.Both)` to center the glyphs and trim the extra space above the first line and below the last line.
 
@@ -243,18 +315,17 @@ Set `inputOptions: { preserveLineBreaks: true }` on a Fluent `TextField` to keep
 
 For a multiline `Textarea`, set `preserveLineBreaks: true` directly on the widget. In C#, set `UiMultilineInputOptions.PreserveLineBreaks`. The editor keeps CRLF and bare CR in the bound value and clipboard and starts a new row at LF.
 
-Declare `EditorLayout: { type: Dux.TextInputLayoutState }` under `state` and pass `textLayoutState: { ref: EditorLayout }` to an editor. `onTextLayout` names an action that runs after line and caret geometry is available in the state. C# uses `UiInputOptions` or `UiMultilineInputOptions` with `TextLayoutState` and `OnTextLayout`.
+Declare `EditorLayout: { type: TextInputLayoutState }` under `state` and pass `textLayoutState: { ref: EditorLayout }` to an editor. `onTextLayout` names an action that runs after line and caret geometry is available in the state. C# uses `UiInputOptions` or `UiMultilineInputOptions` with `TextLayoutState` and `OnTextLayout`.
 
 ## Reuse a widget from another .duxel file
 
-Declare a reusable widget with `component`. A view in the same project can place it by name, like any other widget. Each file declares its own widget groups.
+Declare a reusable widget with `component`. Views in the same project can place it by name. Both files below use common controls and layouts without imports in 0.7.4.
 
 `StatusCard.duxel`
 
 ```yaml
 schema: 1
 component: StatusCard
-using: [Dux, Fluent]
 inputs:
   Title: string
   Enabled: { type: bool, bind: true }
@@ -273,7 +344,6 @@ view:
 ```yaml
 schema: 1
 screen: Settings
-using: [Dux, Fluent]
 state:
   WifiEnabled: true
   BluetoothEnabled: false
@@ -335,7 +405,6 @@ view:
 ```yaml
 schema: 1
 screen: Motion
-using: [Dux, Fluent]
 state:
   Moving: false
 view:
@@ -362,7 +431,7 @@ Ordinary apps keep VSync enabled and draw when input, a resize, a view update, o
 
 ## Validate a candidate package
 
-From the repository root, use PowerShell 7 to build the Fluent 2 examples and the standalone Material 3 and Liquid Glass fixtures against a freshly packed `Duxel.Dsl` candidate. Use a new output directory for each run so package caches start empty.
+From the repository root, use PowerShell 7 to build the Fluent 2 examples and the Material 3 and Liquid Glass fixtures against a freshly packed `Duxel.Dsl` candidate. Use a new output directory for each run so package caches start empty.
 
 ```powershell
 ./scripts/Test-DslPackage.ps1 -CandidateVersion 0.0.0-ci.1 -OutputDirectory ./artifacts/dsl-candidate
@@ -370,4 +439,4 @@ From the repository root, use PowerShell 7 to build the Fluent 2 examples and th
 
 Omit `-CandidateVersion` to verify the public versions referenced by the Fluent 2 examples. Add `-Run` on a desktop with Vulkan to check that the apps start.
 
-To test an unpublished host update, pack the shared runtime, both desktop hosts, and all three widget sets into the same directory as `Duxel.Dsl`. Pass that directory as `-CandidateFeed` along with the DSL package version.
+To test an unpublished host update, pack the shared runtime, the three desktop hosts and the three widget sets into the same directory as `Duxel.Dsl`. Pass that directory as `-CandidateFeed` along with the DSL package version.

@@ -1,6 +1,6 @@
 schema: 1
 screen: GalleryGlassTabs
-using: [Dux, Glass]
+using: [Glass]
 state:
   Period: { type: 'string?', initial: week }
 view:

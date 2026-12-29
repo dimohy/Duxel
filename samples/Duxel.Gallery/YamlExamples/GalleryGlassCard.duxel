@@ -1,6 +1,6 @@
 schema: 1
 screen: GalleryGlassCard
-using: [Dux, Glass]
+using: [Glass]
 state:
   Enabled: true
 view:

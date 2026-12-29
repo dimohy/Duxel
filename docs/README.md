@@ -8,7 +8,8 @@ Start at the [Gallery launch commands](../README.md#run-the-gallery) to try a wi
 | --- | --- |
 | [Write a YAML view](dsl.md) | Quick Note, bindings, actions, reusable views and Hot Reload |
 | [Build a C# app](getting-started-fba.md) | A shared UI with platform-specific hosts |
-| [Select packages](widget-sets.md) | Hosts, Fluent 2, Material 3, Liquid Glass and mixed views |
+| [Select packages](widget-sets.md) | Common controls, platform defaults and optional theme packages |
+| [Run on macOS](macos.md) | AppKit, Core Text, Metal, desktop controls and Gallery verification |
 | [Run in a browser](browser.md) | Open the [web Gallery](https://duxel.slogs.dev/gallery/?lang=en), publish HTML and test WebGPU and WebGL 2 |
 | [Local speech recognition](speech.md) | Transcribe short Korean and English utterances with Vulkan, WebGPU or WebAssembly SIMD |
 | [Explore the Gallery](gallery-navigation.md) | Try the immediate-mode GUI, explore widget APIs and copy working examples |
@@ -16,7 +17,7 @@ Start at the [Gallery launch commands](../README.md#run-the-gallery) to try a wi
 | [Build a code editor or formatted label](widget-sets.md#code-editor-and-formatted-labels) | Completion, parameter help, Markdown and colored text |
 | [Compare rendering approaches](rendering.md#read-the-rendering-experiments) | Use a baseline and interpret the measurements |
 | [Look up Material 3 behavior](material3-coverage.md) | 152 component names, styles, input and accessibility |
-| [Use Liquid Glass](liquid-glass.md) | 20 widgets, a page transition, 76 examples, C# and YAML |
+| [Use Liquid Glass](liquid-glass.md) | 34 macOS 27 controls, appearance, glass effects, C# and YAML |
 | [Run a desktop example](fba-run-samples.md) | Calculator, notepad, virtual list and animated canvas |
 | [Set up Linux or WSLg](linux-platform.md) | X11, Vulkan, fonts and text input |
 | [Publish with NativeAOT](native-aot.md) | Publish commands and measured x64 executable sizes |

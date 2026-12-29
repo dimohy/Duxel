@@ -2,7 +2,7 @@
 
 Explore Duxel's controls, SVG and Markdown examples, layout tools, and C# samples in a Windows desktop app. The gallery supports English, Korean, Japanese, and Simplified Chinese.
 
-Choose Liquid Glass above the search box to explore 20 widgets and the SweepPage transition. [Try the ActionButton example](https://duxel.slogs.dev/gallery/?lang=en&page=Liquid%20Glass%20%2F%20ActionButton).
+Use **Widget themes** to switch the same example between Fluent 2, Material 3 and Liquid Glass (macOS 27). To change the sidebar and toolbar separately, open **Settings → Gallery theme**. [Try the ActionButton example](https://duxel.slogs.dev/gallery/?lang=en&page=Liquid%20Glass%20%2F%20ActionButton).
 
 Race through the eight gates in Moonlake or orbit the islands in Windpost 3D. Gallery restores `Duxel.Game` and `Duxel.Scenes` automatically. [Open the editor and the game sources](https://github.com/dimohy/Duxel.Game).
 

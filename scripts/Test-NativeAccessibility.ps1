@@ -1,7 +1,7 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)][string] $Binary,
-    [Parameter(Mandatory)][ValidateSet('Popover', 'PopupInput', 'Toolbar', 'SearchBox', 'List', 'ListRetirement', 'Markdown', 'Persona', 'Label', 'Radio', 'Toggle', 'Accordion', 'Avatar', 'Presence', 'Card', 'CardFloating', 'Breadcrumb', 'AvatarGroup', 'Dropdown', 'Combobox', 'Announcement', 'MessageBar')][string] $Profile,
+    [Parameter(Mandatory)][ValidateSet('Popover', 'PopupInput', 'Toolbar', 'SearchBox', 'List', 'ListRetirement', 'Markdown', 'Persona', 'Label', 'Radio', 'Toggle', 'Accordion', 'Avatar', 'Presence', 'Card', 'CardFloating', 'Breadcrumb', 'AvatarGroup', 'Dropdown', 'Combobox', 'Announcement', 'MessageBar', 'MenuScroll')][string] $Profile,
     [Parameter(Mandatory)][string] $OutputDirectory,
     [string] $ExpectedFramework = '.NET 11.0.0',
     [ValidateRange(5, 60)][int] $TimeoutSeconds = 45
@@ -19,7 +19,9 @@ if ($outputRoot.StartsWith($binaryRoot + [IO.Path]::DirectorySeparatorChar, [Str
     throw 'OUTPUT_INSIDE_BINARY_DIRECTORY'
 }
 if ([string]::IsNullOrWhiteSpace($ExpectedFramework)) { throw 'EXPECTED_FRAMEWORK_REQUIRED' }
+$clientMode = if ($Profile -eq 'MenuScroll') { 'uia-menu-scroll-client-pid' } else { 'uia-client-pid' }
 $hostMode, $readyPrefix = switch ($Profile) {
+    'MenuScroll' { 'uia-menu-scroll-host'; 'UIA_MENU_HOST_READY ' }
     'Announcement' { 'uia-announcement-host'; 'UIA_ANNOUNCEMENT_HOST_READY ' }
     'MessageBar' { 'uia-messagebar-host'; 'UIA_ANNOUNCEMENT_HOST_READY ' }
     'Popover' { 'uia-popover-host'; 'UIA_POPOVER_HOST_READY ' }
@@ -107,13 +109,13 @@ try {
         $ready = @(Get-Content -LiteralPath $path | Where-Object { $_.StartsWith($readyPrefix, [StringComparison]::Ordinal) }).Count -gt 0
         if (-not $ready) { Start-Sleep -Milliseconds 20 }
     }
-    $clientEntry = Start-OwnedProcess 'client' @((Join-Path $outputRoot 'client'), 'uia-client-pid', [string]$hostEntry.Id)
+    $clientEntry = Start-OwnedProcess 'client' @((Join-Path $outputRoot 'client'), $clientMode, [string]$hostEntry.Id)
     while (-not $clientEntry.Process.HasExited) { Assert-TimeBudget; Start-Sleep -Milliseconds 20 }
     if ($clientEntry.Process.ExitCode -ne 0) { throw 'CLIENT_TEST_EXIT' }
     while (-not $hostEntry.Process.HasExited) { Assert-TimeBudget; Start-Sleep -Milliseconds 20 }
     if ($hostEntry.Process.ExitCode -ne 0) { throw 'HOST_TEST_EXIT' }
     $results.host = Read-Result 'host' $hostMode
-    $results.client = Read-Result 'client' 'uia-client-pid'
+    $results.client = Read-Result 'client' $clientMode
     if ((Get-FileHash -LiteralPath $binaryPath -Algorithm SHA256).Hash -ne $binaryHash -or
         (Get-FileHash -LiteralPath $hostExecutable -Algorithm SHA256).Hash -ne $hostHash) { throw 'EXECUTABLE_CHANGED' }
     $status = 'passed'

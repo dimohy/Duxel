@@ -5,6 +5,11 @@ internal static class GalleryApiGuide
     // Navigation keys are stable even when a legacy page title or the UI language changes.
     internal static string[] Keys(string key, GalleryDestinationKind kind)
     {
+        if (key.StartsWith(SharedControlPage.Prefix, StringComparison.Ordinal))
+            return [key];
+        if (key == SharedWidgetsPage.PageTitle)
+            return ["Widget.Theme", "Widget.Text", "Widget.Button", "Widget.Checkbox", "Widget.Switch",
+                "Widget.TextField", "Widget.Slider", "Widget.Select", "Widget.RadioGroup", "Widget.SegmentedControl", "Widget.ProgressBar"];
         if (kind == GalleryDestinationKind.Fluent)
         {
             var primary = "Fluent." + key;
@@ -22,6 +27,8 @@ internal static class GalleryApiGuide
         }
         if (key.StartsWith(GlassGallery.Prefix, StringComparison.Ordinal))
             return GlassGallery.ForPage(key).Apis;
+        if (key.StartsWith(DeskGallery.Prefix, StringComparison.Ordinal))
+            return DeskGallery.All.Single(entry => entry.Page == key).Apis;
         const string material = "Material 3 / ";
         if (key.StartsWith(material, StringComparison.Ordinal))
         {
@@ -52,10 +59,10 @@ internal static class GalleryApiGuide
             "가상 목록" => ["Dux.VirtualList"],
             "가상 그리드" => ["Dux.VirtualGrid"],
             "컨테이너" => ["Dux.Row", "Dux.Column", "Dux.Wrap", "Dux.SplitView"],
-            "위젯 배치" => ["Dux.Stack", "Dux.Positioned", "Dux.Align"],
+            "위젯 배치" => ["Widget.Button", "Widget.Checkbox", "Widget.Slider", "Widget.TextField", "Dux.SizedBox", "Dux.Stack", "Dux.Positioned", "Dux.Align"],
             "배치 통합" => ["Dux.Overflow", "Fluent.TabList", "Fluent.Menu"],
-            "팝업 입력" => ["Fluent.Popover", "Fluent.Input", "Fluent.Dialog"],
-            "입력·IME" => ["Fluent.Input", "Fluent.Textarea", "Fluent.Field"],
+            "팝업 입력" => ["Widget.Button", "Fluent.Popover", "Fluent.Dialog"],
+            "입력·IME" => ["Widget.TextField", "Fluent.Textarea", "Fluent.Field"],
             "공휴일 제공자" => ["Dux.Calendar", "Dux.DatePicker"],
             "선택 목록" => ["Fluent.Dropdown", "Fluent.Combobox", "Fluent.TagPicker"],
             "Fluent" => ["Fluent.Button", "Fluent.Checkbox", "Fluent.Switch", "Fluent.Slider"],

@@ -55,7 +55,12 @@ internal static partial class GallerySite
             new("Observer Korean", BrowserApp.Typography.Bold) { PlatformBackend = BrowserApp.Text, PlatformWeight = 700 }
         ]);
         _gallery = new(new ObserverServices(BrowserApp.Images, svg, BrowserApp.Typography), language: language,
-            requestLanguage: locale => Navigate(GalleryText.Tag(locale), _gallery!.SelectedPage ?? ""));
+            requestLanguage: locale => Navigate(GalleryText.Tag(locale), _gallery!.SelectedPage ?? ""),
+            requestGalleryTheme: theme => SetQuery("galleryTheme", theme.Name));
+        var saved = Query("galleryTheme");
+        _gallery.GalleryTheme = Widget.Themes.FirstOrDefault(theme => theme.Name == saved) ?? Widget.DefaultTheme;
+        if (Query("widgetTheme") is { Length: > 0 } selected)
+            _gallery.WidgetTheme = Widget.GetTheme(selected);
         // Keep saved Gallery routes valid alongside the public, language-neutral link.
         var page = Query("page") switch
         {
@@ -99,6 +104,9 @@ internal static partial class GallerySite
 
     [JSImport("query", "duxel")]
     private static partial string Query(string key);
+
+    [JSImport("setQuery", "duxel")]
+    private static partial void SetQuery(string key, string value);
 
     [JSImport("navigate", "duxel")]
     private static partial void Navigate(string lang, string page);

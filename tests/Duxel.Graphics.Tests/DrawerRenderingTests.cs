@@ -5,7 +5,7 @@ internal static class DrawerRenderingTests
     internal static void Run(string output, Action<bool, string> check)
     {
         Directory.CreateDirectory(output);
-        using var fixture = new PresentationReuseTests.Fixture(1, true, PresentationTestPlatform.Create(640, 640));
+        using var fixture = new PresentationReuseTests.Fixture(1, true, PresentationTestPlatform.CreatePixelSized(640, 640));
         fixture.Context.SetTheme(UiCompiledDesign.Windows11Dark.Theme);
         using var tree = new UiAccessibilityTree();
         fixture.Context.SetAccessibilityTree(tree);

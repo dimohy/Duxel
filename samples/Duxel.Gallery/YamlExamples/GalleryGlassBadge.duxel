@@ -1,6 +1,6 @@
 schema: 1
 screen: GalleryGlassBadge
-using: [Dux, Glass]
+using: [Glass]
 view:
   Badge:
     text: "New"

@@ -8,7 +8,7 @@ internal sealed record GlassDemo(string Caption, GallerySample<UiWidget> Sample)
 internal static partial class GlassExamples
 {
     private static GlassDemo Demo(string caption, Func<UiWidget> create,
-        GlassBackdrop backdrop = GlassBackdrop.Grid, float? height = null,
+        GlassBackdrop backdrop = GlassBackdrop.Plain, float? height = null,
         [CallerArgumentExpression(nameof(create))] string expression = "")
     {
         // Capture the factory that actually runs. Remove the catalog indentation from multiline examples.
@@ -19,8 +19,13 @@ internal static partial class GlassExamples
             body[i] = body[i][Math.Min(indent, body[i].Length)..];
         var source = string.Join('\n', body).Replace("GalleryText.RegionalCultureName",
             GallerySample.String(GalleryText.RegionalCultureName), StringComparison.Ordinal);
-        var sample = GallerySample.Create(create, setup: "using Duxel.Core;\nusing Duxel.LiquidGlass;",
-            expression: source, previewHost: widget => new GlassPreview(widget, backdrop, height));
+        UiWidget Preview(UiWidget widget)
+        {
+            var preview = new GlassPreview(widget, backdrop, height);
+            return backdrop == GlassBackdrop.Wallpaper ? Dux.PaintBehind(preview, DeskSettings.PaintWallpaper) : preview;
+        }
+        var sample = GallerySample.Example(create, imports: "using Duxel.Core;\nusing Duxel.LiquidGlass;",
+            expression: source, previewHost: Preview);
         return new(caption, sample);
     }
 }

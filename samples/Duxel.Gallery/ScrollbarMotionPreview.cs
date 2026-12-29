@@ -9,10 +9,10 @@ internal sealed class ScrollbarMotionPreview : UiWidget
 
     protected override IUiView Build(UiBuildContext context) => context.Child("scrollbar", () =>
         Dux.Column(new(Spacing : 10, MainAxisSize : UiMainAxisSize.Min),
-            Fluent.Subtitle2(GalleryText.Get("Scrollbar fade")),
+            Widget.Text(GalleryText.Get("Scrollbar fade"), UiTextRole.Subtitle),
             Dux.Wrap(new(Spacing : 8, RunSpacing : 8),
-                Fluent.Button(GalleryText.Get("Reveal scrollbar"), () => _scrollOffset++),
-                Fluent.Switch(GalleryText.Get("Reduced motion"), _reducedMotion.Binding)),
+                Widget.Button(GalleryText.Get("Reveal scrollbar"), () => _scrollOffset++),
+                Widget.Switch(GalleryText.Get("Reduced motion"), _reducedMotion.Binding)),
             new Track(this)));
 
     private sealed class Track(ScrollbarMotionPreview owner) : UiControlWidget

@@ -27,7 +27,7 @@ internal sealed class TabOverflowExamples : UiWidget, IGallerySourcePage
         var box = boxDefinition.Value;
         var sample = GallerySample.Create(() => Dux.Column(new(Spacing : 12, MainAxisSize : UiMainAxisSize.Min),
             box, new TabOverflowBodies(tabs, items, counts),
-            Fluent.Caption1(() => string.Format(GalleryText.Get("Selected value: {0}"),
+            Widget.Text(() => string.Format(GalleryText.Get("Selected value: {0}"),
                 items.FirstOrDefault(item => item.Value == _value.Value).Label ?? GalleryText.Get("None selected")))));
         var factory = sample.Source;
         var declaration = GallerySample.LocalizeSource(GalleryPageSource.Declaration(nameof(TabOverflowBodies)));
@@ -46,20 +46,20 @@ internal sealed class TabOverflowExamples : UiWidget, IGallerySourcePage
                 + itemsDefinition.Source + "\n" + tabsDefinition.Source + "\n\n" + boxDefinition.Source + "\n\n" + factory + "\n\n" + declaration;
         });
         Samples = [sample];
-        var width = Fluent.Button(GalleryText.Format("Tab width: {0}", 160));
+        var width = Widget.Button(GalleryText.Format("Tab width: {0}", 160));
         width.Activated = () =>
         {
             var next = box.Options.Width == 160 ? 520 : 160;
             box.Options = box.Options with { Width = next };
             width.Label = GalleryText.Format("Tab width: {0}", next);
         };
-        var direction = Fluent.Button(GalleryText.Format("Tab direction: {0}", "LTR"));
+        var direction = Widget.Button(GalleryText.Format("Tab direction: {0}", "LTR"));
         direction.Activated = () =>
         {
             tabs.Options = tabs.Options with { RightToLeft = !tabs.Options.RightToLeft };
             direction.Label = GalleryText.Format("Tab direction: {0}", tabs.Options.RightToLeft ? "RTL" : "LTR");
         };
-        var orientation = Fluent.Button(GalleryText.Format("Tab orientation: {0}", GalleryText.Get("Horizontal")));
+        var orientation = Widget.Button(GalleryText.Format("Tab orientation: {0}", GalleryText.Get("Horizontal")));
         orientation.Activated = () =>
         {
             var vertical = !tabs.Options.Vertical;
@@ -69,7 +69,7 @@ internal sealed class TabOverflowExamples : UiWidget, IGallerySourcePage
         };
         _root = Dux.Column(new(Spacing : 12, MainAxisSize : UiMainAxisSize.Min),
             Fluent.Divider(GalleryText.Get("Tab overflow and panels")),
-            Fluent.Body1(GalleryText.Get("Choose a hidden tab from the overflow menu to switch its header and panel together. The panel keeps its counter.")),
+            Widget.Text(GalleryText.Get("Choose a hidden tab from the overflow menu to switch its header and panel together. The panel keeps its counter.")),
             Dux.Wrap(new(Spacing : 8, RunSpacing : 8), width, direction, orientation), sample);
         OwnChild("root", _root);
     }

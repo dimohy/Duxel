@@ -1,0 +1,12 @@
+schema: 1
+screen: GalleryDeskSheet
+using: [Glass]
+state:
+  Open: false
+view:
+  Column:
+    - Switch: { label: "Open sheet", value: { bind: Open } }
+    - Sheet:
+        title: "Display options"
+        open: { bind: Open }
+        content: { Text: { text: "The window behind this sheet is inactive until you close it." } }

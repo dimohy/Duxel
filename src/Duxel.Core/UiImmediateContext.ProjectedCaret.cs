@@ -4,12 +4,18 @@ namespace Duxel.Core;
 
 public sealed partial class UiImmediateContext
 {
-    private void PaintInputCaret(UiRect caret, UiColor color, UiRect clip)
+    private void PaintInputCaret(UiRect caret, UiColor color, UiRect clip, bool rounded = false)
     {
         var rect = KeepProjectedCaretVisible(caret, clip, out var camera);
+        void Paint()
+        {
+            if (rounded) _builder.AddRectFilledRounded(rect, color, _whiteTexture, rect.Width / 2, clip);
+            else _builder.AddRectFilled(rect, color, _whiteTexture, clip);
+        }
+
         if (camera is not { WriteDepth: true } scene)
         {
-            _builder.AddRectFilled(rect, color, _whiteTexture, clip);
+            Paint();
             return;
         }
 
@@ -22,7 +28,7 @@ public sealed partial class UiImmediateContext
             WriteDepth = false
         };
         if (BeginLayer(GetID("##input-caret-depth"), new(false, 1, default) { Scene3D = scene }))
-            _builder.AddRectFilled(rect, color, _whiteTexture, clip);
+            Paint();
         EndLayer();
     }
 

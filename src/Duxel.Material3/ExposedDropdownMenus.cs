@@ -415,14 +415,25 @@ public static partial class Material
         public static float MeasureItem(UiControlContext context, UiMenuItemContent content)
             => DropdownMenuPresentation.MeasureItem(context, PresentItem(content));
         public static float MeasureItemHeight(UiControlContext context, UiMenuItemContent content, float width, UiMenuOptions options)
-            => DropdownMenuPresentation.MeasureItemHeight(context, PresentItem(content), width, options);
+            => DropdownMenuPresentation.MeasureItemHeight(context, FitItem(context, content, width), width, options);
         public static void PaintSurface(UiControlContext context, UiRect bounds) => DropdownMenuPresentation.PaintSurface(context, bounds);
         public static void PaintItem(UiControlContext context, string label, UiRect bounds, UiButtonInteraction interaction, UiMenuOptions options)
             => DropdownMenuPresentation.PaintItem(context, label, bounds, interaction, options);
         public static void PaintItem(UiControlContext context, UiMenuItemContent content, UiRect bounds, UiButtonInteraction interaction, UiMenuOptions options)
-            => DropdownMenuPresentation.PaintItem(context, PresentItem(content), bounds, interaction, options);
+            => DropdownMenuPresentation.PaintItem(context, FitItem(context, content, bounds.Width), bounds, interaction, options);
         public static void PaintFocus(UiControlContext context, UiRect bounds, UiButtonInteraction interaction, UiMenuOptions options)
             => DropdownMenuPresentation.PaintFocus(context, bounds, interaction, options);
+
+        // A selection's description can use the supporting line. Keep the choice readable
+        // when the trailing column would squeeze its name into several short fragments.
+        private static UiMenuItemContent FitItem(UiControlContext context, UiMenuItemContent content, float width)
+        {
+            var row = PresentItem(content);
+            return row is { SecondaryContent: { } detail, SubText: null, Slots: null }
+                && DropdownMenuPresentation.MeasureItem(context, row) > width
+                ? row with { SubText = detail, SecondaryContent = null }
+                : row;
+        }
 
         private static UiMenuItemContent PresentItem(UiMenuItemContent content)
             => content.ItemStyle is MenuItemDefinition || content.Slots?.SelectedLeading is not null

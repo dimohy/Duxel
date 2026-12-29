@@ -174,6 +174,7 @@ internal sealed class TypographyPage : UiWidget, IGallerySourcePage
     private readonly UiState<bool> _rightToLeft = new(false);
     private UiInlineText? _directionExample;
     private UiMessageBarBodyWidget? _ownedDirectionExample;
+    internal Action<Uri> OpenLink { get; set; } = UiLinkNavigation.OpenExternal;
 
     internal bool DirectionReady(bool expected)
         => _rightToLeft.Value == expected && _directionExample?.RightToLeft == expected
@@ -206,9 +207,10 @@ internal sealed class TypographyPage : UiWidget, IGallerySourcePage
         var rotatedTitle = Fluent.MessageBarTitle(GalleryText.Get("Rotated title"));
         rotatedTitle.Margin = new(4);
         rotatedTitle.Transform = new(RotationDegrees: 15);
+        var openLink = OpenLink;
         var ownedSample = GallerySample.Create(() => Dux.SizedBox(Fluent.MessageBarBody(GalleryText.Get("abc אב גד 123 / text and بِت لا"), rotatedTitle,
-            Fluent.Link(GalleryText.Get("Live link"), new Uri("https://github.com/dimohy/Duxel"), UiLinkNavigation.OpenExternal)), width: 320),
-            setup: "var rotatedTitle = Fluent.MessageBarTitle(" + GallerySample.String(GalleryText.Get("Rotated title")) + ");\nrotatedTitle.Margin = new(4);\nrotatedTitle.Transform = new(RotationDegrees: 15);");
+            Fluent.Link(GalleryText.Get("Live link"), new Uri("https://github.com/dimohy/Duxel"), openLink)), width: 320),
+            setup: "Action<Uri> openLink = UiLinkNavigation.OpenExternal;\nvar rotatedTitle = Fluent.MessageBarTitle(" + GallerySample.String(GalleryText.Get("Rotated title")) + ");\nrotatedTitle.Margin = new(4);\nrotatedTitle.Transform = new(RotationDegrees: 15);");
         _ownedDirectionExample = (UiMessageBarBodyWidget)ownedSample.Preview.Child!;
         var ownedFactory = ownedSample.Source;
         ownedSample.BindSource(() => _rightToLeft.Value, rtl => ownedFactory

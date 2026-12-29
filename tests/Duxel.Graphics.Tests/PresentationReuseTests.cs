@@ -59,6 +59,8 @@ internal static class PresentationReuseTests
                     var metrics = candidate.Renderer.LastFrameMetrics;
                     Check(candidate.Renderer.ValidationDamageOwnershipIsConsistent()
                         && control.Renderer.ValidationDamageOwnershipIsConsistent(), prefix + " retains exact snapshot reader ownership");
+                    Check(candidate.Renderer.ValidationImageFencesAreUnique()
+                        && control.Renderer.ValidationImageFencesAreUnique(), prefix + " tracks only the current image of each frame fence");
                     Check(metrics.DrawDataFrameId == candidate.LastFrameId, prefix + " acknowledges the current CPU frame");
                     if (expectReuse is { } reuse)
                         Check(metrics.PresentationReused == reuse, prefix + " has the required reuse outcome");
@@ -583,6 +585,22 @@ internal static class PresentationReuseTests
 
     internal static void RunPacing(Action<bool, string> check)
     {
+        // Three swapchain images rotate over two CPU frame slots. Reusing
+        // slot A for image 2 must not make image 0 wait on its new submission.
+        var slotA = new Fence(1);
+        var slotB = new Fence(2);
+        Span<Fence> owners = [slotA, slotB, default];
+        VulkanRendererBackend.ReleaseCompletedImageFence(owners, slotA);
+        owners[2] = slotA;
+        check(owners[0].Handle == 0 && owners[1].Handle == slotB.Handle,
+            "recycling a frame fence releases its former image and preserves a different in-flight owner");
+        VulkanRendererBackend.ReleaseCompletedImageFence(owners, slotB);
+        owners[0] = slotB;
+        VulkanRendererBackend.ReleaseCompletedImageFence(owners, slotA);
+        check(owners[0].Handle == slotB.Handle && owners[1].Handle == 0 && owners[2].Handle == 0,
+            "an image reclaimed by another frame keeps the newer fence");
+        VulkanRendererBackend.ReleaseCompletedImageFence([], slotB);
+
         using var fixture = new Fixture(3, true);
         var renderer = fixture.Renderer;
         var waits = 0;
@@ -600,7 +618,19 @@ internal static class PresentationReuseTests
             throw new InvalidOperationException("The renderer kept rejecting the frame.");
         }
 
-        while (!Submit(0)) { }
+        void RequireReuse(int frame)
+        {
+            // A lost display clock sends V-Sync frames through the FIFO indefinitely.
+            // Fail at this check instead of spinning until the suite kills the process.
+            for (var attempt = 0; attempt < 12; attempt++)
+                if (Submit(frame)) return;
+
+            throw new InvalidOperationException(
+                $"No reuse after 12 identical submissions (frame {frame}, display wait unavailable: {renderer.ValidationRefreshWaitUnavailable}). " +
+                "Run the display pacing check on an unlocked desktop with an active monitor.");
+        }
+
+        RequireReuse(0);
         var presented = renderer.LastFrameMetrics.PresentationSequence;
         waits = 0;
         check(Submit(0) && Submit(0) && Submit(0) && waits == 3 && renderer.LastFrameMetrics.PresentationSequence == presented,
@@ -610,7 +640,7 @@ internal static class PresentationReuseTests
 
         int CountChangedFrameWaits(int idleMilliseconds, int frame, out double elapsedMilliseconds)
         {
-            while (!Submit(0)) { }
+            RequireReuse(0);
             waits = 0;
             var start = System.Diagnostics.Stopwatch.GetTimestamp();
             Thread.Sleep(idleMilliseconds);
@@ -632,7 +662,7 @@ internal static class PresentationReuseTests
         }
         check(paced && CountChangedFrameWaits(150, 3, out _) == 0, "a changed frame after an idle period does not wait for a refresh");
 
-        while (!Submit(3)) { }
+        RequireReuse(3);
         presented = renderer.LastFrameMetrics.PresentationSequence;
         waits = 0;
         renderer.ValidationRefreshWait = () =>
@@ -649,7 +679,7 @@ internal static class PresentationReuseTests
             "contents lost during the refresh wait are presented again without a second wait");
 
         renderer.ValidationRefreshWait = null;
-        while (!Submit(3)) { }
+        RequireReuse(3);
         var start = System.Diagnostics.Stopwatch.GetTimestamp();
         var allReused = true;
         for (var frame = 0; frame < 12; frame++)
@@ -659,14 +689,14 @@ internal static class PresentationReuseTests
             "the host display paces unchanged V-Sync frames");
 
         // Keep this last under V-Sync. The renderer stops waiting for good after a failed wait.
-        while (!Submit(3)) { }
+        RequireReuse(3);
         presented = renderer.LastFrameMetrics.PresentationSequence;
         renderer.ValidationRefreshWait = static () => false;
         check(!Submit(3) && !Submit(3) && !Submit(3) && renderer.LastFrameMetrics.PresentationSequence >= presented + 3,
             "without a display clock, presentation keeps pacing V-Sync frames");
         // The app can still space out frames with a target rate.
         renderer.FramePaced = true;
-        while (!Submit(3)) { }
+        RequireReuse(3);
         renderer.FramePaced = false;
         check(fixture.Submit(ui => Scene(ui, 0)), "without a display clock, a changed frame after a delayed one is not rejected");
 
@@ -677,7 +707,7 @@ internal static class PresentationReuseTests
             return true;
         };
         renderer.SetVSync(false);
-        while (!Submit(3)) { }
+        RequireReuse(3);
         check(Submit(3) && Submit(3) && waits == 0, "without V-Sync, unchanged frames are reused without waiting");
     }
 
@@ -732,13 +762,16 @@ internal static class PresentationReuseTests
         internal UiDrawData Build(Action<UiImmediateContext> draw, UiInputState? input, bool pollEvents = true,
             IReadOnlyList<UiInputState>? orderedInputs = null, double idleWaitSeconds = 0, bool prefersReducedMotion = false,
             float? deltaTime = null, double minimumNotificationDuration = 0, bool screenReaderEnabled = false,
-            UiTextSettings? textSettings = null, UiInputDevices inputDevices = UiInputDevices.None)
+            UiTextSettings? textSettings = null, UiInputDevices inputDevices = UiInputDevices.None,
+            float displayScale = 1)
         {
             if (pollEvents)
                 _platform.PollEvents();
             var size = _platform.FramebufferSize;
-            var clip = new UiRect(0, 0, size.Width, size.Height);
-            var frameInfo = FrameInfo with { IdleWaitSeconds = idleWaitSeconds, PrefersReducedMotion = prefersReducedMotion,
+            var clip = new UiRect(0, 0, size.Width / displayScale, size.Height / displayScale);
+            var frameInfo = FrameInfo with { DisplaySize = new(clip.Width, clip.Height),
+                DisplayFramebufferScale = new(displayScale, displayScale),
+                IdleWaitSeconds = idleWaitSeconds, PrefersReducedMotion = prefersReducedMotion,
                 DeltaTime = deltaTime ?? FrameInfo.DeltaTime, MinimumNotificationDurationSeconds = minimumNotificationDuration,
                 ScreenReaderEnabled = screenReaderEnabled, InputDevices = inputDevices };
             if (orderedInputs is { Count: > 0 })

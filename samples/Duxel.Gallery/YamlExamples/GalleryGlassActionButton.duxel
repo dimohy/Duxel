@@ -1,6 +1,6 @@
 schema: 1
 screen: GalleryGlassActionButton
-using: [Dux, Glass]
+using: [Glass]
 view:
   Column:
     - $crossAxisAlignment: Center

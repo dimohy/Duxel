@@ -70,6 +70,8 @@ public readonly struct UiDefaultSpinButtonBehavior : IUiSpinButtonBehavior
 
 public interface IUiSpinButtonPresentation
 {
+    /// <summary>Room for an outer bezel or focus ring, still clipped to the parent. Input uses the original bounds.</summary>
+    static virtual UiRect EditorClip(UiRect bounds) => bounds;
     static virtual bool CanRetainMeasurement => false;
     static abstract UiControlTypographyScope BeginText(UiControlContext context, UiSpinButtonOptions options);
     static abstract UiVector2 Measure(UiControlContext context, UiSpinButtonOptions options);

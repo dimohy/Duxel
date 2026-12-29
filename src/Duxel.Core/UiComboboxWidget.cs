@@ -19,6 +19,8 @@ public readonly record struct UiComboboxOptions(UiDropdownOptions? Field = null,
 
 public interface IUiComboboxPresentation : IUiDropdownPresentation
 {
+    /// <summary>Room for an outer bezel or focus ring, still clipped to the parent. Input uses the original bounds.</summary>
+    static virtual UiRect EditorClip(UiRect bounds) => bounds;
     static abstract UiControlTypographyScope BeginText(UiControlContext context, UiDropdownOptions options);
     static abstract UiInputLayout EditingLayout(UiControlContext context, UiRect bounds, UiDropdownOptions options);
     static abstract void PaintEditor(UiControlContext context, UiInputLayout layout, UiInputEditResult edit, UiDropdownOptions options, bool open);

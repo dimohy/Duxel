@@ -1,0 +1,10 @@
+schema: 1
+screen: GalleryWidgetText
+state:
+  Name: "Duxel"
+view:
+  Column:
+    - $spacing: 8
+    - Text: { text: "Profile name" }
+    - Text: { text: { read: Name } }
+    - TextField: { label: "Display name", value: { bind: Name }, maxLength: 40 }

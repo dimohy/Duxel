@@ -1,0 +1,15 @@
+schema: 1
+screen: GalleryDeskGroup
+using: [Glass]
+state:
+  Alerts: true
+  Sound: false
+view:
+  Group:
+    child:
+      Column:
+        - $spacing: 12
+        - Text: { text: "Notifications", emphasized: true }
+        - Switch: { label: "Allow notifications", value: { bind: Alerts } }
+        - Divider: { width: 260 }
+        - Checkbox: { label: "Play a sound", value: { bind: Sound } }

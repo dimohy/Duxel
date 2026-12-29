@@ -1,6 +1,6 @@
 schema: 1
 screen: CustomCarouselViewport
-using: [Dux, Material, DemoScroll]
+using: [Material]
 state:
   AbsorbSpeed: false
   FreeItem: 1

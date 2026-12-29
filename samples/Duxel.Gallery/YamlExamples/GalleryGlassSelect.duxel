@@ -1,6 +1,6 @@
 schema: 1
 screen: GalleryGlassSelect
-using: [Dux, Glass]
+using: [Glass]
 state:
   Speed: { type: 'string?', initial: null }
 view:

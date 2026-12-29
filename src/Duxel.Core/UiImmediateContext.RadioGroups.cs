@@ -47,6 +47,7 @@ public sealed partial class UiImmediateContext
                 var layout = content.Layouts[i];
                 layout = layout with
                 {
+                    Index = i,
                     Bounds = layout.Bounds with
                     {
                         X = layout.Bounds.X + bounds.X,

@@ -129,7 +129,8 @@ public sealed partial class UiImmediateContext
         var color = active ? _theme.ScrollbarGrabActive : hovered ? _theme.ScrollbarGrabHovered
             : permanent ? _theme.ScrollbarGrab : _theme.ScrollbarGrabActive;
         var trackAlpha = active ? .32f : hovered || !permanent ? .18f : .06f;
-        _builder.AddRectFilled(track, ApplyAlpha(_theme.ScrollbarBg, opacity * trackAlpha), _whiteTexture, clip);
+        if ((_theme.ScrollbarBg.Rgba >> 24) != 0)
+            _builder.AddRectFilled(track, ApplyAlpha(_theme.ScrollbarBg, opacity * trackAlpha), _whiteTexture, clip);
         _builder.AddRectFilledRounded(thumb, ApplyAlpha(color, opacity * (permanent ? 1 : .86f)), _whiteTexture,
             radius ?? _controlSkins.Scrollbar.ThumbCornerRadius ?? 0, clip);
     }

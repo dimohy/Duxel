@@ -230,8 +230,14 @@ void main() {
         pixel = c * (maskAlpha() * coverage);
         return;
     } else if (box.w > 0.0) {
-        float edge = clamp(0.5 + (d + box.w) / aa, 0.0, 1.0);
-        c = mix(fill, border, edge);
+        // Accumulate the two subpixel areas in premultiplied space, including translucent borders.
+        float inner = clamp(0.5 - (d + box.w) / aa, 0.0, 1.0);
+        float fillAlpha = fill.a * inner;
+        float edgeAlpha = border.a * max(inside - inner, 0.0);
+        float alpha = (fillAlpha + edgeAlpha) * coverage;
+        if (alpha < 0.001) discard;
+        pixel = vec4((fill.rgb * fillAlpha + border.rgb * edgeAlpha) * coverage, alpha);
+        return;
     }
     c.a *= inside;
     pixel = paint(c, coverage);

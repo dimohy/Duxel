@@ -5,9 +5,10 @@ namespace Duxel.Gallery;
 /// <summary>Owns only presentation slots; the persistent example page is borrowed.</summary>
 internal sealed class GalleryPageFrame : IDisposable
 {
-    private const float HeaderSpacing = 28;
+    private readonly UiPadding _header;
     private readonly IObserverPage _page;
     private readonly UiWidget _root;
+    internal UiScrollView? ExampleScroll => _root as UiScrollView;
     private readonly ExampleHost? _body;
     private enum View { Example, Reference, Yaml }
     private GalleryApiReference? _reference;
@@ -38,22 +39,26 @@ internal sealed class GalleryPageFrame : IDisposable
     }
     internal Action<UiImmediateContext> RenderPanel { get; }
 
-    internal GalleryPageFrame(IObserverPage page, string? navigationLabel = null, string[]? apis = null)
+    internal GalleryPageFrame(IObserverPage page, string? navigationLabel = null, string[]? apis = null,
+        UiBinding<string?>? widgetTheme = null)
     {
         _page = page;
         RenderPanel = Render;
-        var title = Fluent.Title2(navigationLabel ?? GalleryText.PageTitle(page.Title));
+        var label = navigationLabel ?? GalleryText.PageTitle(page.Title);
+        var title = Widget.Text(label, UiTextRole.Title);
         var actions = new List<UiWidget>();
+        if (widgetTheme is not null && page is not (SharedWidgetsPage or GalleryYamlPage))
+            actions.Add(SharedWidgetsPage.ThemePicker(widgetTheme));
         if (apis is { Length: > 0 })
-            actions.Add(Fluent.Button(GalleryText.Get("API reference"), () =>
+            actions.Add(Widget.Button(GalleryText.Get("API reference"), () =>
             {
                 _reference ??= new(apis, page.Description, Example, Back);
                 Open(View.Reference);
             }));
         if (apis is not null && GalleryYamlLesson.For(page.Title, apis) is { } lesson)
-            actions.Add(Fluent.Button(GalleryText.Get("Edit YAML"), () =>
+            actions.Add(Widget.Button(GalleryText.Get("Edit YAML"), () =>
             {
-                _yaml ??= new(lesson, Back);
+                _yaml ??= new(lesson, Back, widgetTheme);
                 Open(View.Yaml);
             }));
         actions.Add(new UiCopyButton(() => GalleryPageSource.FullImplementation(page),
@@ -65,13 +70,14 @@ internal sealed class GalleryPageFrame : IDisposable
         var header = string.IsNullOrWhiteSpace(page.Description)
             ? (UiWidget)heading
             : Dux.Column(new(Spacing : 6, MainAxisSize : UiMainAxisSize.Min, CrossAxisAlignment : UiCrossAxisAlignment.Stretch),
-                heading, new UiInlineText([new(GalleryText.Get(page.Description))]));
+                heading, Widget.Text(GalleryText.Get(page.Description), UiTextRole.Description));
+        _header = Dux.Padding(header, new(Bottom: 28));
         if (page is IGallerySourcePage { HasInlineSamples: true } inline)
             _samples = inline.Samples;
         if (page is IObserverDocumentPage)
         {
             // The document viewport scrolls its header and examples together.
-            _root = Dux.Padding(header, new(0, 0, 0, HeaderSpacing));
+            _root = _header;
             return;
         }
         _body = new ExampleHost(this);
@@ -83,9 +89,9 @@ internal sealed class GalleryPageFrame : IDisposable
             body = Dux.Column(new(Spacing : 16, MainAxisSize : UiMainAxisSize.Min,
                 CrossAxisAlignment : UiCrossAxisAlignment.Stretch), _body, _codeView);
         }
-        var scroll = Dux.ScrollView(Dux.Column(new(Spacing : HeaderSpacing, MainAxisSize : UiMainAxisSize.Min,
-            CrossAxisAlignment : UiCrossAxisAlignment.Stretch), header, body),
-            new UiScrollOptions { StableScrollbarGutter = true });
+        var sections = Dux.Column(new(MainAxisSize: UiMainAxisSize.Min,
+            CrossAxisAlignment: UiCrossAxisAlignment.Stretch), _header, body);
+        var scroll = Dux.ScrollView(sections, new UiScrollOptions { StableScrollbarGutter = true });
         scroll.AccessibleName = GalleryText.Get("Gallery page");
         _root = scroll;
     }
@@ -116,6 +122,11 @@ internal sealed class GalleryPageFrame : IDisposable
         _current = View.Example;
     }
 
+    internal void SetHeaderSpacing(float spacing)
+    {
+        if (_header.Options.Bottom != spacing) _header.Options = new(Bottom: spacing);
+    }
+
     internal void Navigate(UiImmediateContext ui)
     {
         if (!ui.IsHostWindowActive) return;
@@ -134,6 +145,12 @@ internal sealed class GalleryPageFrame : IDisposable
 
     internal void Render(UiImmediateContext ui)
     {
+        // A standalone page can be hosted without the Gallery shell. Use
+        // the referenced platform package when no design was installed.
+        using var standalone = ui.GetStyle().WidgetSet is null
+            ? ui.UseWidgetTheme(Widget.DefaultTheme.Compile(ui.GetStyle().FluentColorScheme == UiFluentColorScheme.Dark
+                ? UiSystemColorScheme.Dark : UiSystemColorScheme.Light, ui.SystemAppearance))
+            : default;
         if (_current == View.Yaml)
         {
             _yaml!.Render(ui);
@@ -227,9 +244,12 @@ internal static class GalleryPageSource
         var main = ImplementationFile(page);
         string[] files = page.Title switch
         {
+            _ when page is DeskWidgetPage => [main, nameof(DeskSettings), "DeskPreviews"],
             _ when page is GlassWidgetPage => [main, nameof(GlassGallery), nameof(GlassPreview), nameof(GalleryChoice),
                 nameof(GlassExamples), "GlassActions", "GlassButtonVariants", "GlassGroupVariants",
-                "GlassContent", "GlassBadgeVariants", "GlassStaticCards", "GlassFields", "GlassMenus", "GlassDialogs", "GlassEffects"],
+                "GlassContent", "GlassBadgeVariants", "GlassStaticCards", "GlassCompositionVariants", "GlassFields",
+                "GlassFieldVariants", "GlassMenus", "GlassDialogs", "GlassOverlayVariants", "GlassEffects",
+                nameof(DeskSettings), "DeskPreviews"],
             _ when page is OrderDeskPage => [main, nameof(CafeArtwork), nameof(GalleryWorkspaceBody), nameof(GalleryMaterialPreview)],
             _ when page is SupportInboxPage => [main, nameof(GalleryWorkspaceBody)],
             _ when page is MoonlakePage => [main, "RegattaRace", "GameInput", "FixedStepClock", "InputTape", "MoonlakeRegatta", "MoonlakeBoat", "MoonlakeCourse", "MoonlakeScene", "MoonlakeLandscape"],
@@ -275,6 +295,7 @@ internal static class GalleryPageSource
         {
             _ when page is ComponentExamplePage => nameof(GalleryComponentExamples),
             _ when page is GlassWidgetPage => nameof(GlassWidgetPage),
+            _ when page is DeskWidgetPage => nameof(DeskGallery),
             "개요" => "ObserverScreen",
             "기존 API" => "ObserverPage",
             "Fluent" => "ControlsPage",

@@ -1,6 +1,6 @@
 schema: 1
 screen: GalleryGlassSearch
-using: [Dux, Glass]
+using: [Glass]
 state:
   Choice: { type: 'string?', initial: null }
 view:

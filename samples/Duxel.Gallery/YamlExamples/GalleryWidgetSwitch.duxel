@@ -1,0 +1,6 @@
+schema: 1
+screen: GalleryWidgetSwitch
+state:
+  Alerts: true
+view:
+  Switch: { label: "Allow notifications", value: { bind: Alerts } }

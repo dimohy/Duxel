@@ -6,6 +6,7 @@ namespace Duxel.Gallery;
 
 internal sealed partial class GalleryYamlRuntime(GalleryYamlDocument document, Action<string> invoke)
 {
+    internal const string ShaderBrushType = "global::Duxel.Core.UiShaderBrush";
     private readonly Dictionary<string, object> _values = new(StringComparer.Ordinal);
     private readonly List<IDisposable> _resources = [];
     private readonly List<UiWidget> _building = [];
@@ -51,7 +52,7 @@ internal sealed partial class GalleryYamlRuntime(GalleryYamlDocument document, A
                 DslType.NullableFloat => new UiState<float?>(initial is null || state.Initial == "null" ? null : Number(initial)),
                 DslType.Color => new UiState<UiColor>(initial is null ? default : Color(text)),
                 DslType.InteractionSource => new UiInteractionSource(),
-                DslType.ObjectReference when state.ReferenceType == "global::Duxel.Core.UiShaderBrush" =>
+                DslType.ObjectReference when state.ReferenceType == ShaderBrushType =>
                     GalleryTextShaderPreview.CreateBrush(),
                 DslType.ObjectReference => DslWidgetSets.CreateState(state.ReferenceType!)
                     ?? throw new DslError(node!.Start, GalleryText.Format("Provide {0} from the C# host.", state.Name)),

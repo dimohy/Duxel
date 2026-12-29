@@ -167,19 +167,19 @@ internal sealed class MarkdownPage : IObserverPage, IObserverNaturalPage, IGalle
             new UiTabOption[] { new(EditMode, GalleryText.Get("Smart edit")), new(PreviewMode, GalleryText.Get("Preview")), new(NestedMode, GalleryText.Get("Nested preview")) }, new(Size: UiTabListSize.Small));
         _toolbar = Dux.Column(new(Spacing: 8, MainAxisSize: UiMainAxisSize.Min),
             Dux.Wrap(new(Spacing: 8, RunSpacing: 8),
-                Fluent.Button(GalleryText.Get("Restore example"), () => _text.Value = initial),
-                Fluent.Button(GalleryText.Get("Paragraph typesetting example"), () => ShowExample(ParagraphExample)),
-                Fluent.Button(GalleryText.Get("Image example"), () => ShowExample(ImageExample)),
-                Fluent.Button(GalleryText.Get("Structured paragraph example"), () => ShowExample(StructuralExample)),
-                Fluent.Button(GalleryText.Get("Table cell example"), () => ShowExample(TableExample)),
-                Fluent.Button(GalleryText.Get("Nested link example"), () =>
+                Widget.Button(GalleryText.Get("Restore example"), () => _text.Value = initial),
+                Widget.Button(GalleryText.Get("Paragraph typesetting example"), () => ShowExample(ParagraphExample)),
+                Widget.Button(GalleryText.Get("Image example"), () => ShowExample(ImageExample)),
+                Widget.Button(GalleryText.Get("Structured paragraph example"), () => ShowExample(StructuralExample)),
+                Widget.Button(GalleryText.Get("Table cell example"), () => ShowExample(TableExample)),
+                Widget.Button(GalleryText.Get("Nested link example"), () =>
                 {
                     _text.Value = NestedLinkExample();
                     _nestedInner.Offset = default;
                     _nestedPreview.Offset = default;
                     _mode.Value = NestedMode;
                 }),
-                Fluent.Button(GalleryText.Get("Toggle line wrapping"), () =>
+                Widget.Button(GalleryText.Get("Toggle line wrapping"), () =>
                 {
                     Editor.Options = Editor.Options with
                     {
@@ -190,7 +190,7 @@ internal sealed class MarkdownPage : IObserverPage, IObserverNaturalPage, IGalle
                         Wrap = Editor.Options.Wrap
                     };
                 })),
-            Fluent.Caption1(GalleryText.Get("Select a heading or paragraph to edit it. Tab leaves the editor and hides the source markers. In Preview, click a link or move to it with Tab or Shift+Tab and press Enter.")));
+            Widget.Text(GalleryText.Get("Select a heading or paragraph to edit it. Tab leaves the editor and hides the source markers. In Preview, click a link or move to it with Tab or Shift+Tab and press Enter.")));
         _content = Dux.Column(new(Spacing : 12, MainAxisSize : UiMainAxisSize.Min), _toolbar, _tabs, _sample);
     }
     private static string LocalizeDocument(string english) =>

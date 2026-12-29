@@ -1,4 +1,5 @@
 using Duxel.Core;
+using Duxel.LiquidGlass;
 
 namespace Duxel.Gallery;
 
@@ -13,6 +14,7 @@ internal sealed class GlassWidgetPage(GlassGalleryEntry entry) : IObserverPage, 
     public UiWidget MeasureRoot => PageContent.Root;
     public void Render(UiImmediateContext ui) => MeasureRoot.Render(ui);
     public void Dispose() => _content?.Root.Dispose();
+    internal void SelectExample(string caption) => PageContent.SelectExample(caption);
 
     private sealed class Content
     {
@@ -25,6 +27,16 @@ internal sealed class GlassWidgetPage(GlassGalleryEntry entry) : IObserverPage, 
             get;
         }
 
+        private readonly UiTabOption[] _tabs = [];
+        private readonly GalleryChoice? _examples;
+
+        internal void SelectExample(string caption)
+        {
+            int index = Array.FindIndex(_tabs, tab => tab.Value == caption);
+            if (_examples is null || index < 0) throw new ArgumentException("Unknown example tab.", nameof(caption));
+            _examples.Select(index);
+        }
+
         internal Content(GlassGalleryEntry entry)
         {
             var demos = entry.Examples();
@@ -34,18 +46,15 @@ internal sealed class GlassWidgetPage(GlassGalleryEntry entry) : IObserverPage, 
                 Root = Samples[0];
                 return;
             }
-            var tabs = Array.ConvertAll(demos, static demo => new UiTabOption(demo.Caption, GalleryText.Get(demo.Caption)));
+            _tabs = Array.ConvertAll(demos, static demo => new UiTabOption(demo.Caption, GalleryText.Get(demo.Caption)));
             // Keep edits alive while measuring and drawing only the selected example and its code.
-            var examples = new GalleryChoice(Samples);
-            var picker = Fluent.TabList(GalleryText.Get("Example tabs"),
-                new UiBinding<string?>(() => tabs[examples.Active].Value,
-                    value => examples.Select(Array.FindIndex(tabs, tab => tab.Value == value))),
-                tabs, new()
-                {
-                    Scroll = new(GalleryText.Get("Previous tabs"), GalleryText.Get("Next tabs"))
-                });
+            _examples = new GalleryChoice(Samples);
+            var picker = Glass.TabList(GalleryText.Get("Example tabs"),
+                new UiBinding<string?>(() => _tabs[_examples.Active].Value,
+                    value => _examples.Select(Array.FindIndex(_tabs, tab => tab.Value == value))),
+                _tabs, new UiTabListScrollOptions(GalleryText.Get("Previous tabs"), GalleryText.Get("Next tabs")));
             Root = Dux.Column(new(Spacing: 12, MainAxisSize: UiMainAxisSize.Min, CrossAxisAlignment: UiCrossAxisAlignment.Stretch),
-                picker, examples);
+                Dux.Wrap(new(), picker), _examples);
         }
     }
 

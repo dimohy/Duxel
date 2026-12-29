@@ -1,0 +1,10 @@
+schema: 1
+screen: GalleryDeskSearchBox
+using: [Glass]
+state:
+  Query: ""
+view:
+  SearchBox:
+    label: "Search"
+    text: { bind: Query }
+    clearLabel: "Clear search"

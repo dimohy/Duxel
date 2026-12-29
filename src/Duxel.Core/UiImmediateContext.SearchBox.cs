@@ -22,7 +22,7 @@ public sealed partial class UiImmediateContext
         var root = ResolveId(id);
         var clearName = ResolveCachedIdentifier(id, "##clear", false);
         var clearId = ResolveId(clearName);
-        using var clip = context.Clip(bounds);
+        using var clip = context.Clip(TPresentation.PaintBounds(bounds));
         using var typography = TPresentation.BeginText(context, options);
         using var textGeometry = BeginTextEditorGeometry(options.TextGeometricTransform
             ?? options.Configuration?.EditingOptions.TextGeometricTransform);

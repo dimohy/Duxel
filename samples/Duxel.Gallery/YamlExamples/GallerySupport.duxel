@@ -1,6 +1,6 @@
 schema: 1
 screen: GallerySupport
-using: [Dux, Fluent]
+using: [Fluent]
 state:
   Draft: ""
 view:

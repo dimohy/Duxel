@@ -1,8 +1,8 @@
 <img src="samples/Duxel.Gallery/Assets/Brand/duxel-mark.svg" width="72" height="72" alt="Duxel 로고">
 
-# Duxel · Windows, Linux와 웹을 위한 C# UI
+# Duxel · Windows, Linux, macOS와 웹을 위한 C# UI
 
-**C#과 .NET**으로 데스크톱 앱과 웹 화면을 만듭니다. Windows와 Linux는 Vulkan, 웹은 WebAssembly와 WebGPU를 사용합니다. Fluent 2, Material 3, Liquid Glass, Dux 공통 위젯을 YAML이나 C#으로 배치하거나 즉시 모드 GUI로 프레임마다 화면을 그릴 수 있습니다.
+**C#과 .NET**으로 데스크톱 앱과 웹 화면을 만듭니다. Windows와 Linux는 Vulkan, macOS는 Metal, 웹은 WebAssembly와 WebGPU를 사용합니다. C#이나 YAML로 위젯을 배치하고 즉시 모드 GUI로 프레임마다 화면을 그릴 수 있습니다.
 
 [English](README.md) · [문서](docs/README.ko.md) · [예제](docs/fba-run-samples.ko.md) · [버전 이력](docs/version-history.ko.md) · [AI 안내](docs/duxel-agent-reference.ko.md)
 
@@ -10,7 +10,7 @@
 
 [0.7.3에서 달라진 점](docs/version-history.ko.md#073) · [텍스처 압축과 글꼴 아틀라스 비교](docs/texture-compression.ko.md) · [기기에서 음성을 글로 바꾸기](docs/speech.ko.md) · [프레임 처리 시간과 메모리](docs/rendering.ko.md#프레임-처리-시간과-메모리) · [갤러리](docs/game.ko.md)에서 Moonlake 경기를 해 보고 윈드포스트의 섬을 둘러보세요. [Duxel.Game](https://github.com/dimohy/Duxel.Game/blob/main/README.ko.md)에서 직접 장면을 편집하고 게임을 만들 수 있습니다.
 
-갤러리에서 [Liquid Glass](docs/liquid-glass.ko.md) 위젯 20개와 페이지 전환 효과를 살펴보세요. 왼쪽 검색창 위에서 테마를 고를 수 있습니다.
+**0.7.4 소스**에서 [macOS 갤러리](docs/macos.ko.md)와 [공통 위젯](docs/widget-sets.ko.md)을 사용해 보세요. [YAML](docs/dsl.ko.md#공통-위젯으로-시작하기)에 `Column`, `Switch`, `Button`을 바로 쓰고 **위젯 테마 비교**에서 Fluent 2, Material 3, [Liquid Glass](docs/liquid-glass.ko.md)를 전환할 수 있습니다. 아래 실행 예제는 공개 패키지 0.7.3을 사용합니다.
 
 [Apache License 2.0](LICENSE) · [저작권 고지](NOTICE) · Copyright 2026 dimohy
 

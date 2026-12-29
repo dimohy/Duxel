@@ -21,8 +21,8 @@ internal sealed class TabExamples : UiWidget, IGallerySourcePage
         var examples = new List<UiWidget>
         {
             Fluent.Divider(GalleryText.Get("Tab styles and icons")),
-            Fluent.Body1(GalleryText.Get("The tab lists share one selection. Use the arrow keys to move focus, then select a tab. Watch its icon switch between outline and filled styles.")),
-            Fluent.Body1(() => GalleryText.Format("Shared selection: {0}", GalleryText.Get(_selection.Value switch
+            Widget.Text(GalleryText.Get("The tab lists share one selection. Use the arrow keys to move focus, then select a tab. Watch its icon switch between outline and filled styles.")),
+            Widget.Text(() => GalleryText.Format("Shared selection: {0}", GalleryText.Get(_selection.Value switch
             {
                 "home" => "Home", "document" => "Documents", "settings" => "Settings", _ => "None selected"
             })))
@@ -44,10 +44,10 @@ internal sealed class TabExamples : UiWidget, IGallerySourcePage
                 + $"var appearance = UiTabListAppearance.{appearance};\nvar size = UiTabListSize.{size};\nbool iconOnly = {GallerySample.Boolean(iconOnly)};\n\n"
                 + iconsSource + "\n\n" + factory + "\n\n" + declarations);
             samples.Add(sample);
-            examples.Add(Fluent.Subtitle2($"{appearance} / {size}"));
+            examples.Add(Widget.Text($"{appearance} / {size}", UiTextRole.Subtitle));
             examples.Add(sample);
         }
-        examples.Add(Fluent.Caption1(GalleryText.Get("Icon-only tabs still have accessible names and share the selected value. The Settings tab is disabled.")));
+        examples.Add(Widget.Text(GalleryText.Get("Icon-only tabs still have accessible names and share the selected value. The Settings tab is disabled.")));
         var scrollSelection = new UiState<string?>(GalleryText.Get("Documents"));
         var scrollTarget = new UiState<float?>(null);
         var scrollMaximum = new UiState<float>(0);
@@ -56,7 +56,7 @@ internal sealed class TabExamples : UiWidget, IGallerySourcePage
                 [GalleryText.Get("Home"), GalleryText.Get("Documents"), GalleryText.Get("Settings")], scrollSelection.Binding,
                 new FluentTabListScrollOptions(EdgePadding: 20, MinimumTabWidth: 104, CenterSelectedTab: true)
                 { AnimateSelection = true, AnimatedTarget = scrollTarget.Binding, MaximumOffset = scrollMaximum.Binding }), width: 244),
-            Fluent.Button(GalleryText.Get("Scroll to end"), () => scrollTarget.Value = scrollMaximum.Value)));
+            Widget.Button(GalleryText.Get("Scroll to end"), () => scrollTarget.Value = scrollMaximum.Value)));
         var scrollFactory = scrolling.Source;
         scrolling.BindSource(() => scrollSelection.Value, value =>
             $"var scrollSelection = new UiState<string?>({GallerySample.String(value)});\n" +

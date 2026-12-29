@@ -7,8 +7,8 @@ public readonly partial struct UiControlContext
     internal void TypographyIndicatorText(string text, UiRect bounds, UiVector2 textSize, UiColor color) =>
         _ui.PaintTypographyIndicatorText(text, bounds, textSize, color);
 
-    internal float IndicatorBlockY(in UiControlTextBlock block, float indicatorCenter, float naturalY) =>
-        _ui.AlignIndicatorBlockY(block, indicatorCenter, naturalY);
+    internal float IndicatorBlockY(in UiControlTextBlock block, float indicatorCenter, float naturalY, bool snapInk = false) =>
+        _ui.AlignIndicatorBlockY(block, indicatorCenter, naturalY, snapInk);
 }
 
 public sealed partial class UiImmediateContext
@@ -30,13 +30,52 @@ public sealed partial class UiImmediateContext
             throw new InvalidOperationException("Indicator text rendering failed.");
     }
 
-    internal float AlignIndicatorBlockY(in UiControlTextBlock block, float centerY, float naturalY)
+    internal float AlignIndicatorBlockY(in UiControlTextBlock block, float centerY, float naturalY, bool snapInk)
     {
         if (!IsPresentationPass || block.LineCount == 0 || block.GetLine(0).Text.Length == 0)
             return naturalY;
-        var ink = IndicatorTextInk(block.GetLine(0).Text);
+        var text = block.GetLine(0).Text;
         var leading = (_controlTypographyHeight - (_controlTypographyMetrics.Ascent + _controlTypographyMetrics.Descent) / _contentScale) / 2;
+        if (snapInk && _textSettings.PixelSnap && _platformTextBackend is IPlatformTextBlendBackend && !IsVectorTextLayer())
+        {
+            var key = CreateDirectTextCacheKey(text, _pushedFontSize) with { ShortLived = _useShortDirectTextCache };
+            if (!TryGetOrCreateDirectText(key, out var entry))
+                throw new InvalidOperationException("Indicator glyph metrics are unavailable.");
+            entry = EnsureDirectTextPixels(key, entry);
+            var (top, bottom) = entry.InkTrim;
+            int height = entry.Height - top - bottom;
+            // Snap the center before subtracting whole pixels. For odd-height
+            // ink, pick the closer of the two half-pixel centers instead.
+            float center = centerY * _contentScale;
+            float y = (height & 1) == 0
+                ? MathF.Round(center) - height / 2
+                : MathF.Round(center - height * .5f);
+            return (y - top + entry.Baseline - _controlTypographyMetrics.Ascent) / _contentScale - leading;
+        }
+        var ink = IndicatorTextInk(text);
         return ink.CenteredOrigin(centerY) - (_controlTypographyMetrics.Ascent - ink.BaselineOrigin) / _contentScale - leading;
+    }
+
+    // DirectWrite masks can include empty rows and faint ClearType fringes.
+    // Keep edges at one quarter coverage or more, before gamma correction.
+    // Cache the two insets before the pooled bitmap goes to the GPU.
+    private static (int Top, int Bottom) MeasureInkTrim(in PlatformTextRasterizeResult raster)
+    {
+        if (raster.Width == 0 || raster.Height == 0) return default;
+        int stride = raster.Width * 4;
+        var pixels = raster.RgbaPixels.Span;
+        int top = 0, end = raster.Height;
+        while (top < end && !HasInk(pixels.Slice(top * stride, stride))) top++;
+        if (top == end) return default;
+        while (end > top && !HasInk(pixels.Slice((end - 1) * stride, stride))) end--;
+        return (top, raster.Height - end);
+
+        static bool HasInk(ReadOnlySpan<byte> row)
+        {
+            for (int i = 3; i < row.Length; i += 4)
+                if (row[i] >= 64) return true;
+            return false;
+        }
     }
 
     // Advance and vertical ink bounds use logical units. Only the typography

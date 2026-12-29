@@ -507,6 +507,7 @@ internal sealed partial class TooltipPropertySink : ITooltipPropertyHandler
                 5 => newValue.Data.Real,
                 8 => Marshal.PtrToStringBSTR(newValue.Data.Pointer),
                 11 => newValue.Data.Boolean != 0,
+                0x2005 when propertyId == 30001 => AccessibilityClientTests.ReadBounds(newValue.Data.Pointer),
                 _ => throw new InvalidOperationException($"Unexpected property VARIANT type : {newValue.Type}")
             };
             var source = TooltipEventSink.CachedText(sender, 30011);

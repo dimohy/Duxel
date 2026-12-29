@@ -40,7 +40,7 @@ public sealed partial class UiImmediateContext
         var decrementName = ResolveCachedIdentifier(id, "##decrement", false);
         var incrementId = state.Increment = ResolveId(incrementName);
         var decrementId = state.Decrement = ResolveId(decrementName);
-        using var clip = context.Clip(bounds);
+        using var clip = context.Clip(TPresentation.EditorClip(bounds));
         using var typography = TPresentation.BeginText(context, options);
         try
         {

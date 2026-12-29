@@ -51,7 +51,7 @@ internal sealed partial class DslCompiler(DslWidgetSets widgetSets, IReadOnlyDic
         ["Dux.SizedBox"] = new(Body.Child, ["width", "height"]),
         ["Dux.Expanded"] = new(Body.Child, ["flex"]),
         ["Dux.Flexible"] = new(Body.Child, ["flex"]),
-        ["Dux.ScrollView"] = new(Body.Child, ["axis", "width", "height", "allowMouseContentDrag", "reverseVertical", "stableScrollbarGutter"]),
+        ["Dux.ScrollView"] = new(Body.Child, ["axis", "width", "height", "allowMouseContentDrag", "reverseVertical", "stableScrollbarGutter", "ownsWheelInput"]),
         ["Fluent.Card"] = new(Body.Child, ["title"]),
         ["Dux.FlexSpacer"] = new(Body.Properties, ["flex"]),
         ["Fluent.Text"] = new(Body.Properties, ["style", "text", "options"]),
@@ -68,7 +68,10 @@ internal sealed partial class DslCompiler(DslWidgetSets widgetSets, IReadOnlyDic
 
     private readonly Dictionary<string, StateUse> _states = new(StringComparer.Ordinal);
     private readonly HashSet<string> _actions = new(StringComparer.Ordinal);
-    private readonly HashSet<string> _imports = new(StringComparer.Ordinal);
+    // Explicit imports and local components keep their existing priority. Common
+    // layout and control names fill gaps. An empty list still requests a strict scope.
+    private static readonly string[] DefaultGroups = ["Dux", "Widget"];
+    private HashSet<string>? _imports;
     private readonly HashSet<string> _dependencies = new(StringComparer.Ordinal);
     private bool _isComponent;
 
@@ -101,6 +104,7 @@ internal sealed partial class DslCompiler(DslWidgetSets widgetSets, IReadOnlyDic
         }
         if (document.Optional("using") is { } imports)
         {
+            _imports = new(StringComparer.Ordinal);
             foreach (var node in imports.List().Items)
             {
                 var group = node.Scalar();
@@ -133,6 +137,31 @@ internal sealed partial class DslCompiler(DslWidgetSets widgetSets, IReadOnlyDic
             _actions.OrderBy(action => action, StringComparer.Ordinal).ToArray(), _isComponent, _dependencies);
     }
 
+    internal static readonly IReadOnlyDictionary<string, DslType> StateTypes = new Dictionary<string, DslType>(StringComparer.Ordinal)
+    {
+        ["string"] = DslType.String,
+        ["string?"] = DslType.NullableString,
+        ["bool"] = DslType.Bool,
+        ["int"] = DslType.Int,
+        ["float"] = DslType.Float,
+        ["float?"] = DslType.NullableFloat,
+        ["color"] = DslType.Color,
+        ["interactionSource"] = DslType.InteractionSource,
+    };
+
+    private (string Type, bool Input) ResolveStateType(DslValue node)
+    {
+        var name = node.Text;
+        if (!name.Contains("."))
+        {
+            var matches = ShortNameCandidates(name, _imports, false, key => widgetSets.ReferenceType(key) is not null);
+            if (matches.Length > 1)
+                throw new DslError(node.Start, $"Ambiguous state type '{name}'. Use {string.Join(" or ", matches)}.");
+            if (matches.Length == 1) name = matches[0];
+        }
+        return widgetSets.ReferenceType(name) ?? throw new DslError(node.Start, $"Unsupported state type '{node.Text}'.");
+    }
+
     private void DeclareState(DslEntry entry)
     {
         var name = Identifier(entry.Key);
@@ -144,8 +173,9 @@ internal sealed partial class DslCompiler(DslWidgetSets widgetSets, IReadOnlyDic
         {
             declaration.Allow("type", "initial");
             var typeNode = declaration.Required("type").Scalar();
-            if (widgetSets.ReferenceType(typeNode.Text) is { } reference)
+            if (!StateTypes.TryGetValue(typeNode.Text, out type))
             {
+                var reference = ResolveStateType(typeNode);
                 if (declaration.Optional("initial") is { } unusedInitial)
                     throw new DslError(unusedInitial.Start, "A widget-set reference does not take an initial value.");
                 var resource = UseState(entry.Key, DslType.ObjectReference, introduce: true, reference.Type);
@@ -153,18 +183,6 @@ internal sealed partial class DslCompiler(DslWidgetSets widgetSets, IReadOnlyDic
                 resource.Input = reference.Input;
                 return;
             }
-            type = typeNode.Text switch
-            {
-                "string" => DslType.String,
-                "string?" => DslType.NullableString,
-                "bool" => DslType.Bool,
-                "int" => DslType.Int,
-                "float" => DslType.Float,
-                "float?" => DslType.NullableFloat,
-                "color" => DslType.Color,
-                "interactionSource" => DslType.InteractionSource,
-                _ => throw new DslError(typeNode.Start, $"Unsupported state type '{typeNode.Text}'.")
-            };
             if (type == DslType.InteractionSource)
             {
                 if (declaration.Optional("initial") is { } unusedInitial)
@@ -284,13 +302,15 @@ internal sealed partial class DslCompiler(DslWidgetSets widgetSets, IReadOnlyDic
                 var mouseDrag = ScrollFlag("allowMouseContentDrag");
                 var reverseVertical = ScrollFlag("reverseVertical");
                 var stableGutter = ScrollFlag("stableScrollbarGutter");
+                var ownsWheel = ScrollFlag("ownsWheelInput");
                 if (reverseVertical?.Text == "true" && axis?.Text == "Horizontal")
                     throw new DslError(reverseVertical.Start, "'reverseVertical' requires a vertical scroll axis.");
                 var scrollChild = Child(properties);
-                var flags = new List<string>(3);
+                var flags = new List<string>(4);
                 if (mouseDrag is not null) flags.Add($"AllowMouseContentDrag = {mouseDrag.Text}");
                 if (reverseVertical is not null) flags.Add($"ReverseVertical = {reverseVertical.Text}");
                 if (stableGutter is not null) flags.Add($"StableScrollbarGutter = {stableGutter.Text}");
+                if (ownsWheel is not null) flags.Add($"OwnsWheelInput = {ownsWheel.Text}");
                 return axis is null && scrollWidth is null && scrollHeight is null && flags.Count == 0 ? Factory(name, scrollChild)
                     : Factory(name, $"{scrollChild}, new global::Duxel.Core.UiScrollOptions(global::Duxel.Core.UiScrollAxis.{axis?.Text ?? "Vertical"}, "
                         + $"{Number(scrollWidth, "null")}, {Number(scrollHeight, "null")})"
@@ -704,6 +724,22 @@ internal sealed partial class DslCompiler(DslWidgetSets widgetSets, IReadOnlyDic
         properties.Add(key.Text, property);
     }
 
+    // Used by the compiler, live preview and YAML completions. Preserve all
+    // explicit matches so a conflict requires qualification instead of import order.
+    internal static string[] ShortNameCandidates(string key, HashSet<string>? imports, bool component, Func<string, bool> available)
+    {
+        IEnumerable<string> Find(IEnumerable<string> groups) =>
+            groups.Select(group => group + "." + key).Where(available);
+
+        IEnumerable<string> names = imports is null ? [] : Find(imports);
+        if (component)
+            names = names.Append(ComponentPrefix + key).Distinct(StringComparer.Ordinal);
+        var matches = names.OrderBy(name => name, StringComparer.Ordinal).ToArray();
+        if (matches.Length > 0 || imports?.Count == 0)
+            return matches;
+        return Find(DefaultGroups).ToArray();
+    }
+
     private string ResolveWidget(DslValue node)
     {
         bool IsAvailable(string name) => widgetSets.HasWidget(name) || Widgets.ContainsKey(name)
@@ -717,11 +753,7 @@ internal sealed partial class DslCompiler(DslWidgetSets widgetSets, IReadOnlyDic
             throw new DslError(node.Start, "Unknown widget '{0}'.", node.Text);
         }
 
-        var candidates = _imports.Select(group => $"{group}.{node.Text}").Where(IsAvailable);
-        if (components.ContainsKey(node.Text))
-            candidates = candidates.Append(ComponentPrefix + node.Text).Distinct(StringComparer.Ordinal);
-        var matches = candidates
-            .OrderBy(candidate => candidate, StringComparer.Ordinal).ToArray();
+        var matches = ShortNameCandidates(node.Text, _imports, components.ContainsKey(node.Text), IsAvailable);
         return matches.Length switch
         {
             1 => matches[0],

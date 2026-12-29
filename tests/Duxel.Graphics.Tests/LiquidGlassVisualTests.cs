@@ -19,12 +19,13 @@ internal static class LiquidGlassVisualTests
             DragRegion = regions.Length == 1 ? regions[0] : default;
     }
 
-    internal static void Run(string output, Action<bool, string> check)
+    internal static void Run(string output, Action<bool, string> check, bool focusOnly)
     {
         const int width = 1440, height = 900;
         using var locale = GalleryText.Use(GalleryLanguage.Korean);
         using var device = new PresentationReuseTests.Fixture(1, true, PresentationTestPlatform.CreatePixelSized(width, height));
-        using var screen = new ObserverScreen(ObserverServices.CreateWindows(), controlsInTitleBar: true) { FreezeDiagnosticText = true };
+        using var screen = new ObserverScreen(ObserverServices.CreateWindows(), requestLanguage: static _ => { },
+            controlsInTitleBar: true) { FreezeDiagnosticText = true };
         using var tree = new UiAccessibilityTree();
         var context = device.Context;
         var window = new Caption(width);
@@ -47,9 +48,11 @@ internal static class LiquidGlassVisualTests
         using var full = new PresentationReuseTests.Fixture(1, false, PresentationTestPlatform.CreatePixelSized(width, height));
         device.Renderer.ValidationReuseReadback = false;
         int frames = 0;
+        float displayScale = 1;
+        var textSettings = UiTextSettings.Default;
         byte[] Frame(UiInputState? input = null, float dt = 1f / 60)
         {
-            using var data = device.Build(Draw, input, deltaTime: dt);
+            using var data = device.Build(Draw, input, deltaTime: dt, textSettings: textSettings, displayScale: displayScale);
             var reference = full.Render(data);
             var candidate = device.Render(data);
             frames++;
@@ -146,12 +149,275 @@ internal static class LiquidGlassVisualTests
             return pixelCount;
         }
 
+        var savedPage = screen.SelectedPage;
+        var savedShell = screen.GalleryTheme;
+        var savedTheme = screen.WidgetTheme;
+        screen.GalleryTheme = screen.WidgetTheme = Widget.GetTheme("Liquid Glass");
+        CheckTitleSwitch();
+        void CheckTitleSwitch()
+        {
+            // The small Light mode switch sits inside both a theme selector and a tooltip.
+            // The lifted lens crosses the track on the left when off, on the right when on.
+            screen.SelectedPage = "Widget.Switch";
+            Frame();
+            foreach (bool on in new[] { false, true })
+            {
+                Frame(null, .6f);
+                var rest = Frame();
+                var bounds = Find("Toggle theme", UiAccessibilityRole.Switch, menu: true);
+                var drag = window.DragRegion;
+                float x = bounds.X, y = Mid(bounds).Y - 10;
+                var point = new UiVector2(x + (on ? 30 : 14), y + 10);
+                var held = Hold(point, .28f);
+                string name = on ? "title-switch-on" : "title-switch-off";
+                Save(name + "-rest", rest);
+                Save(name + "-held", held);
+                int top = Diff(rest, held, new(x, y - 3, 44, 3), 2);
+                int bottom = Diff(rest, held, new(x, y + 20, 44, 4), 2);
+                int side = Diff(rest, held, new(on ? x + 44 : x - 6, y, 6, 20), 2);
+                check(top > 12 && bottom > 12 && side > 12,
+                    $"{name} paints the lifted lens beyond the track (top {top}, bottom {bottom}, side {side})");
+                // A faint shadow reaches the first glyph when on. A moving glyph
+                // changes the foreground by much more than the shadow does.
+                check(Find("Toggle theme", UiAccessibilityRole.Switch, menu: true) == bounds &&
+                    window.DragRegion == drag && bounds.Width > 50 &&
+                    Diff(rest, held, new(x + 50, y, bounds.Width - 50, 20), 24) == 0,
+                    $"{name} preserves the switch bounds, caption and title drag region while held");
+                Up(point);
+                Frame();
+                check((context.GetStyle().FluentColorScheme == UiFluentColorScheme.Light) != on,
+                    $"{name} changes the color scheme on release");
+                Frame(null, .6f);
+                Click(new(x - 4, y + 8, 4, 4));
+                check((context.GetStyle().FluentColorScheme == UiFluentColorScheme.Light) != on,
+                    $"{name} leaves the overhang outside the click target");
+            }
+            Frame(null, .6f);
+        }
+
+        // The same editor appears on its own, within a column and on the
+        // comparison page. Its focus ring belongs outside the editing bounds.
+        foreach (bool light in new[] { false, true })
+        foreach (string key in new[] { "Widget.TextField", "Widget.Text", SharedWidgetsPage.PageTitle })
+        {
+            context.SetTheme((light ? UiCompiledDesign.Windows11 : UiCompiledDesign.Windows11Dark).Theme);
+            string sample = light ? "light-" + key : key;
+            screen.SelectedPage = key;
+            Frame();
+            Frame(null, .4f);
+            var field = Find("Display name", UiAccessibilityRole.Edit);
+            var before = Frame();
+            Save(sample + "-idle", before);
+            Click(field);
+            var active = Frame();
+            Save(sample + "-focus", active);
+            Frame(idle with { KeyEvents = [new(UiKey.A, true, KeyModifiers.Ctrl)] });
+            var selected = Frame(idle with { KeyEvents = [new(UiKey.A, false, default)] });
+            Save(sample + "-selected", selected);
+            Type("가");
+            var typed = Frame();
+            Save(sample + "-type", typed);
+            int x = (int)field.X, y = (int)field.Y, w = (int)field.Width, h = (int)field.Height;
+            // Count accent pixels inside the editing line. Subpixel text can
+            // be blue too, so keep the first and last line rows in the check.
+            int CaretRows(byte[] image)
+            {
+                int rows = 0;
+                for (int py = y + 2; py < y + h - 2; py++)
+                    for (int px = x + 3; px < x + w - 3; px++)
+                    {
+                        int offset = (py * width + px) * 4;
+                        if (image[offset + 2] - image[offset] <= 195 ||
+                            Math.Abs(image[offset + 1] - 122) > 35) continue;
+                        rows++;
+                        break;
+                    }
+                return rows;
+            }
+            int initialBar = CaretRows(active), selectedBar = CaretRows(selected), typedBar = CaretRows(typed);
+            check(initialBar == 16 && selectedBar == 0 && typedBar == 16,
+                $"{sample} shows a full accent caret only for insertion ({initialBar}, {selectedBar}, {typedBar})");
+            foreach (var image in new[] { active, selected, typed })
+            {
+                int top = Diff(before, image, new(x + 9, y - 3, w - 18, 3), 15);
+                int bottom = Diff(before, image, new(x + 9, y + h, w - 18, 3), 15);
+                int leftEdge = Diff(before, image, new(x - 3, y + 8, 3, h - 16), 15);
+                int rightEdge = Diff(before, image, new(x + w, y + 8, 3, h - 16), 15);
+                check(top >= (w - 18) * 2 && bottom >= (w - 18) * 2 &&
+                    leftEdge >= (h - 16) * 2 && rightEdge >= (h - 16) * 2,
+                    $"{sample} has a complete external focus ring ({top}, {rightEdge}, {bottom}, {leftEdge})");
+                // AppKit's rounded text bezel spans one more pixel inside the field.
+                int inner = Diff(before, image, new(x + 12, y, w - 24, 1), 15);
+                int next = Diff(before, image, new(x + 12, y + 1, w - 24, 1), 15);
+                check(inner == w - 24 && next == 0, $"{sample} draws one inner pixel ({inner}, {next})");
+                foreach (int cx in new[] { x - 3, x + w - 6 })
+                    foreach (int cy in new[] { y - 3, y + h - 6 })
+                    {
+                        int arc = Diff(before, image, new(cx, cy, 9, 9), 15);
+                        int outer = Diff(before, image, new(cx < x ? cx : cx + 8, cy < y ? cy : cy + 8, 1, 1), 15);
+                        check(arc is >= 54 and <= 58 && outer == 0,
+                            $"{sample} draws a rounded corner at {cx}, {cy} ({arc} pixels)");
+                    }
+            }
+            Click(new(field.X + field.Width + 15, field.Y, 4, 4));
+            var blurred = Frame();
+            Save(sample + "-blur", blurred);
+            check(Diff(before, blurred, new(x - 3, y - 3, w + 6, 3), 0) == 0 &&
+                Diff(before, blurred, new(x - 3, y + h, w + 6, 3), 0) == 0 &&
+                Diff(before, blurred, new(x - 3, y, 3, h), 0) == 0 &&
+                Diff(before, blurred, new(x + w, y, 3, h), 0) == 0,
+                $"{sample} restores the entire background around the field on blur");
+            if (!light)
+            {
+                Click(field);
+                Frame(idle with { KeyEvents = [new(UiKey.A, true, KeyModifiers.Ctrl)] });
+                Frame(idle with { KeyEvents = [new(UiKey.A, false, default)] });
+                Type("Duxel");
+                Click(new(field.X + field.Width + 15, field.Y, 4, 4));
+            }
+        }
+
+        CheckEditorScales();
+        void CheckEditorScales()
+        {
+            // The Gallery can move between monitors without being reopened. Check
+            // the same editor with independent text and framebuffer scales. Use
+            // actual device pixels to catch square corners or a clipped blue edge.
+            context.SetTheme(UiCompiledDesign.Windows11Dark.Theme);
+            screen.SelectedPage = "Widget.Text";
+            foreach (var factor in new[] { 1.25f, 1.5f, 1.75f, 2f })
+            {
+                displayScale = factor;
+                textSettings = UiTextSettings.Default with { Scale = 1.14f };
+                context.SetContentScale(factor);
+                var sample = $"dpi-{(int)(factor * 100)}";
+                Frame();
+                Frame(null, .4f);
+                var field = Find("Display name", UiAccessibilityRole.Edit, menu: true);
+                var before = Frame();
+                Save(sample + "-idle", before);
+                Click(field);
+                var focused = Frame();
+                Save(sample + "-focus", focused);
+                int left = Pixel(field.X) - Pixel(3), right = left + Pixel(field.Width) + 2 * Pixel(3);
+                int top = Pixel(field.Y) - Pixel(3), bottom = top + Pixel(field.Height) + 2 * Pixel(3);
+                int cx = (left + right) / 2, cy = (top + bottom) / 2;
+                int span = Pixel(8), side = Pixel(2);
+                int Pixel(float coordinate) => (int)MathF.Round(coordinate * factor);
+                int Changed(int x, int y, int w, int h) => Diff(before, focused, new(x, y, w, h), 15);
+                foreach (int count in new[] { Changed(left - 1, cy, span, 1), Changed(right - span + 1, cy, span, 1),
+                    Changed(cx, top - 1, 1, span), Changed(cx, bottom - span + 1, 1, span) })
+                    check(Math.Abs(count - Pixel(4)) <= 1, $"{sample} stroke width is four points ({count} px)");
+                foreach (int x in new[] { left, right - span })
+                    foreach (int y in new[] { top, bottom - span })
+                    {
+                        int ink = Changed(x, y, span, span);
+                        int tip = Changed(x == left ? x : right - side, y == top ? y : bottom - side, side, side);
+                        check(tip == 0 && ink > span * span * .45f && ink < span * span * .85f,
+                            $"{sample} has a continuous round corner at {x}, {y} ({ink} pixels, tip {tip})");
+                    }
+                int peak = 0;
+                for (int i = 0; i < span; i++)
+                    for (int j = 0; j < span; j++)
+                    {
+                        Compare(right - 1 - j, top + i);
+                        Compare(right - 1 - j, bottom - 1 - i);
+                        Compare(left + j, bottom - 1 - i);
+                        void Compare(int x, int y)
+                        {
+                            int reference = ((top + i) * width + left + j) * 4;
+                            int target = (y * width + x) * 4;
+                            for (int c = 0; c < 3; c++)
+                                peak = Math.Max(peak, Math.Abs(focused[target + c] - focused[reference + c]));
+                        }
+                    }
+                // Allow only integer channel rounding at a sampled texel.
+                check(peak <= 2, $"{sample} mirrored focus corners agree (largest RGB difference {peak})");
+                Click(new(field.X + field.Width + 15, field.Y, 4, 4));
+                var blurred = Frame();
+                Save(sample + "-blur", blurred);
+                check(Diff(before, blurred, new(left - 1, top - 1, right - left + 2, bottom - top + 2)) == 0,
+                    $"{sample} restores the editor and its surroundings on blur");
+            }
+            displayScale = 1;
+            textSettings = UiTextSettings.Default;
+            context.SetContentScale(1);
+        }
+
+        void CheckCheckboxCaption()
+        {
+            screen.SelectedPage = "Widget.Checkbox";
+            foreach (var (factor, textScale) in new[] { (1f, 1f), (1.25f, 1f), (1.5f, 1f), (1.75f, 1f), (2f, 1f),
+                (1f, 1.14f), (1.25f, 1.14f), (1.5f, 1.14f), (1.75f, 1.14f), (2f, 1.14f) })
+            {
+                context.SetContentScale(displayScale = factor);
+                textSettings = UiTextSettings.Default with { Scale = textScale };
+                Frame();
+                Frame(null, .4f);
+                var box = Find("Play a sound", UiAccessibilityRole.Checkbox, menu: true);
+                var sample = $"checkbox-{factor * 100:F0}-{textScale * 100:F0}";
+                var rest = Frame();
+                Save(sample, rest);
+                // The line box includes font leading. Compare the visible Korean
+                // glyphs with the center of the indicator in framebuffer pixels.
+                int top = height, bottom = -1;
+                int Pixel(float v) => (int)MathF.Round(v * factor);
+                int x0 = Pixel(box.X + 20), x1 = Pixel(box.X + box.Width);
+                int y0 = Pixel(box.Y - 2), y1 = Pixel(box.Y + box.Height + 2);
+                for (int y = y0; y < y1; y++)
+                for (int x = x0; x < x1; x++)
+                {
+                    if (rest[(y * width + x) * 4 + 1] < 128) continue;
+                    top = Math.Min(top, y);
+                    bottom = Math.Max(bottom, y);
+                }
+                float center = (top + bottom + 1) * .5f;
+                var mid = (box.Y + box.Height * .5f) * factor;
+                check(bottom > top && MathF.Abs(center - mid) <= .5f,
+                    $"{sample} centers Korean ink [{top}, {bottom}] on the mark at {mid}");
+                var point = new UiVector2(box.X + 8, box.Y + box.Height * .5f);
+                var held = Hold(point, .09f);
+                Up(point);
+                var after = Frame(null, .32f);
+                // Every toggle supplies a checked image, even if this case
+                // started unchecked. Compare the blue bezel on the same pixels.
+                int bezelTop = height, bezelBottom = -1;
+                for (int y = y0; y < y1; y++)
+                for (int x = Pixel(box.X); x < Pixel(box.X + 16); x++)
+                {
+                    int i = (y * width + x) * 4;
+                    if (Math.Max(rest[i + 2] - rest[i], after[i + 2] - after[i]) < 120) continue;
+                    bezelTop = Math.Min(bezelTop, y);
+                    bezelBottom = Math.Max(bezelBottom, y);
+                }
+                float bezel = (bezelTop + bezelBottom + 1) * .5f;
+                check(bezelBottom > bezelTop && MathF.Abs(center - bezel) <= .5f,
+                    $"{sample} centers the label at {center} on the painted bezel at {bezel}");
+                var caption = new UiRect(x0, y0, x1 - x0, y1 - y0);
+                check(Diff(rest, held, caption) == 0 && Diff(rest, after, caption) == 0 &&
+                    Diff(rest, after, new(Pixel(box.X), y0, Pixel(16), y1 - y0)) > 0,
+                    $"{sample} changes the checkmark without moving the caption");
+            }
+            displayScale = 1;
+            textSettings = UiTextSettings.Default;
+            context.SetContentScale(1);
+        }
+        CheckCheckboxCaption();
+
+        screen.GalleryTheme = savedShell;
+        screen.WidgetTheme = savedTheme;
+        screen.SelectedPage = savedPage;
+        if (focusOnly)
+        {
+            Console.WriteLine($"Compared {frames} focus frames against full rendering");
+            return;
+        }
         Frame();
         Frame();
         Save("header", Frame());
         check(window.DragRegion is { X: 0, Y: 0, Height: ObserverScreen.TitleBarHeight, Width: > 180 and < width - 138 },
             "The native title and drag region stop before the window controls");
-        Click(Find("Widget theme", UiAccessibilityRole.ComboBox, true));
+        Click(Find("Example filter", UiAccessibilityRole.ComboBox, true));
         Save("choices", Frame(null, .3f));
         Key(UiKey.Escape);
         foreach (bool email in new[] { true, false })
@@ -186,7 +452,10 @@ internal static class LiquidGlassVisualTests
                 Frame(null, .15f);
             var after = Frame();
             Save(email ? "email" : "search", after);
-            var icon = new UiRect(r.X + 12, Mid(r).Y - 10, 24, 20);
+            // The 28-point desktop field reserves 8pt of inset, a 16pt icon
+            // and an 8pt gap. The search field centers its lens at x + 25.
+            var icon = email ? new UiRect(r.X + 5, Mid(r).Y - 10, 26, 20)
+                : new UiRect(r.X + 12, Mid(r).Y - 10, 26, 20);
             var changed = Diff(before, after, icon, 4);
             check(changed <= 3, $"Long {(email ? "email" : "search")} text does not paint over the leading icon ({changed} pixels)");
             if (email)
@@ -206,6 +475,13 @@ internal static class LiquidGlassVisualTests
             Key(UiKey.Escape);
         }
         Page("Accordion");
+        // Revealing the page also scrolls the sidebar. Finish its scrollbar
+        // transition on every image before measuring damage from the pill.
+        Frame(null, .65f);
+        for (int i = 0; i < device.Renderer.ValidationSwapchainImageCount; ++i)
+            Frame();
+        check(device.Renderer.LastFrameMetrics.RepaintPixelCount == 0,
+            "The sidebar and accordion are idle before opening the pill");
         Click(Find("Light"));
         Save("pill-rising", Frame(null, .075f));
         Save("pill-morph", Frame(null, .15f));
@@ -272,13 +548,47 @@ internal static class LiquidGlassVisualTests
         Save("switch-slide", Frame(null, .08f));
         Save("switch-end", Frame(null, .95f));
         Page("Checkbox");
-        var rememberBox = Find("Remember this device", UiAccessibilityRole.Checkbox);
-        var boxAt = new UiVector2(rememberBox.X + 9, rememberBox.Y + 9);
-        Save("check-rest", Frame());
-        Save("check-held", Hold(boxAt, .28f));
-        Up(boxAt);
-        Save("check-slide", Frame(null, .08f));
-        Save("check-end", Frame(null, .95f));
+        CheckCaption("Remember this device", save: true);
+        CheckCaption("Show file extensions");
+        CheckCaption("Circle");
+
+        void CheckCaption(string name, bool save = false)
+        {
+            var box = Find(name, UiAccessibilityRole.Checkbox);
+            var text = new UiRect(box.X + 20, box.Y - 3, box.Width - 17, box.Height + 6);
+            var mark = box with { Width = 16 };
+            var rest = Frame();
+            if (save) Save("check-rest", rest);
+            var colors = new HashSet<byte>();
+            for (int y = (int)text.Y; y < text.Y + text.Height; y++)
+                for (int x = (int)text.X; x < text.X + text.Width; x++)
+                    colors.Add(rest[(y*width+x) * 4 + 1]);
+            check(colors.Count >= 5, $"{name} has visible caption ink");
+
+            var before = rest;
+            foreach (bool onText in new[] { false, true })
+            {
+                var p = new UiVector2(box.X + (onText ? box.Width * .68f : 8), Mid(box).Y);
+                string target = onText ? "caption" : "mark";
+                var down = idle with { MousePosition = p, LeftMouseDown = true };
+                var pressed = Frame(down with { LeftMousePressed = true });
+                var held = Frame(down, .28f);
+                if (save && !onText) Save("check-held", held);
+                var released = Frame(idle with { MousePosition = p, LeftMouseReleased = true });
+                var after = Frame(null, .08f);
+                if (save && !onText) Save("check-slide", after);
+                var end = Frame(null, .95f);
+                if (save && !onText) Save("check-end", end);
+                check(Diff(before, held, mark) > 0 && Diff(before, end, mark) > 0,
+                    $"{name} responds to pressing and releasing its {target}");
+                check(Find(name, UiAccessibilityRole.Checkbox) == box &&
+                    Diff(rest, pressed, text) == 0 && Diff(rest, held, text) == 0 && Diff(rest, released, text) == 0 &&
+                    Diff(rest, after, text) == 0 && Diff(rest, end, text) == 0,
+                    $"{name} keeps the same caption pixels through a click on its {target}");
+                before = end;
+            }
+            check(Diff(rest, before, mark) == 0, $"{name} returns to its original check state");
+        }
         Page("RangeSlider");
         var brightness = Find("Brightness", UiAccessibilityRole.Slider);
         var sliderMid = Mid(brightness);
@@ -479,9 +789,14 @@ internal static class LiquidGlassVisualTests
                 check(GreenPixels(wave, pay) > pay.Width * pay.Height * .55f &&
                     GreenPixels(wave, leftSide) < 2000 && GreenPixels(wave, rightSide) < 2000,
                     "The payment lands on the button before the green wave reaches the edges");
-            if (mark == 700)
+            // The crest is already entering the far strip at 700 ms with
+            // the desktop button. Check the near strip one sample earlier.
+            if (mark == 520)
                 check(GreenPixels(wave, rightSide) > 12000 && GreenPixels(wave, leftSide) < 5000,
                     "The wave from the payment button reaches the nearer edge first");
+            if (mark == 700)
+                check(GreenPixels(wave, rightSide) > 12000 && GreenPixels(wave, leftSide) < 25000,
+                    "The near edge is covered while the crest travels toward the far edge");
             if (mark == 920)
                 check(GreenPixels(wave, leftSide) > 25000, "The wave runs across the page to its far edge");
             if (mark == 4280)
@@ -577,6 +892,46 @@ internal static class LiquidGlassVisualTests
             return v <= .04045 ? v / 12.92 : Math.Pow((v + .055) / 1.055, 2.4);
         }
 
+        // Equal resting positions on the pixel grid must paint the same
+        // rail, shadow and thumb. A full point still moves the control.
+        CheckSliderPixels();
+        void CheckSliderPixels()
+        {
+            using var left = Glass.Slider("Left", new UiState<float>(138.65f).Binding, maximum : 323, width : 343);
+            using var right = Glass.Slider("Right", new UiState<float>(139.35f).Binding, maximum : 323, width : 343);
+            using var next = Glass.Slider("Next", new UiState<float>(140).Binding, maximum : 323, width : 343);
+            void DrawSliders(UiImmediateContext ui)
+            {
+                ui.GetWindowDrawList().AddRectFilled(new(0, 0, width, height), new(30, 30, 30), ui.WhiteTextureId);
+                ui.EnableRootViewportContentLayout();
+                ui.SetCursorScreenPos(new(320, 100));
+                left.Render(ui);
+                ui.SetCursorScreenPos(new(320, 180));
+                right.Render(ui);
+                ui.SetCursorScreenPos(new(320, 260));
+                next.Render(ui);
+            }
+            device.Capture(DrawSliders, idle);
+            var pixels = device.Capture(DrawSliders, idle);
+            Save("slider-pixels", pixels);
+            var rows = tree.CaptureSnapshot().Elements.Where(e => e.Node.Role == UiAccessibilityRole.Slider)
+                .Select(e => e.Node.Bounds).OrderBy(r => r.Y).ToArray();
+            if (rows is not [var first, var second, var third] ||
+                rows.Any(r => r.Width != 343 || r.Height != 16) ||
+                second.Y - first.Y != 80 || third.Y - second.Y != 80)
+                throw new InvalidOperationException("Unexpected slider test geometry.");
+            ReadOnlySpan<byte> Row(UiRect bounds, int offset) =>
+                pixels.AsSpan((((int)bounds.Y + offset) * width + (int)bounds.X) * 4, (int)bounds.Width * 4);
+            bool matches = true, moved = false;
+            for (int y = -20; y < 36; y++)
+            {
+                matches &= Row(first, y).SequenceEqual(Row(second, y));
+                moved |= !Row(second, y).SequenceEqual(Row(third, y));
+            }
+            check(matches && moved,
+                "The resting Liquid Glass slider aligns its fill, shadow and thumb to one pixel grid");
+        }
+
         // Probe the bridge itself. A pair that is too far apart must leave
         // page pixels in the middle, even if both buttons have the same tint.
         foreach (int gap in new[] { 1, 9 })
@@ -605,7 +960,9 @@ internal static class LiquidGlassVisualTests
         // A motion may still be playing on some pages. Submit its exact same
         // state to every swapchain image so a running animation cannot mask an
         // unconditional whole-window repair.
-        foreach (var entry in GlassGallery.All)
+        var pages = GlassGallery.All.Select(static e => (e.Page, e.Name))
+            .Concat(DeskGallery.All.Select(static e => (e.Page, e.Name)));
+        foreach (var entry in pages)
         {
             screen.SelectedPage = entry.Page;
             Frame();

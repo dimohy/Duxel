@@ -1,6 +1,7 @@
 using System.Globalization;
 using Duxel.App;
 using Duxel.Core;
+using Duxel.LiquidGlass;
 
 namespace Duxel.Gallery;
 
@@ -81,6 +82,8 @@ internal static class GalleryText
     {
         var text = Catalog.GetText(english, Cultures[(int)_language]);
         // Render lab descriptions name the active renderer. Source listings and API identifiers are unchanged.
+        if (OperatingSystem.IsMacOS() && english.Contains("Vulkan", StringComparison.Ordinal))
+            return text.Replace("Vulkan", "Metal", StringComparison.Ordinal);
         if (OperatingSystem.IsBrowser() && english.Contains("Vulkan", StringComparison.Ordinal))
             return text.Replace("a Vulkan compute simulation", "a WebGL 2 particle simulation", StringComparison.Ordinal)
                 .Replace("Vulkan", "WebGL 2", StringComparison.Ordinal);
@@ -90,6 +93,7 @@ internal static class GalleryText
     // Page identifiers predate localization and remain stable for navigation and source lookup.
     internal static string PageTitle(string page) => Get(page switch
     {
+        DeskGallery.Prefix + "Appearance" => "Appearance settings",
         "가상 그리드" => "Virtual grid",
         "가상 목록" => "Virtual list",
         "개요" => "Overview",
@@ -193,6 +197,8 @@ internal sealed class GalleryLocalizedScreen : UiScreen, IDisposable
     private readonly ObserverServices _services;
     private readonly DuxelAppSession _session;
     private readonly string _settingsPath;
+    private readonly string _themePath;
+    private readonly string _rendererPath;
     private readonly bool _controlsInTitleBar;
     private GalleryLanguage _active;
     private GalleryLanguage _requested;
@@ -207,18 +213,47 @@ internal sealed class GalleryLocalizedScreen : UiScreen, IDisposable
         var directory = Environment.GetEnvironmentVariable("DUXEL_GALLERY_SETTINGS_DIRECTORY")
             ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Duxel", "Gallery");
         _settingsPath = settingsPath ?? Path.Combine(directory, "language.txt");
+        _themePath = Path.ChangeExtension(_settingsPath, "theme.txt");
+        _rendererPath = Path.ChangeExtension(_settingsPath, "renderer.txt");
         _requested = _active = File.Exists(_settingsPath)
             ? GalleryText.FromTag(File.ReadAllText(_settingsPath).Trim())
             : GalleryText.FromSystemCulture(CultureInfo.CurrentUICulture);
         _observer = CreateObserver();
+        if (File.Exists(_themePath))
+        {
+            var saved = File.ReadAllText(_themePath).Trim();
+            _observer.GalleryTheme = Widget.Themes.FirstOrDefault(item => item.Name == saved) ?? Widget.DefaultTheme;
+        }
+        if (OperatingSystem.IsMacOS() && File.Exists(_rendererPath) &&
+            File.ReadAllText(_rendererPath).Trim() == nameof(GlassControlRenderer.AppKit))
+            _observer.GlassRenderer = GlassControlRenderer.AppKit;
+        _observer.ApplyStartThemes();
+        if (Environment.GetEnvironmentVariable("DUXEL_GALLERY_START_PAGE")?.Trim() is { Length: > 0 } page)
+        {
+            if (!_observer.PageTitles.Contains(page,StringComparer.Ordinal))
+                throw new ArgumentException($"Unknown Gallery start page '{page}'.", "DUXEL_GALLERY_START_PAGE");
+            _observer.SelectedPage = page;
+        }
     }
 
     internal bool UpdateOnlyOnChange => _observer.UpdateOnlyOnChange;
+    internal UiWidgetThemeInfo GalleryTheme => _observer.GalleryTheme;
+#if DUXEL_GALLERY_VERIFICATION
+    internal ObserverScreen CurrentObserver => _observer;
+#endif
 
     private ObserverScreen CreateObserver()
     {
         using var locale = GalleryText.Use(_active);
-        return new(_services, _session, _active, RequestLanguage, _controlsInTitleBar);
+        return new(_services, _session, _active, RequestLanguage, _controlsInTitleBar, theme =>
+        {
+            SaveSetting(_themePath, theme.Name);
+            _session.RequestFrame();
+        }, renderer =>
+        {
+            SaveSetting(_rendererPath, renderer.ToString());
+            _session.RequestFrame();
+        });
     }
 
     private void RequestLanguage(GalleryLanguage language)
@@ -226,21 +261,25 @@ internal sealed class GalleryLocalizedScreen : UiScreen, IDisposable
         if (_requested == language)
             return;
 
-        var path = Path.GetFullPath(_settingsPath);
+        SaveSetting(_settingsPath, GalleryText.Tag(language));
+        _requested = language;
+        _session.RequestFrame();
+    }
+
+    private static void SaveSetting(string settingsPath, string value)
+    {
+        var path = Path.GetFullPath(settingsPath);
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         var temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
         try
         {
-            File.WriteAllText(temporary, GalleryText.Tag(language));
+            File.WriteAllText(temporary, value);
             File.Move(temporary, path, overwrite: true);
         }
         finally
         {
             File.Delete(temporary);
         }
-
-        _requested = language;
-        _session.RequestFrame();
     }
 
     public override void Render(UiImmediateContext ui)

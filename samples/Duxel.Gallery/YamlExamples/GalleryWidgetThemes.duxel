@@ -1,0 +1,33 @@
+schema: 1
+screen: GalleryWidgetThemes
+state:
+  Name: "Duxel"
+  Alerts: true
+  Sound: true
+  Frequency: { type: 'string?', initial: daily }
+  Layout: { type: 'string?', initial: list }
+  Volume: { type: float, initial: 0.65 }
+view:
+  Column:
+    - $spacing: 12
+    - Text: { text: "Profile name" }
+    - TextField: { label: "Display name", value: { bind: Name }, maxLength: 40 }
+    - Select:
+        label: "Frequency"
+        selection: { bind: Frequency }
+        items:
+          - { value: instant, text: "Immediately" }
+          - { value: daily, text: "Once a day" }
+          - { value: weekly, text: "Once a week" }
+    - Switch: { label: "Allow notifications", value: { bind: Alerts } }
+    - Checkbox: { label: "Play a sound", value: { bind: Sound } }
+    - SegmentedControl:
+        label: "Layout"
+        selection: { bind: Layout }
+        items:
+          - { value: list, label: "List" }
+          - { value: grid, label: "Grid" }
+          - { value: detail, label: "Details" }
+    - Slider: { label: "Notification volume", value: { bind: Volume }, minimum: 0, maximum: 1, step: 0.01 }
+    - ProgressBar: { label: "Current level", progress: { read: Volume } }
+    - Button: { label: "Apply", onClick: Apply, role: Primary }

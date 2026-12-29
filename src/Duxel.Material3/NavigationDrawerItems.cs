@@ -79,6 +79,28 @@ public static partial class Material
 
     private readonly record struct DrawerItemPaint(UiColor Container, UiColor Text, UiColor Icon, UiColor Badge);
 
+    private static DrawerItemPaint ResolveDrawerPaint(UiTheme theme, bool selected, bool active,
+        Material3NavigationDrawerItemColors? colors)
+    {
+        if (theme.ForcedColors is { } contrast)
+        {
+            var fill = selected && active ? contrast.Highlight : contrast.Canvas;
+            var ink = !active ? contrast.GrayText : selected ? contrast.HighlightText : contrast.CanvasText;
+            return new(fill, ink, ink, ink);
+        }
+
+        ref readonly var scheme = ref Material3Theme.Colors(theme);
+        var fallback = selected ? scheme.OnSecondaryContainer ?? scheme.OnPrimaryContainer : scheme.OnSurfaceVariant ?? scheme.OnSurface;
+        var text = (selected ? colors?.SelectedText : colors?.UnselectedText) ?? fallback;
+        var icon = (selected ? colors?.SelectedIcon : colors?.UnselectedIcon) ?? fallback;
+        var badge = (selected ? colors?.SelectedBadge : colors?.UnselectedBadge) ?? text;
+        var container = selected ? colors?.SelectedContainer ?? scheme.SecondaryContainer ?? scheme.PrimaryContainer
+            : colors?.UnselectedContainer ?? default;
+        return active ? new(container, text, icon, badge)
+            : new(container, Material3Theme.WithOpacity(text, .38f), Material3Theme.WithOpacity(icon, .38f),
+                Material3Theme.WithOpacity(badge, .38f));
+    }
+
     private sealed class DrawerItem(DrawerItemSlots slots, string label, Func<bool> isSelected, Action onClick,
         bool enabled, Material3NavigationDrawerItemOptions options, UiInteractionSource? interactionSource)
         : UiContainerBox<UiBoxContainerLayout, UiPlainContainerPresentation>(slots), IUiSurfaceInput
@@ -114,7 +136,7 @@ public static partial class Material
             var context = new UiControlContext(ui);
             using var typography = context.BeginTextDefaults(context.TextDefaults.Merge(ToTextDefaults(context.Theme, Material3TextStyle.BodyLarge)));
             var layout = GetLayout(context, render: true);
-            var paint = slots.Paint = ResolvePaint(context.Theme, isSelected(), enabled && context.IsEnabled);
+            var paint = slots.Paint = ResolveDrawerPaint(context.Theme, isSelected(), enabled && context.IsEnabled, options.Colors);
             var size = new UiVector2(layout.Surface.Width, layout.Surface.Height);
             var corners = options.Corners?.Resolve(size, context.RightToLeft);
             var radius = corners is { Uniform: true } same ? same.TopLeft
@@ -125,28 +147,6 @@ public static partial class Material
                 ui.PushItemFlag(UiItemFlags.Disabled, true);
             try { ui.RenderContainer<UiPlainContainerPresentation>(Child, layout, style, input: this); }
             finally { if (!enabled) ui.PopItemFlag(); }
-        }
-
-        private DrawerItemPaint ResolvePaint(UiTheme theme, bool selected, bool active)
-        {
-            if (theme.ForcedColors is { } contrast)
-            {
-                var fill = selected && active ? contrast.Highlight : contrast.Canvas;
-                var ink = !active ? contrast.GrayText : selected ? contrast.HighlightText : contrast.CanvasText;
-                return new(fill, ink, ink, ink);
-            }
-
-            ref readonly var scheme = ref Material3Theme.Colors(theme);
-            var colors = options.Colors;
-            var fallback = selected ? scheme.OnSecondaryContainer ?? scheme.OnPrimaryContainer : scheme.OnSurfaceVariant ?? scheme.OnSurface;
-            var text = (selected ? colors?.SelectedText : colors?.UnselectedText) ?? fallback;
-            var icon = (selected ? colors?.SelectedIcon : colors?.UnselectedIcon) ?? fallback;
-            var badge = (selected ? colors?.SelectedBadge : colors?.UnselectedBadge) ?? text;
-            var container = selected ? colors?.SelectedContainer ?? scheme.SecondaryContainer ?? scheme.PrimaryContainer
-                : colors?.UnselectedContainer ?? default;
-            return active ? new(container, text, icon, badge)
-                : new(container, Material3Theme.WithOpacity(text, .38f), Material3Theme.WithOpacity(icon, .38f),
-                    Material3Theme.WithOpacity(badge, .38f));
         }
 
         protected override void OnDispose()

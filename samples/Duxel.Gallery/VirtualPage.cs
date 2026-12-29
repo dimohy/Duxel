@@ -8,6 +8,7 @@ internal sealed class VirtualPage : IObserverPage, IObserverNaturalPage, IGaller
     private readonly ObserverRows _source = new(GalleryText.Get("Row"), GalleryText.Get("Row: {0}"),
         GalleryText.Get("Row value: {0}"), GalleryText.Get("Key: {0}"));
     private readonly UiVirtualList<ObserverRows> _list;
+    private readonly UiWidget _editor = Widget.TextField(GalleryText.Get("Row"), new UiState<string>("").Binding, 256);
     private readonly UiWidget _root;
     public IReadOnlyList<IGallerySample> Samples { get; }
     public string Title => "가상 목록";
@@ -20,7 +21,7 @@ internal sealed class VirtualPage : IObserverPage, IObserverNaturalPage, IGaller
 
     internal VirtualPage()
     {
-        var listOptions = new UiVirtualListOptions(40, 980, 320, Overscan : 2, MaxRealizedItems : 64)
+        var listOptions = new UiVirtualListOptions(_source.RowHeight, 980, 320, Overscan : 2, MaxRealizedItems : 64)
         {
             ExtentIndex = new ObserverRowExtents(_source)
         };
@@ -37,7 +38,7 @@ internal sealed class VirtualPage : IObserverPage, IObserverNaturalPage, IGaller
             string ExtentLabel() => _list.Options.Axis == UiScrollAxis.Horizontal
                 ? (_list.Options.ExtentIndex is null ? GalleryText.Get("Item width: fixed") : GalleryText.Get("Item width: variable"))
                 : (_list.Options.ExtentIndex is null ? GalleryText.Get("Row height: fixed") : GalleryText.Get("Row height: variable"));
-            var heights = Fluent.Button(ExtentLabel());
+            var heights = Widget.Button(ExtentLabel());
             heights.Activated = () =>
             {
                 _list.Options = _list.Options with
@@ -49,14 +50,14 @@ internal sealed class VirtualPage : IObserverPage, IObserverNaturalPage, IGaller
                 heights.Label = ExtentLabel();
             };
             string AxisLabel() => _list.Options.Axis == UiScrollAxis.Horizontal ? GalleryText.Get("Orientation: horizontal") : GalleryText.Get("Orientation: vertical");
-            var direction = Fluent.Button(AxisLabel());
+            var direction = Widget.Button(AxisLabel());
             direction.Activated = () =>
             {
                 var horizontal = _list.Options.Axis == UiScrollAxis.Vertical;
                 _list.Options = _list.Options with
                 {
                     Axis = horizontal ? UiScrollAxis.Horizontal : UiScrollAxis.Vertical,
-                    ItemExtent = horizontal ? 360 : 40,
+                    ItemExtent = horizontal ? 360 : _source.RowHeight,
                     ExtentIndex = _list.Options.ExtentIndex is null ? null : new ObserverRowExtents(_source, horizontal)
                 };
                 _list.Offset = 0;
@@ -65,7 +66,7 @@ internal sealed class VirtualPage : IObserverPage, IObserverNaturalPage, IGaller
             };
             string OrderLabel() => _list.Options.FlowDirection == UiFlowDirection.RightToLeft
                 ? GalleryText.Get("Horizontal order: right to left") : GalleryText.Get("Horizontal order: left to right");
-            var order = Fluent.Button(OrderLabel());
+            var order = Widget.Button(OrderLabel());
             order.Activated = () =>
             {
                 _list.Options = _list.Options with
@@ -75,24 +76,24 @@ internal sealed class VirtualPage : IObserverPage, IObserverNaturalPage, IGaller
                 };
                 order.Label = OrderLabel();
             };
-            var reorder = Fluent.Button(GalleryText.Get("Swap the first and last keys"), () => { _source.Swapped = !_source.Swapped; _list.Refresh(); });
+            var reorder = Widget.Button(GalleryText.Get("Swap the first and last keys"), () => { _source.Swapped = !_source.Swapped; _list.Refresh(); });
             return Dux.Wrap(new(Spacing : 12, RunSpacing : 12),
-                Fluent.Button(GalleryText.Get("Go to start"), () => _list.Offset = 0),
-                Fluent.Button(GalleryText.Get("Go to middle"), () => _list.Offset = (_list.Options.ExtentIndex?.GetBoundary(_list.ItemCount)
+                Widget.Button(GalleryText.Get("Go to start"), () => _list.Offset = 0),
+                Widget.Button(GalleryText.Get("Go to middle"), () => _list.Offset = (_list.Options.ExtentIndex?.GetBoundary(_list.ItemCount)
                     ?? (double)_list.ItemCount * _list.Options.ItemExtent) / 2),
-                Fluent.Button(GalleryText.Get("Go to end"), () => _list.Offset = double.MaxValue), direction, heights, order, reorder);
+                Widget.Button(GalleryText.Get("Go to end"), () => _list.Offset = double.MaxValue), direction, heights, order, reorder);
         });
         var actions = actionsDefinition.Value;
         var sample = GallerySample.Create(() => Dux.Column(new(Spacing : 12, MainAxisSize : UiMainAxisSize.Min),
             actions,
-            Fluent.Body1(() => string.Format(GalleryText.Get("Realized rows: {0} / Live widgets: {1} / Created: {2} / Disposed: {3}"),
+            Widget.Text(() => string.Format(GalleryText.Get("Realized rows: {0} / Live widgets: {1} / Created: {2} / Disposed: {3}"),
                 _list.RealizedCount, _source.Created - _source.Disposed, _source.Created, _source.Disposed)),
-            Fluent.Body1(() => string.Format(GalleryText.Get("Rows: {0:N0} / Offset: {1:N2}"), _list.ItemCount, _list.Offset)), frame));
+            Widget.Text(() => string.Format(GalleryText.Get("Rows: {0:N0} / Offset: {1:N2}"), _list.ItemCount, _list.Offset)), frame));
         var factory = sample.Source;
         var declaration = GalleryPageSource.Declaration(nameof(ObserverRows));
         var rowLabels = string.Join(", ", GallerySample.String(GalleryText.Get("Row")), GallerySample.String(GalleryText.Get("Row: {0}")),
             GallerySample.String(GalleryText.Get("Row value: {0}")), GallerySample.String(GalleryText.Get("Key: {0}")));
-        sample.BindSource(() => (_list.Options, _source.Swapped,
+        sample.BindSource(() => (_list.Options, _source.Swapped, _source.RowHeight,
             Values : string.Join("\n", _source.Values.OrderBy(pair => pair.Key).Select(pair =>
                 $"_source.SetValue({pair.Key}, {GallerySample.String(pair.Value)});"))), state =>
         {
@@ -100,7 +101,7 @@ internal sealed class VirtualPage : IObserverPage, IObserverNaturalPage, IGaller
             static string Number(float? value) => value is { } number ? number.ToString("R", CultureInfo.InvariantCulture) + "f" : "null";
             var extentIndex = options.ExtentIndex is null ? "null"
                 : options.Axis == UiScrollAxis.Horizontal ? "new ObserverRowExtents(_source, horizontal : true)" : "new ObserverRowExtents(_source)";
-            return $"var _source = new ObserverRows({rowLabels}) {{ Swapped = {GallerySample.Boolean(state.Swapped)} }};\n"
+            return $"var _source = new ObserverRows({rowLabels}) {{ Swapped = {GallerySample.Boolean(state.Swapped)}, RowHeight = {Number(state.RowHeight)} }};\n"
                 + (state.Values.Length == 0 ? string.Empty : state.Values + "\n")
                 + $"var listOptions = new UiVirtualListOptions(ItemExtent : {Number(options.ItemExtent)}, Width : {Number(options.Width)},\n"
                 + $"    Height : {Number(options.Height)}, Overscan : {options.Overscan}, MaxRealizedItems : {options.MaxRealizedItems})\n"
@@ -111,11 +112,25 @@ internal sealed class VirtualPage : IObserverPage, IObserverNaturalPage, IGaller
         });
         Samples = [sample];
         _root = Dux.ScrollView(Dux.Column(new(Spacing : 12, MainAxisSize : UiMainAxisSize.Min),
-            Fluent.Body1(GalleryText.Get("Edit the first row, go to the end, then return to see the value retained.")),
-            Fluent.Body1(GalleryText.Get("Swapping the keys exchanges the positions of the first and last rows.")),
-            Fluent.Body1(GalleryText.Get("In horizontal mode, use the bottom scrollbar or the horizontal wheel.")), sample));
+            Widget.Text(GalleryText.Get("Edit the first row, go to the end, then return to see the value retained.")),
+            Widget.Text(GalleryText.Get("Swapping the keys exchanges the positions of the first and last rows.")),
+            Widget.Text(GalleryText.Get("In horizontal mode, use the bottom scrollbar or the horizontal wheel.")), sample));
+    }
+
+    void IObserverNaturalPage.PrepareContent(UiImmediateContext ui)
+    {
+        // Even the shorter alternating row leaves 4 px around the editor.
+        var height = MathF.Ceiling(_editor.MeasureConstrained(ui, new UiBoxConstraints()).Y) + 8;
+        if (_source.RowHeight == height) return;
+        _source.RowHeight = height;
+        if (_list.Options.Axis == UiScrollAxis.Vertical)
+            _list.Options = _list.Options with { ItemExtent = height };
     }
 
     public void Render(UiImmediateContext ui) => _root.Render(ui);
-    public void Dispose() => _root.Dispose();
+    public void Dispose()
+    {
+        _editor.Dispose();
+        _root.Dispose();
+    }
 }

@@ -93,8 +93,8 @@ internal sealed class SvgPage(ObserverServices services) : IObserverDocumentPage
         private readonly UiFluentImage _bitmap;
         private readonly SvgImageDecoder _decoder;
         private readonly UiWidget _controls;
-        private readonly UiSlider<UiFluentSliderBehavior, UiFluentSliderPresentation>[] _transformSliders;
-        private readonly UiWidget _hint = Fluent.Body1(GalleryText.Get("SVG widgets and icons draw paths and effects on the GPU. Zooming, rotating, and returning to this page reuse the parsed XML. The standard image example converts SVG to a bitmap."));
+        private readonly UiWidgetSlider[] _transformSliders;
+        private readonly UiWidget _hint = Widget.Text(GalleryText.Get("SVG widgets and icons draw paths and effects on the GPU. Zooming, rotating, and returning to this page reuse the parsed XML. The standard image example converts SVG to a bitmap."));
         private readonly UiFluentTabList _tabs;
         private readonly UiMenu<UiFluentMenuPresentation> _menu;
         private readonly UiState<float> _zoom = new(1);
@@ -131,12 +131,12 @@ internal sealed class SvgPage(ObserverServices services) : IObserverDocumentPage
         {
             _selection.Value = "arcs";
             foreach (var slider in _transformSliders)
-                slider.Options = slider.Options with { CoalescePointerMoves = coalescePointerMoves };
+                slider.CoalescePointerMoves = coalescePointerMoves;
         }
 
         internal Content(ObserverServices services)
         {
-            _browserResolutionSwitch = Fluent.Switch(BrowserResolutionLabel, _browserHighResolution);
+            _browserResolutionSwitch = Widget.Switch(BrowserResolutionLabel, _browserHighResolution.Binding);
             _services = services;
             _store = new(fonts: _services.SvgFonts);
             _paths = SvgExampleSource.AssetNames
@@ -214,29 +214,29 @@ internal sealed class SvgPage(ObserverServices services) : IObserverDocumentPage
             _menuSample.BindSource(() => _action, value => SvgExampleSource.Factory("CreateSvgIconMenu",
                 $"string? _action = {GallerySample.String(value)};\n\n" + iconDefinition.Source
                 + "\n\n" + menuFactory + "\nreturn (_store, icon, example);", icons : true));
-            var zoom = Fluent.Slider(GalleryText.Get("SVG zoom"), _zoom.Binding, .25f, 4, .01f);
-            var rotation = Fluent.Slider(GalleryText.Get("SVG rotation"), _rotation.Binding, 0, 360, 1);
-            var margin = Fluent.Slider(GalleryText.Get("SVG margin"), _margin.Binding, 0, 100, 1);
-            var radius = Fluent.Slider(GalleryText.Get("Image and SVG corner radius"), _radius.Binding, 0, 100, 1);
+            var zoom = Widget.Slider(GalleryText.Get("SVG zoom"), _zoom.Binding, .25f, 4, .01f, width: 240);
+            var rotation = Widget.Slider(GalleryText.Get("SVG rotation"), _rotation.Binding, 0, 360, 1, width: 240);
+            var margin = Widget.Slider(GalleryText.Get("SVG margin"), _margin.Binding, 0, 100, 1, width: 240);
+            var radius = Widget.Slider(GalleryText.Get("Image and SVG corner radius"), _radius.Binding, 0, 100, 1, width: 240);
             _transformSliders = [zoom, rotation, margin, radius];
             foreach (var slider in _transformSliders)
             {
-                slider.Options = slider.Options with { ShowStepMarkers = false, CoalescePointerMoves = true };
-                slider.Size = new(240, 32);
+                slider.ShowStepMarkers = false;
+                slider.CoalescePointerMoves = true;
             }
             _controls = Dux.Column(new(Spacing: 12, MainAxisSize: UiMainAxisSize.Min),
                 Dux.Wrap(new(Spacing: 16, RunSpacing: 12),
-                    Dux.Column(new(Spacing: 4, MainAxisSize: UiMainAxisSize.Min), Fluent.Caption1(GalleryText.Get("SVG zoom (1%)")), zoom),
-                    Dux.Column(new(Spacing: 4, MainAxisSize: UiMainAxisSize.Min), Fluent.Caption1(GalleryText.Get("SVG rotation (1°)")), rotation),
-                    Dux.Column(new(Spacing: 4, MainAxisSize: UiMainAxisSize.Min), Fluent.Caption1(GalleryText.Get("SVG left margin (1 px)")), margin),
-                    Dux.Column(new(Spacing: 4, MainAxisSize: UiMainAxisSize.Min), Fluent.Caption1(GalleryText.Get("Image and SVG corner radius (1 px)")), radius)),
+                    Dux.Column(new(Spacing: 4, MainAxisSize: UiMainAxisSize.Min), Widget.Text(GalleryText.Get("SVG zoom (1%)")), zoom),
+                    Dux.Column(new(Spacing: 4, MainAxisSize: UiMainAxisSize.Min), Widget.Text(GalleryText.Get("SVG rotation (1°)")), rotation),
+                    Dux.Column(new(Spacing: 4, MainAxisSize: UiMainAxisSize.Min), Widget.Text(GalleryText.Get("SVG left margin (1 px)")), margin),
+                    Dux.Column(new(Spacing: 4, MainAxisSize: UiMainAxisSize.Min), Widget.Text(GalleryText.Get("Image and SVG corner radius (1 px)")), radius)),
                 Dux.Wrap(new(Spacing: 12, RunSpacing: 8),
-                    Fluent.Button(GalleryText.Get("Stretch image"), () => _bitmap.Fit = UiImageFit.Stretch),
-                    Fluent.Button(GalleryText.Get("Fit entire image"), () => _bitmap.Fit = UiImageFit.Contain),
-                    Fluent.Button(GalleryText.Get("Fill with image"), () => _bitmap.Fit = UiImageFit.Cover)),
+                    Widget.Button(GalleryText.Get("Stretch image"), () => _bitmap.Fit = UiImageFit.Stretch),
+                    Widget.Button(GalleryText.Get("Fit entire image"), () => _bitmap.Fit = UiImageFit.Contain),
+                    Widget.Button(GalleryText.Get("Fill with image"), () => _bitmap.Fit = UiImageFit.Cover)),
                 Dux.Wrap(new(Spacing: 16, RunSpacing: 12),
-                    Fluent.Button(GalleryText.Get("Reset SVG transform"), Reset),
-                    Fluent.Button(GalleryText.Get("Reload SVG file"), Reload)));
+                    Widget.Button(GalleryText.Get("Reset SVG transform"), Reset),
+                    Widget.Button(GalleryText.Get("Reload SVG file"), Reload)));
         }
         private void RefreshSources()
         {

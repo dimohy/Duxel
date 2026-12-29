@@ -48,6 +48,8 @@ public interface IUiSearchBoxPresentation
     static virtual UiAccessibilityRole EditorRole => UiAccessibilityRole.SearchBox;
     static virtual bool KeepClearForText => false;
     static virtual float MaximumWidth => 468;
+    // Leave room for a presentation's exterior outline, without expanding its input target.
+    static virtual UiRect PaintBounds(UiRect field) => field;
     static virtual UiColor? SlotColor(UiControlContext context, UiSearchBoxOptions options, UiInputEditResult edit, bool before) => null;
     static abstract UiControlTypographyScope BeginText(UiControlContext context, UiSearchBoxOptions options);
     static abstract UiVector2 Measure(UiControlContext context, UiSearchBoxOptions options);

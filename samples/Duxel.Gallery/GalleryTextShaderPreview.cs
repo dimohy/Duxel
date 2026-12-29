@@ -20,6 +20,10 @@ internal sealed class GalleryTextShaderPreview : UiWidget
             WebGlShaderBody = """
                 float band = fract((point.x - point.y * .5) / 28.0);
                 return mix(first, second, smoothstep(.35, .65, band));
+                """,
+            MetalShaderBody = """
+                float band = fract((point.x - point.y * .5f) / 28.f);
+                return mix(first, second, smoothstep(.35f, .65f, band));
                 """
         };
     });

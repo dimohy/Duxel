@@ -1,0 +1,16 @@
+schema: 1
+screen: Preferences
+using: [Dux, Glass]
+state:
+  Alerts: true
+view:
+  Provider:
+    theme: { scheme: Dark, tintStrength: 0.55 }
+    child:
+      Group:
+        child:
+          Column:
+            - $spacing: 12
+            - Text: { text: "Preferences", emphasized: true }
+            - Switch: { label: "Notifications", value: { bind: Alerts }, options: { labelFirst: true } }
+            - Button: { label: "Reset", onClick: Reset }

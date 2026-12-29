@@ -208,6 +208,9 @@ public readonly record struct UiInputEditResult(string Id, string Text, UiTextSe
 }
 public readonly record struct UiInputTextPaint(UiColor Text, UiColor Selection, UiColor Caret)
 {
+    // A rounded insertion bar is centered on the unrounded glyph advance.
+    // Zero keeps the original pixel-snapped, inset line.
+    internal float RoundedCaretWidth { get; init; }
     internal UiTouchTextToolbarStyle? TouchToolbar { get; init; }
     internal UiTouchTextMagnifierStyle? TouchMagnifier { get; init; }
     internal UiColor? TouchHandleColor { get; init; }

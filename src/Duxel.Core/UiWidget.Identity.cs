@@ -17,6 +17,18 @@ public abstract partial class UiWidget
     internal static string NewPassiveAccessibilityIdentity() => "\u001fcontent" +
         Interlocked.Increment(ref _nextInstance).ToString(System.Globalization.CultureInfo.InvariantCulture);
 
+    // Pin a newly created visual part to its owning control, not the package or theme.
+    // This keeps the input and accessibility address stable when the renderer changes.
+    internal void PrepareRendererIdentity(string part)
+    {
+        ThrowIfDisposed();
+        if (_ownerContext is not null || _rendering || _measuring ||
+            _identity is IdentityCache { HasResolvedScope: true })
+            throw new InvalidOperationException("A widget set must provide a fresh unowned renderer.");
+        if (_identity is IdentityCache cache) cache.Scope = part;
+        else _identity = part;
+    }
+
     internal string ResolveIdentityScope(string parentPrefix, string scope)
     {
         if (_identity is not IdentityCache cache)
@@ -52,6 +64,7 @@ public abstract partial class UiWidget
         private string? _primary;
         internal int Characters => (_parentPrefix?.Length ?? 0) + (_resolvedScope?.Length ?? 0) + (_primary?.Length ?? 0);
 
+        internal bool HasResolvedScope => _resolvedScope is not null;
         internal bool HasDifferentParent(string prefix) => _parentPrefix is not null && _parentPrefix != prefix;
 
         internal string ResolveScope(string parentPrefix)

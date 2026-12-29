@@ -35,11 +35,11 @@ internal sealed class LightGridPage : RenderLabPage
 
     protected override UiWidget[] Controls()
     {
-        var time = Fluent.Slider(GalleryText.Get("Time of day"), new UiBinding<float>(() => _hour, value => _hour = value), 0, 24, .1f);
-        time.Options = time.Options with { ShowStepMarkers = false, CoalescePointerMoves = true };
-        time.Size = new(190, 32);
+        var time = Widget.Slider(GalleryText.Get("Time of day"), new UiBinding<float>(() => _hour, value => _hour = value), 0, 24, .1f, width: 190);
+        time.ShowStepMarkers = false;
+        time.CoalescePointerMoves = true;
         return [Dux.Row(new(Spacing: 4, MainAxisSize: UiMainAxisSize.Min, CrossAxisAlignment: UiCrossAxisAlignment.Center),
-                Fluent.Body1(GalleryText.Get("Time of day")), time),
+                Widget.Text(GalleryText.Get("Time of day")), time),
             Switch(GalleryText.Get("Let time pass"), () => _passing, value => _passing = value),
             Switch(GalleryText.Get("Light grid"), () => _grid, value => _grid = value),
             Switch(GalleryText.Get("Cast shadows"), () => _shadows, value => _shadows = value),

@@ -37,8 +37,28 @@ public sealed record GlassMenuItem(string Value, string Label, bool Disabled = f
 
 public static partial class Glass
 {
+    /// <summary>Use the desktop pop-up button by default. A custom material or placement opts into
+    /// the floating, animated menu with separate trigger and panel surfaces.</summary>
     public static UiWidget Select(string label, UiBinding<string?> value, GlassOption[] items,
-        GlassSelectOptions? options = null) => new GlassMenuControl(label, value, Choices(items), options ?? new());
+        GlassSelectOptions? options = null)
+    {
+        ArgumentNullException.ThrowIfNull(label);
+        var select = options ?? new();
+        var choices = Array.ConvertAll(Choices(items), static item => new UiSelectOption(item.Value, item.Label, !item.Disabled)
+        {
+            Icon = item.Icon,
+            Description = item.Description
+        });
+        if (select.Appearance is not null || select.Placement is not null)
+            return new GlassMenuControl(label, value, choices, select);
+
+        string name = !string.IsNullOrWhiteSpace(label) ? label
+            : !string.IsNullOrWhiteSpace(select.Name) ? select.Name
+            : !string.IsNullOrWhiteSpace(select.Placeholder) ? select.Placeholder : "Select";
+        return new DesktopSelect(name, value, choices, new UiDropdownOptions(
+            Width: select.Width, Placeholder: select.Placeholder, MaximumPopupHeight: select.MaximumHeight)
+            { MatchAnchorWidth = select.MatchWidth }, select.Disabled) { Open = select.Open };
+    }
 
     public static UiWidget Select(string label, GlassOption[] items, string? defaultValue = null,
         [UiDslIgnore] Action<string?>? onValueChange = null, GlassSelectOptions? options = null) =>
@@ -104,17 +124,13 @@ internal sealed class GlassMenuControl : GlassWidget, IUiMenuSurfaceEffect, IUiL
             };
     }
 
-    internal GlassMenuControl(string label, UiBinding<string?> binding, GlassOption[] options, GlassSelectOptions select)
+    internal GlassMenuControl(string label, UiBinding<string?> binding, UiSelectOption[] options, GlassSelectOptions select)
         : base(select.Appearance)
     {
         _title = label ?? throw new ArgumentNullException(nameof(label));
         _select = select;
         _trigger = new(GlassSize.Large, Disabled: select.Disabled, Width: select.Width);
-        _selection = new(Array.ConvertAll(options, static item => new UiSelectOption(item.Value, item.Label, !item.Disabled)
-        {
-            Icon = item.Icon,
-            Description = item.Description
-        }), binding);
+        _selection = new(options, binding);
         _items = _selection.MenuItems;
         _state.OpenBinding = select.Open;
         _placement = select.Placement ?? new(Align: GlassAlignment.Start);

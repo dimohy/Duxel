@@ -24,11 +24,12 @@ internal sealed partial class WindowsAccessibility : IDisposable
     {
         get; private set;
     }
-    internal WindowsAccessibility(nint window, Action? requestCleanup = null)
+    internal WindowsAccessibility(nint window, Action? requestCleanup = null, Action? requestScrollFlush = null)
     {
         Window = window;
         Root = new(this);
         _requestCleanup = requestCleanup;
+        _requestScrollFlush = requestScrollFlush;
         _reportedWindowFocus = HasFocus;
         Tree.ElementsRemoved += PruneRemovedProviders;
         Tree.AutomationEvent += RaiseAutomationEvent;
@@ -37,7 +38,6 @@ internal sealed partial class WindowsAccessibility : IDisposable
         Tree.TextPropertyChanged += RaiseTextPropertyChanged;
         Tree.TextRangeChanged += RaiseTextRangeChanged;
         Tree.ScrollChanged += RaiseScrollChanged;
-        Tree.ScrollGeometryChanged += RaiseScrollGeometryChanged;
         Tree.PaneChildrenChanged += RaiseChildrenChanged;
         Tree.TreeChildrenChanged += RaiseChildrenChanged;
         Tree.SelectionChanged += RaiseSelectionChanged;
@@ -235,28 +235,29 @@ internal sealed partial class WindowsAccessibility : IDisposable
             Marshal.ThrowExceptionForHR(UiaNative.UiaRaiseAutomationPropertyChangedEvent(pointer, property, oldValue, newValue));
     }
 
-    private void RaiseScrollGeometryChanged(UiAccessibilityGeometryChange change)
+    private void RaiseScrollGeometryChanged(in UiAccessibilityGeometryChange change)
     {
-        if (!Serving || Volatile.Read(ref _registered) == 0 || !UiaNative.UiaClientsAreListening())
-            return;
-
         var node = change.Element.Node;
-        var provider = Find(node.Id)
-            ?? throw new InvalidOperationException("The geometry change source must already be published.");
+        var (bounds, offscreen) = ScrollNotifications(change);
+        if (!bounds && !offscreen) return;
+
+        // A queued row may have been removed or replaced under the same logical ID.
+        var provider = Find(node.Id);
+        if (provider is null || provider.RuntimeId != change.Element.RuntimeId) return;
         var pointer = UiaNative.Pointer<IUiaSimple>(provider);
         UiaVariant oldBounds = default;
         UiaVariant newBounds = default;
         try
         {
-            if (change.PreviousBounds != node.Bounds)
+            if (bounds)
             {
                 oldBounds = UiaNative.Rectangle(Bounds(change.PreviousBounds));
                 newBounds = UiaNative.Rectangle(Bounds(node.Bounds));
-                Marshal.ThrowExceptionForHR(UiaNative.UiaRaiseAutomationPropertyChangedEvent(pointer, 30001, oldBounds, newBounds));
+                Marshal.ThrowExceptionForHR(UiaNative.UiaRaiseAutomationPropertyChangedEvent(pointer, BoundingRectangleProperty, oldBounds, newBounds));
             }
-            if (change.WasOffscreen != node.Offscreen)
+            if (offscreen)
             {
-                Marshal.ThrowExceptionForHR(UiaNative.UiaRaiseAutomationPropertyChangedEvent(pointer, 30022,
+                Marshal.ThrowExceptionForHR(UiaNative.UiaRaiseAutomationPropertyChangedEvent(pointer, IsOffscreenProperty,
                     UiaVariant.Boolean(change.WasOffscreen), UiaVariant.Boolean(node.Offscreen)));
             }
         }
@@ -402,8 +403,15 @@ internal sealed partial class WindowsAccessibility : IDisposable
         }
         finally { Marshal.Release(pointer); }
     }
+    // Intersection preserves the origin even when an item is completely
+    // clipped. UIA sees one empty rectangle until the item enters the view.
+    // Keep the original layout for ScrollIntoView and hit testing.
+    private static UiRect VisibleBounds(UiRect rect) =>
+        rect.Width > 0 && rect.Height > 0 ? rect : default;
+
     internal UiaBounds Bounds(UiRect? logical = null)
     {
+        if (logical is { } area && VisibleBounds(area) == default) return default;
         if (!Live || !UiaNative.GetClientRect(Window, out var rect))
             throw new COMException("UIA window is unavailable.", UiaNative.Unavailable);
         var point = new UiaNative.NativePoint();
@@ -490,7 +498,11 @@ internal sealed partial class WindowsAccessibility : IDisposable
         Tree.TextPropertyChanged -= RaiseTextPropertyChanged;
         Tree.TextRangeChanged -= RaiseTextRangeChanged;
         Tree.ScrollChanged -= RaiseScrollChanged;
-        Tree.ScrollGeometryChanged -= RaiseScrollGeometryChanged;
+        lock (_geometryGate)
+        {
+            Tree.ScrollGeometryChanged -= CollectScrollGeometry;
+            _pendingGeometry.Clear();
+        }
         Tree.PaneChildrenChanged -= RaiseChildrenChanged;
         Tree.TreeChildrenChanged -= RaiseChildrenChanged;
         Tree.SelectionChanged -= RaiseSelectionChanged;

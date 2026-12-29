@@ -1,0 +1,61 @@
+<Project>
+  <ItemGroup>
+    <Compile Include="../Shared/DemoTextAutofill.cs" Link="Shared/DemoTextAutofill.cs" />
+    <Compile Include="../Shared/DemoTextClassification.cs" Link="Shared/DemoTextClassification.cs" />
+    <Compile Include="../Shared/DemoHorizontalScroll.cs" Link="Shared/DemoHorizontalScroll.cs" />
+    <Compile Include="../Shared/DemoVerticalScroll.cs" Link="Shared/DemoVerticalScroll.cs" />
+    <EmbeddedResource Include="../Shared/DemoHorizontalScroll.cs;../Duxel.Material3.Sample/CustomCarouselViewport.duxel"
+                      LogicalName="GallerySource.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="../Shared/DemoVerticalScroll.cs;../Duxel.Material3.Sample/CustomVerticalViewport.duxel"
+                      LogicalName="GallerySource.%(Filename)%(Extension)" />
+    <ProjectReference Include="../../src/Duxel.Fluent2/Duxel.Fluent2.csproj" />
+    <ProjectReference Include="../../src/Duxel.Material3/Duxel.Material3.csproj" />
+    <ProjectReference Include="../../src/Duxel.LiquidGlass/Duxel.LiquidGlass.csproj" />
+    <PackageReference Include="Duxel.Game" Version="$(DuxelGameVersion)" GeneratePathProperty="true" />
+    <PackageReference Include="Duxel.Scenes" Version="$(DuxelGameVersion)" GeneratePathProperty="true" />
+    <ProjectReference Include="../../src/Duxel.Svg/Duxel.Svg.csproj" PrivateAssets="all" />
+    <None Include="../../src/Duxel.Svg/ThirdParty/HarfBuzz/LICENSE.txt;../../src/Duxel.Svg/ThirdParty/HarfBuzz/THIRD-PARTY-NOTICES.txt"
+          Link="ThirdParty/HarfBuzz/%(Filename)%(Extension)" CopyToPublishDirectory="PreserveNewest" />
+    <Compile Include="../Duxel.Gallery/*.cs"
+             Exclude="../Duxel.Gallery/Program.cs;../Duxel.Gallery/GalleryApp.cs;../Duxel.Gallery/ObserverServices.Windows.cs"
+             Link="Observer/%(Filename)%(Extension)" />
+    <Compile Include="../Duxel.Gallery/Immediate/*.cs" Link="Immediate/%(Filename)%(Extension)" />
+    <None Include="../Duxel.Gallery/Assets/Svg/*.svg" Link="Assets/Svg/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <None Include="../../tests/Duxel.Svg.Managed.Tests/Fixtures/Browser/*.svg;../../tests/Duxel.Svg.Managed.Tests/Fixtures/Browser/*.browser.png;../../tests/Duxel.Svg.Managed.Tests/Fixtures/Browser/*.json;../../tests/Duxel.Svg.Managed.Tests/Fixtures/Browser/ATTRIBUTION.md"
+          Link="Assets/Svg/Browser/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="../../tests/Duxel.Svg.Managed.Tests/Fixtures/Browser/ClipStorage/*.svg;../../tests/Duxel.Svg.Managed.Tests/Fixtures/Browser/ClipStorage/*.browser.png;../../tests/Duxel.Svg.Managed.Tests/Fixtures/Browser/ClipStorage/references.json"
+          Link="Assets/Svg/Browser/ClipStorage/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="../../tests/Duxel.Svg.Managed.Tests/Fixtures/Browser/LayerOrigin/*.svg;../../tests/Duxel.Svg.Managed.Tests/Fixtures/Browser/LayerOrigin/*.browser.png;../../tests/Duxel.Svg.Managed.Tests/Fixtures/Browser/LayerOrigin/references.json"
+          Link="Assets/Svg/Browser/LayerOrigin/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="../../tests/Duxel.Svg.Managed.Tests/Fixtures/Browser/StrokeDomains/*.svg;../../tests/Duxel.Svg.Managed.Tests/Fixtures/Browser/StrokeDomains/*.browser.png;../../tests/Duxel.Svg.Managed.Tests/Fixtures/Browser/StrokeDomains/references.json"
+          Link="Assets/Svg/Browser/StrokeDomains/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="../../tests/Duxel.Svg.Managed.Tests/Fixtures/Browser/ArcGeometry/*.svg;../../tests/Duxel.Svg.Managed.Tests/Fixtures/Browser/ArcGeometry/*.browser.png;../../tests/Duxel.Svg.Managed.Tests/Fixtures/Browser/ArcGeometry/references.json"
+          Link="Assets/Svg/Browser/ArcGeometry/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="../Duxel.Gallery/Assets/Localization/GalleryLocalization.tsv" LogicalName="GalleryLocalization.tsv" />
+    <EmbeddedResource Include="$(PkgDuxel_Game)/game-sources/*.cs;$(PkgDuxel_Scenes)/scene-sources/*.cs;../../src/Duxel.Core/UiImmediateContext.Layers.cs;../../src/Duxel.Core/UiImmediateContext.Animation.cs;../../src/Duxel.Core/UiGpuParticles.cs;../../src/Duxel.Core/UiCamera2D.cs;../../src/Duxel.Core/UiParallaxCamera.cs;../../src/Duxel.Core/UiDrawListBuilder.Sprites.cs" LogicalName="GallerySource.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="../../src/Duxel.Fluent2/Assets/FluentIcons/*.json" LogicalName="GalleryIcons.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="../Duxel.Gallery/*.cs" LogicalName="GallerySource.%(Filename)%(Extension)" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="../Duxel.Gallery/Assets/Brand/*.svg" Link="Assets/Brand/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="../Duxel.Gallery/Assets/Fonts/**/*" Link="Assets/Fonts/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="../Duxel.Gallery/Assets/Image/*" Link="Assets/Image/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+  <Import Project="../Duxel.Gallery/Gallery.Materials.targets" />
+  <Import Project="../Duxel.Gallery/Gallery.Yaml.targets" />
+  <Import Project="../Duxel.Gallery/Gallery.Verification.targets" />
+</Project>

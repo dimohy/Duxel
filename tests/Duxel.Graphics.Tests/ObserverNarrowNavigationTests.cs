@@ -77,19 +77,30 @@ internal static class ObserverNarrowNavigationTests
         var fluentWidgets = required.Keys.Count(name => name != "FluentProvider" && !missing.Contains(name));
         var materialWidgets = MaterialWidgetExamples.All.Count(example => example.IsWidget);
         var glassWidgets = GlassGallery.All.Count(example => example.IsWidget);
+        var desktopWidgets = DeskGallery.All.Count(example => example.IsWidget);
         var effects = GlassGallery.All.Length - glassWidgets;
-        var themeLabel = GalleryText.Get("Widget theme");
+        var themeLabel = GalleryText.Get("Example filter");
         Click(Find(themeLabel, UiAccessibilityRole.ComboBox) ?? throw new InvalidOperationException(themeLabel));
         for (int step = 0; step < 6; step++) Frame();
-        string? CountHint(string name) => Find(name, UiAccessibilityRole.Option) is { Node.Offscreen: false } item
-            ? item.Node.Hint : null;
+        // The page's closed theme picker also publishes options named after the themes.
+        // Only the filter owns the catalog counts and handles this click.
+        UiAccessibilityElement? FilterOption(string name) =>
+            Find(name, UiAccessibilityRole.Option, themeLabel) is { Node.Offscreen : false } item ? item : null;
+        string? CountHint(string name) => FilterOption(name)?.Node.Hint;
+        var visibleOptions = tree.CaptureSnapshot().Elements
+            .Where(entry => entry.Node is { Role : UiAccessibilityRole.Option, Offscreen : false }).ToArray();
+        check(Find(themeLabel, UiAccessibilityRole.ListBox) is { Node.Offscreen : false } list &&
+            visibleOptions.Length == 5 && visibleOptions.All(item => item.Node.ParentId == list.Node.Id),
+            "only the open example filter exposes visible options in compact navigation");
         check(CountHint("Fluent 2") == GalleryText.Format("{0} widgets", fluentWidgets) &&
             CountHint("Material 3") == GalleryText.Format("{0} widgets", materialWidgets) &&
-            CountHint("Liquid Glass") == GalleryText.Format("{0} widgets · {1} effect", glassWidgets, effects) &&
+            CountHint("Liquid Glass") == GalleryText.Format("macOS 27 · {0} widgets · {1} effect", glassWidgets + desktopWidgets, effects) &&
+            CountHint("macOS") is null && CountHint("macOS style") is null &&
             CountHint(GalleryText.Get("All themes")) == GalleryText.Format("{0} widgets across three themes",
-                fluentWidgets + materialWidgets + glassWidgets),
-            $"compact theme selector exposes all catalog counts ({fluentWidgets}, {materialWidgets}, {glassWidgets} and {effects} effect)");
-        Click(Find(GalleryText.Get("All themes"), UiAccessibilityRole.Option) ?? throw new InvalidOperationException(themeLabel));
+                fluentWidgets + materialWidgets + glassWidgets + desktopWidgets) &&
+            FilterOption(GalleryText.Get("Shared controls")) is not null,
+            $"compact example filter exposes all catalog counts ({fluentWidgets}, {materialWidgets}, {glassWidgets}, {desktopWidgets} and {effects} effect)");
+        Click(FilterOption(GalleryText.Get("All themes")) ?? throw new InvalidOperationException(themeLabel));
         for (int step = 0; step < 6; step++) Frame();
         var navigation = tree.CaptureSnapshot().Elements;
         var fluentGroups = new[] { "Actions and navigation", "Input and selection", "Content and lists", "People",
@@ -146,9 +157,9 @@ internal static class ObserverNarrowNavigationTests
             var names = group.Select(element => required[element.Node.Name]).ToArray();
             check(names.SequenceEqual(names.Order(StringComparer.Ordinal)), "gallery canonical component names are alphabetic inside their group : " + group.Key);
         }
-        UiAccessibilityNode ThemePicker() => tree.CaptureSnapshot().Elements.Single(element =>
-            element.Node.Name == GalleryText.Get("Widget theme") && element.Node.Role == UiAccessibilityRole.ComboBox).Node;
-        var pickerBefore = ThemePicker().Bounds;
+        UiAccessibilityNode FilterPicker() => tree.CaptureSnapshot().Elements.Single(element =>
+            element.Node.Name == GalleryText.Get("Example filter") && element.Node.Role == UiAccessibilityRole.ComboBox).Node;
+        var pickerBefore = FilterPicker().Bounds;
         check(Find("갤러리 탐색", UiAccessibilityRole.Navigation) is { } start && !start.Node.Offscreen
             && start.Node.Bounds.X < 120,
             "gallery narrow viewport exposes its grouped vertical navigation on the left");
@@ -196,9 +207,9 @@ internal static class ObserverNarrowNavigationTests
             check(screen.SelectedPage == component && tree.CaptureSnapshot().Elements.Any(static element => element.Node.Name == "아직 미구현됨"),
                 "gallery planned component is navigable and explicitly reports no implementation : " + component);
         }
-        var pickerAfter = ThemePicker();
+        var pickerAfter = FilterPicker();
         check(!pickerAfter.Offscreen && pickerAfter.Bounds == pickerBefore,
-            "gallery theme picker stays fixed while the navigation scrolls through every planned component");
+            "Gallery example filter stays fixed while the navigation scrolls through every planned component");
         var visibleDestination = tree.CaptureSnapshot().Elements.First(element => element.Node.Role == UiAccessibilityRole.Link
             && !element.Node.Offscreen && element.Node.Bounds.X < 120);
         check(tree.RequestAction(visibleDestination.Node.Id, visibleDestination.RuntimeId, UiAccessibilityAction.Focus, wait: false) == UiAccessibilityResult.Success,
@@ -214,8 +225,8 @@ internal static class ObserverNarrowNavigationTests
         Frame(Input() with { KeyEvents = [new(UiKey.Home, true, default)] });
         Frame();
         Frame();
-        check(Find("시작", UiAccessibilityRole.Button) is { } first && !first.Node.Offscreen
+        check(Find(GalleryText.Get(SharedWidgetsPage.PageTitle), UiAccessibilityRole.Link) is { } first && !first.Node.Offscreen
             && context.State.FocusedId == first.Node.Id && screen.SelectedPage == selectedBeforeArrows,
-            "gallery Home reveals and focuses the first offscreen category without moving the fixed header");
+            "gallery Home reveals and focuses the first offscreen destination without moving the fixed header");
     }
 }

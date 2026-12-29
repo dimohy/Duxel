@@ -31,7 +31,7 @@ internal sealed class MoonlakePage : IObserverPage, IObserverNaturalPage, IGalle
 
     private GallerySample<UiWidget> CreateSample()
     {
-        var playback = Fluent.Button(GalleryText.Get("Pause animation"));
+        var playback = Widget.Button(GalleryText.Get("Pause animation"));
         playback.Activated = () =>
         {
             _playing = !_playing;
@@ -52,7 +52,7 @@ internal sealed class MoonlakePage : IObserverPage, IObserverNaturalPage, IGalle
             playback.Label = GalleryText.Get("Pause animation");
             Select(_view ?? RegattaView.Chart);
         }
-        var ghost = Fluent.Button(GalleryText.Get("Watch a perfect run"),
+        var ghost = Widget.Button(GalleryText.Get("Watch a perfect run"),
             () => Start(_race.HasRecording ? RaceMode.Replay : RaceMode.Training));
         _onFinish = () =>
         {
@@ -62,7 +62,7 @@ internal sealed class MoonlakePage : IObserverPage, IObserverNaturalPage, IGalle
         ShowScore();
         var view = new UiViewHost(new UiView(Paint)) { AccessibleName = GalleryText.Get("Moonlake preview") };
         _viewport = Dux.SizedBox(view, height: _height);
-        var expand = Fluent.Button(GalleryText.Get("Enlarge scene"));
+        var expand = Widget.Button(GalleryText.Get("Enlarge scene"));
         expand.Activated = () =>
         {
             _large = !_large;
@@ -70,21 +70,21 @@ internal sealed class MoonlakePage : IObserverPage, IObserverNaturalPage, IGalle
         };
         var sample = GallerySample.Create<UiWidget>(() => Dux.Column(new(Spacing: 10, MainAxisSize: UiMainAxisSize.Min),
             Dux.Wrap(new(Spacing: 8, RunSpacing: 6),
-                Fluent.Button(GalleryText.Get("Lake panorama"), () => Select(null)),
-                Fluent.Button(GalleryText.Get("2D regatta"), () => Select(RegattaView.Chart)),
-                Fluent.Button(GalleryText.Get("3D regatta"), () => Select(RegattaView.Chase)), playback, expand),
+                Widget.Button(GalleryText.Get("Lake panorama"), () => Select(null)),
+                Widget.Button(GalleryText.Get("2D regatta"), () => Select(RegattaView.Chart)),
+                Widget.Button(GalleryText.Get("3D regatta"), () => Select(RegattaView.Chase)), playback, expand),
             _viewport,
             Dux.Wrap(new(Spacing: 8, RunSpacing: 6, CrossAlignment: UiWrapCrossAlignment.Center),
-                Fluent.Button(GalleryText.Get("Start new race"), () => Start(RaceMode.Player)),
-                ghost, Fluent.Body1(() => _score.Value)),
+                Widget.Button(GalleryText.Get("Start new race"), () => Start(RaceMode.Player)),
+                ghost, Widget.Text(() => _score.Value)),
             Paragraph("Use the pointer or A and D to steer. Switch views during the race and replay all eight gates."),
-            Fluent.Subtitle2(GalleryText.Get("APIs used")),
+            Widget.Text(GalleryText.Get("APIs used"), UiTextRole.Subtitle),
             Paragraph("UiParallaxCamera.Layer moves the distant hills and nearby trees at different speeds."),
             Paragraph("BeginLayer and ContentVersion reuse the landscape geometry. AddSpriteInstances draws the moving reflections in order on the GPU."),
             Paragraph("AddCircleFilled draws fireflies. RequestFrameAt schedules the next animation frame."),
             Paragraph("RegattaRace.Play reads the pointer, scores each crossing and draws the course. UiLayer3D projects the gates in chase view."),
             Paragraph("Duxel.Game maps controls with GameInputMap. FixedStepClock and InputTape record and replay steering at 120 ticks per second."),
-            Fluent.Subtitle2(GalleryText.Get("C# source")),
+            Widget.Text(GalleryText.Get("C# source"), UiTextRole.Subtitle),
             Dux.Wrap(new(Spacing: 8, RunSpacing: 6),
                 SourceButton(nameof(MoonlakeScene)), SourceButton("MoonlakeLandscape"), SourceButton(nameof(MoonlakeRegatta)),
                 SourceButton("MoonlakeBoat"), SourceButton("MoonlakeCourse"), SourceButton(nameof(RegattaRace)),
@@ -97,7 +97,7 @@ internal sealed class MoonlakePage : IObserverPage, IObserverNaturalPage, IGalle
 
     private static UiWidget Paragraph(string key) => new UiInlineText([new(GalleryText.Get(key))]);
 
-    private UiWidget SourceButton(string name) => Fluent.Button(name + ".cs", () => _sourceFile = name);
+    private UiWidget SourceButton(string name) => Widget.Button(name + ".cs", () => _sourceFile = name);
 
     private void ShowScore()
     {

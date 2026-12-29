@@ -1,4 +1,5 @@
 using Duxel.Core;
+using Duxel.Material3;
 using Duxel.Platform.Windows;
 
 internal static class SystemTypographyTests
@@ -13,6 +14,10 @@ internal static class SystemTypographyTests
         }
         using var context = new UiContext(new(1, 1, UiTextureFormat.Rgba8Unorm, [255, 255, 255, 255]), new(1), new(2));
         ControlFontFixture.Configure(context);
+        using var sized = new UiContext(new UiFontAtlas(1, 1, UiTextureFormat.Rgba8Unorm, [255, 255, 255, 255],
+            new Dictionary<int, UiGlyphInfo>(), new Dictionary<uint, float>(), 12, -4, 0, -1), new(1), new(2));
+        ControlFontFixture.Configure(sized);
+        using var card = Dux.SizedBox(Material.ElevatedCard("Lake", Material.Text("Morning")), width: 180, height: 108);
         var state = new UiState<bool>(false);
         using var widget = new SwitchPaint0("이벤트 대기 모드 Agyp", state.Binding);
         UiVector2 Frame(float scale, float dpi)
@@ -39,6 +44,23 @@ internal static class SystemTypographyTests
                 check(Frame(scale, dpi) == size, $"Unchanged scaled Switch retains stable measurement : text={scale}, DPI={dpi}");
             }
             check(Frame(1, dpi) == baseline, $"Returning text scale to 100% restores the original layout : DPI={dpi}");
+            // The physical font grows with DPI. Its logical line box must still fit
+            // the same card, including on a 2x display with native text enabled.
+            sized.SetContentScale(dpi);
+            sized.NewFrame(new(1f / 60, new(1000, 600), new(dpi, dpi)),
+                new(new(-100, -100), false, false, false, false, false, false, 0, 0, [], [], default, default),
+                new(0, 0, 1000, 600), UiTextSettings.Default with { LineHeightScale = 1.6f });
+            sized.Render(new Screen(ui =>
+            {
+                ui.EnableRootViewportContentLayout(contentPadding: 0);
+                var control = new UiControlContext(ui);
+                var line = control.MeasureText("Lake", 20);
+                check(MathF.Abs(line.Y - 32) < .01f,
+                    $"An explicit 20-unit native font keeps a 32-unit minimum line at DPI={dpi}, measured {line.Y}");
+                card.Render(ui);
+                check(ui.GetItemRectSize() == new UiVector2(180, 108), $"The parallax card keeps its size at DPI={dpi}");
+            }));
+            using var cardFrame = sized.GetDrawData();
             foreach (var snap in new[] { true, false })
             {
                 context.NewFrame(new(1f / 60, new(1000, 600), new(dpi, dpi)),

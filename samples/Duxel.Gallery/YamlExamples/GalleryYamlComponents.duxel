@@ -1,6 +1,6 @@
 schema: 1
 component: GalleryYamlComponents
-using: [Dux, Fluent]
+using: [Fluent]
 inputs:
   ConnectionsTitle: string
   QuickSettingsTitle: string

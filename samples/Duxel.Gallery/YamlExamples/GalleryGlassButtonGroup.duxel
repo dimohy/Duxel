@@ -1,6 +1,6 @@
 schema: 1
 screen: GalleryGlassButtonGroup
-using: [Dux, Glass]
+using: [Glass]
 view:
   ButtonGroup:
     label: "Message actions"

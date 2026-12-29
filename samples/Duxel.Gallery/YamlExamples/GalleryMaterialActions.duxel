@@ -1,6 +1,6 @@
 schema: 1
 screen: GalleryMaterialActions
-using: [Dux, Material]
+using: [Material]
 view:
   Wrap:
     - $spacing: 8

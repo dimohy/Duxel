@@ -8,23 +8,34 @@ public static partial class Material
         : SelectionToggle<bool, RadioValue, RadioPresentation>(label, selected,
             (options ?? throw new ArgumentNullException(nameof(options))).Interaction)
     {
-        private UiFloatSpringAnimation _dot;
-        private MaterialColorTransition? _color;
+        private RadioIndicator _indicator;
 
         internal void Paint(UiControlContext context, string text, UiVector2 textSize, UiRect bounds,
             UiToggleLayout layout, UiButtonInteraction input, bool selected)
         {
+            _indicator.Paint(context, Indicator(context, bounds, layout), input, selected, Feedback, options.Colors);
+            PaintSelectionLabel(context, text, textSize, bounds, layout, Material3Theme.Colors(context.Theme));
+        }
+    }
+
+    // Standalone radios and groups share selection animation, color, ripple and focus.
+    private struct RadioIndicator
+    {
+        private UiFloatSpringAnimation _dot;
+        private MaterialColorTransition? _color;
+
+        internal void Paint(UiControlContext context, UiRect indicator, UiButtonInteraction input,
+            bool selected, SelectionFeedback feedback, Material3RadioButtonColors? custom = null)
+        {
             ref readonly var palette = ref Material3Theme.Colors(context.Theme);
-            var custom = options.Colors;
             var target = context.Theme.ForcedColors is { } forced
                 ? !context.IsEnabled ? forced.GrayText : selected ? forced.Highlight : forced.CanvasText
                 : context.IsEnabled
                     ? selected ? custom?.Selected ?? palette.Primary : custom?.Unselected ?? palette.OnSurfaceVariant ?? palette.OnSurface
                     : (selected ? custom?.DisabledSelected : custom?.DisabledUnselected) ??
                         Material3Theme.WithOpacity(palette.OnSurface, .38f);
-            var indicator = Indicator(context, bounds, layout);
             var center = SelectionCenter(indicator);
-            var external = Feedback.Update(context, input);
+            var external = feedback.Update(context, input);
             var snap = SnapSelection(context);
             var ink = AnimateSelectionColor(ref _color, context, target, snap || !context.IsEnabled);
             var radius = selected ? 6f : 0f;
@@ -40,8 +51,7 @@ public static partial class Material
             context.Frame(indicator, default, ink, 10, 2);
             if (radius > 1)
                 context.Circle(center, radius - 1, ink);
-            Feedback.Paint(context, indicator, 10, center, palette.OnSurface, input, external);
-            PaintSelectionLabel(context, text, textSize, bounds, layout, in palette);
+            feedback.Paint(context, indicator, 10, center, palette.OnSurface, input, external);
         }
     }
 

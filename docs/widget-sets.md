@@ -2,16 +2,57 @@
 
 [한국어](widget-sets.ko.md)
 
-| Widget set | NuGet reference | Factory and theme | YAML import |
-| --- | --- | --- | --- |
-| Dux | Platform host | `Dux` | `Dux` |
-| Fluent 2 | `Duxel.Fluent2` | `Duxel.Core.Fluent`, `Duxel.Fluent2.Fluent2Theme` | `Fluent` |
-| Material 3 | `Duxel.Material3` | `Duxel.Material3.Material`, `Material3Theme` | `Material` |
-| [Liquid Glass](liquid-glass.md) | `Duxel.LiquidGlass` | `Duxel.LiquidGlass.Glass`, `GlassAppearance` | `Glass` |
+## Choose themes for an app
 
-**C#** — Start with [one platform host](getting-started-fba.md). It brings in the common runtime. Add only the widget sets you use. The Fluent 2 package carries its icon fonts.
+These instructions use packages built from the 0.7.4 checkout. For the published packages, see [packages in 0.7.3](#packages-in-073).
 
-**YAML** — [Duxel.Dsl](dsl.md#use-duxeldsl) brings in both desktop hosts and selects one for the build. Add the widget packages at the same version. The Gallery references all three widget sets.
+Add one SDK element inside a `Microsoft.NET.Sdk` project. Use `<Sdk Name="Duxel.App" Version="0.7.4" />` for C# or `<Sdk Name="Duxel.Dsl" Version="0.7.4" />` for [C# and YAML](dsl.md#start-with-common-widgets).
+
+| Target | Default theme and package | Host |
+| --- | --- | --- |
+| Windows | Fluent 2 · `Duxel.Fluent2` | `Duxel.Windows.App`, Vulkan |
+| [macOS](macos.md) | [Liquid Glass](liquid-glass.md) · `Duxel.LiquidGlass` | `Duxel.MacOS.App`, Metal |
+| Android | Material 3 · `Duxel.Material3` | Controls and assets can be packaged. This version does not include an Android rendering host. |
+
+Restore selects the defaults from the target framework and runtime identifier (RID). A platform-neutral target like `net11.0` with no RID follows the build machine. For a different target pass, for example, `-r win-x64` or `-r osx-arm64`. Build the macOS native library on a Mac. For Linux and browser apps, reference the host and desired themes explicitly. Ordinary package references and file-based apps keep their existing explicit dependencies.
+
+### Write the view once
+
+In C#, `using Duxel.Core;` covers both layout and common controls. `Dux.Row`, `Dux.Column` and `Dux.SizedBox` arrange children. `Widget` uses the current theme for `Button`, `Checkbox`, `Switch`, `TextField`, `Select`, `RadioGroup`, `SegmentedControl`, `Slider`, `ProgressBar` and `Text`.
+
+~~~csharp
+using Duxel.App;
+using Duxel.Core;
+
+var enabled = new UiState<bool>(true);
+using var view = Dux.Column(new(Spacing: 8, MainAxisSize: UiMainAxisSize.Min),
+    Widget.Text("Profile"),
+    Widget.Switch("Notifications", enabled.Binding));
+DuxelApp.Run(DuxelApp.Options(view, "Settings", 480, 300));
+~~~
+
+Use `Widget.Text("Profile", UiTextRole.Title)` to let the theme choose the typeface and line height. Use `Title` for a heading, `Subtitle` for a subheading and `Description` for supporting text that wraps. For body text, call `Widget.Text("Name")` without a role. Liquid Glass uses 13 pt for body text and checkbox labels and 16 pt for page headings at the default text scale. User text scaling still applies.
+
+In YAML, use names like `Column`, `Text` and `Switch` without imports or prefixes. See the [view](../tests/Fixtures/WidgetThemes/Profile.duxel) and its [entry point](../tests/Fixtures/WidgetThemes/Program.cs).
+
+### Switch themes at runtime
+
+To offer more choices, add matching versions of the other theme packages you want to ship. For example, these two lines in an `<ItemGroup>` give a Windows app all three themes.
+
+~~~xml
+<PackageReference Include="Duxel.Material3" Version="0.7.4" />
+<PackageReference Include="Duxel.LiquidGlass" Version="0.7.4" />
+~~~
+
+The source generator registers the themes referenced by the application. Populate the picker from `Widget.Themes` and start with `Widget.DefaultTheme`. Create the view once and pass the selected name to `Choose`. Input state and callbacks stay on the same view.
+
+~~~csharp
+var name = new UiState<string>("Duxel");
+using var view = Widget.Theme(Widget.TextField("Name", name.Binding), Widget.DefaultTheme.Compile());
+void Choose(string theme) => view.ApplyDesign(Widget.GetTheme(theme).Compile());
+~~~
+
+Use `Fluent`, `Material` or `Glass` directly for features specific to a design system. For example, `Glass.Stepper` keeps its Liquid Glass appearance when the common controls change themes.
 
 ## Choosing a color in Fluent 2
 
@@ -53,6 +94,23 @@ var guide = Fluent.TeachingPopover("Tour",
 See the Fluent 2 guidance on [popover placement](https://fluent2.microsoft.design/components/web/react/core/popover/usage) and [teaching popovers](https://fluent2.microsoft.design/components/web/react/core/teachingpopover/usage).
 
 ## Code editor and formatted labels
+
+**Highlighting a source range in CodeView**
+
+Use `UiCodeLanguages.FromFileName` to choose highlighting for Java, SQL, XML, JSP, JavaScript, JSON, HTML, C# or YAML. It checks the extension without reading a file. Unknown extensions use plain text. XML mapper files can contain SQL inside statement elements.
+
+```csharp
+var view = new UiCodeView(source, new UiCodeViewOptions(Wrap: false, MaximumVisibleLines: null)
+{
+    Language = UiCodeLanguages.FromFileName("Orders.java"),
+    Compact = true,
+    FirstLineNumber = 19,
+    InitialLine = 24,
+    Highlight = new UiCodeLineHighlight(24, 26)
+});
+```
+
+Here `source` begins on line 19 of the file. The marker aligns with line 24 and the highlight includes lines 24 through 26. `InitialLine` scrolls once when the excerpt opens. Call `view.RevealLine(24)` to return to the marker without moving the text selection.
 
 In **CodeView** or **CodeEditor**, move to the start of the document and press **Shift+Down** to select one row at a time. At the start of the final row, press **Shift+Down** once more to include the closing brace when you copy. Press **Down** alone to clear the selection.
 

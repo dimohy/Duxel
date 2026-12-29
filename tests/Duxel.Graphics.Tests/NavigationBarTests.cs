@@ -100,10 +100,13 @@ internal static class NavigationBarTests
                 new UiControlContext(ui).Theme.WindowBg, ui.WhiteTextureId);
             gallery.Render(ui);
         });
-        check(gallery.SourceCountForPage("NavigationBar") == 2 && Fluent.MissingComponentNames.IsEmpty
-            && galleryTree.CaptureSnapshot().Elements.Any(e => e.Node.Role == UiAccessibilityRole.Link
-                && e.Node.Name == "NavigationBar" && e.Node.ItemStatus == "NEW"),
+        check(gallery.SourceCountForPage("NavigationBar") == 2 && Fluent.MissingComponentNames.IsEmpty,
             "NavigationBar provides two adjacent source examples and completes the current factory inventory");
+        var registered = new DateTimeOffset(2026, 11, 20, 0, 0, 0, TimeSpan.FromHours(9));
+        var status = GalleryNavigation.IsNewMenu(registered, DateTimeOffset.UtcNow) ? GalleryText.Get("NEW") : null;
+        check(galleryTree.CaptureSnapshot().Elements.Any(e => e.Node.Role == UiAccessibilityRole.Link
+                && e.Node.Name == "NavigationBar" && e.Node.ItemStatus == status),
+            "The NavigationBar link exposes NEW only during its registration week");
         fixture.WriteCapturePng(Path.Combine(output, "gallery-navigation-bar.png"), galleryImage);
 
         using var page = new NavigationBarPage();

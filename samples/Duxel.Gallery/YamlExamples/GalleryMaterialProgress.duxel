@@ -1,6 +1,6 @@
 schema: 1
 screen: GalleryMaterialProgress
-using: [Dux, Material]
+using: [Material]
 state:
   Level: { type: float, initial: 0.45 }
 view:

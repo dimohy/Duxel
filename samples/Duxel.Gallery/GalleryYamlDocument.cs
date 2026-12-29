@@ -26,11 +26,11 @@ internal sealed partial class DslCompiler
 
     // Completion parses the declarations independently of the unfinished view. A malformed
     // declaration still gets its normal diagnostic when the preview compiles the whole document.
-    internal static IEnumerable<DslState> DeclaredSymbols(DslMap document, DslWidgetSets sets)
+    internal static IEnumerable<DslState> DeclaredSymbols(DslMap document, DslWidgetSets sets, HashSet<string>? imports)
     {
         if (document.Optional("state") is DslMap map)
         {
-            var compiler = new DslCompiler(sets, new Dictionary<string, DslComponent>());
+            var compiler = new DslCompiler(sets, new Dictionary<string, DslComponent>()) { _imports = imports };
             foreach (var entry in map.Items.Values)
             {
                 try { compiler.DeclareState(entry); }

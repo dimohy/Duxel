@@ -13,10 +13,9 @@ internal sealed class OverflowExamples : UiWidget, IGallerySourcePage
         var buttonsDefinition = GallerySample.Define("buttons", () => Enumerable.Range(1, 4).Select(index =>
         {
             var count = counts[index - 1];
-            var button = Fluent.Button(string.Format(GalleryText.Get("Overflow item {0}: {1}"), index, count.Value));
-            button.Size = new(120, 32);
+            var button = Widget.Button(string.Format(GalleryText.Get("Overflow item {0}: {1}"), index, count.Value));
             button.Activated = () => button.Label = string.Format(GalleryText.Get("Overflow item {0}: {1}"), index, ++count.Value);
-            return (UiWidget)button;
+            return (UiWidget)Dux.SizedBox(button, width: 120, height: 32);
         }).ToArray());
         var buttons = buttonsDefinition.Value;
         var overflowOptions = new UiOverflowOptions(Spacing : 8);
@@ -40,21 +39,21 @@ internal sealed class OverflowExamples : UiWidget, IGallerySourcePage
             + buttonsDefinition.Source + "\n\n" + overflowDefinition.Source + "\n\n" + priorityDefinition.Source
             + "\napplyPriorities(prioritizeLast);\n\n" + overflowFactory);
         _samples.Add(overflowSample);
-        var width = Fluent.Button(GalleryText.Format("Overflow width: {0}", 200));
+        var width = Widget.Button(GalleryText.Format("Overflow width: {0}", 200));
         width.Activated = () =>
         {
             var next = box.Options.Width == 200 ? 560 : 200;
             box.Options = box.Options with { Width = next };
             width.Label = GalleryText.Format("Overflow width: {0}", next);
         };
-        var priority = Fluent.Button(GalleryText.Format("Priority item: {0}", 1));
+        var priority = Widget.Button(GalleryText.Format("Priority item: {0}", 1));
         priority.Activated = () =>
         {
             prioritizeLast = !prioritizeLast;
             applyPriorities(prioritizeLast);
             priority.Label = GalleryText.Format("Priority item: {0}", prioritizeLast ? 4 : 1);
         };
-        var direction = Fluent.Button(GalleryText.Format("Overflow direction: {0}", "LTR"));
+        var direction = Widget.Button(GalleryText.Format("Overflow direction: {0}", "LTR"));
         direction.Activated = () =>
         {
             overflow.Options = overflow.Options with { RightToLeft = !overflow.Options.RightToLeft };
@@ -83,7 +82,7 @@ internal sealed class OverflowExamples : UiWidget, IGallerySourcePage
         var controlledOpen = new UiState<bool>(false);
         var controlledSelection = new UiState<string>(string.Empty);
         var controlled = GallerySample.Create(() => Fluent.Menu(GalleryText.Get("Open controlled Fluent menu"),
-            Fluent.Button(GalleryText.Get("Open controlled Fluent menu"), () => controlledOpen.Value = !controlledOpen.Value),
+            Widget.Button(GalleryText.Get("Open controlled Fluent menu"), () => controlledOpen.Value = !controlledOpen.Value),
             controlledOpen.Binding, [GalleryText.Get("First action"), GalleryText.Get("Last action")],
             controlledSelection.Binding, onDismissRequest: () => controlledOpen.Value = false, useWindowWorkArea: true,
             dismissOnBack: true, maximumWidth: 144));
@@ -142,7 +141,7 @@ internal sealed class OverflowExamples : UiWidget, IGallerySourcePage
         RecordMenu(contentMenu, nameof(iconOptions), () => contentMenu.Preview.Options,
             () => showDetails.Value, state =>
             $"var showDetails = new UiState<bool>({GallerySample.Boolean(state)});\n" + iconDefinition.Source + "\n");
-        var menuDirection = Fluent.Button(GalleryText.Format("Menu direction: {0}", "LTR"));
+        var menuDirection = Widget.Button(GalleryText.Format("Menu direction: {0}", "LTR"));
         menuDirection.Activated = () =>
         {
             contentMenu.Preview.Options = contentMenu.Preview.Options with { RightToLeft = !contentMenu.Preview.Options.RightToLeft };
@@ -150,19 +149,19 @@ internal sealed class OverflowExamples : UiWidget, IGallerySourcePage
         };
         _root = Dux.Column(new(Spacing : 12, MainAxisSize : UiMainAxisSize.Min),
             Fluent.Divider(GalleryText.Get("Shared Overflow layout")),
-            Fluent.Body1(GalleryText.Get("Reduce the width to hide lower-priority items. Expand it again to restore the same buttons and counters.")),
+            Widget.Text(GalleryText.Get("Reduce the width to hide lower-priority items. Expand it again to restore the same buttons and counters.")),
             Dux.Wrap(new(Spacing : 8, RunSpacing : 8), width, priority, direction), overflowSample,
-            Fluent.Body1(() => overflow.Result is { } result
+            Widget.Text(() => overflow.Result is { } result
                 ? GalleryText.Format("Visible: {0} / Hidden: {1} / Fits: {2}", result.VisibleCount, result.HiddenCount, GalleryText.Get(result.Fits ? "On" : "Off")) : GalleryText.Get("Layout not measured yet")),
-            Fluent.Caption1(GalleryText.Get("The badge shows how many items are hidden. The preceding example shows how choosing a hidden tab also changes its panel.")),
-            Fluent.Divider(GalleryText.Get("Shared menu behavior")), Fluent.Body1(() => lastAction.Value), common, fluent, controlled,
-            Fluent.Body1(() => controlledSelection.Value), longMenu, checkedMenu,
-            Fluent.Body1(() => GalleryText.Format("Details: {0} / Grid: {1}", GalleryText.Get(showDetails.Value ? "On" : "Off"), GalleryText.Get(showGrid.Value ? "On" : "Off"))),
-            radioMenu, Fluent.Body1(() => GalleryText.Format("Sort: {0} / View: {1}",
+            Widget.Text(GalleryText.Get("The badge shows how many items are hidden. The preceding example shows how choosing a hidden tab also changes its panel.")),
+            Fluent.Divider(GalleryText.Get("Shared menu behavior")), Widget.Text(() => lastAction.Value), common, fluent, controlled,
+            Widget.Text(() => controlledSelection.Value), longMenu, checkedMenu,
+            Widget.Text(() => GalleryText.Format("Details: {0} / Grid: {1}", GalleryText.Get(showDetails.Value ? "On" : "Off"), GalleryText.Get(showGrid.Value ? "On" : "Off"))),
+            radioMenu, Widget.Text(() => GalleryText.Format("Sort: {0} / View: {1}",
                 GalleryText.Get(sortState.Value == "name" ? "Name order" : "Date order"),
                 GalleryText.Get(viewState.Value == "compact" ? "Compact" : "Wide"))),
             menuDirection, contentMenu,
-            Fluent.Caption1(GalleryText.Get("Select with the arrow keys, Enter, or Space. Close with Escape, Tab, or an outside click. Styling, icons, and event behavior are still under review.")));
+            Widget.Text(GalleryText.Get("Select with the arrow keys, Enter, or Space. Close with Escape, Tab, or an outside click. Styling, icons, and event behavior are still under review.")));
         OwnChild("root", _root);
     }
     private static string MenuOptions(UiMenuOptions options) =>

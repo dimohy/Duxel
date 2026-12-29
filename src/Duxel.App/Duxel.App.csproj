@@ -20,6 +20,7 @@
 
   <ItemGroup>
     <None Include="..\..\docs\nuget-package-readme.md" Pack="true" PackagePath="README.md" />
+    <None Include="Sdk/Sdk.targets" Pack="true" PackagePath="Sdk/" />
     <None Include="buildTransitive/Duxel.App.targets" Pack="true" PackagePath="buildTransitive/" />
     <None Include="../Duxel.Core/Duxel.Core.ThirdPartyNotices.txt" Pack="true" PackagePath="Duxel.Core.ThirdPartyNotices.txt" />
   </ItemGroup>
@@ -35,6 +36,7 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="Duxel.Windows.App" />
+    <InternalsVisibleTo Include="Duxel.MacOS.App" />
     <ProjectReference Include="..\Duxel.Core\Duxel.Core.csproj" PrivateAssets="all" />
     <ProjectReference Include="..\Duxel.Vulkan\Duxel.Vulkan.csproj" PrivateAssets="all" />
     <ProjectReference Include="..\Duxel.Core.Dsl.Generator\Duxel.Core.Dsl.Generator.csproj"
@@ -61,7 +63,11 @@
 
   <Target Name="IncludeDslGeneratorAnalyzerInPackage" DependsOnTargets="ResolveReferences"
           Condition="'$(TargetFramework)' == '$(_DuxelAnalyzerPackFramework)'">
+    <MakeDir Directories="$(IntermediateOutputPath)WidgetSdk" />
+    <WriteLinesToFile File="$(IntermediateOutputPath)WidgetSdk/Sdk.props" Overwrite="true" WriteOnlyWhenDifferent="true"
+                      Lines="&lt;Project&gt;&lt;PropertyGroup&gt;&lt;_DuxelWidgetVersion&gt;$(PackageVersion)&lt;/_DuxelWidgetVersion&gt;&lt;/PropertyGroup&gt;&lt;/Project&gt;" />
     <ItemGroup>
+      <TfmSpecificPackageFile Include="$(IntermediateOutputPath)WidgetSdk/Sdk.props" PackagePath="Sdk/" />
       <_DslGeneratorAnalyzer Include="@(Analyzer)"
                             Condition="'%(Analyzer.Filename)' == 'Duxel.Core.Dsl.Generator'" />
       <TfmSpecificPackageFile Include="@(_DslGeneratorAnalyzer)"

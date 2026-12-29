@@ -1,5 +1,9 @@
 <Project>
-  <ItemGroup>
+  <ItemGroup Condition="'$(TargetPlatformIdentifier)' == 'android'">
+    <AndroidAsset Include="$(MSBuildThisFileDirectory)assets/*"
+                  LogicalName="Duxel.Material3.Hyphenation/%(Filename)%(Extension)" Visible="false" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(TargetPlatformIdentifier)' != 'android'">
     <Content Include="$(MSBuildThisFileDirectory)assets/*"
              Link="Duxel.Material3.Hyphenation/%(Filename)%(Extension)"
              TargetPath="Duxel.Material3.Hyphenation/%(Filename)%(Extension)"

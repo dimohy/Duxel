@@ -88,7 +88,8 @@ internal sealed partial class UiDamageTracker
 
     private static bool EquivalentDamageCommand(in UiDrawCommand before, in UiDrawCommand after, bool streamed)
     {
-        bool sameData = ReferenceEquals(before.UserData, after.UserData);
+        bool sameData = ReferenceEquals(before.UserData, after.UserData)
+            || before.UserData is UiSystemControlVisual control && control.Equals(after.UserData);
         if (!sameData && (before.UserData is not UiBackdropFilterDraw a ||
             after.UserData is not UiBackdropFilterDraw b || !SameBackdrop(a, b)))
             return false;

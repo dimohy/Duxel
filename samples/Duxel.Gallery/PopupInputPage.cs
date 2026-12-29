@@ -20,9 +20,9 @@ internal sealed class PopupInputPage : IObserverPage, IObserverNaturalPage, IGal
     internal PopupInputPage()
     {
         var popup = GallerySample.Define("_popup", () => Dux.Column(new(Spacing : 8, MainAxisSize : UiMainAxisSize.Min),
-            Fluent.Button(GalleryText.Get("Run command inside pop-up"), () => InsideCount++),
-            Fluent.Button(GalleryText.Get("Next control in pop-up")),
-            Fluent.Button(GalleryText.Get("Close input pop-up"), () => _requestClose = true)));
+            Widget.Button(GalleryText.Get("Run command inside pop-up"), () => InsideCount++),
+            Widget.Button(GalleryText.Get("Next control in pop-up")),
+            Widget.Button(GalleryText.Get("Close input pop-up"), () => _requestClose = true)));
         _popup = popup.Value;
         var render = GallerySample.Define<Action<UiImmediateContext>>("renderPopup", () => (UiImmediateContext ui) =>
         {
@@ -48,13 +48,13 @@ internal sealed class PopupInputPage : IObserverPage, IObserverNaturalPage, IGal
         });
         _renderPopup = render.Value;
         var sample = GallerySample.Create(() => Dux.Column(new(Spacing : 12, MainAxisSize : UiMainAxisSize.Min),
-            Fluent.Body1(GalleryText.Get("Tab can move to controls outside a nonmodal pop-up. Exclusive keyboard mode keeps focus inside the pop-up.")),
-            Fluent.Button(GalleryText.Get("Change pop-up input mode"), () => Mode = Mode == UiPopupInputMode.NonModal ? UiPopupInputMode.Exclusive : UiPopupInputMode.NonModal),
-            Fluent.Button(GalleryText.Get("Open input pop-up"), () => _requestOpen = true),
-            Fluent.Button(GalleryText.Get("Run command outside pop-up"), () => OutsideCount++),
-            Fluent.Body1(() => string.Format(GalleryText.Get("Commands inside: {0} / Commands outside: {1}"), InsideCount, OutsideCount)),
-            Fluent.Body1(() => Mode == UiPopupInputMode.NonModal ? GalleryText.Get("Current mode: Nonmodal") : GalleryText.Get("Current mode: Exclusive keyboard")),
-            Fluent.Body1(GalleryText.Get("Click inside the pop-up and try Tab and Shift+Tab. Use the close button or click outside to dismiss it. See Popover for the Fluent widget example."))));
+            Widget.Text(GalleryText.Get("Tab can move to controls outside a nonmodal pop-up. Exclusive keyboard mode keeps focus inside the pop-up.")),
+            Widget.Button(GalleryText.Get("Change pop-up input mode"), () => Mode = Mode == UiPopupInputMode.NonModal ? UiPopupInputMode.Exclusive : UiPopupInputMode.NonModal),
+            Widget.Button(GalleryText.Get("Open input pop-up"), () => _requestOpen = true),
+            Widget.Button(GalleryText.Get("Run command outside pop-up"), () => OutsideCount++),
+            Widget.Text(() => string.Format(GalleryText.Get("Commands inside: {0} / Commands outside: {1}"), InsideCount, OutsideCount)),
+            Widget.Text(() => Mode == UiPopupInputMode.NonModal ? GalleryText.Get("Current mode: Nonmodal") : GalleryText.Get("Current mode: Exclusive keyboard")),
+            Widget.Text(GalleryText.Get("Click inside the pop-up and try Tab and Shift+Tab. Use the close button or click outside to dismiss it. See Popover for the Fluent widget example."))));
         var factory = sample.Source;
         sample.BindSource(() => (Mode, InsideCount, OutsideCount, Visible), state =>
             $"var Mode = UiPopupInputMode.{state.Mode};\nvar InsideCount = {state.InsideCount};\nvar OutsideCount = {state.OutsideCount};\n"

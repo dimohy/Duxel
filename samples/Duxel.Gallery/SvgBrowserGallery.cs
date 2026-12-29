@@ -29,7 +29,7 @@ internal sealed class SvgBrowserGallery : IDisposable
     {
         var _store = store;
         var _decoder = decoder;
-        var backgroundDefinition = GallerySample.Define("backgroundSwitch", () => Fluent.Switch(GalleryText.Get("Include the white background in the SVG"), new UiBinding<bool>(() => _includeBackground, value => _includeBackground = value)));
+        var backgroundDefinition = GallerySample.Define("backgroundSwitch", () => Widget.Switch(GalleryText.Get("Include the white background in the SVG"), new UiBinding<bool>(() => _includeBackground, value => _includeBackground = value)));
         _backgroundSwitch = backgroundDefinition.Value;
         var declarations = GalleryPageSource.Declaration(nameof(SvgBrowserPair)) + "\n\n" + GalleryPageSource.Declaration(nameof(SvgBrowserReference));
         var directory = Path.Combine(AppContext.BaseDirectory, "Assets", "Svg", "Browser");

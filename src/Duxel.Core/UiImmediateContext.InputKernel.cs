@@ -1028,16 +1028,19 @@ public sealed partial class UiImmediateContext
 
         if (active)
         {
-            var caretX = MathF.Round(textPos.X + (composition is not null ? InputCompositionCaretX(composition, edit.CompositionCaretOffset)
-                : lineLayout?.X(caretIndex) ?? MeasureTextWidth(text, caretIndex)));
+            bool rounded = paint.RoundedCaretWidth > 0;
+            var caretX = textPos.X + (composition is not null ? InputCompositionCaretX(composition, edit.CompositionCaretOffset)
+                : lineLayout?.X(caretIndex) ?? MeasureTextWidth(text, caretIndex));
+            if (!rounded) caretX = MathF.Round(caretX);
             var drawCaretX = caretX;
             if (composition is null && !string.IsNullOrEmpty(compositionText))
                 drawCaretX += edit.CompositionCaretOffset == compositionText.Length
                     ? compositionWidth : MeasureTextWidth(compositionText, edit.CompositionCaretOffset);
-            drawCaretX = MathF.Round(drawCaretX);
-            var caretWidth = MathF.Max(0.75f, 1f / MathF.Max(1f, _textSettings.Scale));
-            var caretTop = MathF.Round(textPos.Y + 1f);
-            var caretHeight = MathF.Max(1f, inputTextLineHeight - 2f);
+            if (!rounded) drawCaretX = MathF.Round(drawCaretX);
+            var caretWidth = rounded ? paint.RoundedCaretWidth : MathF.Max(0.75f, 1f / MathF.Max(1f, _textSettings.Scale));
+            var inset = rounded ? 0f : 1f;
+            var caretTop = MathF.Round(textPos.Y + inset);
+            var caretHeight = MathF.Max(1f, inputTextLineHeight - 2 * inset);
             GetImeFontMetrics(composition?.Text ?? text,
                 composition is not null ? composition.CaretIndex(edit.CompositionCaretOffset) : caretIndex,
                 out var fontPixelHeight, out var fontPixelWidth);
@@ -1077,12 +1080,17 @@ public sealed partial class UiImmediateContext
 
             caretWidth = MathF.Min(caretWidth, inputRect.Width);
             caretHeight = MathF.Min(caretHeight, inputRect.Height);
-            var caretLeft = Math.Clamp(drawCaretX, inputRect.X, inputRect.X + MathF.Max(0, inputRect.Width - caretWidth));
+            // Center the ink only. The IME and selection use the insertion point.
+            var caretLeft = Math.Clamp(rounded ? drawCaretX - caretWidth / 2 : drawCaretX,
+                inputRect.X, inputRect.X + MathF.Max(0, inputRect.Width - caretWidth));
             caretTop = Math.Clamp(caretTop, inputRect.Y, inputRect.Y + MathF.Max(0, inputRect.Height - caretHeight));
             var caretRect = new UiRect(caretLeft, caretTop, caretWidth, caretHeight);
-            if (_textContextMenu?.Editor != edit.Id && IsCaretBlinkOn())
+            // A rounded insertion bar is hidden over a selection, except while
+            // the IME needs to show its insertion point inside marked text.
+            bool showCaret = !rounded || !displaySelection.HasSelection || !string.IsNullOrEmpty(compositionText);
+            if (showCaret && _textContextMenu?.Editor != edit.Id && IsCaretBlinkOn())
             {
-                PaintInputCaret(caretRect, paint.Caret, inputClip);
+                PaintInputCaret(caretRect, paint.Caret, inputClip, rounded);
             }
             var toolbarAnchor = layout.InteractionBounds;
             if (layout.Options.TouchSelectionHandles && ShowsTouchTextHandles(edit.Id))

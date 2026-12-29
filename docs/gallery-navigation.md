@@ -1,14 +1,31 @@
 # Use Duxel Gallery
 
-[Launch Gallery on Windows or Linux](../README.md#run-the-gallery). Try the immediate-mode GUI, Fluent 2, Material 3 and Liquid Glass, then inspect their C# examples.
+[Launch Gallery on Windows or Linux](../README.md#run-the-gallery) or [run the current source on macOS](macos.md). Try the immediate-mode GUI and the widget sets, then inspect their C# examples.
 
-From the repository root, run `./run-gallery.ps1` on Windows or `./run-gallery-linux.ps1` on Linux. Above the search box, choose **All themes**, **Shared controls**, **Fluent 2**, **Material 3** or **Liquid Glass**. On phones the menu stays open while you switch themes so you can choose a page.
+From the repository root, run `./run-gallery.ps1` on Windows, `./run-gallery-linux.ps1` on Linux or `bash run-gallery-macos.sh` on macOS. The steps below use the 0.7.5 checkout.
+
+## Compare themes on the same controls
+
+The **Example filter** above the search box applies to the sidebar and search results. **All themes** shows the full catalog. **Shared controls** includes common widgets, layouts and combined examples. Choose **Fluent 2**, **Material 3** or **Liquid Glass** to see just that design system’s examples.
+
+1. With **All themes** or **Shared controls** selected, open **Widget themes** and edit the profile name and notification settings.
+2. Use the three buttons above the example to compare the same controls in each design. The controls keep their values.
+3. Open **Common controls → Widget.Switch → Edit YAML** and change the label on `Switch`. Switch the **Widget theme** in the editor to preview the same YAML in each design.
+4. To change the sidebar and toolbar, open **Settings → Gallery theme** in the upper right and choose **Apply**. The Gallery remembers this choice across launches. Light and dark modes work independently.
+
+Shared examples start with the Gallery theme. Open **UI composition and input → Widget transforms**, adjust a slider, then change **Widget theme** at the top of the page. Compare the buttons, checkboxes and sliders at the same values. Your preview choice leaves the sidebar and toolbar unchanged. Examples dedicated to a design keep that design. The **Example filter** above the sidebar controls which entries appear in the menu.
+
+Expand **Common controls** to see its indented examples, from **Widget.Button** to **Widget.Text**. Collapsing the group keeps **Widget themes** and **Layout widgets** in place and leaves the current example open. With the group focused, use Left to collapse and Right to expand in a left-to-right layout.
+
+Try the wheel and drag the sidebar scrollbar in each theme. Moving the pointer into the page directs wheel input there. In **Widget.TextField** and **Widget.Text**, select **Liquid Glass** as the widget theme and click the editor. A rounded focus ring should surround the field as you type and disappear when you click outside.
+
+Changing the filter refreshes the results for the current query. On narrow screens, the menu stays open until you choose an example. [Select packages](widget-sets.md#choose-themes-for-an-app) · [Write a shared view in YAML](dsl.md#start-with-common-widgets)
 
 Open **Rendering experiments** to [compare texture formats and inspect individual glyphs](texture-compression.md#compare-formats-in-the-gallery). To isolate concurrent builds, pass a distinct `-BuildId` to each source launcher, for example `./run-gallery.ps1 -BuildId review1`. The default launcher cache stays separate.
 
-In the browser, look for the Gallery logo, name and version above the theme selector. On desktop, the window title includes the version, leaving more room for the menu.
+In the browser, look for the Gallery logo, name and version above the example filter. On desktop, the window title includes the version, leaving more room for the menu.
 
-The Gallery has 60 Fluent 2 widgets, 159 Material 3 widgets and [Liquid Glass](liquid-glass.md) with 20 widgets and one transition. [Gallery navigation](../samples/Duxel.Gallery/GalleryNavigation.cs) counts registered widget examples. The [Material 3 inventory](material3-coverage.md) counts 152 public AndroidX 1.5.0 component names.
+The source Gallery has ten common controls and 21 layout widgets. The design-specific pages include 60 Fluent 2, 159 Material 3 and 34 [Liquid Glass](liquid-glass.md) controls, plus the [macOS 27](macos.md) settings preview and the SweepPage transition. [Gallery navigation](../samples/Duxel.Gallery/GalleryNavigation.cs) counts registered control examples. The [Material 3 inventory](material3-coverage.md) counts 152 public AndroidX 1.5.0 component names.
 
 Try [color selection](widget-sets.md#choosing-a-color-in-fluent-2) under **Fluent controls → Input and selection**. In **Carousel**, move the pointer away from the slides and move keyboard focus outside the carousel to allow autoplay. Switching to another window pauses the timer.
 

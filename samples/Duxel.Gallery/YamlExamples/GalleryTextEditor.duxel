@@ -1,6 +1,6 @@
 schema: 1
 screen: GalleryTextEditor
-using: [Dux, Fluent]
+using: [Fluent]
 state:
   Heading: "Duxel"
   Body: "Hello!"

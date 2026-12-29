@@ -1,4 +1,5 @@
 using Duxel.Core;
+using Duxel.Fluent2;
 using Duxel.Gallery;
 using System.Globalization;
 
@@ -12,7 +13,7 @@ internal static class TemporalPickerRenderingTests
         using var frame = new GalleryPageFrame(page);
         fixture.Context.SetAccessibilityTree(tree);
         page.Preview.ShowDate(new(2026, 5, 1));
-        fixture.Context.SetDesign(UiCompiledDesign.Windows11Dark);
+        fixture.Context.SetDesign(Fluent2Theme.Dark);
         void Draw(UiImmediateContext ui)
         {
             ui.EnableRootViewportContentLayout(contentPadding : 0);
@@ -48,7 +49,7 @@ internal static class TemporalPickerRenderingTests
     internal static void Run(string output, Action<bool, string> check, TemporalPickerKind? only = null, bool includeTail = false, bool diagnosticsOnly = false)
     {
         using var fixture = new PresentationReuseTests.Fixture(1, true, PresentationTestPlatform.Create(1280, 1000));
-        fixture.Context.SetDesign(UiCompiledDesign.Windows11Dark);
+        fixture.Context.SetDesign(Fluent2Theme.Dark);
         using var tree = new UiAccessibilityTree(); fixture.Context.SetAccessibilityTree(tree);
         byte[] Capture(string name, Action<UiImmediateContext> render)
         {
@@ -172,7 +173,7 @@ internal static class TemporalPickerRenderingTests
             calendar.MonthPicker.Close();
             var forced = new UiForcedColorPalette(new(0, 0, 0), new(255, 255, 255), new(128, 128, 128), new(0, 255, 0),
                 new(0, 0, 0), new(0, 255, 255), new(0, 0, 0), new(255, 255, 255));
-            fixture.Context.SetTheme(forced.Apply(UiCompiledDesign.Windows11Dark.Theme));
+            fixture.Context.SetTheme(forced.Apply(Fluent2Theme.Dark.Theme));
             calendar.Options = calendar.Options with { Holidays = new([new(new(2024, 3, 15), "Fixture")]) };
             pixels = Capture("calendar-forced-colors", calendar.Render);
             calendar.Options = calendar.Options with { DayColors = new(WeekendStart : new UiColor(255, 0, 255), WeekendEnd : new UiColor(0, 0, 255)),

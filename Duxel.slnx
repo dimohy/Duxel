@@ -4,6 +4,7 @@
     <Project Path="samples/Duxel.Material3.Sample/Duxel.Material3.Sample.csproj" />
     <Project Path="samples/Duxel.Gallery/Duxel.Gallery.csproj" />
     <Project Path="samples/Duxel.Gallery.Linux/Duxel.Gallery.Linux.csproj" />
+    <Project Path="samples/Duxel.Gallery.MacOS/Duxel.Gallery.MacOS.csproj" />
     <Project Path="samples/Duxel.Gallery.ReferenceGenerator/Duxel.Gallery.ReferenceGenerator.csproj" />
   </Folder>
   <Folder Name="/src/">
@@ -17,6 +18,8 @@
     <Project Path="src/Duxel.LiquidGlass/Duxel.LiquidGlass.csproj" />
     <Project Path="src/Duxel.Material3/Duxel.Material3.csproj" />
     <Project Path="src/Duxel.Linux.App/Duxel.Linux.App.csproj" />
+    <Project Path="src/Duxel.MacOS.App/Duxel.MacOS.App.csproj" />
+    <Project Path="src/Duxel.Metal/Duxel.Metal.csproj" />
     <Project Path="src/Duxel.Platform.Linux/Duxel.Platform.Linux.csproj" />
     <Project Path="src/Duxel.Platform.Windows/Duxel.Platform.Windows.csproj" />
     <Project Path="src/Duxel.Speech/Duxel.Speech.csproj" />

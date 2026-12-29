@@ -664,7 +664,19 @@ internal static unsafe partial class AccessibilityClientTests
                     "external menu scroll notification reports its actual source and final percentage");
             });
             var longIdentity = RuntimeIdentity(first);
-            Ok(((delegate* unmanaged[Stdcall]<nint, int>)Slot(firstReveal, 3))(firstReveal));
+            var firstId = Text(first, 30011);
+            ReadPropertyChanges(automation, first, 1, owned, [30001, 30022], geometry =>
+            {
+                Ok(((delegate* unmanaged[Stdcall]<nint, int>)Slot(firstReveal, 3))(firstReveal));
+                var changes = new[] { geometry.Wait(), geometry.Wait() };
+                check(changes.Contains(new TooltipNativeProperty(30022, firstId, false)) &&
+                    changes.Any(item => item.PropertyId == 30001 && item.SourceId == firstId &&
+                        item.Value is UiaBounds { Width : > 0, Height : > 0 }),
+                    "external UIA receives bounds and visibility changes for a subscribed menu row");
+                var delivered = changes.Single(item => item.PropertyId == 30001);
+                check(CurrentBounds(first).Equals(delivered.Value),
+                    "the delayed rectangle matches a fresh read after the last scroll input");
+            });
             check(!Boolean(first, 30022) && RuntimeIdentity(first) == longIdentity && Percent() == 0,
                 "external ScrollItem reveals the original first menu provider without replacing identity");
             Invoke(first);
@@ -792,26 +804,36 @@ internal static unsafe partial class AccessibilityClientTests
         }
         finally { UiaNative.VariantClear(ref rectangle); }
     }
-    private static (int X, int Y) ClientCenter(nint window, nint element)
+    internal static UiaBounds ReadBounds(nint array)
+    {
+        Ok(SafeArrayGetLBound(array, 1, out var first));
+        Ok(SafeArrayGetUBound(array, 1, out var last));
+        if (last - first != 3) throw new InvalidOperationException("Expected four rectangle coordinates.");
+        Ok(SafeArrayAccessData(array, out var data));
+        try { return *(UiaBounds*)data; }
+        finally { Ok(SafeArrayUnaccessData(array)); }
+    }
+
+    private static UiaBounds CurrentBounds(nint element)
     {
         UiaVariant rectangle = default;
         Ok(((delegate* unmanaged[Stdcall]<nint, int, UiaVariant*, int>)Slot(element, 10))(element, 30001, &rectangle));
         try
         {
             if (rectangle.Type != (0x2000 | 5))
-                throw new InvalidOperationException("Pointer target bounds must be a double SAFEARRAY.");
-            Ok(SafeArrayAccessData(rectangle.Data.Pointer, out var data));
-            try
-            {
-                var origin = new NativePoint();
-                if (ClientToScreen(window, ref origin) == 0)
-                    throw new InvalidOperationException("Owned pointer client origin is unavailable.");
-                var bounds = (double*)data;
-                return ((int)Math.Round(bounds[0] + bounds[2] / 2 - origin.X), (int)Math.Round(bounds[1] + bounds[3] / 2 - origin.Y));
-            }
-            finally { Ok(SafeArrayUnaccessData(rectangle.Data.Pointer)); }
+                throw new InvalidOperationException("Element bounds must be a double SAFEARRAY.");
+            return ReadBounds(rectangle.Data.Pointer);
         }
         finally { UiaNative.VariantClear(ref rectangle); }
+    }
+
+    private static (int X, int Y) ClientCenter(nint window, nint element)
+    {
+        var bounds = CurrentBounds(element);
+        var origin = new NativePoint();
+        if (ClientToScreen(window, ref origin) == 0)
+            throw new InvalidOperationException("Owned pointer client origin is unavailable.");
+        return ((int)Math.Round(bounds.X + bounds.Width / 2 - origin.X), (int)Math.Round(bounds.Y + bounds.Height / 2 - origin.Y));
     }
 
     private static int ControlType(nint element)

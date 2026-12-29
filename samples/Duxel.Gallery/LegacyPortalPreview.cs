@@ -2,20 +2,19 @@ using Duxel.Core;
 
 namespace Duxel.Gallery;
 
-/// <summary>Exercises the compatibility popup API using Fluent content under the shared widget transform.</summary>
+/// <summary>Exercises the compatibility popup API using themed controls under the shared widget transform.</summary>
 internal sealed class LegacyPortalPreview : UiControlWidget
 {
     private readonly UiWidget _trigger, _content;
     private bool _openRequested, _closeRequested;
     internal LegacyPortalPreview(Action executed)
     {
-        var trigger = Fluent.Button(GalleryText.Get("Immediate popup"), () => _openRequested = true);
-        trigger.Size = new(140, 32);
-        _trigger = trigger;
+        _trigger = Dux.SizedBox(Widget.Button(GalleryText.Get("Immediate popup"), () => _openRequested = true),
+            width: 140, height: 32);
         _content = Dux.Column(new(Spacing: 8, MainAxisSize: UiMainAxisSize.Min),
-            Fluent.Body1(GalleryText.Get("BeginPopup also opens in screen coordinates.")),
-            Fluent.Button(GalleryText.Get("Run from the popup"), executed),
-            Fluent.Button(GalleryText.Get("Close this popup"), () => _closeRequested = true));
+            Widget.Text(GalleryText.Get("BeginPopup also opens in screen coordinates.")),
+            Widget.Button(GalleryText.Get("Run from the popup"), executed),
+            Widget.Button(GalleryText.Get("Close this popup"), () => _closeRequested = true));
         OwnChild("trigger", _trigger);
         OwnChild("content", _content);
     }

@@ -1,4 +1,6 @@
+using System.Runtime.InteropServices;
 using Duxel.Core;
+using Duxel.Platform.Windows;
 
 internal static class ScrollViewTests
 {
@@ -33,6 +35,8 @@ internal static class ScrollViewTests
             }
         }
 
+        CheckScrollSubscriptions(check);
+        VerifyOwnedScroll(check);
         var child = new Probe(new(40, 200));
         using var scroll = Dux.ScrollView(child, new(Width : 100, Height : 60));
         scroll.Offset = new(0, 10000);
@@ -749,6 +753,141 @@ internal static class ScrollViewTests
         protected override bool CanRetainMeasurement => true;
         protected override UiVector2 MeasureContent(UiControlContext context) => default;
         protected override void RenderControl(UiImmediateContext ui) => action();
+    }
+
+    private static void CheckScrollSubscriptions(Action<bool, string> check)
+    {
+        using var native = new WindowsAccessibility(0);
+        IUiaAdviseEvents root = native.Root;
+        var first = new UiRect(10, 640, 280, 0);
+        var row = new UiRect(10, 180, 280, 24);
+        var reveal = new UiAccessibilityGeometryChange(new(new UiAccessibilityNode("row", "menu",
+            UiAccessibilityRole.Button, "Entry", row, true, false, false), 3, null, null, null, null), first, true);
+        var clipped = reveal with
+        {
+            Element = reveal.Element with { Node = reveal.Element.Node with { Offscreen = true, Bounds = first with { Y = 620 } } }
+        };
+
+        void Advise(bool added, params int[] ids)
+        {
+            var properties = UiaNative.SafeArrayCreateVector(3, 1, (uint)ids.Length);
+            if (properties == 0) throw new OutOfMemoryException();
+            try
+            {
+                Marshal.ThrowExceptionForHR(UiaNative.SafeArrayAccessData(properties, out var data));
+                try { Marshal.Copy(ids, 0, data, ids.Length); }
+                finally { Marshal.ThrowExceptionForHR(UiaNative.SafeArrayUnaccessData(properties)); }
+                Marshal.ThrowExceptionForHR(added
+                    ? root.AdviseEventAdded(20004, properties)
+                    : root.AdviseEventRemoved(20004, properties));
+            }
+            finally { Marshal.ThrowExceptionForHR(UiaNative.SafeArrayDestroy(properties)); }
+        }
+
+        Advise(true, 30005);
+        check(native.ScrollNotifications(reveal) == (false, false),
+            "reading UIA or subscribing to names does not request a position update for every menu row");
+        Advise(true, 30001, 30022);
+        Advise(true, 30022);
+        check(native.ScrollNotifications(reveal) == (true, true) &&
+            native.ScrollNotifications(clipped) == (false, false),
+            "a row entering the viewport sends both updates but a fully clipped row stays empty");
+        Advise(false, 30001, 30022);
+        check(native.ScrollNotifications(reveal) == (false, true),
+            "a second visibility listener remains active after the first client unsubscribes");
+        Advise(false, 30022);
+        Advise(false, 30005);
+        check(native.ScrollNotifications(reveal) == (false, false),
+            "the last removal stops geometry events");
+    }
+
+    private static void VerifyOwnedScroll(Action<bool, string> check)
+    {
+        using var context = new UiContext(new(1, 1, UiTextureFormat.Rgba8Unorm, [255, 255, 255, 255]), new(1), new(2));
+        ControlFontFixture.Configure(context);
+        var child = new Probe(new(90, 3200));
+        using var panel = Dux.ScrollView(child, new(Width: 160, Height: 200) { OwnsWheelInput = true });
+        var idle = new UiInputState(new(30, 30), false, false, false, false, false, false, 0, 0, [], [], default, default);
+        var screen = new Screen(ui =>
+        {
+            ui.EnableRootViewportContentLayout(contentPadding: 0);
+            ui.SetCursorScreenPos(new(10, 10));
+            panel.Render(ui);
+        });
+        int Batch(params UiInputState[] inputs)
+        {
+            int before = child.Renders;
+            context.NewInputBatch(new(1f / 60, new(320, 240), new(1, 1)), inputs, new(0, 0, 320, 240), UiTextSettings.Default);
+            context.Render(screen);
+            using var data = context.GetDrawData();
+            return child.Renders - before;
+        }
+        bool Synchronous() => Math.Abs(child.Bounds.Y - (10 - panel.Offset.Y)) < .01f;
+
+        Batch(idle);
+        int requests = 0;
+        context.SetRequestFrameCallback(() => requests++);
+        Batch(idle with { MouseWheel = -1 });
+        float distance = panel.Offset.Y;
+        check(requests == 0, "An owned wheel already painted at its new position does not request another immediate frame");
+        check(distance > 0 && Synchronous(), "Owned wheel moves the rendered rows on the input frame");
+        panel.Offset = default;
+        var packet = idle with { MouseWheel = -1f / 16 };
+        int passes = Batch(Enumerable.Repeat(packet, 16).ToArray());
+        check(passes <= 2 && panel.Offset.Y == distance && Synchronous(),
+            "Owned wheel combines consecutive deltas without losing fractional travel");
+        var back = idle with { MouseWheel = 1 };
+        panel.Offset = default;
+        Batch(back, back, idle with { MouseWheel = -1 });
+        check(panel.Offset.Y == distance && Synchronous(), "An edge followed by a wheel reversal preserves ordering");
+        // High-resolution wheels can queue many samples against a stop before
+        // the user changes direction. Do not put the first useful step behind
+        // another layout pass for every sample that could not move the pane.
+        panel.Offset = default;
+        var up = packet with { MouseWheel = 1f / 16 };
+        passes = Batch([.. Enumerable.Repeat(up, 128), packet]);
+        check(passes <= 3 && panel.Offset.Y == distance / 16 && Synchronous(),
+            "An outward burst at the top presents the first reversal in at most three passes");
+        panel.Offset = new(0, 3000 - distance / 2);
+        passes = Batch([.. Enumerable.Repeat(packet, 128), up]);
+        check(passes <= 3 && panel.Offset.Y == 3000 - distance / 16 && Synchronous(),
+            "A burst crossing the lower stop clamps before applying the reverse step");
+        Batch(idle);
+        check(panel.Offset.Y == 3000 - distance / 16 && Synchronous(),
+            "No queued wheel movement follows the reversal on the idle frame");
+        panel.Offset = new(0, 3000 - distance / 2);
+        Batch(packet, packet, idle with { MouseWheel = -1 }, back);
+        check(panel.Offset.Y == 3000 - distance && Synchronous(), "Wheel coalescing never skips a change of direction at the bottom");
+        panel.Offset = default;
+        var outside = packet with { MousePosition = new(220, 45) };
+        Batch(packet, packet, outside, outside, packet);
+        check(panel.Offset.Y == 3 * distance / 16, "Moving away from the sidebar ends a wheel batch");
+
+        panel.Offset = default;
+        var x = 170 - context.GetStyleData().ScrollbarSize / 2;
+        var hold = idle with { MousePosition = new(x, 16), LeftMouseDown = true };
+        Batch(hold with { LeftMousePressed = true });
+        int moves = Batch(Enumerable.Range(1, 20).Select(i => hold with { MousePosition = new(x, 16 + i * 5) }).ToArray());
+        check(moves == 1 && panel.Offset.Y > 1200 && Synchronous(),
+            "A captured scrollbar drag presents the final pointer and content together");
+        float end = panel.Offset.Y;
+        Batch(idle with { MousePosition = new(x, 116), LeftMouseReleased = true });
+        check(context.State.ActiveId is null && panel.Offset.Y == end, "Releasing the thumb preserves its last position");
+
+        panel.Options = new(Width: 160, Height: 200);
+        panel.Offset = default;
+        Batch(idle);
+        requests = 0;
+        Batch(packet);
+        check(requests > 0 && panel.Offset.Y == distance / 16 && !Synchronous(),
+            "A child-first wheel still requests a frame when rows moved after layout");
+        Batch(idle);
+        check(Synchronous(), "A child-first wheel catches up on its requested frame");
+        panel.Options = new(UiScrollAxis.Horizontal, 160, 200) { OwnsWheelInput = true };
+        child.Change(new(3200, 90));
+        Batch(idle with { MouseWheelHorizontal = -1 });
+        check(panel.Offset.X == distance && child.Bounds.X == 10 - distance && panel.Offset.Y == 0,
+            "An owned horizontal wheel also moves its content on the first frame");
     }
 
     private sealed class UnstableProbe : UiControlWidget

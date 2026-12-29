@@ -1,6 +1,5 @@
 schema: 1
 screen: GalleryMarkdown
-using: [Dux]
 view:
   Column:
     - $spacing: 12

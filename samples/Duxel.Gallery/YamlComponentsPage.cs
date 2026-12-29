@@ -27,9 +27,9 @@ internal sealed class YamlComponentsPage : UiFlexWidget<UiVerticalAxis>, IGaller
             inputBluetoothDescription: static () => GalleryText.Get("Nearby devices and accessories"),
             inputVpnDescription: static () => GalleryText.Get("Private network access"));
         var preview = Dux.Column(new(Spacing: 16, MainAxisSize: UiMainAxisSize.Min),
-            connections, Fluent.Subtitle2(composition));
+            connections, Widget.Text(composition, UiTextRole.Subtitle));
         return new(
-            new(Fluent.Subtitle2(component), ReadCode(component)),
+            new(Widget.Text(component, UiTextRole.Subtitle), ReadCode(component)),
             new(preview, ReadCode(composition)));
     }
 

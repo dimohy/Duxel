@@ -1,6 +1,6 @@
 schema: 1
 screen: GalleryMenu
-using: [Dux, Fluent]
+using: [Fluent]
 state:
   Open: false
   Selection: "Duxel"
@@ -8,7 +8,7 @@ view:
   Column:
     - $spacing: 12
     - Switch: { label: "Open menu", value: { bind: Open } }
-    - Fluent.Menu:
+    - Menu:
         label: "Options"
         anchor: { Text: { text: "Options" } }
         expanded: { bind: Open }

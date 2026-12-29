@@ -1,0 +1,8 @@
+schema: 1
+screen: GalleryDeskText
+using: [Glass]
+view:
+  Column:
+    - $spacing: 6
+    - Text: { text: "Appearance settings", emphasized: true }
+    - Text: { text: "Choose a color for selected controls." }

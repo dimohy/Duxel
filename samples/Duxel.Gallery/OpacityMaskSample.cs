@@ -72,18 +72,18 @@ internal sealed class OpacityMaskSample : IDisposable
             + "var _light = " + GallerySample.Boolean(state._light) + ";\n\n" + content.Source + "\n\n" + drawing.Source + "\n\n" + factory);
         Sample = sample;
         View = Dux.Column(new(Spacing : 8, MainAxisSize : UiMainAxisSize.Min),
-            Fluent.Subtitle2(GalleryText.Get("Edge transparency mask and cached camera")),
-            Fluent.Body1(GalleryText.Get("Changing the background or zoom reuses the prepared content. The edges are transparent, so you can see the background through them.")),
+            Widget.Text(GalleryText.Get("Edge transparency mask and cached camera"), UiTextRole.Subtitle),
+            Widget.Text(GalleryText.Get("Changing the background or zoom reuses the prepared content. The edges are transparent, so you can see the background through them.")),
             Dux.Wrap(new(Spacing : 8, RunSpacing : 8),
-                Fluent.Button(GalleryText.Get("Both edges"), () => Mask = new(.25f, .25f)),
-                Fluent.Button(GalleryText.Get("Left edge"), () => Mask = new(.25f, 0)),
-                Fluent.Button(GalleryText.Get("Right edge"), () => Mask = new(0, .25f)),
-                Fluent.Button(GalleryText.Get("No mask"), () => Mask = default),
-                Fluent.Button(GalleryText.Get("Toggle the background"), () => _light = !_light),
-                Fluent.Button(GalleryText.Get("Toggle camera zoom"), () => Camera = _uv == UiImageUvTransform.Identity
+                Widget.Button(GalleryText.Get("Both edges"), () => Mask = new(.25f, .25f)),
+                Widget.Button(GalleryText.Get("Left edge"), () => Mask = new(.25f, 0)),
+                Widget.Button(GalleryText.Get("Right edge"), () => Mask = new(0, .25f)),
+                Widget.Button(GalleryText.Get("No mask"), () => Mask = default),
+                Widget.Button(GalleryText.Get("Toggle the background"), () => _light = !_light),
+                Widget.Button(GalleryText.Get("Toggle camera zoom"), () => Camera = _uv == UiImageUvTransform.Identity
                     ? new(new(.25f, .25f), new(.5f, 0), new(0, .5f)) : UiImageUvTransform.Identity),
-                Fluent.Button(GalleryText.Get("Rebuild source content"), InvalidateContent)),
-            Fluent.Caption1(() => GalleryText.Format("Source builds: {0}", _captureBuilds)), sample);
+                Widget.Button(GalleryText.Get("Rebuild source content"), InvalidateContent)),
+            Widget.Text(() => GalleryText.Format("Source builds: {0}", _captureBuilds)), sample);
     }
     public void Dispose()
     {

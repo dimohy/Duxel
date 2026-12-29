@@ -1,4 +1,5 @@
 using Duxel.Core;
+using Duxel.Fluent2;
 using Duxel.Gallery;
 using System.Globalization;
 
@@ -95,6 +96,7 @@ internal static class CalendarRenderingTests
         using (var fixture = new PresentationReuseTests.Fixture(1, true, PresentationTestPlatform.Create(1000, 1000)))
         using (var tree = new UiAccessibilityTree())
         {
+            fixture.Context.SetDesign(Fluent2Theme.Light);
             fixture.Context.SetAccessibilityTree(tree);
             foreach (var multiple in new[] { false, true })
             {

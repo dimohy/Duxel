@@ -100,6 +100,8 @@ public readonly record struct UiRendererFrameMetrics(
     {
         get; init;
     }
+    /// <summary>Frames confirmed by presentation callbacks. May exceed the refresh rate without V-Sync. Null without callbacks.</summary>
+    public ulong? DisplayedSequence { get; init; }
     /// <summary>Detailed CPU durations were collected for this frame; counters/GPU timing have separate lifetimes.</summary>
     public bool CpuTimingCollected
     {

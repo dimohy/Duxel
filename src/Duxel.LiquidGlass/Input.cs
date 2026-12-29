@@ -79,10 +79,9 @@ internal sealed partial class GlassInputControl : GlassEditor
     private readonly string _initial;
     private string? _message, _lastMessage, _lastValue;
     private bool _matched, _failed, _invalid;
-    private UiSpringMotion _clear;
-    private UiFloatTransition _room, _cross;
-    private float _clearSpace;
-    private static readonly UiTransitionOptions Resize = new(.3) { Curve = new UiCubicBezier(.2, .8, .2, 1) };
+    private UiFloatTransition _cross;
+    private const float ClearInset = 20;
+    private static readonly UiTransitionOptions Resize = new(.12) { Curve = new UiCubicBezier(.2, .8, .2, 1) };
     internal GlassInputValidity Validity
     {
         get; private set;
@@ -91,14 +90,14 @@ internal sealed partial class GlassInputControl : GlassEditor
     protected override bool Disabled => _options.Disabled;
     protected override bool ClearVisible => _options.Clearable && !_options.Disabled && !_options.ReadOnly &&
         !(_options.Editing?.Flags.HasFlag(UiInputTextFlags.ReadOnly) ?? false) && Value.Length != 0;
-    protected override float FontSize => Height < 40 ? 13 : Height == 40 ? 14 : 16;
-    private float IconSize => Height < 40 ? 14 : Height == 40 ? 16 : 18;
-    private float Pad => _options.Plain ? 20 : Height switch { 32 => 12, 40 => 16, _ => 18 };
+    protected override float FontSize => Height switch { <= 20 => 11, <= 24 => 13, _ => 15 };
+    private float IconSize => Height <= 24 ? 14 : 16;
+    private float Pad => Height <= 24 ? 6 : 8;
     private float Affix(UiControlContext c, string? text, UiMenuIcon icon)
         => (icon.IsEmpty ? 0 : IconSize + 8) + (string.IsNullOrEmpty(text) ? 0 : c.MeasureText(text).X + 8);
 
     internal GlassInputControl(string label, UiBinding<string> text, GlassInputOptions options, GlassInputController? controller)
-        : base(label, options.Name, text, options.Width, Glass.Height(options.Size), options.MaxLength, options.Appearance)
+        : base(label, options.Name, text, options.Width, Glass.ControlHeight(options.Size), options.MaxLength, options.Appearance)
     {
         if (options.HideAfter < 0)
             throw new ArgumentOutOfRangeException(nameof(options));
@@ -188,15 +187,6 @@ internal sealed partial class GlassInputControl : GlassEditor
         if (_lastValue != Value && _message != null)
             Check();
         _lastValue = Value;
-        var c = new UiControlContext(ui);
-        var motion = new GlassMotion(c, Style, default);
-        var room = _room.Update(ClearVisible && c.IsEnabled ? 1 : 0, motion.Now, Resize with
-        {
-            ReducedMotion = motion.Reduced
-        });
-        _clearSpace = room.Value * (Height * 1.25f - Pad / 2);
-        if (room.Running)
-            RequestFrame();
     }
 
     protected override UiInputOptions EditorOptions
@@ -219,7 +209,7 @@ internal sealed partial class GlassInputControl : GlassEditor
 
     protected override (float Left, float Right) Padding(UiControlContext c, UiRect field) =>
         (Pad + Affix(c, _options.Start, _options.StartIcon),
-            Pad + Affix(c, _options.End, _options.EndIcon) + _clearSpace);
+            Pad + Affix(c, _options.End, _options.EndIcon) + (ClearVisible ? ClearInset : 0));
 
     protected override void PaintEditor(UiControlContext c, in UiInputLayout layout, in UiInputEditResult edit)
     {
@@ -232,48 +222,30 @@ internal sealed partial class GlassInputControl : GlassEditor
         bool invalid = layout.Options.Invalid || _message != null;
         float offset = UpdateValidation(c, motion, layout, edit, invalid);
         bool clear = ClearVisible && c.IsEnabled;
-        float drop = Math.Clamp(motion.Spring(ref _clear, clear ? 1 : 0, clear ? 5 : 13, clear ? .72f : .7f), 0, 1.06f);
-        var cross = _cross.Update(clear ? 1 : 0, motion.Now, Resize with
-        {
-            DelaySeconds = clear ? .15 : 0,
-            DurationSeconds = clear ? .3 : .15,
-            ReducedMotion = motion.Reduced
-        });
-        if (cross.Running)
-            motion.Again();
+        var cross = _cross.Update(clear ? 1 : 0, motion.Now, Resize with { ReducedMotion = motion.Reduced });
+        if (cross.Running) motion.Again();
         var r = Move(layout.Field, offset, 0);
-        var body = r with
-        {
-            Width = Math.Max(r.Height, r.Width - r.Height * 1.25f * drop)
-        };
-        var end = new UiRect(r.X + r.Width - r.Height, r.Y, r.Height, r.Height);
-        var origin = Mid(end);
-        float alpha = c.IsEnabled ? 1 : .4f;
-        var ink = Opacity(Ink(c, Style), alpha);
-        var muted = Opacity(ink, .6f);
+        var p = MacPalette.For(c);
+        var ink = p.EditorInk(c.IsEnabled);
+        var end = new UiRect(r.X + r.Width - Math.Min(24, r.Width), r.Y, Math.Min(24, r.Width), r.Height);
         var btn = clear ? ui.PlacedAction("##clear", end, _options.ClearLabel) : default;
         if (btn.Activated)
         {
             Change(string.Empty, GlassInputReason.ClearPress);
             ui.FocusPlacedEditor(edit.Id, Value.Length);
         }
-        Span<GlassDrop> drops = stackalloc GlassDrop[1];
-        if (drop > 0)
-            drops[0] = new(origin, r.Height * .5f, GlassMotion.Bridge(r.Height, drop, clear));
-        if (_options.Plain)
-        {
-            c.Frame(body, Opacity(ink, .08f), default, body.Height / 2, 0);
-            if (drop > 0)
-                c.Circle(origin, r.Height * .5f, Opacity(ink, .08f));
-        }
-        else
-            Draw(c, body, Style, opacity: alpha, drops: drop > 0 ? drops : default);
+        using var bezel = Glass.EditorBezel(c,p,UiSystemControl.TextField,r,
+            _options.Plain || invalid || edit.Active || edit.FocusWithin || cross.Value > 0);
+        Glass.PaintTextField(c, r, p, _options.Plain, invalid, edit.Active || edit.FocusWithin);
         if (cross.Value > 0)
-            Cross(c, end, Opacity(ink, cross.Value * (btn.Hovered ? 1 : .7f)), .4f + cross.Value * .6f);
+        {
+            float scale = .85f + .15f * cross.Value;
+            c.Circle(Mid(end), 6.5f * scale, Opacity(btn.Hovered ? ink : p.Secondary, cross.Value));
+            Cross(c, end with { X = end.X + (end.Width - 15) / 2, Width = 15 }, Opacity(p.Window, cross.Value), scale);
+        }
         GlassWidget.Focus(c, end, btn.FocusVisible);
-        if (invalid || (_options.Plain ? (edit.Active || edit.FocusWithin) && ui.IsNavigationFocusVisible : edit.FocusWithin))
-            c.Frame(body, default, invalid ? new(234, 68, 65, 145) : Opacity(Blue, .6f), r.Height / 2, 1);
-        Affixes(c, body, muted);
+        var muted = p.Secondary;
+        Affixes(c, clear ? r with { Width = r.Width - ClearInset } : r, muted);
         var placed = layout with
         {
             Content = Move(layout.Content, offset, 0)

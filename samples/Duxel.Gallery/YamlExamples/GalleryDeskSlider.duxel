@@ -1,0 +1,11 @@
+schema: 1
+screen: GalleryDeskSlider
+using: [Glass]
+state:
+  Level: { type: float, initial: 60 }
+view:
+  Slider:
+    label: "Glass intensity"
+    value: { bind: Level }
+    step: 5
+    width: 264

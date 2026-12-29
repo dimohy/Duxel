@@ -1,0 +1,9 @@
+schema: 1
+screen: GalleryDeskDivider
+using: [Glass]
+view:
+  Column:
+    - $spacing: 10
+    - Text: { text: "Notifications", emphasized: true }
+    - Divider: { width: 260 }
+    - Text: { text: "Play a sound" }

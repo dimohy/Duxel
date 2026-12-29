@@ -212,21 +212,42 @@ public readonly struct UiFluentSliderBehavior:IUiSliderBehavior
         UiSliderLayout layout,UiSliderOptions options,float value)=>context.Slide(id,bounds,layout,options,value);
 }
 
-public class UiSlider<TBehavior,TPresentation>:UiControlWidget, IUiLabelTarget
-    where TBehavior:IUiSliderBehavior where TPresentation:IUiSliderPresentation
+/// <summary>Shared configuration and drag state for a single-value slider.</summary>
+public abstract class UiSliderControl : UiControlWidget
 {
     private UiSliderOptions _options;
+    private UiVector2 _size;
+
+    private protected UiSliderControl(float minimum, float maximum, float? step, UiWidgetIdentity identity) : base(identity)
+        => _options = new UiSliderOptions(minimum, maximum, step).Validate();
+
+    /// <summary>Whether the most recent traversal held this slider's pointer capture.</summary>
+    public bool IsPointerDragging { get; private protected set; }
+    public UiSliderOptions Options
+    {
+        get=>_options;
+        set{ThrowIfDisposed();var options=value.Validate();if(_options==options)return;_options=options;RequestRebuild();}
+    }
+    public UiVector2 Size
+    {
+        get=>_size;
+        set{ThrowIfDisposed();if(_size==value)return;_size=value;RequestRebuild();}
+    }
+}
+
+public class UiSlider<TBehavior,TPresentation>:UiSliderControl, IUiLabelTarget
+    where TBehavior:IUiSliderBehavior where TPresentation:IUiSliderPresentation
+{
     private string _label;
     private UiBinding<float>? _value;
-    private UiVector2 _size;
     private UiSliderDecoration? _decoration;
     private UiControlInteraction? _interactionSource;
     internal Action<UiSliderLayout>? OnSliderLayout { get; set; }
     public UiSlider(string label,UiBinding<float> value,float minimum=0,float maximum=100,float? step=null,
-        UiWidgetIdentity identity=UiWidgetIdentity.Instance):base(identity)
+        UiWidgetIdentity identity=UiWidgetIdentity.Instance):base(minimum,maximum,step,identity)
     {
         ArgumentNullException.ThrowIfNull(label);ArgumentNullException.ThrowIfNull(value);
-        _label=label;_value=value;_options=new UiSliderOptions(minimum,maximum,step).Validate();
+        _label=label;_value=value;
     }
     public UiSlider(string label, UiBinding<float> value, float minimum, float maximum, float? step,
         UiWidgetIdentity identity, Action? onValueChangeFinished) : this(label, value, minimum, maximum, step, identity)
@@ -249,18 +270,6 @@ public class UiSlider<TBehavior,TPresentation>:UiControlWidget, IUiLabelTarget
         set{ThrowIfDisposed();ArgumentNullException.ThrowIfNull(value);if(string.Equals(_label,value,StringComparison.Ordinal))return;_label=value;RequestRebuild();}
     }
     public UiBinding<float> Value=>_value??throw new ObjectDisposedException(nameof(UiSlider<TBehavior,TPresentation>));
-    /// <summary>Whether the most recent traversal held this slider's pointer capture.</summary>
-    public bool IsPointerDragging { get; private set; }
-    public UiSliderOptions Options
-    {
-        get=>_options;
-        set{ThrowIfDisposed();var options=value.Validate();if(_options==options)return;_options=options;RequestRebuild();}
-    }
-    public UiVector2 Size
-    {
-        get=>_size;
-        set{ThrowIfDisposed();if(_size==value)return;_size=value;RequestRebuild();}
-    }
     protected virtual void OnChanged(float value)=>Value.Value=value;
     internal void AttachInteractionSource(UiInteractionSource source, Action<UiInteraction>? localChanged = null)
         => _interactionSource = new(source, RequestFrame, localChanged);
@@ -280,7 +289,7 @@ public class UiSlider<TBehavior,TPresentation>:UiControlWidget, IUiLabelTarget
     {
         var value = _value!.Value;
         if (ui.Slider<TBehavior, TPresentation>(PrimaryInputId(Label), Label, ref value, Options, Size, constrainLayout: true, _decoration,
-            _interactionSource, OnSliderLayout, out var completedChanges, out var pointerHeld))
+            _interactionSource, OnSliderLayout, out var completedChanges, out var pointerHeld, this))
             OnChanged(value);
         IsPointerDragging = pointerHeld;
         for (var i = 0; i < completedChanges; i++)

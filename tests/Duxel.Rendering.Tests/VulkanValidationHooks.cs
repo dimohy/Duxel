@@ -18,6 +18,7 @@ public sealed unsafe partial class VulkanRendererBackend
     internal long? ValidationNativePresentationSequence;
     internal bool ValidationReuseReadback;
     internal Func<bool>? ValidationRefreshWait;
+    internal bool ValidationRefreshWaitUnavailable => _refreshWaitUnavailable;
     partial void OverrideValidationRefreshWait(ref bool? refreshed) => refreshed = ValidationRefreshWait?.Invoke();
     internal bool ValidationViewportClipPlanes => _viewportClipPlanesEnabled;
     internal bool ValidationDepthMask4Supported => CanUseDepthMask4;
@@ -154,6 +155,17 @@ public sealed unsafe partial class VulkanRendererBackend
     private UiTextureId? _validationPresentedPixelTexture;
     private ulong _validationPresentedPixelSequence;
     internal int ValidationLastAcquiredImageIndex => _lastImageIndex;
+    internal bool ValidationImageFencesAreUnique()
+    {
+        for (var i = 0; i < _imagesInFlight.Length; i++)
+        {
+            var handle = _imagesInFlight[i].Handle;
+            if (handle == 0) continue;
+            for (var j = i + 1; j < _imagesInFlight.Length; j++)
+                if (_imagesInFlight[j].Handle == handle) return false;
+        }
+        return true;
+    }
 
     internal (int Count, ulong Bytes, long Reuses) ValidationTextTexturePool
         => (_idleTextTextures.Count, _idleTextTextureBytes, _textTextureReuses);

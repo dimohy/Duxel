@@ -1,6 +1,6 @@
 schema: 1
 screen: GalleryMaterialPages
-using: [Dux, Material]
+using: [Material]
 state:
   Page: 0
   Notes: "Duxel"

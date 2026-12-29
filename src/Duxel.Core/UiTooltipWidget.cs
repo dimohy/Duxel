@@ -96,6 +96,8 @@ public class UiTooltip<TBehavior, TPresentation> : UiWidget, IUiTooltipTarget
     private WeakReference<UiImmediateContext>? _context;
     private readonly TargetView _view;
     private UiRetainedLayout<UiVector2>? _targetMeasurement;
+    internal override bool AllowsContentOverflow => _target?.AllowsContentOverflow == true;
+    internal override bool AllowsVisualOverflow => base.AllowsVisualOverflow || _target?.AllowsVisualOverflow == true;
     internal override void InvalidateRetainedMeasurement()
     {
         _targetMeasurement?.Invalidate();

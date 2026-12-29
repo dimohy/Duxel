@@ -164,6 +164,69 @@ internal static class DslGeneratorTests
         check(explicitNames.Result.GeneratedTrees.Any(tree => tree.GetText().ToString() == settingsSource),
             "file-local Fluent imports and qualified names generate identical code");
 
+        const string common = """
+            schema: 1
+            screen: Profile
+            state:
+              Name: "Duxel"
+              Alerts: true
+              Delivery: { type: 'string?', initial: daily }
+            view:
+              Column:
+                - $spacing: 8
+                - TextField: { label: Name, value: { bind: Name } }
+                - RadioGroup:
+                    label: Frequency
+                    selection: { bind: Delivery }
+                    items:
+                      - { value: daily, label: Daily }
+                      - { value: weekly, label: Weekly, enabled: false }
+                - Row:
+                    - Switch: { label: Alerts, value: { bind: Alerts } }
+                    - Button: { label: Save, onClick: Save }
+            """;
+        var commonResult = Generate("", new ViewFile("Profile.duxel", common));
+        var commonSource = commonResult.Result.GeneratedTrees.Select(tree => tree.GetText().ToString())
+            .SingleOrDefault(text => text.Contains("class ProfileState")) ?? "";
+        check(!commonResult.Compilation.GetDiagnostics().Any(d => d.Severity == DiagnosticSeverity.Error)
+            && commonSource.Contains("Dux.Column(") && commonSource.Contains("Dux.Row(")
+            && commonSource.Contains("Widget.@Button(") && commonSource.Contains("Widget.@TextField(")
+            && commonSource.Contains("Widget.@Switch(") && commonSource.Contains("Widget.@RadioGroup(")
+            && !commonSource.Contains("Fluent.") && !commonSource.Contains("Material.") && !commonSource.Contains("Glass."),
+            "No using declaration is needed for shared widgets and layout: " + string.Join(", ", commonResult.Result.Diagnostics)
+                + string.Join(", ", commonResult.Compilation.GetDiagnostics().Where(d => d.Severity == DiagnosticSeverity.Error)));
+        var explicitCommon = common;
+        foreach (var widget in new[] { "Column", "Row", "Switch", "TextField", "RadioGroup", "Button" })
+            explicitCommon = explicitCommon.Replace(widget + ":", (widget is "Column" or "Row" ? "Dux." : "Widget.") + widget + ":", StringComparison.Ordinal);
+        var commonQualified = Generate("", new ViewFile("Profile.duxel", explicitCommon));
+        check(commonQualified.Result.GeneratedTrees.Any(tree => tree.GetText().ToString() == commonSource),
+            "Qualified and unqualified common widgets generate identical C#");
+        var imported = Generate("", new ViewFile("Profile.duxel",
+            common.Replace("view:", "using: [Dux, Widget]\nview:", StringComparison.Ordinal)));
+        check(imported.Result.GeneratedTrees.Any(tree => tree.GetText().ToString() == commonSource),
+            "Existing Dux and Widget import lists still compile unchanged");
+
+        foreach (var group in new[] { "Widget", "Dux" })
+        {
+            var one = Generate("", new ViewFile("Profile.duxel",
+                common.Replace("view:", $"using: [{group}]\nview:", StringComparison.Ordinal)));
+            check(one.Result.GeneratedTrees.Any(tree => tree.GetText().ToString() == commonSource),
+                $"Importing only {group} still resolves common layout and controls");
+        }
+        var shortFluent = Generate("", new ViewFile("Settings.duxel", settings.Replace("Dux.Column:", "Column:", StringComparison.Ordinal)));
+        check(shortFluent.Result.GeneratedTrees.Any(tree => tree.GetText().ToString() == settingsSource),
+            "Explicit Fluent controls take precedence without requiring a Dux import for layout");
+        var strict = Generate("", new ViewFile("Profile.duxel",
+            common.Replace("view:", "using: []\nview:", StringComparison.Ordinal)));
+        check(strict.Result.Diagnostics.Any(d => d.GetMessage().Contains("Unknown widget 'Column'", StringComparison.Ordinal)),
+            "An explicit empty import list keeps the qualified-only scope");
+        var conflict = Generate("", new ViewFile("Profile.duxel",
+            "schema: 1\nscreen: Profile\nusing: [Fluent, Widget]\nview:\n  Button: { label: Save, onClick: Save }"));
+        check(conflict.Result.Diagnostics.Any(d => d.GetMessage().Contains("Ambiguous widget 'Button'", StringComparison.Ordinal)
+            && d.GetMessage().Contains("Fluent.Button", StringComparison.Ordinal)
+            && d.GetMessage().Contains("Widget.Button", StringComparison.Ordinal)),
+            "Conflicts between explicitly imported controls still require qualification: " + string.Join(", ", conflict.Result.Diagnostics));
+
         const string reusableCard = """
             schema: 1
             component: StatusCard
@@ -831,8 +894,33 @@ internal static class DslGeneratorTests
         check(!referenceResult.Compilation.GetDiagnostics().Any(d => d.Severity == DiagnosticSeverity.Error) &&
             referenceSource.Contains("global::SharedState Notice") && referenceSource.Contains("@Host(@state: state.Notice)"),
             "A widget package can declare an owned reference type and pass its generated instance to a factory");
+        var shortResource = resources.Replace("Resources.Shared", "Shared", StringComparison.Ordinal);
+        var coreReference = stateFactory.Replace("Duxel.Dsl.Reference.Resources.Shared", "Duxel.Dsl.Reference.Dux.Shared", StringComparison.Ordinal);
+        var noImports = shortResource.ReplaceLineEndings("\n").Replace("using: [Resources]\n", "", StringComparison.Ordinal)
+            .Replace("  Host:", "  Resources.Host:", StringComparison.Ordinal);
+        var shadowed = """
+            [assembly: System.Reflection.AssemblyMetadata("Duxel.Dsl.Reference.Dux.Shared", "OtherState")]
+
+            """ + stateFactory;
+        foreach (var (source, view, reason) in new[]
+        {
+            (stateFactory, shortResource, "from one import"),
+            (coreReference, noImports, "from Dux with no imports"),
+            (coreReference, shortResource, "from Dux alongside a different import"),
+            (shadowed, shortResource, "from an explicit import before the default group")
+        })
+        {
+            var result = Generate(source, new ViewFile("SharedResource.duxel", view));
+            check(result.Result.Diagnostics.Length == 0 &&
+                result.Result.GeneratedTrees.Any(t => t.GetText().ToString() == referenceSource),
+                "A short reference type generates the same code " + reason);
+        }
         foreach (var (source, view, message) in new[]
         {
+            (shadowed, shortResource.Replace("[Resources]", "[Resources, Dux]", StringComparison.Ordinal),
+                "Ambiguous state type 'Shared'. Use Dux.Shared or Resources.Shared."),
+            (coreReference, noImports.Replace("\nstate:", "\nusing: []\nstate:", StringComparison.Ordinal), "Unsupported state type 'Shared'"),
+            (stateFactory, noImports, "Unsupported state type 'Shared'"),
             (stateFactory, resources.Replace("Resources.Shared", "Resources.Other", StringComparison.Ordinal), "used as global::SharedState"),
             (stateFactory, resources.Replace("type: Resources.Shared", "type: Resources.Shared, initial: 1", StringComparison.Ordinal), "does not take an initial value"),
             (stateFactory, resources.Replace("type: Resources.Shared", "type: Absent.Unregistered", StringComparison.Ordinal), "Unsupported state type")
@@ -987,7 +1075,7 @@ internal static class DslGeneratorTests
 
         foreach (var sample in new (string Label, string Document, string Error)[]
         {
-            ("scope", about.Replace("Fluent.Text", "Text", StringComparison.Ordinal), "Add its group to 'using'"),
+            ("scope", about.Replace("Fluent.Text", "Badge", StringComparison.Ordinal), "Add its group to 'using'"),
             ("type conflict", settings.Replace("bind: Enabled", "bind: Email", StringComparison.Ordinal), "column"),
             ("unknown state", settings.Replace("read: Status", "read: Typo", StringComparison.Ordinal), "Unknown state 'Typo'"),
             ("duplicate key", settings.Replace("spacing: 12", "spacing: 12\n    spacing: 2", StringComparison.Ordinal), "Duplicate key 'spacing'"),
@@ -1060,6 +1148,16 @@ internal static class DslGeneratorTests
             && !withGutter.Compilation.GetDiagnostics().Any(d => d.Severity == DiagnosticSeverity.Error)
             && withGutter.Result.GeneratedTrees.Any(tree => tree.GetText().ToString().Contains("StableScrollbarGutter = true")),
             "a DSL scroll view can reserve space for responsive content before it overflows");
+        var menuScroll = stableScroll.Replace("    child:", "    ownsWheelInput: true\n    child:", StringComparison.Ordinal);
+        var withWheel = Generate("", new ViewFile("Scroll.duxel", menuScroll));
+        check(withWheel.Result.Diagnostics.Length == 0
+            && !withWheel.Compilation.GetDiagnostics().Any(d => d.Severity == DiagnosticSeverity.Error)
+            && withWheel.Result.GeneratedTrees.Any(tree => tree.GetText().ToString().Contains("StableScrollbarGutter = true, OwnsWheelInput = true")),
+            "a single-owner menu can handle wheel input before rendering without losing its gutter");
+        var invalidWheel = menuScroll.Replace("ownsWheelInput: true", "ownsWheelInput: auto", StringComparison.Ordinal);
+        check(Generate("", new ViewFile("Scroll.duxel", invalidWheel)).Result.Diagnostics.Any(d =>
+                d.Id == "DUXFD001" && d.GetMessage().Contains("'ownsWheelInput' requires a bool literal.")),
+            "a non-boolean wheel setting is rejected before rendering");
         var invalidGutter = stableScroll.Replace("stableScrollbarGutter: true", "stableScrollbarGutter: off", StringComparison.Ordinal);
         check(Generate("", new ViewFile("Scroll.duxel", invalidGutter)).Result.Diagnostics.Any(d =>
                 d.Id == "DUXFD001" && d.GetMessage().Contains("'stableScrollbarGutter' requires a bool literal.")),
@@ -1082,6 +1180,7 @@ internal static class DslGeneratorTests
 
         const string windowsHost = "namespace Duxel.Windows.App { public static class DuxelWindowsApp {} }";
         const string linuxHost = "namespace Duxel.Linux.App { public static class DuxelLinuxApp {} }";
+        const string macHost = "namespace Duxel.MacOS.App { public static class DuxelMacApp {} }";
         var windowsStartup = Generate(windowsHost).Result.GeneratedTrees.Single().GetText().ToString();
         check(windowsStartup.Contains("DuxelApp.Run(options with") && windowsStartup.Contains("UseEventDrivenPlatformLoop = true")
             && !windowsStartup.Contains("DuxelLinuxApp"),
@@ -1091,8 +1190,14 @@ internal static class DslGeneratorTests
             && linuxStartup.Contains("UseEventDrivenPlatformLoop = true")
             && !linuxStartup.Contains("DuxelWindowsApp"),
             "a Linux host reference selects the typed X11 runner with its font options");
-        check(Generate(windowsHost + "\n" + linuxHost).Result.GeneratedTrees.Length == 0,
-            "a compilation referencing both hosts does not select one implicitly");
+        var macStartup = Generate(macHost).Result.GeneratedTrees.Single().GetText().ToString();
+        check(macStartup.Contains("DuxelMacApp.Run(options with") && macStartup.Contains("UseEventDrivenPlatformLoop = true")
+            && !macStartup.Contains("DuxelLinuxApp") && !macStartup.Contains("DuxelWindowsApp"),
+            "a macOS host reference selects AppKit and the Metal runner");
+        foreach (var hosts in new[] { windowsHost + linuxHost, windowsHost + macHost, linuxHost + macHost,
+                     windowsHost + linuxHost + macHost })
+            check(Generate(hosts).Result.GeneratedTrees.Length == 0,
+                "a compilation referencing multiple hosts does not select one implicitly");
     }
 
     private sealed class ViewFile(string path, string content) : AdditionalText

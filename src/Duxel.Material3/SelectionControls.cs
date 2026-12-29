@@ -161,13 +161,16 @@ public static partial class Material
         return sample;
     }
 
+    private static UiColor SelectionLabelInk(UiControlContext context, in Material3ColorScheme colors) =>
+        context.Theme.ForcedColors is { } forced ? context.IsEnabled ? forced.CanvasText : forced.GrayText
+            : context.IsEnabled ? colors.OnSurface : Material3Theme.WithOpacity(colors.OnSurface, .38f);
+
     private static void PaintSelectionLabel(UiControlContext context, string text, UiVector2 textSize, UiRect bounds,
         UiToggleLayout layout, in Material3ColorScheme colors)
     {
         if (text.Length == 0)
             return;
-        var ink = context.Theme.ForcedColors is { } forced ? context.IsEnabled ? forced.CanvasText : forced.GrayText
-            : context.IsEnabled ? colors.OnSurface : Material3Theme.WithOpacity(colors.OnSurface, .38f);
+        var ink = SelectionLabelInk(context, colors);
         using var clip = context.Clip(bounds);
         var left = context.RightToLeft ? bounds.Width - layout.LabelOffset.X - textSize.X : layout.LabelOffset.X;
         context.Text(text, new(bounds.X + left, bounds.Y + (bounds.Height - textSize.Y) / 2), ink);

@@ -5,7 +5,6 @@ using System.Threading;
 using System.Threading.Tasks;
 using System.Collections.Generic;
 using Duxel.Core;
-using Duxel.Vulkan;
 
 namespace Duxel.App;
 
@@ -284,6 +283,12 @@ public static class DuxelApp
             return design;
         }
 
+        if (IsDefaultTheme(options.Theme) && Widget.Themes.Count != 0)
+        {
+            var system = platform as IPlatformThemeProvider;
+            return Widget.DefaultTheme.Compile(system?.ColorScheme ?? UiSystemColorScheme.Light, system?.SystemAppearance ?? default);
+        }
+
         if (IsDefaultTheme(options.Theme) && platform is IPlatformThemeProvider themeProvider)
         {
             return themeProvider.ColorScheme is UiSystemColorScheme.Dark
@@ -303,7 +308,7 @@ public static class DuxelApp
     private static bool IsDefaultTheme(UiTheme theme)
     {
         var defaultTheme = UiCompiledDesign.Default.Theme;
-        return theme.ForcedColors == defaultTheme.ForcedColors && theme.WindowBg == defaultTheme.WindowBg
+        return theme.WidgetSet is null && theme.DesignPalette is null && theme.ForcedColors == defaultTheme.ForcedColors && theme.WindowBg == defaultTheme.WindowBg
             && theme.TitleBgActive == defaultTheme.TitleBgActive
             && theme.Text == defaultTheme.Text
             && theme.Button == defaultTheme.Button

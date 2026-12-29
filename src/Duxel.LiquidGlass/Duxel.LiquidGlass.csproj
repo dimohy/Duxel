@@ -7,7 +7,7 @@
     <PackageId>Duxel.LiquidGlass</PackageId>
     <Version>$(DuxelVersion)</Version>
     <Authors>dimohy</Authors>
-    <Description>Optional Liquid Glass controls, optical effects and interaction for Duxel. Use Glass in C# or import Glass in a .duxel view.</Description>
+    <Description>macOS controls, Liquid Glass materials and interactions for Duxel. Use Widget and Glass in C# and .duxel views.</Description>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <RepositoryUrl>https://github.com/dimohy/Duxel</RepositoryUrl>
     <RepositoryType>git</RepositoryType>
@@ -21,6 +21,7 @@
   <ItemGroup>
     <EmbeddedResource Include="Shaders/*.glsl;Shaders/*.wgsl"
                       LogicalName="DuxelResources/Duxel.LiquidGlass.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="Shaders/*.metal" LogicalName="Duxel.LiquidGlass.%(Filename)%(Extension)" />
     <Compile Include="$(IntermediateOutputPath)GlassSpirV.g.cs" />
   </ItemGroup>
   <!-- A direct static reference lets NativeAOT trim the Vulkan program from a browser build. -->

@@ -1,6 +1,35 @@
 # Duxel version history
 
-## Next version
+## 0.7.5
+
+- In the Gallery's Liquid Glass theme, the **Light mode** switch in the title bar keeps its full rounded outline when you press and hold it. The thumb can expand beyond the track without moving the label or enlarging the click target.
+
+## 0.7.4
+
+- The [macOS Gallery](macos.md) uses AppKit, Metal and Core Text. [Liquid Glass](liquid-glass.md) includes the macOS 27 controls, appearance settings and translucent surfaces in one package. Side mouse buttons move between examples and their detail views.
+- [Common controls](widget-sets.md#choose-themes-for-an-app) keep input values and callbacks when you switch between Fluent 2, Material 3 and Liquid Glass. The Gallery keeps the same navigation order and remembers a separate theme for its sidebar and toolbar.
+- Shared examples such as Widget transforms start with the Gallery theme. You can change the preview theme without losing input. Type `Widget.` in the C# editor to complete a common control name.
+- The Gallery filter narrows both navigation and search results. Switch the widget theme inside shared examples and YAML previews. Sidebar icons and disclosure arrows align with the first line of each heading, even when a description wraps.
+- The sidebar nests destinations under the same headings in all three themes. Collapsing a group hides just its children and preserves the selected page.
+- On narrow screens the web Gallery keeps the title and theme switch on one line. The switch hides its caption when space runs out and keeps keyboard focus as the window resizes.
+- On Windows, scrolling long menus stays responsive after inspecting the Gallery with UI Automation. Only subscribed position and visibility changes are sent, and fully clipped rows report new bounds when they reenter the viewport. During continuous scrolling, Windows receives the latest position of each row in batches while direct queries still return the current position.
+- Vulkan releases each image’s link to its rendering fence when the work completes. Reusing the same fence for a different image no longer makes scrolling wait for an unrelated frame.
+- On Windows, wheel input follows the pointer position in each event, even if the last mouse move was over a different pane.
+- The sidebar combines wheel input in the same direction and moves in the current frame. Reversing at either end no longer waits for each extra wheel event to be processed separately. On macOS, the Metal surface and control layers share a parent so scrolling no longer waits on changes to the control layers.
+- Liquid Glass text fields show the entire rounded focus ring in the shared examples. The insertion bar follows the text height and disappears when you select text. Compare the ring with AppKit using [the focus check](macos.md).
+- Liquid Glass draws controls with Duxel by default. On macOS, choose AppKit in Gallery settings or set `GlassTheme.ControlRenderer` to use live system controls where supported. The Metal presenter keeps the active control in place through mouse release and the ensuing animation.
+- On macOS, clicking a Liquid Glass checkbox or its label keeps the text on the same baseline with the same typeface. A change to just the check mark or radio indicator can reuse the Metal canvas in both rendering modes.
+- Liquid Glass aligns body text, headings, switch labels and segment titles with macOS 27 AppKit. On Windows, checkbox labels align with the visible indicator when display and text scaling differ.
+- The Liquid Glass slider keeps the thumb, shadow and track on the same pixel grid. On a pressed switch the shadow follows the thumb across the edge of the track.
+- On macOS, dragging a Liquid Glass slider all the way to its minimum or resetting it while the thumb is raised no longer interrupts Metal rendering in dark mode.
+- Liquid Glass switches use the length of the press and the starting state to time the thumb’s travel. In dark mode, the reflection on a glass button finishes spreading after a short tap.
+- [YAML](dsl.md#start-with-common-widgets) accepts `Column`, `TextField`, `Switch` and other common names without imports. The editor and source generator use the same lookup rules for widgets and state types.
+- The optional `Duxel.App` and `Duxel.Dsl` project SDKs select the default theme at restore time. Add theme package references to offer more choices. Android builds can package Material 3 controls and resources. This version does not include an Android rendering host.
+- The Metal and browser shaders blend antialiased edges in premultiplied color, preventing a bright fringe at rounded corners.
+- Metal can reuse unchanged frames and redraw changed regions. With V-Sync off, the presenter takes the latest completed work while the UI continues. The Gallery reports UI processing and Metal presentation rates separately.
+- Metal reserves the background texture before drawing overlapping glass cards and redraws the entire slider fill when its length changes. Both changes fix a one-level color difference between partial and full redraws at 2× scale.
+- Explicit font sizes keep the same logical line height across display scales. The Material 3 refresh and parallax carousel examples now fit at 2×. A large overlay drawer limits the pixel count of its shadow without reducing the panel's size.
+- Opening more options in the dismissible Material 3 drawer now keeps the example within its available height. The filter tooltip now fits beside its trigger so that Apply works even as the tooltip opens.
 
 - 3D apps need less graphics memory in browsers. In a test that shows other meshes every three seconds, the mesh buffers took 52 MB instead of 123 MB for 16 MB of meshes in the picture. Shared buffers are smaller, large meshes have buffers of their own size, and meshes outside the picture may take 24 MB. They still rest there for up to 30 seconds, so turning the camera back does not upload them again.
 - When new geometry takes the place of old geometry, for example with other vertex colors, call `MarkReplaced()` on the old one. Its [GPU copy](game.md) leaves at once instead of after 30 seconds, in browsers and with Vulkan. In a test that replaces six of 150 meshes every second, the buffers took 27 MB instead of 61 MB for 24 MB of meshes. Browsers also free the copy of geometry that the garbage collector has removed.

@@ -82,7 +82,7 @@ internal static class NavSectionHeaderTests
             var header = nodes.Single(node => node.Name == "Components");
             var category = nodes.Single(node => node.Name == "Category" && node.Role == UiAccessibilityRole.Button);
             var child = nodes.Single(node => node.Name == "First");
-            int LeadingInk(UiRect bounds)
+            int LeadingInk(UiRect bounds, byte[] pixels)
             {
                 for (var distance = 0; distance < 120; distance++)
                 {
@@ -90,15 +90,15 @@ internal static class NavSectionHeaderTests
                     for (var y = (int)bounds.Y; y < (int)(bounds.Y + bounds.Height); y++)
                     {
                         var pixel = (y * pixelWidth + x) * 4;
-                        if (light ? idle[pixel] < 160 && idle[pixel + 1] < 160 && idle[pixel + 2] < 160
-                            : idle[pixel] > 100 && idle[pixel + 1] > 100 && idle[pixel + 2] > 100) return distance;
+                        if (light ? pixels[pixel] < 160 && pixels[pixel + 1] < 160 && pixels[pixel + 2] < 160
+                            : pixels[pixel] > 100 && pixels[pixel + 1] > 100 && pixels[pixel + 2] > 100) return distance;
                     }
                 }
                 return -1;
             }
-            var headerInk = LeadingInk(header.Bounds);
-            var categoryInk = LeadingInk(category.Bounds);
-            var childInk = LeadingInk(child.Bounds);
+            var headerInk = LeadingInk(header.Bounds, idle);
+            var categoryInk = LeadingInk(category.Bounds, idle);
+            var childInk = LeadingInk(child.Bounds, idle);
             check(headerInk is >= 10 and < 30 && categoryInk is >= 12 and < 30 && childInk is >= 46 and < 65,
                 $"actual Nav pixels distinguish caption, category and indented child in {(light ? "light" : "dark")} / RTL {rtl}");
             var point = new UiVector2(header.Bounds.X + 30, header.Bounds.Y + header.Bounds.Height / 2);
@@ -109,26 +109,84 @@ internal static class NavSectionHeaderTests
                 $"passive Nav section has no hover or pressed surface in {(light ? "light" : "dark")} / RTL {rtl}");
             BrowserPng.Write(Path.Combine(output, $"{(light ? "light" : "dark")}-{(rtl ? "rtl" : "ltr")}.png"), pixelWidth, pixelHeight, idle);
 
+            // Reserve the actual group icon slot but draw only text, so the
+            // leading pixel measures the hierarchy of the two labels.
+            foreach (var theme in Widget.Themes)
             foreach (var scale in new[] { 1f, 1.5f })
+            {
+                var scopeName = $"{theme.Name} / scale {scale} / RTL {rtl} / light {light}";
+                var design = theme.Compile(light ? UiSystemColorScheme.Light : UiSystemColorScheme.Dark);
+                var selection = new UiState<string?>(null);
+                var icon = new UiMenuIcon(static (_, _, _, _, _) => { });
+                UiNavGroup[] groups =
+                [
+                    new("compare", "Duxel widgets", new UiNavItem[] { new("themes", "Themes") }, icon, Collapsible: false),
+                    new("common", "Common controls", new UiNavItem[] { new("widget", "Widget.Button") }, icon),
+                    new("layout", "Layouts", new UiNavItem[] { new("box", "Box") }, icon)
+                ];
+                using var menu = new UiNav<UiWidgetNavPresentation>("Navigation", selection.Binding, groups, new(344,rtl));
+                byte[] DrawMenu(UiInputState? keys = null) => fixture.Capture(ui =>
+                {
+                    ui.EnableRootViewportContentLayout(contentPadding : 0);
+                    using var scope = ui.UseWidgetTheme(design);
+                    ui.GetWindowDrawList().AddRectFilled(new(0, 0, 400, 320), new UiControlContext(ui).Theme.WindowBg, ui.WhiteTextureId);
+                    menu.Render(ui);
+                }, keys, textSettings: UiTextSettings.Default with { Scale = scale });
+                var pixels = DrawMenu();
+                var elements = tree.CaptureSnapshot().Elements;
+                var parent = elements.Single(n => n.Node.Role == UiAccessibilityRole.Button && n.Node.Name == "Common controls");
+                var branch = elements.Single(n => n.Node.Id == parent.Node.ControlledElementId).Node;
+                var leaf = elements.Single(n => n.Node.Name == "Widget.Button").Node;
+                var title = parent.Node.Bounds;
+                int groupText = LeadingInk(title,pixels);
+                int itemText = LeadingInk(leaf.Bounds with { X = title.X, Width = title.Width },pixels);
+                check(groupText > 0 && itemText > groupText && branch.LabeledBy == parent.Node.Id &&
+                    leaf.ParentId == branch.Id,
+                    $"Child text follows its own group title in the navigation tree {scopeName} (group {groupText}, child {itemText})");
+                if (scale != 1) continue;
+                var expand = rtl ? UiKey.LeftArrow : UiKey.RightArrow;
+                var collapse = rtl ? UiKey.RightArrow : UiKey.LeftArrow;
+                void Key(UiKey key) => DrawMenu(input with { MousePosition = new(-100,-100), KeyEvents = [new(key,true,default)] });
+                tree.RequestAction(parent.Node.Id, parent.RuntimeId, UiAccessibilityAction.Focus, wait:false);
+                DrawMenu();
+                Key(expand);
+                check(fixture.Context.State.FocusedId == leaf.Id, $"Expand enters the first child of the focused group {scopeName}");
+                Key(collapse);
+                Key(collapse);
+                var folded = tree.CaptureSnapshot().Elements.Select(x => x.Node.Name).ToArray();
+                check(fixture.Context.State.FocusedId == parent.Node.Id && !menu.IsExpanded("common") &&
+                    !folded.Contains("Widget.Button") && folded.Contains("Themes") && folded.Contains("Box"),
+                    $"Folding one branch retains the parent, its siblings and their children {scopeName}");
+                menu.RevealDestination("widget");
+                DrawMenu();
+                check(menu.IsExpanded("common") && tree.CaptureSnapshot().Elements.Any(n => n.Node.Id == leaf.Id),
+                    $"Revealing a hidden example reopens its original group {scopeName}");
+            }
+
+            foreach (var theme in Widget.Themes)
+            foreach (var scale in new[] { 1f, 1.5f })
+            foreach (var details in new[] { false, true })
             {
                 UiRect icon = default;
                 UiNavRowLayout layout = default;
                 var content = new UiNavRowContent("Examples",
                     new UiMenuIcon((_, bounds, _, _, _) => icon = bounds), null, Category: true,
-                    Description: "Several related widgets share state and complete a workflow.");
-                const int rowWidth = 190;
+                    Description: details ? "Several related widgets share state and complete a workflow." : "");
+                const int rowWidth = 230;
+                var design = theme.Compile(light ? UiSystemColorScheme.Light : UiSystemColorScheme.Dark);
                 fixture.Capture(ui =>
                 {
+                    using var scope = ui.UseWidgetTheme(design);
                     var control = new UiControlContext(ui);
-                    layout = UiFluentNavPresentation.Measure(control, content, rowWidth);
-                    UiFluentNavPresentation.Paint(control, content, layout, new(0, 0, rowWidth, layout.Size.Y),
+                    layout = UiWidgetNavPresentation.Measure(control, content, rowWidth);
+                    UiWidgetNavPresentation.Paint(control, content, layout, new(0, 0, rowWidth, layout.Size.Y),
                         false, true, default, new(rowWidth, rtl));
                 }, null, textSettings: UiTextSettings.Default with { Scale = scale });
-                var textBlockHeight = layout.Text.Size.Y + layout.Description.Size.Y + 2;
+                var textBlockHeight = layout.Text.Size.Y + (details ? layout.Description.Size.Y + 2 : 0);
                 var titleCenter = (layout.Size.Y - textBlockHeight + layout.Text.GetLine(0).Size.Y) / 2;
-                check(layout.Description.LineCount > 1 && MathF.Abs(icon.Y + icon.Height / 2 - titleCenter) < .01f
-                    && icon.Y + icon.Height / 2 < layout.Size.Y / 2,
-                    $"a wrapped category description leaves the icon on the first title line at scale {scale} / RTL {rtl}");
+                check(icon.Height > 0 && MathF.Abs(icon.Y + icon.Height / 2 - titleCenter) <= .5f &&
+                    (details ? layout.Description.LineCount > 1 && titleCenter < layout.Size.Y / 2 : layout.Text.LineCount == 1),
+                    $"{theme.Name} aligns the icon with the first title line at scale {scale} / RTL {rtl} / light {light} / details {details}");
             }
         }
     }

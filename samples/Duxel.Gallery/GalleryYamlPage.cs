@@ -3,11 +3,11 @@ using Duxel.Dsl.Generator;
 
 namespace Duxel.Gallery;
 
-internal sealed class GalleryYamlPage : IObserverDocumentPage, IGallerySourcePage
+internal sealed class GalleryYamlPage(UiBinding<string?>? widgetTheme = null) : IObserverDocumentPage, IGallerySourcePage
 {
     internal const string PageTitle = "YAML playground";
     private GalleryYamlEditor? _editor;
-    internal GalleryYamlEditor Editor => _editor ??= new(GalleryYamlLesson.All[0]);
+    internal GalleryYamlEditor Editor => _editor ??= new(GalleryYamlLesson.All[0], widgetTheme: widgetTheme);
     public string Title => PageTitle;
     public string Description => "Edit a .duxel file and try the result immediately. The preview reports callbacks without running application code.";
     public IReadOnlyList<IGallerySample> Samples => [Editor];
@@ -38,20 +38,20 @@ internal sealed class GalleryYamlEditor : IGallerySample, IDisposable
     private int _codeRevision;
     private GalleryYamlLesson _lesson;
 
-    internal GalleryYamlEditor(GalleryYamlLesson initial, Action? back = null)
+    internal GalleryYamlEditor(GalleryYamlLesson initial, Action? back = null, UiBinding<string?>? widgetTheme = null)
     {
         _lesson = initial;
         _preview = new(action => _action = GalleryText.Format("Callback {0} · {1} calls", action, ++_invocations));
         var label = GalleryText.Get("YAML lesson");
         var choices = GalleryYamlLesson.All.Select(item => new UiSelectOption(item.File, GalleryText.Get(item.Title))).ToArray();
         var items = new List<UiWidget>();
-        if (back is not null) items.Add(Fluent.Button(GalleryText.Get("Back to example"), back));
-        items.Add(Fluent.Dropdown(label, new UiBinding<string?>(() => _lesson.File, Select), choices,
-            new(Width: 230, MaximumPopupHeight: 340, ExpandLabel: GalleryText.Get("Open lessons"))));
-        items.Add(Fluent.Button(GalleryText.Get("Reset example"), Reset));
+        if (back is not null) items.Add(Widget.Button(GalleryText.Get("Back to example"), back));
+        items.Add(Widget.Select(label, new UiBinding<string?>(() => _lesson.File, Select), choices, width: 230));
+        if (widgetTheme is not null) items.Add(SharedWidgetsPage.ThemePicker(widgetTheme));
+        items.Add(Widget.Button(GalleryText.Get("Reset example"), Reset));
         items.Add(new UiCopyButton(() => Source, GalleryText.Get("Copy YAML"), GalleryText.Get("Copied"), showHoverHint: true));
-        items.Add(Fluent.Switch(GalleryText.Get("Generated C#"), _showCode.Binding));
-        items.Add(Fluent.Caption1(() => GalleryText.Format("Ln {0} · Col {1}", _editor?.Line ?? 1, _editor?.Column ?? 1)));
+        items.Add(Widget.Switch(GalleryText.Get("Generated C#"), _showCode.Binding));
+        items.Add(Widget.Text(() => GalleryText.Format("Ln {0} · Col {1}", _editor?.Line ?? 1, _editor?.Column ?? 1)));
         _toolbar = Dux.Wrap(new(Spacing: 10, RunSpacing: 6, CrossAlignment: UiWrapCrossAlignment.Center), items.ToArray());
         _generated = GallerySample.InlineCode("", localize: false);
         Load();
@@ -129,7 +129,7 @@ internal sealed class GalleryYamlEditor : IGallerySample, IDisposable
     internal void Render(UiImmediateContext ui, UiWidget? header = null)
     {
         var size = ui.GetContentRegionAvail();
-        if (ui.BeginChild("gallery-yaml-editor", new(size.X, MathF.Max(1, size.Y - 4)), true,
+        if (ui.BeginChild("gallery-yaml-editor", new(size.X, MathF.Max(1, size.Y - 4)), border: false,
             coalesceDocumentScrollInputs: true, horizontalScroll: false))
         {
             if (header is not null) ui.RenderNaturalHeight(header);
@@ -143,8 +143,11 @@ internal sealed class GalleryYamlEditor : IGallerySample, IDisposable
                 _stacked = stacked;
                 _split = CreateSplit(stacked);
             }
-            var height = MathF.Max(stacked ? 340 : 245, MathF.Min(area.Y, size.Y) - 60);
-            _split.Options = new(Height: height);
+            // Leave the first lines of generated C# visible when it is enabled.
+            // Keep the same editor and preview mounted so the caret and draft survive.
+            float available = MathF.Min(area.Y, size.Y) - 60;
+            float codeHeight = _showCode.Value ? Math.Clamp(available * .4f, 0, 320) : 0;
+            _split.Options = new(Height: MathF.Max(stacked ? 340 : 245, available - codeHeight));
             ui.RenderNaturalHeight(_split);
             var feedback = _preview.Error is { } error
                 ? error + (_preview.Screen is null ? "" : "  " + GalleryText.Get("Keeping the last valid preview."))

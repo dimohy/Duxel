@@ -1,0 +1,6 @@
+schema: 1
+screen: GalleryWidgetSlider
+state:
+  Volume: { type: float, initial: 65 }
+view:
+  Slider: { label: "Notification volume", value: { bind: Volume }, step: 1 }

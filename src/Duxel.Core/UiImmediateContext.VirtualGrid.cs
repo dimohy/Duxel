@@ -33,8 +33,8 @@ public sealed partial class UiImmediateContext
         owner.Bind(this, id);
         var horizontalTrack = new UiRect(viewport.X, origin.Y + height, width, size.Y - height);
         var verticalTrack = new UiRect(rightToLeft ? origin.X : origin.X + width, origin.Y, gutter, height);
-        x = GetCapturedVirtualOffset(owner, horizontalTrack, x, maximumX, contentWidth, true, rightToLeft);
-        var capturedY = GetCapturedVirtualOffset(owner, verticalTrack, y, maximumY, contentHeight, false, false);
+        x = GetCapturedScrollbarOffset(owner, horizontalTrack, x, maximumX, contentWidth, true, rightToLeft);
+        var capturedY = GetCapturedScrollbarOffset(owner, verticalTrack, y, maximumY, contentHeight, false, false);
         var enabled = CanContinueViewportDrag;
         var verticalScroll = BeginVirtualVerticalScroll(grid, owner, viewport, capturedY, allowMouseContentDrag, enabled,
             interruptFling: changed || capturedY != y);
@@ -46,10 +46,10 @@ public sealed partial class UiImmediateContext
             {
                 var step = GetFrameHeight() * 3f;
                 var singleAxis = _mouseWheel == 0 || _mouseWheelHorizontal == 0;
-                x = ApplyOwnedVirtualWheel(x, maximumX, rightToLeft ? -step : step, true, singleAxis);
+                x = ApplyOwnedWheel(x, maximumX, rightToLeft ? -step : step, true, singleAxis);
                 if (enabled && !_layoutPointerBlocked)
                     y = verticalScroll.Parent is null
-                        ? ApplyOwnedVirtualWheel(y, maximumY, step, false, singleAxis)
+                        ? ApplyOwnedWheel(y, maximumY, step, false, singleAxis)
                         : verticalScroll.Wheel(y, step);
             }
             var visible = IntersectRect(CurrentClipRect, viewport);
@@ -110,9 +110,9 @@ public sealed partial class UiImmediateContext
             x = ApplyScrollWheel(x, maximumX, rightToLeft ? -step : step, ref _mouseWheelHorizontal);
             y = verticalScroll.Wheel(y, step);
         }
-        x = RenderVirtualScrollbar(owner, horizontalTrack, x, maximumX, contentWidth,
+        x = RenderOwnedScrollbar(owner, horizontalTrack, x, maximumX, contentWidth,
             horizontal : true, reverse : rightToLeft, reveal : changed || x != requested.X);
-        y = RenderVirtualScrollbar(owner, verticalTrack, y, maximumY, contentHeight,
+        y = RenderOwnedScrollbar(owner, verticalTrack, y, maximumY, contentHeight,
             horizontal : false, reverse : false, reveal : changed || y != requested.Y);
         FinishLayoutBox(origin, size);
         var result = new UiVirtualGridOffset(x, y);

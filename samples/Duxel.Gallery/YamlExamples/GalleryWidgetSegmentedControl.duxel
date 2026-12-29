@@ -1,0 +1,13 @@
+schema: 1
+screen: GalleryWidgetSegmentedControl
+state:
+  Layout: { type: 'string?', initial: list }
+view:
+  SegmentedControl:
+    label: "Layout"
+    selection: { bind: Layout }
+    width: 398
+    items:
+      - { value: list, label: "List" }
+      - { value: grid, label: "Grid" }
+      - { value: detail, label: "Details" }

@@ -16,6 +16,7 @@ internal static class Material3MenuPlacementTests
         VerifyExposedPopupWorkArea(check);
         VerifyFluentSelectionWorkArea(check);
         VerifyExposedIntrinsicWidth(check);
+        VerifyExposedDescription(check);
         VerifyExposedMenuPixelLayout(check);
         VerifyMaterialMenuScrollState(check);
         VerifyAnimatedMenuScroll(check);
@@ -933,6 +934,36 @@ internal static class Material3MenuPlacementTests
             check(MathF.Abs(popup.Width * scale - expectedPixels) < .001f &&
                 MathF.Abs(popup.X + popup.Width - field.X - field.Width) < .001f,
                 $"Exposed RTL menu preserves its trailing edge and intrinsic label width (framebuffer scale {scale}, tracking {tracking})");
+        }
+    }
+
+    private static void VerifyExposedDescription(Action<bool, string> check)
+    {
+        // The description fits alone, but reserving its full width would split the label.
+        const string detail = "macOS 27 · 34 widgets · 1 effect";
+        foreach (var rtl in new[] { false, true })
+        foreach (var width in new[] { 258, 440 })
+        {
+            using var context = new UiContext(new(1, 1, UiTextureFormat.Rgba8Unorm, [255, 255, 255, 255]), new(1), new(2));
+            ControlFontFixture.Configure(context);
+            using var tree = new UiAccessibilityTree();
+            context.SetAccessibilityTree(tree);
+            context.SetDesign(Material3Theme.Light);
+            var selected = new UiState<string?>("all");
+            var open = new UiState<bool>(true);
+            using var menu = Material.ExposedDropdownMenuBox("Example filter", selected.Binding,
+                Material.ExposedDropdownMenu([new("all", "All themes"), new("glass", "Liquid Glass") { Description = detail }]),
+                open.Binding, width: width);
+            context.NewFrame(new UiFrameInfo(1f / 60, new(600, 420), new(1, 1)) { PrefersReducedMotion = true },
+                Idle, new(0, 0, 600, 420), UiTextSettings.Default);
+            context.Render(new MenuScreen(menu, new(24, 30), rtl));
+            using var frame = context.GetDrawData();
+            var rows = tree.CaptureSnapshot().Elements.Select(e => e.Node).Where(n => n.Role == UiAccessibilityRole.Option).ToArray();
+            var row = rows.Single(n => n.Name == "Liquid Glass");
+            var first = rows.Single(n => n.Name == "All themes");
+            check(row.Hint == detail && row.Bounds.Width == width && row.Bounds.Height <= first.Bounds.Height + 12 &&
+                (width == 258 ? row.Bounds.Height > first.Bounds.Height : row.Bounds.Height == first.Bounds.Height),
+                $"Exposed names and descriptions share one line only when both fit ({width}, RTL {rtl}, height {row.Bounds.Height})");
         }
     }
 

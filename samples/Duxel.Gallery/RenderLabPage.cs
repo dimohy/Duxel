@@ -83,9 +83,9 @@ internal abstract class RenderLabPage : IObserverPage, IObserverNaturalPage, IGa
         _gpuSince = now;
     }
 
-    protected static UiFluentButton Button(string label, Action action) => Fluent.Button(label, action);
+    protected static UiWidgetButton Button(string label, Action action) => Widget.Button(label, action);
     protected static UiWidget Switch(string label, Func<bool> read, Action<bool> write) =>
-        Fluent.Switch(label, new UiBinding<bool>(read, write));
+        Widget.Switch(label, new UiBinding<bool>(read, write));
 
     protected static void DrawBar(UiImmediateContext ui, UiRect row, string name, int bytes, int maximum, bool selected)
     {
@@ -111,7 +111,7 @@ internal abstract class RenderLabPage : IObserverPage, IObserverNaturalPage, IGa
         _previewBox = Dux.SizedBox(preview, height: _sceneHeight);
         var children = new List<UiWidget>
         {
-            Fluent.Subtitle2(GalleryText.Get("How to compare")),
+            Widget.Text(GalleryText.Get("How to compare"), UiTextRole.Subtitle),
             new UiInlineText([new(GalleryText.Get(ComparisonSteps))]),
             Dux.Wrap(new(Spacing: 8, RunSpacing: 6), Controls()),
             _previewBox,
@@ -122,20 +122,20 @@ internal abstract class RenderLabPage : IObserverPage, IObserverNaturalPage, IGa
                 Copy("Copy readings", Report),
                 Copy("Copy scene code", () => GalleryPageSource.ReadRaw(SceneSource))),
             new UiFluentDynamicWrappedText(() => _baseline),
-            Fluent.Subtitle2(GalleryText.Get("What Duxel provides")),
+            Widget.Text(GalleryText.Get("What Duxel provides"), UiTextRole.Subtitle),
             new UiInlineText([new(GalleryText.Get(DuxelAdvantage))]),
-            Fluent.Subtitle2(GalleryText.Get("APIs used")),
+            Widget.Text(GalleryText.Get("APIs used"), UiTextRole.Subtitle),
             new UiInlineText([new(ApiNotes)]),
-            Fluent.Subtitle2(GalleryText.Get("C# source"))
+            Widget.Text(GalleryText.Get("C# source"), UiTextRole.Subtitle)
         };
         var sources = new List<UiWidget> { SourceButton(example), SourceButton(SceneSource) };
         if (ApiSource is { } api) sources.Add(SourceButton(api));
         children.Add(Dux.Wrap(new(Spacing: 8, RunSpacing: 6), sources.ToArray()));
 
         UiWidget Copy(string name, Func<string> text) => Dux.Row(new(Spacing: 2, MainAxisSize: UiMainAxisSize.Min,
-            CrossAxisAlignment: UiCrossAxisAlignment.Center), Fluent.Caption1(GalleryText.Get(name)),
+            CrossAxisAlignment: UiCrossAxisAlignment.Center), Widget.Text(GalleryText.Get(name)),
             new UiCopyButton(text, GalleryText.Get(name), GalleryText.Get("Copied"), showHoverHint: true));
-        UiWidget SourceButton(string file) => Fluent.Button(file + ".cs", () => _source = file);
+        UiWidget SourceButton(string file) => Widget.Button(file + ".cs", () => _source = file);
         return GallerySample.Create<UiWidget>(() => Dux.Column(new(Spacing: 8, MainAxisSize: UiMainAxisSize.Min),
             children.ToArray())).BindSource(() => _source!, GalleryPageSource.ReadRaw);
     }

@@ -272,6 +272,12 @@ export async function start(canvas, status, contacts = null) {
         normalize: (text, decompose) => text.normalize(decompose ? "NFKD" : "NFKC"),
         query: key => query.get(key) || "",
         setTitle(title) { document.title = title; },
+        setQuery(key, value) {
+            query.set(key, value);
+            const next = new URL(location.href);
+            next.searchParams.set(key, value);
+            history.replaceState(history.state, "", next);
+        },
         navigate(lang, page) {
             const next = new URL(location.href);
             next.searchParams.set("lang", lang);

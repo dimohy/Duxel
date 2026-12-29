@@ -1,4 +1,6 @@
 using Duxel.Core;
+using Duxel.Fluent2;
+using Duxel.LiquidGlass;
 using Duxel.Material3;
 using Duxel.Svg;
 
@@ -19,12 +21,12 @@ internal readonly partial struct GalleryMediaIcon;
 [UiFluentIcon("calendar", UiFluentIconStyle.Regular, 20)]
 internal readonly partial struct GalleryCalendarIcon;
 
-internal enum GalleryTheme { All, Common, Fluent, Material, Glass }
-
 internal enum GalleryDestinationKind { Overview, Fluent, Duxel, Integration, Diagnostics }
 
-internal sealed record GalleryDestination(string Key, string Label, string Page, string Section, string Category, bool Planned,
-    GalleryTheme Theme = GalleryTheme.Common);
+internal enum GalleryFilter { All, Common, Fluent, Material, Glass }
+
+internal sealed record GalleryDestination(string Key, string Label, string Page, string Section, string Category,
+    bool Planned, GalleryFilter Filter);
 
 /// <summary>Canonical component routes borrow persistent example pages; menu state never owns those pages.</summary>
 internal sealed class GalleryNavigation : IDisposable
@@ -40,17 +42,20 @@ internal sealed class GalleryNavigation : IDisposable
     private readonly UiSizedBox _root;
     private readonly SvgStore? _logoStore;
     private readonly UiBinding<string?> _selection;
-    private readonly Dictionary<string, Route> _routes = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, GalleryDestination> _routes = new(StringComparer.Ordinal);
     private readonly Dictionary<string, string> _pageKeys = new(StringComparer.Ordinal);
     private readonly Dictionary<string, string[]> _apis = new(StringComparer.Ordinal);
     internal string[] ApisForPage(string page) => _apis[page];
-    private readonly UiFluentNav _navigation;
+    private readonly UiNav<UiWidgetNavPresentation> _navigation;
     private readonly GalleryMenuSearch _search;
     private readonly UiScrollView _scroll;
-    private readonly Dictionary<string, GalleryTheme> _themes = new(StringComparer.Ordinal);
-    private readonly Dictionary<string, GalleryTheme> _groupThemes = new(StringComparer.Ordinal);
+    internal UiScrollView MenuScroll => _scroll;
+    private readonly Dictionary<string, GalleryFilter> _groupFilters = new(StringComparer.Ordinal);
     private readonly Action<string> _showLanding;
-    internal GalleryTheme Theme { get; private set; }
+    private GalleryFilter _filter;
+    private readonly GalleryChoice _menuSearch;
+    private readonly GalleryChoice _filterPicker;
+    private const string SharedGroup = "group-widgets";
     private readonly Action<string> _openSearchResult;
     private bool _clearSearchAfterSelection;
     private readonly Dictionary<string, GalleryDestinationKind> _pageKinds = new(StringComparer.Ordinal);
@@ -151,37 +156,34 @@ internal sealed class GalleryNavigation : IDisposable
             .ToDictionary(static entry => entry.component, static entry => entry.Page, StringComparer.Ordinal);
         var sections = new List<UiNavGroup>();
         var section = string.Empty;
-        var theme = GalleryTheme.Common;
-        void AddHeader(string key, string text, string? caption = null)
+        var filter = GalleryFilter.Common;
+        void AddHeader(string key, string text, GalleryFilter scope = GalleryFilter.Common)
         {
-            theme = key switch
-            {
-                "section-fluent" => GalleryTheme.Fluent,
-                "section-material" => GalleryTheme.Material,
-                "section-glass" => GalleryTheme.Glass,
-                _ => GalleryTheme.Common
-            };
-            _groupThemes.Add(key, theme);
             section = GalleryText.Get(text);
-            sections.Add(UiNavGroup.SectionHeader(key, caption ?? section));
+            filter = scope;
+            _groupFilters.Add(key, filter);
+            sections.Add(UiNavGroup.SectionHeader(key, section));
         }
         void AddSection(string label, string description, UiMenuIcon icon, IEnumerable<Route> routes, bool preferredPage = false, GalleryDestinationKind kind = GalleryDestinationKind.Fluent, bool labelsLocalized = false)
         {
             var entries = routes.Select(route => route with { Label = labelsLocalized || kind == GalleryDestinationKind.Fluent ? route.Label : GalleryText.Get(route.Label) }).ToArray();
             var badge = new UiNavBadge(GalleryText.Get("Planned"), new(UiBadgeSize.Small, Appearance: UiBadgeAppearance.Tint, Color: UiBadgeColor.Severe));
             var newBadge = new UiNavBadge(GalleryText.Get("NEW"), new(UiBadgeSize.Small, Appearance : UiBadgeAppearance.Tint, Color : UiBadgeColor.Success));
-            _groupThemes.Add("group-" + sections.Count, theme);
-            sections.Add(new("group-" + sections.Count, GalleryText.Get(label), entries.Select(route => new UiNavItem(route.Key, route.Label,
-                Badge: pending.Contains(route.Page) ? badge : IsNewMenu(route.RegisteredAt, now) ? newBadge : null)).ToArray(), icon, GalleryText.Get(description)));
+            var key = entries.Length == 1 && entries[0].Key == SharedWidgetsPage.PageTitle
+                ? SharedGroup : "group-" + sections.Count;
+            _groupFilters.Add(key, filter);
+            sections.Add(new(key, GalleryText.Get(label), entries.Select(route => new UiNavItem(route.Key, route.Label,
+                Badge: pending.Contains(route.Page) ? badge : IsNewMenu(route.RegisteredAt, now) ? newBadge : null)).ToArray(), icon, GalleryText.Get(description), Collapsible: key != SharedGroup));
             foreach (var route in entries)
             {
                 if (!available.Contains(route.Page))
                     throw new InvalidOperationException("Gallery component route has no example page : " + route.Page);
                 if (route.RegisteredAt is not null && pending.Contains(route.Page))
                     throw new InvalidOperationException("A planned route cannot have a menu registration time.");
-                _routes.Add(route.Key, route);
-                _themes.Add(route.Key, theme);
-                _destinations.Add(new(route.Key, route.Label, route.Page, section, GalleryText.Get(label), pending.Contains(route.Page), theme));
+                var destination = new GalleryDestination(route.Key, route.Label, route.Page, section,
+                    GalleryText.Get(label), pending.Contains(route.Page), filter);
+                _routes.Add(route.Key, destination);
+                _destinations.Add(destination);
                 _pageKinds.Add(route.Page, kind);
                 if (preferredPage)
                     _pageKeys[route.Page] = route.Key;
@@ -189,6 +191,15 @@ internal sealed class GalleryNavigation : IDisposable
                     _pageKeys.TryAdd(route.Page, route.Key);
             }
         }
+        AddSection("Duxel widgets", "Compare three designs with one set of controls", settings,
+            [new(SharedWidgetsPage.PageTitle, SharedWidgetsPage.PageTitle, SharedWidgetsPage.PageTitle)],
+            preferredPage: true, kind: GalleryDestinationKind.Duxel);
+        AddSection("Common controls", "Buttons, input, selection and progress", input,
+            registered.Where(p => p.StartsWith(SharedControlPage.Prefix, StringComparison.Ordinal))
+                .Select(p => new Route(p, p, p)), preferredPage: true, kind: GalleryDestinationKind.Duxel, labelsLocalized: true);
+        AddSection("Layout widgets", "Layout, transforms, virtualization, and input", content,
+            layoutComponents.Select(static name => new Route(name, name, name)),
+            preferredPage: true, kind: GalleryDestinationKind.Duxel, labelsLocalized: true);
         AddSection("Get started", "Introduction and examples", home,
             [new("개요", "Overview", "개요"), new("관찰 범위", "Feature index", "관찰 범위"),
              new(GalleryYamlPage.PageTitle, GalleryYamlPage.PageTitle, GalleryYamlPage.PageTitle,
@@ -232,7 +243,7 @@ internal sealed class GalleryNavigation : IDisposable
         AddSection("Clipping, masks and projection", "Inspect coverage, grouping and compositing", media,
             [new("렌더링", "Rendering", "렌더링")],
             preferredPage: true, kind: GalleryDestinationKind.Duxel);
-        AddHeader("section-fluent", "Fluent controls");
+        AddHeader("section-fluent", "Fluent controls", GalleryFilter.Fluent);
         foreach (var group in groups)
             AddSection(group.Label, group.Description, group.Icon, group.Components.Order(StringComparer.Ordinal).Select(component =>
                 new Route(component, component, available.Contains(component) ? component
@@ -240,7 +251,7 @@ internal sealed class GalleryNavigation : IDisposable
         AddSection("Fluent control examples", "Compare Fluent controls and selection patterns", content,
             [new("Fluent", "Fluent control sampler", "Fluent"), new("선택 목록", "Selection lists", "선택 목록")],
             preferredPage: true, kind: GalleryDestinationKind.Duxel);
-        AddHeader("section-material", "Material 3");
+        AddHeader("section-material", "Material 3", GalleryFilter.Material);
         AddSection("Material 3 examples", "Themes and controls for Android-style apps", content,
             [new("Material 3", "Combined Material 3 example", "Material 3", new(2026, 12, 3, 21, 18, 0, TimeSpan.FromHours(9)))],
             preferredPage: true, kind: GalleryDestinationKind.Duxel);
@@ -249,30 +260,35 @@ internal sealed class GalleryNavigation : IDisposable
                 group.OrderBy(static example => example.Name, StringComparer.Ordinal)
                     .Select(example => new Route(example.Page, example.Name, example.Page, MaterialMenuRegisteredAt(example.Name))),
                 preferredPage: true, kind: GalleryDestinationKind.Duxel, labelsLocalized: true);
-        var glassCount = GlassGallery.All.Count(example => example.IsWidget && !pending.Contains(example.Page));
-        var glassEffects = GlassGallery.All.Count(example => !example.IsWidget && !pending.Contains(example.Page));
-        var glassSummary = GalleryText.Format("Liquid Glass · Widgets {0} · Effects {1}", glassCount, glassEffects);
-        AddHeader("section-glass", "Liquid Glass", glassSummary);
-        foreach (var group in GlassGallery.All.GroupBy(static example => example.Group, StringComparer.Ordinal))
+        // Use one macOS catalog. Keep the page keys stable for links, history and automation.
+        var desktop = DeskGallery.All.Select(static item => (item.Group, item.IsWidget, Effect: false,
+            Route: new Route(item.Page, item.IsWidget ? item.Name : GalleryText.Get("Appearance settings"),
+                item.Page, new(2026, 12, 28, 2, 16, 0, TimeSpan.FromHours(9)))));
+        var glass = GlassGallery.All.Select(item => (item.Group, item.IsWidget, Effect: !item.IsWidget,
+            Route: new Route(item.Page, item.Name,
+                item.Page, new(2026, 12, 16, 8, 30, 0, TimeSpan.FromHours(9)))));
+        var mac = desktop.Concat(glass).ToArray();
+        var macCount = mac.Count(item => item.IsWidget && !pending.Contains(item.Route.Page));
+        var macEffects = mac.Count(item => item.Effect && !pending.Contains(item.Route.Page));
+        var glassSummary = GalleryText.Format("macOS 27 · {0} widgets · {1} effect", macCount, macEffects);
+        AddHeader("section-glass", "Liquid Glass", GalleryFilter.Glass);
+        foreach (var group in mac.GroupBy(static item => item.Group, StringComparer.Ordinal))
         {
             var (icon, hint) = group.Key switch
             {
+                DeskGallery.Settings => (home, "Light, dark and automatic appearance"),
+                DeskGallery.Surfaces => (content, "Structure a desktop window"),
                 GlassGallery.Actions => (navigation, "Press, slide or switch views"),
                 GlassGallery.Content => (content, "Frosted surfaces and expandable panels"),
                 GlassGallery.Fields => (input, "Type, search or spin a reel"),
                 GlassGallery.Feedback => (feedback, "Pop-ups, dialogs and notifications"),
                 GlassGallery.Effects => (media, "Waves from a button or a screen edge"),
-                _ => throw new InvalidOperationException("Unregistered Liquid Glass category: " + group.Key)
+                _ => throw new InvalidOperationException("Unregistered macOS category: " + group.Key)
             };
-            AddSection(group.Key, hint, icon,
-                group.Select(static example => new Route(example.Page, example.Name, example.Page,
-                    new(2026, 12, 16, 8, 30, 0, TimeSpan.FromHours(9)))),
+            AddSection(group.Key, hint, icon, group.Select(static item => item.Route),
                 preferredPage: true, kind: GalleryDestinationKind.Duxel, labelsLocalized: true);
         }
         AddHeader("section-duxel", "Duxel widgets");
-        AddSection("Layout widgets", "Layout, transforms, virtualization, and input", content,
-            layoutComponents.Select(static name => new Route(name, name, name)),
-            preferredPage: true, kind: GalleryDestinationKind.Duxel, labelsLocalized: true);
         AddSection("Date and time", "Dates, times, ranges, and holidays", UiMenuIcon.Create<GalleryCalendarIcon, GalleryCalendarIcon>(),
             [new("Calendar", "Calendar", "Calendar"), new("DatePicker", "DatePicker", "DatePicker"),
              new("DateTimePicker", "DateTimePicker", "DateTimePicker"), new("RangeCalendar", "RangeCalendar", "RangeCalendar"),
@@ -306,8 +322,8 @@ internal sealed class GalleryNavigation : IDisposable
         if (!available.SetEquals(_pageKeys.Keys))
             throw new InvalidOperationException("Gallery pages without navigation routes: " +
                 string.Join(", ", available.Except(_pageKeys.Keys, StringComparer.Ordinal).Order(StringComparer.Ordinal)));
-        _navigation = Fluent.Nav(GalleryText.Get("Gallery navigation"), selection, sections.ToArray(), new(Width: PaneWidth));
-        var scroll = _scroll = Dux.ScrollView(_navigation);
+        _navigation = new(GalleryText.Get("Gallery navigation"), selection, sections.ToArray(), new(Width: PaneWidth));
+        var scroll = _scroll = Dux.ScrollView(_navigation, new() { OwnsWheelInput = true });
         scroll.AccessibleName = GalleryText.Get("Gallery navigation");
         var apiNames = MaterialWidgetExamples.All.ToDictionary(example => example.Page,
             example => $"Material.{example.Name} {example.ApiText}", StringComparer.Ordinal);
@@ -320,30 +336,47 @@ internal sealed class GalleryNavigation : IDisposable
         }
         _search = new(scroll, _destinations, apiNames, OpenSearchResult);
         var searchLabel = GalleryText.Get("Search gallery menu");
-        var searchBox = Fluent.SearchBox(searchLabel, new UiBinding<string>(() => _search.Query, _search.SetQuery),
-            options: new(Width: PaneWidth - 16, Appearance: UiInputAppearance.FilledDarker, Placeholder: searchLabel, ClearLabel: GalleryText.Get("Clear search")));
-        searchBox.Submitted = _search.OpenFirst;
-        searchBox.EscapePressed = () => _search.SetQuery(string.Empty);
+        var query = new UiBinding<string>(() => _search.Query,_search.SetQuery);
+        var clearLabel = GalleryText.Get("Clear search");
+        void Clear() => _search.SetQuery(string.Empty);
+        var search = Fluent.SearchBox(searchLabel, query,
+            options: new(Width: PaneWidth - 16, Appearance: UiInputAppearance.FilledDarker, Placeholder: searchLabel, ClearLabel: clearLabel));
+        search.Submitted = _search.OpenFirst;
+        search.EscapePressed = Clear;
+        _menuSearch = new([
+            search,
+            Material.SearchBar(searchLabel, query, () => _search.OpenFirst(_search.Query), searchLabel, PaneWidth - 16, clearLabel),
+            Glass.SearchBox(searchLabel, query, width: PaneWidth - 16, clearLabel: clearLabel,
+                submitted: _search.OpenFirst, escapePressed: Clear)
+        ]);
         var fluentCount = components.Count(name => name != nameof(Fluent.FluentProvider) && !pending.Contains(name));
         var materialCount = MaterialWidgetExamples.All.Count(example => example.IsWidget && !pending.Contains(example.Page));
-        UiSelectOption[] options = [
-            new(nameof(GalleryTheme.All), GalleryText.Get("All themes"))
+        UiSelectOption[] options =
+        [
+            new(nameof(GalleryFilter.All), GalleryText.Get("All themes"))
             {
-                Description = GalleryText.Format("{0} widgets across three themes", fluentCount + materialCount + glassCount)
+                Description = GalleryText.Format("{0} widgets across three themes", fluentCount + materialCount + macCount)
             },
-            new(nameof(GalleryTheme.Common), GalleryText.Get("Shared controls")),
-            new(nameof(GalleryTheme.Fluent), "Fluent 2") { Description = GalleryText.Format("{0} widgets", fluentCount) },
-            new(nameof(GalleryTheme.Material), "Material 3") { Description = GalleryText.Format("{0} widgets", materialCount) },
-            new(nameof(GalleryTheme.Glass), "Liquid Glass") { Description = GalleryText.Format("{0} widgets · {1} effect", glassCount, glassEffects) }
+            new(nameof(GalleryFilter.Common), GalleryText.Get("Shared controls")),
+            new(nameof(GalleryFilter.Fluent), "Fluent 2") { Description = GalleryText.Format("{0} widgets", fluentCount) },
+            new(nameof(GalleryFilter.Material), "Material 3") { Description = GalleryText.Format("{0} widgets", materialCount) },
+            new(nameof(GalleryFilter.Glass), "Liquid Glass") { Description = glassSummary }
         ];
-        var themePicker = Fluent.Dropdown(GalleryText.Get("Widget theme"),
-            new UiBinding<string?>(() => options[(int)Theme].Value, value =>
-            {
-                if (value is not null)
-                    ApplyTheme((GalleryTheme)Array.FindIndex(options, option => option.Value == value), selectPage: true);
-            }), options, new(Width: PaneWidth - 16, Size: UiDropdownSize.Large, Appearance: UiInputAppearance.FilledLighter,
-                MaximumPopupHeight: 344, ExpandLabel: GalleryText.Get("Choose a widget theme")));
-        UiWidget header = themePicker;
+        var filterLabel = GalleryText.Get("Example filter");
+        var expandLabel = GalleryText.Get("Filter examples");
+        var filterSelection = new UiBinding<string?>(() => _filter.ToString(), value =>
+        {
+            if (value is not null) ApplyFilter(Enum.Parse<GalleryFilter>(value), selectPage: true);
+        });
+        _filterPicker = new([
+            Fluent.Dropdown(filterLabel, filterSelection, options, new(Width: PaneWidth - 16,
+                Size: UiDropdownSize.Large, Appearance: UiInputAppearance.FilledLighter,
+                MaximumPopupHeight: 400, ExpandLabel: expandLabel)),
+            Material.ExposedDropdownMenuBox(filterLabel, filterSelection,
+                Material.ExposedDropdownMenu(options), width: PaneWidth - 16, expandLabel: expandLabel),
+            Glass.PopUpButton(filterLabel, filterSelection, options, width: PaneWidth - 16, expandLabel: expandLabel)
+        ]);
+        UiWidget header = _filterPicker;
         if (OperatingSystem.IsBrowser())
         {
             _logoStore = new();
@@ -357,52 +390,88 @@ internal sealed class GalleryNavigation : IDisposable
                     Fluent.Subtitle2(GalleryText.Get("Duxel Gallery")),
                     Fluent.Caption1(GalleryText.Format("Version {0}", DisplayVersion)))));
             header = Dux.Column(new(Spacing: 8, MainAxisSize: UiMainAxisSize.Min, CrossAxisAlignment: UiCrossAxisAlignment.Stretch),
-                brand, themePicker);
+                brand, _filterPicker);
         }
         _root = Dux.SizedBox(Dux.Column(new(Spacing: 8, CrossAxisAlignment: UiCrossAxisAlignment.Stretch),
-            Dux.Padding(header, new(8, 6, 8, 0)), Dux.Padding(searchBox, new(8, 0)), Dux.Expanded(_search)));
+            Dux.Padding(header, new(8, 6, 8, 0)), Dux.Padding(_menuSearch, new(8, 0)), Dux.Expanded(_search)));
     }
+
+    // Only a design-specific example owns a theme. The current menu
+    // filter affects visibility and must never determine the preview design.
+    internal UiWidgetThemeInfo? FixedThemeForPage(string page) => page switch
+    {
+        ProjectBoardPage.PageTitle or SupportInboxPage.PageTitle => Fluent2Theme.Widgets,
+        DocumentLibraryPage.PageTitle or OrderDeskPage.PageTitle => Material3Theme.Widgets,
+        _ => _routes[_pageKeys[page]].Filter switch
+        {
+            GalleryFilter.Fluent => Fluent2Theme.Widgets,
+            GalleryFilter.Material => Material3Theme.Widgets,
+            GalleryFilter.Glass => GlassTheme.Widgets,
+            _ => null
+        }
+    };
 
     internal GalleryDestinationKind KindForPage(string page) => _pageKinds[page];
     internal string? ResolvePage(string? key) => key is null ? null : _routes[key].Page;
-    internal string KeyForPage(string page) => _pageKeys[page];
+    internal string KeyForPage(string page) => _pageKeys[page switch
+    {
+        "macOS / Button" => GlassGallery.Prefix + "Button",
+        "macOS / Switch" => GlassGallery.Prefix + "Switch",
+        "macOS / Checkbox" => GlassGallery.Prefix + "Checkbox",
+        _ => page
+    }];
     internal string LabelForPage(string page) => _routes[KeyForPage(page)].Label;
     internal string SelectedLabel => _routes[_selection.Value ?? throw new InvalidOperationException("No gallery route is selected.")].Label;
 
     internal UiWidget Content => _root;
     internal void CopySearchFrom(GalleryNavigation previous)
     {
-        ApplyTheme(previous.Theme, selectPage: false);
+        ApplyFilter(previous._filter, selectPage: false);
         _search.SetQuery(previous._search.Query);
     }
 
-    internal void MatchTheme(string? key, bool direct = false)
+    internal void MatchFilter(string? key, bool reveal = false)
     {
         if (key is null) return;
-        var category = _themes[key];
-        if (Theme != category && (Theme != GalleryTheme.All || direct && category != GalleryTheme.Common))
-            ApplyTheme(category, selectPage: false);
-        if (direct && category != GalleryTheme.Common)
-            _navigation.RevealDestination(key);
+        var scope = _routes[key].Filter;
+        if (_filter != GalleryFilter.All && _filter != scope)
+        {
+            ApplyFilter(scope, selectPage: false);
+            reveal = true;
+        }
+        if (reveal) _navigation.RevealDestination(key);
     }
 
-    private void ApplyTheme(GalleryTheme theme, bool selectPage)
+    private void ApplyFilter(GalleryFilter filter, bool selectPage)
     {
-        if (theme == Theme) return;
-        Theme = theme;
-        _navigation.SetGroupFilter(theme == GalleryTheme.All ? null : group => _groupThemes[group.Value] == theme);
-        _search.SetTheme(theme);
+        if (_filter == filter) return;
+        _filter = filter;
+        _navigation.SetGroupFilter(filter == GalleryFilter.All ? null : group => _groupFilters[group.Value] == filter);
+        _search.SetFilter(filter);
         _scroll.Offset = default;
-        if (!selectPage || theme == GalleryTheme.All || _selection.Value is { } current && _themes[current] == theme)
-            return;
-        _showLanding(theme switch
+        if (!selectPage) return;
+        if (_selection.Value is { } current && (filter == GalleryFilter.All || _routes[current].Filter == filter))
         {
-            GalleryTheme.Common => "개요",
-            GalleryTheme.Fluent => "Fluent",
-            GalleryTheme.Material => "Material 3",
-            GalleryTheme.Glass => GlassGallery.All[0].Page,
-            _ => throw new ArgumentOutOfRangeException(nameof(theme))
-        });
+            _navigation.RevealDestination(current);
+            return;
+        }
+        if (filter == GalleryFilter.All) return;
+        var landing = filter switch
+        {
+            GalleryFilter.Common => SharedWidgetsPage.PageTitle,
+            GalleryFilter.Fluent => "Fluent",
+            GalleryFilter.Material => "Material 3",
+            GalleryFilter.Glass => GlassGallery.All[0].Page,
+            _ => throw new ArgumentOutOfRangeException(nameof(filter))
+        };
+        _showLanding(landing);
+        _navigation.RevealDestination(landing);
+    }
+
+    internal void ApplyShell(int presentation)
+    {
+        _menuSearch.Select(presentation);
+        _filterPicker.Select(presentation);
     }
 
     internal void PrepareOverlay()

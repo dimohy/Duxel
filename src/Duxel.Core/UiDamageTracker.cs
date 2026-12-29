@@ -37,10 +37,10 @@ internal sealed partial class UiDamageTracker
         _backdropSources.Clear();
     }
 
-    internal void AddBackdropSource(UiRect source)
+    internal void AddBackdropSource(UiRect source, UiRect? trigger = null)
     {
         if (source is { Width: > 0, Height: > 0 })
-            _backdropSources.Add(source);
+            _backdropSources.Add(new(source, trigger ?? source));
     }
 
     private static int NextPaintMask(ReadOnlySpan<UiRectFilledPrimitive> records, int index)

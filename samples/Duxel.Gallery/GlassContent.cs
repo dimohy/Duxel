@@ -33,7 +33,7 @@ internal static partial class GlassExamples
             var weather = Glass.Card(Dux.Column(new(Spacing: 3, MainAxisSize: UiMainAxisSize.Min),
                 GlassText.Strong(GalleryText.Get("Istanbul")), GlassText.Headline("16°"),
                 Dux.SizedBox(height: 8), GlassText.Strong(GalleryText.Get("Cloudy")), GlassText.Caption(GalleryText.Get("High 19°  Low 15°"))),
-                new(Padding: 16, Width: 176, Live: true));
+                new(Padding: 16, Width: 176));
             UiWidget Event(string name, string time) => Dux.Column(new(Spacing: 1, MainAxisSize: UiMainAxisSize.Min),
                 GlassText.Strong(name), GlassText.Caption(time));
             var culture = System.Globalization.CultureInfo.GetCultureInfo(GalleryText.RegionalCultureName);
@@ -42,11 +42,11 @@ internal static partial class GlassExamples
                     GlassText.Strong(DateTime.Today.ToString("dddd", culture)),
                     GlassText.Headline(DateTime.Today.ToString("dd", culture))),
                 Event(GalleryText.Get("Design review"), GalleryText.Get("10:00 · Studio")), Event(GalleryText.Get("Team standup"), GalleryText.Get("14:30 · Room 4"))),
-                new(Padding: 16, Width: 256, Live: true));
+                new(Padding: 16, Width: 256));
             var cardSize = new UiBoxConstraints(0, float.PositiveInfinity, 176, float.PositiveInfinity);
             return Dux.Wrap(new(Spacing: 20, RunSpacing: 16, Alignment: UiMainAxisAlignment.Center),
                 Dux.ConstrainedBox(weather, cardSize), Dux.ConstrainedBox(calendar, cardSize));
-        }, GlassBackdrop.Bands),
+        }, GlassBackdrop.Wallpaper),
         StaticCards(),
         FrostedCards()
     ];

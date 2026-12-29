@@ -50,7 +50,16 @@ internal abstract class GlassEditor : UiControlWidget, IUiLabelTarget, IUiInputP
     {
     }
 
-    protected override UiVector2 MeasureContent(UiControlContext c) => new(Width, Height);
+    private UiControlTypographyScope BeginText(UiControlContext c) =>
+        c.BeginTypography<UiRegularTypeface>(FontSize, MathF.Ceiling(FontSize * 1.23f), 0);
+
+    private float FittedHeight(UiControlContext c) => Math.Max(Height, c.TypographyLineHeight + 4);
+
+    protected override UiVector2 MeasureContent(UiControlContext c)
+    {
+        using var type = BeginText(c);
+        return new(Width, FittedHeight(c));
+    }
 
     protected sealed override void RenderControl(UiImmediateContext ui)
     {
@@ -97,7 +106,7 @@ internal abstract class GlassEditor : UiControlWidget, IUiLabelTarget, IUiInputP
 
     protected static void PaintText(UiControlContext c, in UiInputLayout layout, in UiInputEditResult edit, UiColor ink)
     {
-        var palette = c.Theme.ForcedColors;
+        var palette = MacPalette.For(c);
         // The field is a large pointer target. Only its text viewport may paint scrolled
         // glyphs, selection or IME preedit. Keep the full height for accents and the caret.
         var viewport = layout.EditingBounds with
@@ -108,11 +117,7 @@ internal abstract class GlassEditor : UiControlWidget, IUiLabelTarget, IUiInputP
         c.PaintEditableText(layout with
         {
             Editing = viewport
-        }, edit, new(ink, palette?.Highlight ?? Opacity(Blue, .28f),
-            palette?.CanvasText ?? Blue)
-        {
-            Typography = true
-        });
+        }, edit, palette.EditorPaint(ink));
     }
 
     private readonly struct Behavior : IUiTextInputBehavior
@@ -149,11 +154,11 @@ internal abstract class GlassEditor : UiControlWidget, IUiLabelTarget, IUiInputP
     private readonly struct Presentation : IUiInputPresentation
     {
         public static UiControlTypographyScope BeginText<T>(UiControlContext c, UiInputOptions options)
-            where T : IUiInputPresentation => GlassWidget.Font(c, ((GlassEditor)options.PresentationData!).FontSize);
+            where T : IUiInputPresentation => ((GlassEditor)options.PresentationData!).BeginText(c);
         public static UiInputLayout Measure(UiControlContext c, string label, float width) =>
             new(new(width, 40), default, default, default, c.TypographyLineHeight);
         public static UiInputLayout MeasureContent(UiControlContext c, in UiInputLayout local, UiInputOptions options) =>
-            Arrange(c, local, options, new(local.Size.X, ((GlassEditor)options.PresentationData!).Height));
+            Arrange(c, local, options, new(local.Size.X, ((GlassEditor)options.PresentationData!).FittedHeight(c)));
         public static UiInputLayout Arrange(UiControlContext c, in UiInputLayout local, UiInputOptions options, UiVector2 size)
         {
             var field = (GlassEditor)options.PresentationData!;

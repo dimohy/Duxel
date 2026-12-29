@@ -1,6 +1,6 @@
 schema: 1
 screen: GalleryGlassRangeSlider
-using: [Dux, Glass]
+using: [Glass]
 state:
   Light: { type: float, initial: 40 }
 view:

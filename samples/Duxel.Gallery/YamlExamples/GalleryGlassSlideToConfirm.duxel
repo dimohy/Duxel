@@ -1,6 +1,6 @@
 schema: 1
 screen: GalleryGlassSlideToConfirm
-using: [Dux, Glass]
+using: [Glass]
 view:
   SlideToConfirm:
     label: "Slide to stop"

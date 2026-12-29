@@ -1,0 +1,30 @@
+<Project>
+  <!-- Opt-in SDK imports run during evaluation, before NuGet collects PackageReference items.
+       A normal Duxel.App dependency never adds an unrequested theme to an existing project. -->
+  <PropertyGroup Condition="'$(TargetFramework)' != ''">
+    <_DuxelPlatform>$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)'))</_DuxelPlatform>
+    <_DuxelRid>$(RuntimeIdentifier)</_DuxelRid>
+    <_DuxelRid Condition="'$(_DuxelRid)' == '' and '$(_DuxelPlatform)' == ''">$(NETCoreSdkRuntimeIdentifier)</_DuxelRid>
+    <_DuxelTheme Condition="'$(_DuxelPlatform)' == 'android' or $(_DuxelRid.StartsWith('android-'))">Duxel.Material3</_DuxelTheme>
+    <_DuxelTheme Condition="'$(_DuxelPlatform)' == 'macos' or $(_DuxelRid.StartsWith('osx-'))">Duxel.LiquidGlass</_DuxelTheme>
+    <_DuxelTheme Condition="'$(_DuxelPlatform)' == 'windows' or $(_DuxelRid.StartsWith('win-'))">Duxel.Fluent2</_DuxelTheme>
+    <_DuxelHost Condition="'$(_DuxelTheme)' == 'Duxel.Fluent2'">Duxel.Windows.App</_DuxelHost>
+    <_DuxelHost Condition="'$(_DuxelTheme)' == 'Duxel.LiquidGlass'">Duxel.MacOS.App</_DuxelHost>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(_DuxelTheme)' != ''">
+    <PackageReference Include="$(_DuxelHost)" Condition="'$(_DuxelHost)' != ''" Exclude="@(PackageReference)"
+                      Version="$(_DuxelWidgetVersion)" IsImplicitlyDefined="true" />
+    <PackageReference Include="$(_DuxelTheme)" Exclude="@(PackageReference)" Version="$(_DuxelWidgetVersion)"
+                      IsImplicitlyDefined="true" />
+  </ItemGroup>
+  <!-- When the SDK is resolved from Duxel.Dsl, its analyzer runs at build time.
+       No runtime reference to the multi-host Duxel.Dsl package is needed. -->
+  <ItemGroup Condition="'$(_DuxelYamlSdk)' == 'true'">
+    <Analyzer Include="$(MSBuildThisFileDirectory)../analyzers/dotnet/cs/Duxel.Dsl.Generator.dll;$(MSBuildThisFileDirectory)../analyzers/dotnet/cs/YamlDotNet.dll" />
+  </ItemGroup>
+  <Import Project="../buildTransitive/Duxel.Dsl.targets" Condition="'$(_DuxelYamlSdk)' == 'true'" />
+  <Target Name="DuxelCheckWidgetPlatform" BeforeTargets="CollectPackageReferences;PrepareForBuild"
+          Condition="'$(TargetFramework)' != '' and '$(_DuxelTheme)' == ''">
+    <Error Text="The Duxel SDK requires a Windows, Android or macOS target. For other platforms use explicit Duxel widget package references without the SDK." />
+  </Target>
+</Project>

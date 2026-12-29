@@ -41,6 +41,8 @@
     <InternalsVisibleTo Include="Duxel.LiquidGlass" />
     <InternalsVisibleTo Include="Duxel.Svg" />
     <InternalsVisibleTo Include="Duxel.Vulkan" />
+    <InternalsVisibleTo Include="Duxel.Metal" />
+    <InternalsVisibleTo Include="Duxel.MacOS.App" />
     <InternalsVisibleTo Include="Duxel.Platform.Windows" />
     <InternalsVisibleTo Include="Duxel.Platform.Linux" />
     <PackageReference Include="Markdig" Version="1.4.0" />

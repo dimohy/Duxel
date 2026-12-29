@@ -1,0 +1,12 @@
+schema: 1
+screen: GalleryWidgetSelect
+state:
+  Frequency: { type: 'string?', initial: daily }
+view:
+  Select:
+    label: "Frequency"
+    selection: { bind: Frequency }
+    items:
+      - { value: instant, text: "Immediately" }
+      - { value: daily, text: "Once a day" }
+      - { value: weekly, text: "Once a week" }

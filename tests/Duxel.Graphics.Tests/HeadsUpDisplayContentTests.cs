@@ -98,7 +98,7 @@ internal static class HeadsUpDisplayContentTests
     }
     internal static void RunGalleryGpu(string output, Action<bool, string> check)
     {
-        using var fixture = new PresentationReuseTests.Fixture(1, true, PresentationTestPlatform.Create(1280, 900));
+        using var fixture = new PresentationReuseTests.Fixture(1, true, PresentationTestPlatform.CreatePixelSized(1280, 900));
         using var gallery = new ObserverScreen(ObserverServices.CreateWindows()) { FreezeDiagnosticText = true };
         using var tree = new UiAccessibilityTree();
         fixture.Context.SetTheme(UiCompiledDesign.Windows11Dark.Theme);

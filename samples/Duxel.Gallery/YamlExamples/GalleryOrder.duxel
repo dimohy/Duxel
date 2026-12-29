@@ -1,6 +1,6 @@
 schema: 1
 screen: GalleryOrder
-using: [Dux, Material]
+using: [Material]
 state:
   Name: "Hana"
   OwnCup: false

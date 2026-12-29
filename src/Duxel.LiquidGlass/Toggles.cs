@@ -15,7 +15,7 @@ public enum GlassCheckboxShape
 [UiDslOptions]
 public sealed record GlassToggleOptions(string? Description = null, GlassSize Size = GlassSize.Medium,
     UiColor? Color = null, GlassTone Theme = GlassTone.Auto, bool Disabled = false,
-    bool LabelFirst = false, float LensScale = 1.55f, float Refraction = 26, float KnobBounce = .3f,
+    bool LabelFirst = false, float LensScale = 1.46f, float Refraction = 16, float KnobBounce = .18f,
     GlassCheckboxShape Shape = GlassCheckboxShape.Rounded, float Swell = 1.18f,
     bool ReducedMotion = false, string? AccessibleName = null, string? Name = null);
 
@@ -40,15 +40,17 @@ public static partial class Glass
         private UiAxisDragTracker _drag;
         private bool _sliding, _cancelled, _onAtPress;
         private float _dragPosition;
-        private UiSpringMotion _position, _pressure;
+        private DesktopTransition _position, _pressure, _track;
         private Queue<(float Position, double Time)>? _trail;
-        private bool _pressedBox, _initialized;
+        private bool _pressedBox, _wasLifted;
+        private double _liftStarted, _liftEnd;
+        private (double Time, float Pressure, float Position, float Fill)? _atRelease;
 
         internal ToggleControl(string label, UiBinding<bool> value, GlassToggleOptions options, bool toggleSwitch) :
             base(new(Tint: 0, ReducedMotion: options.ReducedMotion))
         {
             ArgumentNullException.ThrowIfNull(label);
-            if (options.Size == GlassSize.ExtraLarge || options.Swell is not (> 0 and <= float.MaxValue)
+            if (!Enum.IsDefined(options.Size) || options.Swell is not (> 0 and <= float.MaxValue)
                 || options.KnobBounce is not (>= 0 and < 1) || options.LensScale is not (> 0 and <= float.MaxValue)
                 || options.Refraction is not (>= 0 and <= float.MaxValue))
                 throw new ArgumentOutOfRangeException(nameof(options));
@@ -60,20 +62,26 @@ public static partial class Glass
             _switch = toggleSwitch;
         }
 
-        private float H => _options.Size switch
+        private float H => _switch ? ControlHeight(_options.Size) : _options.Size switch
         {
-            GlassSize.Small => _switch ? 22 : 18,
-            GlassSize.Medium => _switch ? 28 : 22,
-            _ => _switch ? 36 : 28
+            GlassSize.Small => 14,
+            GlassSize.Medium => 16,
+            _ => 18
         };
-        private float W => _switch ? H * 137 / 60 : H;
+        private float W => !_switch ? H : _options.Size switch
+        {
+            GlassSize.Small => 44,
+            GlassSize.Medium => 54,
+            GlassSize.Large => 64,
+            _ => 80
+        };
         protected override float FontSize => 13;
 
         protected override UiVector2 Measure(UiControlContext c)
         {
             if (_text.Length == 0)
                 return new(W, H);
-            using var typography = Font(c, 13);
+            using var typography = c.BeginTypography<UiRegularTypeface,Body>();
             float width = c.MeasureText(_text).X;
             bool two = _options.Description is { Length: > 0 };
             if (two)
@@ -81,11 +89,16 @@ public static partial class Glass
                 using var detail = Font(c, 12);
                 width = Math.Max(width, c.MeasureText(_options.Description!).X);
             }
-            return new(W + 12 + width, Math.Max(H, two ? 38 : 20));
+            return new(W + 6 + MathF.Ceiling(width), Math.Max(H, two ? 35 : 16));
         }
 
         private static void CheckMark(UiControlContext c, UiRect r, float progress, UiColor ink)
         {
+            if (progress == 1)
+            {
+                DesktopGlyphs.Draw(c,DesktopGlyphs.Shape.Check,r,ink);
+                return;
+            }
             float side = r.Height;
             UiVector2 Point(float x, float y) => new(r.X + x * side, r.Y + y * side);
             var a = Point(.23f, .52f);
@@ -108,14 +121,15 @@ public static partial class Glass
                 var name = _options.AccessibleName ?? _text;
                 if (name.Length == 0)
                     name = _switch ? "Switch" : "Checkbox";
-                var box = new UiRect(_options.LabelFirst ? r.X + r.Width - W : r.X, _switch ? r.Y + (r.Height - H) / 2 : r.Y, W, H);
+                bool labelFirst = _options.LabelFirst != c.RightToLeft;
+                var box = new UiRect(labelFirst ? r.X + r.Width - W : r.X,r.Y + (r.Height-H)/2,W,H);
                 if (ui.IsMouseClicked(0))
                     _pressedBox = action.Held && Contains(box, ui.GetMousePos());
                 if (!action.Held || !_switch && !Contains(box, ui.GetMousePos()))
                     _pressedBox = false;
                 bool value = _value.Value;
                 bool? change = null;
-                float travel = 47 * H / 60;
+                float travel = W - H * 1.5f;
                 if (_switch && _drag.FollowPress(ui, action) is { } drag)
                 {
                     switch (drag.Phase)
@@ -139,7 +153,7 @@ public static partial class Glass
                                     _trail.Dequeue();
                             }
                             _sliding |= MathF.Abs(drag.Total) >= 3;
-                            _dragPosition = Math.Clamp((_onAtPress ? 1 : 0) + drag.Total / travel, 0, 1);
+                            _dragPosition = Math.Clamp((_onAtPress ? 1 : 0) + (c.RightToLeft ? -drag.Total : drag.Total) / travel, 0, 1);
                             if (drag.Phase == UiDragPhase.Released)
                             {
                                 if (_sliding)
@@ -147,7 +161,7 @@ public static partial class Glass
                                     var first = _trail!.Peek();
                                     double span = motion.Now - first.Time;
                                     double speed = span is > 0 and <= .16 ? (drag.Total - first.Position) / span : 0;
-                                    change = Math.Abs(speed) >= 110 ? speed > 0 : _dragPosition > .5f;
+                                    change = Math.Abs(speed) >= 110 ? (speed > 0) != c.RightToLeft : _dragPosition > .5f;
                                 }
                                 _sliding = false;
                             }
@@ -165,57 +179,188 @@ public static partial class Glass
                 ui.PublishPlacedToggle<UiReleaseButtonBehavior>(id, name, r,
                     _switch ? UiAccessibilityRole.Switch : UiAccessibilityRole.Checkbox, value);
 
-                float alpha = c.IsEnabled ? 1 : .4f;
-                bool dark = Night(c, _options.Theme);
-                UiColor color = c.Theme.ForcedColors?.Highlight ?? _options.Color ?? Accent;
-                UiColor well = _switch ? TrackColor(dark) : dark ? new(255, 255, 255, 15) : new(0, 0, 0, 14);
+                var palette = MacPalette.For(c);
+                bool dark = _options.Theme == GlassTone.Auto ? palette.Dark : Night(c, _options.Theme);
+                if (dark != palette.Dark) palette = palette with { Dark=dark };
+                if (_options.Color is { } tint && palette.Forced is null) palette = palette with { Accent=tint };
                 float target = _sliding ? _dragPosition : value ? 1 : 0;
-                bool moving = _switch && !_sliding && _initialized && MathF.Abs(target - _position.Value) > .08f;
-                _initialized = true;
-                float p = motion.Spring(ref _position, target, _switch ? _sliding ? 40 : 15 : 18,
-                    !_switch || _sliding ? 1 : 1 - _options.KnobBounce);
-                float press = Math.Clamp(motion.Spring(ref _pressure, _pressedBox || moving ? 1 : 0, 16, .6f), -.12f, 1.15f);
-                float rad = _switch || _options.Shape == GlassCheckboxShape.Circle ? H / 2 : H * .3f;
-                c.Frame(box, Opacity(well, alpha), default, rad, 0);
-                if (p > 0)
-                    c.Frame(box, Opacity(color, Math.Min(1, p) * alpha), default, rad, 0);
+                // The switch well changes color before the thumb reaches the
+                // other stop. A drag follows the pointer directly. The label
+                // does not need to repaint while the thumb moves.
+                float p = target, fill = target, press = 0;
                 if (_switch)
                 {
-                    float k = H / 60, scale = 1 + press * (_options.LensScale - 1);
-                    var lens = Move(Center(box, 81 * k * scale, 51 * k * scale), (p - .5f) * travel, 0);
-                    if (press < .001f || c.Theme.ForcedColors.HasValue)
-                        c.Frame(lens, Opacity(c.Theme.ForcedColors?.HighlightText ?? White, alpha), default, lens.Height / 2, 0);
-                    else
+                    var thumbMotion = new GlassMotion(c,Style,box);
+                    bool lifting = _pressedBox && c.IsEnabled && ui.IsHostWindowActive;
+                    // Lifting and settling are different motions. The resting tint starts
+                    // to recede before the thumb travels back across the track.
+                    // A tap waits for pickup before sliding. In the on state
+                    // the colored well takes longer to lift clear of the rail.
+                    // Use contact time because the ease curve already looks
+                    // almost flat several frames before pickup is complete.
+                    if (lifting && !_wasLifted)
+                        _liftStarted = thumbMotion.Now;
+                    double contact = _wasLifted ? thumbMotion.Now - _liftStarted : 0;
+                    double liftDelay = _onAtPress ? .035 : .014;
+                    const double liftTime = .2;
+                    // Interpolate through the narrow crossover. Consecutive
+                    // frames at the same nominal tap length can straddle it.
+                    double ready = Math.Clamp((contact - (_onAtPress ? .330 : .205))/.010,0,1);
+                    if (_wasLifted && !lifting)
                     {
-                        float opticalScale = 51 * _options.LensScale / 120;
-                        Draw(c, lens, Style, press, alpha, restHeight: 120 * k, radius: Math.Max(0, lens.Height / 2 - k),
-                            color: White, tint: 1 - MathF.Min(press, 1),
-                            thumb: new(51, opticalScale, _options.Refraction, 6 * opticalScale));
+                        // If release catches the thumb at the crest, keep it
+                        // raised until the travel spring takes over.
+                        double crest = contact >= liftDelay + liftTime ? 1-ready : 0;
+                        _liftEnd = thumbMotion.Now + .014 + .020*crest;
+                    }
+                    bool interrupted = thumbMotion.Reduced || !c.IsEnabled || !ui.IsHostWindowActive || _cancelled;
+                    if (interrupted) _liftEnd = 0;
+                    // Finish the scheduled handoff even when the first frame
+                    // after it is also the beginning of another press.
+                    bool returning = _liftEnd > 0 && thumbMotion.Now >= _liftEnd;
+                    if (returning || !lifting && _liftEnd == 0)
+                    {
+                        press = _pressure.Spring(thumbMotion,0,.004,14.4,.74,duration:.26,
+                            startTime: returning ? _liftEnd : null);
+                        _liftEnd = 0;
+                    }
+                    if (lifting || _liftEnd > 0)
+                    {
+                        press = _pressure.Sample(thumbMotion,1,liftTime,new(.42,0,.58,1),liftDelay);
+                        if (lifting) _liftEnd = 0;
+                        else thumbMotion.Again();
+                    }
+                    press = Math.Clamp(press,0,1);
+                    // A medium switch travels 18 pt. On the desktop the
+                    // last part of the stroke crosses its stop by about half
+                    // a point, then settles. A direct drag has no easing.
+                    double travelDelay = .034 - .020 * ready - .002 * press;
+                    p = _position.Spring(thumbMotion,target,travelDelay,13.5,
+                        damping: .8 - .5 * _options.KnobBounce,snap: _sliding,duration:.288);
+                    // The desaturating track starts almost immediately and
+                    // takes longer to lose its last trace of color.
+                    fill = _track.Spring(thumbMotion,target,value ? .025-.018*ready : .004,
+                        frequency: value ? 13.85 : 13.65,snap: _sliding);
+
+                    // The bevel and the well pause together as the pointer
+                    // leaves the glass. The value is committed immediately.
+                    if (lifting || interrupted)
+                        _atRelease = null;
+                    else if (_wasLifted)
+                        _atRelease = (thumbMotion.Now, press, p, fill);
+                    else if (_atRelease is { } held && thumbMotion.Now - held.Time is >= 0 and < .018)
+                        (press, p, fill) = (held.Pressure, held.Position, held.Fill);
+                    else
+                        _atRelease = null;
+                    _wasLifted = lifting && !thumbMotion.Reduced;
+                }
+                float rad = _switch || _options.Shape == GlassCheckboxShape.Circle ? H / 2 : H * .3f;
+                bool stable = !_sliding && !_position.Running && !_track.Running && press == 0;
+                bool withCaption = !_switch && !labelFirst && _text.Length != 0 &&
+                    string.IsNullOrEmpty(_options.Description) && r.Height == 16;
+                // The lens can reach the title. Keep both in one paint
+                // group so the title does not occlude the moving thumb and
+                // switch the entire group to its Metal fallback mid-gesture.
+                bool layerLabel = _switch && _text.Length > 0 && !action.FocusVisible &&
+                    H == 24 && W == 54 && DesktopLayers.Supports(c,palette);
+                using (var control = !action.FocusVisible && (_switch ? H == 24 && W == 54 :
+                    _options.Shape == GlassCheckboxShape.Rounded && (withCaption || _text.Length == 0) && H == 16)
+                    ? SystemView(c,palette,_switch ? UiSystemControl.Switch : UiSystemControl.Checkbox,
+                        withCaption ? r : box, withCaption ? _text : "",value,_switch ? _pressedBox : action.Held)
+                    : default)
+                {
+                    if (stable && withCaption && _options.Shape == GlassCheckboxShape.Rounded &&
+                        SystemCaption(c,palette,UiSystemControl.Checkbox,r,_text,value,action.Held))
+                    {
+                        if (action.FocusVisible) MacFocus(c,box,rad,palette);
+                        return;
+                    }
+                    bool native = stable && (_switch || _options.Shape == GlassCheckboxShape.Rounded)
+                        && SystemPart(c,palette,_switch ? UiSystemControl.Switch : UiSystemControl.Checkbox,box,value,!_switch && action.Held);
+                    // A title can overlap a neighbouring control's shadow. Compose the
+                    // title and its mark together so their paint order remains intact.
+                    float k = H / 24;
+                    float lift = motion.Reduced || palette.Opaque || palette.Contrast ? 0 : press;
+                    float scale = 1 + lift * (_options.LensScale-1);
+                    var thumb = Move(Center(box,32*k,20*k),(p-.5f)*travel*(c.RightToLeft ? -1 : 1),0);
+                    float growth = MathF.Max(0,scale-1);
+                    var lens = Move(Center(thumb,k*(32*scale + 7*growth),k*(20*scale + 4*growth)),0,.5f*k*lift);
+                    using var layers = native || action.FocusVisible ? default
+                        : _switch ? DesktopLayers.Switch(c,box,palette,value,lens,fill,lift,stable,
+                            layerLabel ? r : box,layerLabel ? (_options.Description is { Length: > 0 } ? 2 : 1) : 0)
+                        : _options.Shape == GlassCheckboxShape.Rounded
+                        ? DesktopLayers.Choice(c,box,palette,false,value,action.Held,withCaption ? r : null) : default;
+                    if (!native)
+                    {
+                        var outline = palette.Contrast ? palette.Ink : default;
+                        var track = _switch
+                            ? palette.SwitchTrack(c.IsEnabled, fill)
+                            : palette.MarkFill(c.IsEnabled,value,action.Held);
+                        if (_switch && dark && !palette.Contrast && fill > 0 && fill < 1)
+                            track = Mix(track,palette.Thumb,.22f*fill*(1-fill));
+                        if (_switch && !palette.Contrast)
+                            track = Mix(track, dark ? new(255,255,255) : new(0,0,0), press * (dark ? .061f : .085f));
+                        if (palette.Contrast)
+                            c.Frame(box,track,outline,rad,1);
+                        else if (_switch)
+                            DesktopBezel.SwitchTrack(c, box, track, fill >= .5f && !palette.Inactive, dark);
+                        else
+                            DesktopBezel.Choice(c,box,track,_options.Shape == GlassCheckboxShape.Circle,
+                                value && c.IsEnabled && !palette.Inactive,dark);
+                        if (_switch)
+                        {
+                            if (!palette.Contrast && !palette.Opaque) DesktopBezel.SwitchShadow(c,thumb);
+                            if (lift > .001f)
+                                Draw(c,lens,ThumbGlass,lift,1,restHeight:20*k,radius:lens.Height/2,
+                                    color:palette.Thumb,tint:1-.8f*lift,thumb:new(20,scale,_options.Refraction,2,FadeRim:true));
+                            else if (palette.Contrast) c.Frame(thumb, palette.Thumb, palette.Ink, thumb.Height / 2, 1);
+                            else DesktopBezel.SwitchThumb(c,thumb,palette.Thumb);
+                        }
+                        else
+                        {
+                            if (p > .02f) CheckMark(c,box,p,Opacity(palette.MarkInk(c.IsEnabled),p));
+                        }
+                    }
+                    if (layerLabel) PaintLabel();
+                    if (withCaption)
+                    {
+                        using var face = c.BeginTypography<UiRegularTypeface,Body>();
+                        var label = c.MeasureTextBlock(_text);
+                        // Center the visible glyphs, including a fallback font's
+                        // ascent, without changing the hit target or line height.
+                        float y = c.IndicatorBlockY(label, box.Y + box.Height * .5f, r.Y, snapInk: true);
+                        c.TypographyTextBlock(label,new(box.X+W+6,y,Math.Max(0,r.Width-W-6),r.Height),
+                            palette.CaptionInk(c.IsEnabled));
                     }
                 }
-                else
+                if (action.FocusVisible) MacFocus(c,box,rad,palette);
+                if (!withCaption && !layerLabel && _text.Length > 0) PaintLabel();
+
+                void PaintLabel()
                 {
-                    if (p > .02f)
-                        CheckMark(c, box, p, Opacity(c.Theme.ForcedColors?.HighlightText ?? White, alpha * p));
-                    float scale = 1.2f * (1 + press * (_options.Swell - 1));
-                    if (c.Theme.ForcedColors is null)
-                        Draw(c, Center(box, H * scale, H * scale), Style, press, alpha, restHeight: H * 1.2f, radius: rad * scale,
-                            thumb: new(120, _options.Swell, 37 * _options.Swell, 37 * .55f * _options.Swell));
-                }
-                Focus(c, box, action.FocusVisible, rad);
-                if (_text.Length > 0)
-                {
-                    const float gap = 12;
-                    float width = r.Width - W - gap, x = _options.LabelFirst ? r.X : r.X + W + gap;
+                    const float gap = 6;
+                    float width = r.Width - W - gap, x = labelFirst ? r.X : r.X + W + gap;
                     float cy = Mid(r).Y;
-                    var ink = c.Theme.ForcedColors?.HighlightText ?? (dark ? White : new UiColor(23, 23, 23));
+                    var ink = c.IsEnabled ? palette.Ink : palette.Disabled;
                     bool two = _options.Description is { Length: > 0 };
+                    if (_switch && !two && !c.RightToLeft && H == 24 && _text.Length <= 256 &&
+                        _text.AsSpan().IndexOfAny('\r', '\n', '\t') < 0)
+                    {
+                        using var face = c.BeginTypography<UiRegularTypeface, Body>();
+                        var block = c.MeasureTextBlock(_text);
+                        float y = c.IndicatorBlockY(block, cy, cy - block.Size.Y * .5f, snapInk: true);
+                        if (c.Immediate.SystemAppearance.CompositesLayers) y = cy - block.Size.Y * .5f;
+                        using var clip = block.Size.X > width ? c.Clip(new(x, r.Y, width, r.Height)) : default;
+                        PaintDesktopLabel(c, palette, UiSystemControl.Label,
+                            new(x, y, block.Size.X, block.Size.Y), _text, block);
+                        return;
+                    }
                     using (Font(c, 13))
                         Label(c, _text, new(x, cy - (two ? 18 : 9), width, 18), ink, GlassAlignment.Start);
                     if (two)
                     {
                         using var detail = Font(c, 12);
-                        Label(c, _options.Description!, new(x, cy, width, 18), c.Theme.ForcedColors?.HighlightText ?? new UiColor(115, 115, 115), GlassAlignment.Start);
+                        Label(c, _options.Description!, new(x, cy, width, 18), palette.Secondary, GlassAlignment.Start);
                     }
                 }
             }

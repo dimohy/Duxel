@@ -2,7 +2,15 @@
 
 [English](liquid-glass.md) · [위젯 세트](widget-sets.ko.md) · [갤러리](gallery-navigation.ko.md)
 
-갤러리에는 Liquid Glass 위젯 20개와 페이지 전환 효과 1개가 있습니다. 왼쪽 검색창 위에서 **Liquid Glass**를 고르세요. 휴대폰에서는 먼저 메뉴를 열고 테마와 페이지를 차례로 고르면 됩니다. 테마 선택기로는 메뉴에 표시할 항목을 추립니다. 밝은 화면과 어두운 화면은 별도의 스위치로 바꿀 수 있습니다.
+0.7.4 소스에서 **Liquid Glass**는 macOS 27에 맞춘 테마입니다. 갤러리에서 위젯 34개와 데스크톱 설정, SweepPage 전환 효과를 확인할 수 있습니다. 검색창 위의 **예제 필터**에서 **Liquid Glass**를 고르면 전용 예제가 보입니다. **공통 항목 → 위젯 테마 비교**에서는 예제 위의 버튼으로 같은 위젯을 세 가지 테마로 비교할 수 있습니다. 갤러리의 사이드바와 도구 모음은 **설정 → 갤러리 테마**에서 따로 바꿉니다.
+
+### 일반 위젯과 배경 위에 띄우는 위젯
+
+여러 플랫폼에서 같은 화면을 쓴다면 `Widget.Button`, `Widget.Switch` 같은 [공통 위젯](widget-sets.ko.md#앱에-넣을-테마-선택하기)을 사용하세요. [YAML](dsl.ko.md#공통-위젯으로-시작하기)에서는 `Button`, `Switch`처럼 바로 씁니다. macOS 고유의 표현이 필요할 때는 `Glass.Toolbar`, `Glass.Stepper`, `Glass.Sheet`처럼 테마 전용 위젯을 호출하세요.
+
+일반 버튼은 본문 배경에 맞춰 그립니다. 사진 위에 버튼을 띄울 때는 `new GlassButtonOptions { Style = GlassButtonStyle.Glass }`를 전달하세요. `GlassAppearance`를 직접 지정해도 유리 효과가 적용됩니다. 데스크톱 설정 예제에서는 라이트 모드와 다크 모드, 사이드바 색상 강도, 투명도 줄이기를 비교할 수 있습니다.
+
+디자인 기준은 Apple의 [구성요소](https://developer.apple.com/design/human-interface-guidelines/components), [재질](https://developer.apple.com/design/human-interface-guidelines/materials), [움직임](https://developer.apple.com/design/human-interface-guidelines/motion) 안내를 참고하세요. 실제 AppKit 위젯을 기준으로 크기와 상태별 모양을 비교하는 방법은 [macOS 검증 안내](macos.ko.md#appkit과-화면-비교하기)에 있습니다. 아래 예제 중 버전이 0.7.3으로 표시된 항목은 공개 패키지로 실행할 수 있습니다.
 
 [웹 갤러리에서 ActionButton을 열거나](https://duxel.slogs.dev/gallery/?lang=ko&page=Liquid%20Glass%20%2F%20ActionButton) [Windows나 Linux에서 갤러리 0.7.3을 실행하세요](../README.ko.md#갤러리-실행하기).
 
@@ -53,17 +61,17 @@ static UiWidget Checkout(Action showReceipt, bool reduceMotion)
 
 ## YAML로 화면 만들기
 
-`Duxel.Dsl`과 `Duxel.LiquidGlass`를 함께 참조하고 `Glass`를 가져오세요. 소스 생성기가 중첩된 옵션의 형식까지 검사합니다. [Fields.duxel](../tests/Fixtures/LiquidGlass/Fields.duxel)에서 슬라이더와 초기화 버튼을 골라 짧게 구성한 예제입니다.
+0.7.4에서 `Column`은 바로 쓸 수 있습니다. 아래 예제에서는 `RangeSlider`와 유리 재질의 `Button`을 사용하기 위해 `Duxel.LiquidGlass`를 참조하고 `Glass`만 가져옵니다. 소스 생성기가 중첩된 옵션의 형식까지 검사합니다. [Fields.duxel](../tests/Fixtures/LiquidGlass/Fields.duxel)에서 슬라이더와 초기화 버튼을 골라 짧게 구성한 예제입니다.
 
 ```yaml
 schema: 1
 screen: Listening
-using: [Dux, Glass]
+using: [Glass]
 state:
   Volume: { type: float, initial: 40 }
 view:
   Column:
-    - spacing: 12
+    - $spacing: 12
     - RangeSlider:
         label: "Volume"
         value: { bind: Volume }
@@ -88,7 +96,7 @@ using var settings = ListeningView.Create(onReset: state => state.Volume.Value =
     requestFrame: DuxelApp.RequestFrame);
 ```
 
-## 예제 76개 둘러보기
+## 유리 효과 예제 76개 둘러보기
 
 탭을 선택하면 미리 보기 아래에 해당 예제의 C# 코드가 나옵니다. **YAML 편집**에서는 그 페이지의 선언형 예제를 바꿔 볼 수 있습니다. **API 레퍼런스**에서 매개변수와 호출 방법을 확인하세요. 폭이 좁으면 탭 끝의 더보기 메뉴를 열어 나머지 예제를 고르세요.
 
@@ -120,6 +128,6 @@ using var settings = ListeningView.Create(onReset: state => state.Volume.Value =
 
 마우스로 클릭한 다음 Tab을 눌러 보세요. 키보드로 이동하면 초점 테두리가 나타납니다. **DropdownMenu → 옵션**을 마우스로 열고 아래쪽 방향키를 누르면 첫 명령으로 이동합니다. Enter로 다시 열면 처음부터 그 명령에 초점이 있습니다. Esc를 누르면 메뉴를 열었던 버튼으로 돌아갑니다. 선택 목록은 현재 값에서 시작합니다. **Toaster**에서는 F6으로 알림 목록에 초점을 옮길 수 있습니다.
 
-Vulkan, WebGPU, WebGL 2 모두 Duxel이 그린 현재 화면을 사용합니다. 렌더러에 따라 글자 폭과 움직이는 배경이 굴절되는 모습이 조금씩 다를 수 있습니다. HTML 폼 전송, CSS 클래스, DOM 요소 참조에 해당하는 기능은 앱의 바인딩과 위젯 옵션으로 구현합니다. **DateReel**에서 분 단위를 설정한 뒤 숫자를 직접 입력하면 화면에 표시한 분과 같은 값으로 저장합니다.
+Metal, Vulkan, WebGPU, WebGL 2 모두 Duxel이 그린 현재 화면을 사용합니다. 렌더러에 따라 글자 폭과 움직이는 배경이 굴절되는 모습이 조금씩 다를 수 있습니다. HTML 폼 전송, CSS 클래스, DOM 요소 참조에 해당하는 기능은 앱의 바인딩과 위젯 옵션으로 구현합니다. **DateReel**에서 분 단위를 설정한 뒤 숫자를 직접 입력하면 화면에 표시한 분과 같은 값으로 저장합니다.
 
-[원본 구현](https://github.com/bilalgursen/liquid-glass/tree/eb79ea775ff7f099145a2731c4468dc756337fbf/src/components/liquid-glass)과 [공식 예제](https://liquidglass.onemorethink.dev/docs)를 기준으로 동작을 맞췄습니다. 원본의 캐러셀은 공개 API에서 제외된 실험용 구성요소입니다. [Liquid Glass UI](../src/Duxel.LiquidGlass/ThirdParty/LiquidGlass-LICENSE.txt), [Distortion Waves](../src/Duxel.LiquidGlass/ThirdParty/DistortionWaves-LICENSE.txt), [Glisse](../src/Duxel.LiquidGlass/ThirdParty/Glisse-LICENSE.txt)의 MIT 라이선스 고지문은 패키지의 `third-party/`에 들어 있습니다.
+기존 유리 효과와 예제 일부는 [웹 구현](https://github.com/bilalgursen/liquid-glass/tree/eb79ea775ff7f099145a2731c4468dc756337fbf/src/components/liquid-glass)과 [해당 프로젝트의 예제](https://liquidglass.onemorethink.dev/docs)를 참고했습니다. 원본의 캐러셀은 공개 API에서 제외된 실험용 구성요소입니다. [Liquid Glass UI](../src/Duxel.LiquidGlass/ThirdParty/LiquidGlass-LICENSE.txt), [Distortion Waves](../src/Duxel.LiquidGlass/ThirdParty/DistortionWaves-LICENSE.txt), [Glisse](../src/Duxel.LiquidGlass/ThirdParty/Glisse-LICENSE.txt)의 MIT 라이선스 고지문은 패키지의 `third-party/`에 들어 있습니다.

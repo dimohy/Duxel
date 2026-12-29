@@ -4,7 +4,7 @@ using Duxel.Vulkan;
 
 namespace Duxel.App;
 
-internal sealed class DuxelOwnedMenuPopups(IPlatformOwnedPopupHost host, IPlatformEventWakeBackend wake) : IDisposable
+internal sealed class DuxelOwnedMenuPopups(IPlatformOwnedPopupHost host, IPlatformEventWakeBackend wake) : IDesktopMenuPopups
 {
     private readonly ConcurrentQueue<Action> _platformWork = new();
     private readonly Dictionary<string, Popup> _popups = new(StringComparer.Ordinal);
@@ -31,7 +31,7 @@ internal sealed class DuxelOwnedMenuPopups(IPlatformOwnedPopupHost host, IPlatfo
 
     // Native window creation and changes stay on the platform event thread.
     // Vulkan queues and swapchains stay on the render submission thread.
-    internal void DrainPlatformWork()
+    public void DrainPlatformWork()
     {
         while (_platformWork.TryDequeue(out var action))
             action();
@@ -72,11 +72,12 @@ internal sealed class DuxelOwnedMenuPopups(IPlatformOwnedPopupHost host, IPlatfo
             : host.CreateOwnedPopup();
     }
 
-    internal void PrepareFrame(VulkanRendererBackend renderer, ReadOnlySpan<UiOwnedMenuPopup> requests)
+    public void PrepareFrame(IDesktopRendererBackend backend, ReadOnlySpan<UiOwnedMenuPopup> requests)
     {
         if (requests.IsEmpty && _popups.Count == 0)
             return;
 
+        var renderer = (VulkanRendererBackend)backend;
         _active.Clear();
         var supportsCapturePolicy = host is IPlatformOwnedPopupCaptureHost { SupportsOwnedPopupCapturePolicy: true };
         foreach (var request in requests)
@@ -174,7 +175,7 @@ internal sealed class DuxelOwnedMenuPopups(IPlatformOwnedPopupHost host, IPlatfo
         }
     }
 
-    internal bool TryPresent(ReadOnlySpan<UiOwnedMenuPopup> requests)
+    public bool TryPresent(ReadOnlySpan<UiOwnedMenuPopup> requests)
     {
         var complete = true;
         foreach (var request in requests)

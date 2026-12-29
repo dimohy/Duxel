@@ -10,7 +10,7 @@ internal static partial class GlassPageEffect
         UiBackdropFilterProgram.Load(ReadWaveSpirV,
             static () => File.ReadAllText("/.duxel/Duxel.LiquidGlass.backdrop.glsl") + "\n" +
                 File.ReadAllText("/.duxel/Duxel.LiquidGlass.wave.glsl"),
-            static () => File.ReadAllText("/.duxel/Duxel.LiquidGlass.wave.wgsl")));
+            static () => File.ReadAllText("/.duxel/Duxel.LiquidGlass.wave.wgsl"), static () => GlassLens.ReadMetal("wave")));
 
     internal static void Warm(UiControlContext c) =>
         c.BackdropFilter(new(0, 0, 1, 1), WaveShader.Value, [new Vector4(0, 0, 0, 1)], default);

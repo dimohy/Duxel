@@ -1,0 +1,41 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFrameworks>$(DuxelTargetFrameworks)</TargetFrameworks>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <NoWarn>$(NoWarn);CA2255</NoWarn>
+    <IsPackable>true</IsPackable>
+    <Version>$(DuxelVersion)</Version>
+    <Authors>dimohy</Authors>
+    <Description>AppKit desktop host for Duxel on macOS using Core Text and Metal.</Description>
+    <RepositoryUrl>https://github.com/dimohy/Duxel</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Duxel.App/Duxel.App.csproj" PrivateAssets="contentfiles;build" />
+    <ProjectReference Include="../Duxel.Core/Duxel.Core.csproj" PrivateAssets="all" />
+    <ProjectReference Include="../Duxel.Metal/Duxel.Metal.csproj" PrivateAssets="all" />
+    <PackageReference Include="LibTessDotNet" Version="$(DuxelLibTessVersion)" />
+    <None Include="../Duxel.Metal/Native/*.m;../Duxel.Metal/Native/*.h" Pack="true" PackagePath="buildTransitive/Native" />
+    <None Include="../../docs/nuget-macos-package-readme.md" Pack="true" PackagePath="README.md" />
+    <None Remove="Native/*.m;Native/*.h;Native/AppHost.xml;Native/SetAppKitSdk.sh;Duxel.MacOS.App.targets" />
+    <None Include="Native/*.m;Native/*.h;Native/AppHost.xml;Native/SetAppKitSdk.sh" Pack="true" PackagePath="buildTransitive/Native" />
+    <None Include="Duxel.MacOS.App.targets" Pack="true" PackagePath="buildTransitive/" />
+  </ItemGroup>
+  <Import Project="Duxel.MacOS.App.targets" />
+  <ItemGroup Condition="$([MSBuild]::IsOSPlatform('OSX'))">
+    <_DuxelAppKitSources Include="../Duxel.Metal/Native/*.m" />
+    <_DuxelAppKitHeaders Include="../Duxel.Metal/Native/*.h" />
+  </ItemGroup>
+  <PropertyGroup>
+    <TargetsForTfmSpecificBuildOutput>$(TargetsForTfmSpecificBuildOutput);IncludeMetalOutputInPackage</TargetsForTfmSpecificBuildOutput>
+  </PropertyGroup>
+  <Target Name="IncludeMetalOutputInPackage" DependsOnTargets="ResolveReferences">
+    <ItemGroup>
+      <BuildOutputInPackage Include="@(ReferenceCopyLocalPaths)" FinalOutputPath="%(ReferenceCopyLocalPaths.FullPath)"
+          Condition="'%(ReferenceCopyLocalPaths.Filename)' == 'Duxel.Metal' and '%(ReferenceCopyLocalPaths.Extension)' == '.dll'" />
+    </ItemGroup>
+  </Target>
+</Project>

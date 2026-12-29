@@ -13,7 +13,7 @@ internal sealed class RenderingPage : IObserverPage, IObserverNaturalPage, IGall
     private UiRect _projectedTextSourceBounds, _runtimeBounds, _lastBounds, _lastProjectedBounds;
     private long _revision = 1, _drawnStaticRevision = -1, _drawnProjectedRevision = -1, _staticVersion, _projectedVersion;
     private bool _animate, _circleCutout, _roundedClip;
-    private readonly UiFluentButton _roundedClipButton, _cutoutButton;
+    private readonly UiWidgetButton _roundedClipButton, _cutoutButton;
     private int _staticBuilds;
     internal UiRect ProjectedTextBounds { get; private set; }
     internal UiRect RuntimePaintGroupBounds => _runtimeBounds;
@@ -173,23 +173,23 @@ internal sealed class RenderingPage : IObserverPage, IObserverNaturalPage, IGall
             + textPaint.Source + "\n\n" + text.Source + "\n\n" + textFactory);
         _opacityMask = new();
         Samples = [staticSample, projectedSample, coverageSample, runtimeSample, textSample, _opacityMask.Sample];
-        var animation = Fluent.Button(GalleryText.Format("Animation: {0}", GalleryText.Get("Off")));
+        var animation = Widget.Button(GalleryText.Format("Animation: {0}", GalleryText.Get("Off")));
         animation.Activated = () =>
         {
             _animate = !_animate;
             animation.Label = GalleryText.Format("Animation: {0}", GalleryText.Get(_animate ? "On" : "Off"));
             _revision++;
         };
-        _cutoutButton = Fluent.Button(GalleryText.Format("Circular cutout: {0}", GalleryText.Get("Off")), ToggleCircleCutout);
-        _roundedClipButton = Fluent.Button(GalleryText.Format("Rounded clipping: {0}", GalleryText.Get("Off")), ToggleRoundedClip);
+        _cutoutButton = Widget.Button(GalleryText.Format("Circular cutout: {0}", GalleryText.Get("Off")), ToggleCircleCutout);
+        _roundedClipButton = Widget.Button(GalleryText.Format("Rounded clipping: {0}", GalleryText.Get("Off")), ToggleRoundedClip);
         _root = Dux.ScrollView(Dux.Column(new(Spacing : 12, MainAxisSize : UiMainAxisSize.Min),
-            Dux.Wrap(new(Spacing : 16, RunSpacing : 8), Fluent.Button(GalleryText.Get("Change static content"), () => _revision++), animation, _cutoutButton, _roundedClipButton),
-            Fluent.Body1(GalleryText.Get("New frames reuse the retained geometry commands while the version stays the same. The counter measures how often those commands were built. It does not measure total CPU or GPU work.")),
-            Fluent.Body1(() => GalleryText.Format("Geometry version: {0} / Static command builds: {1}", _revision, _staticBuilds)), staticSample,
-            Fluent.Subtitle2(GalleryText.Get("3D projection in an independent viewport")), projectedSample,
-            Fluent.Body1(GalleryText.Get("Compare RGB coverage compositing at glyph edges. Each black and white reference uses opacity 0, 0.5, and 1 once.")), coverageSample,
-            Fluent.Body1(GalleryText.Get("Capture overlapping shapes on the GPU and apply opacity 0.8 once.")), runtimeSample,
-            Fluent.Body1(GalleryText.Get("Capture text at 0.875 times its original size.")), textSample,
+            Dux.Wrap(new(Spacing : 16, RunSpacing : 8), Widget.Button(GalleryText.Get("Change static content"), () => _revision++), animation, _cutoutButton, _roundedClipButton),
+            Widget.Text(GalleryText.Get("New frames reuse the retained geometry commands while the version stays the same. The counter measures how often those commands were built. It does not measure total CPU or GPU work.")),
+            Widget.Text(() => GalleryText.Format("Geometry version: {0} / Static command builds: {1}", _revision, _staticBuilds)), staticSample,
+            Widget.Text(GalleryText.Get("3D projection in an independent viewport"), UiTextRole.Subtitle), projectedSample,
+            Widget.Text(GalleryText.Get("Compare RGB coverage compositing at glyph edges. Each black and white reference uses opacity 0, 0.5, and 1 once.")), coverageSample,
+            Widget.Text(GalleryText.Get("Capture overlapping shapes on the GPU and apply opacity 0.8 once.")), runtimeSample,
+            Widget.Text(GalleryText.Get("Capture text at 0.875 times its original size.")), textSample,
             _opacityMask.View));
     }
     private static string Settings(long revision, bool cutout, bool rounded) =>

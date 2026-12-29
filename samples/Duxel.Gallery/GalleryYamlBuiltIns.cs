@@ -38,7 +38,8 @@ internal sealed partial class GalleryYamlRuntime
                     {
                         AllowMouseContentDrag = Flag("allowMouseContentDrag"),
                         ReverseVertical = Flag("reverseVertical"),
-                        StableScrollbarGutter = Flag("stableScrollbarGutter")
+                        StableScrollbarGutter = Flag("stableScrollbarGutter"),
+                        OwnsWheelInput = Flag("ownsWheelInput")
                     });
             case "Dux.PageSwitch":
                 var selected = Reference<UiState<int>>(map.Required("selected"));

@@ -36,10 +36,10 @@ internal sealed class MeasurementPage : UiWidget, IGallerySourcePage
         var primitives = _primitives = primitivesDefinition.Value;
         var primitiveSample = GallerySample.Create(() => Dux.Column(new(Spacing : 12, MainAxisSize : UiMainAxisSize.Min),
             Dux.Wrap(new(Spacing : 12, RunSpacing : 12),
-                Fluent.Button(GalleryText.Get("Probe a frame"), static () => { }),
-                Fluent.Button(GalleryText.Get("Change measurement label"), primitives.ToggleLabel),
-                Fluent.Button(GalleryText.Get("Change measurement width"), primitives.ToggleWidth),
-                Fluent.Button(GalleryText.Get("Change measured body"), primitives.ChangeBody)), primitives));
+                Widget.Button(GalleryText.Get("Probe a frame"), static () => { }),
+                Widget.Button(GalleryText.Get("Change measurement label"), primitives.ToggleLabel),
+                Widget.Button(GalleryText.Get("Change measurement width"), primitives.ToggleWidth),
+                Widget.Button(GalleryText.Get("Change measured body"), primitives.ChangeBody)), primitives));
         var primitiveFactory = primitiveSample.Source;
         var primitiveDeclaration = GallerySample.LocalizeSource(GalleryPageSource.Declaration(nameof(MeasurementPrimitives)));
         primitiveSample.BindSource(() => (_checked.Value, Slider : _value.Value, Choice : _choice.Value,
@@ -56,7 +56,7 @@ internal sealed class MeasurementPage : UiWidget, IGallerySourcePage
         var formDefinition = GallerySample.Define("form", () => new MeasurementForm(_formValue, _formChecked, _tabValue, _memo));
         var form = _form = formDefinition.Value;
         var formSample = GallerySample.Create(() => Dux.Column(new(Spacing : 12, MainAxisSize : UiMainAxisSize.Min),
-            Fluent.Button(GalleryText.Get("Change tab size"), form.ToggleTabSize), form));
+            Widget.Button(GalleryText.Get("Change tab size"), form.ToggleTabSize), form));
         var formFactory = formSample.Source;
         var formDeclaration = GallerySample.LocalizeSource(GalleryPageSource.Declaration(nameof(MeasurementForm)));
         formSample.BindSource(() => (_formValue.Value, Checked : _formChecked.Value, Tab : _tabValue.Value, Memo : _memo.Value, form.TabSize), state =>
@@ -66,15 +66,15 @@ internal sealed class MeasurementPage : UiWidget, IGallerySourcePage
             + "\n\n" + formDeclaration);
         Samples = [primitiveSample, formSample];
         _root = Dux.Column(new(Spacing : 16, MainAxisSize : UiMainAxisSize.Min),
-            Fluent.Body1(GalleryText.Get("Try the checkbox, slider, selection, and link. The display and progress can change even when child measurement counts stay the same.")),
-            Fluent.Body1(GalleryText.Get("Changing the label or parent width recalculates layout. These counters do not measure FPS or GPU work.")),
-            Fluent.Body1(() => GalleryText.Format("Child measurements: {0} / Value: {1:F2} / Selection: {2} / Link actions: {3}", Measurements, _value.Value,
+            Widget.Text(GalleryText.Get("Try the checkbox, slider, selection, and link. The display and progress can change even when child measurement counts stay the same.")),
+            Widget.Text(GalleryText.Get("Changing the label or parent width recalculates layout. These counters do not measure FPS or GPU work.")),
+            Widget.Text(() => GalleryText.Format("Child measurements: {0} / Value: {1:F2} / Selection: {2} / Link actions: {3}", Measurements, _value.Value,
                 GalleryText.Get(_choice.Value switch { "a" => "Reuse Alpha", "b" => "Reuse Beta", _ => "None selected" }), Navigations)),
-            Fluent.Body1(() => GalleryText.Format("Form measurements: {0} / Input: {1} / Menu checkbox: {2}", FormMeasurements, _formValue.Value, GalleryText.Get(_formChecked.Value ? "On" : "Off"))),
-            Fluent.Body1(() => GalleryText.Format("Natural tab measurements (process): {0} / Selection: {1}", TabMeasurements, GalleryText.Get(_tabValue.Value switch
+            Widget.Text(() => GalleryText.Format("Form measurements: {0} / Input: {1} / Menu checkbox: {2}", FormMeasurements, _formValue.Value, GalleryText.Get(_formChecked.Value ? "On" : "Off"))),
+            Widget.Text(() => GalleryText.Format("Natural tab measurements (process): {0} / Selection: {1}", TabMeasurements, GalleryText.Get(_tabValue.Value switch
                 { "a" => "Measurement tab Alpha", "b" => "Measurement tab Beta", "c" => "Measurement tab Gamma", _ => "None selected" }))),
-            Fluent.Body1(() => GalleryText.Format("Delegated parent measurements: {0} / Note length: {1}", DelegatedMeasurements, _memo.Value.Length)),
-            Fluent.Body1(() => GalleryText.Format("Owned child measurements: {0}", OwnedSizingMeasurements)),
+            Widget.Text(() => GalleryText.Format("Delegated parent measurements: {0} / Note length: {1}", DelegatedMeasurements, _memo.Value.Length)),
+            Widget.Text(() => GalleryText.Format("Owned child measurements: {0}", OwnedSizingMeasurements)),
             Dux.Wrap(new(Spacing : 16, RunSpacing : 16),
                 Dux.ConstrainedBox(primitiveSample, new(0, 420, 0, float.PositiveInfinity)),
                 Dux.ConstrainedBox(formSample, new(0, 420, 0, float.PositiveInfinity))));

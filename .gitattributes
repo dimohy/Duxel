@@ -1,6 +1,10 @@
 # Browser reference manifests verify the exact SVG source bytes.
 /tests/Duxel.Svg.Managed.Tests/Fixtures/Browser/**/*.svg -text
 /scripts/with-linux-test-cache.sh text eol=lf
+/run-gallery-macos.sh text eol=lf
+/scripts/*MacGallery.sh text eol=lf
+/scripts/Test-MacControls.sh text eol=lf
+/src/Duxel.MacOS.App/Native/*.sh text eol=lf
 /src/Duxel.Material3/ThirdParty/Hyphenation/** -text
 
 # Preserve the license and attribution bytes in packages on every platform.

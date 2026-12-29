@@ -8,7 +8,7 @@ internal sealed class GalleryMenuSearch : GalleryChoice
     private readonly Rows _rows;
     private string _query = string.Empty;
     private bool _searching;
-    private GalleryTheme _theme;
+    private GalleryFilter _filter;
 
     internal GalleryMenuSearch(UiWidget navigation, IReadOnlyList<GalleryDestination> destinations,
         IReadOnlyDictionary<string, string> apiNames, Action<string> open)
@@ -27,10 +27,10 @@ internal sealed class GalleryMenuSearch : GalleryChoice
     internal string Query => _query;
     internal bool NavigationVisible => ArrangedIndex == 0;
 
-    internal void SetTheme(GalleryTheme theme)
+    internal void SetFilter(GalleryFilter filter)
     {
-        if (_theme == theme) return;
-        _theme = theme;
+        if (_filter == filter) return;
+        _filter = filter;
         if (_searching) RefreshMatches();
     }
 
@@ -48,7 +48,7 @@ internal sealed class GalleryMenuSearch : GalleryChoice
         var terms = search.Split(null as char[], StringSplitOptions.RemoveEmptyEntries);
         _searching = terms.Length > 0;
         _rows.Matches = _searching ? _index.Where(entry =>
-            (_theme == GalleryTheme.All || _theme == entry.Destination.Theme) &&
+            (_filter == GalleryFilter.All || entry.Destination.Filter == _filter) &&
             terms.All(term => entry.Searchable.Contains(term, StringComparison.OrdinalIgnoreCase)))
             .OrderBy(entry => entry.Rank(search)).ToArray() : [];
         var results = (UiVirtualList<Rows>)Children[1];

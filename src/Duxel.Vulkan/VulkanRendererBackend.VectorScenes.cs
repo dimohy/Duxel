@@ -154,19 +154,10 @@ public sealed unsafe partial class VulkanRendererBackend
     partial void SelectValidationVectorImageUsage(ref ImageUsageFlags usage);
 
     private static Vector2 VectorSceneScale(UiGpuVectorScene scene, int width, int height, UiGpuVectorCamera? camera)
-    {
-        var full = camera?.FullPixelSize ?? new UiVector2(width, height);
-        var scale = new Vector2(full.X / scene.Size.X, full.Y / scene.Size.Y);
-        return camera is { Stretch: true } ? scale : new(MathF.Min(scale.X, scale.Y));
-    }
+        => UiVectorSurface.VectorSceneScale(scene, width, height, camera);
+
     private static UiRect VectorSceneView(UiGpuVectorScene scene, int width, int height, UiGpuVectorCamera? camera)
-    {
-        var full = camera?.FullPixelSize ?? new UiVector2(width, height);
-        var origin = camera?.PixelOrigin ?? default;
-        var scale = VectorSceneScale(scene, width, height, camera);
-        return new((origin.X - (full.X - scene.Size.X * scale.X) * .5f) / scale.X,
-            (origin.Y - (full.Y - scene.Size.Y * scale.Y) * .5f) / scale.Y, width / scale.X, height / scale.Y);
-    }
+        => UiVectorSurface.VectorSceneView(scene, width, height, camera);
     private VectorSceneOutput CreateVectorSceneOutput(UiGpuVectorScene scene, int width, int height,
         UiGpuVectorFilter? filter = null, UiGpuVectorCamera? camera = null, UiColor background = default)
     {
@@ -210,25 +201,10 @@ public sealed unsafe partial class VulkanRendererBackend
             for (var i = 0; i < scene.Filters.Count; i++)
             {
                 var dependency = scene.Filters[i];
-                var left = MathF.Max(viewRect.X, dependency.Bounds.X);
-                var top = MathF.Max(viewRect.Y, dependency.Bounds.Y);
-                var right = MathF.Min(viewRect.X + viewRect.Width, dependency.Bounds.X + dependency.Bounds.Width);
-                var bottom = MathF.Min(viewRect.Y + viewRect.Height, dependency.Bounds.Y + dependency.Bounds.Height);
-                if (right <= left || bottom <= top)
+                if (UiVectorSurface.FilterSurface(dependency, scene, viewRect, scale, width, height, camera) is not { } surface)
                     continue;
-                // Filter surfaces share the parent's device grid. A fractional filter region
-                // must not rescale/recenter its source before convolution.
-                var full = camera?.FullPixelSize ?? new UiVector2(width, height);
-                var haloX = 3 * (MathF.Abs(dependency.Horizontal.X) + MathF.Abs(dependency.Vertical.X)) + 4 / scale.X;
-                var haloY = 3 * (MathF.Abs(dependency.Horizontal.Y) + MathF.Abs(dependency.Vertical.Y)) + 4 / scale.Y;
-                var letterX = (full.X - scene.Size.X * scale.X) * .5f;
-                var letterY = (full.Y - scene.Size.Y * scale.Y) * .5f;
-                var firstX = checked((int)MathF.Floor(MathF.Max(left - haloX, dependency.Bounds.X) * scale.X + letterX));
-                var firstY = checked((int)MathF.Floor(MathF.Max(top - haloY, dependency.Bounds.Y) * scale.Y + letterY));
-                var lastX = checked((int)MathF.Ceiling(MathF.Min(right + haloX, dependency.Bounds.X + dependency.Bounds.Width) * scale.X + letterX));
-                var lastY = checked((int)MathF.Ceiling(MathF.Min(bottom + haloY, dependency.Bounds.Y + dependency.Bounds.Height) * scale.Y + letterY));
-                UiGpuVectorCamera? childCamera = new(full, new(firstX, firstY), camera?.Stretch ?? false);
-                var child = CreateVectorSceneOutput(dependency.Scene, lastX - firstX, lastY - firstY, dependency, childCamera);
+                var childCamera = surface.Camera;
+                var child = CreateVectorSceneOutput(dependency.Scene, surface.Width, surface.Height, dependency, childCamera);
                 output.Dependencies[i] = child;
                 var childView = VectorSceneView(child.Scene, child.Width, child.Height, childCamera);
                 descriptors[i] = new()
@@ -242,13 +218,8 @@ public sealed unsafe partial class VulkanRendererBackend
             for (var i = 0; i < scene.Patterns.Count; i++)
             {
                 var pattern = scene.Patterns[i];
-                var mapping = pattern.Mapping;
-                var patternWidth = Math.Max(1, checked((int)MathF.Ceiling(pattern.Scene.Size.X *
-                    (new Vector2(mapping.M11, mapping.M12) * scale).Length())));
-                var patternHeight = Math.Max(1, checked((int)MathF.Ceiling(pattern.Scene.Size.Y *
-                    (new Vector2(mapping.M21, mapping.M22) * scale).Length())));
-                var child = CreateVectorSceneOutput(pattern.Scene, patternWidth, patternHeight,
-                    camera: new(new(patternWidth, patternHeight), default, Stretch: true));
+                var surface = UiVectorSurface.PatternSurface(pattern, scale);
+                var child = CreateVectorSceneOutput(pattern.Scene, surface.Width, surface.Height, camera: surface.Camera);
                 var index = scene.Filters.Count + i;
                 output.Dependencies[index] = child;
                 descriptors[index] = new()

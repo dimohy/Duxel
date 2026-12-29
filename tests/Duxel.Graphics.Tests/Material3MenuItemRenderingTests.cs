@@ -175,7 +175,9 @@ internal static class Material3MenuItemRenderingTests
             var rest = fixture.Capture(Draw, Idle, deltaTime: .5f);
             var row = tree.CaptureSnapshot().Elements.Single(element =>
                 element.Node.Name == name && element.Node.Role is UiAccessibilityRole.MenuItem or UiAccessibilityRole.Option).Node.Bounds;
-            var point = new UiVector2(row.X + row.Width - 18, row.Y + row.Height / 2);
+            // Sample the surface above the glyphs. A fully covered pixel in the final
+            // letter of "Touch option" hides any ripple painted behind the label.
+            var point = new UiVector2(row.X + row.Width - 18, row.Y + row.Height / 4);
             var touch = Idle with { MousePosition = point, IsTouchContact = true, LeftMouseDown = true };
             using (fixture.Build(Draw, touch with { LeftMousePressed = true })) { }
             using (var frame = fixture.Build(Draw, touch, deltaTime: .35f))
@@ -185,10 +187,12 @@ internal static class Material3MenuItemRenderingTests
                 var x = (int)point.X;
                 var y = (int)point.Y;
                 check(waves is [var wave] && wave[0].Rect.Width <= row.Width && wave[0].BorderThickness is > 0 and <= .5f &&
-                    Math.Abs(wave[1].Rect.X + wave[0].Rect.X - point.X) < .1f &&
-                    Pixel(rest, x, y) != Pixel(pixels, x, y) &&
-                    Pixel(rest, (int)row.X + 1, (int)row.Y - 1) == Pixel(pixels, (int)row.X + 1, (int)row.Y - 1),
-                    $"Material {variant} menu paints a patterned touch wave at the contact and clips it to the row");
+                    Math.Abs(wave[1].Rect.X + wave[0].Rect.X - point.X) < .1f,
+                    $"Material {variant} menu starts exactly one patterned touch wave at the contact");
+                check(Pixel(rest, x, y) != Pixel(pixels, x, y),
+                    $"Material {variant} menu changes the contact at ({x}, {y}) from {Pixel(rest, x, y):X8} to {Pixel(pixels, x, y):X8}");
+                check(Pixel(rest, (int)row.X + 1, (int)row.Y - 1) == Pixel(pixels, (int)row.X + 1, (int)row.Y - 1),
+                    $"Material {variant} menu clips the patterned wave to its row");
                 if (variant == "checkable")
                 {
                     var edgeX = (int)row.X + 5;

@@ -36,7 +36,7 @@ public readonly struct UiFluentNavPresentation : IUiNavPresentation
         var textHeight = text.Size.Y + (description.Size.Y > 0 ? description.Size.Y + 2 : 0);
         return new(new(width, RowHeight(textHeight, badge.Y)), text, badge, description);
     }
-    private static UiControlTextBlock MeasureRowText(UiControlContext context, string text, float width)
+    internal static UiControlTextBlock MeasureRowText(UiControlContext context, string text, float width)
     {
         if (width <= 0)
             return default;
@@ -88,9 +88,7 @@ public readonly struct UiFluentNavPresentation : IUiNavPresentation
         var trailing = content.Category ? 32f : 12f;
         var textHeight = layout.Text.Size.Y + (layout.Description.Size.Y > 0 ? layout.Description.Size.Y + 2 : 0);
         var textY = bounds.Y + (bounds.Height - textHeight) / 2;
-        var iconCenterY = content.Category && layout.Text.LineCount > 0
-            ? textY + layout.Text.GetLine(0).Size.Y / 2
-            : bounds.Y + bounds.Height / 2;
+        var iconCenterY = layout.IconCenterY(content.Category, textY, bounds.Y + bounds.Height / 2);
         var textLeft = bounds.X + (rtl ? trailing : leading);
         var textRight = bounds.X + bounds.Width - (rtl ? leading : trailing);
         if (content.HasSecondaryAction)

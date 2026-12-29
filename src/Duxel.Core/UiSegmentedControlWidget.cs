@@ -1,7 +1,8 @@
 namespace Duxel.Core;
 
+[UiDslOptions]
 public readonly record struct UiSegmentOption(string Value, string Label, bool Enabled = true,
-    UiMenuIcon Icon = default, bool Unread = false);
+    [UiDslIgnore] UiMenuIcon Icon = default, bool Unread = false);
 
 public sealed record UiSegmentedControlOptions(float Width = 320, bool EqualWidth = true,
     bool RightToLeft = false, bool ReducedMotion = false,
@@ -177,6 +178,7 @@ public partial class UiSegmentedControlWidget : UiControlWidget
         Scroll.ContentWidth = ContentWidth;
         Scroll.SetOffset(directionChanged || !wasScrollable ? rightToLeft ? Scroll.Maximum : 0 : Scroll.Offset);
         var x = 0f;
+        var naturalEnd = 0f;
         var joined = new UiJoinedSegmentRow(available, Layouts.Length, joinedSpace.GetValueOrDefault());
         for (var i = 0; i < Layouts.Length; i++)
         {
@@ -186,9 +188,11 @@ public partial class UiSegmentedControlWidget : UiControlWidget
                 Layouts[i] = ArrangeSegment(context, i, Layouts[i], slot with { X = slot.X + inset });
                 continue;
             }
-            var w = _options.EqualWidth ? available / Layouts.Length : total > 0 ? available * Layouts[i].Bounds.Width / total : 0;
+            naturalEnd += Layouts[i].Bounds.Width;
+            var (w, labelBounds) = DistributeSegment(available, total, i, x, naturalEnd);
             var left = inset + (rightToLeft ? available - x - w : x);
-            Layouts[i] = ArrangeSegment(context, i, Layouts[i], new(left, 0, w, height));
+            var layout = Layouts[i] with { LabelBounds = labelBounds };
+            Layouts[i] = ArrangeSegment(context, i, layout, new(left, 0, w, height));
             x += w;
         }
         _size = new(actual, _items.Length == 0 ? 0 : height);
@@ -235,6 +239,13 @@ public partial class UiSegmentedControlWidget : UiControlWidget
     internal virtual UiControlTypographyScope BeginSegmentTypography(UiControlContext context) =>
         context.BeginTypography<UiRegularTypeface, UiSegmentedControlTypography>();
     internal virtual float? JoinedSegmentSpace => null;
+    internal virtual (float Width, UiRect LabelBounds) DistributeSegment(float available, float total,
+        int index, float x, float naturalEnd)
+    {
+        float width = _options.EqualWidth ? available / Layouts.Length
+            : total > 0 ? available * Layouts[index].Bounds.Width / total : 0;
+        return (width, Layouts[index].LabelBounds);
+    }
     internal virtual (UiVector2 Size, UiRadioOptionLayout Layout) MeasureSegment(UiControlContext context, int index)
     {
         var item = _items[index];

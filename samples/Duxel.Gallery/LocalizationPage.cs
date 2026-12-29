@@ -21,9 +21,9 @@ internal sealed class LocalizationPage : IObserverPage, IObserverNaturalPage
         ]);
         var language = new UiState<string?>("en");
         _root = Dux.Column(new(Spacing : 12, MainAxisSize : UiMainAxisSize.Min),
-            Fluent.Dropdown(GalleryText.Get("Example language"), language.Binding, GalleryText.LanguageOptions,
-                new(Width : 240, ExpandLabel : GalleryText.Get("Show languages"))),
-            Fluent.Body1(() => localized.Format(message, CultureInfo.GetCultureInfo(language.Value!), 1234)));
+            Widget.Select(GalleryText.Get("Example language"), language.Binding, GalleryText.LanguageOptions,
+                width: 240),
+            Widget.Text(() => localized.Format(message, CultureInfo.GetCultureInfo(language.Value!), 1234)));
     }
 
     public void Render(UiImmediateContext ui) => _root.Render(ui);

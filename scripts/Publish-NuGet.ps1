@@ -93,6 +93,7 @@ $projects = [ordered]@{
     'Duxel.App' = 'src/Duxel.App/Duxel.App.csproj'
     'Duxel.Windows.App' = 'src/Duxel.Windows.App/Duxel.Windows.App.csproj'
     'Duxel.Linux.App' = 'src/Duxel.Linux.App/Duxel.Linux.App.csproj'
+    'Duxel.MacOS.App' = 'src/Duxel.MacOS.App/Duxel.MacOS.App.csproj'
     'Duxel.Browser.App' = 'src/Duxel.Browser.App/Duxel.Browser.App.csproj'
 }
 if ($PackageSet -in @("All", "Runtime")) {
@@ -122,6 +123,7 @@ function Assert-DistributionContent([IO.Compression.ZipArchive]$Archive) {
     # has its own project test runner and is not a distributed game player.
     $forbidden = @('DuxelVerificationOnly', 'InputLegacyReference', 'ParagraphRasterValidation',
         'ObserverPresentationVerificationScreen', 'ObserverControlProbe', 'NativeSemantics',
+        'MacInputProbe', 'ObserverBenchmarkVerificationScreen', 'libDuxelMacTests',
         'DUXEL_SAMPLE_AUTO_EXIT_SECONDS', '--verify-pages', '--capture-pages', 'host.Semantics(')
     $forbidden += @('DUXEL_SAMPLE_AUTO_EXIT_SECONDS', '--verify-pages', '--capture-pages') | ForEach-Object {
         [Text.Encoding]::Latin1.GetString([Text.Encoding]::Unicode.GetBytes($_))
@@ -159,6 +161,20 @@ function Assert-ReleasePackage([string]$Path, [string]$Id, [hashtable]$Origin, [
             throw "Check the Apache-2.0 license and copyright in $Path"
         }
 
+        if ($Id -eq 'Duxel.MacOS.App') {
+            $required = @('buildTransitive/Duxel.MacOS.App.targets')
+            foreach ($project in 'Duxel.MacOS.App', 'Duxel.Metal') {
+                foreach ($framework in 'net8.0', 'net9.0', 'net10.0', 'net11.0') {
+                    $required += "lib/$framework/$project.dll"
+                }
+                foreach ($file in Get-ChildItem -LiteralPath "$repoRoot/src/$project/Native" -File) {
+                    if ($file.Extension -in '.m', '.h') { $required += "buildTransitive/Native/$($file.Name)" }
+                }
+            }
+            foreach ($name in $required) {
+                if (!$archive.GetEntry($name).Length) { throw "Missing $name in $Path" }
+            }
+        }
         if ($Id -eq 'Duxel.Speech') {
             foreach ($name in @('speech/moonshine.js','speech/speech-worker.js','speech/speech.js','speech/speech.wasm',
                     'buildTransitive/Duxel.Speech.targets') + @('net8.0','net9.0','net10.0','net11.0' |

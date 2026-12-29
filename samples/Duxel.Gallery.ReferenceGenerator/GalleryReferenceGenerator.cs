@@ -49,9 +49,11 @@ public sealed class GalleryReferenceGenerator : IIncrementalGenerator
 
         Add("Duxel.Core.Fluent");
         Add("Duxel.Core.Dux");
+        Add("Duxel.Core.Widget");
         Add("Duxel.Core.UiInlineTextRun", "Code", "Markdown");
         Add("Duxel.Material3.Material");
         Add("Duxel.LiquidGlass.Glass");
+        Add("Duxel.LiquidGlass.GlassTheme", "Compile");
         Add("Duxel.LiquidGlass.GlassSweepController", "SweepPage", "WarmSweep", "PullPage", "Stop");
         Add("Duxel.LiquidGlass.GlassToaster", "Show", "Success", "Error", "Info", "Warning", "Loading", "Promise", "Update", "Dismiss");
         Add("Duxel.Material3.Material3Theme", "Scope");
@@ -123,7 +125,7 @@ public sealed class GalleryReferenceGenerator : IIncrementalGenerator
         }
         var editorMembers = factories.Keys.Where(key => key.StartsWith("Fluent.", StringComparison.Ordinal)
             || key.StartsWith("Dux.", StringComparison.Ordinal) || key.StartsWith("Material.", StringComparison.Ordinal)
-            || key.StartsWith("Glass.", StringComparison.Ordinal));
+            || key.StartsWith("Glass.", StringComparison.Ordinal) || key.StartsWith("Widget.", StringComparison.Ordinal));
         source.AppendLine("        _ => null\n    };")
             .Append("    internal static readonly string[] EditorMembers = ").Append(ArrayOf(editorMembers.Select(Literal))).AppendLine(";")
             .AppendLine("    internal static string Keywords(string key) => key switch\n    {")

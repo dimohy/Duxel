@@ -1,0 +1,10 @@
+schema: 1
+screen: GalleryDeskProgressBar
+using: [Glass]
+state:
+  Level: { type: float, initial: 0.45 }
+view:
+  Column:
+    - $spacing: 14
+    - ProgressBar: { label: "Progress", progress: { read: Level }, width: 264 }
+    - Slider: { label: "Progress value", value: { bind: Level }, minimum: 0, maximum: 1, step: 0.01, width: 264 }

@@ -59,28 +59,28 @@ internal sealed class CalendarPage(bool range, UiTypographyFonts? fonts) : IObse
                 sampleView = typed;
             }
             Samples = [sample];
-            var cultures = Fluent.Dropdown(GalleryText.Get("Calendar locale"), new UiBinding<string?>(() => _culture,
+            var cultures = Widget.Select(GalleryText.Get("Calendar locale"), new UiBinding<string?>(() => _culture,
                 value => ChangeCulture(value ?? throw new ArgumentNullException(nameof(value)))),
                 [GalleryCalendarCulture.GalleryOption, GalleryCalendarCulture.SystemOption, new("ko-KR", GalleryText.Get("Korea · Gregorian")), new("en-US", GalleryText.Get("United States · Gregorian")),
                  new("en-GB", GalleryText.Get("United Kingdom · Gregorian")), new("ar-SA", GalleryText.Get("Saudi Arabia · Umm al-Qura")), new("fa-IR", GalleryText.Get("Iran · Persian calendar")),
                  new("he-IL", GalleryText.Get("Israel · Hebrew calendar")), new("th-TH", GalleryText.Get("Thailand · Buddhist calendar")), new("ja-JP", GalleryText.Get("Japan · Era calendar"))],
-                new(Width : 260, ExpandLabel : GalleryText.Get("Choose locale")));
+                width: 260);
             Root = Dux.Column(new(Spacing : 12, MainAxisSize : UiMainAxisSize.Min),
                 cultures,
                 Dux.Wrap(new(Spacing : 8, RunSpacing : 8),
-                    Fluent.Button(GalleryText.Get("Toggle first day of week"), () => Preview.Options = Preview.Options with
+                    Widget.Button(GalleryText.Get("Toggle first day of week"), () => Preview.Options = Preview.Options with
                     { FirstDayOfWeek = (Preview.Options.FirstDayOfWeek ?? Preview.Options.System!.FirstDayOfWeek) == DayOfWeek.Sunday ? DayOfWeek.Monday : DayOfWeek.Sunday }),
-                    Fluent.Button(GalleryText.Get("Toggle text direction"), () => Preview.Options = Preview.Options with
+                    Widget.Button(GalleryText.Get("Toggle text direction"), () => Preview.Options = Preview.Options with
                     { RightToLeft = !(Preview.Options.RightToLeft ?? Preview.Options.System!.RightToLeft) }),
-                    Fluent.Button(GalleryText.Get("Toggle date digits"), () => { _latin = !_latin; ChangeCulture(_culture); }),
-                    Fluent.Button(GalleryText.Get("Toggle weekend colors"), () => Preview.Options = Preview.Options with
+                    Widget.Button(GalleryText.Get("Toggle date digits"), () => { _latin = !_latin; ChangeCulture(_culture); }),
+                    Widget.Button(GalleryText.Get("Toggle weekend colors"), () => Preview.Options = Preview.Options with
                     { DayColors = new(Enabled : Preview.Options.DayColors?.Enabled == false) }),
-                    Fluent.Button(GalleryText.Get("Toggle unavailable dates"), ToggleAvailability),
-                    Fluent.Button(GalleryText.Get("Clear selection"), () => { _single.Value = null; _selectedRange.Value = null;
+                    Widget.Button(GalleryText.Get("Toggle unavailable dates"), ToggleAvailability),
+                    Widget.Button(GalleryText.Get("Clear selection"), () => { _single.Value = null; _selectedRange.Value = null;
                         if (Preview is UiRangeCalendarWidget calendar) calendar.CancelPendingSelection(); })),
-                WrapCalendar(Fluent.Body1(() => GalleryText.Format("Selected dates: {0}", SelectionCaption()))),
-                WrapCalendar(Fluent.Caption1(() => _status.Value)),
-                Fluent.Body1(range ? GalleryText.Get("Choose two dates to set a range. Use the arrow keys to move, then press Enter to select. Escape cancels the pending start date.")
+                WrapCalendar(Widget.Text(() => GalleryText.Format("Selected dates: {0}", SelectionCaption()))),
+                WrapCalendar(Widget.Text(() => _status.Value)),
+                Widget.Text(range ? GalleryText.Get("Choose two dates to set a range. Use the arrow keys to move, then press Enter to select. Escape cancels the pending start date.")
                     : GalleryText.Get("Use arrow keys to move focus. Select with Enter, Space, or a click. Change the month with Page Up or Page Down, and the year with Shift and either key. Select the year or month heading to open its wheel.")),
                 sampleView);
         }

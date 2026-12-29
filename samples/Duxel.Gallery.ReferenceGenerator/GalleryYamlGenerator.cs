@@ -52,9 +52,11 @@ public sealed class GalleryYamlGenerator : IIncrementalGenerator
                     string.Join(" or ", names.Select(n => n.Split('.')[0]).Append("Dux").Append("Fluent").Distinct().Select(Literal)) + ";")
                 .AppendLine("    internal (string Type, bool Input)? ReferenceType(string name) => name switch\n    {");
             var constructors = new StringBuilder();
+            var referenceNames = new List<string>();
             foreach (var name in sets.ReferenceNames.OrderBy(s => s, StringComparer.Ordinal))
             {
                 if (sets.ReferenceType(name) is not { } reference) continue;
+                referenceNames.Add(name);
                 source.AppendLine($"        {Literal(name)} => ({Literal(reference.Type)}, {Bool(reference.Input)}),");
                 if (!reference.Input)
                     constructors.AppendLine($"        {Literal(reference.Type)} => new {reference.Type}(),");
@@ -62,6 +64,7 @@ public sealed class GalleryYamlGenerator : IIncrementalGenerator
             source.AppendLine("        _ => null\n    };")
                 .AppendLine("    internal static object? CreateState(string type) => type switch\n    {")
                 .Append(constructors).AppendLine("        _ => null\n    };")
+                .AppendLine($"    internal static readonly string[] ReferenceNames = {Strings(referenceNames)};")
                 .AppendLine($"    private static readonly string[] Names = {Strings(names)};")
                 .AppendLine("    internal bool HasWidget(string name) => Array.BinarySearch(Names, name, StringComparer.Ordinal) >= 0;")
                 .AppendLine("    internal DslFactory[] Factories(string name) => name switch\n    {");

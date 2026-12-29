@@ -1,9 +1,14 @@
 using Duxel.Core;
 
+[assembly: UiWidgetThemeExport(typeof(Duxel.Material3.Material3Theme), nameof(Duxel.Material3.Material3Theme.Widgets), 20)]
+
 namespace Duxel.Material3;
 
 public static partial class Material3Theme
 {
+    public static UiWidgetThemeInfo Widgets { get; } = new("Material 3", OperatingSystem.IsAndroid(),
+        static (scheme, _) => scheme == UiSystemColorScheme.Dark ? Dark : Light);
+
     public static UiCompiledDesign Light => Create(LightColors);
     public static UiCompiledDesign Dark => Create(DarkColors, dark: true);
 
@@ -12,6 +17,7 @@ public static partial class Material3Theme
         var theme = (dark ? UiTheme.ImGuiDark : UiTheme.ImGuiLight) with
         {
             DesignPalette = new Palette(colors),
+            WidgetSet = Material.WidgetSet.Instance,
             DefaultTextMotion = UiTextMotion.Static
         };
         theme.FluentColorScheme = dark ? UiFluentColorScheme.Dark : UiFluentColorScheme.Light;

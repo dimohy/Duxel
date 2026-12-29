@@ -30,21 +30,13 @@ public sealed unsafe partial class VulkanRendererBackend
             return;
         var scale = VectorSceneScale(output.Scene, output.Width, output.Height, output.Camera);
         var view = VectorSceneView(output.Scene, output.Width, output.Height, output.Camera);
-        var maximumScale = MathF.Max(scale.X, scale.Y);
         var targets = new VectorStrokeTarget[programs.Count];
         long totalBytes = 0;
         for (var i = 0; i < programs.Count; i++)
         {
             var program = programs[i];
-            var bounds = program.Bounds;
-            if (bounds.X > view.X + view.Width + 1 / scale.X || bounds.Y > view.Y + view.Height + 1 / scale.Y
-                || bounds.X + bounds.Width < view.X - 1 / scale.X || bounds.Y + bounds.Height < view.Y - 1 / scale.Y)
-                continue;
-            var positional = Math.Ceiling(Math.Sqrt(3d * program.MaximumDifference * maximumScale));
-            var deviceRadius = (double)program.MaximumRadius * maximumScale;
-            var angle = deviceRadius == 0 ? Math.PI : 2 * Math.Asin(Math.Sqrt(Math.Min(.25 / deviceRadius, 2) / 2));
-            var angular = Math.Ceiling(Math.PI / angle);
-            var capacity = checked((uint)(6 * (Math.Max(1, positional) + Math.Max(1, angular) + 3) * program.WorkFactor));
+            var capacity = Core.UiVectorSurface.StrokeCapacity(program, view, scale);
+            if (capacity == 0) continue;
             targets[i] = new()
             {
                 Count = (uint)program.PrimitiveCount,

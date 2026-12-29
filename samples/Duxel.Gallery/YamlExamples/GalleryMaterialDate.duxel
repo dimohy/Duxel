@@ -1,6 +1,6 @@
 schema: 1
 screen: GalleryMaterialDate
-using: [Dux, Material]
+using: [Material]
 state:
   Day: ""
 view:

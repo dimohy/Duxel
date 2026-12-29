@@ -308,6 +308,17 @@ internal static partial class WindowsImeOwnershipTests
                             prefix + " / removed inputs retain no pending commit, live hidden inputs consume theirs, and removal cancels the native session");
                     ime.SetCompositionOwner(null);
                 }
+        // Each wheel packet has its own screen position, even without an intervening mouse move.
+        platform.PollEvents();
+        Send(0x0200, 0, 305 | (155 << 16));
+        Send(0x020A, 15u << 16, PresentationTestPlatform.WheelScreenPoint(platform.WindowHandle, new(47, 123)));
+        Send(0x02A3);
+        Send(0x020E, unchecked((uint)-60 << 16), PresentationTestPlatform.WheelScreenPoint(platform.WindowHandle, new(238, 94)));
+        var wheels = platform.Input.Snapshot.OrderedInputs!.Where(p => p.MouseWheel != 0 || p.MouseWheelHorizontal != 0).ToArray();
+        check(wheels is [{ MouseWheel: .125f, MouseWheelHorizontal: 0, MousePosition: { X: 47, Y: 123 } },
+                { MouseWheel: 0, MouseWheelHorizontal: -.5f, MousePosition: { X: 238, Y: 94 } }],
+            "Win32 wheel messages target their own client positions after a stale pointer or WM_MOUSELEAVE");
+        platform.PollEvents();
         VerifyCodeCompletion(platform, ime, check);
         RunNativeInputTime(platform, check);
         RunNativeInputRepetition(platform, check);

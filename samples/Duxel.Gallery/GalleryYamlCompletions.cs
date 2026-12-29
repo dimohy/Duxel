@@ -41,8 +41,8 @@ internal static class GalleryYamlCompletions
 
     private sealed class Candidates(GalleryYamlCursor cursor, DslComponent? component)
     {
-        private readonly HashSet<string> _imports = (cursor.Document.Optional("using") as DslList)?.Items
-            .OfType<DslValue>().Select(n => n.Text).ToHashSet(StringComparer.Ordinal) ?? [];
+        private readonly HashSet<string>? _imports = (cursor.Document.Optional("using") as DslList)?.Items
+            .OfType<DslValue>().Select(n => n.Text).ToHashSet(StringComparer.Ordinal);
 
         private bool Present(string name) => cursor.Mapping is { } map && (map.Items.ContainsKey(name) || map.Items.ContainsKey("$" + name));
 
@@ -50,7 +50,7 @@ internal static class GalleryYamlCompletions
         {
             var path = cursor.Path;
             if (path is ["using", "-"])
-                return Groups.Where(name => !_imports.Contains(name)).Select(name => new UiCodeCompletion(name, name, "using"));
+                return Groups.Where(name => _imports?.Contains(name) != true).Select(name => new UiCodeCompletion(name, name, "using"));
             if (path.Length == 0 && cursor.IsKey)
             {
                 var fields = cursor.Document.Items.ContainsKey("component")
@@ -58,6 +58,7 @@ internal static class GalleryYamlCompletions
                     : ["schema", "screen", "using", "state", "view"];
                 return fields.Where(name => !Present(name)).Select(key => Key(key, "Duxel YAML"));
             }
+            if (!cursor.IsKey && path is ["state", _, "type"]) return StateTypes();
             if (path is not ["view", ..]) return [];
             var last = path[^1];
             if (last is "view" or "children" or "child" || path is [.., "children", "-"])
@@ -143,7 +144,7 @@ internal static class GalleryYamlCompletions
             "onClick" or "onValueChangeFinished" or "onTextLayout" => "Action",
             "child" => "UiWidget",
             "children" => "UiWidget[]",
-            "preserveLineBreaks" or "reverseVertical" or "allowMouseContentDrag" or "stableScrollbarGutter" or "clipToBounds" => "bool",
+            "preserveLineBreaks" or "reverseVertical" or "allowMouseContentDrag" or "stableScrollbarGutter" or "ownsWheelInput" or "clipToBounds" => "bool",
             _ => widget
         };
 
@@ -167,38 +168,56 @@ internal static class GalleryYamlCompletions
             _ => field.Kind.ToString()
         };
 
+        private static bool Available(string name) => Array.BinarySearch(Names, name, StringComparer.Ordinal) >= 0;
+
         private string? Resolve(string key)
         {
-            if (key == component?.Name) return key;
-            if (key.Contains('.')) return Array.BinarySearch(Names, key, StringComparer.Ordinal) >= 0 ? key : null;
-            foreach (var group in _imports)
+            if (key.Contains('.')) return Available(key) ? key : null;
+            var matches = DslCompiler.ShortNameCandidates(key, _imports, key == component?.Name, Available);
+            return matches.Length == 1 ? key == component?.Name ? key : matches[0] : null;
+        }
+
+        private IEnumerable<(string Name, string Label)> ScopedNames(string[] names, bool widgets)
+        {
+            bool qualified = cursor.Prefix.Contains('.') || _imports?.Count == 0;
+            foreach (var group in names.GroupBy(Short, StringComparer.Ordinal))
             {
-                var name = group + "." + key;
-                if (Array.BinarySearch(Names, name, StringComparer.Ordinal) >= 0) return name;
+                var matches = qualified ? [] : DslCompiler.ShortNameCandidates(group.Key, _imports,
+                    widgets && component?.Name == group.Key, widgets ? Available : key => Sets.ReferenceType(key) is not null);
+                foreach (var name in group)
+                {
+                    bool match = matches.Contains(name, StringComparer.Ordinal);
+                    if (!qualified && _imports is not null && !match) continue;
+                    var label = match && matches.Length == 1 ? group.Key : name;
+                    if (label.StartsWith(cursor.Prefix, StringComparison.OrdinalIgnoreCase)) yield return (name, label);
+                }
             }
-            return null;
+        }
+
+        private IEnumerable<UiCodeCompletion> StateTypes()
+        {
+            foreach (var type in DslCompiler.StateTypes.Keys)
+                yield return new(type, type.EndsWith('?') ? $"'{type}'" : type, "state");
+            foreach (var (name, label) in ScopedNames(DslWidgetSets.ReferenceNames, widgets: false))
+            {
+                // References supplied by the app are unavailable in the playground.
+                if (Sets.ReferenceType(name) is { Input: false } or { Type: GalleryYamlRuntime.ShaderBrushType })
+                    yield return new(label, label, Group(name));
+            }
         }
 
         private IEnumerable<UiCodeCompletion> Widgets()
         {
-            var qualified = cursor.Prefix.Contains('.') || _imports.Count == 0;
-            var available = qualified ? Names : Names.Where(name => _imports.Contains(Group(name)));
-            foreach (var group in available.GroupBy(Short, StringComparer.Ordinal))
+            foreach (var (name, label) in ScopedNames(Names, widgets: true))
             {
-                var qualify = qualified || group.Count() > 1;
-                foreach (var name in group)
+                var detail = Group(name);
+                if (cursor.HasColon) yield return new(label, label, detail);
+                else
                 {
-                    var label = qualify ? name : group.Key;
-                    if (!label.StartsWith(cursor.Prefix, StringComparison.OrdinalIgnoreCase)) continue;
-                    var detail = Group(name);
-                    if (cursor.HasColon) yield return new(label, label, detail);
-                    else
-                    {
-                        var body = Template(name);
-                        var insert = label + ": " + body;
-                        var offset = body == "{}" ? insert.Length - 1 : insert.Length;
-                        yield return MappingEntry(label, insert, detail, offset);
-                    }
+                    var body = Template(name);
+                    var insert = label + ": " + body;
+                    var offset = body == "{}" ? insert.Length - 1 : insert.Length;
+                    yield return MappingEntry(label, insert, detail, offset);
                 }
             }
             if (component is not null) yield return Key(component.Name, "component");
@@ -206,12 +225,19 @@ internal static class GalleryYamlCompletions
 
         private string Template(string name)
         {
-            var text = _imports.Contains("Material") && !_imports.Contains("Fluent") ? "Material.Text" : "Fluent.Text";
+            var text = Resolve("Text") switch
+            {
+                "Widget.Text" when component?.Name != "Text" => "Text",
+                "Material.Text" => "Material.Text",
+                "Glass.Text" => "Glass.Text",
+                "Fluent.Text" => "Fluent.Text",
+                _ => "Widget.Text"
+            };
             var child = "{ " + text + ": { text: \"Duxel\" } }";
-            if (name is "Fluent.Button" or "Material.Button")
+            if (name is "Widget.Button" or "Fluent.Button" or "Material.Button")
                 return "{ label: " + GallerySample.String(GalleryText.Get("Save")) + ", onClick: Save }";
             if (name == "Dux.MarkdownLabel") return "{ markdown: \"**Duxel**\" }";
-            if (name is "Fluent.Text" or "Material.Text" or "Fluent.Badge") return "{ text: \"Duxel\" }";
+            if (name is "Widget.Text" or "Fluent.Text" or "Material.Text" or "Fluent.Badge") return "{ text: \"Duxel\" }";
             if (name is "Dux.Column" or "Dux.Row" or "Dux.Wrap" or "Dux.Stack") return "[ " + child + " ]";
             if (name == "Dux.Padding") return "{ all: 12, child: " + child + " }";
             if (name == "Fluent.Card") return "{ title: \"Duxel\", child: " + child + " }";
@@ -232,7 +258,7 @@ internal static class GalleryYamlCompletions
             var name = key.TrimStart('$');
             var value = name switch
             {
-                "schema" => "1", "screen" => "MyScreen", "using" => "[Dux, Fluent]",
+                "schema" => "1", "screen" => "MyScreen", "using" => "[]",
                 "children" => "[]", "child" or "options" or "state" => "{}",
                 "spacing" or "runSpacing" or "all" => "12", "width" => "240", "height" => "80",
                 "label" or "text" or "title" or "headline" or "supportingText" or "markdown" => "\"\"",
@@ -257,7 +283,7 @@ internal static class GalleryYamlCompletions
 
         private IEnumerable<UiCodeCompletion> States(DslParameter field)
         {
-            foreach (var state in DslCompiler.DeclaredSymbols(cursor.Document, Sets))
+            foreach (var state in DslCompiler.DeclaredSymbols(cursor.Document, Sets, _imports))
             {
                 if (field.Kind == DslParameterKind.Reference && (state.ComponentInput is not null ||
                     state.ReferenceType != field.CSharpType)) continue;
@@ -296,7 +322,7 @@ internal static class GalleryYamlCompletions
                 "axis" => Enum.GetNames<UiScrollAxis>(),
                 "fit" => Enum.GetNames<UiStackFit>(),
                 "easing" => Sets.AnimationEasings,
-                "reverseVertical" or "allowMouseContentDrag" or "stableScrollbarGutter" or "preserveLineBreaks" or "clipToBounds" => ["true", "false"],
+                "reverseVertical" or "allowMouseContentDrag" or "stableScrollbarGutter" or "ownsWheelInput" or "preserveLineBreaks" or "clipToBounds" => ["true", "false"],
                 _ when field is { Kind: DslParameterKind.Enum } => field.EnumValues,
                 _ when field?.Type == DslType.Bool => ["true", "false"],
                 _ => []

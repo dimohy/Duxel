@@ -1,15 +1,14 @@
 schema: 1
 screen: GalleryGrid
-using: [Dux, Fluent]
 view:
   Column:
     - $spacing: 18
     - Wrap:
         - $spacing: 8
         - $runSpacing: 8
-        - Badge: { text: "Open" }
-        - Badge: { text: "In progress" }
-        - Badge: { text: "Complete" }
+        - Text: { text: "Open" }
+        - Text: { text: "In progress" }
+        - Text: { text: "Complete" }
     - UniformGrid:
         - $columns: 2
         - $spacing: 8

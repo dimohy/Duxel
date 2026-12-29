@@ -1,4 +1,5 @@
 using Duxel.Core;
+using Duxel.Dsl.Generator;
 using Duxel.Gallery;
 using Duxel.Material3;
 using Duxel.Scenes;
@@ -93,11 +94,12 @@ internal static class GalleryWorkflowTests
                 "colored runs mix with C# syntax and Korean Markdown without additional whitespace");
         var known = gallery.PageTitles.ToArray();
         var missing = known.Where(page => (gallery.NavigationKindForPage(page) == GalleryDestinationKind.Fluent ||
-            page.StartsWith("Material 3 / ", StringComparison.Ordinal) || page.StartsWith(GlassGallery.Prefix, StringComparison.Ordinal)) &&
+            page.StartsWith("Material 3 / ", StringComparison.Ordinal) || page.StartsWith(GlassGallery.Prefix, StringComparison.Ordinal) ||
+            page.StartsWith(DeskGallery.Prefix, StringComparison.Ordinal)) &&
             gallery.ApisForPage(page).Length == 0).ToArray();
         var broken = known.SelectMany(gallery.ApisForPage).Where(k => GalleryApiIndex.Find(k) is null).ToArray();
         check(missing.Length == 0 && broken.Length == 0,
-            $"All Fluent, Material and Liquid Glass routes map to public APIs ({known.Count(p => gallery.ApisForPage(p).Length > 0)} reference pages). Missing: " +
+            $"All Fluent, Material, Liquid Glass and macOS routes map to public APIs ({known.Count(p => gallery.ApisForPage(p).Length > 0)} reference pages). Missing: " +
             string.Join(", ", missing) + ". Unresolved: " + string.Join(", ", broken));
         var sceneApis = new[] { "Moonlake", "Sprite throughput", "Layers and caching", "Camera and picking",
             "GPU particle simulation", "Motion and easing", BezierPage.PageTitle, WindpostPage.PageTitle, LightGridPage.PageTitle,
@@ -168,6 +170,21 @@ internal static class GalleryWorkflowTests
             check(editor.Preview.Screen?.Name == lesson.File && editor.Preview.Error is null,
                 $"Live YAML renders {lesson.File}: {editor.Preview.Error}");
         }
+        editor.Select("GalleryWidgetSwitch");
+        Settle();
+        var fullEditor = Find("Duxel YAML editor", UiAccessibilityRole.Edit);
+        Click("Generated C#", UiAccessibilityRole.Switch);
+        Settle();
+        var code = Find(GalleryText.CodeViewLabels().AccessibleName, UiAccessibilityRole.Edit);
+        var reducedEditor = Find("Duxel YAML editor", UiAccessibilityRole.Edit);
+        check(code.ReadOnly && code.Value?.Contains("GalleryWidgetSwitch") == true &&
+            code.Bounds.Y < 1100 - 180 && reducedEditor.Id == fullEditor.Id &&
+            reducedEditor.Bounds.Height >= 240 && reducedEditor.Bounds.Height < fullEditor.Bounds.Height,
+            $"Turning on generated C# shows the code below the same editor without scrolling (code starts at {code.Bounds.Y})");
+        Click("Generated C#", UiAccessibilityRole.Switch);
+        Settle();
+        check(Find("Duxel YAML editor", UiAccessibilityRole.Edit).Bounds == fullEditor.Bounds &&
+            !Seen(GalleryText.CodeViewLabels().AccessibleName), "Hiding generated C# restores the editor");
         editor.Select("GalleryMenu");
         Settle();
         Click("Open menu", UiAccessibilityRole.Switch);
@@ -192,6 +209,9 @@ internal static class GalleryWorkflowTests
         editor.Select("GalleryNote");
         Settle();
         var initial = editor.Source;
+        check(!initial.Contains("using:") && !initial.Contains("Widget.") && !initial.Contains("Dux.") &&
+              initial.Contains("Column:") && initial.Contains("TextField:") && initial.Contains("Button:"),
+            "The first runnable YAML example has no imports or factory prefixes");
         var change = initial.Replace("Quick note", "Release summary", StringComparison.Ordinal);
         Click("Duxel YAML editor", UiAccessibilityRole.Edit);
         Frame(idle with { KeyEvents = [new(UiKey.A, true, KeyModifiers.Ctrl)] });
@@ -206,9 +226,12 @@ internal static class GalleryWorkflowTests
         check(clipboard.GetText() == change, "Copy YAML returns the edited source");
         check(Seen("Release summary") && !Seen("Quick note"), "Editing YAML replaces the live title");
         var revision = editor.Preview.Revision;
-        editor.Edit(change.Replace("style:", "typo:", StringComparison.Ordinal));
+        var invalid = change.Replace("onClick: Save", "onClick: Save, typo: 1", StringComparison.Ordinal);
+        int invalidLine = Array.FindIndex(invalid.Split('\n'), line => line.Contains("typo:", StringComparison.Ordinal)) + 1;
+        check(invalidLine > 0, "The malformed YAML fixture adds an unknown button property");
+        editor.Edit(invalid);
         Settle();
-        check(editor.Preview.Error?.Contains("Line 9,") == true && editor.Preview.Revision == revision &&
+        check(editor.Preview.Error?.Contains($"Line {invalidLine},") == true && editor.Preview.Revision == revision &&
               Seen("Release summary"), "Invalid property reports its line and retains the previous surface: " + editor.Preview.Error);
         editor.Edit("");
         Settle();
@@ -343,6 +366,7 @@ internal static class GalleryWorkflowTests
         Click("C#", UiAccessibilityRole.Edit);
         Key(UiKey.End, KeyModifiers.Ctrl);
         var original = Find("C#", UiAccessibilityRole.Edit).Value;
+        check(original?.Contains("return Widget.Button(") == true, "CodeEditor starts with a theme-neutral button");
         CtrlSpace();
         Settle();
         check(Seen("Fluent") && Find("C#", UiAccessibilityRole.Edit).Value == original,
@@ -351,9 +375,11 @@ internal static class GalleryWorkflowTests
         Key(UiKey.A, KeyModifiers.Ctrl);
         Key(UiKey.Backspace);
         CtrlSpace();
-        check(Seen("Fluent") && Seen("UiWidget"), "C# editor also completes on an empty line");
+        check(Seen("Widget") && Seen("Fluent") && Seen("UiWidget"), "C# editor also completes on an empty line");
         Key(UiKey.Enter);
-        Type(".Body1");
+        check(Find("C#", UiAccessibilityRole.Edit).Value == "Widget", "The first suggestion is the common widget API");
+        Key(UiKey.A, KeyModifiers.Ctrl);
+        Type("Fluent.Body1");
         Key(UiKey.Escape);
         Key(UiKey.LeftArrow);
         CtrlSpace();
@@ -361,7 +387,7 @@ internal static class GalleryWorkflowTests
         Key(UiKey.Tab);
         check(Find("C#", UiAccessibilityRole.Edit).Value == "Fluent.Body1",
             "Inserting a member replaces the complete identifier including the suffix");
-        foreach (var method in new[] { "Fluent.TeachingPopover", "Material.FilledTonalIconButton", "Dux.MarkdownLabel" })
+        foreach (var method in new[] { "Widget.Button", "Glass.Button", "Fluent.TeachingPopover", "Material.FilledTonalIconButton", "Dux.MarkdownLabel" })
         {
             Key(UiKey.A, KeyModifiers.Ctrl);
             Type(method[..^2]);
@@ -380,6 +406,9 @@ internal static class GalleryWorkflowTests
             Type(text);
             Settle();
         }
+        Call("Widget.Button(");
+        check(Hint() is { Hint: "string label" } widget && widget.Name.Contains("Widget.Button("),
+            "Widget.Button( shows help for the common button");
         Call("Fluent.Button(");
         check(Hint() is { Hint: "string label" } hint && hint.Name.Contains("Fluent.Button(")
             && hint.Name.Contains("meaningful name"), "Fluent.Button( opens parameter help at label: " + Hint()?.Name);
@@ -733,6 +762,44 @@ internal static class GalleryWorkflowTests
             return source.Remove(result.Start, result.Length).Insert(result.Start, completion.InsertText.Insert(
                 completion.CaretOffset ?? completion.InsertText.Length, "|"));
         }
+        const string common = "schema: 1\nscreen: Demo\nview:\n  ";
+        check(Items(common + "Bu|").Contains("Button") && Items(common + "Co|").Contains("Column") &&
+            Insert(common + "Co|", "Column").Contains("Column: [ { Text:") &&
+            Insert(common + "Bu|", "Button").Contains("Button: { label:") &&
+            Items(common + "Column:\n    - Button: { la| }").Contains("label") &&
+            Items(common + "Widget.Bu|").Contains("Widget.Button"),
+            "With no imports, complete short common names and their properties, and still allow qualification");
+        const string menuScroll = common + "ScrollView:\n    ";
+        check(Items(menuScroll + "owns|").Contains("ownsWheelInput") &&
+            Items(menuScroll + "ownsWheelInput: |").Order().SequenceEqual(["false", "true"]),
+            "ScrollView offers wheel ownership as a boolean without an import");
+        var menu = GalleryYamlDocument.Compile(DslYaml.Parse(menuScroll +
+            "ownsWheelInput: true\n    child: { Text: { text: Menu } }"), new Dictionary<string, DslComponent>());
+        var runtime = new GalleryYamlRuntime(menu, _ => { });
+        try
+        {
+            using var view = runtime.Build(null, null);
+            check(view is UiScrollView { Options.OwnsWheelInput: true },
+                "The Gallery preview applies the same wheel setting as generated code");
+        }
+        finally { runtime.Release(); }
+        const string oneGroup = "schema: 1\nscreen: Demo\nusing: [Glass]\nview:\n  ";
+        check(Items(oneGroup + "Co|").Contains("Column") && Items(oneGroup + "Bu|").Contains("Button") &&
+            Items(oneGroup + "TextFi|").Contains("TextField") &&
+            Items(oneGroup + "Column:\n    - Button: { la| }").Contains("label") &&
+            !Items(oneGroup + "Bu|").Contains("Widget.Button") && Items(oneGroup + "Widget.Bu|").Contains("Widget.Button"),
+            "A theme import keeps short layout and common names available without shadowing explicit controls");
+        check(!Items("using: [Fluent, Widget]\nview:\n  Bu|").Contains("Button") &&
+            !Items("using: []\nview:\n  Co|").Contains("Column"),
+            "Completion requires a qualified widget for explicit ambiguity or an empty import list");
+        const string queue = "using: [Glass]\nstate:\n  Queue: { type: ";
+        check(Items("state: { Bands: { type: Shad| } }") is ["ShaderBrush"] &&
+            Items("using: []\nstate: { Bands: { type: Shad| } }").Length == 0 &&
+            Items("using: []\nstate: { Bands: { type: Dux.Shad| } }") is ["Dux.ShaderBrush"] &&
+            Items(queue + "Toa| }") is ["Toaster"] &&
+            Items(queue + "Toaster }\nview:\n  Toaster: { toaster: { ref: | } }") is ["Queue"] &&
+            Insert(queue + "str|ing? }", "string?") == queue + "'string?'| }",
+            "State types and references follow the same short names and strict imports as the compiler");
         check(Insert(fluent + "Button:|", "label") == fluent + "Button: { label: \"|\" }" &&
               Insert(fluent + "Text: { style:Ti| }", "Title2") == fluent + "Text: { style: Title2| }" &&
               Insert("using: [Dux]\nview: |", "MarkdownLabel") == "using: [Dux]\nview: { MarkdownLabel: { markdown: \"**Duxel**\" }| }",
@@ -981,13 +1048,17 @@ internal static class GalleryWorkflowTests
                     fixture.Capture(Draw, idle with { LeftMouseReleased = true });
                     fixture.Capture(Draw, idle with { KeyEvents = [new(UiKey.End, true, KeyModifiers.Ctrl)] });
                     fixture.Capture(Draw, idle with { KeyEvents = [new(UiKey.End, false, KeyModifiers.Ctrl)] });
-                    fixture.Capture(Draw, idle with { CharEvents = ((editor.Source.EndsWith('\n') ? "" : "\n") + "    - Input: { ")
-                        .Select(c => new UiCharEvent(c)).ToArray() });
+                    const string partialField = "    - TextField: { ";
+                    var suffix = (editor.Source.EndsWith('\n') ? "" : "\n") + partialField;
+                    var draft = editor.Source + suffix;
+                    fixture.Capture(Draw, idle with { CharEvents = suffix.Select(c => new UiCharEvent(c)).ToArray() });
                     pixels = fixture.Capture(Draw, idle);
                     fixture.WriteCapturePng(Path.Combine(directory, $"suggest-{label}.png"), pixels);
-                    var expected = GalleryText.Format("Line {0}, column {1} · {2}", 13, editor.CodeEditor!.Column,
+                    int line = draft.Count(c => c == '\n') + 1, column = partialField.Length + 1;
+                    var expected = GalleryText.Format("Line {0}, column {1} · {2}", line, column,
                         GalleryText.Format("Finish the open collection with {0}.", "}"));
-                    check(editor.Preview.Error == expected,
+                    check(editor.Source == draft && editor.CodeEditor!.Line == line && editor.CodeEditor.Column == column &&
+                        editor.Preview.Error == expected,
                         $"Incomplete YAML points to the real caret and names the missing brace ({editor.Preview.Error})");
                     var choices = tree.CaptureSnapshot().Elements.Select(e => e.Node)
                         .Where(n => !n.Offscreen && n.Name is "label" or "maxLength" or "onTextLayout").ToArray();

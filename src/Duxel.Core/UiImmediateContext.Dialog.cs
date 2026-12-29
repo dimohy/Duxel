@@ -220,7 +220,7 @@ public sealed partial class UiImmediateContext
             var shadow = input.Shadow ??= new(shadowOptions);
             shadow.Options = shadowOptions;
             if (options.MotionEnabled)
-                motionCapture = BeginInteractivePaintGroup(input.SurfacePaint ??= new(), shadow.Options.PaintBounds(bounds));
+                motionCapture = BeginInteractivePaintGroup(input.SurfacePaint ??= new(), DialogCaptureBounds(shadow.Options.PaintBounds(bounds)));
             if (motionActive)
                 motionCoordinates = BeginWidgetAffineSpace(matrix, motion.Scale, viewport, rasterScale: 1);
             if (effect is not null)

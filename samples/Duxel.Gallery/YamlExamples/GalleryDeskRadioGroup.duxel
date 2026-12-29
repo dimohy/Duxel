@@ -1,0 +1,13 @@
+schema: 1
+screen: GalleryDeskRadioGroup
+using: [Glass]
+state:
+  Mode: { type: 'string?', initial: auto }
+view:
+  RadioGroup:
+    label: "Appearance"
+    selection: { bind: Mode }
+    items:
+      - { value: auto, label: "Automatic" }
+      - { value: light, label: "Light mode" }
+      - { value: dark, label: "Dark mode" }

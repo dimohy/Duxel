@@ -2611,7 +2611,7 @@ Note	메모	メモ	笔记
 Volume	음량	音量	音量
 Contact	연락처	連絡先	联系人
 A live note	메모 입력과 표시	メモの入力と表示	输入并显示笔记
-Edit the title or $spacing. Type into the preview to see bind and read share the same value.	제목이나 $spacing 값을 바꿔 보세요. 미리보기에서 메모를 입력하면 bind로 바꾼 값을 read로 바로 읽어 표시합니다.	見出しや $spacing を変えてみましょう。プレビューで入力すると bind で更新した値が read で表示されます。	更改标题或 $spacing。在预览中输入，查看 bind 更新的值如何通过 read 显示。
+Start with Column and Button. No imports are needed. Type a note and switch themes.	Column과 Button은 바로 쓸 수 있어요. 미리보기에서 메모를 입력한 뒤 테마를 바꿔 보세요.	Column と Button はそのまま使えます。プレビューでメモを入力してテーマを切り替えましょう。	直接使用 Column 和 Button，无需导入。在预览中输入笔记，然后切换主题。
 Linked settings	설정값 공유	設定の共有	共享设置
 Set Level to 70 or change step. The slider and progress bar read the same state.	Level을 70으로 바꾸거나 step을 조절해 보세요. 슬라이더와 진행률 표시줄이 같은 값을 읽습니다.	Level を 70 にしたり step を変えたりします。スライダーと進捗バーは同じ状態を読み取ります。	将 Level 改为 70 或调整 step。滑块和进度条读取同一个状态。
 Editing a document	문서 편집	文書の編集	编辑文档
@@ -2625,10 +2625,10 @@ Flip the switch to open the menu. Edit choices to change the commands.	스위치
 Flexible rows	너비가 바뀌는 행	幅が変わる行	弹性行布局
 Change the padding and flex values. Drag the divider to see which child takes the extra space.	여백과 flex 값을 바꾼 뒤 경계선을 끌어 보세요. 어떤 위젯이 남는 공간을 채우는지 확인할 수 있습니다.	余白や flex を変更して仕切りをドラッグし、残りの空間を使う子を確認します。	调整内边距和 flex，再拖动分隔线，观察哪个组件占用剩余空间。
 Wrap and grid	자동 줄바꿈과 그리드	折り返しとグリッド	换行与网格
-Change columns to 1 or 3. Compare the grid with the badges that wrap to fit.	columns를 1이나 3으로 바꾸세요. 그리드와 너비에 맞춰 줄이 바뀌는 배지를 비교해 보세요.	columns を 1 または 3 に変え、幅で折り返すバッジとグリッドを比較します。	将 columns 改为 1 或 3。比较网格与自动换行的徽章。
+Change columns to 1 or 3. Compare the grid with the labels that wrap to fit.	columns를 1이나 3으로 바꿔 보세요. 그리드와 너비에 맞춰 줄이 바뀌는 글자를 비교해 보세요.	columns を 1 または 3 に変え、幅で折り返すラベルとグリッドを比較します。	将 columns 改为 1 或 3。比较网格与自动换行的标签。
 A scrollable panel	스크롤 패널	スクロールパネル	滚动面板
 Increase the height until all the controls fit without scrolling.	스크롤 없이 모든 위젯이 보일 때까지 높이를 늘려 보세요.	スクロールなしで全体が見えるまで高さを増やします。	增加高度，直至所有控件均无需滚动即可显示。
-Move a badge	배지 움직이기	バッジを動かす	移动徽章
+Move a button	버튼 움직이기	ボタンを動かす	移动按钮
 Toggle the switch, then try a different rotation or durationMs.	스위치를 켜고 끈 뒤 rotation이나 durationMs를 바꿔 보세요.	スイッチを切り替えてから rotation や durationMs を変えてみましょう。	切换开关，再更改 rotation 或 durationMs。
 Each card has its own pin. The switches below share the connection bindings.	카드마다 고정 여부를 따로 지정할 수 있습니다. 아래쪽 스위치와 각 카드는 같은 연결 상태를 사용합니다.	カードごとにピン留めでき、下のスイッチと接続状態を共有します。	各卡片可独立固定，并与下方开关共享连接状态。
 A reusable component	컴포넌트 재사용	コンポーネントの再利用	复用组件
@@ -2850,8 +2850,8 @@ Expected a sequence.	여러 항목을 나열하려면 줄마다 - 기호로 시�
 Expected a scalar value.	여기에는 문자열이나 숫자처럼 값 하나를 입력하세요.	文字列や数値などの値を 1 つ入力してください。	请在此处输入单个值，例如字符串或数字。
 Check the value and its indentation.	입력한 값과 들여쓰기를 확인하세요.	値とインデントを確認してください。	请检查输入值和缩进。
 While parsing a node, did not find expected node content.	입력한 값과 들여쓰기를 확인하세요.	値とインデントを確認してください。	请检查输入值和缩进。
-Type Fluent.Button( to see the current parameter. Ctrl+Space lists methods or named arguments. Enter or Tab inserts a suggestion. Esc closes it. Ctrl+Shift+Space reopens parameter help and Alt+↑/↓ switches overloads.	Fluent.Button(을 입력하면 현재 인자가 강조됩니다. Ctrl+Space로 메서드나 인자 이름을 찾고 Enter 또는 Tab으로 넣습니다. Esc로 닫은 인자 안내는 Ctrl+Shift+Space로 다시 열고, Alt+↑/↓로 다른 호출 형식을 봅니다.	Fluent.Button( と入力すると現在の引数が強調されます。Ctrl+Space でメソッドや引数名を表示し、Enter または Tab で挿入します。Esc で閉じ、Ctrl+Shift+Space で引数のヒントを再表示します。Alt+↑/↓ でオーバーロードを切り替えます。	输入 Fluent.Button( 可突出显示当前参数。按 Ctrl+Space 查看方法或命名参数，按 Enter 或 Tab 插入。按 Esc 关闭，按 Ctrl+Shift+Space 再次显示参数提示，按 Alt+↑/↓ 切换重载。
-This example includes parameter help for three methods. The Gallery uses the complete API catalog.	이 예제는 메서드 세 개에 인자 안내를 제공합니다. 갤러리에서는 전체 API 목록을 사용합니다.	この例では 3 つのメソッドの引数を案内します。ギャラリーでは API 一覧全体を使用します。	此示例为三个方法提供参数提示。库中使用完整的 API 目录。
+Type Widget.Button( to see the current parameter. Ctrl+Space lists methods or named arguments. Enter or Tab inserts a suggestion. Esc closes it. Ctrl+Shift+Space reopens parameter help and Alt+↑/↓ switches overloads.	Widget.Button(을 입력하면 현재 인자를 강조해 보여 줍니다. Ctrl+Space로 메서드나 인자 이름을 찾고 Enter 또는 Tab으로 넣습니다. Esc로 닫은 인자 안내는 Ctrl+Shift+Space로 다시 열고, Alt+↑/↓로 다른 호출 형식을 봅니다.	Widget.Button( と入力すると現在の引数が強調されます。Ctrl+Space でメソッドや引数名を表示し、Enter または Tab で挿入します。Esc で閉じ、Ctrl+Shift+Space で引数のヒントを再表示します。Alt+↑/↓ でオーバーロードを切り替えます。	输入 Widget.Button( 可突出显示当前参数。按 Ctrl+Space 查看方法或命名参数，按 Enter 或 Tab 插入。按 Esc 关闭，按 Ctrl+Shift+Space 再次显示参数提示，按 Alt+↑/↓ 切换重载。
+This example includes parameter help for five methods. The Gallery uses the complete API catalog.	이 예제에서는 메서드 다섯 개의 인자를 안내합니다. 갤러리에서는 전체 API 목록을 사용합니다.	この例では 5 つのメソッドの引数を案内します。ギャラリーでは API 一覧全体を使用します。	此示例为五个方法提供参数提示。库中使用完整的 API 目录。
 Read the visible signature and the range of its active parameter. The value is null when the hint is closed.	화면에 표시된 호출 형식과 현재 인자의 범위를 읽습니다. 안내가 닫히면 null입니다.	表示中のシグネチャと現在の引数の範囲を読み取ります。ヒントが閉じているときは null です。	读取当前签名及活动参数的范围。提示关闭时为 null。
 Return the overloads for the call at the caret. Ctrl+Shift+Space requests help again.	커서가 있는 호출의 오버로드를 반환합니다. Ctrl+Shift+Space를 누르면 안내를 다시 요청합니다.	カーソル位置の呼び出しに対応するオーバーロードを返します。Ctrl+Shift+Space で再表示します。	返回光标所在调用的重载。按 Ctrl+Shift+Space 可重新请求提示。
 Count UTF-16 code units from the start of Label to the active parameter.	Label의 시작부터 현재 인자까지 UTF-16 코드 단위로 센 위치입니다.	Label の先頭から現在の引数までの位置を UTF-16 単位で指定します。	以 UTF-16 代码单元指定当前参数在 Label 中的起始位置。
@@ -2905,11 +2905,13 @@ Add lantern	등불 놓기	ランタンを置く	放置灯笼
 Remove lanterns	등불 모두 치우기	ランタンをすべて片付ける	收起所有灯笼
 Liquid Glass	Liquid Glass	Liquid Glass	Liquid Glass
 Page transitions	페이지 전환	ページ切り替え	页面过渡
+Example filter	예제 필터	サンプルのフィルター	示例筛选
+Filter examples	예제 필터 선택	サンプルを絞り込む	筛选示例
 All themes	모든 테마	すべてのテーマ	所有主题
 Shared controls	공통 항목	共通項目	通用项目
+{0} widgets across three themes	세 테마의 위젯 {0}개	3 テーマのウィジェット {0} 件	三种主题共 {0} 个控件
 Widget theme	위젯 테마	ウィジェットのテーマ	控件主题
 Choose a widget theme	위젯 테마 선택	テーマを選択	选择控件主题
-Liquid Glass · Widgets {0} · Effects {1}	Liquid Glass · 위젯 {0}개 · 효과 {1}개	Liquid Glass · ウィジェット {0} · 効果 {1}	Liquid Glass · 小部件 {0} · 特效 {1}
 Play	재생	再生	播放
 Size and tint	크기와 색 농도	サイズと色の濃さ	大小与色调
 Share	공유	共有	分享
@@ -3094,7 +3096,7 @@ Slide past the threshold or press Enter. Release early to see the handle spring 
 Move across the toolbar to reveal labels. Use the arrow keys to move focus.	도구 모음 위로 포인터를 옮겨 이름을 확인하세요. 방향키로도 이동할 수 있습니다.	ツールバーにポインターを合わせると名前が表示されます。矢印キーで移動できます。	在工具栏上移动指针查看名称，也可以用方向键移动焦点。
 Move the lens by tapping a segment, dragging or using the arrow keys.	항목을 누르거나 렌즈를 끌어 보세요. 방향키로도 옮길 수 있습니다.	項目をタップするか、レンズをドラッグします。矢印キーでも移動できます。	点按选项、拖动透镜或用方向键移动透镜。
 Hover over the card to light up the badge and follow the moving highlight.	카드 위에 포인터를 올리고 배지의 글자가 어떻게 움직이는지 보세요.	カードにポインターを合わせ、バッジの文字の動きを見てください。	将指针悬停在卡片上，观察徽章文字的移动速度。
-Compare two frosted cards. Follow the moving colors through their edges.	두 카드의 가장자리를 통해 움직이는 색이 어떻게 보이는지 비교해 보세요.	2 枚のすりガラスのカードを通して、動く色が縁でどう見えるか比べてください。	比较移动的颜色在两张磨砂卡片边缘呈现的效果。
+Read the weather and calendar on a desktop background. Open Blur to compare refraction effects.	데스크탑 배경에서 날씨와 일정을 확인해 보세요. 흐림 효과 탭에서는 빛이 굴절되는 모습을 비교할 수 있습니다.	デスクトップの背景で天気と予定を確認できます。「ぼかし」タブで屈折の違いを比べてください。	在桌面背景上查看天气和日程，在“模糊”标签页比较折射效果。
 Expand a topic. Use the previous and next controls or keep several answers open.	항목을 펼친 뒤 이전·다음 버튼으로 이동해 보세요. 타일형에서는 여러 답변을 함께 볼 수 있습니다.	項目を開いて前後に移動します。タイル型では複数の回答を同時に開けます。	展开主题后用上一个和下一个按钮切换。平铺式支持同时展开多个回答。
 Drag the lens and watch the value roll. Try the arrow keys, Home and End.	렌즈를 끌어 숫자가 돌아가는 모습을 보세요. 방향키와 Home, End도 써 보세요.	レンズをドラッグして数字の回転を確認し、矢印キーや Home、End も試してください。	拖动透镜观察数字滚动，再试试方向键、Home 和 End。
 Tap or drag the switch. The knob stretches and settles at the selected end.	스위치를 누르거나 끌어 보세요. 손잡이가 늘어났다가 선택한 쪽에 멈춥니다.	スイッチをタップするかドラッグします。つまみが伸びてから選んだ側に収まります。	点按或拖动开关，滑块会拉伸并停在所选的一端。
@@ -3281,7 +3283,6 @@ Undone	실행 취소됨	取り消しました	已撤销
 Band	빛의 띠	光の帯	光带
 Prepare effect	효과 미리 준비	エフェクトを準備	预加载效果
 {0} widgets	위젯 {0}개	ウィジェット {0} 件	{0} 个控件
-{0} widgets across three themes	세 테마의 위젯 {0}개	3 テーマのウィジェット {0} 件	三种主题共 {0} 个控件
 {0} widgets · {1} effect	위젯 {0}개 · 효과 {1}개	ウィジェット {0} 件 · 効果 {1} 件	{0} 个控件 · {1} 个特效
 Edge	테두리	縁	边缘
 Radial	방사형	放射状	径向
@@ -3340,3 +3341,113 @@ Match display size	표시 크기에 맞추기	表示サイズに合わせる	匹
 Magnified detail	부분 확대	細部の拡大	局部放大
 {0} · mip {1} · {2} × {3} px uploaded · {4:N0} B · {5:F1}% less than RGBA8	{0} · 밉 레벨 {1} · 전송 크기 {2} × {3} px · {4:N0} B · RGBA8보다 {5:F1}% 절약	{0} · ミップレベル {1} · 転送 {2} × {3} px · {4:N0} B · RGBA8 より {5:F1}% 削減	{0} · Mip 级别 {1} · 上传 {2} × {3} px · {4:N0} B · 比 RGBA8 节省 {5:F1}%
 No compatible GPU format	이 GPU에서 지원하는 압축 형식이 없습니다.	この GPU に対応する圧縮形式はありません。	此 GPU 不支持这些压缩格式。
+macOS	macOS	macOS	macOS
+macOS 27 · {0} widgets · {1} effect	macOS 27 · 위젯 {0}개 · 효과 {1}개	macOS 27 · ウィジェット {0} 件 · 効果 {1} 件	macOS 27 · {0} 个控件 · {1} 个特效
+Desktop settings	데스크톱 설정	デスクトップ設定	桌面设置
+Window components	창 구성 요소	ウインドウの構成要素	窗口组件
+Light, dark and automatic appearance	라이트 모드, 다크 모드, 자동 설정	ライト、ダーク、自動	浅色、深色和自动模式
+Structure a desktop window	데스크톱 창 구성하기	デスクトップのウインドウを構成	构建桌面窗口
+Appearance settings	화면 모드 설정	外観設定	外观设置
+Duxel settings	Duxel 설정	Duxel 設定	Duxel 设置
+Accent color	강조 색상	アクセントカラー	强调色
+Accessibility settings	손쉬운 사용	アクセシビリティ	辅助功能
+Adjust…	조절…	調整…	调整…
+Allow notifications	알림 허용	通知を許可	允许通知
+Automatic mode	자동	自動	自动
+Blue accent	파란색	ブルー	蓝色
+Calendar view	캘린더 보기	カレンダー表示	日历视图
+Choose a color for selected controls.	선택한 항목에 표시할 색상을 고르세요.	選択した項目の色を選びます。	选择用于突出显示所选项的颜色。
+Choose how much color shows through the sidebar.	사이드바에 강조 색상을 얼마나 진하게 표시할지 조절하세요.	サイドバーの色の濃さを調整します。	调整侧栏中强调色的浓度。
+Color scheme	화면 모드	外観モード	外观
+Dark mode	다크 모드	ダーク	深色
+Display options	표시 옵션	表示オプション	显示选项
+Favorites	즐겨찾기	お気に入り	收藏
+Glass intensity	색상 강도	色の濃さ	色彩强度
+Gray accent	회색	グレー	灰色
+Green accent	초록색	グリーン	绿色
+Increase contrast	대비 증가	コントラストを上げる	增强对比度
+Increment	증가	増やす	增加
+Light mode	라이트 모드	ライト	浅色
+No settings found	검색 결과가 없습니다.	一致する設定がありません。	找不到相应设置。
+Open sheet	시트 열기	シートを開く	打开表单
+Orange accent	주황색	オレンジ	橙色
+Pink accent	분홍색	ピンク	粉色
+Play a sound	알림음 재생	通知音を鳴らす	播放提示音
+Purple accent	보라색	パープル	紫色
+Reduce transparency	투명도 줄이기	透明度を下げる	降低透明度
+Regular spacing	보통	標準	标准
+Search settings	설정 검색	設定を検索	搜索设置
+Show file extensions	파일 확장자 보기	拡張子を表示	显示文件扩展名
+Show recent files	최근 파일 보기	最近のファイルを表示	显示最近使用的文件
+Show sidebar	사이드바 보기	サイドバーを表示	显示侧栏
+Show sidebar title	사이드바 제목 보기	サイドバーのタイトルを表示	显示侧栏标题
+Sidebar spacing	사이드바 항목 간격	サイドバーの項目間隔	侧栏项目间距
+Sidebar tint	사이드바 색상	サイドバーの色合い	侧栏色调
+Spacious	넓게	広め	宽松
+Subtract	감소	減らす	减少
+System accent	시스템 색상	システムカラー	系统颜色
+System accessibility settings take precedence.	시스템의 손쉬운 사용 설정이 우선합니다.	システムのアクセシビリティ設定が優先されます。	系统辅助功能设置优先。
+The window behind this sheet is inactive until you close it.	이 시트를 닫으면 뒤쪽 창을 다시 사용할 수 있습니다.	シートを閉じると背後のウインドウを操作できます。	关闭表单后即可继续操作后方窗口。
+Toggle sidebar	사이드바 표시 전환	サイドバーの表示を切り替える	切换侧栏显示
+Switch between light, dark and system appearance. Changes apply only to this preview.	라이트 모드, 다크 모드 또는 자동을 선택하세요. 이 예제 안에서만 화면 모드가 바뀝니다.	ライト、ダーク、自動を切り替えます。変更はこのプレビューにのみ反映されます。	在浅色、深色和自动模式之间切换。更改仅在此预览中生效。
+Compare button roles and press them to update the counter.	버튼의 모양을 비교하고 각 버튼을 눌러 숫자를 바꿔 보세요.	ボタンの役割による違いを比べ、押してカウンターを更新します。	比较各类按钮，点击按钮更改计数。
+Toggle a desktop preference by clicking the label or pressing Space.	이름을 클릭하거나 스페이스바를 눌러 설정을 켜고 끕니다.	ラベルをクリックするか、スペースキーを押して設定を切り替えます。	点击标签或按空格键切换设置。
+Use the keyboard or pointer to change a setting.	키보드나 마우스로 설정을 바꿔 보세요.	キーボードまたはポインターで設定を変更します。	使用键盘或指针更改设置。
+Drag the thumb or use the arrow keys to adjust a value.	손잡이를 끌거나 방향키를 눌러 값을 조절합니다.	つまみをドラッグするか、矢印キーで値を調整します。	拖动滑块或使用方向键调整数值。
+Switch views with a shared selection indicator.	보기를 바꾸면 선택 표시가 새 항목으로 이동합니다.	表示を切り替えると選択マークも移動します。	切换视图时，选中标记随之移动。
+Type a query and clear it without leaving the search field.	검색어를 입력하고 검색창 안에서 바로 지워 보세요.	検索語を入力し、検索欄から移動せずに消去します。	输入搜索词，在搜索框内直接清除。
+Keep a window title and search field on the same surface.	창 제목과 검색창을 도구 막대에 나란히 배치합니다.	ウインドウのタイトルと検索欄をツールバーに並べます。	将窗口标题与搜索框并排放在工具栏中。
+A tinted navigation panel follows the system contrast and transparency settings.	사이드바의 배경은 시스템의 대비와 투명도 설정에 따라 달라집니다.	サイドバーの背景にはシステムのコントラストと透明度の設定が反映されます。	侧栏背景遵循系统的对比度和透明度设置。
+Collect related settings on one surface.	관련 설정을 한곳에 모아 보여 줍니다.	関連する設定を一つにまとめます。	集中显示相关设置。
+Open a modal sheet and dismiss it with a button or Escape.	시트를 열고 버튼이나 Esc 키로 닫아 보세요.	シートを開き、ボタンまたは Esc キーで閉じます。	打开模态表单，点击按钮或按 Esc 键关闭。
+Compare the heading and body text in the desktop theme.	데스크톱 테마에서 제목과 본문의 글자 모양을 비교해 보세요.	デスクトップテーマの見出しと本文の書体を比べます。	比较桌面主题中标题和正文的样式。
+Metal {0} FPS	Metal {0} FPS	Metal {0} FPS	Metal {0} FPS
+UI FPS excludes idle time. Metal FPS counts presentations per second. With V-Sync off, this can exceed the display refresh rate.	UI FPS는 대기 시간을 빼고 계산합니다. Metal FPS는 1초 동안 Metal이 표시한 프레임 수입니다. V-Sync를 끄면 모니터의 주사율보다 높을 수 있습니다.	UI FPS は待機時間を除いて計算します。Metal FPS は Metal が毎秒表示したフレーム数です。V-Sync がオフの場合、画面のリフレッシュレートを超えることがあります。	UI FPS 不计等待时间。Metal FPS 统计 Metal 每秒呈现的帧数。关闭垂直同步后，此值可能高于显示器的刷新率。
+Red accent	빨간색	レッド	红色
+Yellow accent	노란색	イエロー	黄色
+Liquid Glass tint	Liquid Glass 농도	Liquid Glassの濃さ	Liquid Glass 色调
+Tinted glass	색조 적용	色合い調整	着色
+Key repeat rate	키 반복 속도	キーのリピート速度	按键重复速度
+Delay until repeat	반복 지연 시간	リピート入力認識までの時間	重复前延迟
+Output volume	출력 음량	主音量	输出音量
+Show previews	미리보기 표시	プレビューを表示	显示预览
+Show in Notification Center	알림 센터에 표시	通知センターに表示	在通知中心显示
+Widget themes	위젯 테마 비교	ウィジェットのテーマ比較	比较组件主题
+Edit the settings, then switch themes. The same controls keep your changes.	설정을 바꾸고 테마를 전환해 보세요. 같은 위젯에 입력한 값이 그대로 남습니다.	設定を変更してからテーマを切り替えてください。入力内容は同じウィジェットに保持されます。	更改设置后切换主题。同一组组件会保留您输入的内容。
+Compare widget themes	위젯 테마 선택	ウィジェットのテーマを選択	选择组件主题
+Profile name	프로필 이름	プロフィール名	个人资料名称
+Display name	표시 이름	表示名	显示名称
+Delivery schedule	알림 주기	通知の頻度	通知频率
+Frequency	주기 선택	頻度を選択	选择频率
+Immediately	즉시	すぐに	立即
+Once a day	하루에 한 번	1日に1回	每天一次
+Once a week	일주일에 한 번	週に1回	每周一次
+Volume {0}%	음량 {0}%	音量 {0}%	音量 {0}%
+Notification volume	알림 음량	通知音量	通知音量
+Current level	현재 음량	現在の音量	当前音量
+Applied {0} times	적용 횟수 {0}회	適用回数 {0}回	已应用 {0} 次
+Compare three designs with one set of controls	같은 위젯으로 세 가지 디자인 비교	同じウィジェットで3つのデザインを比較	用同一组组件比较三种设计
+Automatic	자동	自動	自动
+Copies	복사 매수	部数	份数
+Add a copy	한 부 추가	1部増やす	增加一份
+Remove a copy	한 부 줄이기	1部減らす	减少一份
+Folder	폴더	フォルダ	文件夹
+Desktop	데스크탑	デスクトップ	桌面
+No matches	일치하는 항목 없음	一致する項目はありません	无匹配项
+Progress	진행률	進捗状況	进度
+Untitled	무제	名称未設定	未命名
+Document title	문서 제목	書類のタイトル	文稿标题
+Use the arrow keys to select one display mode.	화살표 키로 화면 모드를 선택하세요.	矢印キーで表示モードを選んでください。	使用方向键选择显示模式。
+Type a number or use the arrows to change the number of copies.	숫자를 입력하거나 화살표를 눌러 복사 매수를 바꿔 보세요.	数値を入力するか、矢印で部数を変更してください。	输入数字或用箭头更改份数。
+Type to filter the list or use the arrow to choose a folder.	폴더 이름을 입력해 목록을 좁히거나 화살표를 눌러 폴더를 선택하세요.	入力してリストを絞り込むか、矢印でフォルダを選んでください。	输入名称筛选列表，或点按箭头选择文件夹。
+Move the slider to update the progress bar.	슬라이더를 움직여 진행률을 바꿔 보세요.	スライダを動かして進捗状況を変更してください。	移动滑块以更新进度。
+A document window combines a toolbar and an editable title.	문서 창에서 제목을 바꾸면 도구 막대에 바로 반영됩니다.	書類のタイトルを編集するとツールバーに反映されます。	编辑窗口中的文稿标题，工具栏会同步更新。
+Choose a widget theme above the editor and try changing the controls.	편집기 위에서 위젯 테마를 고르고 위젯을 수정해 보세요.	エディタの上でウィジェットのテーマを選び、ウィジェットを編集してみましょう。	在编辑器上方选择控件主题，然后试着修改控件。
+Common controls	공통 위젯	共通ウィジェット	通用控件
+Try the control, then use the Widget theme menu above the example.	위젯을 사용한 뒤 예제 위의 ‘위젯 테마’를 바꿔 보세요.	操作した後、サンプルの上にある「ウィジェットのテーマ」を切り替えてみましょう。	试用控件后，在示例上方切换“控件主题”。
+Gallery theme	갤러리 테마	ギャラリーのテーマ	图库主题
+Could not save the gallery settings.	갤러리 설정을 저장할 수 없습니다.	ギャラリー設定を保存できませんでした。	无法保存图库设置。
+Buttons, input, selection and progress	버튼, 입력, 선택, 진행 표시	ボタン、入力、選択、進行状況	按钮、输入、选择和进度
+First frame {0} ms	첫 프레임 {0}ms	最初のフレーム {0} ミリ秒	首帧 {0} 毫秒
+Separate related options with a horizontal line.	관련 설정 사이에 가로 구분선을 넣습니다.	関連する設定を横線で区切ります。	用水平线分隔相关设置。
+Liquid Glass controls	Liquid Glass 위젯 그리기	Liquid Glass のコントロール	Liquid Glass 控件

@@ -249,7 +249,7 @@ public sealed partial class UiImmediateContext
         _controlTextBrush = brush;
     }
 
-    internal void PaintTypographyButtonText(string text, UiRect bounds, UiVector2 textSize, UiColor color, float horizontalOffset = 0)
+    internal void PaintTypographyButtonText(string text, UiRect bounds, UiVector2 textSize, UiColor color, float horizontalOffset = 0, float inkGain = 1)
     {
         if (text.Length == 0)
             return;
@@ -260,10 +260,10 @@ public sealed partial class UiImmediateContext
             return;
         var leading = (_controlTypographyHeight - (_controlTypographyMetrics.Ascent + _controlTypographyMetrics.Descent) / _contentScale) / 2;
         var position = new UiVector2(bounds.X + (bounds.Width - textSize.X) / 2 + horizontalOffset, bounds.Y + (bounds.Height - _controlTypographyHeight) / 2 + leading);
-        PaintControlTypographyRun(text, position, color, clip);
+        PaintControlTypographyRun(text, position, color, clip, centered: true, inkGain: inkGain);
     }
     private void PaintControlTypographyRun(string text, UiVector2 position, UiColor color, UiRect clip,
-        UiTextGeometricTransform? geometry = null)
+        UiTextGeometricTransform? geometry = null, bool centered = false, float inkGain = 1)
     {
         if (!IsPresentationPass)
             return;
@@ -285,7 +285,7 @@ public sealed partial class UiImmediateContext
             };
         }
         if (!TryRenderDirectText(_builder, text, position, color, clip, _textSettings, out _, geometry,
-            _controlTextShadow, _controlTextDrawStyle, _controlTextBrush))
+            _controlTextShadow, _controlTextDrawStyle, _controlTextBrush, centered, inkGain))
             throw new InvalidOperationException("Control text rendering failed.");
     }
 }

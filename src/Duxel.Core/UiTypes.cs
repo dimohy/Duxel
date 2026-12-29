@@ -235,6 +235,10 @@ public struct UiTheme
     private UiThemeColors _colors;
     /// <summary>Optional immutable palette data supplied by the design system that created this theme.</summary>
     public object? DesignPalette { readonly get; init; }
+    /// <summary>Optional package that renders theme-independent Widget controls.</summary>
+    public IUiWidgetSet? WidgetSet { readonly get; init; }
+    /// <summary>Use solid fallback surfaces instead of sampling the background.</summary>
+    public bool ReduceTransparency { readonly get; init; }
     /// <summary>An immutable cache key for theme-dependent sizing, separate from paint-only colors.</summary>
     public object? LayoutStyleKey { readonly get; init; }
     internal UiTextMotion? DefaultTextMotion { readonly get; init; }
@@ -3331,6 +3335,7 @@ public readonly record struct UiFrameInfo(
     public double IdleWaitSeconds { get; init; }
     /// <summary>Current OS preference, independent of the active app theme. Null if the host has no preference.</summary>
     public UiSystemColorScheme? SystemColorScheme { get; init; }
+    public UiSystemAppearance SystemAppearance { get; init; }
     /// <summary>The host requested immediate visual transitions for controls that support reduced motion.</summary>
     public bool PrefersReducedMotion { get; init; }
     /// <summary>The host reports that a screen reader is enabled.</summary>

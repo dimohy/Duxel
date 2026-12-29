@@ -1,6 +1,6 @@
 schema: 1
 screen: GalleryGlassPopover
-using: [Dux, Glass]
+using: [Glass]
 view:
   Popover:
     trigger: "Remind me"

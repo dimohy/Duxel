@@ -74,19 +74,19 @@ internal sealed class CatalogPage : UiWidget
     {
         var rows = new List<UiWidget>
         {
-            Fluent.Body1(GalleryText.Format("{0} examples · {1} planned",
+            Widget.Text(GalleryText.Format("{0} examples · {1} planned",
                 _destinations.Count(item => !item.Planned), _destinations.Count(item => item.Planned))),
-            Fluent.Body1(GalleryText.Get("Select an example to open its page."))
+            Widget.Text(GalleryText.Get("Select an example to open its page."))
         };
         foreach (var section in _destinations.Where(item => item.Page != "관찰 범위").GroupBy(item => item.Section))
         {
             if (section.Key.Length > 0)
-                rows.Add(Fluent.Title3(section.Key));
+                rows.Add(Widget.Text(section.Key, UiTextRole.Title));
             foreach (var category in section.GroupBy(item => item.Category))
             {
-                rows.Add(Fluent.Subtitle1(category.Key));
+                rows.Add(Widget.Text(category.Key, UiTextRole.Subtitle));
                 rows.Add(Dux.Wrap(new(Spacing : 8, RunSpacing : 6), category.Select(destination =>
-                    (UiWidget)Fluent.Button(destination.Planned
+                    (UiWidget)Widget.Button(destination.Planned
                             ? GalleryText.Format("{0} · planned", destination.Label) : destination.Label,
                         () => _navigate!(destination.Key))).ToArray()));
             }
@@ -95,8 +95,8 @@ internal sealed class CatalogPage : UiWidget
         rows.Add(Fluent.Divider(GalleryText.Get("Fluent factories")));
         foreach (var group in Groups)
         {
-            rows.Add(Fluent.Subtitle1(GalleryText.PageTitle(group.Page)));
-            rows.Add(Fluent.Body1(string.Join(" / ", group.Components)));
+            rows.Add(Widget.Text(GalleryText.PageTitle(group.Page), UiTextRole.Subtitle));
+            rows.Add(Widget.Text(string.Join(" / ", group.Components)));
         }
         return new UiColumn(rows.ToArray(), new(Spacing: 16, MainAxisSize: UiMainAxisSize.Min));
     });

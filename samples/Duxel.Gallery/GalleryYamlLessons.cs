@@ -4,13 +4,19 @@ internal sealed record GalleryYamlLesson(string File, string Title, string Hint,
 {
     internal string Read() => GallerySample.LocalizeYaml(GalleryPageSource.ReadAsset(File + ".duxel"));
 
+    private static readonly string[] CommonApis =
+    [
+        "Widget.Button", "Widget.Checkbox", "Widget.Switch", "Widget.TextField", "Widget.Select",
+        "Widget.RadioGroup", "Widget.SegmentedControl", "Widget.Slider", "Widget.ProgressBar", "Widget.Text"
+    ];
+
     // Each entry points to a real .duxel resource, never a generated approximation of a C# call.
     internal static readonly GalleryYamlLesson[] All =
     [
-        new("GalleryNote", "A live note", "Edit the title or $spacing. Type into the preview to see bind and read share the same value.",
-            ["Fluent.Button", "Fluent.Input", "Fluent.Text", "Dux.Column"]),
+        new("GalleryNote", "A live note", "Start with Column and Button. No imports are needed. Type a note and switch themes.",
+            ["Fluent.Button", "Fluent.Input", "Fluent.Text", "Dux.Column", "Widget.Text", "Widget.TextField", "Widget.Button"]),
         new("GallerySettings", "Linked settings", "Set Level to 70 or change step. The slider and progress bar read the same state.",
-            ["Fluent.Switch", "Fluent.Checkbox", "Fluent.Slider", "Fluent.ProgressBar", "Fluent.Card", "Fluent.Divider"]),
+            ["Fluent.Switch", "Fluent.Checkbox", "Fluent.Slider", "Fluent.ProgressBar", "Fluent.Card", "Fluent.Divider", "Fluent.Badge"]),
         new("GalleryMarkdown", "A formatted label", "Edit the words between ** or change the color. The whole label wraps as one paragraph.",
             ["Dux.MarkdownLabel", "Dux.InlineText"]),
         new("GalleryTextEditor", "Editing a document", "Edit the two fields in the preview. Change the text style or the height in YAML.",
@@ -24,12 +30,12 @@ internal sealed record GalleryYamlLesson(string File, string Title, string Hint,
         new("GalleryMenu", "A controlled menu", "Flip the switch to open the menu. Edit choices to change the commands.",
             ["Fluent.Menu", "Dux.Menu"]),
         new("GalleryFlex", "Flexible rows", "Change the padding and flex values. Drag the divider to see which child takes the extra space.",
-            ["Dux.Row", "Dux.Padding", "Dux.Expanded", "Dux.Flexible", "Dux.FlexSpacer", "Fluent.Badge"]),
-        new("GalleryGrid", "Wrap and grid", "Change columns to 1 or 3. Compare the grid with the badges that wrap to fit.",
+            ["Dux.Row", "Dux.Padding", "Dux.Expanded", "Dux.Flexible", "Dux.FlexSpacer"]),
+        new("GalleryGrid", "Wrap and grid", "Change columns to 1 or 3. Compare the grid with the labels that wrap to fit.",
             ["Dux.Wrap", "Dux.UniformGrid"]),
         new("GalleryScroll", "A scrollable panel", "Increase the height until all the controls fit without scrolling.",
             ["Dux.ScrollView", "Dux.SizedBox"]),
-        new("GalleryMotion", "Move a badge", "Toggle the switch, then try a different rotation or durationMs.",
+        new("GalleryMotion", "Move a button", "Toggle the switch, then try a different rotation or durationMs.",
             ["Dux.Animate", "Dux.Stack"]),
         new("GalleryYamlComponents", "Connection cards", "Each card has its own pin. The switches below share the connection bindings.",
             ["GalleryYamlComponents"]),
@@ -61,14 +67,23 @@ internal sealed record GalleryYamlLesson(string File, string Title, string Hint,
             ["DemoScroll.HorizontalViewport", "Material.HorizontalCenteredHeroCarousel", "Material.HorizontalUncontainedCarousel"]),
         new("CustomVerticalViewport", "Nested scrolling", "Adjust the viewport height and compare the two scroll regions.",
             ["DemoScroll.VerticalViewport", "Material.ScrollableAppBars"]),
+        .. CommonApis.Select(static api => new GalleryYamlLesson(
+            "GalleryWidget" + api[SharedControlPage.Prefix.Length..], api,
+            SharedControlPage.Usage, [api])),
+        new("GalleryWidgetThemes", SharedWidgetsPage.PageTitle, "Choose a widget theme above the editor and try changing the controls.", CommonApis),
         .. GlassGallery.All.Select(static entry =>
-            new GalleryYamlLesson("GalleryGlass" + entry.Name, entry.Page, entry.Description, entry.Apis))
+            new GalleryYamlLesson("GalleryGlass" + entry.Name, entry.Page, entry.Description, entry.Apis)),
+        .. DeskGallery.All.Select(static entry =>
+            new GalleryYamlLesson("GalleryDesk" + entry.Name, entry.Page, entry.Description, entry.Apis))
     ];
 
     internal static GalleryYamlLesson? For(string page, IReadOnlyList<string> apis) => page switch
     {
+        _ when page.StartsWith(SharedControlPage.Prefix, StringComparison.Ordinal) => All.First(l => l.Title == page),
+        SharedWidgetsPage.PageTitle => All.First(l => l.File == "GalleryWidgetThemes"),
         OrderDeskPage.PageTitle => All.First(l => l.File == "GalleryOrder"),
         SupportInboxPage.PageTitle => All.First(l => l.File == "GallerySupport"),
+        "위젯 배치" or "Animation" => All.First(l => l.File == "GalleryMotion"),
         "CodeEditor" or "CodeView" => All[0],
         YamlComponentsPage.Title => All.First(l => l.File == "GalleryYamlComponents"),
         "Material 3 / Carousel in a custom viewport" => All.First(l => l.File == "CustomCarouselViewport"),

@@ -1,6 +1,6 @@
 schema: 1
 screen: GalleryGlassCheckbox
-using: [Dux, Glass]
+using: [Glass]
 state:
   Remember: true
 view:

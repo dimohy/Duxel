@@ -49,8 +49,6 @@ internal static class LegacyWidgetPortalTests
             Transform = new(RotationDegrees: 90)
         };
         current = preview;
-        Frame();
-        Frame();
         void ClickPreview(string label)
         {
             var bounds = tree.CaptureSnapshot().Elements.Single(e => e.Node.Name == label).Node.Bounds;
@@ -67,15 +65,22 @@ internal static class LegacyWidgetPortalTests
                 LeftMouseReleased = true
             });
         }
-        ClickPreview("즉시 모드 팝업");
-        check(tree.CaptureSnapshot().Elements.Any(e => e.Node.Name == "팝업에서 실행"),
-            "actual Observer compatibility sample opens from its transformed Fluent trigger");
-        ClickPreview("팝업에서 실행");
-        check(executions == 1, "actual Observer compatibility sample executes its popup action");
-        ClickPreview("팝업 닫기");
-        Frame();
-        check(!tree.CaptureSnapshot().Elements.Any(e => e.Node.Name == "팝업에서 실행"),
-            "actual Observer compatibility sample closes and removes its popup content");
+        foreach (var name in new[] { "Fluent 2", "Material 3", "Liquid Glass" })
+        {
+            context.SetTheme(Widget.GetTheme(name).Compile().Theme);
+            Frame();
+            Frame();
+            var before = executions;
+            ClickPreview("즉시 모드 팝업");
+            check(tree.CaptureSnapshot().Elements.Any(e => e.Node.Name == "팝업에서 실행"),
+                $"{name} compatibility sample opens from its transformed trigger");
+            ClickPreview("팝업에서 실행");
+            check(executions == before + 1, $"{name} compatibility sample executes its popup action");
+            ClickPreview("팝업 닫기");
+            Frame();
+            check(!tree.CaptureSnapshot().Elements.Any(e => e.Node.Name == "팝업에서 실행"),
+                $"{name} compatibility sample closes and removes its popup content");
+        }
     }
 
     private static void RunAdditional(Action<bool, string> check, int mode)

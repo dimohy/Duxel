@@ -95,6 +95,7 @@
     "fluent-provider-retention-only",
     "gallery-component-source-only",
     "gallery-glass-only",
+    "gallery-shared-only",
     "gallery-legacy-source-only",
     "gallery-reference-input-only",
     "gallery-samples-only",

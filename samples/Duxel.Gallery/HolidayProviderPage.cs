@@ -41,9 +41,9 @@ internal sealed class HolidayProviderPage : IObserverPage, IObserverNaturalPage,
             sample.BindSource(() => (_mode, Calendar.FocusedDate, _value.Value), snapshot => Source(snapshot._mode, snapshot.FocusedDate, snapshot.Value));
             Samples = [sample];
             Root = Dux.Column(new(Spacing : 12, MainAxisSize : UiMainAxisSize.Min),
-                Fluent.Body1(GalleryText.Get("The offline example starts with New Year's Day. Choose Load to see the Korean public holiday names from the provider.")),
-                Dux.Wrap(new(Spacing : 8, RunSpacing : 8), Fluent.Button(GalleryText.Get("Offline example"), Offline), Fluent.Button(GalleryText.Get("Connection failure example"), Outage),
-                    Fluent.Button(GalleryText.Get("Load holidays for this month"), Load)), sample);
+                Widget.Text(GalleryText.Get("The offline example starts with New Year's Day. Choose Load to see the Korean public holiday names from the provider.")),
+                Dux.Wrap(new(Spacing : 8, RunSpacing : 8), Widget.Button(GalleryText.Get("Offline example"), Offline), Widget.Button(GalleryText.Get("Connection failure example"), Outage),
+                    Widget.Button(GalleryText.Get("Load holidays for this month"), Load)), sample);
         }
         private void Offline() { _mode = "offline"; Calendar.Options = Calendar.Options with { Holidays = _offline, HolidayProvider = null }; }
         internal void Outage()

@@ -98,6 +98,10 @@ public class UiThemeProvider : UiContainerBox<UiBoxContainerLayout, UiPlainConta
             RequestRebuild();
         }
     }
+    /// <summary>Switch palettes, tokens and the common widget set in place, preserving the child tree.</summary>
+    public void ApplyDesign(UiCompiledDesign design) =>
+        Theme = new(design.Theme, design.Tokens) { ControlSkins = design.ControlSkins };
+
     public bool PaintBackground
     {
         get => _paintBackground;
@@ -119,15 +123,18 @@ public class UiThemeProvider : UiContainerBox<UiBoxContainerLayout, UiPlainConta
     }
     /// <summary>Allows a design system to resolve a local theme using the surrounding palette and tokens.</summary>
     protected virtual UiFluentProviderTheme? ResolveTheme(UiTheme inherited, UiDesignTokens inheritedTokens) => _theme;
+    /// <summary>Resolve host-dependent settings during both measurement and painting.</summary>
+    protected virtual UiFluentProviderTheme? ResolveTheme(UiControlContext context) =>
+        ResolveTheme(context.Theme, context.Tokens);
     protected override UiVector2 MeasureContent(UiControlContext context)
     {
-        using var scope = context.BeginFluentProvider(ResolveTheme(context.Theme, context.Tokens), _fonts, _direction);
+        using var scope = context.BeginFluentProvider(ResolveTheme(context), _fonts, _direction);
         return base.MeasureContent(context);
     }
     protected override void RenderControl(UiImmediateContext ui)
     {
         var context = new UiControlContext(ui);
-        using var scope = ui.BeginFluentProvider(ResolveTheme(context.Theme, context.Tokens), _fonts, _direction);
+        using var scope = ui.BeginFluentProvider(ResolveTheme(context), _fonts, _direction);
         var layout = GetLayout(new(ui), render : true);
         if (_paintBackground) ui.RenderContainer<UiFluentProviderPresentation>(Child, layout);
         else ui.RenderContainer<UiPlainContainerPresentation>(Child, layout);

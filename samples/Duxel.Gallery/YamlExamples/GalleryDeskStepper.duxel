@@ -1,0 +1,13 @@
+schema: 1
+screen: GalleryDeskStepper
+using: [Glass]
+state:
+  Count: { type: int, initial: 2 }
+view:
+  Stepper:
+    label: "Copies"
+    value: { bind: Count }
+    minimum: 1
+    maximum: 99
+    incrementLabel: "Add a copy"
+    decrementLabel: "Remove a copy"

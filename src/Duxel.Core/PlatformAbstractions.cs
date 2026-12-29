@@ -219,8 +219,16 @@ public readonly record struct UiCaptionButtonVisualState(
     UiCaptionButtonKind Hovered,
     UiCaptionButtonKind Pressed);
 
+/// <summary>Appearance choices that can be honored by any widget set. Unavailable choices have neutral defaults.</summary>
+public readonly record struct UiSystemAppearance(UiColor? AccentColor, bool ReduceTransparency, bool IncreaseContrast)
+{
+    internal IUiSystemControlImages? ControlImages { get; init; }
+    internal bool CompositesLayers { get; init; }
+}
+
 public interface IPlatformThemeProvider
 {
+    UiSystemAppearance SystemAppearance => default;
     UiForcedColorPalette? ForcedColors => null;
     bool PrefersReducedMotion => false;
     double MinimumNotificationDurationSeconds => 0;

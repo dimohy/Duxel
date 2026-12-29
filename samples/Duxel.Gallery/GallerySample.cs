@@ -110,6 +110,41 @@ internal static partial class GallerySample
                 Language = source.AsSpan().TrimStart().StartsWith("schema:") ? UiCodeLanguage.Yaml : UiCodeLanguage.CSharp
             }, labels ?? GalleryText.CodeViewLabels());
 
+    // The sample viewport clips at its own edges. Reserve space around the
+    // preview for an external keyboard or text editing focus ring in any theme.
+    internal static UiWidget WidgetPreview(UiWidget preview) => Dux.Padding(preview, new(4));
+
+    // Projects that use the common controls only need the Core namespace.
+    // Derive the statements from the factory that actually builds the preview.
+    internal static GallerySample<UiWidget> Example(Func<UiWidget> create,
+        [CallerArgumentExpression(nameof(create))] string expression = "",
+        string imports = "using Duxel.Core;", Func<UiWidget, UiWidget>? previewHost = null)
+    {
+        var lines = expression.Trim().ReplaceLineEndings("\n").Split('\n');
+        if (lines.Length < 4 || lines[0] != "() =>" || lines[1].Trim() != "{" || lines[^1].Trim() != "}")
+            return Create(create, imports, expression: expression, previewHost: previewHost);
+        var indent = lines[2][..(lines[2].Length - lines[2].TrimStart().Length)];
+        int returns = 0;
+        for (int i = 2; i < lines.Length - 1; i++)
+        {
+            var line = lines[i];
+            if (string.IsNullOrWhiteSpace(line)) continue;
+            if (!line.StartsWith(indent, StringComparison.Ordinal))
+                return Create(create, imports, expression: expression, previewHost: previewHost);
+            line = line[indent.Length..];
+            if (line.StartsWith("return ", StringComparison.Ordinal))
+            {
+                line = "UiWidget example = " + line[7..];
+                returns++;
+            }
+            lines[i] = line;
+        }
+        if (returns != 1) return Create(create, imports, expression: expression, previewHost: previewHost);
+        var source = imports + "\n\n" + string.Join("\n", lines, 2, lines.Length - 3);
+        var widget = create();
+        return new(widget, InlineCode(source), previewHost?.Invoke(widget) ?? widget);
+    }
+
     internal static GallerySample<T> Create<T>(Func<T> create, string setup = "", string declarations = "",
         Func<UiWidget, UiWidget>? layout = null,
         [CallerArgumentExpression(nameof(create))] string expression = "",

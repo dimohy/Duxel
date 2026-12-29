@@ -683,6 +683,138 @@ public sealed partial class UiAccessibilityTree : IDisposable
         {
             throw new InvalidOperationException("Accessibility publication cannot reenter an automation notification.");
         }
+        var (first, last, focus) = LinkTree(focusId, authoritativeFocus);
+        CollectTreeUpdates();
+        var changed = _first != first || _last != last || _focus != focus || _removed.Count != 0 || _updates.Count != 0;
+        if (changed)
+            PrepareGridPublication();
+        var events = AutomationEvent;
+        var textObserver = TextPropertyChanged;
+        var textRangeObserver = TextRangeChanged;
+        var scrollObserver = ScrollChanged;
+        var geometryObserver = ScrollGeometryChanged;
+        var childrenObserver = PaneChildrenChanged;
+        var treeChildrenObserver = TreeChildrenChanged;
+        if (treeChildrenObserver is not null) CollectTreeChildrenChanges();
+        var selectionObserver = SelectionChanged;
+        var expansionObserver = ExpansionChanged;
+        var toggleObserver = ToggleChanged;
+        var rangeObserver = RangeChanged;
+        var gridObserver = GridChanged;
+        var relationshipObserver = RelationshipChanged;
+        var focusObserver = FocusChanged;
+        UiAccessibilityFocusChange? focusChange = null;
+        if (focusObserver is not null && _focus != focus)
+        {
+            UiAccessibilityElement? previousFocus = _focus is null ? null : _entries[_focus].Published;
+            UiAccessibilityElement? currentFocus = focus is null ? null : _entries[focus].Snapshot();
+            focusChange = new(previousFocus, currentFocus);
+        }
+        if (relationshipObserver is not null)
+            CollectRelationshipChanges();
+        if (selectionObserver is not null)
+            CollectSelectionChanges();
+        CollectPropertyChanges();
+        if (events is not null)
+        {
+            CollectSurfaceChanges(UiAccessibilityRole.Tooltip, ref _closingTooltips, ref _openingTooltips);
+            CollectSurfaceChanges(UiAccessibilityRole.Menu, ref _closingMenus, ref _openingMenus);
+            if (_closingTooltips is { } closing)
+                NotifySurfaces(events, closing, UiAccessibilityEventKind.TooltipClosed);
+            if (_closingMenus is { } menus)
+                NotifySurfaces(events, menus, UiAccessibilityEventKind.MenuClosed);
+        }
+        if (changed)
+            PublishTree(first, last, focus);
+        var reclaimed = _removed.Count != 0;
+        foreach (var id in _removed)
+            _entries.Remove(id);
+        CompleteAutomaticAnnouncements(commit: true);
+        _updates.Clear();
+        _removed.Clear();
+        _order.Clear();
+        _building = false;
+        if (events is not null && _openingTooltips is { } opening)
+        {
+            NotifySurfaces(events, opening, UiAccessibilityEventKind.TooltipOpened);
+        }
+        if (events is not null && _openingMenus is { } menusOpened)
+            NotifySurfaces(events, menusOpened, UiAccessibilityEventKind.MenuOpened);
+        FlushInvocations(events);
+        NotifyPropertyChanges(textObserver, _textChanges);
+        NotifyPropertyChanges(textRangeObserver, _textRangeChanges);
+        NotifyPropertyChanges(scrollObserver, _scrollChanges);
+        NotifyPropertyChanges(geometryObserver, _scrollGeometryChanges);
+        NotifyPropertyChanges(childrenObserver, _paneChildrenChanges);
+        NotifyPropertyChanges(treeChildrenObserver, _treeChildrenChanges);
+        NotifyPropertyChanges(relationshipObserver, _relationshipChanges);
+        NotifyPropertyChanges(selectionObserver, _selectionChanges);
+        NotifyPropertyChanges(expansionObserver, _expansionChanges);
+        NotifyPropertyChanges(toggleObserver, _toggleChanges);
+        NotifyPropertyChanges(rangeObserver, _rangeChanges);
+        NotifyPropertyChanges(gridObserver, _gridChanges);
+        if (focusObserver is not null && focusChange is { } committedFocus)
+            NotifyFocusChanged(focusObserver, committedFocus);
+        if (reclaimed)
+            TrimStorage();
+        FinishRequests();
+        if (reclaimed)
+            ElementsRemoved?.Invoke();
+        if (changed)
+            NotifyPublication();
+        PublishAnnouncements();
+
+        // Keep the same observer snapshot through publication. One pass over the changed
+        // entries collects all subscribed properties without scanning the whole tree again.
+        void CollectPropertyChanges()
+        {
+            if (gridObserver is null && rangeObserver is null && toggleObserver is null && expansionObserver is null
+                && textObserver is null && textRangeObserver is null && scrollObserver is null
+                && geometryObserver is null && childrenObserver is null)
+                return;
+            foreach (var entry in _updates)
+            {
+                if (childrenObserver is not null)
+                    CollectPaneChildrenChanges(entry);
+                if (!entry.HasPublished)
+                    continue;
+                ref readonly var current = ref entry.Staged;
+                var previous = entry.Published.Node;
+                if (gridObserver is not null && (previous.Grid != current.Grid || previous.GridItem != current.GridItem))
+                    (_gridChanges ??= []).Add(new(entry.Snapshot(), previous.Grid, previous.GridItem));
+                if (rangeObserver is not null && (previous.Range != current.Range || current.Range.HasValue && previous.ReadOnly != current.ReadOnly))
+                    (_rangeChanges ??= []).Add(new(entry.Snapshot(), previous.Range, previous.ReadOnly));
+                if (toggleObserver is not null && previous.ToggleState != current.ToggleState)
+                    (_toggleChanges ??= []).Add(UiAccessibilityToggleChange.FromStates(entry.Snapshot(), previous.ToggleState));
+                if (expansionObserver is not null && previous.Expansion != current.Expansion)
+                    (_expansionChanges ??= []).Add(new(entry.Snapshot(), previous.Expansion));
+                if (textObserver is not null)
+                    CollectTextChanges(entry);
+                if (textRangeObserver is not null && previous.TextInfo is { } oldText
+                    && current.TextInfo is { } newText && !ReferenceEquals(oldText, newText))
+                {
+                    var textChanged = oldText.Content.Text != newText.Content.Text;
+                    var selectionChanged = newText.CanSetSelection && (oldText.CaretUtf16 != newText.CaretUtf16
+                        || oldText.AnchorUtf16 != newText.AnchorUtf16);
+                    if (textChanged || selectionChanged)
+                        (_textRangeChanges ??= []).Add(new(entry.Snapshot(), textChanged, selectionChanged));
+                }
+                if (scrollObserver is not null && previous.Scroll != current.Scroll)
+                    (_scrollChanges ??= []).Add(new(entry.Snapshot(), previous.Scroll));
+                if (geometryObserver is not null && (previous.Bounds != current.Bounds || previous.Offscreen != current.Offscreen)
+                    && (entry.ScrollViewport is not null || entry.RevealBounds is not null && FindScrollParent(entry) is not null))
+                {
+                    (_scrollGeometryChanges ??= []).Add(new(entry.Snapshot(), previous.Bounds, previous.Offscreen));
+                }
+            }
+            if (childrenObserver is not null)
+                foreach (var id in _removed)
+                    MarkPaneChildrenChanged(_entries[id].Published.Node.ParentId);
+        }
+    }
+
+    private (string? First, string? Last, string? Focus) LinkTree(string? focusId, bool authoritativeFocus)
+    {
         string? first = null, last = null, focus = null;
         PlacePointOverlaysLast();
         Entry? lastRoot = null;
@@ -727,6 +859,11 @@ public sealed partial class UiAccessibilityTree : IDisposable
                 focus = id;
             }
         }
+        return (first, last, focus);
+    }
+
+    private void CollectTreeUpdates()
+    {
         foreach (var pair in _entries)
         {
             if (pair.Value.Seen != _generation)
@@ -740,149 +877,32 @@ public sealed partial class UiAccessibilityTree : IDisposable
             if (e.HasChanges)
                 _updates.Add(e);
         }
-        var changed = _first != first || _last != last || _focus != focus || _removed.Count != 0 || _updates.Count != 0;
-        if (changed)
-            PrepareGridPublication();
-        var events = AutomationEvent;
-        var textObserver = TextPropertyChanged;
-        var textRangeObserver = TextRangeChanged;
-        var scrollObserver = ScrollChanged;
-        var geometryObserver = ScrollGeometryChanged;
-        var childrenObserver = PaneChildrenChanged;
-        var treeChildrenObserver = TreeChildrenChanged;
-        if (treeChildrenObserver is not null) CollectTreeChildrenChanges();
-        var selectionObserver = SelectionChanged;
-        var expansionObserver = ExpansionChanged;
-        var toggleObserver = ToggleChanged;
-        var rangeObserver = RangeChanged;
-        var gridObserver = GridChanged;
-        if (gridObserver is not null)
-            foreach (var entry in _updates)
-                if (entry.HasPublished && (entry.Published.Node.Grid != entry.Staged.Grid
-                    || entry.Published.Node.GridItem != entry.Staged.GridItem))
-                    (_gridChanges ??= []).Add(new(entry.Snapshot(), entry.Published.Node.Grid, entry.Published.Node.GridItem));
-        if (rangeObserver is not null)
-            foreach (var entry in _updates)
-                if (entry.HasPublished && (entry.Published.Node.Range != entry.Staged.Range ||
-                    entry.Staged.Range.HasValue && entry.Published.Node.ReadOnly != entry.Staged.ReadOnly))
-                    (_rangeChanges ??= []).Add(new(entry.Snapshot(), entry.Published.Node.Range, entry.Published.Node.ReadOnly));
-        if (toggleObserver is not null)
-            foreach (var entry in _updates)
-                if (entry.HasPublished && entry.Published.Node.ToggleState != entry.Staged.ToggleState)
-                    (_toggleChanges ??= []).Add(UiAccessibilityToggleChange.FromStates(entry.Snapshot(), entry.Published.Node.ToggleState));
-        if (expansionObserver is not null)
-            foreach (var entry in _updates)
-                if (entry.HasPublished && entry.Published.Node.Expansion != entry.Staged.Expansion)
-                    (_expansionChanges ??= []).Add(new(entry.Snapshot(), entry.Published.Node.Expansion));
-        var relationshipObserver = RelationshipChanged;
-        var focusObserver = FocusChanged;
-        UiAccessibilityFocusChange? focusChange = null;
-        if (focusObserver is not null && _focus != focus)
+    }
+
+    private void PublishTree(string? first, string? last, string? focus)
+    {
+        _gate.EnterWriteLock();
+        try
         {
-            UiAccessibilityElement? previousFocus = _focus is null ? null : _entries[_focus].Published;
-            UiAccessibilityElement? currentFocus = focus is null ? null : _entries[focus].Snapshot();
-            focusChange = new(previousFocus, currentFocus);
-        }
-        if (relationshipObserver is not null)
-            CollectRelationshipChanges();
-        if (selectionObserver is not null)
-            CollectSelectionChanges();
-        if (textObserver is not null || textRangeObserver is not null || scrollObserver is not null || geometryObserver is not null || childrenObserver is not null)
-        {
-            foreach (var entry in _updates)
+            foreach (var e in _updates)
             {
-                if (childrenObserver is not null)
-                    CollectPaneChildrenChanges(entry);
-                if (!entry.HasPublished)
-                    continue;
-                if (textObserver is not null)
-                    CollectTextChanges(entry);
-                if (textRangeObserver is not null && entry.Published.Node.TextInfo is { } oldText
-                    && entry.Staged.TextInfo is { } newText && !ReferenceEquals(oldText, newText))
-                {
-                    var textChanged = oldText.Content.Text != newText.Content.Text;
-                    var selectionChanged = newText.CanSetSelection && (oldText.CaretUtf16 != newText.CaretUtf16
-                        || oldText.AnchorUtf16 != newText.AnchorUtf16);
-                    if (textChanged || selectionChanged)
-                        (_textRangeChanges ??= []).Add(new(entry.Snapshot(), textChanged, selectionChanged));
-                }
-                if (scrollObserver is not null && entry.Published.Node.Scroll != entry.Staged.Scroll)
-                {
-                    (_scrollChanges ??= []).Add(new(entry.Snapshot(), entry.Published.Node.Scroll));
-                }
-                var previous = entry.Published.Node;
-                ref readonly var current = ref entry.Staged;
-                if (geometryObserver is not null && (previous.Bounds != current.Bounds || previous.Offscreen != current.Offscreen)
-                    && (entry.ScrollViewport is not null || entry.RevealBounds is not null && FindScrollParent(entry) is not null))
-                {
-                    (_scrollGeometryChanges ??= []).Add(new(entry.Snapshot(), previous.Bounds, previous.Offscreen));
-                }
+                e.Published = e.Snapshot();
+                e.HasPublished = true;
+                _published[e.Staged.Id] = e.Published;
             }
-            if (childrenObserver is not null)
-                foreach (var id in _removed)
-                    MarkPaneChildrenChanged(_entries[id].Published.Node.ParentId);
+            foreach (var id in _removed)
+                _published.Remove(id);
+            _first = first;
+            _last = last;
+            _focus = focus;
+            (_publishedGrids, _stagedGrids) = (_stagedGrids, _publishedGrids);
+            Revision++;
         }
-        if (events is not null)
-        {
-            CollectSurfaceChanges(UiAccessibilityRole.Tooltip, ref _closingTooltips, ref _openingTooltips);
-            CollectSurfaceChanges(UiAccessibilityRole.Menu, ref _closingMenus, ref _openingMenus);
-            if (_closingTooltips is { } closing)
-                NotifySurfaces(events, closing, UiAccessibilityEventKind.TooltipClosed);
-            if (_closingMenus is { } menus)
-                NotifySurfaces(events, menus, UiAccessibilityEventKind.MenuClosed);
-        }
-        if (changed)
-        {
-            _gate.EnterWriteLock();
-            try
-            {
-                foreach (var e in _updates)
-                {
-                    e.Published = e.Snapshot();
-                    e.HasPublished = true;
-                    _published[e.Staged.Id] = e.Published;
-                }
-                foreach (var id in _removed)
-                    _published.Remove(id);
-                _first = first;
-                _last = last;
-                _focus = focus;
-                (_publishedGrids, _stagedGrids) = (_stagedGrids, _publishedGrids);
-                Revision++;
-            }
-            finally { _gate.ExitWriteLock(); }
-        }
-        var reclaimed = _removed.Count != 0;
-        foreach (var id in _removed)
-            _entries.Remove(id);
-        CompleteAutomaticAnnouncements(commit: true);
-        _updates.Clear();
-        _removed.Clear();
-        _order.Clear();
-        _building = false;
-        if (events is not null && _openingTooltips is { } opening)
-        {
-            NotifySurfaces(events, opening, UiAccessibilityEventKind.TooltipOpened);
-        }
-        if (events is not null && _openingMenus is { } menusOpened)
-            NotifySurfaces(events, menusOpened, UiAccessibilityEventKind.MenuOpened);
-        FlushInvocations(events);
-        NotifyPropertyChanges(textObserver, _textChanges);
-        NotifyPropertyChanges(textRangeObserver, _textRangeChanges);
-        NotifyPropertyChanges(scrollObserver, _scrollChanges);
-        NotifyPropertyChanges(geometryObserver, _scrollGeometryChanges);
-        NotifyPropertyChanges(childrenObserver, _paneChildrenChanges);
-        NotifyPropertyChanges(treeChildrenObserver, _treeChildrenChanges);
-        NotifyPropertyChanges(relationshipObserver, _relationshipChanges);
-        NotifyPropertyChanges(selectionObserver, _selectionChanges);
-        NotifyPropertyChanges(expansionObserver, _expansionChanges);
-        NotifyPropertyChanges(toggleObserver, _toggleChanges);
-        NotifyPropertyChanges(rangeObserver, _rangeChanges);
-        NotifyPropertyChanges(gridObserver, _gridChanges);
-        if (focusObserver is not null && focusChange is { } committedFocus)
-            NotifyFocusChanged(focusObserver, committedFocus);
-        if (reclaimed)
-            TrimStorage();
+        finally { _gate.ExitWriteLock(); }
+    }
+
+    private void FinishRequests()
+    {
         for (var i = _pending.Count - 1; i >= 0; i--)
         {
             var request = _pending[i];
@@ -914,12 +934,8 @@ public sealed partial class UiAccessibilityTree : IDisposable
         }
         if (_pending.Count != 0 || !_incoming.IsEmpty)
             Volatile.Read(ref _wake)?.Invoke();
-        if (reclaimed)
-            ElementsRemoved?.Invoke();
-        if (changed)
-            NotifyPublication();
-        PublishAnnouncements();
     }
+
     private static bool ShownTooltip(in UiAccessibilityNode node) => node.Role == UiAccessibilityRole.Tooltip && !node.Offscreen;
 
     internal void MarkDismissingMenu(string id)

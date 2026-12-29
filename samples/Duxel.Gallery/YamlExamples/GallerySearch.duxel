@@ -1,6 +1,6 @@
 schema: 1
 screen: GallerySearch
-using: [Dux, Fluent]
+using: [Fluent]
 state:
   Tab: { type: 'string?', initial: All }
   Query: "Duxel"

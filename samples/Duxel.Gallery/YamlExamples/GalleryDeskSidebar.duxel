@@ -1,0 +1,15 @@
+schema: 1
+screen: GalleryDeskSidebar
+using: [Glass]
+state:
+  Query: ""
+  Show: true
+view:
+  Sidebar:
+    height: 212
+    child:
+      Column:
+        - $spacing: 14
+        - Text: { text: "Favorites", emphasized: true }
+        - SearchBox: { label: "Search", text: { bind: Query }, width: 186, clearLabel: "Clear search" }
+        - Checkbox: { label: "Show recent files", value: { bind: Show } }

@@ -1,11 +1,11 @@
 # Duxel Liquid Glass
 
-Add 20 glass controls and the Sweep page transition to a Duxel app. Buttons can stretch under a drag, selection lenses follow a pointer, and a wave can carry a page change. The shaders sample the scene drawn behind each surface. Give the lens something to refract, such as colored shapes or an image.
+Use macOS 27 controls, desktop settings and translucent surfaces in one theme. Common controls such as `Widget.Switch` follow the selected theme. For a macOS-specific control, call `Glass.PopUpButton` or `Glass.Stepper` directly. Buttons can stretch under a drag, selection lenses follow a pointer, and a wave can carry a page change. The shaders sample the scene drawn behind each surface. Give the lens something to refract, such as colored shapes or an image.
 
-Use the same version of the Windows or Linux host and the optional widget package. You can mix design systems within one screen. Liquid Glass has no dependency on Fluent 2 or Material 3.
+Use the same version of the Windows, Linux or macOS host and the optional widget package. You can mix design systems within one screen. Liquid Glass has no dependency on Fluent 2 or Material 3.
 
 ```sh
-dotnet add package Duxel.LiquidGlass --version 0.7.3
+dotnet add package Duxel.LiquidGlass --version 0.7.4
 ```
 
 ```csharp
@@ -22,7 +22,7 @@ For a YAML view, reference `Duxel.Dsl`, add `Glass` to the imports and supply th
 ```yaml
 schema: 1
 screen: GalleryGlassButton
-using: [Dux, Glass]
+using: [Glass]
 view:
   Button:
     label: "Play"
@@ -32,7 +32,7 @@ view:
       appearance: { tint: 0, refraction: 1, dispersion: 0.12 }
 ```
 
-In the Gallery, open the theme selector above the search box and choose **Liquid Glass**. Compare edge, radial, bezel and inverse refraction in **Card → Frost**. Each page pairs an interactive preview with C# source, an editable YAML example and the API reference. The light and dark appearance setting works independently.
+In the Gallery, choose **Liquid Glass** in the example filter above the search box. Compare edge, radial, bezel and inverse refraction in **Card → Frost**. Each page pairs an interactive preview with C# source, an editable YAML example and the API reference. The light and dark appearance setting works independently.
 
 ## Credits
 

@@ -32,6 +32,8 @@ public sealed partial class UiImmediateContext
         var request = new PlatformTextRasterizeRequest(key.FontPath, key.SecondaryFontPath, key.Text, key.FontSize)
             { RightToLeft = key.RightToLeft, LetterSpacing = key.LetterSpacing };
         ShareParagraphFonts();
+        if (key.InkCoverage != 0 && _textToneBackend is IPlatformControlInkBackend controls)
+            return controls.TryRasterizeControl(request, key.RasterTone, key.InkCoverage, out pixels);
         return _textToneBackend is { } backend
             ? backend.TryRasterize(request, key.RasterTone, out pixels)
             : _platformTextBackend!.TryRasterize(request, out pixels);
@@ -56,6 +58,8 @@ public sealed partial class UiImmediateContext
             entry = entry with
             {
                 PendingPixels = pixels.RgbaPixels,
+                InkTrim = _platformTextBackend is IPlatformTextBlendBackend && pixels.LineBaselines == default
+                    ? MeasureInkTrim(pixels) : default,
                 PixelOwner = pixels.PixelOwner,
                 HasRasterPixels = true
             };

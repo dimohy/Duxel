@@ -1,5 +1,6 @@
 using Duxel.Core;
 using Duxel.Gallery;
+using Duxel.Fluent2;
 
 internal static class GallerySampleTests
 {
@@ -1395,7 +1396,9 @@ internal static class GallerySampleTests
         Action("공통 변환 초기화");
         var buttonParses = page.Samples[0].Metrics.SyntaxParses;
         Action("여백 체크박스", UiAccessibilityAction.Toggle);
-        check(page.Samples[1].Source.Contains("new UiState<bool?>(true)", StringComparison.Ordinal)
+        check(page.Samples[1].Source.Contains("new UiState<bool>(true)", StringComparison.Ordinal)
+            && page.Samples[1].Source.Contains("Widget.Checkbox(", StringComparison.Ordinal)
+            && Find("여백 체크박스", UiAccessibilityRole.Checkbox).Node.Checked == true
             && page.Samples[0].Metrics.SyntaxParses == buttonParses,
             "checkbox state updates its own source without reparsing unrelated button code");
         Action("변환 입력", UiAccessibilityAction.SetValue, "디모이 \"변환\"");
@@ -1652,7 +1655,7 @@ internal static class GallerySampleTests
         check(tree.RequestAction(destination.Node.Id, destination.RuntimeId, UiAccessibilityAction.ScrollIntoView, wait : false) == UiAccessibilityResult.Success,
             "pinned-header regression reveals the selected navigation destination first");
         Frame(); Frame(); Frame();
-        string[] labels = [GalleryText.Get("Widget theme"), "갤러리 상태와 옵션", "테마 전환"];
+        string[] labels = [GalleryText.Get("Example filter"), "갤러리 상태와 옵션", "테마 전환"];
         UiAccessibilityRole[] roles = [UiAccessibilityRole.ComboBox, UiAccessibilityRole.Pane, UiAccessibilityRole.Switch];
         var before = labels.Select((name, index) => Find(name, roles[index]).Node.Bounds).ToArray();
         var target = Find("그룹 합성 예제", UiAccessibilityRole.Pane);
@@ -1827,8 +1830,8 @@ internal static class GallerySampleTests
             "both editing sources follow their actual final content within normal component spacing");
         check(Find("이름", UiAccessibilityRole.Edit).Node.Invalid
             && content.Samples[0].Source.Contains("context.Watch(_name)", StringComparison.Ordinal)
-            && content.Samples[0].Source.Contains("Fluent.Field(Fluent.Input", StringComparison.Ordinal),
-            "name source includes the actual compiled reactive validation widget and native input factory");
+            && content.Samples[0].Source.Contains("Fluent.Field(Widget.TextField", StringComparison.Ordinal),
+            "name source includes the actual compiled reactive validation widget and shared text field");
         Set("이름", "디모이");
         check(!Find("이름", UiAccessibilityRole.Edit).Node.Invalid && content.Samples[0].Source.Contains("new UiState<string>(\"디모이\")", StringComparison.Ordinal),
             "real name input updates validation and the corresponding current state initializer");
@@ -3086,6 +3089,12 @@ internal static class GallerySampleTests
 
     private sealed class Screen(Action<UiImmediateContext> render) : UiScreen
     {
-        public override void Render(UiImmediateContext ui) => render(ui);
+        public override void Render(UiImmediateContext ui)
+        {
+            // Standalone samples bypass ObserverScreen, which normally supplies the widget set.
+            using var theme = ui.UseWidgetTheme(ui.GetStyle().FluentColorScheme == UiFluentColorScheme.Dark
+                ? Fluent2Theme.Dark : Fluent2Theme.Light);
+            render(ui);
+        }
     }
 }

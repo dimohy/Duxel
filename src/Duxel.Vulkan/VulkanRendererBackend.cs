@@ -2,8 +2,11 @@ using Duxel.Core;
 
 namespace Duxel.Vulkan;
 
-public sealed unsafe partial class VulkanRendererBackend : IRendererBackend
+public sealed unsafe partial class VulkanRendererBackend : IDesktopRendererBackend
 {
+    bool IDesktopRendererBackend.FramePaced { set => FramePaced = value; }
+    bool IDesktopRendererBackend.CanUseProjectedGlyphText(int samples) => CanUseProjectedGlyphText(samples);
+
     private readonly Vk _vk = Vk.GetApi();
     private readonly PlatformTextBlendSettings? _textBlend;
 

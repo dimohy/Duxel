@@ -25,8 +25,8 @@ internal sealed class GalleryApiReference : UiWidget
         _example = example;
         var search = GalleryText.Get("Find a parameter or property");
         var toolbar = Dux.Wrap(new(Spacing: 12, RunSpacing: 8, CrossAlignment: UiWrapCrossAlignment.Center),
-            Fluent.Button(GalleryText.Get("Back to example"), back),
-            Fluent.Title3(GalleryText.Get("API reference")),
+            Widget.Button(GalleryText.Get("Back to example"), back),
+            Widget.Text(GalleryText.Get("API reference"), UiTextRole.Title),
             Fluent.SearchBox(search, _filter.Binding, options: new(Width: 260, Placeholder: search,
                 ClearLabel: GalleryText.Get("Clear search"))));
         var content = Dux.ScrollView(new Details(this));
@@ -86,19 +86,19 @@ internal sealed class GalleryApiReference : UiWidget
         var api = GalleryApiIndex.Find(key) ?? throw new InvalidOperationException("Missing Gallery API " + key);
         var list = new List<UiWidget>
         {
-            Fluent.Title2(key),
+            Widget.Text(key, UiTextRole.Title),
             new UiInlineText([new(GalleryText.Get(_description))])
         };
         if (query.Length == 0)
         {
-            list.Add(Fluent.Subtitle1(GalleryText.Get("Calling the API")));
+            list.Add(Widget.Text(GalleryText.Get("Calling the API"), UiTextRole.Subtitle));
             list.Add(GallerySample.InlineCode(GalleryApiGuide.Imports(key) + "\n\n" +
                 string.Join("\n\n", api.Signatures), localize: false));
             var example = _example(key);
             if (!string.IsNullOrWhiteSpace(example))
             {
                 list.Add(Dux.Wrap(new(Spacing: 8, CrossAlignment: UiWrapCrossAlignment.Center),
-                    Fluent.Subtitle1(GalleryText.Get("Example call")),
+                    Widget.Text(GalleryText.Get("Example call"), UiTextRole.Subtitle),
                     new UiCopyButton(() => example, GalleryText.Get("Copy example"), GalleryText.Get("Copied"), showHoverHint: true)));
                 list.Add(GallerySample.InlineCode(example, localize: false));
             }
@@ -116,7 +116,7 @@ internal sealed class GalleryApiReference : UiWidget
             if (members.Length == 0) return;
             count += members.Length;
             list.Add(Fluent.Divider());
-            list.Add(Fluent.Subtitle1(title));
+            list.Add(Widget.Text(title, UiTextRole.Subtitle));
             foreach (var member in members)
                 list.Add(Describe(key, member));
         }
@@ -128,7 +128,7 @@ internal sealed class GalleryApiReference : UiWidget
             var members = GalleryApiIndex.Members(type);
             Section(type, type.Contains(query, StringComparison.OrdinalIgnoreCase) ? members : members.Where(Matches));
         }
-        if (query.Length > 0 && count == 0) list.Add(Fluent.Body1(GalleryText.Get("No matching members")));
+        if (query.Length > 0 && count == 0) list.Add(Widget.Text(GalleryText.Get("No matching members")));
         return Dux.Padding(Dux.Column(new(Spacing: 12, MainAxisSize: UiMainAxisSize.Min,
             CrossAxisAlignment: UiCrossAxisAlignment.Stretch), list.ToArray()), new(0, 4, 14, 18));
     }

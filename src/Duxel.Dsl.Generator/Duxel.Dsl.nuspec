@@ -4,7 +4,7 @@
     <id>Duxel.Dsl</id>
     <version>$version$</version>
     <authors>dimohy</authors>
-    <description>Compile .duxel YAML views with Fluent 2, Material 3 or Liquid Glass on Windows and Linux. Reference the widget packages used by the app separately.</description>
+    <description>Compile .duxel YAML views on Windows, Linux or macOS. Reference the widget packages used by the app separately.</description>
     <license type="expression">$license$</license>
     <copyright>$copyright$</copyright>
     <readme>README.md</readme>
@@ -13,6 +13,7 @@
     <dependencies>
       <dependency id="Duxel.Windows.App" version="[$runtimeVersion$]" />
       <dependency id="Duxel.Linux.App" version="[$runtimeVersion$]" />
+      <dependency id="Duxel.MacOS.App" version="[$runtimeVersion$]" />
     </dependencies>
   </metadata>
   <files>
@@ -21,6 +22,8 @@
     <file src="$analyzer$" target="analyzers/dotnet/cs" />
     <file src="$yaml$" target="analyzers/dotnet/cs" />
     <file src="Duxel.Dsl.targets" target="buildTransitive" />
+    <file src="$sdkProps$" target="Sdk" />
+    <file src="../Duxel.App/Sdk/Sdk.targets" target="Sdk" />
     <file src="YamlDotNet.LICENSE.txt" target="licenses/YamlDotNet/LICENSE.txt" />
     <file src="README.md" target="README.md" />
   </files>

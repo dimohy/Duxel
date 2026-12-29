@@ -31,7 +31,12 @@ internal static partial class GlassExamples
         Demo("Notifications", () =>
         {
             var enabled = new UiState<bool>(true);
-            return Glass.Switch(GalleryText.Get("Notifications"), enabled.Binding, new(Description: GalleryText.Get("Banners and sounds")));
+            var sounds = new UiState<bool>(false);
+            return Glass.Group(Dux.SizedBox(Dux.Column(new(Spacing:12,MainAxisSize:UiMainAxisSize.Min,
+                CrossAxisAlignment:UiCrossAxisAlignment.Stretch),
+                Glass.Switch(GalleryText.Get("Notifications"),enabled.Binding,new(LabelFirst:true)),
+                Glass.Switch(GalleryText.Get("Allow notifications"),sounds.Binding,
+                    new(Description:GalleryText.Get("Banners and sounds"),LabelFirst:true))),width:312));
         }, GlassBackdrop.Plain, 320),
         Demo("Colors", () =>
         {
@@ -52,8 +57,10 @@ internal static partial class GlassExamples
         {
             var remember = new UiState<bool>(true);
             var circular = new UiState<bool>(false);
+            var files = new UiState<bool>(true);
             return Dux.Column(new(Spacing: 18, MainAxisSize: UiMainAxisSize.Min),
                 Glass.Checkbox(GalleryText.Get("Remember this device"), remember.Binding),
+                Glass.Checkbox(GalleryText.Get("Show file extensions"),files.Binding),
                 Glass.Checkbox(GalleryText.Get("Circle"), circular.Binding, new(Shape: GlassCheckboxShape.Circle)));
         }, GlassBackdrop.Plain, 320),
         Demo("Colors", () =>

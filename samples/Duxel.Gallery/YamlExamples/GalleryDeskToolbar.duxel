@@ -1,0 +1,12 @@
+schema: 1
+screen: GalleryDeskToolbar
+using: [Glass]
+state:
+  Query: ""
+view:
+  Toolbar:
+    child:
+      Row:
+        - $spacing: 16
+        - Text: { text: "Documents", emphasized: true }
+        - SearchBox: { label: "Search", text: { bind: Query }, clearLabel: "Clear search" }

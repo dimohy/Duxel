@@ -1,5 +1,14 @@
 <Project>
   <ItemGroup>
+    <CompilerVisibleProperty Include="AndroidApplication" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(TargetPlatformIdentifier)' == 'android'">
+    <AndroidAsset Include="$(MSBuildThisFileDirectory)../LICENSE;$(MSBuildThisFileDirectory)../NOTICE"
+                  LogicalName="Duxel.%(Filename).txt" Visible="false" Pack="false" />
+    <AndroidAsset Include="$(MSBuildThisFileDirectory)../Duxel.Core.ThirdPartyNotices.txt"
+                  LogicalName="%(Filename)%(Extension)" Visible="false" Pack="false" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(TargetPlatformIdentifier)' != 'android'">
     <Content Include="$(MSBuildThisFileDirectory)../LICENSE;$(MSBuildThisFileDirectory)../NOTICE"
              Link="Duxel.%(Filename).txt" TargetPath="Duxel.%(Filename).txt"
              CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest"

@@ -1,6 +1,6 @@
 schema: 1
 screen: GalleryMaterialForm
-using: [Dux, Material]
+using: [Material]
 state:
   Name: "Duxel"
   Notes: ""

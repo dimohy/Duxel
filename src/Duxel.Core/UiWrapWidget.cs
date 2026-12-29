@@ -31,7 +31,7 @@ public class UiWrapWidget<TAxis> : UiArrangedChildrenWidget where TAxis : IUiLay
     private UiWrapOptions _options;
     protected override bool CanRetainArrangement => TAxis.CanRetainMeasurement;
     // Like a row, a wrap is a layout boundary. The parent still owns the visual clip.
-    internal override bool AllowsContentOverflow => true;
+    protected override bool PreserveChildOverflow => true;
     public UiWrapOptions Options
     {
         get => _options;

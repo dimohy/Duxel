@@ -38,7 +38,7 @@ internal sealed record GalleryYamlCursor(DslMap Document, string[] Path, DslMap?
         result = Parse(head + marker + (key ? ": null" : "") + close);
         return result ?? (key ? Parse(head + marker + close) : null);
 
-        static bool Part(char ch) => char.IsLetterOrDigit(ch) || ch is '_' or '$' or '.';
+        static bool Part(char ch) => char.IsLetterOrDigit(ch) || ch is '_' or '$' or '.' or '?';
 
         GalleryYamlCursor? Parse(string source)
         {

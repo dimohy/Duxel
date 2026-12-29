@@ -14,11 +14,11 @@ public sealed partial class UiImmediateContext
         => Slider<TBehavior, TPresentation>(id, id, ref value, options, size, constrainLayout, null, null, null, out _, out _);
     internal bool Slider<TBehavior, TPresentation>(string id, string label, ref float value, UiSliderOptions options,
         UiVector2 size, bool constrainLayout, UiSliderDecoration? decoration, UiControlInteraction? interactionSource,
-        Action<UiSliderLayout>? onLayout, out int completedChanges, out bool pointerHeld)
+        Action<UiSliderLayout>? onLayout, out int completedChanges, out bool pointerHeld, UiControlWidget? paintOwner = null)
         where TBehavior : IUiSliderBehavior where TPresentation : IUiSliderPresentation
     {
         options.Validate();options.Clamp(value);
-        var context=new UiControlContext(this);
+        var context=new UiControlContext(this) { PaintOwner = paintOwner };
         var layout=MeasureSliderLocal<TPresentation>(context,options,size,constrainLayout,decoration);
         onLayout?.Invoke(layout);
         var cursor=AdvanceCursor(layout.Size);var bounds=new UiRect(cursor.X,cursor.Y,layout.Size.X,layout.Size.Y);

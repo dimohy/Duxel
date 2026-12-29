@@ -1,6 +1,6 @@
 schema: 1
 screen: GalleryChoices
-using: [Dux, Fluent]
+using: [Fluent]
 state:
   Choice: { type: 'string?', initial: blue }
   Query: ""

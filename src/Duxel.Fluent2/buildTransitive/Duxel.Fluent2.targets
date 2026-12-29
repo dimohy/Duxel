@@ -1,5 +1,9 @@
 <Project>
-  <ItemGroup>
+  <ItemGroup Condition="'$(TargetPlatformIdentifier)' == 'android'">
+    <AndroidAsset Include="$(MSBuildThisFileDirectory)assets/FluentSystemIcons-*"
+                  LogicalName="%(Filename)%(Extension)" Visible="false" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(TargetPlatformIdentifier)' != 'android'">
     <Content Include="$(MSBuildThisFileDirectory)assets/FluentSystemIcons-*"
              Link="%(Filename)%(Extension)" TargetPath="%(Filename)%(Extension)"
              CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest"

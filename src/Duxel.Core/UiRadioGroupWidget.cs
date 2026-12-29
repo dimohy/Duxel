@@ -2,6 +2,7 @@ using System.Runtime.InteropServices;
 
 namespace Duxel.Core;
 
+[UiDslOptions]
 public readonly record struct UiRadioOption(string Value, string Label, bool Enabled = true, string? Description = null);
 public readonly record struct UiRadioOptionLayout(UiRect Bounds, UiRect Indicator, UiRect LabelBounds, UiRect DescriptionBounds,
     string Label, string? Description)
@@ -10,6 +11,7 @@ public readonly record struct UiRadioOptionLayout(UiRect Bounds, UiRect Indicato
     {
         get; init;
     }
+    internal int Index { get; init; }
     public UiControlTextBlock DescriptionBlock
     {
         get; init;

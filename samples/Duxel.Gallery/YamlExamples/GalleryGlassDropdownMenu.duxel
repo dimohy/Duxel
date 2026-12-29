@@ -1,6 +1,6 @@
 schema: 1
 screen: GalleryGlassDropdownMenu
-using: [Dux, Glass]
+using: [Glass]
 view:
   DropdownMenu:
     label: "Options"

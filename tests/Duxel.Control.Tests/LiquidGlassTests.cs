@@ -17,11 +17,15 @@ internal static partial class LiquidGlassTests
         Search(check);
         Input(check);
         InputRow(check);
+        DesktopFields(check);
         Dialogs(check);
         Groups(check);
         Menus(check);
         Placement(check);
         Slide(check);
+        SwitchRelease(check);
+        SliderLanding(check);
+        SliderMinimum(check);
         TogglesAndRanges(check);
         Surfaces(check);
         Optics(check);
@@ -134,8 +138,8 @@ internal static partial class LiquidGlassTests
         {
             int left = 0, right = 0;
             using var row = Dux.Row(new UiFlexOptions(Spacing: gap, MainAxisSize: UiMainAxisSize.Min),
-                Glass.Button("First", () => left++, new(Width: 136)),
-                Glass.Button("Second", () => right++, new(Width: 136)));
+                Glass.Button("First", () => left++, new(Width: 136) { Style = GlassButtonStyle.Glass }),
+                Glass.Button("Second", () => right++, new(Width: 136) { Style = GlassButtonStyle.Glass }));
             using var pair = new Fixture(row) { Layout = true };
             pair.Frame();
             check(pair.Filters.Count == 2 && pair.Filters.All(surface => surface[19].Y == (gap < 6 ? 1 : 0)),
@@ -163,14 +167,51 @@ internal static partial class LiquidGlassTests
         using var cover = new Fixture(link) { Layout = true };
         cover.Frame();
         var guide = cover.Elements.Single().Node;
-        check(guide.Role == UiAccessibilityRole.Link && behind == guide.Bounds && cover.Filters.Count == 1,
+        check(guide.Role == UiAccessibilityRole.Link && behind == guide.Bounds && cover.Filters.Count == 0,
             "A painted backdrop follows the linked child without an extra focus stop");
         cover.Tap(UiKey.Tab);
         cover.Tap(UiKey.Enter);
         check(visits == 1, "Enter follows a link once through its owner");
 
+        using (var command = Glass.Button("Default glass", () => { }, new(Width: 120) { Style = GlassButtonStyle.Glass }))
+        using (var view = new Fixture(command))
+        {
+            view.Frame();
+            var resting = view.Filters.Single();
+            var hitBounds = view.Elements.Single().Node.Bounds;
+            view.Pointer(50,47);
+            view.Hold(50,47,6);
+            var held = view.Filters.Single();
+            float zoom = held[0].Z / resting[0].Z;
+            check(view.Elements.Single().Node.Bounds == hitBounds && zoom is > 1.01f and < 1.06f &&
+                Math.Abs(held[0].W / resting[0].W - zoom) < .001f,
+                $"A glass command lifts uniformly without resizing its hit target ({zoom:F4}×)");
+            check(held[15].W > 0 && held[15].X < 0 && held[2].W > resting[2].W,
+                "The macOS command lights the contact point and increases its tint");
+            view.Release(50,47);
+            view.Tick(8);
+            check(view.Filters.Single()[15].W is > 0 && view.Filters.Single()[15].W < held[15].W,
+                "Reflected light recedes after releasing a glass command");
+            view.Tick(85);
+            check(view.Filters.Single()[15].W == 0 && view.Filters.Single()[2] == resting[2],
+                "A stationary pointer cannot keep a command illuminated");
+            view.Pointer(50,47);
+            view.Hold(50,47,20);
+            float steady = view.Filters.Single()[15].W;
+            view.Hold(50,47,82);
+            check(Math.Abs(view.Filters.Single()[0].Z / resting[0].Z - 1.04f) < .001f,
+                "A held glass command settles at four percent over its resting width");
+            check(steady > 0 && MathF.Abs(view.Filters.Single()[15].W-steady) < .001f,
+                "A sustained glass command holds its contact light");
+            view.Release(50,47);
+            view.Tick(6);
+            check(view.Filters.Single()[15].W > 0, "A long hold still fades from release");
+            view.Tick(85);
+            check(view.Filters.Single()[15].W == 0, "The long-press highlight goes fully dark");
+        }
+
         int calls = 0;
-        using var button = Glass.Button("Play", () => calls++, new(Width: 120));
+        using var button = Glass.Button("Play", () => calls++, new(Width: 120, Appearance: new()) { Style = GlassButtonStyle.Glass });
         using var screen = new Fixture(button);
         screen.Frame();
         check(screen.Filters.Count == 1 && screen.Elements.Single().Node is { Role: UiAccessibilityRole.Button, Name: "Play" },
@@ -180,8 +221,8 @@ internal static partial class LiquidGlassTests
         screen.Hold(50, 47, 8);
         check(screen.Filters[0][0].Z > rest.Z && screen.Filters[0][17].W > 0, "Press swells the lens and lights the contact point");
         var glow = screen.Filters[0][15];
-        check(glow.W is > 3.4f and <= 3.55f && glow.Z > 60 && screen.Filters[0][19].X == 0,
-            "A normal button lights the pressed glass without a rectangular outside glow");
+        check(glow.W is > 3.4f and <= 3.55f && glow.Z > 4 * rest.W && screen.Filters[0][19].X == 0,
+            $"The light spreads beyond twice the button height without a rectangular halo ({glow}, half height {rest.W})");
         screen.Hold(220, 47, 12);
         check(screen.Filters[0][17].X < -40, "Dragging the lens does not move its light away from the initial contact");
         screen.Release(220, 47);
@@ -440,6 +481,153 @@ internal static partial class LiquidGlassTests
             "Cards derive finite heights from their children on the unbounded axis of a column");
     }
 
+    private static void SliderLanding(Action<bool, string> check)
+    {
+        foreach (int direction in new[] { -1, 1 })
+        {
+            var value = new UiState<float>(direction > 0 ? 25 : 75);
+            // Discrete values on a 180 pt track place the thumb between pixels
+            // even when the input backend delivers integral coordinates.
+            using var slider = Glass.Slider("Volume", value.Binding, step: 7);
+            using var view = new Fixture(slider) { Composite = true };
+            view.Frame();
+            var track = view.Elements.Single().Node.Bounds;
+            float y = track.Y + track.Height / 2;
+            float x = track.X + 10 + value.Value / 100 * (track.Width - 20);
+            view.Pointer(x, y);
+            view.Hold(x, y, 12, delta: .01f);
+            float before = value.Value;
+            float end = MathF.Floor(x + direction * .35f * (track.Width - 20)) + .35f;
+            for (int i = 1; i <= 7; ++i)
+                view.Hold(float.Lerp(x, end, i / 7f), y, 2, delta: .01f);
+            float dragged = value.Value;
+            view.Release(end, y, delta: .01f);
+            check(direction * (dragged - before) > 30 && value.Value == dragged,
+                $"Slider reports the drag before the thumb settles in direction {direction}");
+
+            float Center()
+            {
+                var bounds = view.PaintLayer!.Bounds;
+                return bounds.X + bounds.Width / 2;
+            }
+            for (int i = 0; i < 48; ++i) view.Frame(delta: .01f);
+            float landing = Center();
+            for (int i = 0; i < 36; ++i) view.Frame(delta: .01f);
+            float rest = Center();
+            float target = track.X + 10 + dragged / 100 * (track.Width - 20);
+            check(view.PaintLayer!.Bounds.Width == 20 && Math.Abs(target - MathF.Round(target)) > .3f &&
+                Math.Abs(rest - MathF.Round(target)) < .01f && Math.Abs(landing - rest) < .08f && value.Value == dragged,
+                $"The rebounding thumb stays aligned with the pixel-snapped fill ({landing:F3} to {rest:F3}, target {target:F3})");
+        }
+    }
+
+    private static void SliderMinimum(Action<bool, string> check)
+    {
+        foreach (var scheme in new[] { UiSystemColorScheme.Dark, UiSystemColorScheme.Light })
+        {
+            var value = new UiState<float>(50);
+            using var slider = Glass.Slider("Volume", value.Binding);
+            using var view = new Fixture(slider) { Composite = true, Scheme = scheme };
+            view.Frame();
+            var track = view.Elements.Single().Node.Bounds;
+            float x = track.X + track.Width / 2;
+            float y = track.Y + track.Height / 2;
+            view.Pointer(x, y);
+            view.Hold(x, y, 12);
+            view.Hold(track.X + 1, y, 6);
+            bool raised = view.PaintLayer!.Bounds.Width > 20;
+            bool valid = ValidClips();
+            view.Release(track.X + 1, y);
+            for (int i = 0; i < 24; ++i)
+            {
+                view.Frame();
+                valid &= ValidClips();
+            }
+            check(value.Value == 0 && raised && valid,
+                $"The {scheme} slider at its minimum has valid lens clips throughout the drag and release");
+
+            bool ValidClips()
+            {
+                for (var layer = view.PaintLayer; layer is not null; layer = layer.Below)
+                {
+                    var clip = layer.CapsuleClip;
+                    if (clip != default && !(clip.Width > 0 && clip.Height > 0)) return false;
+                }
+                return true;
+            }
+        }
+    }
+
+    private static void SwitchRelease(Action<bool, string> check)
+    {
+        foreach (bool startOn in new[] { false, true })
+        foreach (int pressMs in new[] { 60, 120, 240, 510 })
+        {
+            // Sample the same instant even if the frame that ends pickup was missed.
+            float min = float.PositiveInfinity, max = float.NegativeInfinity;
+            foreach (int hz in new[] { 10, 30, 60, 100, 120, 144, 240 })
+            {
+                var state = new UiState<bool>(startOn);
+                using var toggle = Glass.Switch("Notify", state.Binding);
+                using var screen = new Fixture(toggle);
+                screen.Frame();
+                float x = startOn ? 67 : 47;
+                screen.Pointer(x, 42);
+                screen.Hold(x, 42, pressMs / 10 - 1, delta: .01f);
+                screen.Release(x, 42, delta: .01f);
+                int steps = (hz - 1) / 10;
+                for (int frame = 0; frame < steps; ++frame)
+                    screen.Frame(delta: 1f / hz);
+                screen.Frame(delta: .1f - (float)steps / hz);
+                float radius = screen.Filters.Single()[0].W;
+                check(state.Value != startOn && radius is > 10 and < 16,
+                    $"Switch is settling 100 ms after a {pressMs} ms press from {startOn} at {hz} Hz ({radius:F3})");
+                min = Math.Min(min, radius);
+                max = Math.Max(max, radius);
+            }
+            check(max - min < .001f,
+                $"Switch release follows elapsed time across frame rates after {pressMs} ms from {startOn} ({min:F4} to {max:F4})");
+        }
+
+        foreach (bool startOn in new[] { false, true })
+        {
+            var state = new UiState<bool>(startOn);
+            using var toggle = Glass.Switch("Notify", state.Binding);
+            using var view = new Fixture(toggle);
+            view.Frame();
+            float x = startOn ? 67 : 47;
+            view.Pointer(x, 42);
+            view.Hold(x, 42, 11, delta: .01f);
+            view.Release(x, 42, delta: .01f);
+            bool immediate = state.Value != startOn;
+            var released = view.Filters.Single()[0];
+            view.Frame(delta: .01f);
+            var held = view.Filters.Single()[0];
+            view.Frame(delta: .01f);
+            var moving = view.Filters.Single()[0];
+            check(immediate && held == released && moving.W > held.W,
+                $"Switch from {startOn} commits immediately, holds the release shape, then finishes pickup");
+        }
+
+        float Repress(bool drawWhileSettling)
+        {
+            var state = new UiState<bool>(false);
+            using var toggle = Glass.Switch("Notify", state.Binding);
+            using var screen = new Fixture(toggle);
+            screen.Frame();
+            screen.Pointer(47, 42);
+            screen.Hold(47, 42, 11, delta: .01f);
+            screen.Release(47, 42, delta: .01f);
+            if (drawWhileSettling)
+                for (int i = 0; i < 9; ++i) screen.Frame(delta: .01f);
+            screen.Pointer(67, 42, delta: drawWhileSettling ? .01f : .1f);
+            return screen.Filters.Single()[0].W;
+        }
+        float continuous = Repress(true), interrupted = Repress(false);
+        check(Math.Abs(continuous - interrupted) < .001f,
+            $"A second press resumes the settling thumb even across a missed frame ({continuous:F4} and {interrupted:F4})");
+    }
+
     private static void TogglesAndRanges(Action<bool, string> check)
     {
         var enabled = new UiState<bool>(false);
@@ -487,17 +675,27 @@ internal static partial class LiquidGlassTests
         check(enabled.Value && tick.Elements.Single().Node.Role == UiAccessibilityRole.Checkbox, "Space checks a labelled checkbox");
 
         tick.Tick(120);
-        var cap = tick.Filters.Single();
-        check(Math.Abs(cap[1].X - 22 * .3f * 1.2f) < .001f && Math.Abs(cap[10].Y - .22f * 37 * 1.18f * .55f) < .001f &&
-            cap[2].W == 0, "Resting checkbox cap keeps the intended corners and 55% bend");
+        var boxBounds = tick.Elements.Single().Node.Bounds;
+        check(tick.Filters.Count == 0 && tick.Elements.Single().Node.Checked == true,
+            "A regular checked box stays on the content surface without a glass lens");
         tick.Pointer(40, 40);
         tick.Hold(40, 40, 45);
-        check(tick.Filters.Single()[0].Z > cap[0].Z * 1.16f, "Pressing the checkbox swells the cap");
+        check(tick.Filters.Count == 0 && tick.Elements.Single().Node.Bounds == boxBounds,
+            "Pressing a checkbox keeps the same hit area without magnification");
         tick.Hold(156, 40, 90);
-        check(Math.Abs(tick.Filters.Single()[0].Z - cap[0].Z) < .03f, "Leaving the box releases its glass");
         tick.Release(156, 40);
-        foreach (var (size, box, track) in new[] { (GlassSize.Small, 18, 22), (GlassSize.Medium, 22, 28), (GlassSize.Large, 28, 36) })
+        check(enabled.Value && tick.Filters.Count == 0, "Leaving the box cancels the press");
+        foreach (var (size, box, width, track) in new[]
         {
+            (GlassSize.Small, 14, 44, 20), (GlassSize.Medium, 16, 54, 24),
+            (GlassSize.Large, 18, 64, 28), (GlassSize.ExtraLarge, 18, 80, 36)
+        })
+        {
+            using var command = Glass.Button("Apply", static () => { }, new(size));
+            using var view = new Fixture(command);
+            view.Frame();
+            check(view.Filters.Count == 0 && view.Elements.Single().Node is { Role: UiAccessibilityRole.Button } button
+                && button.Bounds.Height == track, $"AppKit content button size {size}");
             var state = new UiState<bool>(true);
             using var circle = Glass.Checkbox("", state.Binding, new(Shape: GlassCheckboxShape.Circle,
                 Name: "remember", AccessibleName: "Keep", Disabled: true, Size: size));
@@ -506,13 +704,48 @@ internal static partial class LiquidGlassTests
             marks.Click(40, 40);
             var node = marks.Elements.Single().Node;
             check(node is { Name: "Keep", Enabled: false } && state.Value && node.Bounds.Height == box &&
-                Math.Abs(marks.Filters.Single()[1].X - box * .6f) < .001f, "Circular disabled checkbox size " + size);
+                marks.Filters.Count == 0 && node.Bounds.Width == box, "Circular disabled checkbox size " + size);
             using var empty = Glass.Switch("", state.Binding, new(Name: "notice", AccessibleName: "Notify", Size: size));
             using var switches = new Fixture(empty);
             switches.Frame();
             var bare = switches.Elements.Single().Node;
-            check(bare.Name == "Notify" && bare.Bounds.Height == track && Math.Abs(bare.Bounds.Width - track * 137f / 60) < .001f,
+            check(bare.Name == "Notify" && bare.Bounds.Height == track && bare.Bounds.Width == width,
                 "Switch geometry without a visible label " + size);
+        }
+
+        foreach (int hz in new[] { 30, 60, 100, 120, 144 })
+        {
+            var position = new UiState<float>(25);
+            using var slider = Glass.Slider("Position",position.Binding);
+            using var view = new Fixture(slider);
+            view.Frame();
+            var track = view.Elements.Single().Node.Bounds;
+            var mid = track.Y + track.Height/2;
+            var x = track.X + 10 + .25f*(track.Width-20);
+            view.Pointer(x,mid);
+            int up = (int)Math.Round(hz / 12.0);
+            view.Hold(x,mid,up,delta: 1f/hz);
+            float rising = view.Filters.Single()[0].W;
+            view.Hold(x+30,mid,(int)Math.Round(hz*.2)-up,delta: 1f/hz);
+            float lifted = view.Filters.Single()[0].W;
+            check(rising > 8 && lifted > rising && position.Value > 25,
+                $"The macOS slider thumb grows while the value follows the drag at {hz} Hz ({rising:F3} → {lifted:F3}, value {position.Value:F2})");
+            view.Release(x+30,mid);
+            view.Tick(3);
+            check(view.Filters.Single()[0].W < lifted, "The macOS slider thumb settles progressively after release");
+            view.Tick(12);
+            bool settled = view.Filters.Count == 0;
+            for (int i=0; i<hz; ++i)
+            {
+                view.Frame(delta: 1f/hz);
+                settled &= view.Filters.Count == 0;
+            }
+            check(settled, $"The settled slider never reopens its lens at {hz} Hz");
+            view.Reduced = true;
+            view.Pointer(x,mid);
+            view.Hold(x,mid,2);
+            view.Release(x,mid);
+            check(view.Filters.Count == 0, "Reduced motion removes the slider release animation");
         }
 
         var level = new UiState<float>(40);
@@ -701,11 +934,40 @@ internal static partial class LiquidGlassTests
         var chosen = new UiState<string?>(null);
         GlassOption[] options = [new("a", "Alpha"), new("b", "Bravo", true), new("c", "Charlie"), new("d", "Delta")];
         var open = new UiState<bool>(false);
-        using var select = Glass.Select("Delivery", chosen.Binding, options, new(Placeholder: "Choose", Open: open.Binding));
+        using (var standard = Glass.Select("Delivery", chosen.Binding, options,
+            new(Placeholder: "Choose", Open: open.Binding)))
+        using (var listBox = new Fixture(standard) { Reduced = true })
+        {
+            listBox.Frame();
+            UiAccessibilityNode Field() => listBox.Elements.Single(e => e.Node.Role == UiAccessibilityRole.ComboBox).Node;
+            var bounds = Field().Bounds;
+            check(bounds.Y == 30 && bounds.Height == 24 && string.IsNullOrEmpty(Field().Value) && listBox.Filters.Count == 0,
+                $"The default Select presents an empty selection as a regular pop-up button ({bounds}, value '{Field().Value}', filters {listBox.Filters.Count})");
+            listBox.Click(bounds.X + 20, bounds.Y + 12);
+            listBox.Tick(2);
+            check(open.Value && listBox.Elements.Count(e => e.Node.Role == UiAccessibilityRole.Option) == 4,
+                "The regular pop-up publishes all choices");
+            var option = listBox.Elements.Single(e => e.Node.Role == UiAccessibilityRole.Option && e.Node.Name == "Charlie").Node;
+            listBox.Click(option.Bounds.X + 8, option.Bounds.Y + option.Bounds.Height / 2);
+            listBox.Tick(2);
+            check(chosen.Value == "c" && !open.Value && Field().Value == "Charlie",
+                "A regular selection commits the value and closes the menu");
+            chosen.Value = null;
+        }
+        using (var disabled = Glass.Select("Delivery", chosen.Binding, options, new(Disabled: true, Open: open.Binding)))
+        using (var locked = new Fixture(disabled))
+        {
+            locked.Frame();
+            var field = locked.Elements.Single(e => e.Node.Role == UiAccessibilityRole.ComboBox).Node;
+            locked.Click(field.Bounds.X + 12, field.Bounds.Y + 12);
+            check(!field.Enabled && !open.Value && chosen.Value == null, "A disabled Select ignores activation");
+        }
+        using var select = Glass.Select("Delivery", chosen.Binding, options, new(Placeholder: "Choose", Open: open.Binding,
+            Placement: new(Align: GlassAlignment.Start)));
         using var list = new Fixture(select);
         list.Frame();
         var initial = list.Elements.Single().Node.Bounds;
-        check(initial.Y == 58 && initial.Height == 48, "A standalone select reserves a title above its 48-unit trigger");
+        check(initial.Y == 58 && initial.Height == 48, "A floating select with custom placement reserves a title above its 48-unit trigger");
         using (var label = new UiLabel("Delivery", select))
         {
             list.Tick(2);
@@ -895,7 +1157,7 @@ internal static partial class LiquidGlassTests
         var value = new UiState<string?>("b");
         var open = new UiState<bool>(false);
         using var select = Glass.Select("Size", value.Binding, [new("a", "Small"), new("b", "Large")],
-            new(Placeholder: "Choose", Width: 200, Name: "size", Open: open.Binding));
+            new(Placeholder: "Choose", Width: 200, Name: "size", Open: open.Binding, Placement: new(Align: GlassAlignment.Start)));
         using var list = new Fixture(select) { Reduced = true, Origin = new(250, 545) };
         list.Frame();
         var trigger = list.Elements.Single().Node.Bounds;
@@ -1195,8 +1457,8 @@ internal static partial class LiquidGlassTests
             using var lockedInput = Glass.Input("Locked", "text", locked);
             using var field = new Fixture(lockedInput);
             field.Frame();
-            check(field.Filters.Single()[3].W == 0 && field.Elements.All(e => e.Node.Name != "Clear"),
-                "Disabled and read-only editors never expose the clear droplet");
+            check(field.Filters.Count == 0 && field.Elements.Single().Node is { Role: UiAccessibilityRole.Edit, Name: "Locked" },
+                "Disabled and read-only editors expose just the field with no clear button or glass surface");
         }
         var failures = new GlassInputController();
         var changes = new List<bool>();
@@ -1208,18 +1470,18 @@ internal static partial class LiquidGlassTests
         failing.Tick(2);
         failures.Validate();
         failing.Frame();
-        check(failing.Filters.Count == 2 && changes.SequenceEqual([true]),
+        check(failing.Filters.Count == 1 && changes.SequenceEqual([true]),
             "One failed submit does not duplicate the validation message");
         failing.Tick(9);
         failures.Validate();
         failing.Tick(2);
-        check(failing.Filters.Count == 3 && changes.SequenceEqual([true]),
+        check(failing.Filters.Count == 2 && changes.SequenceEqual([true]),
             "A later submit lets the previous error leave while the replacement enters");
         failing.Tick(24);
-        check(failing.Filters.Count == 2, "An error with no deadline stays under the field");
+        check(failing.Filters.Count == 1, "An error with no deadline stays under the field");
         failures.Value = "OK";
         failing.Tick(23);
-        check(failing.Filters.Count == 1 && changes.SequenceEqual([true, false]),
+        check(failing.Filters.Count == 0 && changes.SequenceEqual([true, false]),
             "Correcting the value retires the whole validation stack");
         using var secret = Glass.Input("Masked", "fictional", new(Type: GlassInputKind.Password, Clearable: false));
         using var secure = new Fixture(secret);
@@ -1645,6 +1907,7 @@ internal static partial class LiquidGlassTests
         check(page.SweepPage(() => changed++), "The first sweep can start immediately after preparation");
         view.Tick(220);
         check(view.LastFilter == prepared, "The visible wave uses the prepared program");
+        SurfaceDamageTests.Backdrops(check, prepared);
         check(pending.Count == 0 && changed == 1 && !page.IsPlaying, "An immediate sweep runs its callback only once");
     }
 
@@ -1781,6 +2044,28 @@ internal static partial class LiquidGlassTests
         finally { Glass.Sweep = prior; }
     }
 
+    private static void DesktopFields(Action<bool, string> check)
+    {
+        var text = new UiState<string>("Day");
+        var selected = new UiState<string?>("day");
+        using var combo = Glass.ComboBox("Mode", text.Binding, selected.Binding,
+            [new("day","Day"), new("night","Night")], width: 180);
+        using var field = new Fixture(combo);
+        field.Frame();
+        check(!field.Elements.Any(x => x.Node.Focused), "An unopened combo must not claim focus on its first frame");
+        var box = field.Elements.Single(x => x.Node.Role == UiAccessibilityRole.ComboBox).Node.Bounds;
+        field.Pointer(box.X-2,box.Y+10);
+        field.Release(box.X-2,box.Y+10);
+        check(!field.Elements.Any(x => x.Node.Focused), "Painting the focus ring outside the field does not enlarge its hit target");
+        field.Pointer(box.X+10,box.Y+10);
+        field.Release(box.X+10,box.Y+10);
+        check(field.Elements.Any(x => x.Node.Focused), "The same combo accepts focus from an actual editor click");
+        using var bar = Glass.ProgressBar("Level",static () => .43f);
+        using var meter = new Fixture(bar);
+        meter.Frame();
+        check(meter.Elements.Single().Node.Bounds.Height == 20, "macOS progress uses the system indicator height");
+    }
+
     private sealed class Fixture : UiScreen, IDisposable
     {
         private readonly UiAccessibilityTree _tree = new();
@@ -1789,7 +2074,9 @@ internal static partial class LiquidGlassTests
         private readonly UiWidget _control;
         internal UiWidget? Overlay;
         internal UiVector2 Origin = new(30, 30);
-        internal bool Backdrop = true, Reduced, Layout, Disabled;
+        internal bool Backdrop = true, Reduced, Layout, Disabled, Composite;
+        internal UiSystemColorScheme? Scheme;
+        internal UiPaintLayer? PaintLayer;
         internal readonly List<Vector4[]> Filters = [];
         internal UiBackdropFilterProgram? LastFilter;
         internal IReadOnlyList<UiAccessibilityElement> Elements => _tree.CaptureSnapshot().Elements;
@@ -1818,6 +2105,8 @@ internal static partial class LiquidGlassTests
             _context.NewFrame(new(delta, new(680, 640), new(1, 1))
             {
                 SupportsBackdropFilters = Backdrop,
+                SystemColorScheme = Scheme,
+                SystemAppearance = new() { CompositesLayers = Composite },
                 PrefersReducedMotion = Reduced
             }, input ?? Idle, new(0, 0, 680, 640), UiTextSettings.Default);
             _context.Render(this);
@@ -1825,13 +2114,17 @@ internal static partial class LiquidGlassTests
             try
             {
                 Filters.Clear();
+                PaintLayer = null;
                 foreach (var list in data.DrawLists.AsSpan())
                     foreach (ref readonly var cmd in list.Commands.AsSpan())
+                    {
+                        if (Composite) PaintLayer ??= UiSystemControlVisual.From(cmd.UserData)?.Layers;
                         if (cmd.UserData is UiBackdropFilterDraw filter)
                         {
                             LastFilter = filter.Program;
                             Filters.Add(filter.Parameters.ToArray());
                         }
+                    }
             }
             finally { data.ReleasePooled(); }
         }
@@ -1851,15 +2144,15 @@ internal static partial class LiquidGlassTests
                 Frame(input);
         }
         internal void Hover(float x, float y) => Frame(Idle with { MousePosition = new(x, y) });
-        internal void Pointer(float x, float y, bool touch = false) =>
+        internal void Pointer(float x, float y, bool touch = false, float delta = 1f/60) =>
             Frame(Idle with
             {
                 MousePosition = new(x, y),
                 LeftMouseDown = true,
                 LeftMousePressed = true,
                 IsTouchContact = touch
-            });
-        internal void Hold(float x, float y, int frames = 1, bool touch = false)
+            },delta);
+        internal void Hold(float x, float y, int frames = 1, bool touch = false, float delta = 1f/60)
         {
             for (int i = 0; i < frames; ++i)
                 Frame(Idle with
@@ -1867,15 +2160,15 @@ internal static partial class LiquidGlassTests
                     MousePosition = new(x, y),
                     LeftMouseDown = true,
                     IsTouchContact = touch
-                });
+                },delta);
         }
-        internal void Release(float x, float y, bool touch = false) =>
+        internal void Release(float x, float y, bool touch = false, float delta = 1f/60) =>
             Frame(Idle with
             {
                 MousePosition = new(x, y),
                 LeftMouseReleased = true,
                 IsTouchContact = touch
-            });
+            },delta);
         internal void Click(float x, float y, bool touch = false)
         {
             Pointer(x, y, touch);
