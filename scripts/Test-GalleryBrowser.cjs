@@ -1378,14 +1378,7 @@ async function checkStreamReuse() {
     if (alive !== 0) throw new Error("Leaked a stream on disposal");
 }
 
-async function sceneAndInputChecks(browser, base, scale) {
-    const context = await browser.newContext({
-        viewport: { width: 1510, height: 720 }, deviceScaleFactor: scale, locale: "ko-KR", hasTouch: true
-    });
-    const page = await context.newPage();
-    const errors = [];
-    page.on("pageerror", e => errors.push(e.message));
-    page.on("console", event => { if (event.type() === "error") errors.push(event.text()); });
+function sceneProbe(page, scale) {
     const node = name => page.evaluate(name => duxel.semantics().find(n => n.name === name), name);
     const pixels = async (check, box, label) => {
         const screenshot = await page.screenshot({ path: path.join(output, label + "-" + scale + ".png") });
@@ -1397,6 +1390,57 @@ async function sceneAndInputChecks(browser, base, scale) {
         await action();
         await page.waitForFunction(f => duxel.stats.frames > f, frame);
     };
+    return { node, pixels, paint };
+}
+
+async function checkFractionalSwitches(browser, base) {
+    const scale = 1.25;
+    const page = await browser.newPage({
+        viewport: { width: 1510, height: 720 }, deviceScaleFactor: scale, locale: "ko-KR", hasTouch: true
+    });
+    const { pixels, paint } = sceneProbe(page, scale);
+    const errors = [];
+    page.on("pageerror", e => errors.push(e.message));
+    page.on("console", event => { if (event.type() === "error") errors.push(event.text()); });
+    try {
+        // A 25-device-pixel thumb and a 15-pixel caption can both be
+        // within half a pixel of the track, a full pixel apart.
+        const query = new URLSearchParams({ inspect: "1", lang: "ko", theme: "dark",
+            page: "Widget.Switch", galleryTheme: "Liquid Glass", widgetTheme: "Liquid Glass" });
+        await page.goto(rendererQuery(base + "?" + query), { waitUntil: "domcontentloaded" });
+        await page.waitForFunction(() => window.duxel?.stats?.frames >= 2);
+        const switches = await page.evaluate(() => duxel.semantics().filter(n =>
+            n.role === "Switch" && n.y < 48));
+        assert.equal(switches.length, 4);
+        const offsets = await pixels("toolbar-ink", switches, "switch-labels");
+        assert(offsets.every(v => v * scale <= .501), "Switch ink in CSS pixels: " + offsets.join(", "));
+        const item = switches.find(n => n.name === "V-Sync");
+        const rest = await pixels("switch-label", item, "switch-rest");
+        assert(rest.count > 100, "Missing V-Sync label");
+        await page.mouse.move(item.x + 27, item.y + item.h / 2);
+        await paint(() => page.mouse.down());
+        await page.waitForTimeout(280);
+        const held = await pixels("switch-label", item, "switch-held");
+        await page.mouse.up();
+        assert(held.thumb < rest.thumb / 2, "The thumb did not lift");
+        assert(held.top === rest.top && held.bottom === rest.bottom && Math.abs(held.mean - rest.mean) < .1,
+            "Lifting the switch moved its label");
+        assert.deepEqual(errors, []);
+        console.log("Passed fractional switch alignment and press at 125%");
+    } finally {
+        await page.close();
+    }
+}
+
+async function sceneAndInputChecks(browser, base, scale) {
+    const context = await browser.newContext({
+        viewport: { width: 1510, height: 720 }, deviceScaleFactor: scale, locale: "ko-KR", hasTouch: true
+    });
+    const page = await context.newPage();
+    const errors = [];
+    page.on("pageerror", e => errors.push(e.message));
+    page.on("console", event => { if (event.type() === "error") errors.push(event.text()); });
+    const { node, pixels, paint } = sceneProbe(page, scale);
     const select = async title => {
         const before = await page.evaluate(t => {
             const frame = duxel.stats.frames;
@@ -1703,30 +1747,6 @@ async function sceneAndInputChecks(browser, base, scale) {
             assert(!await page.evaluate(() => performance.getEntriesByType("measure")
                 .some(e => e.name.startsWith("clr.callCsFunction:duxel:"))), "Interop retained per-draw timings");
         }
-        if (!Number.isInteger(scale)) {
-            // A 25-device-pixel thumb and a 15-pixel caption can both be
-            // within half a pixel of the track, a full pixel apart.
-            const query = new URLSearchParams({ inspect: "1", lang: "ko", theme: "dark",
-                page: "Widget.Switch", galleryTheme: "Liquid Glass", widgetTheme: "Liquid Glass" });
-            await page.goto(rendererQuery(base + "?" + query), { waitUntil: "domcontentloaded" });
-            await page.waitForFunction(() => window.duxel?.stats?.frames >= 2);
-            const switches = await page.evaluate(() => duxel.semantics().filter(n =>
-                n.role === "Switch" && n.y < 48));
-            assert.equal(switches.length, 4);
-            const offsets = await pixels("toolbar-ink", switches, "switch-labels");
-            assert(offsets.every(v => v * scale <= .501), "Switch ink in CSS pixels: " + offsets.join(", "));
-            const item = switches.find(n => n.name === "V-Sync");
-            const rest = await pixels("switch-label", item, "switch-rest");
-            assert(rest.count > 100, "Missing V-Sync label");
-            await page.mouse.move(item.x + 27, item.y + item.h / 2);
-            await paint(() => page.mouse.down());
-            await page.waitForTimeout(280);
-            const held = await pixels("switch-label", item, "switch-held");
-            await page.mouse.up();
-            assert(held.thumb < rest.thumb / 2, "The thumb did not lift");
-            assert(held.top === rest.top && held.bottom === rest.bottom && Math.abs(held.mean - rest.mean) < .1,
-                "Lifting the switch moved its label");
-        }
         assert.deepEqual(errors, []);
         console.log("Passed scene and pointer regressions, scale", scale);
     } catch (error) {
@@ -1901,6 +1921,7 @@ async function run() {
         await require("./Test-GalleryBrowser.Controls.cjs")(browser,
             rendererQuery(base + "?lang=ko&page=" + encodeURIComponent("가상 목록")));
         await localClock(browser, base);
+        await checkFractionalSwitches(browser, base);
         if (engine === chromium) {
             await mobile(browser, base);
             for (const scale of [1, 1.25, 2]) await sceneAndInputChecks(browser, base, scale);

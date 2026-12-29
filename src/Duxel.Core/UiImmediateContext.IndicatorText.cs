@@ -80,7 +80,8 @@ public sealed partial class UiImmediateContext
     }
 
     // Raster masks can include font padding and faint antialiasing fringes.
-    // Keep edges at one quarter coverage or more, before gamma correction.
+    // WebKit can leave a quarter-coverage fringe (alpha 64) on a single edge.
+    // Ignore that fringe before rounding the visible center to device pixels.
     // Cache the two insets before the pooled bitmap goes to the GPU.
     private static (int Top, int Bottom) MeasureInkTrim(in PlatformTextRasterizeResult raster)
     {
@@ -96,7 +97,7 @@ public sealed partial class UiImmediateContext
         static bool HasInk(ReadOnlySpan<byte> row)
         {
             for (int i = 3; i < row.Length; i += 4)
-                if (row[i] >= 64) return true;
+                if (row[i] > 64) return true;
             return false;
         }
     }

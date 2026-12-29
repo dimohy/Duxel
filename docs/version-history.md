@@ -2,7 +2,7 @@
 
 ## 0.7.8
 
-- Liquid Glass switch labels line up with the thumb at fractional display scales. The browser test checks their position at 125% scale while the switch is at rest and while you hold it down.
+- Liquid Glass switch labels line up with the thumb at fractional display scales. At 125% scale, the browser tests check all four toolbar labels in Chromium, Firefox and WebKit and verify that holding down V-Sync keeps its label in place.
 - At some window widths, browser zoom placed a canvas edge between device pixels and blurred text. The web renderer now lays out the page on the same pixel grid it uses for drawing.
 
 ## 0.7.7
