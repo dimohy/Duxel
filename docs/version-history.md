@@ -5,6 +5,7 @@
 - The Gallery keeps the selected menu item in view when you switch themes. The Liquid Glass toolbar now uses the same size and type style for all four switches and aligns the settings icon with them.
 - Liquid Glass aligns single-line labels with the visible switch and checkbox marks. Focused search fields draw the full rounded outline. Material 3 controls use their text style when measuring a single line.
 - The web Gallery matches desktop Hangul widths and weights more closely. The browser now measures its base font to preserve line spacing and button height in the **Widgets and input** example. Large custom text without a specified line height now scales its line with its font size. Solid and dashed text outlines on the web follow glyph boundaries, including counters.
+- The browser reads the curves in the bundled Fluent icon fonts. Small controls such as the settings button retain the same stroke weight as on desktop.
 - The [Mac setup guide](macos.md) covers the Metal launcher and packaging. [Desktop](gallery-navigation.md) and [web](browser.md) captures can use matching languages and themes. The YAML editor check now covers pasted Windows line endings on every desktop.
 
 ## 0.7.5

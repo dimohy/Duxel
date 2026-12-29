@@ -137,6 +137,7 @@ public sealed partial class UiImmediateContext
         {
             OutlineOnly = outlineOnly,
             UseProjectedLineMetrics = key.UseProjectedLineMetrics,
+            IsFontIcon = _fontIconVectorPaint,
             RightToLeft = key.Text.RightToLeft,
             LetterSpacing = key.Text.LetterSpacing,
         });

@@ -145,7 +145,7 @@ node scripts/Test-GalleryBrowser.cjs artifacts/gallery-verification/wwwroot arti
 node scripts/Test-GalleryBrowser.cjs artifacts/gallery-verification/wwwroot artifacts/browser-ko --capture-pages ko Widget.Switch "macOS / SearchBox"
 ```
 
-언어 코드 뒤에 페이지 이름을 생략하면 모든 페이지를 캡처합니다. 매번 새 폴더를 지정하세요. `pages.json`에서 화면별 파일 이름과 렌더러, 누락된 텍스처 수를 확인할 수 있습니다. `--verify`는 상단 스위치와 글자의 정렬, 검색창에 입력하거나 내용을 지울 때 포커스 테두리가 온전히 보이는지도 검사합니다.
+기본값은 다크 모드입니다. 라이트 모드를 캡처하려면 `DUXEL_GALLERY_CAPTURE_SCHEME=light`를 지정하세요. 언어 코드 뒤에 페이지 이름을 생략하면 모든 페이지를 캡처합니다. 매번 새 폴더를 지정하세요. `pages.json`에서 화면별 파일 이름과 렌더러, 누락된 텍스처 수를 확인할 수 있습니다. `--verify`는 상단 스위치와 글자의 정렬, 검색창에 입력하거나 내용을 지울 때 포커스 테두리가 온전히 보이는지도 검사합니다.
 
 검사 도구는 Wasm 파일 수와 네이티브 함수, 모바일 스크롤과 길게 누르기, 복사와 메뉴 이동을 확인합니다. 검사 도구가 하위 경로에서 갤러리를 열고 모든 화면의 브라우저 오류와 누락된 텍스처를 확인합니다. 한글 조합 입력, 버튼, 창 크기 변경, 여러 영역을 겹쳐 자르는 효과, 입자, 3D 그림자와 후처리도 검사합니다. 결과 폴더에는 화면 캡처와 페이지 전환 시간이 남습니다. 기본 검사는 브라우저의 그래픽 설정을 따르고 선택된 렌더러를 출력합니다. `DUXEL_RENDERER=webgpu`로 기본 WebGPU 선택을 검증하고 `DUXEL_RENDERER=webgl2`로 호환 경로를 검사하세요. Edge로 검사할 때는 `DUXEL_BROWSER=msedge`를 지정하세요. Playwright 버전에 맞는 브라우저를 설치하면 `firefox`와 `webkit`도 지정할 수 있습니다. 두 엔진에서는 한글 입력을 확인하고, Chrome과 Edge에서는 글자가 조합되는 중간 과정까지 확인합니다. Chromium 계열에서는 `DUXEL_WEBGL=software`를 설정하면 SwiftShader로 같은 검사를 실행합니다. 셰이더를 변경할 때는 GPU와 소프트웨어 렌더링을 모두 확인하세요.
 

@@ -23,6 +23,8 @@ const types = {
 };
 
 const capture = process.argv[4] === "--capture-pages";
+const captureScheme = process.env.DUXEL_GALLERY_CAPTURE_SCHEME || "dark";
+if (capture) assert(["dark", "light"].includes(captureScheme), "Use dark or light for DUXEL_GALLERY_CAPTURE_SCHEME");
 const verify = capture || process.argv[4] === "--verify";
 assert(capture ? ["en", "ko", "ja", "zh-Hans"].includes(process.argv[5]) : process.argv.length === (verify ? 5 : 4),
     "Use wwwroot outputDirectory [--verify | --capture-pages language [page IDs...]]");
@@ -164,7 +166,7 @@ async function exercise(page, base) {
     }
     if (capture) {
         const language = process.argv[5];
-        const query = new URLSearchParams({ lang: language, theme: "dark",
+        const query = new URLSearchParams({ lang: language, theme: captureScheme,
             galleryTheme: process.env.DUXEL_GALLERY_SHELL_THEME || "Fluent 2",
             widgetTheme: process.env.DUXEL_GALLERY_START_THEME || "Fluent 2" });
         await page.setViewportSize({ width: 1440, height: 900 });
@@ -1142,9 +1144,27 @@ function inspectPixels({ encoded, check, box, viewport }) {
                 if (last <= first) throw Error("Missing painted control: " + item.name);
                 return (first + last + 1) / (2 * sy);
             }
+            function verifyGear(item) {
+                // At 1x the 20-DIP settings glyph covers about 68 pixels of ink
+                // on desktop. Recover alpha from its own foreground and background.
+                // GPU and software MSAA use different sample positions.
+                if (sx !== 1 || sy !== 1) return;
+                let min = 255, max = 0, total = 0;
+                const area = scan(item.x, item.y, item.x + item.w, item.y + item.h, (_, r) => {
+                    min = Math.min(min, r);
+                    max = Math.max(max, r);
+                    total += r;
+                    return true;
+                });
+                const coverage = (total - min * area) / (max - min);
+                if (!(coverage >= 64 && coverage <= 75)) throw Error("Unexpected settings icon coverage: " + coverage);
+            }
             return box.map(item => {
                 const center = item.y + item.h / 2;
-                if (item.role === "Button") return ink(item, 0, item.w) - center;
+                if (item.role === "Button") {
+                    verifyGear(item);
+                    return ink(item, 0, item.w) - center;
+                }
                 if (item.h !== 24) throw Error("Unexpected switch size: " + item.name);
                 const thumb = ink(item, 0, 54);
                 const label = ink(item, 60, item.w);

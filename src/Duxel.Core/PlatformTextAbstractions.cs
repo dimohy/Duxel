@@ -236,6 +236,7 @@ public readonly record struct PlatformTextMeshRequest(
     public bool OutlineOnly { get; init; }
 
     internal bool UseProjectedLineMetrics { get; init; }
+    internal bool IsFontIcon { get; init; }
 }
 
 // Triangle positions are relative to the top-left text origin, in font pixels.

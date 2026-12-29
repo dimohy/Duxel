@@ -48,13 +48,15 @@ public readonly struct UiFluentRegularIconFont : IUiIconFontFace
 {
     public static float AscentEm => 1;
     public static float DescentEm => 0;
-    public static string Path { get; } = UiFluentFontAsset.GetPath("FluentSystemIcons-Regular.ttf");
+    internal const string FileName = "FluentSystemIcons-Regular.ttf";
+    public static string Path { get; } = UiFluentFontAsset.GetPath(FileName);
 }
 public readonly struct UiFluentFilledIconFont : IUiIconFontFace
 {
     public static float AscentEm => 1;
     public static float DescentEm => 0;
-    public static string Path { get; } = UiFluentFontAsset.GetPath("FluentSystemIcons-Filled.ttf");
+    internal const string FileName = "FluentSystemIcons-Filled.ttf";
+    public static string Path { get; } = UiFluentFontAsset.GetPath(FileName);
 }
 
 internal static class UiFluentFontAsset

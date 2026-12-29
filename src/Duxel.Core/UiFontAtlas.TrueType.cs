@@ -3,7 +3,6 @@ using Microsoft.Win32.SafeHandles;
 
 namespace Duxel.Core;
 
-// Only placement is needed here. DirectWrite or FreeType rasterizes the actual outlines.
 // Keep small metric tables instead of retaining a copy of every font and every contour.
 internal sealed class TrueTypeMetrics
 {
@@ -17,6 +16,7 @@ internal sealed class TrueTypeMetrics
 	private readonly byte[] _locations;
 	private readonly Table _outlines;
 	private readonly byte[] _map;
+	private readonly byte[]? _groups;
 	private readonly int _segments;
 	private readonly Dictionary<uint, short>? _kerning;
 	internal bool HasKerning => _kerning is { Count: > 0 };
@@ -24,7 +24,7 @@ internal sealed class TrueTypeMetrics
 	internal short Descent { get; }
 	internal short LineGap { get; }
 
-	internal TrueTypeMetrics(string path)
+	internal TrueTypeMetrics(string path, bool includeSupplementary = false)
 	{
 		using var file = File.OpenHandle(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
 		long length = RandomAccess.GetLength(file);
@@ -74,7 +74,9 @@ internal sealed class TrueTypeMetrics
 		};
 		_locations = Read("loca"u8, (_glyphCount + 1) * (_shortLocations ? 2 : 4));
 		_outlines = Find("glyf"u8);
-		_map = CharacterMap(Read("cmap"u8));
+		var cmap = Read("cmap"u8);
+		_map = CharacterMap(cmap);
+		if (includeSupplementary) _groups = FullCharacterMap(cmap);
 		_segments = U16(_map, 6) / 2;
 		if (_segments == 0 || 16 + 8 * _segments > _map.Length)
 			throw new InvalidDataException("Invalid format 4 segment count.");
@@ -82,7 +84,7 @@ internal sealed class TrueTypeMetrics
 			_kerning = ReadKerning(Read("kern"u8));
 	}
 
-	internal float GetScaleForPixelHeight(int height) => height / (float)_unitsPerEm;
+	internal float GetScaleForPixelHeight(float height) => height / _unitsPerEm;
 	internal int GetAdvanceWidth(int index) => U16(_advances, 4 * Math.Min(index, _metricCount - 1));
 	internal int GetKerning(int left, int right) =>
 		_kerning?.GetValueOrDefault(((uint)left << 16) | (uint)right) ?? 0;
@@ -91,17 +93,73 @@ internal sealed class TrueTypeMetrics
 		? (uint)U16(_locations, glyph * 2) * 2
 		: U32(_locations, glyph * 4);
 
-	internal Bounds ReadBounds(SafeFileHandle file, int glyph)
+	// Only retain the UCS-4 groups when a caller also needs non-BMP glyphs.
+	private static byte[]? FullCharacterMap(ReadOnlySpan<byte> cmap)
 	{
+		int count = U16(cmap, 2);
+		for (int i = 0; i < count; i++)
+		{
+			int record = 4 + i * 8;
+			if ((U16(cmap, record), U16(cmap, record + 2)) is not ((3, 10) or (0, 4)))
+				continue;
+			int offset = checked((int)U32(cmap, record + 4));
+			if (U16(cmap, offset) != 12) continue;
+			int bytes = checked((int)U32(cmap, offset + 12) * 12);
+			if ((long)bytes + 16 > U32(cmap, offset + 4))
+				throw new InvalidDataException("Invalid format 12 group count.");
+			return cmap.Slice(offset + 16, bytes).ToArray();
+		}
+		return null;
+	}
+
+	internal int GetGlyphIndex(System.Text.Rune scalar)
+	{
+		if (scalar.IsBmp) return GetGlyphIndex((char)scalar.Value);
+		if (_groups is not { } groups) return 0;
+		int first = 0, last = groups.Length / 12;
+		uint code = (uint)scalar.Value;
+		while (first < last)
+		{
+			int mid = (first + last) >> 1;
+			int pos = mid * 12;
+			uint start = U32(groups, pos);
+			if (code < start) last = mid;
+			else if (code > U32(groups, pos + 4)) first = mid + 1;
+			else
+			{
+				long index = U32(groups, pos + 8) + (long)code - start;
+				return index < _glyphCount ? (int)index : 0;
+			}
+		}
+		return 0;
+	}
+
+	internal byte[] ReadGlyph(string path, int glyph)
+	{
+		var (offset, length) = GlyphLocation(glyph);
+		var data = new byte[length];
+		using var file = File.OpenHandle(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
+		ReadExactly(file, data, offset);
+		return data;
+	}
+
+	private (long Offset, int Length) GlyphLocation(int glyph)
+	{
+		if ((uint)glyph >= _glyphCount) throw new ArgumentOutOfRangeException(nameof(glyph));
 		uint start = Location(glyph);
 		uint end = Location(glyph + 1);
-		if (end == start)
-			return default;
+		if (end > _outlines.Length || (end != start && (long)end - start < 10))
+			throw new InvalidDataException("Invalid TrueType glyph location.");
+		return (_outlines.Offset + start, (int)(end - start));
+	}
+
+	internal Bounds ReadBounds(SafeFileHandle file, int glyph)
+	{
+		var (offset, length) = GlyphLocation(glyph);
+		if (length == 0) return default;
 		// Both simple and composite glyphs start with the same ten-byte header.
 		Span<byte> header = stackalloc byte[10];
-		if (end > _outlines.Length || (long)end - start < header.Length)
-			throw new InvalidDataException("Invalid TrueType glyph location.");
-		ReadExactly(file, header, _outlines.Offset + start);
+		ReadExactly(file, header, offset);
 		return new(S16(header, 2), S16(header, 8), S16(header, 0) != 0);
 	}
 

@@ -10,6 +10,7 @@ internal sealed partial class BrowserText
 
     public PlatformTextMeshResult CreateTextMesh(in PlatformTextMeshRequest request)
     {
+        if (request.IsFontIcon && TryFluentIcon(request, out var icon)) return icon;
         var scale = MeshScale(request.FontSize, request.Text.Length);
         TryRasterize(new(request.FontPath, request.SecondaryFontPath, request.Text, request.FontSize * scale)
             { RightToLeft = request.RightToLeft, LetterSpacing = request.LetterSpacing * scale }, out var r);
