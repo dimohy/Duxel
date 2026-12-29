@@ -4,6 +4,8 @@ public readonly partial struct UiControlContext
 {
     internal float ControlTextY(string text, float centerY) => _ui.ControlTextY(text, centerY);
 
+    internal float IndicatorLabelY(string text, float centerY, UiColor color) => _ui.IndicatorLabelY(text, centerY, color);
+
     internal void TypographyIndicatorText(string text, UiRect bounds, UiVector2 textSize, UiColor color) =>
         _ui.PaintTypographyIndicatorText(text, bounds, textSize, color);
 
@@ -38,23 +40,43 @@ public sealed partial class UiImmediateContext
         var leading = (_controlTypographyHeight - (_controlTypographyMetrics.Ascent + _controlTypographyMetrics.Descent) / _contentScale) / 2;
         if (snapInk is { } color && _textSettings.PixelSnap && !IsVectorTextLayer())
         {
-            var key = DirectTextPaintKey(text, _pushedFontSize, color,
-                _controlTextShadow is null && _controlTextBrush is null && _controlTextDrawStyle is null);
-            if (!TryGetOrCreateDirectText(key, out var entry))
-                throw new InvalidOperationException("Indicator glyph metrics are unavailable.");
-            entry = EnsureDirectTextPixels(key, entry);
-            var (top, bottom) = entry.InkTrim;
-            int height = entry.Height - top - bottom;
-            // Snap the center before subtracting whole pixels. For odd-height
-            // ink, pick the closer of the two half-pixel centers instead.
-            float center = centerY * _contentScale;
-            float y = (height & 1) == 0
-                ? MathF.Round(center) - height / 2
-                : MathF.Round(center - height * .5f);
-            return (y - top + entry.Baseline - _controlTypographyMetrics.Ascent) / _contentScale - leading;
+            var plain = _controlTextShadow is null && _controlTextBrush is null && _controlTextDrawStyle is null;
+            return SnappedIndicatorY(text, centerY, _pushedFontSize, color, plain, _controlTypographyMetrics.Ascent) - leading;
         }
         var ink = IndicatorTextInk(text);
         return ink.CenteredOrigin(centerY) - (_controlTypographyMetrics.Ascent - ink.BaselineOrigin) / _contentScale - leading;
+    }
+
+    // A switch label can use either a typography block or the normal text path.
+    // Share the visible, snapped bounds without changing the line box or the hit target.
+    internal float IndicatorLabelY(string text, float centerY, UiColor color)
+    {
+        if (!IsPresentationPass || text.Length == 0)
+            return centerY;
+        var settings = GetEffectiveTextSettings(_textSettings, _lineHeight);
+        if (settings.PixelSnap && !IsVectorTextLayer() && ShouldUseDirectTextForText(text, settings))
+            return SnappedIndicatorY(text, centerY, ResolveDirectTextFontSize(settings), color, plain: true);
+        return ControlTextY(text, centerY);
+    }
+
+    private float SnappedIndicatorY(string text, float centerY, float fontSize, UiColor color, bool plain, float? ascent = null)
+    {
+        var key = DirectTextPaintKey(text, fontSize, color, plain);
+        if (!TryGetOrCreateDirectText(key, out var entry))
+            throw new InvalidOperationException("Indicator glyph metrics are unavailable.");
+        entry = EnsureDirectTextPixels(key, entry);
+        var (top, bottom) = entry.InkTrim;
+        int height = entry.Height - top - bottom;
+        // Snap the center before subtracting whole pixels. For odd-height
+        // ink, pick the closer of the two half-pixel centers instead.
+        float center = centerY * _contentScale;
+        float ideal = center - height * .5f;
+        float y = (height & 1) == 0 ? MathF.Round(center) - height / 2 : MathF.Round(ideal);
+        // At exactly half a pixel either row centers the strong strokes. Choose
+        // the one that leaves the fainter edge of the mask closer to the center.
+        if (ascent is null && MathF.Abs(y - ideal) == .5f && top != bottom)
+            y = top > bottom ? MathF.Ceiling(ideal) : MathF.Floor(ideal);
+        return (y - top + entry.Baseline - (ascent ?? entry.FontAscent)) / _contentScale;
     }
 
     // Raster masks can include font padding and faint antialiasing fringes.

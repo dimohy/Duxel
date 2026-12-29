@@ -139,7 +139,7 @@ public readonly struct UiFluentSwitchPresentation<TSize, TLabel> : IUiTogglePres
                 rightToLeft ? UiItemHorizontalAlign.Right : UiItemHorizontalAlign.Left);
         }
         else
-            context.TypographyIndicatorText(text, labelBounds, textSize, paint.Label);
+            context.Text(text, new(labelBounds.X, context.IndicatorLabelY(text, labelBounds.Y + labelBounds.Height * .5f, paint.Label)), paint.Label);
     }
 
     private static UiRect TrackInputBounds(UiRect bounds, UiRect track, bool hasLabel)

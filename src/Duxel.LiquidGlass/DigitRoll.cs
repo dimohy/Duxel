@@ -62,7 +62,10 @@ internal struct DigitRoll
         Update(motion.Now, number, text, follow, motion.Reduced);
         var size = c.MeasureText(text);
         float x = r.X + r.Width - size.X;
-        float y = r.Y + (r.Height - size.Y) / 2;
+        // Use one digit as the baseline reference. Changing values and separators
+        // must not move the other columns or require a new mask for every value.
+        float centerY = r.Y + r.Height * .5f;
+        float y = c.IndicatorLabelY(Digits[0], centerY, ink);
         if (!_rolling)
         {
             c.Text(text, new(x, y), ink);
@@ -81,7 +84,7 @@ internal struct DigitRoll
             if (digit && _columns![--index].Rolling)
             {
                 ref var column = ref _columns![index];
-                column.Draw(c, motion.Now, new(x + width / 2, r.Y + r.Height / 2), ink, em);
+                column.Draw(c, motion.Now, new(x + width / 2, centerY), y - centerY, ink, em);
                 _rolling |= column.Rolling;
             }
             else
@@ -131,7 +134,7 @@ internal struct DigitRoll
             return (.7f + (middle - .7f) * facing, d <= 1 ? 1 - .83f * d : .17f * (1 - (d - 1) / .8f));
         }
 
-        internal void Draw(UiControlContext c, double time, UiVector2 center, UiColor ink, float em)
+        internal void Draw(UiControlContext c, double time, UiVector2 center, float originY, UiColor ink, float em)
         {
             float elapsed = (float)(time - _since);
             float share = _distance > 0 ? Math.Clamp(elapsed / (.13f * _distance), 0, 1) : 1;
@@ -150,7 +153,7 @@ internal struct DigitRoll
             {
                 _position = _digit;
                 Rolling = false;
-                Write(c, _digit, center, ink, 1, 0, 1, 0);
+                Write(c, _digit, center, ink, 1, originY, 1, 0);
                 return;
             }
             if (seconds >= .1f)
@@ -190,7 +193,7 @@ internal struct DigitRoll
                     }
                 }
                 if (opacity > .001f)
-                    Write(c, digit, center, ink, scale, em * y, opacity, blur);
+                    Write(c, digit, center, ink, scale, originY * scale + em * y, opacity, blur);
             }
         }
 
@@ -199,7 +202,7 @@ internal struct DigitRoll
         {
             var text = Digits[digit];
             var size = c.MeasureText(text);
-            var at = new UiVector2(center.X - size.X * scale / 2, center.Y - size.Y * scale / 2 + offset);
+            var at = new UiVector2(center.X - size.X * scale / 2, center.Y + offset);
             c.Immediate.PaintSoftLabel(text, at, Opacity(ink, opacity), blur, scale);
         }
     }

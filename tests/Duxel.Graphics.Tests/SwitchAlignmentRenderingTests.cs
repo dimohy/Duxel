@@ -316,10 +316,10 @@ internal static class SwitchAlignmentRenderingTests
     internal static void Run(VulkanRendererBackend renderer, Func<string, Action<UiImmediateContext>, byte[]> capture,
         Action<bool, string> check, int width, int height)
     {
-        var labels = new[] { "토글 버튼과 값 공유", "Agyp", "한글 English", "V-Sync", "이벤트 대기 모드" };
+        var labels = new[] { "토글 버튼과 값 공유", "Agyp", "한글 English", "V-Sync", "이벤트 대기 모드", "테마 전환" };
         foreach (var samples in new[] { 1, 4 })
             foreach (var vector in new[] { false, true })
-                for (var style = 0; style < 4; style++)
+                for (var style = 0; style < 5; style++)
                     foreach (var label in labels)
                     {
                         renderer.SetMsaaSamples(samples);
@@ -329,7 +329,8 @@ internal static class SwitchAlignmentRenderingTests
                             0 => new SwitchPaint0(label, value.Binding),
                             1 => new SwitchPaint1(label, value.Binding),
                             2 => new SwitchPaint3(label, value.Binding),
-                            _ => new SwitchPaint4(label, value.Binding)
+                            3 => new SwitchPaint4(label, value.Binding),
+                            _ => Duxel.Material3.Material.Switch(label, value.Binding)
                         };
                         var root = default(UiRect);
                         var pixels = capture($"switch-align-{samples}-{vector}-{style}-{Array.IndexOf(labels, label)}", ui =>
@@ -348,8 +349,8 @@ internal static class SwitchAlignmentRenderingTests
                             }
                             finally { if (vector) ui.EndLayer(); }
                         });
-                        var trackWidth = style < 2 ? 40 : 32;
-                        var trackHeight = style < 2 ? 20 : 16;
+                        var trackWidth = style switch { < 2 => 40, 4 => 52, _ => 32 };
+                        var trackHeight = style switch { < 2 => 20, 4 => 32, _ => 16 };
                         var before = style % 2 == 1;
                         var left = before ? (int)root.X + 8 : (int)root.X + 8 + trackWidth + 6;
                         var right = before ? (int)(root.X + root.Width) - 8 - trackWidth - 6 : width;

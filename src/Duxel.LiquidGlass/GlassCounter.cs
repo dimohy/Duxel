@@ -34,7 +34,7 @@ public sealed class GlassCounter : UiControlWidget
     protected override UiVector2 MeasureContent(UiControlContext c)
     {
         using var font = c.BeginTypography<UiSemiboldTypeface>(_fontSize, _fontSize * 1.24f, 0);
-        return c.MeasureText(_read().ToString(_format, _culture));
+        return c.MeasureTextBlock(_read().ToString(_format, _culture)).Size;
     }
     protected override void RenderControl(UiImmediateContext ui)
     {
@@ -42,7 +42,7 @@ public sealed class GlassCounter : UiControlWidget
         using var font = c.BeginTypography<UiSemiboldTypeface>(_fontSize, _fontSize * 1.24f, 0);
         double value = _read();
         var text = value.ToString(_format, _culture);
-        var size = c.ConstrainToLayout(c.MeasureText(text));
+        var size = c.ConstrainToLayout(c.MeasureTextBlock(text).Size);
         var origin = ui.AllocateLayoutBox(size);
         var bounds = new UiRect(origin.X, origin.Y, size.X, size.Y);
         _digits.Paint(c, new(c, _style, bounds), bounds, value, text, _color ?? c.Theme.Text, _fontSize, _follow);

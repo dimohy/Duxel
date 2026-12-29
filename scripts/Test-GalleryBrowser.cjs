@@ -131,7 +131,15 @@ async function exercise(page, base) {
         const n = await element(name, role);
         const last = await page.evaluate(() => duxel.stats.frames);
         await page.mouse.click(n.x + (n.role === "Switch" ? 16 : n.w / 2), n.y + n.h / 2);
-        await waitFor(frame => duxel.stats.frames > frame, last);
+        // Hover and press can advance the frame counter before the release toggles the value.
+        if (n.role === "Switch") {
+            assert.equal(typeof n.checked, "boolean", "Missing checked state for " + name);
+            await waitFor(({ frame, name, checked }) => duxel.stats.frames > frame &&
+                duxel.semantics().some(s => s.role === "Switch" && s.name === name && s.checked === checked),
+                { frame: last, name, checked: !n.checked });
+        } else {
+            await waitFor(frame => duxel.stats.frames > frame, last);
+        }
     }
     async function select(title) {
         // Sample the frame requested by Select inside the browser. A second
@@ -309,7 +317,10 @@ async function exercise(page, base) {
             width: 72, height: 72 };
     };
     const glaze = await centerCrop("텍스처 압축");
-    const litGlaze = await page.screenshot({ clip: glaze });
+    const readGlaze = async () => {
+        await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+        return page.screenshot({ clip: glaze });
+    };
     const caps = material.textureFeatures;
     const deviceMode = caps & 2 ? "ASTC 4×4" : caps & 4 ? "EAC RG11" : caps & 1 ? "BC5 × 4" : "RGBA8";
     const deviceKib = { "BC5 × 4":512, "EAC RG11":512, "ASTC 4×4":384, RGBA8:1536 }[deviceMode];
@@ -324,8 +335,10 @@ async function exercise(page, base) {
             duxel.semantics().some(n => n.name.startsWith(label + " · " + kib + " KiB")), {label,kib,actual});
         if (device) await snapshot("device-material");
     }
+    // Compare shading modes with the same texture format and camera.
+    const litGlaze = await readGlaze();
     await click("법선 표시", "Switch");
-    const mapped = await page.screenshot({clip:glaze});
+    const mapped = await readGlaze();
     assert(!litGlaze.equals(mapped), "Surface normals must be visible");
     await snapshot("normal-map");
     await click("법선 표시", "Switch");
@@ -334,7 +347,7 @@ async function exercise(page, base) {
         n.name.includes("GPU 시간 측정 미지원")));
     await snapshot("gpu-time");
     await click("색상만 보기", "Switch");
-    assert(!litGlaze.equals(await page.screenshot({ clip: glaze })), "A lit sphere and its base color should differ");
+    assert(!litGlaze.equals(await readGlaze()), "A lit sphere and its base color should differ");
     await snapshot("compression");
     const portable = await select("Texture formats and mip levels");
     const features = portable.textureFeatures;

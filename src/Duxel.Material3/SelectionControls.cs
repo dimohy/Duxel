@@ -173,6 +173,10 @@ public static partial class Material
         var ink = SelectionLabelInk(context, colors);
         using var clip = context.Clip(bounds);
         var left = context.RightToLeft ? bounds.Width - layout.LabelOffset.X - textSize.X : layout.LabelOffset.X;
-        context.Text(text, new(bounds.X + left, bounds.Y + (bounds.Height - textSize.Y) / 2), ink);
+        var center = bounds.Y + bounds.Height * .5f;
+        var y = text.AsSpan().IndexOfAny('\r', '\n') < 0
+            ? context.IndicatorLabelY(text, center, ink)
+            : center - textSize.Y * .5f;
+        context.Text(text, new(bounds.X + left, y), ink);
     }
 }

@@ -804,9 +804,12 @@ internal static partial class LiquidGlassTests
         using var roll = new GlassCounter(() => level.Value, "000");
         using var count = new Fixture(roll);
         count.Frame();
+        var counterHeight = count.Elements.Single().Node.Bounds.Height;
+        check(MathF.Abs(counterHeight - 24 * 1.24f) < .001f, "The counter reserves its typography line height independently of the digit bitmap");
         level.Value = 56;
         count.Frame();
-        check(count.Elements.Single().Node.Name == "056", "Digit transitions expose the updated formatted value immediately");
+        check(count.Elements.Single().Node.Name == "056" && count.Elements.Single().Node.Bounds.Height == counterHeight,
+            "Digit transitions expose the formatted value immediately without resizing the line");
     }
 
     private static void Slide(Action<bool, string> check)
