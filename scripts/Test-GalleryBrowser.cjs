@@ -1018,6 +1018,44 @@ async function localClock(browser, base) {
     console.log("Passed local alarm and calendar across midnight, fractional offsets and daylight saving time");
 }
 
+async function alarmLayout(browser, base) {
+    // A short heading lets the width of the digits determine where the row wraps.
+    const title = "Liquid Glass / SlideToConfirm";
+    const route = new URLSearchParams({ lang: "zh-Hans", galleryTheme: "Liquid Glass", page: title });
+    const page = await browser.newPage({ timezoneId: "UTC" });
+    try {
+        for (const width of [1440, 760, 410]) {
+            await page.setViewportSize({ width, height: 900 });
+            let initial;
+            for (const time of ["19:10", "19:11", "11:11", "20:08"]) {
+                await page.clock.setFixedTime(new Date("2026-12-30T" + time + ":12Z"));
+                if (!initial) await page.goto(rendererQuery(base + "?" + route));
+                else await page.evaluate(name => gallery.select(name), title);
+                await page.waitForFunction(t => window.duxel?.stats?.frames >= 2 && !!window.gallery &&
+                    duxel.semantics().some(n => n.role === "Label" && n.name === t), time);
+                const { clock, controls } = await page.evaluate(t => {
+                    const nodes = duxel.semantics();
+                    return {
+                        clock: nodes.find(n => n.role === "Label" && n.name === t),
+                        controls: nodes.filter(n => n.name === "稍后提醒" || n.name === "滑动关闭")
+                            .map(({ role, x, y, w, h }) => ({ role, x, y, w, h }))
+                    };
+                }, time);
+                assert.deepEqual(controls.map(n => n.role), ["Button", "Slider"]);
+                assert(controls.every(n => n.x >= 0 && n.x + n.w <= width && n.w > 0 && n.h > 0 && n.y + n.h <= 900));
+                const [snooze, stop] = controls;
+                assert(snooze.y + snooze.h <= stop.y);
+                assert(width === 1440 ? clock.x + clock.w <= snooze.x : clock.y + clock.h <= snooze.y);
+                initial ??= controls;
+                assert.deepEqual(controls, initial, "Alarm moved at " + time + " in a " + width + "px window");
+            }
+        }
+    } finally {
+        await page.close();
+    }
+    console.log("Passed alarm layout across changing digits and wrapping");
+}
+
 async function mobile(browser, base) {
     const context = await browser.newContext({
         viewport: { width: 390, height: 844 }, isMobile: true, deviceScaleFactor: 3, locale: "ko-KR", hasTouch: true
@@ -1965,6 +2003,7 @@ async function run() {
         await require("./Test-GalleryBrowser.Controls.cjs")(browser,
             rendererQuery(base + "?lang=ko&page=" + encodeURIComponent("가상 목록")));
         await localClock(browser, base);
+        await alarmLayout(browser, base);
         await checkFractionalSwitches(browser, base);
         if (engine === chromium) {
             await mobile(browser, base);

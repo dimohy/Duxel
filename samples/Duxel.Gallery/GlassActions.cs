@@ -92,16 +92,20 @@ internal static partial class GlassExamples
                 var now = UiLocalTime.Now;
                 c.RequestFrameAt(c.TimeSeconds + 60 - now.Second - now.Millisecond / 1000d);
             });
-            var clock = Dux.Column(new(Spacing: 4, MainAxisSize: UiMainAxisSize.Min), heading, time);
+            // Keep the controls in place as the clock digits change.
+            const float columnWidth = 288;
+            var clock = Dux.Column(new(Spacing: 4, MainAxisSize: UiMainAxisSize.Min,
+                CrossAxisAlignment: UiCrossAxisAlignment.Center), heading, time);
+            var clockColumn = Dux.ConstrainedBox(clock, new() { MinWidth = columnWidth });
             var controls = Dux.Column(new(Spacing: 12, MainAxisSize: UiMainAxisSize.Min),
-                GlassText.SolidButton(GalleryText.Get("Snooze"), () => { }, new(288, 96),
+                GlassText.SolidButton(GalleryText.Get("Snooze"), () => { }, new(columnWidth, 96),
                     new(255, 105, 0), new(255, 255, 255)),
                 Glass.SlideToConfirm(GalleryText.Get("Slide to stop"), () => Task.CompletedTask,
                     new(SuccessLabel: GalleryText.Get("Stopped"), ResetAfter: 2600, Fill: false, Mirror: true,
-                        Icon: GlassIcons.Stop, Size: GlassSize.ExtraLarge, Width: 288, Color: new(23, 23, 23),
+                        Icon: GlassIcons.Stop, Size: GlassSize.ExtraLarge, Width: columnWidth, Color: new(23, 23, 23),
                         DarkColor: new(255, 255, 255), DarkForeground: new(23, 23, 23))));
             return Dux.SizedBox(Dux.Wrap(new(Spacing: 32, RunSpacing: 32, Alignment: UiMainAxisAlignment.SpaceAround,
-                CrossAlignment: UiWrapCrossAlignment.Center), clock, controls), width: 672);
+                CrossAlignment: UiWrapCrossAlignment.Center), clockColumn, controls), width: 672);
         }, GlassBackdrop.Plain, 260),
         Demo("Compact", () => Glass.SlideToConfirm(GalleryText.Get("Send"), () => Task.Delay(1400),
             new(PendingLabel: GalleryText.Get("Sending"), SuccessLabel: GalleryText.Get("Sent"), ResetAfter: 2600,

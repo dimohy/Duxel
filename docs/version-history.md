@@ -1,5 +1,9 @@
 # Duxel version history
 
+## 0.7.12
+
+- The Liquid Glass alarm example keeps the Snooze button and the stop slider in place when the minute changes. On narrow screens, both controls stay together below the clock.
+
 ## 0.7.11
 
 - The browser uses WebAssembly SIMD for matrix transforms and bloom when available. Other hosts keep the framework operations.
