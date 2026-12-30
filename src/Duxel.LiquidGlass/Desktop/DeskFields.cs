@@ -22,15 +22,16 @@ public static partial class Glass
             var motion = new GlassMotion(c,SliderLens,knob);
             // Limit the lift to its first excursion. A second, subpixel
             // oscillation must not restore the glass pass over a resting knob.
-            // Once the lift has fully settled the glass stays raised
-            // briefly on release. The rail tint starts fading immediately.
-            const double settle = .375;
             if (held && !motion.Reduced) _pickup ??= motion.Now;
-            bool settled = _pickup is { } since && motion.Now - since >= settle;
+            double contact = _pickup is { } since ? motion.Now - since : 0;
             if (!held || motion.Reduced) _pickup = null;
-            double delay = held ? .016 : settled ? .029 : .009;
+            double delay = held ? .012 : contact >= .375 ? .027 : .007;
             var lift = _lift.Spring(motion,held ? 1 : 0,delay,held ? 27 : 26,.78,duration:.17);
-            var highlight = _highlight.Spring(motion,held ? 1 : 0,held ? .015 : 0,
+            // A short drag lets the rail fade as the thumb lands. After
+            // sustained contact the tint lingers for another 20 ms. Blend
+            // across the handoff so a single frame cannot change the delay.
+            double fadeDelay = .006 + .020 * Math.Clamp((contact - .55) / .05, 0, 1);
+            var highlight = _highlight.Spring(motion,held ? 1 : 0,held ? .015 : fadeDelay,
                 held ? 24 : 36,held ? .72 : .9,duration:held ? .34 : .2);
             bool tracking = held || lift > 0;
             if (!held || motion.Reduced) _lastMove = null;

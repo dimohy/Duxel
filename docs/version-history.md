@@ -1,5 +1,9 @@
 # Duxel version history
 
+## 0.7.14
+
+- The Liquid Glass slider thumb lifts and settles a little sooner. After a long drag, the highlight on the filled track lingers briefly as the thumb lands. The value still follows the pointer immediately.
+
 ## 0.7.13
 
 - On macOS, the shadow of a pressed Liquid Glass switch follows the rounded ends of the thumb. The highlighted edge of a slider now stays closer to the rail.

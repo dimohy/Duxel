@@ -28,6 +28,7 @@ internal static partial class LiquidGlassTests
         SwitchShadow(check);
         CommandReflection(check);
         SliderLanding(check);
+        SliderRelease(check);
         SliderMinimum(check);
         TogglesAndRanges(check);
         Surfaces(check);
@@ -521,6 +522,43 @@ internal static partial class LiquidGlassTests
             check(view.PaintLayer!.Bounds.Width == 20 && Math.Abs(target - MathF.Round(target)) > .3f &&
                 Math.Abs(rest - MathF.Round(target)) < .01f && Math.Abs(landing - rest) < .08f && value.Value == dragged,
                 $"The rebounding thumb stays aligned with the pixel-snapped fill ({landing:F3} to {rest:F3}, target {target:F3})");
+        }
+    }
+
+    private static void SliderRelease(Action<bool, string> check)
+    {
+        foreach (var scheme in new[] { UiSystemColorScheme.Dark, UiSystemColorScheme.Light })
+        {
+            foreach (int frames in new[] { 30, 70 })
+            {
+                using var slider = Glass.Slider("Volume", new UiState<float>(50).Binding);
+                using var view = new Fixture(slider) { Composite = true, Scheme = scheme };
+                view.Frame();
+                var track = view.Elements.Single().Node.Bounds;
+                float x = track.X + track.Width / 2;
+                float y = track.Y + track.Height / 2;
+                var tint = scheme == UiSystemColorScheme.Dark ? new UiColor(255, 255, 255) : new UiColor(0, 0, 0);
+                float Highlight()
+                {
+                    for (var layer = view.PaintLayer; layer != null; layer = layer.Below)
+                        if (layer.Bounds.X == track.X && layer.Bounds.Height == 6 && layer.Color == tint && layer.FillAlpha > 0)
+                            return layer.FillAlpha;
+                    return 0;
+                }
+
+                view.Pointer(x, y);
+                view.Hold(x, y, frames, delta: .01f);
+                float held = Highlight();
+                view.Release(x, y, delta: .01f);
+                view.Frame(delta: .02f);
+                float early = Highlight();
+                view.Frame(delta: .06f);
+                float fading = Highlight();
+                view.Tick(18);
+                check(held > 0 && (frames == 70 ? early == held : early > 0 && early < held)
+                    && fading > 0 && fading < early && Highlight() == 0,
+                    $"The {scheme} rail holds its tint briefly only after a sustained press ({frames} ticks, {held:F4} to {early:F4} to {fading:F4})");
+            }
         }
     }
 
