@@ -171,6 +171,26 @@ internal static class MetalControlPlanTests
         check(!Visible(row) && surface.Repairs.Bounds.Width >= row.Bounds.Width,
             "capturing an ink group restores the complete hidden Metal rendition");
 
+        // A switch casts a soft mask onto the next row. Crossing that row must
+        // not swap the raised thumb and its caption for a texture mid-press.
+        var projection = new UiPaintLayer(new(4,16,28,23), new(0,0,0), 0, lens.Layers,
+            mask, glyph.Source, Opacity: .05f) { IsProjectedShadow = true };
+        var lifted = lens with { Layers = projection };
+        var nextRow = new UiRect(3,34,60,12);
+        Plan([lifted],cover: nextRow);
+        check(Visible(lifted), "a projected shadow crossing a later row keeps the control in the compositor");
+        controls.CommitPresentation();
+        var fading = lifted with { Layers = projection with { Opacity = .02f } };
+        Plan([fading],cover: nextRow);
+        check(Visible(fading) && surface.Repairs.Count == 0 &&
+            controls.OverlayChanges.Bounds == new UiRect(2,14,32,27),
+            "a fading projection updates its full extent without replaying the Metal canvas");
+        Plan([lifted],cover: new(28,8,4,8));
+        check(!Visible(lifted), "covering the raised thumb still restores the complete Metal fallback");
+        var solid = lifted with { Layers = projection with { IsProjectedShadow = false } };
+        Plan([solid],cover: nextRow);
+        check(!Visible(solid), "an ordinary translucent mask still participates in occlusion");
+
         if (!OperatingSystem.IsMacOS())
         {
             Plan([checkedRow]);

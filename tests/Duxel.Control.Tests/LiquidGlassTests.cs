@@ -629,7 +629,7 @@ internal static partial class LiquidGlassTests
             var shadow = Cast();
             check(thumb.Width == 32 && title.Mask != null && view.PaintLayer?.Bounds == title.Bounds,
                 $"The {caption} label stays in place during the press");
-            check(shadow?.Mask != null && shadow.Opacity is > 0 and < .1f &&
+            check(shadow?.Mask != null && shadow.IsProjectedShadow && shadow.Opacity is > 0 and < .1f &&
                 Math.Abs(shadow.Bounds.X + shadow.Bounds.Width / 2 - x) < .01f &&
                 shadow.ExcludeClip == (scheme == UiSystemColorScheme.Dark) &&
                 view.Elements.Single().Node.Bounds == hit && state.Value == on,

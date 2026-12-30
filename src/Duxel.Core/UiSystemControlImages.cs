@@ -29,6 +29,9 @@ internal sealed record UiPaintLayer(UiRect Bounds, UiColor Color, float Radius,
     internal float MaskGain { get; init; } = 1;
     internal float MaskBias { get; init; }
     internal float DeviceScale { get; init; } = 1;
+    // A masked cast shadow projects beyond the control just like ShadowRadius.
+    // Its pixels contribute to damage, but do not extend the control face.
+    internal bool IsProjectedShadow { get; init; }
 }
 
 // The tagged commands are a complete fallback for readback, clipping,

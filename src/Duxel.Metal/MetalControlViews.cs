@@ -255,6 +255,9 @@ internal sealed partial class MetalControlViews(IMetalControlPresenter presenter
                 var face = frame;
                 for (var layer = view.Layers; layer is not null; layer = layer.Below)
                 {
+                    // A projected shadow can fall across the next row without
+                    // the thumb being covered. IncludeInk still tracks all of it.
+                    if (layer.IsProjectedShadow) continue;
                     var b = layer.Bounds;
                     face = UiDrawListBuilder.Union(face, b with { X = b.X + dx, Y = b.Y + dy });
                 }

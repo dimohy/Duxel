@@ -205,7 +205,7 @@ internal static class DesktopLayers
             var shade = optics.Cast;
             shadow = new(SwitchMasks.CastBounds(b), new(0, 0, 0), 0, shadow, shade,
                 new(0, 0, shade.Width, shade.Height), Opacity : .05f * lift,
-                CapsuleClip : p.Dark ? track : default, ExcludeClip : p.Dark);
+                CapsuleClip : p.Dark ? track : default, ExcludeClip : p.Dark) { IsProjectedShadow = true };
             // A soft, displaced band of shade falls through the upper
             // half of the transparent thumb and onto the track beneath.
             var bandHeight = b.Height * .23f;

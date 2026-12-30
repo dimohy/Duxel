@@ -3,6 +3,7 @@
 ## 0.7.13
 
 - On macOS, the shadow of a pressed Liquid Glass switch follows the rounded ends of the thumb. The highlighted edge of a slider now stays closer to the rail.
+- Metal keeps the switch and its label in the compositor when only the shadow reaches the next row. Pressing the switch no longer redraws the underlying canvas in this case.
 - When you hold a glass button, its reflection narrows around the pointer. On macOS, Duxel stops sending caption updates once the text has returned to its resting appearance, even while the reflection fades.
 
 ## 0.7.12
