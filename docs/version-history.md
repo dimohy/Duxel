@@ -1,5 +1,9 @@
 # Duxel version history
 
+## 0.7.15
+
+- In light mode on macOS, the accent on a Liquid Glass switch stays vivid briefly as you turn it off, then fades to reveal the gray track. When you drag the thumb, the tint still follows the pointer.
+
 ## 0.7.14
 
 - The Liquid Glass slider thumb lifts and settles a little sooner. After a long drag, the highlight on the filled track lingers briefly as the thumb lands. The value still follows the pointer immediately.

@@ -25,6 +25,7 @@ internal static partial class LiquidGlassTests
         Placement(check);
         Slide(check);
         SwitchRelease(check);
+        SwitchTrackColor(check);
         SwitchShadow(check);
         CommandReflection(check);
         SliderLanding(check);
@@ -685,6 +686,63 @@ internal static partial class LiquidGlassTests
             view.Tick(42);
             check(Cast() == null && state.Value != on && view.Elements.Single().Node.Bounds == hit,
                 $"The {caption} clears the projected shadow after release");
+        }
+    }
+
+    private static void SwitchTrackColor(Action<bool, string> check)
+    {
+        // Read the accent and neutral backing on the outside of the lens.
+        // Both are visible along the exposed end of the track.
+        static (float Tint, float Backing) Read(Fixture view)
+        {
+            for (var layer = view.PaintLayer; layer != null; layer = layer.Below)
+                if (layer is { ExcludeClip: true, Below: { Below: null } accent } &&
+                    layer.Bounds.Width == 54 && layer.Bounds == accent.Bounds)
+                    return (accent.FillAlpha, layer.FillAlpha);
+            throw new InvalidOperationException("No exposed switch track during transition");
+        }
+
+        foreach (int scale in new[] { 1, 2 })
+        {
+            (float Tint, float Backing)[] Sample(bool on, UiSystemColorScheme scheme)
+            {
+                var state = new UiState<bool>(on);
+                using var toggle = Glass.Switch("Notify", state.Binding);
+                using var view = new Fixture(toggle, scale) { Composite = true, Scheme = scheme };
+                view.Frame();
+                var thumb = view.PaintLayer!.Below!.Bounds;
+                float x = thumb.X + thumb.Width / 2, y = thumb.Y + thumb.Height / 2;
+                view.Pointer(x, y);
+                view.Hold(x, y, 50, delta: .01f);
+                view.Release(x, y, delta: .01f);
+                check(state.Value != on, $"The {scheme} switch from {on} commits on release at {scale}x");
+                view.Frame(delta: .06f);
+                var early = Read(view);
+                view.Frame(delta: .12f);
+                return [early, Read(view)];
+            }
+
+            var dark = Sample(true, UiSystemColorScheme.Dark);
+            var light = Sample(true, UiSystemColorScheme.Light);
+            check(light[0].Tint > dark[0].Tint && light[1].Tint < dark[1].Tint &&
+                  light[1].Backing > dark[1].Backing + .01f &&
+                  light[0].Backing < light[1].Backing,
+                $"The light switch retains its accent before revealing a deeper neutral track at {scale}x " +
+                $"({light[0]} to {light[1]}, dark {dark[0]} to {dark[1]})");
+            check(Sample(false, UiSystemColorScheme.Light).SequenceEqual(Sample(false, UiSystemColorScheme.Dark)),
+                $"Turning on follows the same track curve in both appearances at {scale}x");
+
+            using var drag = Glass.Switch("Notify", new UiState<bool>(false).Binding);
+            using var screen = new Fixture(drag, scale) { Composite = true, Scheme = UiSystemColorScheme.Light };
+            screen.Frame();
+            var b = screen.PaintLayer!.Below!.Bounds;
+            float start = b.X + b.Width / 2, mid = b.Y + b.Height / 2;
+            screen.Pointer(start, mid);
+            screen.Hold(start, mid, 30, delta: .01f);
+            screen.Hold(start + 6, mid);
+            var moving = Read(screen);
+            check(Math.Abs(moving.Tint - 1f/3) < .001f && Math.Abs(moving.Backing - 25f/255) < .001f,
+                $"Dragging directly preserves the fill and neutral backing at {scale}x ({moving})");
         }
     }
 

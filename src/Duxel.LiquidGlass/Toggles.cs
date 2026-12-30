@@ -286,7 +286,7 @@ public static partial class Glass
                     float growth = MathF.Max(0,scale-1);
                     var lens = Move(Center(thumb,k*(32*scale + 7*growth),k*(20*scale + 4*growth)),0,.5f*k*lift);
                     using var layers = native || action.FocusVisible ? default
-                        : _switch ? DesktopLayers.Switch(c,box,palette,value,lens,fill,lift,stable,
+                        : _switch ? DesktopLayers.Switch(c,box,palette,value,lens,fill,lift,stable,_sliding,
                             layerLabel ? r : box,layerLabel ? (_options.Description is { Length: > 0 } ? 2 : 1) : 0)
                         : _options.Shape == GlassCheckboxShape.Rounded
                         ? DesktopLayers.Choice(c,box,palette,false,value,action.Held,withCaption ? r : null) : default;

@@ -330,7 +330,7 @@ internal static class DesktopLayers
     }
 
     internal static UiSystemControlScope Switch(UiControlContext c, UiRect b, MacPalette p, bool selected,
-        UiRect knob, float position, float lift, bool stable, UiRect row, int captions)
+        UiRect knob, float position, float lift, bool stable, bool dragging, UiRect row, int captions)
     {
         if (!Supports(c, p) || b.Width != 54 || b.Height != 24) return default;
         UiPaintLayer fill;
@@ -346,6 +346,18 @@ internal static class DesktopLayers
                 ? GlassLens.Mix(Shade(p,255), new UiColor(p.Accent.Rgba ^ 0x00ffffff), -overshoot / coverage)
                 : Shade(p,255);
             float alpha = p.Dark ? coverage - .29f*overshoot : coverage + .82f*overshoot;
+            float tint = progress;
+            if (!p.Dark && !selected && !dragging)
+            {
+                // The accent stays saturated at pickup. It clears before
+                // the neutral backing lightens, revealing a darker interval.
+                // Both adjustments vanish at the ends of the track.
+                float remaining = 1 - progress;
+                float blend = progress * remaining;
+                float neutral = remaining * remaining;
+                tint += .66f * blend * (progress - .52f);
+                alpha += .45f * blend * neutral * neutral * neutral;
+            }
             float highlight = (.068f + .03f * lift + .026f * progress * (1 - lift)
                 - (p.Dark ? .011f : .004f) * progress * lift) * lift +
                 (p.Dark ? selected ? .01f : .105f : selected ? .105f : .195f)*progress*(1-progress);
@@ -369,12 +381,12 @@ internal static class DesktopLayers
             {
                 float radius = bounds.Height/2;
                 if (progress > 0)
-                    below = new(bounds,p.Accent,radius,below,FillAlpha:progress,CapsuleClip:lens,ExcludeClip:outside);
+                    below = new(bounds,p.Accent,radius,below,FillAlpha:tint,CapsuleClip:lens,ExcludeClip:outside);
                 UiPaintLayer part = new(bounds,shade,radius,below,FillAlpha:Math.Clamp(alpha,0,1),
                     CapsuleClip:lens,ExcludeClip:outside);
                 if (progress > 0)
                     part = new(bounds,p.Accent,radius,part,
-                        FillAlpha: Math.Min(1,.75f*progress + (p.Dark ? 1.1f : .75f)*MathF.Max(0,position-1)),
+                        FillAlpha: Math.Min(1,.75f*tint + (p.Dark ? 1.1f : .75f)*MathF.Max(0,position-1)),
                         CapsuleClip:lens,ExcludeClip:outside);
                 return highlight <= 0 ? part : new(bounds,Shade(p,255),radius,part,FillAlpha:highlight,
                     CapsuleClip:lens,ExcludeClip:outside);
