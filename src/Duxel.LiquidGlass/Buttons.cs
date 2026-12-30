@@ -365,12 +365,16 @@ public static partial class Glass
 
             float reach = MathF.Max(28,r.Height*(dark ? 1.55f : 1.18f)) *
                 (1 + 1.4f*GlassMotion.Smooth(elapsed/.27f));
+            // As contact settles the reflected light gathers around the
+            // pointer. It spreads again on release, before the surface fades.
+            float concentration = _held ? GlassMotion.Smooth((age - .12f) / .1f) : 0;
+            reach *= 1 - (dark ? .08f : .33f) * concentration;
             var origin = new UiVector2(center.X+_offset.X,center.Y+_offset.Y);
             float glow;
             if (dark)
             {
-                if (_held) tint += .1f;
-                glow = (_held ? .026f+.48f*rise+.046f*GlassMotion.Smooth((age-.08f)/.14f) : .465f*rise) * decay;
+                if (_held) tint += .1f + .025f * concentration;
+                glow = (_held ? .026f + .48f * rise - .04f * concentration : .465f * rise) * decay;
                 // The highlight also raises the contrast of the title.
                 // It relaxes with the reflection after release.
                 float contrast = 1 - MathF.Exp(-21 * MathF.Max(0,age-.018f));
@@ -380,7 +384,7 @@ public static partial class Glass
             {
                 if (_held) tint += .067f-.040f*rise;
                 else tint *= GlassMotion.Smooth(MathF.Max(0,elapsed-.24f)/.36f);
-                glow = 2.38f*rise*decay;
+                glow = (2.38f + 3.42f * concentration) * rise * decay;
                 // The residual light washes out the thinnest parts of
                 // dark strokes, retaining the contrast of their centers.
                 emphasis = _held ? .086f-.058f*GlassMotion.Smooth(age/.15f) : -.073f*rise*decay;
@@ -396,6 +400,10 @@ public static partial class Glass
                 emphasis *= reflection;
                 tint = float.Lerp(rest, tint, reflection);
             }
+            // Once the caption is back at rest, less than half a step
+            // of 8-bit coverage rounds to the original glyph. Keep fading
+            // the glass without resubmitting an unchanged label.
+            if (scale == 1 && MathF.Abs(emphasis) < .5f / 255) emphasis = 0;
             return new(origin,0,glow,reach);
         }
     }

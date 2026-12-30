@@ -35,16 +35,19 @@ internal static class DesktopLayers
         new(b,default,b.Height/2,below,ShadowRadius: 12,ShadowY: 3,
             ShadowOpacity: .1f*(1-lift),ShadowSpread: -spread);
 
+    private const int SwitchWidth = 50, SwitchHeight = 31;
+    private const float SwitchCapOffset = 9.69f;
+
     // A glass thumb reflects the light most strongly on the nearly horizontal
     // faces. Sample a continuous capsule in points. The normal, reflection and
     // transmission are independent of the track color and the screen position.
     private class ThumbMasks
     {
-        private static readonly Lazy<ThumbMasks> Switch1x = new(() => new(1, slider: false));
-        private static readonly Lazy<ThumbMasks> Switch2x = new(() => new(2, slider: false));
+        private static readonly Lazy<SwitchMasks> Switch1x = new(() => new(1));
+        private static readonly Lazy<SwitchMasks> Switch2x = new(() => new(2));
         private static readonly Lazy<SliderMasks> Slider1x = new(() => new(1));
         private static readonly Lazy<SliderMasks> Slider2x = new(() => new(2));
-        internal static ThumbMasks Switch(float scale) => (scale > 1 ? Switch2x : Switch1x).Value;
+        internal static SwitchMasks Switch(float scale) => (scale > 1 ? Switch2x : Switch1x).Value;
         internal static SliderMasks Slider(float scale) => (scale > 1 ? Slider2x : Slider1x).Value;
 
         internal readonly UiSvgRaster Shadow, Highlight, Refraction;
@@ -54,7 +57,8 @@ internal static class DesktopLayers
         {
             // Sample the fully lifted capsule and its optical margins in
             // points. Scale the resulting layers as the thumb lifts or settles.
-            int w = (slider ? 43 : 54) * scale, h = (slider ? 40 : 35) * scale;
+            int w = (slider ? 43 : SwitchWidth + 4) * scale;
+            int h = (slider ? 40 : SwitchHeight + 4) * scale;
             const float curvature = 2.09f;
             var shade = new byte[w * h * 4];
             var light = new byte[shade.Length];
@@ -63,9 +67,9 @@ internal static class DesktopLayers
             for (int j = 0; j < w; j++)
             {
                 float x = MathF.Abs((j + .5f - w / 2f) / scale);
-                float vertical = (i + .5f) / scale - (slider ? 14 : 17.5f);
+                float vertical = (i + .5f) / scale - (slider ? 14 : SwitchHeight * .5f + 2);
                 float y = MathF.Abs(vertical);
-                float cap = MathF.Max(0, x - (slider ? 2.64f : 9.69f));
+                float cap = MathF.Max(0, x - (slider ? 2.64f : SwitchCapOffset));
                 float radius = MathF.Pow(MathF.Pow(cap, curvature) + MathF.Pow(y, curvature), 1 / curvature);
                 float d = (slider ? 9.9f : 15.17f) - radius;
                 float normal = y / MathF.Max(.01f, radius);
@@ -78,10 +82,12 @@ internal static class DesktopLayers
                     float foot = Bell((arc - 8) / 4.5f) * GlassMotion.Smooth((vertical - 2.1f) / 1.2f);
                     shade[a] = Alpha(rim + .38f * foot);
                     float coverage = Math.Clamp(.5f + .87f * (d + .1f), 0, 1);
-                    float face = .049f + .083f * MathF.Exp((MathF.Min(y, 10) - 9.5f) / 4.9f);
-                    float sheen = (.085f + .121f * Bell(x / 3.8f)) * Bell((d - .1f) / .6f);
+                    float face = .045f + .083f * MathF.Exp((MathF.Min(y, 10) - 9.5f) / 4.9f);
+                    float sheen = (.045f + .121f * Bell(x / 3.8f)) * Bell((d - .1f) / .6f);
                     light[a] = Alpha((face + sheen) * coverage);
-                    bend[a] = Alpha(.047f * MathF.Exp(-MathF.Max(0, y - 3) / 1.75f) * coverage);
+                    // The lower edge already receives the cast shadow.
+                    float transmitted = vertical > 0 ? .022f : .047f;
+                    bend[a] = Alpha(transmitted * MathF.Exp(-MathF.Max(0, y - 3) / 1.75f) * coverage);
                     continue;
                 }
                 shade[a] = Alpha(rim);
@@ -89,13 +95,14 @@ internal static class DesktopLayers
                 float trail = .039f * MathF.Pow(normal, 7.4f) * MathF.Exp(-MathF.Max(0, d - .5f) / 3.3f);
                 light[a] = Alpha(glint + trail * Math.Clamp(.5f + .68f * d, 0, 1));
                 // The short ends redirect the tint across the curved edge of the track.
-                // The optical center sits half a point below the rail.
-                // At a grazing angle the band widens just inside the rim.
+                // The lifted lens sits half a point below the rail. Measure both
+                // edges of the transmitted band from the rail, keeping the
+                // highlight and the shadow centered on the lens itself.
                 float faceDistance = MathF.Abs(vertical + .5f);
-                float refracted = 2.4f + 1.13f * Bell((faceDistance - 9.5f) / .72f);
+                float refracted = 2.5f + Bell((faceDistance - 9.5f) / .9f);
                 float shoulder = GlassMotion.Smooth((faceDistance - 7) * .5f);
-                bend[a] = Alpha(shoulder * GlassMotion.Smooth((11.76f - y) / .98f)
-                    * Math.Clamp(.65f + d, 0, 1) * GlassMotion.Smooth((refracted - d) / 2.4f));
+                bend[a] = Alpha(shoulder * GlassMotion.Smooth(11.5f - faceDistance)
+                    * Math.Clamp(.45f + d, 0, 1) * GlassMotion.Smooth((refracted - d) / 3.15f));
             }
             Shadow = new(w, h, shade);
             Highlight = new(w, h, light);
@@ -104,6 +111,36 @@ internal static class DesktopLayers
 
         protected static byte Alpha(float v) => (byte)MathF.Round(255 * Math.Clamp(v, 0, 1));
         protected static float Bell(float u) => MathF.Exp(-u * u);
+    }
+
+    private sealed class SwitchMasks : ThumbMasks
+    {
+        // Extend the projected shadow outside the thumb in points. Scale
+        // the lens itself with pressure, but keep the soft margins fixed.
+        private const int Margin = 7, TopInset = 9, BottomMargin = 15;
+        internal readonly UiSvgRaster Cast;
+        internal static UiRect CastBounds(UiRect b) => new(b.X - Margin, b.Y + TopInset,
+            b.Width + 2 * Margin, b.Height + BottomMargin - TopInset);
+
+        internal SwitchMasks(int scale) : base(scale, slider: false)
+        {
+            // The clear lens projects a soft arc around each end of the
+            // thumb. Its center transmits the background.
+            int w = (SwitchWidth + 2 * Margin) * scale;
+            int h = (SwitchHeight + BottomMargin - TopInset) * scale;
+            var cast = new byte[w * h * 4];
+            for (int i = 0; i < h; i++)
+            for (int j = 0; j < w; j++)
+            {
+                float x = MathF.Abs((j + .5f - w / 2f) / scale);
+                float y = (i + .5f) / scale + TopInset - SwitchHeight * .5f;
+                float cap = MathF.Max(0, x - SwitchCapOffset);
+                float radius = MathF.Sqrt(cap * cap + (y - 8) * (y - 8));
+                float coverage = GlassMotion.Smooth((y + 5.5f) / 8.5f);
+                cast[4 * (i * w + j) + 3] = Alpha(coverage * Bell((radius - 13.5f) / 4.35f));
+            }
+            Cast = new(w, h, cast);
+        }
     }
 
     private sealed class SliderMasks : ThumbMasks
@@ -153,7 +190,7 @@ internal static class DesktopLayers
             {
                 var tint = GlassLens.Mix(Shade(p, 255), p.Accent, selection);
                 shadow = new(edgeBounds, tint, 0, shadow, optics.Refraction, optics.Source,
-                    Opacity : (.018f + .86f * selection) * rim, CapsuleClip : track);
+                    Opacity : (.018f + (p.Dark ? .73f : .93f) * selection) * rim, CapsuleClip : track);
             }
             shadow = new(edgeBounds, new(0, 0, 0), 0, shadow, optics.Shadow, optics.Source,
                 Opacity : (p.Dark ? .49f : .18f) * lift, CapsuleClip : track, ExcludeClip : true);
@@ -164,12 +201,11 @@ internal static class DesktopLayers
             var ink = GlassLens.Mix(new(0, 0, 0), TransmittedTint(p), selection * rim);
             shadow = new(edgeBounds, ink, 0, shadow, optics.Shadow, optics.Source,
                 Opacity : cast, CapsuleClip : track);
-            if (!p.Dark)
-            {
-                float h = b.Height * .2f;
-                var foot = new UiRect(b.X + .04f * b.Width, b.Y + b.Height - h, .92f * b.Width, h);
-                shadow = new(foot, default, h / 2, shadow, ShadowRadius : 4, ShadowY : 1.5f * h, ShadowOpacity : .088f * lift);
-            }
+            // The dark well already has its own transmitted tint.
+            var shade = optics.Cast;
+            shadow = new(SwitchMasks.CastBounds(b), new(0, 0, 0), 0, shadow, shade,
+                new(0, 0, shade.Width, shade.Height), Opacity : .05f * lift,
+                CapsuleClip : p.Dark ? track : default, ExcludeClip : p.Dark);
             // A soft, displaced band of shade falls through the upper
             // half of the transparent thumb and onto the track beneath.
             var bandHeight = b.Height * .23f;
@@ -211,9 +247,7 @@ internal static class DesktopLayers
                     FillAlpha : sheen, CapsuleClip : refractedTrack, ExcludeClip : true);
             }
         }
-        if (!p.Dark)
-            return new(b, new(0, 0, 0), r, core, StrokeWidth : 6, FillAlpha : .022f * lift,
-                CapsuleClip : new(b.X + .16f * b.Width, b.Y - r, .68f * b.Width, b.Height + 2 * r), ExcludeClip : true);
+        if (!p.Dark) return core;
 
         return new(GlassLens.Expand(b, 2), new(255, 255, 255), 0, core, optics.Highlight,
             optics.Source, Opacity : lift);
@@ -367,7 +401,7 @@ internal static class DesktopLayers
             ? track with { Width = activeEnd - track.X }
             : default;
         shadow = new(bounds, new(0, 0, 0), 0, shadow, optics.Shadow, optics.Source,
-            Opacity : (p.Dark ? .48f : .16f) * lift, CapsuleClip : crossing, ExcludeClip : crossing.Width > 0);
+            Opacity : (p.Dark ? .48f : .20f) * lift, CapsuleClip : crossing, ExcludeClip : crossing.Width > 0);
         if (crossing.Width > 0)
         {
             var transmitted = p.Dark ? GlassLens.Mix(new(0,0,0),p.Accent,.6f) : new UiColor(0,0,0);
@@ -377,7 +411,7 @@ internal static class DesktopLayers
         var lens = p.Dark
             ? new UiPaintLayer(b, new(53,53,53), r, shadow, optics.RailTint, new(0,0,1,optics.RailTint.Height),
                 Opacity: .19f * lift, CapsuleClip: b)
-            : new UiPaintLayer(b, new(232,232,232), r, shadow, FillAlpha: .062f * lift);
+            : new UiPaintLayer(b, new(232,232,232), r, shadow, FillAlpha: .022f * lift);
         lens = new(bounds, Shade(p,255), 0, lens, p.Dark ? optics.Highlight : optics.Refraction, optics.Source,
             Opacity: lift, CapsuleClip: track, ExcludeClip: true);
         // Refraction widens the colored edge at the leading side and
@@ -396,7 +430,8 @@ internal static class DesktopLayers
             // The active rail bends upward and downward as it meets
             // the steep side of the lens. The narrow reflection peaks
             // where that bend meets the edge of the track.
-            var edge = new UiRect(b.X+.083f*r,track.Y-.34f*r,.126f*r,track.Height+.68f*r);
+            float reach = .29f * r;
+            var edge = new UiRect(b.X+.083f*r,track.Y-reach,.126f*r,track.Height+2*reach);
             var ink = p.Dark ? GlassLens.Mix(p.Accent,new(255,255,255),.18f) : p.Accent;
             lens = new(edge,ink,edge.Width/2,lens,FillAlpha:.43f*lift,
                 CapsuleClip: track,ExcludeClip: true);

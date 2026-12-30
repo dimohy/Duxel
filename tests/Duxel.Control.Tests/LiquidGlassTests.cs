@@ -25,6 +25,8 @@ internal static partial class LiquidGlassTests
         Placement(check);
         Slide(check);
         SwitchRelease(check);
+        SwitchShadow(check);
+        CommandReflection(check);
         SliderLanding(check);
         SliderMinimum(check);
         TogglesAndRanges(check);
@@ -535,6 +537,12 @@ internal static partial class LiquidGlassTests
             float y = track.Y + track.Height / 2;
             view.Pointer(x, y);
             view.Hold(x, y, 12);
+            float reflection = 0;
+            for (var layer = view.PaintLayer; layer != null; layer = layer.Below)
+                if (layer.ExcludeClip && layer.Mask == null)
+                    reflection = Math.Max(reflection, layer.Bounds.Height);
+            check(reflection is > 6 and <= 12,
+                $"The {scheme} reflection stays within three points of either edge of the slider rail");
             view.Hold(track.X + 1, y, 6);
             bool raised = view.PaintLayer!.Bounds.Width > 20;
             bool valid = ValidClips();
@@ -556,6 +564,89 @@ internal static partial class LiquidGlassTests
                 }
                 return true;
             }
+        }
+    }
+
+    private static void CommandReflection(Action<bool, string> check)
+    {
+        foreach (var scheme in new[] { UiSystemColorScheme.Light, UiSystemColorScheme.Dark })
+        {
+            using var button = Glass.Button("Hold", () => { }, new(Width: 120) { Style = GlassButtonStyle.Glass });
+            using var view = new Fixture(button) { Composite = true, Scheme = scheme };
+            view.Frame();
+            view.Pointer(50, 42);
+            view.Hold(50, 42, 5, delta: .01f);
+            var tap = view.Filters.Single()[15];
+            view.Hold(50, 42, 7, delta: .01f);
+            var shortPress = view.Filters.Single()[15];
+            view.Hold(50, 42, 18, delta: .01f);
+            var sustained = view.Filters.Single()[15];
+            if (scheme == UiSystemColorScheme.Light)
+                check(tap.Z == shortPress.Z && sustained.Z < shortPress.Z && sustained.W > shortPress.W,
+                    "On light glass only a sustained press concentrates the reflection");
+
+            view.Release(50, 42);
+            view.Tick(6);
+            var fading = view.Filters.Single()[15];
+            check(fading.Z > sustained.Z && fading.W > 0 && fading.W < sustained.W &&
+                view.Visual is { CaptionEmphasis: not 0 },
+                $"The {scheme} reflection spreads and the caption still responds after release");
+            view.Tick(57);
+            check(view.Visual is { CaptionScale: 1, CaptionEmphasis: 0 } && view.Filters.Single()[15].W > 0,
+                $"The resting {scheme} caption stops changing before the glass finishes fading");
+        }
+    }
+
+    private static void SwitchShadow(Action<bool, string> check)
+    {
+        foreach (var scheme in new[] { UiSystemColorScheme.Dark, UiSystemColorScheme.Light })
+        foreach (bool on in new[] { false, true })
+        foreach (int scale in new[] { 1, 2 })
+        {
+            var state = new UiState<bool>(on);
+            using var toggle = Glass.Switch("Sound", state.Binding);
+            using var view = new Fixture(toggle, scale) { Composite = true, Scheme = scheme };
+            view.Frame();
+            var hit = view.Elements.Single().Node.Bounds;
+            // The caption is the top layer. Press the solid thumb beneath it.
+            var title = view.PaintLayer!;
+            var thumb = title.Below!.Bounds;
+            float x = thumb.X + thumb.Width / 2, y = thumb.Y + thumb.Height / 2;
+            var caption = $"{scheme} switch from {on} at {scale}x";
+            view.Pointer(x, y);
+            view.Hold(x, y, 32, delta: .01f);
+
+            // Locate the projected shadow by its extent below the rail.
+            // Other masks describe the light and tint on the thumb itself.
+            UiPaintLayer? Cast()
+            {
+                for (var layer = view.PaintLayer; layer != null; layer = layer.Below)
+                    if (layer.Mask != null && layer.Bounds.Y + layer.Bounds.Height > y + 24)
+                        return layer;
+                return null;
+            }
+
+            var shadow = Cast();
+            check(thumb.Width == 32 && title.Mask != null && view.PaintLayer?.Bounds == title.Bounds,
+                $"The {caption} label stays in place during the press");
+            check(shadow?.Mask != null && shadow.Opacity is > 0 and < .1f &&
+                Math.Abs(shadow.Bounds.X + shadow.Bounds.Width / 2 - x) < .01f &&
+                shadow.ExcludeClip == (scheme == UiSystemColorScheme.Dark) &&
+                view.Elements.Single().Node.Bounds == hit && state.Value == on,
+                $"The raised {caption} casts a centered shadow without moving or toggling");
+            var mask = shadow!.Mask!;
+            int Alpha(int col, int row) => mask.Pixels.Span[(row * mask.Width + col) * 4 + 3];
+            int mid = mask.Width / 2, side = mid - 23 * scale, row = mask.Height * 2 / 5;
+            check(side > 0 && Math.Abs(mask.Width - shadow.Bounds.Width * scale) < 1 &&
+                Alpha(side, row) > 200 && Alpha(mask.Width - 1 - side, row) == Alpha(side, row) &&
+                Alpha(mid, row) < 5 && Alpha(0, row) < 10,
+                $"The {caption} shadow follows both rounded ends and leaves the center clear");
+            view.Hold(x, y);
+            check(ReferenceEquals(Cast()?.Mask, mask), $"The {caption} reuses its shadow mask");
+            view.Release(x, y);
+            view.Tick(42);
+            check(Cast() == null && state.Value != on && view.Elements.Single().Node.Bounds == hit,
+                $"The {caption} clears the projected shadow after release");
         }
     }
 
@@ -2102,14 +2193,16 @@ internal static partial class LiquidGlassTests
         internal UiVector2 Origin = new(30, 30);
         internal bool Backdrop = true, Reduced, Layout, Disabled, Composite;
         internal UiSystemColorScheme? Scheme;
-        internal UiPaintLayer? PaintLayer;
+        internal UiSystemControlVisual? Visual;
+        internal UiPaintLayer? PaintLayer => Visual?.Layers;
         internal readonly List<Vector4[]> Filters = [];
         internal UiBackdropFilterProgram? LastFilter;
         internal IReadOnlyList<UiAccessibilityElement> Elements => _tree.CaptureSnapshot().Elements;
         internal HashSet<UiBackdropFilterProgram> EnablePreparation() => _context.State.PendingBackdropFilters = [];
-        internal Fixture(UiWidget control)
+        internal Fixture(UiWidget control, float scale = 1)
         {
             _control = control;
+            _context.SetContentScale(scale);
             ControlFontFixture.Configure(_context);
             _context.SetAccessibilityTree(_tree);
         }
@@ -2140,11 +2233,12 @@ internal static partial class LiquidGlassTests
             try
             {
                 Filters.Clear();
-                PaintLayer = null;
+                Visual = null;
                 foreach (var list in data.DrawLists.AsSpan())
                     foreach (ref readonly var cmd in list.Commands.AsSpan())
                     {
-                        if (Composite) PaintLayer ??= UiSystemControlVisual.From(cmd.UserData)?.Layers;
+                        if (Composite && Visual is null && UiSystemControlVisual.From(cmd.UserData) is { Layers: not null } visual)
+                            Visual = visual;
                         if (cmd.UserData is UiBackdropFilterDraw filter)
                         {
                             LastFilter = filter.Program;

@@ -1,5 +1,10 @@
 # Duxel version history
 
+## 0.7.13
+
+- On macOS, the shadow of a pressed Liquid Glass switch follows the rounded ends of the thumb. The highlighted edge of a slider now stays closer to the rail.
+- When you hold a glass button, its reflection narrows around the pointer. On macOS, Duxel stops sending caption updates once the text has returned to its resting appearance, even while the reflection fades.
+
 ## 0.7.12
 
 - The Liquid Glass alarm example keeps the Snooze button and the stop slider in place when the minute changes. On narrow screens, both controls stay together below the clock.
