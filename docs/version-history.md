@@ -1,5 +1,10 @@
 # Duxel version history
 
+## 0.7.16
+
+- WebGPU and WebGL 2 reuse unchanged background pixels around Liquid Glass controls. Pressing a switch redraws a smaller area while preserving the full blur and refraction of the moving thumb.
+- Animating the first switch in a Liquid Glass group no longer repaints the whole group.
+
 ## 0.7.15
 
 - In light mode on macOS, the accent on a Liquid Glass switch stays vivid briefly as you turn it off, then fades to reveal the gray track. When you drag the thumb, the tint still follows the pointer.

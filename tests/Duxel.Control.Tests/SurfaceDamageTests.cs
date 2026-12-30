@@ -4,6 +4,7 @@ internal static class SurfaceDamageTests
 {
     internal static void Backdrops(Action<bool, string> check, UiBackdropFilterProgram program)
     {
+        RetainedBackdrop(check, program);
         // The small square sits inside the sampling halo but outside the
         // actual glass. Only a square behind the glass can affect its color.
         foreach (bool behind in new[] { false, true })
@@ -40,6 +41,44 @@ internal static class SurfaceDamageTests
         UiRect tile = new(12, 12, 12, 12);
         check(UiDamageTracker.IncludeBackdropSources(ref tile, lenses) && tile == new UiRect(0, 0, 110, 100),
             "A merged repair follows overlapping output clips in reverse order and skips unrelated lenses");
+    }
+
+    private static void RetainedBackdrop(Action<bool, string> check, UiBackdropFilterProgram program)
+    {
+        var surface = new UiSurfaceDamage(reuseBackdropPixels: true);
+        UiRect canvas = new(0, 0, 256, 128), lens = new(80, 40, 60, 30), output = new(80, 48, 60, 14);
+        UiRect Frame(float strength, uint background = 0xff448877, uint caption = 0, UiBackdropSnapshot? held = null)
+        {
+            var list = new UiDrawListBuilder(canvas);
+            list.AddRectFilledRounded(new(55, 77, 6, 6), new(background), new(2), 0, canvas);
+            list.PushCommandUserData(new UiBackdropFilterDraw(program, lens, [new(strength)], 32, held));
+            list.AddRectFilledRounded(lens, new(0xff404040), new(2), 8, output);
+            list.PopCommandUserData();
+            if (caption != 0)
+                list.AddRectFilledRounded(new(151, 34, 6, 6), new(caption), new(2), 0, canvas);
+            using var data = new UiDrawData(new(256, 128), default, new(1.125f, 1.125f), 0, 0,
+                list.Build(), UiPooledList<UiTextureUpdate>.FromArray([]));
+            surface.PlanRepairs(data, default, new(288, 144));
+            return surface.Repairs.Bounds;
+        }
+
+        Frame(0);
+        check(Frame(1) == new UiRect(88, 52, 72, 20),
+            "A changing lens reuses the clean sampling margin around its clipped output at fractional scale");
+        check(Frame(1, 0xff556622) == new UiRect(59, 52, 101, 44),
+            "A background change outside the lens but inside its input also repairs the lens");
+        Frame(1, caption: 0xff112233);
+        check(Frame(2, caption: 0xff112233) == new UiRect(88, 36, 91, 36),
+            "Replaying glass restores the background under an unchanged foreground mark before sampling");
+        check(Frame(2, caption: 0xff556677) == new UiRect(167, 36, 12, 11),
+            "A changed foreground mark alone cannot affect an earlier filter");
+        check(Frame(3) == new UiRect(88, 36, 91, 36),
+            "Removing a foreground mark while the lens changes clears its previous pixels");
+        check(Frame(3) == default && surface.Repairs.Count == 0, "Retained glass settles to zero work");
+        var snapshot = new UiBackdropSnapshot();
+        Frame(4, held: snapshot);
+        check(Frame(5, held: snapshot) == new UiRect(54, 9, 140, 106),
+            "A shared transition snapshot keeps its complete sample area");
     }
 
     internal static void Run(Action<bool, string> check)

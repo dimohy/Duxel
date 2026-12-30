@@ -715,11 +715,13 @@ internal sealed partial class ObserverScreen : UiScreen, IDisposable
             var height = MathF.Max(TitleBarHeight, toolbarSize.Y);
             var bottom = top + height + gutter;
             var width = ui.GetContentRegionAvail().X;
-            ui.SetCursorScreenPos(new(start.X, top + (height - toolbarSize.Y) * .5f));
-            _options.Render(ui);
+            // The rule belongs to the background, just as in the native title
+            // bar. A glass thumb can then sample it without repainting it.
             if (ui.IsPresentationPass)
                 ui.GetWindowDrawList().AddRectFilled(new(start.X, bottom - 1, width, 1),
                     ui.GetColorU32(UiStyleColor.Border), ui.WhiteTextureId);
+            ui.SetCursorScreenPos(new(start.X, top + (height - toolbarSize.Y) * .5f));
+            _options.Render(ui);
             ui.SetCursorScreenPos(new(start.X, bottom + ContentInset));
         }
         else if (!controlsInTitleBar && !compactBrowser)

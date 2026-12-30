@@ -56,6 +56,19 @@ internal struct UiRepaintRegions
         return false;
     }
 
+    internal readonly uint OverlapMask(UiRect bounds)
+    {
+        uint mask = 0;
+        for (int i = 0; i < Count; i++)
+        {
+            var area = _items[i];
+            if (bounds.X + bounds.Width > area.X && bounds.X < area.X + area.Width &&
+                bounds.Y + bounds.Height > area.Y && bounds.Y < area.Y + area.Height)
+                mask |= 1u << i;
+        }
+        return mask;
+    }
+
     internal void Add(UiRect area)
     {
         if (area.Width <= 0 || area.Height <= 0)
@@ -167,10 +180,9 @@ internal sealed partial class UiDamageTracker
         }
     }
 
-    // The shader reads pixels drawn earlier in this pass, not the last
-    // composite in the acquired image. A repair crossing a lens must rebuild
-    // its source, including the halo used for refraction and downsampling.
-    internal readonly record struct BackdropRegion(UiRect Source, UiRect Trigger);
+    // Trigger includes the pixels that can affect a lens. Replay is the
+    // portion to reconstruct before sampling, normally the entire input.
+    internal readonly record struct BackdropRegion(UiRect Replay, UiRect Trigger);
     private readonly List<BackdropRegion> _backdropSources = [];
 
     private static bool SameBackdrop(UiBackdropFilterDraw a, UiBackdropFilterDraw b) =>
@@ -197,12 +209,12 @@ internal sealed partial class UiDamageTracker
         do
         {
             previous = pixels;
-            foreach (var (source, trigger) in sources)
+            foreach (var (replay, trigger) in sources)
                 if (trigger.X < pixels.X + pixels.Width && trigger.X + trigger.Width > pixels.X &&
                     trigger.Y < pixels.Y + pixels.Height && trigger.Y + trigger.Height > pixels.Y)
                 {
                     filtered = true;
-                    UiRepaintRegions.Union(ref pixels, source);
+                    UiRepaintRegions.Union(ref pixels, replay);
                 }
         }
         while (pixels != previous);

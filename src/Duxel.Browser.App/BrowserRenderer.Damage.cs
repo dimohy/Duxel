@@ -4,24 +4,15 @@ namespace Duxel.Browser;
 
 internal static unsafe partial class BrowserRenderer
 {
-    private static readonly UiSurfaceDamage Damage = new();
+    // Both the WebGPU multisample attachment and the preserved WebGL drawing
+    // buffer provide the unchanged pixels around a live backdrop.
+    private static readonly UiSurfaceDamage Damage = new(reuseBackdropPixels: true);
 
     internal static void Repaint() => Damage.Repaint();
 
     // Bit zero is an unrestricted draw. Subsequent bits refer to the exact
     // framebuffer scissors, so a command spanning two edits can share a stream.
-    private static uint RepairMask(UiRect bounds)
-    {
-        uint result = 0;
-        for (int i = 0; i < Damage.Repairs.Count; i++)
-        {
-            var area = Damage.Repairs[i];
-            if (bounds.X + bounds.Width > area.X && bounds.X < area.X + area.Width &&
-                bounds.Y + bounds.Height > area.Y && bounds.Y < area.Y + area.Height)
-                result |= 2u << i;
-        }
-        return result;
-    }
+    private static uint RepairMask(UiRect bounds) => Damage.Repairs.OverlapMask(bounds) << 1;
 
     private static void UpdateOutlines(UiDrawData data)
     {

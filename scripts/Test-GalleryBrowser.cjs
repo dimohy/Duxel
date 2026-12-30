@@ -56,6 +56,7 @@ function verificationPage(file) {
     assert(html.includes(marker), "Missing Gallery startup");
     return html.replace(marker, marker + `
                 window.gallery = { pages: () => gallery.Pages().split("\\n"), select: gallery.Select, selection: gallery.Selection };
+                window.gallery.repaint = () => { site.exports.Host.Repaint(); site.requestFrame(); };
                 window.duxel.semantics = () => JSON.parse(gallery.Semantics());`);
 }
 
@@ -125,6 +126,27 @@ function screenshotDifference(page, a, b) {
         }
         return { mean:total/x.length, peak };
     }, [a.toString("base64"),b.toString("base64")]);
+}
+
+// Observe the interaction itself. A later repair, such as a fading scrollbar,
+// does not necessarily draw any glass.
+async function watchGlass(page, title) {
+    await page.evaluate(title => {
+        const log = window.glassRepairs = [];
+        const start = performance.now();
+        let seen = duxel.stats.frames;
+        function observe() {
+            if (window.glassRepairs !== log || performance.now() - start > 5000) return;
+            const { frames, renderer, size } = duxel.stats;
+            if (frames !== seen && gallery.selection() === title) {
+                const { filters, repaintPixels, repaintRegions, missing } = renderer;
+                log.push({ filters, repaintPixels, repaintRegions, missing, full: size[0] * size[1] });
+            }
+            seen = frames;
+            requestAnimationFrame(observe);
+        }
+        requestAnimationFrame(observe);
+    }, title);
 }
 
 async function exercise(page, base) {
@@ -576,35 +598,15 @@ async function exercise(page, base) {
     }
     await select("Widget.Switch");
     assert.equal((await element("Widget theme", "ComboBox")).value, "Liquid Glass");
-    // A later, unrelated repair (for example, the scrollbar fading out)
-    // need not draw any glass. Observe the frames of the interaction itself.
-    async function watchGlass(name) {
-        await page.evaluate(title => {
-            const log = window.glassRepairs = [];
-            const start = performance.now();
-            let seen = duxel.stats.frames;
-            function observe() {
-                if (window.glassRepairs !== log || performance.now() - start > 5000) return;
-                const { frames, renderer, size } = duxel.stats;
-                if (frames !== seen && gallery.selection() === title) {
-                    const { filters, repaintPixels, repaintRegions, missing } = renderer;
-                    log.push({ filters, repaintPixels, repaintRegions, missing, full: size[0] * size[1] });
-                }
-                seen = frames;
-                requestAnimationFrame(observe);
-            }
-            requestAnimationFrame(observe);
-        }, "Liquid Glass / " + name);
-    }
     await select("Liquid Glass / Button");
     await click("Increment", "Button");
     await waitFor(() => duxel.semantics().some(n => n.name === "1" && n.role === "Label"));
     // Standard commands use solid bezels. Exercise an explicitly tinted surface.
-    await watchGlass("Button");
+    await watchGlass(page, "Liquid Glass / Button");
     await click("Size and tint", "Tab");
     await waitFor(() => gallery.selection() === "Liquid Glass / Button" &&
         glassRepairs.some(f => f.filters > 0 && f.repaintPixels > 0 && !f.missing));
-    await watchGlass("Button");
+    await watchGlass(page, "Liquid Glass / Button");
     await click("Save", "Button");
     await waitFor(() => glassRepairs.some(f => f.filters > 0 && f.repaintRegions > 0 &&
         f.repaintPixels > 0 && f.repaintPixels < f.full / 2 && !f.missing));
@@ -612,7 +614,7 @@ async function exercise(page, base) {
     await element("Liquid Glass", "Label");
     await page.emulateMedia({ reducedMotion: "no-preference" });
     await select("Liquid Glass / ActionButton");
-    await watchGlass("ActionButton");
+    await watchGlass(page, "Liquid Glass / ActionButton");
     await click("Deploy to production", "Button");
     await waitFor(() => duxel.semantics().some(n => n.name === "Deploy to production" && !n.enabled));
     // The button animates locally while the job runs, then the wave crosses
@@ -626,7 +628,7 @@ async function exercise(page, base) {
     await waitFor(() => duxel.semantics().some(n => n.name === "Deploy to production" && n.enabled));
     await page.emulateMedia({ reducedMotion: null });
     await select("Liquid Glass / Checkbox");
-    await watchGlass("Checkbox");
+    await watchGlass(page, "Liquid Glass / Checkbox");
     // Keep the text fixed even when the user presses the caption itself.
     // Also check that the indicator actually changes on press and release.
     const box = await element("Remember this device", "Checkbox");
@@ -653,7 +655,7 @@ async function exercise(page, base) {
     await waitFor(() => glassRepairs.some(f => f.filters === 0 && f.repaintRegions > 0 &&
         f.repaintPixels > 0 && f.repaintPixels < f.full / 2 && !f.missing));
     await select("Liquid Glass / DropdownMenu");
-    await watchGlass("DropdownMenu");
+    await watchGlass(page, "Liquid Glass / DropdownMenu");
     await click("Options", "Button");
     await waitFor(() => duxel.semantics().some(n => n.role === "MenuItem" && n.name === "Rename"));
     await waitFor(() => glassRepairs.some(f => f.filters > 0 && f.repaintPixels > 0 && f.repaintPixels < f.full));
@@ -1518,9 +1520,26 @@ async function checkFractionalSwitches(browser, base) {
         const rest = await pixels("switch-label", item, "switch-rest");
         assert(rest.count > 100, "Missing V-Sync label");
         await page.mouse.move(item.x + 27, item.y + item.h / 2);
+        await watchGlass(page, "Widget.Switch");
         await paint(() => page.mouse.down());
-        await page.waitForTimeout(280);
+        await page.waitForTimeout(360);
         const held = await pixels("switch-label", item, "switch-held");
+        // The animated thumb samples a wider background than it repaints.
+        // Exclude simultaneous counter updates, which add a separate region.
+        const peak = await page.evaluate(() => {
+            const local = glassRepairs.filter(f => f.filters > 0 && f.repaintRegions === 1 && !f.missing);
+            delete window.glassRepairs;
+            return Math.max(0, ...local.map(f => f.repaintPixels));
+        });
+        assert(peak > 0 && peak <= 110 * 44 * scale * scale, "Unexpected switch repair size: " + peak);
+        const clip = { x: Math.floor(item.x) - 40, y: 0, width: Math.ceil(item.w) + 80, height: 88 };
+        const partial = await page.screenshot({ clip });
+        await watchGlass(page, "Widget.Switch");
+        await page.evaluate(() => gallery.repaint());
+        await page.waitForFunction(() => glassRepairs.some(f => f.repaintPixels === f.full && !f.missing));
+        await page.evaluate(() => { delete window.glassRepairs; });
+        const full = await page.screenshot({ clip });
+        assert.equal((await screenshotDifference(page, partial, full)).peak, 0, "Retained switch differs from a full repaint");
         await page.mouse.up();
         assert(held.thumb < rest.thumb / 2, "The thumb did not lift");
         assert(held.top === rest.top && held.bottom === rest.bottom && Math.abs(held.mean - rest.mean) < .1,

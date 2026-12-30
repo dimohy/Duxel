@@ -83,10 +83,11 @@ internal static class GalleryRepaintTests
         }
 
         void Save(string phase, byte[] pixels) =>
-            BrowserPng.Write(Path.Combine(output, $"{screen.SelectedPage}-{phase}.png"), width, height, pixels);
+            BrowserPng.Write(Path.Combine(output, $"{screen.SelectedPage?.Replace(" / ", "-")}-{phase}.png"), width, height, pixels);
 
         foreach (var (page, name, role, limit) in new[]
         {
+            ("Liquid Glass / Switch", "Notifications", UiAccessibilityRole.Switch, 16000),
             ("Widget.Switch", "Allow notifications", UiAccessibilityRole.Switch, 16000),
             ("Widget.Checkbox", "Play a sound", UiAccessibilityRole.Checkbox, 600),
             ("Widget.RadioGroup", "Grid", UiAccessibilityRole.RadioButton, 1200),
@@ -118,7 +119,12 @@ internal static class GalleryRepaintTests
                 .Single(n => n.Name == label && n.Role == role && !n.Offscreen);
             var start = Find();
             var b = start.Bounds;
-            float x = role is UiAccessibilityRole.Checkbox or UiAccessibilityRole.Switch ? 9 : b.Width / 2;
+            float x = role switch
+            {
+                UiAccessibilityRole.Switch when page == "Liquid Glass / Switch" => b.Width - 18,
+                UiAccessibilityRole.Checkbox or UiAccessibilityRole.Switch => 9,
+                _ => b.Width / 2
+            };
             var hover = idle with { MousePosition = new(b.X + x, b.Y + b.Height / 2) };
             var down = hover with { LeftMouseDown = true };
             Frame("hover", hover);

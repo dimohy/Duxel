@@ -101,11 +101,13 @@ internal static class DesktopBezel
             c.Frame(box, color, default, 12, 0);
             return;
         }
+        // Batch the two atlas caps together. Drawing the middle last keeps a
+        // child's animated atlas images out of the group background batch.
         var top = box with { Height = 12 };
         Draw(c, top, color, 70, 50, 12, 0, 24);
+        Draw(c, top with { Y = box.Y + box.Height - 12 }, color, 82, 50, 12, 0, 24);
         if (box.Height > 24)
             c.Frame(box with { Y = box.Y + 12, Height = box.Height - 24 }, color, default, 0, 0);
-        Draw(c, top with { Y = box.Y + box.Height - 12 }, color, 82, 50, 12, 0, 24);
     }
 
     internal static void InactiveCommand(UiControlContext c, UiRect box, bool dark)

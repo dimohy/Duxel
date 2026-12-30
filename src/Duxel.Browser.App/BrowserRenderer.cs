@@ -221,8 +221,8 @@ internal static unsafe partial class BrowserRenderer
                 if (command.UserData is UiBackdropFilterDraw filter && scene is null && command.CircleCutoutIndexPlusOne == 0)
                 {
                     var id = Filters.GetValue(filter.Program, static p => RegisterFilter(p, prepare: false)).Id;
-                    // The full input of a visible filter belongs to one repair
-                    // after expansion. Do not recapture it during another pass.
+                    // The output of a visible filter belongs to one repair. Its
+                    // input can extend into unchanged pixels of the retained image.
                     ApplyState(command, BitOperations.TrailingZeroCount(mask));
                     var rect = filter.Bounds;
                     fixed (Vector4* parameters = filter.Parameters)
