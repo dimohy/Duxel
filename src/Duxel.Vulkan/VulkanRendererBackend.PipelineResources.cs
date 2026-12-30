@@ -5,23 +5,14 @@ namespace Duxel.Vulkan;
 
 public sealed unsafe partial class VulkanRendererBackend
 {
-    private static readonly byte[] VertexShaderSpirv = LoadEmbeddedShader("Duxel.Vulkan.Shaders.imgui.vert.spv");
-    private static readonly byte[] FragmentShaderSpirv = LoadFragmentShader();
-
-    private string ResolveBlendFragmentResource(string resourceName, bool channelCoverage = false)
-        => UsesDualSourceBlend(channelCoverage)
-            ? resourceName
-            : resourceName.Replace(".frag.spv", ".single.frag.spv", StringComparison.Ordinal);
-
-    private static byte[] LoadFragmentShader(string resourceName = "Duxel.Vulkan.Shaders.imgui.frag.spv")
+    private static ReadOnlySpan<byte> LoadFragmentShader(ReadOnlySpan<byte> shader)
     {
-        var shader = LoadEmbeddedShader(resourceName);
         OverrideValidationFragmentShader(ref shader);
         return shader;
     }
 
     // Implemented only by the validation assembly; removed from production builds.
-    static partial void OverrideValidationFragmentShader(ref byte[] shader);
+    static partial void OverrideValidationFragmentShader(ref ReadOnlySpan<byte> shader);
     static partial void OverrideValidationOpaqueCoverage(ref bool enabled);
 
     private DescriptorSetLayout _descriptorSetLayout;
@@ -41,9 +32,6 @@ public sealed unsafe partial class VulkanRendererBackend
     private ShaderModule _vertexShaderModule;
     private ShaderModule _fragmentShaderModule;
     private ShaderModule _subpixelTextFragmentShaderModule;
-    private byte[]? _inlineVertexShader;
-    private byte[]? _inlineFragmentShader;
-    private byte[]? _inlineSubpixelTextFragmentShader;
     private ShaderModule _depthMask4VertexShaderModule;
     private ShaderModule _depthMask4FragmentShaderModule;
     private DescriptorPool _descriptorPool;
@@ -252,20 +240,13 @@ public sealed unsafe partial class VulkanRendererBackend
     private unsafe void CreateGraphicsPipeline(bool createDepthVariants = false, bool compiledLayers = false, bool sharedBasis = false, bool sharedCamera = false, bool circleCutout = false, bool backdropComposite = false, bool projectedCapture = false, CustomDepthStages? customStages = null, Pipeline* customPipeline = null, Format? targetFormat = null, bool flatWithDepth = false, DepthPipelines depthPipelines = DepthPipelines.All, bool subpixelText = false)
     {
         var dualSourceBlend = UsesDualSourceBlend(subpixelText || backdropComposite);
-        if (_inlineGraphicsShaders)
-        {
-            _inlineVertexShader ??= LoadDefaultVertexShader();
-            if (subpixelText)
-                _inlineSubpixelTextFragmentShader ??= LoadDefaultFragmentShader(channelCoverage: true);
-            else
-                _inlineFragmentShader ??= LoadDefaultFragmentShader();
-        }
-        else if (subpixelText)
+        if (!_inlineGraphicsShaders && subpixelText)
         {
             if (!circleCutout && _subpixelTextFragmentShaderModule.Handle == 0)
                 _subpixelTextFragmentShaderModule = CreateShaderModule(LoadDefaultFragmentShader(channelCoverage: true));
         }
-        else if (!flatWithDepth && !createDepthVariants && !circleCutout && !backdropComposite && !projectedCapture && customStages is null)
+        else if (!_inlineGraphicsShaders && !flatWithDepth && !createDepthVariants && !circleCutout &&
+            !backdropComposite && !projectedCapture && customStages is null)
         {
             _vertexShaderModule = CreateShaderModule(LoadDefaultVertexShader());
             _fragmentShaderModule = CreateShaderModule(LoadDefaultFragmentShader());
@@ -273,22 +254,25 @@ public sealed unsafe partial class VulkanRendererBackend
 
         if (circleCutout && _circleCutoutVertexShaderModule.Handle == 0)
         {
-            _circleCutoutVertexShaderModule = CreateShaderModule(LoadEmbeddedShader(_viewportClipPlanesEnabled
-                ? "Duxel.Vulkan.Shaders.imgui_cutout_viewport_clip.vert.spv"
-                : "Duxel.Vulkan.Shaders.imgui_cutout.vert.spv"));
+            _circleCutoutVertexShaderModule = CreateShaderModule(_viewportClipPlanesEnabled
+                ? Spirv.ImguiCutoutViewportClipVert
+                : Spirv.ImguiCutoutVert);
         }
         ref var cutoutFragment = ref (subpixelText ? ref _subpixelTextCutoutFragmentShaderModule : ref _circleCutoutFragmentShaderModule);
         if (circleCutout && !backdropComposite && cutoutFragment.Handle == 0)
-            cutoutFragment = CreateShaderModule(LoadFragmentShader(ResolveBlendFragmentResource("Duxel.Vulkan.Shaders.imgui_cutout.frag.spv", subpixelText)));
+            cutoutFragment = CreateShaderModule(LoadFragmentShader(dualSourceBlend
+                ? Spirv.ImguiCutoutFrag : Spirv.ImguiCutoutSingleFrag));
 
         if (backdropComposite && _backdropFragmentShaderModule.Handle == 0)
         {
-            _backdropFragmentShaderModule = CreateShaderModule(LoadFragmentShader(ResolveBlendFragmentResource("Duxel.Vulkan.Shaders.imgui_backdrop.frag.spv", channelCoverage: true)));
-            _backdropCutoutFragmentShaderModule = CreateShaderModule(LoadFragmentShader(ResolveBlendFragmentResource("Duxel.Vulkan.Shaders.imgui_backdrop_cutout.frag.spv", channelCoverage: true)));
+            _backdropFragmentShaderModule = CreateShaderModule(LoadFragmentShader(dualSourceBlend
+                ? Spirv.ImguiBackdropFrag : Spirv.ImguiBackdropSingleFrag));
+            _backdropCutoutFragmentShaderModule = CreateShaderModule(LoadFragmentShader(dualSourceBlend
+                ? Spirv.ImguiBackdropCutoutFrag : Spirv.ImguiBackdropCutoutSingleFrag));
         }
-        var inlineVertex = !circleCutout && customStages is null ? _inlineVertexShader : null;
-        var inlineFragment = !circleCutout && !backdropComposite && customStages is null
-            ? subpixelText ? _inlineSubpixelTextFragmentShader : _inlineFragmentShader : null;
+        bool inline = _inlineGraphicsShaders && !circleCutout && customStages is null;
+        var inlineVertex = inline ? LoadDefaultVertexShader() : default;
+        var inlineFragment = inline && !backdropComposite ? LoadDefaultFragmentShader(subpixelText) : default;
         var entryPoint = VulkanMarshaling.StringToPtr("main");
 
         try
@@ -550,11 +534,12 @@ public sealed unsafe partial class VulkanRendererBackend
                 if ((depthPipelines & DepthPipelines.Mask) != 0 && opaqueCoverage && CanUseDepthMask4 && !circleCutout && !backdropComposite)
                 {
                     if (_depthMask4VertexShaderModule.Handle == 0)
-                        _depthMask4VertexShaderModule = CreateShaderModule(LoadEmbeddedShader(_viewportClipPlanesEnabled
-                            ? "Duxel.Vulkan.Shaders.imgui_depth_mask4.vert.spv"
-                            : "Duxel.Vulkan.Shaders.imgui_depth_mask4_integer.vert.spv"));
+                        _depthMask4VertexShaderModule = CreateShaderModule(_viewportClipPlanesEnabled
+                            ? Spirv.ImguiDepthMask4Vert
+                            : Spirv.ImguiDepthMask4IntegerVert);
                     if (_depthMask4FragmentShaderModule.Handle == 0)
-                        _depthMask4FragmentShaderModule = CreateShaderModule(LoadEmbeddedShader(ResolveBlendFragmentResource("Duxel.Vulkan.Shaders.imgui_depth_mask4.frag.spv")));
+                        _depthMask4FragmentShaderModule = CreateShaderModule(UsesDualSourceBlend(false)
+                            ? Spirv.ImguiDepthMask4Frag : Spirv.ImguiDepthMask4SingleFrag);
                     multisampling.AlphaToCoverageEnable = false;
                     stages[0].Module = _depthMask4VertexShaderModule;
                     stages[1].Module = _depthMask4FragmentShaderModule;
@@ -585,9 +570,9 @@ public sealed unsafe partial class VulkanRendererBackend
     }
 
     private void CreateGraphicsPipelineWithShaders(GraphicsPipelineCreateInfo* pipelineInfo, Pipeline* pipeline,
-        byte[]? vertexShader, byte[]? fragmentShader)
+        ReadOnlySpan<byte> vertexShader, ReadOnlySpan<byte> fragmentShader)
     {
-        if (vertexShader is null && fragmentShader is null)
+        if (vertexShader.IsEmpty && fragmentShader.IsEmpty)
         {
             Check(_vk.CreateGraphicsPipelines(_device, _pipelineCache, 1, pipelineInfo, null, pipeline));
             return;
@@ -598,8 +583,8 @@ public sealed unsafe partial class VulkanRendererBackend
         createInfo.PStages = stages;
         fixed (byte* vertexCode = vertexShader, fragmentCode = fragmentShader)
         {
-            var vertexModule = CreateShaderCodeInfo(vertexCode, vertexShader?.Length ?? 0);
-            var fragmentModule = CreateShaderCodeInfo(fragmentCode, fragmentShader?.Length ?? 0);
+            var vertexModule = CreateShaderCodeInfo(vertexCode, vertexShader.Length);
+            var fragmentModule = CreateShaderCodeInfo(fragmentCode, fragmentShader.Length);
             if (vertexCode != null)
                 stages[0].PNext = &vertexModule;
             if (fragmentCode != null)
@@ -609,13 +594,11 @@ public sealed unsafe partial class VulkanRendererBackend
         }
     }
 
-    private byte[] LoadDefaultVertexShader() => _viewportClipPlanesEnabled
-        ? LoadEmbeddedShader("Duxel.Vulkan.Shaders.imgui_viewport_clip.vert.spv")
-        : VertexShaderSpirv;
+    private ReadOnlySpan<byte> LoadDefaultVertexShader() => _viewportClipPlanesEnabled
+        ? Spirv.ImguiViewportClipVert : Spirv.ImguiVert;
 
-    private byte[] LoadDefaultFragmentShader(bool channelCoverage = false) => UsesDualSourceBlend(channelCoverage)
-        ? FragmentShaderSpirv
-        : LoadFragmentShader(ResolveBlendFragmentResource("Duxel.Vulkan.Shaders.imgui.frag.spv"));
+    private ReadOnlySpan<byte> LoadDefaultFragmentShader(bool channelCoverage = false) =>
+        LoadFragmentShader(UsesDualSourceBlend(channelCoverage) ? Spirv.ImguiFrag : Spirv.ImguiSingleFrag);
 
     private static ShaderModuleCreateInfo CreateShaderCodeInfo(byte* code, int length) => new()
     {
@@ -644,7 +627,8 @@ public sealed unsafe partial class VulkanRendererBackend
         }
     }
 
-    private static byte[] LoadEmbeddedShader(string resourceName)
+#if DUXEL_COMPACT
+    internal static byte[] LoadCompactShader(string resourceName)
     {
 #if DUXEL_LINUX_SHADER_ARCHIVE
         return CompactShaderArchive.Shaders.TryGetValue(resourceName, out var shader)
@@ -654,21 +638,11 @@ public sealed unsafe partial class VulkanRendererBackend
         using var stream = assembly.GetManifestResourceStream(resourceName)
             ?? throw new InvalidOperationException($"Embedded shader not found: {resourceName}.");
 
-#if DUXEL_COMPACT
         using var compressed = new System.IO.Compression.DeflateStream(stream, System.IO.Compression.CompressionMode.Decompress);
         using var shader = new MemoryStream();
         compressed.CopyTo(shader);
         return shader.ToArray();
-#else
-        if (stream.Length is > int.MaxValue)
-        {
-            throw new InvalidOperationException($"Embedded shader too large: {resourceName}.");
-        }
-
-        var buffer = new byte[(int)stream.Length];
-        stream.ReadExactly(buffer);
-        return buffer;
-#endif
 #endif
     }
+#endif
 }

@@ -291,13 +291,13 @@ public sealed unsafe partial class VulkanRendererBackend
         ParticleBarrier(command, PipelineStageFlags.ComputeShaderBit, AccessFlags.ShaderWriteBit,
             PipelineStageFlags.VertexShaderBit, AccessFlags.ShaderReadBit);
     }
-    private static byte[] LoadParticleShader()
+    private static ReadOnlySpan<byte> LoadParticleShader()
     {
-        var shader=LoadEmbeddedShader("Duxel.Vulkan.Shaders.particles.comp.spv");
+        var shader = Spirv.ParticlesComp;
         OverrideValidationParticleShader(ref shader);
         return shader;
     }
-    static partial void OverrideValidationParticleShader(ref byte[] shader);
+    static partial void OverrideValidationParticleShader(ref ReadOnlySpan<byte> shader);
 
     private void DispatchParticles(CommandBuffer command, ref ParticlePush push, uint mode, uint elements)
     {

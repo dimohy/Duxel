@@ -2,6 +2,7 @@ using System.Buffers;
 using System.Numerics;
 using System.Runtime.InteropServices;
 using System.Runtime.Intrinsics;
+using System.Runtime.Intrinsics.Wasm;
 
 namespace Duxel.Core;
 
@@ -56,9 +57,12 @@ public sealed class UiBloom
             int bright = 256;
             while (bright > 0 && UiSrgb.Decode((byte)(bright - 1)) is var peak && peak > Threshold)
                 gains[--bright] = (peak - Threshold) / peak;
+            if (bright > byte.MaxValue) return;
+            // The pinned WASM compiler predates dotnet/runtime#140020.
+            var cutoff = PackedSimd.IsSupported ? PackedSimd.Splat((byte)bright) : Vector128.Create((byte)bright);
             // Threshold first so a small, bright point under one sample still contributes.
             Split(h, step * width, y =>
-                Collect(surface.Colors, width, y * step, Math.Min(height, (y + 1) * step), step, gains, bright, light.AsSpan(y * w, w)));
+                Collect(surface.Colors, width, y * step, Math.Min(height, (y + 1) * step), step, gains, cutoff, light.AsSpan(y * w, w)));
 
             // Three sliding boxes approximate a Gaussian.
             const int strip = 64;
@@ -84,7 +88,7 @@ public sealed class UiBloom
     }
 
     /// <summary>Average the light above the threshold in one row of cells.</summary>
-    private static void Collect(ReadOnlySpan<UiColor> pixels, int width, int top, int bottom, int step, float[] gains, int bright, Span<Vector3> light)
+    private static void Collect(ReadOnlySpan<UiColor> pixels, int width, int top, int bottom, int step, float[] gains, Vector128<byte> cutoff, Span<Vector3> light)
     {
         const int block = 16;
         light.Clear();
@@ -92,7 +96,7 @@ public sealed class UiBloom
         {
             int right = Math.Min(left + block, width);
             // Most blocks have no bright pixel at all.
-            if (right - left == block && !AnyBright(pixels, width, left, top, bottom, bright)) continue;
+            if (right - left == block && !AnyBright(pixels, width, left, top, bottom, cutoff)) continue;
             for (int x = left; x < right; x += step)
             {
                 var sum = Vector3.Zero;
@@ -109,9 +113,8 @@ public sealed class UiBloom
         }
     }
 
-    private static bool AnyBright(ReadOnlySpan<UiColor> pixels, int width, int left, int top, int bottom, int bright)
+    private static bool AnyBright(ReadOnlySpan<UiColor> pixels, int width, int left, int top, int bottom, Vector128<byte> cutoff)
     {
-        if (bright > 255) return false;
         var peak = Vector128<byte>.Zero;
         for (int y = top; y < bottom; y++)
         {
@@ -120,7 +123,7 @@ public sealed class UiBloom
                 Vector128.Max(Vector128.Create(line), Vector128.Create(line[16..])),
                 Vector128.Max(Vector128.Create(line[32..]), Vector128.Create(line[48..]))));
         }
-        return Vector128.GreaterThanOrEqualAny(peak & Vector128.Create(0xffffffu).AsByte(), Vector128.Create((byte)bright));
+        return Vector128.GreaterThanOrEqualAny(peak & Vector128.Create(0xffffffu).AsByte(), cutoff);
     }
 
     private static void BlurRow(ReadOnlySpan<Vector3> row, Span<Vector3> result, int r)

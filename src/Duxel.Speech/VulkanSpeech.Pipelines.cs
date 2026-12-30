@@ -4,9 +4,7 @@ namespace Duxel.Speech;
 
 internal sealed unsafe partial class VulkanSpeech
 {
-    private static readonly string[] KernelNames = ["multiply", "vectorProduct", "groupStats", "layerNorm",
-        "rotatePair", "attend", "gateValue", "embedToken", "scoreBlock", "chooseToken"];
-    private readonly Pipeline[] _pipelines = new Pipeline[KernelNames.Length];
+    private readonly Pipeline[] _pipelines = new Pipeline[(int)MoonshinePlan.Op.Choose + 1];
     private PipelineLayout _layout;
     private DescriptorSetLayout _bindings;
     private DescriptorPool _descriptors;
@@ -35,7 +33,7 @@ internal sealed unsafe partial class VulkanSpeech
         Allocate(ref _transfer, (MoonshineTiny.MaxSamples + MoonshinePlan.Audio + 1) * 4,
             BufferUsageFlags.TransferSrcBit | BufferUsageFlags.TransferDstBit, true);
         CreateBindings();
-        for (int i = 0; i < _pipelines.Length; ++i) _pipelines[i] = Compile(KernelNames[i]);
+        for (int i = 0; i < _pipelines.Length; ++i) _pipelines[i] = Compile(Kernel((MoonshinePlan.Op)i));
     }
 
     private void CreateBindings()
@@ -81,12 +79,23 @@ internal sealed unsafe partial class VulkanSpeech
         _vk.UpdateDescriptorSets(_device, 3, writes, 0, null);
     }
 
-    private Pipeline Compile(string name)
+    internal static ReadOnlySpan<byte> Kernel(MoonshinePlan.Op op) => op switch
     {
-        using var stream = typeof(VulkanSpeech).Assembly.GetManifestResourceStream($"Duxel.Speech.{name}.spv")
-            ?? throw new InvalidDataException($"Missing speech kernel {name}.");
-        byte[] bytes = new byte[checked((int)stream.Length)];
-        stream.ReadExactly(bytes);
+        MoonshinePlan.Op.Multiply => Spirv.Multiply,
+        MoonshinePlan.Op.Vector => Spirv.VectorProduct,
+        MoonshinePlan.Op.GroupStats => Spirv.GroupStats,
+        MoonshinePlan.Op.Normalize => Spirv.LayerNorm,
+        MoonshinePlan.Op.Rotate => Spirv.RotatePair,
+        MoonshinePlan.Op.Attend => Spirv.Attend,
+        MoonshinePlan.Op.Gate => Spirv.GateValue,
+        MoonshinePlan.Op.Embed => Spirv.EmbedToken,
+        MoonshinePlan.Op.Score => Spirv.ScoreBlock,
+        MoonshinePlan.Op.Choose => Spirv.ChooseToken,
+        _ => throw new ArgumentOutOfRangeException(nameof(op))
+    };
+
+    private Pipeline Compile(ReadOnlySpan<byte> bytes)
+    {
         fixed (byte* data = bytes)
         fixed (byte* main = "main\0"u8)
         {

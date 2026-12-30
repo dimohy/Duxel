@@ -5,7 +5,7 @@
 ## Match the app version first
 
 1. Read the app's `#:package` directives, `PackageReference` entries or project references. For floating versions, inspect the restored `project.assets.json`. Note the target framework, Windows, Linux, macOS or browser host, widget set and whether the UI uses YAML, C# or both.
-2. For **NuGet 0.7.3**, check signatures at the repository commit in the package’s .nuspec file. When building from source, check the local files and [build properties](../Directory.Build.props).
+2. For **NuGet 0.7.11**, check signatures at the repository commit in the package’s .nuspec file. When building from source, check the local files and [build properties](../Directory.Build.props).
 3. For a web-only lookup, take the repository-relative path from the table below and append it to `https://raw.githubusercontent.com/dimohy/Duxel/main/`. For example, [read the actual button overloads](https://raw.githubusercontent.com/dimohy/Duxel/main/src/Duxel.Material3/Buttons.cs). If a path is absent at an older tag, search that tag for the symbol. For a specific version, replace main with the commit hash.
 
 ## Pick a starting point
@@ -76,8 +76,8 @@ view:
 **`app.cs`**
 
 ~~~csharp
-#:package Duxel.Dsl@0.7.3
-#:package Duxel.Material3@0.7.3
+#:package Duxel.Dsl@0.7.11
+#:package Duxel.Material3@0.7.11
 
 using Duxel.App;
 using Duxel.Generated.Views;

@@ -17,9 +17,9 @@ DuxelApp.Run(DuxelApp.Options(view, "Settings", 480, 300));
 
 To choose packages explicitly, install a host (`Duxel.Windows.App`, `Duxel.Linux.App` or `Duxel.MacOS.App`) and the desired widget packages at matching versions. Each host references the shared `Duxel.App` runtime. Additional references to `Duxel.Fluent2`, `Duxel.Material3` or `Duxel.LiquidGlass` add choices to `Widget.Themes`. [Widget sets](https://github.com/dimohy/Duxel/blob/main/docs/widget-sets.md)
 
-To export a web app from Windows x64, see [Duxel.Browser.App](https://www.nuget.org/packages/Duxel.Browser.App/0.7.3) for .NET 11.
+To export a web app from Windows x64, see [Duxel.Browser.App](https://www.nuget.org/packages/Duxel.Browser.App/0.7.11) for .NET 11.
 
-The desktop packages include assemblies for .NET 8, 9, 10, and 11. Windows projects should use a Windows target framework such as `net10.0-windows`. Browse C# examples in [Windows Gallery](https://www.nuget.org/packages/Duxel.Gallery/0.7.3) or [Linux Gallery](https://www.nuget.org/packages/Duxel.Gallery.Linux/0.7.3).
+The desktop packages include assemblies for .NET 8, 9, 10, and 11. Windows projects should use a Windows target framework such as `net10.0-windows`. Browse C# examples in [Windows Gallery](https://www.nuget.org/packages/Duxel.Gallery/0.7.11) or [Linux Gallery](https://www.nuget.org/packages/Duxel.Gallery.Linux/0.7.11).
 
 [C# file-based app guide](https://github.com/dimohy/Duxel/blob/main/docs/getting-started-fba.md) · [Documentation](https://github.com/dimohy/Duxel/blob/main/docs/README.md) · [Version history](https://github.com/dimohy/Duxel/blob/main/docs/version-history.md)
 

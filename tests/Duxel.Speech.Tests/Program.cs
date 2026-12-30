@@ -4,6 +4,23 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using Duxel.Speech;
 
+if (args is ["kernels"])
+{
+    CheckKernels();
+    return;
+}
+static void CheckKernels([System.Runtime.CompilerServices.CallerFilePath] string source = "")
+{
+    string root = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(source)!, "../../src/Duxel.Speech/Kernels"));
+    string[] files = ["multiply", "vectorProduct", "groupStats", "layerNorm", "rotatePair",
+        "attend", "gateValue", "embedToken", "scoreBlock", "chooseToken"];
+    if (files.Length != Enum.GetValues<MoonshinePlan.Op>().Length) throw new InvalidDataException("Missing kernel.");
+    for (int i = 0; i < files.Length; ++i)
+        if (!VulkanSpeech.Kernel((MoonshinePlan.Op)i).SequenceEqual(File.ReadAllBytes(Path.Combine(root, files[i] + ".spv"))))
+            throw new InvalidDataException(files[i]);
+    Console.WriteLine($"PASS {files.Length} speech kernels in command order.");
+}
+
 if (args is ["lexicon"]) { LexiconTest.Run(); return; }
 if (args is ["activity"]) { ActivityTest.Run(); return; }
 if (args is ["profile", var code, var pack, var input])

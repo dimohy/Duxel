@@ -1,0 +1,32 @@
+<Project>
+  <UsingTask TaskName="DuxelSpirvData" TaskFactory="RoslynCodeTaskFactory"
+             AssemblyFile="$(MSBuildToolsPath)/Microsoft.Build.Tasks.Core.dll">
+    <Task>
+      <Code Type="Class" Language="cs" Source="$(MSBuildThisFileDirectory)DuxelSpirvData.cs" />
+    </Task>
+  </UsingTask>
+  <PropertyGroup>
+    <_SpirvBuild>$(MSBuildThisFileDirectory)</_SpirvBuild>
+  </PropertyGroup>
+  <ItemGroup>
+    <UpToDateCheckInput Include="@(DuxelShader);$(_SpirvBuild)DuxelSpirvData.cs" />
+  </ItemGroup>
+  <Target Name="ListSpirvInputs">
+    <!-- Include removals and a change of shader directory in the incremental inputs. -->
+    <WriteLinesToFile File="$(IntermediateOutputPath)Spirv.inputs" Overwrite="true" WriteOnlyWhenDifferent="true"
+                      Lines="$(DuxelShaderArchive);@(DuxelShader->'%(FullPath)')" />
+    <ItemGroup>
+      <FileWrites Include="$(IntermediateOutputPath)Spirv.inputs" />
+    </ItemGroup>
+  </Target>
+  <Target Name="GenerateSpirvData" BeforeTargets="CoreCompile" DependsOnTargets="ListSpirvInputs"
+          Inputs="@(DuxelShader);$(IntermediateOutputPath)Spirv.inputs;$(_SpirvBuild)DuxelSpirvData.cs;$(_SpirvBuild)Spirv.targets;$(MSBuildProjectFullPath)"
+          Outputs="$(IntermediateOutputPath)Spirv.g.cs">
+    <DuxelSpirvData Shaders="@(DuxelShader)" Namespace="$(RootNamespace)" Archive="$(DuxelShaderArchive)"
+                    Output="$(IntermediateOutputPath)Spirv.g.cs" />
+    <ItemGroup>
+      <Compile Include="$(IntermediateOutputPath)Spirv.g.cs" />
+      <FileWrites Include="$(IntermediateOutputPath)Spirv.g.cs" />
+    </ItemGroup>
+  </Target>
+</Project>

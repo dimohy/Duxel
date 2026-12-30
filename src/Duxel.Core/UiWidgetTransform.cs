@@ -142,9 +142,11 @@ internal readonly record struct UiWidgetAffineLayout(UiVector2 ContentSize, UiVe
     {
         var pixel = new Matrix4x4(matrix.M11, matrix.M12, 0, 0, matrix.M21, matrix.M22, 0, 0,
             0, 0, 1, 0, matrix.M31, matrix.M32, 0, 1);
-        return Matrix4x4.CreateScale(display.Width / 2, display.Height / 2, 1)
-            * Matrix4x4.CreateTranslation(display.X + display.Width / 2, display.Y + display.Height / 2, 0) * pixel
-            * Matrix4x4.CreateTranslation(-display.X - display.Width / 2, -display.Y - display.Height / 2, 0)
-            * Matrix4x4.CreateScale(2 / display.Width, 2 / display.Height, 1);
+        var center = new Vector3(display.X + display.Width / 2, display.Y + display.Height / 2, 0);
+        var result = UiMatrix.Multiply(Matrix4x4.CreateScale(display.Width / 2, display.Height / 2, 1),
+            Matrix4x4.CreateTranslation(center));
+        result = UiMatrix.Multiply(result, pixel);
+        result = UiMatrix.Multiply(result, Matrix4x4.CreateTranslation(-center));
+        return UiMatrix.Multiply(result, Matrix4x4.CreateScale(2 / display.Width, 2 / display.Height, 1));
     }
 }

@@ -5,7 +5,7 @@
 ## 먼저 앱의 버전을 확인하세요
 
 1. 앱의 `#:package`, `PackageReference` 또는 프로젝트 참조를 읽으세요. 유동 버전이라면 패키지를 복원한 뒤 `project.assets.json`에서 실제 버전을 확인하세요. 대상 .NET 버전, 운영체제별 호스트, 위젯 세트와 화면 작성 방식도 확인합니다.
-2. **NuGet 0.7.3**을 쓰는 앱에서는 패키지의 .nuspec 파일에 기록된 저장소 커밋으로 메서드의 인수와 반환형을 확인하세요. 소스에서 직접 빌드할 때는 현재 코드와 [빌드 설정](../Directory.Build.props)을 확인하세요.
+2. **NuGet 0.7.11**을 쓰는 앱에서는 패키지의 .nuspec 파일에 기록된 저장소 커밋으로 메서드의 인수와 반환형을 확인하세요. 소스에서 직접 빌드할 때는 현재 코드와 [빌드 설정](../Directory.Build.props)을 확인하세요.
 3. 웹에서 원문만 읽으려면 `https://raw.githubusercontent.com/dimohy/Duxel/main/` 뒤에 저장소 루트 기준 파일 경로를 붙이세요. 예를 들어 [버튼 소스](https://raw.githubusercontent.com/dimohy/Duxel/main/src/Duxel.Material3/Buttons.cs)에서 실제로 쓸 수 있는 인수 조합을 볼 수 있습니다. 이전 태그에 해당 파일이 없으면 그 태그 안에서 메서드 이름을 검색하세요. 특정 버전은 main을 해당 커밋으로 바꿔 확인하세요.
 
 ## 작업에 맞는 예제 찾기
@@ -76,8 +76,8 @@ view:
 **`app.cs`**
 
 ~~~csharp
-#:package Duxel.Dsl@0.7.3
-#:package Duxel.Material3@0.7.3
+#:package Duxel.Dsl@0.7.11
+#:package Duxel.Material3@0.7.11
 
 using Duxel.App;
 using Duxel.Generated.Views;

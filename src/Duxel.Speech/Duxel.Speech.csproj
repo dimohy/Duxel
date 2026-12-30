@@ -18,11 +18,12 @@
     <ProjectReference Include="../Duxel.App/Duxel.App.csproj" PrivateAssets="contentfiles;build" />
     <!-- Duxel.App carries this assembly in the package. -->
     <ProjectReference Include="../Duxel.Vulkan/Duxel.Vulkan.csproj" PrivateAssets="all" />
-    <EmbeddedResource Include="Kernels/*.spv" LogicalName="Duxel.Speech.%(Filename).spv" />
+    <DuxelShader Include="Kernels/*.spv" />
     <None Include="../../docs/speech.md" Pack="true" PackagePath="README.md" />
     <!-- The outer pack build for multiple target frameworks has no implicit None items. -->
     <None Remove="buildTransitive/Duxel.Speech.targets;Web/*.js;Web/*.wasm" />
     <None Include="buildTransitive/Duxel.Speech.targets" Pack="true" PackagePath="buildTransitive/Duxel.Speech.targets" />
     <None Include="Web/*.js;Web/*.wasm" Pack="true" PackagePath="speech/" />
   </ItemGroup>
+  <Import Project="../../scripts/build/Spirv.targets" />
 </Project>

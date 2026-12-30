@@ -25,14 +25,13 @@
     <None Include="..\..\README.md" Pack="true" PackagePath="" />
   </ItemGroup>
 
-  <ItemGroup>
-  </ItemGroup>
-
+  <PropertyGroup>
+    <DuxelShaderArchive>$(DuxelCompact)</DuxelShaderArchive>
+  </PropertyGroup>
   <ItemGroup>
     <DuxelShader Include="$(DuxelShaderDirectory)\*.spv" />
-    <EmbeddedResource Include="@(DuxelShader)" LogicalName="Duxel.Vulkan.Shaders.%(Filename)%(Extension)"
-                      Condition="'$(DuxelCompact)' != 'true'" />
   </ItemGroup>
+  <Import Project="../../scripts/build/Spirv.targets" />
 
   <UsingTask TaskName="DuxelPackShaders" TaskFactory="RoslynCodeTaskFactory"
              AssemblyFile="$(MSBuildToolsPath)/Microsoft.Build.Tasks.Core.dll">

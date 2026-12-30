@@ -98,8 +98,8 @@ public sealed unsafe partial class VulkanRendererBackend
         {
             if (_meshPostPipeline.Handle == 0)
                 fixed (Pipeline* pipeline = &_meshPostPipeline)
-                    CreateCustomDepthPipeline(LoadEmbeddedShader("Duxel.Vulkan.Shaders.mesh_post.vert.spv"),
-                        LoadEmbeddedShader("Duxel.Vulkan.Shaders.mesh_post.frag.spv"), pipeline, DepthPass.Composite);
+                    CreateCustomDepthPipeline(Spirv.MeshPostVert,
+                        Spirv.MeshPostFrag, pipeline, DepthPass.Composite);
             var area = list.Scene3D!.Value.Viewport!.Value;
             float resolution = view.PostEffects.RenderScale;
             int Size(float pixels) => Math.Max(1, checked((int)MathF.Round(MathF.Round(pixels) * resolution, MidpointRounding.AwayFromZero)));
@@ -218,8 +218,8 @@ public sealed unsafe partial class VulkanRendererBackend
         int index = (solid ? 1 : 0) + (skinned ? 2 : 0);
         if (_meshShadowPipelines[index].Handle == 0)
             fixed (Pipeline* pipeline = &_meshShadowPipelines[index])
-                CreateCustomDepthPipeline(LoadEmbeddedShader("Duxel.Vulkan.Shaders.mesh_shadow.vert.spv"),
-                    solid ? [] : LoadEmbeddedShader("Duxel.Vulkan.Shaders.mesh_shadow.frag.spv"), pipeline, DepthPass.Shadow, solid, skinned);
+                CreateCustomDepthPipeline(Spirv.MeshShadowVert,
+                    solid ? [] : Spirv.MeshShadowFrag, pipeline, DepthPass.Shadow, solid, skinned);
         return _meshShadowPipelines[index];
     }
 

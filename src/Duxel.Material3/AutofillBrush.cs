@@ -13,17 +13,7 @@ public sealed record Material3AutofillBrushLayer(UiColor? Color = null, Material
 public sealed record Material3AutofillChecker(UiColor First, UiColor Second, float CellSize = 16,
     float RotationDegrees = 0, float OffsetX = 0, float OffsetY = 0)
 {
-    private static readonly Lazy<UiShaderBrushProgram> Program = new(() =>
-    {
-        const string shader = "Duxel.Material3.Shaders.autofill_checker.comp.spv";
-        using var stream = OperatingSystem.IsBrowser()
-            ? File.OpenRead("/.duxel/" + shader)
-            : typeof(Material3AutofillChecker).Assembly.GetManifestResourceStream(shader)
-            ?? throw new InvalidOperationException("The Material checker shader is missing.");
-        var code = new byte[checked((int)stream.Length)];
-        stream.ReadExactly(code);
-        return new(code);
-    });
+    private static readonly Lazy<UiShaderBrushProgram> Program = new(() => new(Spirv.AutofillCheckerComp));
 
     internal UiShaderBrush Create()
     {

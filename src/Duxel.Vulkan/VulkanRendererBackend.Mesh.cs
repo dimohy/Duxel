@@ -132,8 +132,8 @@ public sealed unsafe partial class VulkanRendererBackend
         int index = (solid ? 1 : 0) + (skinned ? 2 : 0) + (light ? 4 : 0);
         if (_meshPipelines[index].Handle == 0)
             fixed (Pipeline* pipeline = &_meshPipelines[index])
-                CreateCustomDepthPipeline(LoadEmbeddedShader("Duxel.Vulkan.Shaders.mesh.vert.spv"),
-                    LoadEmbeddedShader(light ? "Duxel.Vulkan.Shaders.mesh_light.frag.spv" : "Duxel.Vulkan.Shaders.mesh.frag.spv"), pipeline, DepthPass.Mesh, solid, skinned);
+                CreateCustomDepthPipeline(Spirv.MeshVert,
+                    light ? Spirv.MeshLightFrag : Spirv.MeshFrag, pipeline, DepthPass.Mesh, solid, skinned);
         return _meshPipelines[index];
     }
 

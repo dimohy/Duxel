@@ -32,14 +32,14 @@ AppKit 창이 열리면 Duxel이 Core Text로 글자를 배치하고 Metal로 �
 | --- | --- |
 | [![Windows에서 실행한 카페 주문 예제. 음료와 디저트 메뉴 옆에 주문 내역이 보입니다.](docs/images/gallery-windows.ko.png)](https://duxel.slogs.dev/gallery/?lang=ko&page=Order%20desk&galleryTheme=Material%203&widgetTheme=Material%203) | [![Ubuntu에서 실행한 풍차 언덕 예제. 풍속과 시간대, 창문 조명을 조절할 수 있습니다.](docs/images/gallery-linux.ko.png)](https://duxel.slogs.dev/gallery/?lang=ko&page=Windmill%20Hill&galleryTheme=Fluent%202&widgetTheme=Fluent%202) |
 
-위 화면과 Mac 실행 명령은 [0.7.6 소스](docs/version-history.ko.md#076)를 기준으로 합니다. 아래 두 명령은 [NuGet 0.7.3](https://www.nuget.org/packages/Duxel.App/0.7.3)을 사용합니다. 라이브러리는 .NET 8~11을 지원합니다. 파일 기반 앱을 실행하려면 .NET 11 SDK와 Vulkan을 지원하는 데스크톱 환경이 필요합니다. 빈 폴더에서 실행하세요.
+위 화면과 Mac 실행 명령은 [0.7.6 소스](docs/version-history.ko.md#076)를 기준으로 합니다. 아래 두 명령은 [NuGet 0.7.11](https://www.nuget.org/packages/Duxel.App/0.7.11)을 사용합니다. 라이브러리는 .NET 8~11을 지원합니다. 파일 기반 앱을 실행하려면 .NET 11 SDK와 Vulkan을 지원하는 데스크톱 환경이 필요합니다. 빈 폴더에서 실행하세요.
 
 ### Windows · PowerShell
 
 아래 한 줄을 PowerShell에 붙여넣으면 갤러리를 내려받아 실행합니다.
 
 ~~~powershell
-curl.exe -fsSLO https://raw.githubusercontent.com/dimohy/Duxel/v0.7.3/samples/fba/duxel_gallery.cs; if ($?) { dotnet run --file duxel_gallery.cs }
+curl.exe -fsSLO https://raw.githubusercontent.com/dimohy/Duxel/v0.7.11/samples/fba/duxel_gallery.cs; if ($?) { dotnet run --file duxel_gallery.cs }
 ~~~
 
 ### Linux · Bash
@@ -47,7 +47,7 @@ curl.exe -fsSLO https://raw.githubusercontent.com/dimohy/Duxel/v0.7.3/samples/fb
 Linux의 Bash에서 실행합니다. X11/Xwayland와 Vulkan이 준비된 WSLg에서도 실행할 수 있습니다. [Linux 설치 안내](docs/linux-platform.ko.md)
 
 ~~~bash
-curl -fsSLO https://raw.githubusercontent.com/dimohy/Duxel/v0.7.3/samples/fba/duxel_gallery_linux.cs && dotnet run --file duxel_gallery_linux.cs
+curl -fsSLO https://raw.githubusercontent.com/dimohy/Duxel/v0.7.11/samples/fba/duxel_gallery_linux.cs && dotnet run --file duxel_gallery_linux.cs
 ~~~
 
 ### 설치 없이 실행하기
@@ -69,13 +69,13 @@ Duxel의 Fluent 2 일반 모드와 Compact 모드, 영역의 크기를 조절하
 
 [공통 위젯](docs/widget-sets.ko.md)은 C#에서 `Widget.Button`, `Widget.Switch`처럼 씁니다. 레이아웃은 `Dux.Column`으로 구성하세요. [0.7.6 소스로 만든 YAML 앱](docs/dsl.ko.md#공통-위젯으로-시작하기)에서는 `using`이나 접두사 없이 `Column`, `Switch`, `Button`을 바로 쓸 수 있습니다. 앱에 필요한 테마만 추가하세요. 여러 테마를 비교하려면 갤러리처럼 해당 패키지를 함께 참조하세요.
 
-아래 표는 **NuGet 0.7.3**에서 각 테마의 전용 위젯을 YAML로 쓰는 방법입니다.
+아래 표는 **NuGet 0.7.11**에서 각 테마의 전용 위젯을 YAML로 쓰는 방법입니다.
 
 | 위젯 세트 | NuGet 패키지 | YAML 선언 |
 | --- | --- | --- |
 | Fluent 2 | `Duxel.Fluent2` | `using: [Fluent, Dux]` |
 | Material 3 | `Duxel.Material3` | `using: [Material, Dux]` |
-| [Liquid Glass](docs/liquid-glass.ko.md) | [`Duxel.LiquidGlass`](https://www.nuget.org/packages/Duxel.LiquidGlass/0.7.3) | `using: [Glass, Dux]` |
+| [Liquid Glass](docs/liquid-glass.ko.md) | [`Duxel.LiquidGlass`](https://www.nuget.org/packages/Duxel.LiquidGlass/0.7.11) | `using: [Glass, Dux]` |
 
 [Material 3 구현 현황](docs/material3-coverage.ko.md)에서 AndroidX Compose Material 3 1.5.0의 공개 구성요소 152개를 확인할 수 있습니다. [필터 예제 실행하기](docs/widget-sets.ko.md#material-3-필터-실행하기)
 
@@ -111,8 +111,8 @@ view:
 
 ~~~csharp
 #!/usr/bin/env dotnet
-#:package Duxel.Dsl@0.7.3
-#:package Duxel.Fluent2@0.7.3
+#:package Duxel.Dsl@0.7.11
+#:package Duxel.Fluent2@0.7.11
 
 using Duxel.App;
 using Duxel.Generated.Views;
@@ -142,7 +142,7 @@ dotnet run --file samples/fba/fluent_dsl_quickstart/app.cs
 ~~~powershell
 & {
     $ErrorActionPreference = 'Stop'
-    $source = "https://raw.githubusercontent.com/dimohy/Duxel/v0.7.3/samples/fba/fluent_dsl_quickstart"
+    $source = "https://raw.githubusercontent.com/dimohy/Duxel/v0.7.11/samples/fba/fluent_dsl_quickstart"
     $folder = Join-Path ([IO.Path]::GetTempPath()) "duxel-quick-note-$([guid]::NewGuid())"
     New-Item -ItemType Directory -Path $folder | Out-Null
     foreach ($file in 'app.cs', 'QuickNote.duxel') {
@@ -160,7 +160,7 @@ dotnet run --file samples/fba/fluent_dsl_quickstart/app.cs
 ~~~bash
 (
     set -e
-    source="https://raw.githubusercontent.com/dimohy/Duxel/v0.7.3/samples/fba/fluent_dsl_quickstart"
+    source="https://raw.githubusercontent.com/dimohy/Duxel/v0.7.11/samples/fba/fluent_dsl_quickstart"
     folder=$(mktemp -d "${TMPDIR:-/tmp}/duxel-quick-note.XXXXXXXX")
     curl -fsSL "$source/app.cs" -o "$folder/app.cs"
     curl -fsSL "$source/QuickNote.duxel" -o "$folder/QuickNote.duxel"
@@ -193,7 +193,7 @@ dotnet watch --file samples/fba/fluent_dsl_quickstart/app.cs
 
 갤러리의 **Fluent 컨트롤**에서 버튼을 눌러 보고 코드 보기에서 C#을 복사하세요. 복사한 코드, [Quick Note 파일 두 개](samples/fba/fluent_dsl_quickstart), [AI용 문서 목록](https://raw.githubusercontent.com/dimohy/Duxel/main/llms.txt)을 AI에 전달합니다.
 
-> Quick Note의 Duxel 버전은 0.7.3으로 유지해 줘. 갤러리의 버튼 예제를 참고해 Preview note 아래에 Clear 버튼을 추가해 줘. 누르면 C#에서 입력값과 미리 보기를 모두 지우도록 해 줘. 기존 YAML 바인딩과 호스트는 유지하고, 수정한 두 파일과 테스트 명령을 보여 줘.
+> Quick Note의 Duxel 버전은 0.7.11으로 유지해 줘. 갤러리의 버튼 예제를 참고해 Preview note 아래에 Clear 버튼을 추가해 줘. 누르면 C#에서 입력값과 미리 보기를 모두 지우도록 해 줘. 기존 YAML 바인딩과 호스트는 유지하고, 수정한 두 파일과 테스트 명령을 보여 줘.
 
 [Windows와 Linux에서 Quick Note를 실행](docs/dsl.ko.md#quick-note-실행)하세요. `test`를 입력하고 미리 본 뒤 Clear를 누르면 입력란과 미리 보기가 모두 비어야 합니다. 새 글을 입력해 미리 보기가 다시 동작하는지도 확인하세요. [API와 소스 위치](docs/duxel-agent-reference.ko.md) · [저장소 작업 지침](AGENTS.md)
 

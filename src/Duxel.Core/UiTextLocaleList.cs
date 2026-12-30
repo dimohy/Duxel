@@ -1,11 +1,10 @@
-using System.IO.Compression;
 using System.Text;
 
 namespace Duxel.Core;
 
 internal readonly record struct UiTextLocaleRange(int Start, int End, string LanguageTag);
 
-internal static class UiTextLocaleList
+internal static partial class UiTextLocaleList
 {
     internal static string[] Parse(string localeList)
     {
@@ -14,13 +13,26 @@ internal static class UiTextLocaleList
 
         var tags = localeList.Split(',', StringSplitOptions.TrimEntries);
         foreach (var tag in tags)
-        {
-            var subtags = tag.Split('-');
-            if (tag.Length > 85 || !subtags[0].All(char.IsAsciiLetter) ||
-                subtags.Any(static part => part.Length is < 1 or > 8 || !part.All(char.IsAsciiLetterOrDigit)))
+            if (!IsValid(tag))
                 throw new ArgumentException("Text locale lists must contain comma-separated language tags.", nameof(localeList));
-        }
         return tags;
+
+        static bool IsValid(string tag)
+        {
+            if (tag.Length > 85) return false;
+            int start = 0;
+            for (int i = 0; i < tag.Length; ++i)
+            {
+                if (tag[i] == '-')
+                {
+                    if (start == i) return false;
+                    start = i + 1;
+                }
+                else if (i - start >= 8 || !(char.IsAsciiLetter(tag[i]) || start != 0 && char.IsAsciiDigit(tag[i])))
+                    return false;
+            }
+            return start < tag.Length;
+        }
     }
 
     internal static UiTextLocaleRange[] Resolve(string text, ReadOnlySpan<PlatformTextParagraphStyle> styles)
@@ -53,7 +65,7 @@ internal static class UiTextLocaleList
             uint current = 0;
             foreach (var rune in text.AsSpan(start, style.Length).EnumerateRunes())
             {
-                var script = ScriptData.Instance.ScriptAt(rune.Value);
+                var script = ScriptAt(rune.Value);
                 if (script != 0)
                 {
                     if (current != 0 && current != script)
@@ -93,26 +105,50 @@ internal static class UiTextLocaleList
         }
     }
 
-    private static uint ResolveTagScript(string tag)
+    // Two-letter and three-letter language codes occupy consecutive base-26 tables.
+    // Parse reads only ASCII language tags; an unknown language can still have a region default.
+    internal static uint ResolveTagScript(string tag)
     {
-        var subtags = tag.Split('-');
-        string? region = null;
-        foreach (var subtag in subtags.AsSpan(1))
+        ReadOnlySpan<char> rest = tag;
+        int separator = rest.IndexOf('-');
+        var language = separator < 0 ? rest : rest[..separator];
+        int key = LanguageKey(language);
+        int region = -1;
+        while (separator >= 0)
         {
-            if (subtag.Length == 1)
-                break;
-            if (subtag.Length == 4 && subtag.All(char.IsAsciiLetter))
-                return PackScript(subtag);
-            if (subtag.Length == 2 && subtag.All(char.IsAsciiLetter) || subtag.Length == 3 && subtag.All(char.IsAsciiDigit))
-                region ??= subtag;
+            rest = rest[(separator + 1)..];
+            separator = rest.IndexOf('-');
+            var part = separator < 0 ? rest : rest[..separator];
+            if (part.Length == 1) break;
+            if (part.Length == 4 && char.IsAsciiLetter(part[0]) && char.IsAsciiLetter(part[1]) &&
+                char.IsAsciiLetter(part[2]) && char.IsAsciiLetter(part[3])) return PackScript(part);
+            if (region >= 0) continue;
+            if (part.Length == 2 && char.IsAsciiLetter(part[0]) && char.IsAsciiLetter(part[1]))
+                region = Pair(part);
+            else if (part.Length == 3 && part.IndexOfAnyExceptInRange('0', '9') < 0)
+                region = 26 * 26 + (part[0] - '0') * 100 + (part[1] - '0') * 10 + (part[2] - '0');
         }
 
-        var defaults = ScriptData.Instance.Locales;
-        if (region is not null && defaults.TryGetValue(subtags[0] + "-" + region, out var script))
-            return script;
-        if (defaults.TryGetValue(subtags[0], out script))
-            return script;
-        return region is not null && defaults.TryGetValue("und-" + region, out script) ? script : 0;
+        if (key >= 0)
+        {
+            if (region >= 0 && RegionalScript(key, region) is > 0 and var script) return script;
+            if (Languages[key] is > 0 and var id) return Scripts[id];
+        }
+        return region >= 0 ? RegionalScript(LanguageKey("und"), region) : 0;
+
+        static int Letter(char value) => (value | 32) - 'a';
+        static int Pair(ReadOnlySpan<char> pair) => Letter(pair[0]) * 26 + Letter(pair[1]);
+        static int LanguageKey(ReadOnlySpan<char> language) => language.Length switch
+        {
+            2 => Pair(language),
+            3 => 26 * 26 + Pair(language) * 26 + Letter(language[2]),
+            _ => -1
+        };
+        static uint RegionalScript(int language, int region)
+        {
+            int index = RegionKeys.BinarySearch((uint)(language << 11 | region));
+            return index < 0 ? 0 : Scripts[RegionScripts[index]];
+        }
     }
 
     // Composite ISO 15924 tags cover the constituent Unicode scripts.
@@ -127,50 +163,22 @@ internal static class UiTextLocaleList
         Korean = PackScript("Kore"), HanBopomofo = PackScript("Hanb"), Hiragana = PackScript("Hira"),
         Katakana = PackScript("Kana"), Kana = PackScript("Hrkt"), Hangul = PackScript("Hang"), Bopomofo = PackScript("Bopo");
 
-    private static uint PackScript(string script) => (uint)(char.ToUpperInvariant(script[0])
+    private static uint PackScript(ReadOnlySpan<char> script) => (uint)(char.ToUpperInvariant(script[0])
         | char.ToLowerInvariant(script[1]) << 8 | char.ToLowerInvariant(script[2]) << 16 | char.ToLowerInvariant(script[3]) << 24);
 
-    private readonly record struct ScriptRange(int Start, int End, uint Script);
-
-    private sealed class ScriptData(ScriptRange[] ranges, Dictionary<string, uint> locales)
+    internal static uint ScriptAt(int scalar)
     {
-        internal static readonly ScriptData Instance = Load();
-        internal Dictionary<string, uint> Locales { get; } = locales;
-
-        internal uint ScriptAt(int scalar)
+        if (scalar < 128) return char.IsAsciiLetter((char)scalar) ? Latin : 0;
+        // Each inclusive end has its script ID in the low byte. Gaps have ID zero.
+        var ends = ScriptEnds;
+        uint key = (uint)scalar << 8;
+        int first = 0, last = ends.Length;
+        while (first < last)
         {
-            if (scalar < 128)
-                return char.IsAsciiLetter((char)scalar) ? Latin : 0;
-            var first = 0;
-            var last = ranges.Length;
-            while (first < last)
-            {
-                var middle = first + (last - first) / 2;
-                if (ranges[middle].End < scalar)
-                    first = middle + 1;
-                else
-                    last = middle;
-            }
-            return first < ranges.Length && ranges[first].Start <= scalar ? ranges[first].Script : 0;
+            int middle = (first + last) >> 1;
+            if (ends[middle] < key) first = middle + 1;
+            else last = middle;
         }
-
-        private static ScriptData Load()
-        {
-            using var resource = OperatingSystem.IsBrowser()
-                ? File.OpenRead("/.duxel/Duxel.Core.TextLocaleScripts")
-                : typeof(UiTextLocaleList).Assembly.GetManifestResourceStream("Duxel.Core.TextLocaleScripts")
-                ?? throw new InvalidOperationException("The Unicode locale script data is unavailable.");
-            using var reader = new BinaryReader(new GZipStream(resource, CompressionMode.Decompress));
-            if (!reader.ReadBytes(4).AsSpan().SequenceEqual("DLS1"u8))
-                throw new InvalidOperationException("Unrecognized locale script data.");
-            var ranges = new ScriptRange[reader.ReadInt32()];
-            var count = reader.ReadInt32();
-            for (var index = 0; index < ranges.Length; index++)
-                ranges[index] = new(reader.ReadInt32(), reader.ReadInt32(), reader.ReadUInt32());
-            var scripts = new Dictionary<string, uint>(count, StringComparer.OrdinalIgnoreCase);
-            for (var index = 0; index < count; index++)
-                scripts.Add(reader.ReadString(), reader.ReadUInt32());
-            return new(ranges, scripts);
-        }
+        return first == ends.Length ? 0 : Scripts[(byte)ends[first]];
     }
 }

@@ -43,7 +43,7 @@ In 0.7.3, the browser handles the mouse back and forward buttons, history shortc
 
 ## Host a C# screen
 
-NuGet imports the [build targets](../src/Duxel.Browser.App/buildTransitive/Duxel.Browser.App.targets) with the [browser package](https://www.nuget.org/packages/Duxel.Browser.App/0.7.3). For a project reference, import the same file explicitly as shown in the [Gallery project](../samples/Duxel.Gallery.Browser/Duxel.Gallery.Browser.csproj). Leave `RuntimeIdentifier` and `PublishReadyToRun` unset.
+NuGet imports the [build targets](../src/Duxel.Browser.App/buildTransitive/Duxel.Browser.App.targets) with the [browser package](https://www.nuget.org/packages/Duxel.Browser.App/0.7.11). For a project reference, import the same file explicitly as shown in the [Gallery project](../samples/Duxel.Gallery.Browser/Duxel.Gallery.Browser.csproj). Leave `RuntimeIdentifier` and `PublishReadyToRun` unset.
 
 ```xml
 <Project Sdk="Microsoft.NET.Sdk">
@@ -59,7 +59,7 @@ NuGet imports the [build targets](../src/Duxel.Browser.App/buildTransitive/Duxel
   </PropertyGroup>
   <ItemGroup>
     <SupportedPlatform Include="browser" />
-    <PackageReference Include="Duxel.Browser.App" Version="0.7.3" />
+    <PackageReference Include="Duxel.Browser.App" Version="0.7.11" />
     <Content Include="wwwroot/index.html" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

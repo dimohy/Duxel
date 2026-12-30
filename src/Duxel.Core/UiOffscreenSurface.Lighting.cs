@@ -85,7 +85,7 @@ public sealed partial class UiOffscreenSurface
 
     private float Visibility(in UiShadowMap sun, Vector3 position, Vector3 n)
     {
-        var clip = Vector4.Transform(new Vector4(position + n * sun.NormalBias, 1), sun.ViewProjection);
+        var clip = UiMatrix.Transform(new Vector4(position + n * sun.NormalBias, 1), sun.ViewProjection);
         if (clip.W <= 0 || clip.Z < 0 || clip.Z > clip.W) return 1;
         var edge = Math.Max(Math.Abs(clip.X), Math.Abs(clip.Y)) / clip.W;
         if (edge >= 1) return 1;

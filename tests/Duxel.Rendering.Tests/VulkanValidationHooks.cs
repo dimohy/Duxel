@@ -388,18 +388,18 @@ public sealed unsafe partial class VulkanRendererBackend
         return (nodes.Count, bytes, valid);
     }
     internal static string ValidationFragmentShaderSha256 =>
-        Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(FragmentShaderSpirv));
+        Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(LoadFragmentShader(Spirv.ImguiFrag)));
     internal static string ValidationParticleShaderSha256 =>
         Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(LoadParticleShader()));
 
-    static partial void OverrideValidationParticleShader(ref byte[] shader)
+    static partial void OverrideValidationParticleShader(ref ReadOnlySpan<byte> shader)
     {
         var path = Environment.GetEnvironmentVariable("DUXEL_VALIDATION_PARTICLE_SHADER");
         if (path is not null)
             shader = File.ReadAllBytes(path);
     }
 
-    static partial void OverrideValidationFragmentShader(ref byte[] shader)
+    static partial void OverrideValidationFragmentShader(ref ReadOnlySpan<byte> shader)
     {
         var path = Environment.GetEnvironmentVariable("DUXEL_VALIDATION_FRAGMENT_SHADER");
         if (path is not null)

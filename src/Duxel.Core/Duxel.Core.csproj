@@ -19,8 +19,25 @@
   <ItemGroup>
     <None Include="..\..\README.md" Pack="true" PackagePath="" />
     <Content Include="Duxel.Core.ThirdPartyNotices.txt" CopyToOutputDirectory="PreserveNewest" Pack="true" PackagePath="" />
-    <EmbeddedResource Include="ThirdParty/LocaleScripts/locale-scripts.bin.gz" LogicalName="Duxel.Core.TextLocaleScripts" WithCulture="false" />
+    <DuxelLocaleInput Include="ThirdParty/LocaleScripts/locale-scripts.bin.gz" />
+    <UpToDateCheckInput Include="@(DuxelLocaleInput);../../scripts/build/DuxelLocaleData.cs" />
   </ItemGroup>
+
+  <UsingTask TaskName="DuxelLocaleData" TaskFactory="RoslynCodeTaskFactory"
+             AssemblyFile="$(MSBuildToolsPath)/Microsoft.Build.Tasks.Core.dll">
+    <Task>
+      <Code Type="Class" Language="cs" Source="$(MSBuildThisFileDirectory)../../scripts/build/DuxelLocaleData.cs" />
+    </Task>
+  </UsingTask>
+  <Target Name="GenerateLocaleData" BeforeTargets="CoreCompile"
+          Inputs="@(DuxelLocaleInput);../../scripts/build/DuxelLocaleData.cs;$(MSBuildProjectFullPath)"
+          Outputs="$(IntermediateOutputPath)LocaleData.g.cs">
+    <DuxelLocaleData Input="@(DuxelLocaleInput)" Output="$(IntermediateOutputPath)LocaleData.g.cs" />
+    <ItemGroup>
+      <Compile Include="$(IntermediateOutputPath)LocaleData.g.cs" />
+      <FileWrites Include="$(IntermediateOutputPath)LocaleData.g.cs" />
+    </ItemGroup>
+  </Target>
 
   <ItemGroup Condition="'$(DuxelValidationHooks)' == 'true'">
     <Compile Include="../../tests/Duxel.Rendering.Tests/InputLegacyReference.cs" Link="Validation/InputLegacyReference.cs" />

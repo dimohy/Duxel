@@ -7,6 +7,17 @@ using Duxel.App;
 using Duxel.Platform.Windows;
 using Duxel.Vulkan;
 
+if (args is ["--static-data"])
+{
+    StaticDataTests.Run();
+    ShaderArtifactTests.Run((ok, message) =>
+    {
+        if (!ok) throw new InvalidOperationException(message);
+        Console.WriteLine("PASS " + message);
+    });
+    return;
+}
+
 OffscreenLightingTests.Run();
 LightGridTests.Run();
 MeshBatchTests.Run();

@@ -100,9 +100,10 @@ public readonly record struct UiLayer3D(Matrix4x4 Transform, bool WriteDepth = t
         if (PlaneModel is not { } model)
             return Transform;
         var viewport = Viewport ?? displayBounds;
-        return Matrix4x4.CreateTranslation(model.Translation.X * 2f / viewport.Width,
-            model.Translation.Y * 2f / viewport.Height, 0f) * Transform
-            * Matrix4x4.CreateTranslation(0f, 0f, model.DepthOffset);
+        var translation = Matrix4x4.CreateTranslation(model.Translation.X * 2f / viewport.Width,
+            model.Translation.Y * 2f / viewport.Height, 0f);
+        return UiMatrix.Multiply(UiMatrix.Multiply(translation, Transform),
+            Matrix4x4.CreateTranslation(0f, 0f, model.DepthOffset));
     }
 
     /// <summary>
@@ -166,8 +167,8 @@ public readonly record struct UiLayer3D(Matrix4x4 Transform, bool WriteDepth = t
             return false;
         var x = (screenPoint.X - viewport.X) * 2f / viewport.Width - 1f;
         var y = (screenPoint.Y - viewport.Y) * 2f / viewport.Height - 1f;
-        var near = Vector4.Transform(new Vector4(x, y, 0f, 1f), inverse);
-        var far = Vector4.Transform(new Vector4(x, y, 1f, 1f), inverse);
+        var near = UiMatrix.Transform(new Vector4(x, y, 0f, 1f), inverse);
+        var far = UiMatrix.Transform(new Vector4(x, y, 1f, 1f), inverse);
         if (near.W == 0f || far.W == 0f)
             return false;
         near /= near.W;

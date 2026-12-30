@@ -144,8 +144,8 @@ public sealed unsafe partial class VulkanRendererBackend
         if (_projectedGlyphPipeline.Handle == 0)
             fixed (Pipeline* pipeline = &_projectedGlyphPipeline)
                 CreateCustomDepthPipeline(
-                    LoadEmbeddedShader("Duxel.Vulkan.Shaders.projected_glyph.vert.spv"),
-                    LoadEmbeddedShader(ResolveBlendFragmentResource("Duxel.Vulkan.Shaders.projected_glyph.frag.spv")), pipeline);
+                    Spirv.ProjectedGlyphVert,
+                    UsesDualSourceBlend(false) ? Spirv.ProjectedGlyphFrag : Spirv.ProjectedGlyphSingleFrag, pipeline);
     }
 
     [StructLayout(LayoutKind.Sequential)]

@@ -52,7 +52,7 @@ public sealed unsafe partial class VulkanRendererBackend
     {
         if (_filterPipelines.TryGetValue((program, depth), out var pipeline))
             return pipeline;
-        CreateCustomDepthPipeline(LoadEmbeddedShader("Duxel.Vulkan.Shaders.backdrop_filter.vert.spv"),
+        CreateCustomDepthPipeline(Spirv.BackdropFilterVert,
             program.Code, &pipeline, depth ? DepthPass.Composite : DepthPass.Filter);
         _filterPipelines.Add((program, depth), pipeline);
         return pipeline;

@@ -35,14 +35,16 @@ public sealed unsafe partial class VulkanRendererBackend
         int decoder = MaterialIndex(material), index = decoder + (solid ? 5 : 0) + (skinned ? 10 : 0) + (light ? 20 : 0);
         if (_materialPipelines[index].Handle == 0)
         {
-            var name = decoder switch
+            var fragment = decoder switch
             {
-                0 => "mesh_maps", 1 => "mesh_tsnc16", 2 => "mesh_tsnc32",
-                3 => "mesh_tsnc16_nv", _ => "mesh_tsnc32_nv"
+                0 => light ? Spirv.MeshMapsLightFrag : Spirv.MeshMapsFrag,
+                1 => light ? Spirv.MeshTsnc16LightFrag : Spirv.MeshTsnc16Frag,
+                2 => light ? Spirv.MeshTsnc32LightFrag : Spirv.MeshTsnc32Frag,
+                3 => light ? Spirv.MeshTsnc16NvLightFrag : Spirv.MeshTsnc16NvFrag,
+                _ => light ? Spirv.MeshTsnc32NvLightFrag : Spirv.MeshTsnc32NvFrag
             };
             fixed (Pipeline* target = &_materialPipelines[index])
-                CreateCustomDepthPipeline(LoadEmbeddedShader("Duxel.Vulkan.Shaders.mesh.vert.spv"),
-                    LoadEmbeddedShader($"Duxel.Vulkan.Shaders.{name}{(light ? "_light" : "")}.frag.spv"), target, DepthPass.Mesh, solid, skinned);
+                CreateCustomDepthPipeline(Spirv.MeshVert, fragment, target, DepthPass.Mesh, solid, skinned);
         }
         return _materialPipelines[index];
     }

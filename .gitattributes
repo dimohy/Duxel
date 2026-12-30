@@ -10,3 +10,4 @@
 # Preserve the license and attribution bytes in packages on every platform.
 /LICENSE text eol=lf
 /NOTICE text eol=lf
+/src/Duxel.LiquidGlass/ThirdParty/*-LICENSE.txt text eol=lf

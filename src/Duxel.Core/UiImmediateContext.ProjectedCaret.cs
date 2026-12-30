@@ -24,7 +24,7 @@ public sealed partial class UiImmediateContext
         const float nearOffset = -4f / 16_777_216f;
         scene = scene with
         {
-            Transform = scene.Transform * Matrix4x4.CreateTranslation(0, 0, nearOffset),
+            Transform = UiMatrix.Multiply(scene.Transform, Matrix4x4.CreateTranslation(0, 0, nearOffset)),
             WriteDepth = false
         };
         if (BeginLayer(GetID("##input-caret-depth"), new(false, 1, default) { Scene3D = scene }))
@@ -61,8 +61,8 @@ public sealed partial class UiImmediateContext
         var transform = scene.GetEffectiveTransform(display);
         float NormalizeX(float x) => 2f * (x + translation.X - viewport.X) / viewport.Width - 1f;
         float NormalizeY(float y) => 2f * (y + translation.Y - viewport.Y) / viewport.Height - 1f;
-        var top = Vector4.Transform(new Vector4(NormalizeX(caret.X), NormalizeY(caret.Y), 0, 1), transform);
-        var bottom = Vector4.Transform(new Vector4(NormalizeX(caret.X), NormalizeY(caret.Y + caret.Height), 0, 1), transform);
+        var top = UiMatrix.Transform(new Vector4(NormalizeX(caret.X), NormalizeY(caret.Y), 0, 1), transform);
+        var bottom = UiMatrix.Transform(new Vector4(NormalizeX(caret.X), NormalizeY(caret.Y + caret.Height), 0, 1), transform);
         if (top.W <= 0 || bottom.W <= 0)
             return caret;
 
@@ -74,7 +74,7 @@ public sealed partial class UiImmediateContext
             return caret;
 
         var normal = new Vector2(-vertical.Y, vertical.X) / length;
-        var horizontal = Vector4.Transform(new Vector4(2f / viewport.Width, 0, 0, 0), transform);
+        var horizontal = UiMatrix.Transform(new Vector4(2f / viewport.Width, 0, 0, 0), transform);
 
         // Solve locally for one physical pixel normal to the projected insertion edge,
         // including the change of homogeneous W across a tilted plane.

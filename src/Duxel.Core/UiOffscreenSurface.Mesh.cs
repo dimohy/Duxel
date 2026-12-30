@@ -184,11 +184,11 @@ public sealed partial class UiOffscreenSurface
             var normal = normalTransform;
             if (v.Weights != default)
             {
-                world = v.SkinTransform(joints) * world;
+                world = UiMatrix.Multiply(v.SkinTransform(joints), world);
                 normal = NormalMatrix(world);
             }
-            var position = Vector4.Transform(new Vector4(v.Position, 1), world);
-            var clip = Vector4.Transform(position, vp);
+            var position = UiMatrix.Transform(new Vector4(v.Position, 1), world);
+            var clip = UiMatrix.Transform(position, vp);
             int outside = (clip.X < -clip.W ? 1 : 0) | (clip.X > clip.W ? 2 : 0) |
                           (clip.Y < -clip.W ? 4 : 0) | (clip.Y > clip.W ? 8 : 0) |
                           (clip.Z < 0 ? 16 : 0) | (clip.Z > clip.W ? 32 : 0);

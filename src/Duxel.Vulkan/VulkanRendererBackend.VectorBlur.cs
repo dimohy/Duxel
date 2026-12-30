@@ -30,7 +30,7 @@ public sealed unsafe partial class VulkanRendererBackend
         PipelineLayout layout;
         Check(_vk.CreatePipelineLayout(_device, &info, null, &layout));
         _vectorBlurLayout = layout;
-        var shader = CreateShaderModule(LoadEmbeddedShader("Duxel.Vulkan.Shaders.vector_blur.comp.spv"));
+        var shader = CreateShaderModule(Spirv.VectorBlurComp);
         var entry = VulkanMarshaling.StringToPtr("main");
         try
         {

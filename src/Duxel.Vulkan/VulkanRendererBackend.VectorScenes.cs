@@ -314,7 +314,7 @@ public sealed unsafe partial class VulkanRendererBackend
             Check(_vk.CreatePipelineLayout(_device, &info, null, &layout));
             _vectorSceneLayout = layout;
         }
-        var shaderBytes = LoadEmbeddedShader("Duxel.Vulkan.Shaders.vector_scene.comp.spv");
+        var shaderBytes = Spirv.VectorSceneComp;
         VectorSceneShaderContract.Validate(shaderBytes);
         var shader = CreateShaderModule(shaderBytes);
         var entry = VulkanMarshaling.StringToPtr("main");

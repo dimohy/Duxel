@@ -18,7 +18,7 @@
     <None Include="../../docs/nuget-material3-readme.md" Pack="true" PackagePath="README.md" />
     <ProjectReference Include="../Duxel.Core/Duxel.Core.csproj" PrivateAssets="all" />
     <PackageReference Include="Clipper2" Version="2.0.0" />
-    <EmbeddedResource Include="Shaders/*.comp.spv" />
+    <DuxelShader Include="Shaders/*.comp.spv" />
     <Content Include="Duxel.Material3.LICENSE.txt" Pack="true" PackagePath="/" />
     <Content Include="ThirdParty/AndroidX-LICENSE.txt" Pack="true" PackagePath="third-party/" />
     <Content Include="ThirdParty/Hyphenation/**/*"
@@ -35,4 +35,5 @@
   <ItemGroup Condition="'$(DuxelValidationHooks)' == 'true'">
     <InternalsVisibleTo Include="Duxel.Graphics.Tests" />
   </ItemGroup>
+  <Import Project="../../scripts/build/Spirv.targets" />
 </Project>

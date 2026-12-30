@@ -1,5 +1,10 @@
 # Duxel version history
 
+## 0.7.11
+
+- The browser uses WebAssembly SIMD for matrix transforms and bloom when available. Other hosts keep the framework operations.
+- Text layout reads precomputed language tables directly. Vulkan, Material 3 and Speech read shader bytes from the assembly without reopening resource streams. Compact builds still store shaders in compressed form.
+
 ## 0.7.10
 
 - Material 3 menu labels stay sharp after the opening animation. The menu and its shadow now share a pixel-aligned image without changing where you click.

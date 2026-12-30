@@ -4,9 +4,9 @@
 
 ## Choose themes for an app
 
-These instructions use packages built from the 0.7.6 checkout. For the published packages, see [packages in 0.7.3](#packages-in-073).
+The [0.7.11 packages](#packages-in-0711) include the project SDK and common widgets.
 
-Add one SDK element inside a `Microsoft.NET.Sdk` project. Use `<Sdk Name="Duxel.App" Version="0.7.6" />` for C# or `<Sdk Name="Duxel.Dsl" Version="0.7.6" />` for [C# and YAML](dsl.md#start-with-common-widgets).
+Add one SDK element inside a `Microsoft.NET.Sdk` project. Use `<Sdk Name="Duxel.App" Version="0.7.11" />` for C# or `<Sdk Name="Duxel.Dsl" Version="0.7.11" />` for [C# and YAML](dsl.md#start-with-common-widgets).
 
 | Target | Default theme and package | Host |
 | --- | --- | --- |
@@ -40,8 +40,8 @@ In YAML, use names like `Column`, `Text` and `Switch` without imports or prefixe
 To offer more choices, add matching versions of the other theme packages you want to ship. For example, these two lines in an `<ItemGroup>` give a Windows app all three themes.
 
 ~~~xml
-<PackageReference Include="Duxel.Material3" Version="0.7.6" />
-<PackageReference Include="Duxel.LiquidGlass" Version="0.7.6" />
+<PackageReference Include="Duxel.Material3" Version="0.7.11" />
+<PackageReference Include="Duxel.LiquidGlass" Version="0.7.11" />
 ~~~
 
 The source generator registers the themes referenced by the application. Populate the picker from `Widget.Themes` and start with `Widget.DefaultTheme`. Create the view once and pass the selected name to `Choose`. Input state and callbacks stay on the same view.
@@ -159,15 +159,15 @@ var status = Dux.InlineText([
 
 [Example of an API reference with formatted labels](images/gallery-codeeditor-reference.png) · [Label implementation](../src/Duxel.Core/UiInlineText.cs)
 
-## Packages in 0.7.3
+## Packages in 0.7.11
 
 | Purpose | Package IDs |
 | --- | --- |
-| Shared runtime | [`Duxel.App`](https://www.nuget.org/packages/Duxel.App/0.7.3) |
-| Platform hosts | [`Duxel.Windows.App`](https://www.nuget.org/packages/Duxel.Windows.App/0.7.3), [`Duxel.Linux.App`](https://www.nuget.org/packages/Duxel.Linux.App/0.7.3), [`Duxel.Browser.App`](https://www.nuget.org/packages/Duxel.Browser.App/0.7.3) (.NET 11) |
-| Optional widget sets | [`Duxel.Fluent2`](https://www.nuget.org/packages/Duxel.Fluent2/0.7.3), [`Duxel.Material3`](https://www.nuget.org/packages/Duxel.Material3/0.7.3), [`Duxel.LiquidGlass`](https://www.nuget.org/packages/Duxel.LiquidGlass/0.7.3) |
-| Gallery apps | [`Duxel.Gallery`](https://www.nuget.org/packages/Duxel.Gallery/0.7.3), [`Duxel.Gallery.Linux`](https://www.nuget.org/packages/Duxel.Gallery.Linux/0.7.3) |
-| YAML compiler | [`Duxel.Dsl`](https://www.nuget.org/packages/Duxel.Dsl/0.7.3) |
+| Shared runtime | [`Duxel.App`](https://www.nuget.org/packages/Duxel.App/0.7.11) |
+| Platform hosts | [`Duxel.Windows.App`](https://www.nuget.org/packages/Duxel.Windows.App/0.7.11), [`Duxel.Linux.App`](https://www.nuget.org/packages/Duxel.Linux.App/0.7.11), [`Duxel.Browser.App`](https://www.nuget.org/packages/Duxel.Browser.App/0.7.11) (.NET 11) |
+| Optional widget sets | [`Duxel.Fluent2`](https://www.nuget.org/packages/Duxel.Fluent2/0.7.11), [`Duxel.Material3`](https://www.nuget.org/packages/Duxel.Material3/0.7.11), [`Duxel.LiquidGlass`](https://www.nuget.org/packages/Duxel.LiquidGlass/0.7.11) |
+| Gallery apps | [`Duxel.Gallery`](https://www.nuget.org/packages/Duxel.Gallery/0.7.11), [`Duxel.Gallery.Linux`](https://www.nuget.org/packages/Duxel.Gallery.Linux/0.7.11) |
+| YAML compiler | [`Duxel.Dsl`](https://www.nuget.org/packages/Duxel.Dsl/0.7.11) |
 
 Set `Design` to `Material3Theme.Light` or `Material3Theme.Dark`. Use `Material3Theme.Create` to change the color scheme or `Material3Theme.Scope` for a subtree. [Material 3 components and interactions](material3-coverage.md)
 

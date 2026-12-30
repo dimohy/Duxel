@@ -123,6 +123,16 @@ internal static class OffscreenLightingTests
             Check(surface.Colors.ToArray().All(c => c.Rgba == dim.Rgba), "Light leaked from a previous frame.");
         }
 
+        // Check the last SIMD lane, the next block and the scalar tail at the same cutoff.
+        var blocks = new UiOffscreenSurface(33, 5);
+        foreach (int x in new[] { 15, 16, 31, 32 })
+        {
+            blocks.Clear(new UiColor(0, 0, 0));
+            blocks.Colors[2 * 33 + x] = new UiColor(0, 0, 255);
+            new UiBloom(.5f, 1, 1).Apply(blocks, parallel: false);
+            Check((blocks.Colors[33 + x].Rgba & 0xff0000) != 0, $"Bloom skipped the blue channel at x={x}.");
+        }
+
         var plane = new UiOffscreenSurface(31, 31);
         var view = new UiMeshView(Matrix4x4.Identity, Vector3.UnitZ, .4f, Vector3.UnitY, 1,
             Vector3.One, 0, Vector3.Zero, 0);

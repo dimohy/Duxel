@@ -8,7 +8,8 @@ param(
     [ValidateSet("All", "Runtime", "Hosts", "Dsl")][string]$PackageSet = "All",
     [switch]$PackOnly,
     [switch]$VerifyOnly,
-    [string]$GameRepository
+    [string]$GameRepository,
+    [string]$GameRevision
 )
 
 $ErrorActionPreference = "Stop"
@@ -67,6 +68,9 @@ if ($RuntimeVersion -and ($PackageSet -ne "Dsl" -or $RuntimeVersion -notmatch '^
 }
 if ($VerifyOnly -and ($Pack -or $PackOnly)) {
     throw "Use -VerifyOnly on a prebuilt package directory."
+}
+if ($GameRevision -and !$GameRepository) {
+    throw "Supply -GameRepository with -GameRevision."
 }
 if ($GameRepository) {
     if ($Pack -or $PackOnly -or $PackageSet -ne "All") {
@@ -220,9 +224,20 @@ function Get-ReleaseOrigin([string]$Root, [string]$Name) {
     }
     if ($GameRepository) {
         $origin.Url = "https://github.com/dimohy/$Name"
-        $origin.Commit = & git -C $Root rev-parse --verify HEAD
+        # A release archive under the Game repository may come from main while
+        # another branch is checked out. Bind its metadata to the selected commit.
+        $revision = if ($Name -eq 'Duxel.Game' -and $GameRevision) { $GameRevision } else { 'HEAD' }
+        $origin.Commit = & git -C $Root rev-parse --verify --end-of-options "$revision^{commit}"
         if ($LASTEXITCODE -ne 0 -or $origin.Commit -notmatch '^[0-9a-f]{40}$') {
             throw "Cannot determine the release commit for $Name."
+        }
+        foreach ($file in 'Directory.Build.props', 'LICENSE', 'NOTICE') {
+            $expected = & git -C $Root rev-parse --verify "$($origin.Commit):$file"
+            if ($LASTEXITCODE) { throw "Missing $file in the release commit for $Name." }
+            $actual = & git -C $Root hash-object "--path=$file" -- $file
+            if ($LASTEXITCODE -or $expected -cne $actual) {
+                throw "$file differs from the release commit for $Name."
+            }
         }
     }
     return $origin

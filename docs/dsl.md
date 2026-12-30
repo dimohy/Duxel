@@ -4,15 +4,15 @@ Write Duxel views in YAML and save them as `.duxel` files. The `Duxel.Dsl` sourc
 
 ## Start with common widgets
 
-This example uses matching 0.7.6 packages built from this checkout. For the published 0.7.3 packages, see [Quick Note](#run-quick-note).
+This example and [Quick Note](#run-quick-note) use Duxel 0.7.11.
 
-Save these three files in one directory on Windows or macOS. With a NuGet source containing the 0.7.6 packages, run `dotnet run`. See [which theme ships with the app](widget-sets.md#choose-themes-for-an-app).
+Save these three files in one directory on Windows or macOS. With a NuGet source containing the 0.7.11 packages, run `dotnet run`. See [which theme ships with the app](widget-sets.md#choose-themes-for-an-app).
 
 **Profile.csproj**
 
 ~~~xml
 <Project Sdk="Microsoft.NET.Sdk">
-  <Sdk Name="Duxel.Dsl" Version="0.7.6" />
+  <Sdk Name="Duxel.Dsl" Version="0.7.11" />
   <PropertyGroup>
     <TargetFramework>net11.0</TargetFramework>
     <OutputType>Exe</OutputType>
@@ -59,7 +59,7 @@ The same rules apply to reference types in `state`. For example, the [shader sam
 
 ## Run Quick Note
 
-Install the [.NET 11 SDK](https://dotnet.microsoft.com/en-us/download/dotnet/11.0) and use a graphical desktop with Vulkan. Clone Duxel and run these commands from the repository root. Keep [the YAML view](../samples/fba/fluent_dsl_quickstart/QuickNote.duxel) beside [the C# entry file](../samples/fba/fluent_dsl_quickstart/app.cs). This Fluent 2 sample uses [Duxel.Dsl 0.7.3](https://www.nuget.org/packages/Duxel.Dsl/0.7.3). The package adds the adjacent `.duxel` files to the build and watcher.
+Install the [.NET 11 SDK](https://dotnet.microsoft.com/en-us/download/dotnet/11.0) and use a graphical desktop with Vulkan. Clone Duxel and run these commands from the repository root. Keep [the YAML view](../samples/fba/fluent_dsl_quickstart/QuickNote.duxel) beside [the C# entry file](../samples/fba/fluent_dsl_quickstart/app.cs). This Fluent 2 sample uses [Duxel.Dsl 0.7.11](https://www.nuget.org/packages/Duxel.Dsl/0.7.11). The package adds the adjacent `.duxel` files to the build and watcher.
 
 ~~~powershell
 dotnet run --file samples/fba/fluent_dsl_quickstart/app.cs
@@ -119,25 +119,25 @@ The [playground](../samples/Duxel.Gallery/GalleryYamlPreview.cs) parses the edit
 
 ## Use Duxel.Dsl
 
-The file-based examples below use the published **0.7.3** packages. That version requires explicit imports for short names. For 0.7.6, [start with common widgets](#start-with-common-widgets).
+These file-based apps use **0.7.11**. You can also [use common widgets](#start-with-common-widgets) without imports.
 
 For Fluent 2, add these directives and use `using: [Fluent, Dux]` in the `.duxel` view.
 
 ~~~csharp
-#:package Duxel.Dsl@0.7.3
-#:package Duxel.Fluent2@0.7.3
+#:package Duxel.Dsl@0.7.11
+#:package Duxel.Fluent2@0.7.11
 ~~~
 
 For Material 3, add these directives and use `using: [Material, Dux]` in the `.duxel` view.
 
 ~~~csharp
-#:package Duxel.Dsl@0.7.3
-#:package Duxel.Material3@0.7.3
+#:package Duxel.Dsl@0.7.11
+#:package Duxel.Material3@0.7.11
 ~~~
 
 Both use `DslHost.Run(options, args)` from `Duxel.Generated.Views`. When moving an existing app to a release that provides `Duxel.Dsl`, replace the `Duxel.FluentDsl` package reference with `Duxel.Dsl` and use the same release version for the widget packages. Keep the existing `.duxel` files and their imports. The previous `FluentDslHost.Run` entry point remains available for existing apps.
 
-For Liquid Glass in 0.7.3, reference `Duxel.Dsl` and `Duxel.LiquidGlass` at 0.7.3 and add `using: [Dux, Glass]`. The [0.7.6 view](liquid-glass.md#write-a-yaml-view) imports only `Glass`.
+For Liquid Glass, reference `Duxel.Dsl` and `Duxel.LiquidGlass` at 0.7.11 and add `using: [Glass]` as in the [YAML example](liquid-glass.md#write-a-yaml-view).
 
 For a reproducible build, pin both references as shown above. To follow the latest stable packages, use `@*` on **both** references. Use `@*-*` to include prereleases. [NuGet floating versions](https://learn.microsoft.com/en-us/nuget/concepts/dependency-resolution#floating-versions) can resolve different versions for different packages. Check the resolved versions before adopting an update. To refresh the restore, run this in the entry file directory and then start the app again.
 

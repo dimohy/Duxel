@@ -120,9 +120,9 @@ public sealed unsafe partial class VulkanRendererBackend
             return;
         if (sizeof(VectorStrokeTarget) != 32 || sizeof(VectorStrokePush) != 40)
             throw new InvalidOperationException("GPU_VECTOR_STROKE_ABI_MISMATCH");
-        var shaderBytes = LoadEmbeddedShader(hasDashes
-            ? "Duxel.Vulkan.Shaders.vector_stroke.comp.spv"
-            : "Duxel.Vulkan.Shaders.vector_stroke.solid.comp.spv");
+        var shaderBytes = hasDashes
+            ? Spirv.VectorStrokeComp
+            : Spirv.VectorStrokeSolidComp;
         VectorSceneShaderContract.Validate(shaderBytes);
         if (_vectorStrokeLayout.Handle == 0)
         {
