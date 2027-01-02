@@ -5,12 +5,12 @@ Add Fluent 2 controls, themes, and icon fonts to a Duxel app on Windows or Linux
 The `Duxel.App` and `Duxel.Dsl` project SDKs select Fluent 2 by default for Windows targets. Use `Duxel.Dsl` for a YAML app. When adding this theme to an app for another platform, use a matching package version.
 
 ```sh
-dotnet add package Duxel.Fluent2 --version 0.7.6
+dotnet add package Duxel.Fluent2 --version 0.7.17
 ```
 
-In 0.7.6, common controls follow the selected theme. Use `Column`, `TextField` and `Button` directly in YAML, with no `using` declaration. Use `Fluent.Input` for a Fluent 2 control, or add `using: [Fluent]` to use `Input` in that file. See [common widgets and platform defaults](https://github.com/dimohy/Duxel/blob/main/docs/widget-sets.md#choose-themes-for-an-app).
+In 0.7.17, common controls follow the selected theme. Use `Column`, `TextField` and `Button` directly in YAML, with no `using` declaration. Use `Fluent.Input` for a Fluent 2 control, or add `using: [Fluent]` to use `Input` in that file. See [common widgets and platform defaults](https://github.com/dimohy/Duxel/blob/main/docs/widget-sets.md#choose-themes-for-an-app).
 
-[Quick Note sample](https://github.com/dimohy/Duxel/tree/v0.7.11/samples/fba/fluent_dsl_quickstart) · [Widget sets](https://github.com/dimohy/Duxel/blob/main/docs/widget-sets.md)
+[Quick Note sample](https://github.com/dimohy/Duxel/tree/v0.7.17/samples/fba/fluent_dsl_quickstart) · [Widget sets](https://github.com/dimohy/Duxel/blob/main/docs/widget-sets.md)
 
 ## License
 

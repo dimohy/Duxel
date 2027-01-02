@@ -19,6 +19,7 @@ if (args is ["--static-data"])
 }
 
 OffscreenLightingTests.Run();
+WaterReflectionTests.Run();
 LightGridTests.Run();
 MeshBatchTests.Run();
 FramePacerTests.Run();

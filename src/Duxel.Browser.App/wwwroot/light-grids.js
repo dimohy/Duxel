@@ -1,5 +1,6 @@
 // The volumes of the light grids for WebGL 2, the counterpart of gpu-light-grids.js. BrowserRenderer.LightGrid.cs writes them.
 // Each part of a cell has a volume for the near and one for the far level.
+import { resourceUsage } from "./resource-usage.js";
 const samplers = ["nearLight", "farLight", "nearSides", "farSides", "nearSteady", "farSteady"];
 // The mesh programs have no other sampler on these units.
 const units = ["TEXTURE3", "TEXTURE4", "TEXTURE5", "TEXTURE12", "TEXTURE13", "TEXTURE14"];
@@ -11,6 +12,7 @@ export function lightGrids(gl, { runtime, allocates, statistics }) {
         { storage: gl.R16F, format: gl.RED, type: gl.HALF_FLOAT, Numbers: Uint16Array, count: 1 }
     ];
     const grids = new Map();
+    const usage = resourceUsage(statistics,"lightGridUsage",grids);
     let bound = 0;
 
     function create(id, ...sizes) {
@@ -33,6 +35,7 @@ export function lightGrids(gl, { runtime, allocates, statistics }) {
                 volumes.push(volume);
             }
         }
+        usage.grid(volumes,sizes);
         grids.set(id, volumes);
     }
     // The parts of all cells lie one after another.
@@ -45,6 +48,7 @@ export function lightGrids(gl, { runtime, allocates, statistics }) {
             gl.texSubImage3D(gl.TEXTURE_3D, 0, x, y, z, width, height, depth, format, type, values);
             at += values.byteLength;
             statistics.uploaded += values.byteLength;
+            usage.upload(values.byteLength);
         });
     }
     function drop(id) {

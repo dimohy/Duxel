@@ -43,7 +43,7 @@ python -m http.server 51879 --bind 127.0.0.1 --directory artifacts/gallery-brows
 
 ## C# 화면 연결하기
 
-[브라우저 호스트 패키지](https://www.nuget.org/packages/Duxel.Browser.App/0.7.11)을 쓰면 NuGet이 [빌드 설정](../src/Duxel.Browser.App/buildTransitive/Duxel.Browser.App.targets)을 자동으로 가져옵니다. 프로젝트를 직접 참조한다면 [갤러리 예제](../samples/Duxel.Gallery.Browser/Duxel.Gallery.Browser.csproj)처럼 해당 파일을 명시적으로 가져오세요. `RuntimeIdentifier`나 `PublishReadyToRun`은 설정하지 않습니다.
+[브라우저 호스트 패키지](https://www.nuget.org/packages/Duxel.Browser.App/0.7.17)을 쓰면 NuGet이 [빌드 설정](../src/Duxel.Browser.App/buildTransitive/Duxel.Browser.App.targets)을 자동으로 가져옵니다. 프로젝트를 직접 참조한다면 [갤러리 예제](../samples/Duxel.Gallery.Browser/Duxel.Gallery.Browser.csproj)처럼 해당 파일을 명시적으로 가져오세요. `RuntimeIdentifier`나 `PublishReadyToRun`은 설정하지 않습니다.
 
 ```xml
 <Project Sdk="Microsoft.NET.Sdk">
@@ -59,7 +59,7 @@ python -m http.server 51879 --bind 127.0.0.1 --directory artifacts/gallery-brows
   </PropertyGroup>
   <ItemGroup>
     <SupportedPlatform Include="browser" />
-    <PackageReference Include="Duxel.Browser.App" Version="0.7.11" />
+    <PackageReference Include="Duxel.Browser.App" Version="0.7.17" />
     <Content Include="wwwroot/index.html" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>
@@ -97,6 +97,21 @@ python -m http.server 51879 --bind 127.0.0.1 --directory artifacts/gallery-brows
 ```
 
 두 렌더러 모두 2D 그리기 명령을 한 번에 여러 개씩 받습니다. WebGPU는 카메라가 움직여도 모양이 그대로인 레이어의 버퍼를 재사용합니다. 개발자 도구에서 `window.duxel.stats.renderer.streamHits`로 마지막 프레임에서 재사용한 버퍼 수를, `uploaded`로 도형과 텍스처 등을 전송한 바이트 수를 확인할 수 있습니다. 호스트는 .NET 런타임이 JavaScript 호출마다 측정 기록을 남기는 기능을 끕니다. 앱에서는 브라우저의 Performance API를 계속 사용할 수 있습니다.
+
+3D 메시를 그린 뒤 브라우저 콘솔에서 `window.duxel.stats.renderer.geometry`를 읽으면 그 시점의 버퍼 사용량을 확인할 수 있습니다. 페이지 하나에 정점 버퍼와 인덱스 버퍼가 한 쌍씩 있습니다. 렌더러가 요청한 두 버퍼의 크기를 합산하며, 인스턴스와 텍스처, 드라이버가 추가로 쓰는 메모리는 제외합니다.
+
+```js
+const mesh = window.duxel.stats.renderer.geometry;
+console.table(mesh.pages);
+console.log(mesh.usedBytes, mesh.reservedBytes, mesh.uploadedBytes, mesh.reuploadedBytes);
+```
+
+- `reservedBytes`는 현재 확보한 용량입니다. `usedBytes`는 그중 메시가 차지한 용량으로, 다시 그리려고 잠시 보관한 메시도 포함합니다. 페이지가 비면 버퍼 두 개를 모두 해제합니다.
+- 0.7.17에서는 각 페이지의 `stride`로 정점 하나가 차지하는 바이트 수를 확인할 수 있습니다. `UiMeshGeometry.RequiredJoints`가 0이면 WebGL 2와 WebGPU는 위치, 법선, UV 좌표와 색상을 정점당 36바이트에 저장합니다. 정점 하나라도 관절을 쓰면 그 메시의 모든 정점에 기존 56바이트를 유지합니다. 인덱스는 두 경우 모두 하나에 4바이트입니다.
+- `uploadedBytes`는 지금까지 전송한 정점과 인덱스의 바이트 수입니다. 그중 GPU 메모리를 비우거나 오류를 복구한 뒤 같은 메시를 다시 전송한 양이 `reuploadedBytes`입니다. 새 `UiMeshGeometry`로 교체하면 처음 전송한 것으로 집계합니다.
+- 렌더러의 누적 전송량에는 이미 해제한 페이지에 보낸 데이터도 포함합니다. `pages`의 각 행에는 현재 사용 중인 페이지의 번호(`id`), 공유 여부(`shared`), 메시 수(`models`)와 바이트 단위 통계가 나옵니다. 카메라를 돌리거나 조명을 바꾸기 전후의 값을 비교하면 그동안 얼마나 전송했는지 알 수 있습니다.
+
+0.7.17에서는 `window.duxel.stats.renderer`의 `textureUsage`와 `lightGridUsage`도 확인할 수 있습니다. `count`는 사용 중인 자원 수, `usedBytes`는 그 데이터의 크기, `uploadedBytes`는 지금까지 전송한 양입니다. `pendingReleaseBytes`는 렌더러가 해제할 때까지 보관하는 용량입니다. 예를 들어 WebGPU가 이전 텍스처를 교체한 뒤 제출을 마칠 때까지 보관합니다. 두 거리에서 같은 격자를 참조해도 한 번만 셉니다. 드라이버 내부의 메모리는 집계하지 않습니다.
 
 글자 배치와 윤곽선, SVG 필터와 가장자리 표현은 운영체제용 렌더러와 다를 수 있습니다. 사용자 지정 브러시는 `UiShaderBrushProgram.WebGpuShaderBody`에 WGSL을, `WebGlShaderBody`에 GLSL ES를 지정하세요. 데스크톱 전용 네이티브 API를 호출하거나 PC의 임의 경로에서 파일을 읽을 수는 없습니다.
 
@@ -157,7 +172,7 @@ node scripts/Test-GalleryBrowser.cjs artifacts/gallery-verification/wwwroot arti
 node scripts/Test-BrowserRecovery.cjs artifacts/gallery-browser/wwwroot artifacts/browser-recovery
 ```
 
-[시작 검사](../scripts/Test-BrowserStart.cjs)는 첫 방문에서 파일을 한 번씩만 요청하는지, 새 버전을 올린 뒤 새로 고치면 옛 파일이 섞이지 않는지 확인합니다. [메모리 검사](../tests/Duxel.Browser.Memory.Tests/Test-BrowserMemory.cjs)는 1분 동안 메시를 바꾸고 숨기면서 메시 버퍼의 크기를 화면에 보이는 메시와 비교합니다. 이 검사에는 작은 전용 앱을 씁니다.
+[시작 검사](../scripts/Test-BrowserStart.cjs)는 첫 방문에서 파일을 한 번씩만 요청하는지, 새 버전을 올린 뒤 새로 고치면 옛 파일이 섞이지 않는지 확인합니다. [메모리 검사](../tests/Duxel.Browser.Memory.Tests/Test-BrowserMemory.cjs)는 전용 앱을 실행해 WebGL 2와 WebGPU의 버퍼 사용 기록을 렌더러 통계와 대조합니다. 명령 끝에 `--deadline`을 붙이면 화면이 멈춘 뒤 예정한 시각에 버퍼를 해제하는지만 확인합니다. `--occupancy`를 붙이면 페이지마다 메시를 하나씩 남긴 경우와 세 장소를 반복해서 오간 경우도 검사합니다. 옵션 없이 실행하면 이 검사와 함께 메시 교체와 카메라 회전을 장시간 시험합니다.
 
 ```sh
 node scripts/Test-BrowserStart.cjs artifacts/gallery-browser/wwwroot
@@ -170,6 +185,19 @@ node tests/Duxel.Browser.Memory.Tests/Test-BrowserMemory.cjs artifacts/browser-m
 ```sh
 node --test "tests/Duxel.Browser.Tests/*.Tests.mjs"
 ```
+
+### 렌더링 검사 한 번에 실행하기
+
+Windows에서 PowerShell 7.4 이상과 Node.js 21 이상을 사용하고 위 안내에 따라 브라우저 테스트를 준비하세요. 다음 예제는 앞에서 게시한 메모리 테스트 앱과 Vulkan 지원 장치를 사용합니다. 저장소 루트에서 실행하고 결과를 저장할 빈 폴더를 지정하세요.
+
+```powershell
+dotnet build tests/Duxel.Graphics.Tests -c Release -p:DuxelBenchmarkFramework=net11.0-windows --artifacts-path ./artifacts/graphics
+./scripts/Test-Rendering.ps1 -OutputDirectory ./artifacts/render-check -GraphicsBinary ./artifacts/graphics/bin/Duxel.Graphics.Tests/release/Duxel.Graphics.Tests.dll -BrowserRoot ./artifacts/browser-memory/wwwroot -RequireAll
+```
+
+[검사 스크립트](../scripts/Test-Rendering.ps1)는 자바스크립트 테스트 6묶음과 프레임 갱신 시점을 확인합니다. 16프레임마다 바뀌는 위젯과 3프레임마다 바뀌는 위젯을 함께 그려 MSAA 1배와 4배에서 각각 64프레임의 픽셀을 비교합니다. WebGL 2와 WebGPU에서는 메시 버퍼를 제때 해제하는지도 확인합니다.
+
+결과는 `results.json`과 항목별 로그에 남습니다. `-OutputDirectory`만 지정하면 자바스크립트 테스트만 실행합니다. `-BrowserRoot`를 생략하면 실제 브라우저 검사를, `-SkipVulkan`을 지정하면 픽셀 검사를 건너뜁니다. 실패한 항목이 있으면 명령이 오류로 끝납니다. `-RequireAll`을 지정하면 건너뛴 항목이 있어도 오류로 끝납니다.
 
 ## 로딩 화면 확인하기
 

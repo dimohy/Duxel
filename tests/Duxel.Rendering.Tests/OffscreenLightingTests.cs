@@ -5,6 +5,7 @@ internal static class OffscreenLightingTests
 {
     internal static void Run()
     {
+        SourceTriangles();
         static void Check(bool condition, string reason)
         {
             if (!condition) throw new InvalidOperationException(reason);
@@ -285,6 +286,55 @@ internal static class OffscreenLightingTests
             try { _ = invalid(); }
             catch (ArgumentOutOfRangeException) { continue; }
             throw new InvalidOperationException("Invalid bloom parameters accepted.");
+        }
+    }
+
+    private static void SourceTriangles()
+    {
+        // Original UVs are the two independent corner weights. Clip the front face on several
+        // planes and cover it with a farther triangle submitted last. Both paths must agree.
+        var white = new UiColor(255, 255, 255);
+        UiMeshVertex V(float x, float y, float z, Vector2 uv) => new(new(x, y, z), Vector3.UnitZ, uv, white);
+        var mesh = new UiMeshGeometry([
+            V(-.4f, -.6f, -4, default), V(.6f, -.6f, -4, Vector2.UnitX), V(0, .8f, -4, Vector2.UnitY),
+            V(-3, -2, -.7f, default), V(1.5f, -1, -2, Vector2.UnitX), V(0, 3, -3, Vector2.UnitY),
+            V(-4, -4, -5, default), V(4, -4, -5, Vector2.UnitX), V(0, 4, -5, Vector2.UnitY)
+        ], [0, 1, 2, 3, 4, 5, 6, 7, 8]);
+        var view = new UiMeshView(Matrix4x4.CreatePerspectiveFieldOfView(1.2f, 1, 1, 8), default, .4f,
+            Vector3.UnitY, 1, Vector3.One, 0, default, 0);
+        foreach (float sign in new[] { 1f, -1f })
+        {
+            var world = Matrix4x4.CreateScale(sign, 1, 1);
+            var target = new UiOffscreenSurface(97, 97);
+            var winners = new int[97 * 97];
+            int seen = 0;
+            Vector4 Capture(in UiMeshFragment hit, in UiMeshInstance instance, in UiMeshView camera)
+            {
+                var (first, st) = hit.Triangle;
+                if (first is not (0 or 3 or 6) || Vector2.Distance(st, hit.UV) > 2e-5f || hit.SurfaceIndex != 42)
+                    throw new InvalidOperationException("The shader received the clipped fan instead of the source corners.");
+                var p = mesh.Vertices[first].Position * (1 - st.X - st.Y)
+                    + mesh.Vertices[first + 1].Position * st.X + mesh.Vertices[first + 2].Position * st.Y;
+                if (Vector3.Distance(Vector3.Transform(p, world), hit.Position) > 2e-5f)
+                    throw new InvalidOperationException("Source coordinates do not reconstruct the visible point.");
+                if (first == 0) Interlocked.Increment(ref seen);
+                winners[hit.Y * 97 + hit.X] = first;
+                return Vector4.One;
+            }
+            int[]? serial = null;
+            foreach (bool parallel in new[] { false, true })
+            {
+                target.Clear(default);
+                Array.Fill(winners, -1);
+                seen = 0;
+                target.DrawMappedMesh(mesh, view, [new(world, Vector4.One)], null, shader: Capture,
+                    parallelRows: parallel, surfaceIndex: 42);
+                if (seen == 0 || winners[48 * 97 + 48] != 3 || winners.Count(i => i == 3) < 3000 ||
+                    serial != null && !winners.AsSpan().SequenceEqual(serial))
+                    throw new InvalidOperationException($"Incorrect source triangle (scale={sign}, parallel={parallel}, " +
+                        $"initial={seen}, center={winners[48 * 97 + 48]}, clipped={winners.Count(i => i == 3)}).");
+                serial ??= (int[])winners.Clone();
+            }
         }
     }
 }

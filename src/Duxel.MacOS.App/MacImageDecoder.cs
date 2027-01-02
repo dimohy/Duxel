@@ -9,7 +9,7 @@ public sealed unsafe class MacImageDecoder : IUiImageDecoder
     public static MacImageDecoder Shared { get; } = new();
 
     public bool CanDecode(string path) => Path.GetExtension(path).ToLowerInvariant()
-        is ".png" or ".jpg" or ".jpeg" or ".bmp" or ".gif" or ".webp" or ".tif" or ".tiff" or ".heic" or ".icns";
+        is ".png" or ".jpg" or ".jpeg" or ".bmp" or ".gif" or ".webp" or ".tif" or ".tiff" or ".heic" or ".icns" or ".ico";
 
     public UiImageData Decode(string path)
     {

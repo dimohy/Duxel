@@ -555,6 +555,10 @@ internal static partial class LiquidGlassTests
                 float early = Highlight();
                 view.Frame(delta: .06f);
                 float fading = Highlight();
+                float lifted = view.PaintLayer!.Bounds.Width;
+                view.Frame(delta: .04f);
+                check(lifted > 20 && view.PaintLayer!.Bounds.Width == 20 && Highlight() > 0,
+                    $"The {scheme} thumb returns to its resting size before the rail tint clears ({frames} ticks)");
                 view.Tick(18);
                 check(held > 0 && (frames == 70 ? early == held : early > 0 && early < held)
                     && fading > 0 && fading < early && Highlight() == 0,

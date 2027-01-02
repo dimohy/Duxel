@@ -2,6 +2,7 @@ import { backdropFields, backdropRegion, filterBytes, filterLevels } from "./bac
 import { bindGroups, pipelines, frameBuffers, depthFormat, samples } from "./gpu-pipelines.js";
 import { particleSystems } from "./gpu-particles.js";
 import { meshScenes } from "./gpu-scenes.js";
+import { resourceUsage } from "./resource-usage.js";
 import { rasterizeScene } from "./vector.js";
 
 export async function createWebGpu(canvas, loading, onError, onLost) {
@@ -116,6 +117,7 @@ function createRenderer(context, device, format, programs, runtime) {
     const opaqueBlocks = new Set(device.features.has("texture-component-swizzle") ? [3,4,6,13,14,15] : [4,13,14,15]);
     const stats = {backend:"webgpu",textures:0,models:0,variants:{},textureFeatures:textureFeatures(),blockBytes:0};
     const textures = new Map(), brushes = new Map();
+    const images = resourceUsage(stats,"textureUsage",textures);
     const retired = [];
     const retire = (...items) => retired.push(...items);
     const particles = particleSystems(device,retire);
@@ -171,6 +173,7 @@ function createRenderer(context, device, format, programs, runtime) {
             retire(old.gpu);
             if (old.network) retire(old.network);
             stats.blockBytes -= old.blockBytes || 0;
+            images.retire(old);
         }
         if (item) textures.set(id,item);
         else textures.delete(id);
@@ -215,6 +218,7 @@ function createRenderer(context, device, format, programs, runtime) {
         if (block) { w = (w+3)&~3; h = (h+3)&~3; }
         device.queue.writeTexture({texture:item.gpu,origin:[x,y]},bytes(ptr,length),
             {bytesPerRow:block ? length/(h/4) : w*(red ? 1 : 4)},[w,h]);
+        images.texture(item,red,length);
         stats.uploaded += length;
     }
     function vector(id,width,height,sceneWidth,sceneHeight,viewWidth,viewHeight,x,y,stretch,clear,ptr,length,commands) {
@@ -654,6 +658,7 @@ function createRenderer(context, device, format, programs, runtime) {
         buffers.length = 0;
         for(const item of retired) item.destroy();
         retired.length = 0;
+        images.released();
         stats.textures = textures.size;
         return [stats.uploaded,stats.draws,stats.variants[13] || 0,stats.meshes,stats.meshTriangles,stats.meshDraws,
             stats.shadowDraws,stats.postPasses,stats.modelHits+stats.streamHits,stats.modelCreates,stats.meshColorPixels,stats.gpuMicroseconds];
@@ -673,6 +678,7 @@ function createRenderer(context, device, format, programs, runtime) {
         context.unconfigure();
         device.destroy();
         textures.clear();
+        images.released();
         brushes.clear();
     }
     return {isWebGpu:()=>true,textureFeatures,forgetTargets,workDone:()=>device.queue.onSubmittedWorkDone(),begin,end,brush,defineFilter,filter,vector,target,layer,upload,state,texture,draw,

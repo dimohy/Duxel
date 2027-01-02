@@ -372,7 +372,7 @@ internal static class DesktopLayers
                 // The tinted well is visible through the rim earlier
                 // than the neutral track under the opaque center.
                 float bend = GlassMotion.Smooth(lift*(1.62f+1.93f*progress));
-                float top = 3.2f - (p.Dark ? .035f : .115f) * progress;
+                float top = float.Lerp(3.09f, p.Dark ? 3.165f : 3.085f, progress);
                 refractedTrack = new UiRect(b.X+2.26f*bend,b.Y+top*bend,b.Width-4.52f*bend,b.Height-(top+3.05f)*bend);
                 fill = Track(refractedTrack,false,fill);
             }
@@ -423,7 +423,7 @@ internal static class DesktopLayers
         var lens = p.Dark
             ? new UiPaintLayer(b, new(53,53,53), r, shadow, optics.RailTint, new(0,0,1,optics.RailTint.Height),
                 Opacity: .19f * lift, CapsuleClip: b)
-            : new UiPaintLayer(b, new(232,232,232), r, shadow, FillAlpha: .022f * lift);
+            : new UiPaintLayer(b, new(232,232,232), r, shadow, FillAlpha: .047f * lift);
         lens = new(bounds, Shade(p,255), 0, lens, p.Dark ? optics.Highlight : optics.Refraction, optics.Source,
             Opacity: lift, CapsuleClip: track, ExcludeClip: true);
         // Refraction widens the colored edge at the leading side and

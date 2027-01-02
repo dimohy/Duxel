@@ -1,4 +1,25 @@
 <Project>
+  <!-- Only a checkout can attest to its working tree. An archive under another
+       repository must not inherit the enclosing repository's source identity. -->
+  <Target Name="RecordDuxelSourceState" BeforeTargets="GetAssemblyAttributes"
+          Condition="'$(MSBuildProjectName)' == 'Duxel.Core'">
+    <Exec Condition="Exists('$(MSBuildThisFileDirectory).git') and '$(DesignTimeBuild)' != 'true'"
+          WorkingDirectory="$(MSBuildThisFileDirectory)"
+          Command="git --no-optional-locks status --porcelain --untracked-files=normal"
+          ConsoleToMSBuild="true" StandardOutputImportance="Low" IgnoreStandardErrorWarningFormat="true" IgnoreExitCode="true">
+      <Output TaskParameter="ExitCode" PropertyName="_DuxelGitExit" />
+      <Output TaskParameter="ConsoleOutput" ItemName="_DuxelChanges" />
+    </Exec>
+    <PropertyGroup>
+      <_DuxelSourceState>unknown</_DuxelSourceState>
+      <_DuxelSourceState Condition="'$(_DuxelGitExit)' == '0'">clean</_DuxelSourceState>
+      <_DuxelSourceState Condition="'$(_DuxelGitExit)' == '0' and '@(_DuxelChanges->Count())' != '0'">modified</_DuxelSourceState>
+    </PropertyGroup>
+    <ItemGroup>
+      <AssemblyMetadata Include="DuxelSourceState" Value="$(_DuxelSourceState)" />
+    </ItemGroup>
+  </Target>
+
   <!-- Record opt-in test builds in the assembly as well as the current MSBuild
        invocation. Packing without rebuilding can otherwise pick up stale test DLLs. -->
   <ItemGroup Condition="'$(DuxelValidationHooks)' == 'true' or '$(DuxelGalleryVerification)' == 'true' or '$(DuxelSampleVerification)' == 'true' or '$(DuxelMetalValidation)' == 'true'">

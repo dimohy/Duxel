@@ -4,7 +4,7 @@
 
 typedef struct { float x, y, w, h; } DXRect;
 // Mirrors MetalNative.SurfaceMode and UiRepaintRegions.Capacity.
-enum { DXDirect = 0, DXMailbox = 1, DXRetained = 2, DXMaxRegions = 8 };
+enum { DXDirect = 0, DXMailbox = 1, DXRetained = 2, DXDirectLowLatency = 3, DXMaxRegions = 8 };
 typedef struct { int count; DXRect areas[DXMaxRegions]; } DXRegions;
 typedef struct {
     DXRect clip;
@@ -25,7 +25,7 @@ typedef struct {
     uint64_t uploaded, presented;
     int draws, samples;
     uint64_t queued;
-    double queueTime, queueInterval;
+    double queueTime, queueInterval, presentedTime, displayLatency;
 } DXStats;
 
 _Static_assert(sizeof(DXCommand) == 72 && sizeof(DXConstants) == 128, "Unexpected Duxel geometry layout");
@@ -44,7 +44,7 @@ _Static_assert(sizeof(DXCommand) == 72 && sizeof(DXConstants) == 128, "Unexpecte
 
 // Presented handlers can outlive the renderer. Their state owns no Metal objects.
 @interface DXDisplayTiming : NSObject
-@property(nonatomic) double lastPresented, interval;
+@property(nonatomic) double lastPresented, interval, latency;
 @property(nonatomic) uint64_t presented;
 @end
 
@@ -54,6 +54,7 @@ _Static_assert(sizeof(DXCommand) == 72 && sizeof(DXConstants) == 128, "Unexpecte
     DXConstants constants;
     DXRect surface;
     DXRegions repairs, outlines, pendingOutlines;
+    int frameTimer;
     vector_float2 scale;
     MTLScissorRect region;
     id<MTLBuffer> streams[4];
@@ -69,7 +70,7 @@ _Static_assert(sizeof(DXCommand) == 72 && sizeof(DXConstants) == 128, "Unexpecte
 @property(nonatomic, strong) id<CAMetalDrawable> drawable;
 @property(nonatomic, strong) id<MTLTexture> canvas;
 @property(nonatomic, strong) dispatch_queue_t presenter;
-@property(nonatomic) BOOL presenting, missed, mailbox;
+@property(nonatomic) BOOL presenting, missed, mailbox, lowLatency;
 @property(nonatomic) NSUInteger pendingFrame, queued;
 @property(nonatomic) double queueTime, queueInterval;
 @property(nonatomic, strong) id<MTLTexture> pendingImage;
@@ -120,6 +121,7 @@ id<MTLTexture> makeTarget(DXMetal *r, NSUInteger w, NSUInteger h, NSUInteger sam
 id<MTLTexture> makeAttachment(DXMetal *r, NSUInteger w, NSUInteger h, NSUInteger samples, MTLPixelFormat format, MTLStorageMode storage);
 int beginPass(DXMetal *r, BOOL load, unsigned int clear);
 void bindStreams(DXMetal *r);
+void setLayerViewport(DXMetal *r, DXRect viewport);
 int clipScissors(DXMetal *r, DXRect clip, MTLScissorRect *pieces);
 BOOL scissor(DXMetal *r, DXRect clip);
 int acquireSurface(DXMetal *r, int mode, BOOL vsync, int *width, int *height);

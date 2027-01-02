@@ -424,7 +424,7 @@ public sealed record class DuxelWindowOptions
     /// <summary>On Windows, deliver letter keys captured by the IME as controls while no text editor is active.
     /// This leaves the user's IME mode unchanged and allows games to use WASD between chat messages.</summary>
     public bool UseLetterKeysOutsideEditors { get; init; }
-    /// <summary>Optional Windows camera input while holding the right mouse button in the client area.</summary>
+    /// <summary>Optional camera input on Windows and macOS while holding the right mouse button in the client area.</summary>
     public UiRelativePointer? RelativePointer { get; init; }
     public bool ShowMinimizeButton { get; init; } = true;
     public bool ShowMaximizeButton { get; init; } = true;
@@ -535,6 +535,10 @@ public sealed record class DuxelFrameOptions
 {
     /// <summary>Optional on-demand framebuffer capture. Not available for capture-excluded windows.</summary>
     public DuxelFrameCapture? Capture { get; init; }
+
+    /// <summary>On desktop, handle pending work on the UI thread before waiting with a zero-sized
+    /// window or framebuffer. No drawing is possible. Use RequestFrame to wake the thread for more work.</summary>
+    public Action? SurfaceUnavailable { get; init; }
 
     /// <summary>Allow the first screen callback to run during background Vulkan startup, before renderer creation has succeeded.</summary>
     public bool PrepareFirstFrameDuringStartup { get; init; }

@@ -22,6 +22,8 @@ internal sealed unsafe partial class MetalRendererBackend
     private long _meshTriangles, _colorPixels, _now, _lastTrim;
     private ulong _geometryBytes, _instanceBytes, _lightBytes;
     private byte[] _scratch = [];
+    private readonly bool _prepareMeshes = Environment.GetEnvironmentVariable("DUXEL_METAL_PREPARE_MESHES") != "0";
+    private readonly bool _solidMeshes = Environment.GetEnvironmentVariable("DUXEL_METAL_SOLID_MESHES") != "0";
 
     private void BeginMeshes()
     {
@@ -126,18 +128,127 @@ internal sealed unsafe partial class MetalRendererBackend
             16 => 3, 32 => 4, null => batch.Material is null ? 1 : 2,
             _ => throw new NotSupportedException("Unsupported TSNC decoder width.")
         };
-        string name = shader switch { 1 => "Mesh", 2 => "MeshMaps", 3 => "MeshTsnc16", _ => "MeshTsnc32" };
-        if (lighting) { shader += 4; name += "Light"; }
+        if (lighting) shader += 4;
+        string name = shader switch
+        {
+            1 => "Mesh", 2 => "MeshMaps", 3 => "MeshTsnc16", 4 => "MeshTsnc32",
+            5 => "MeshLight", 6 => "MeshMapsLight", 7 => "MeshTsnc16Light", _ => "MeshTsnc32Light"
+        };
         MeshFunction(shader,name);
         return shader;
     }
 
-    private void DrawMeshes(ReadOnlySpan<UiDrawCommand> commands, UiRect clip, in UiLightGridView light)
+    private static int MeshEnd(ReadOnlySpan<UiDrawCommand> commands, int start, UiMeshBatch mesh)
+    {
+        ref readonly var first = ref commands[start];
+        int end = start + 1;
+        while (end < commands.Length && commands[end].UserData is UiMeshBatch next
+            && commands[end].ClipRect == first.ClipRect && commands[end].Translation == first.Translation
+            && (ReferenceEquals(mesh.SharedView, next.SharedView) || mesh.SharedView.Holds(next.SharedView.Value)))
+            end++;
+        return end;
+    }
+
+    // A clip or texture change may leave an empty command before the first
+    // mesh marker. Match the presentation loop, including transparent draws.
+    private static int MeshStart(ReadOnlySpan<UiDrawCommand> commands)
+    {
+        int start = 0;
+        while (start < commands.Length && (commands[start].ElementCount == 0 || commands[start].Opacity <= 0)) start++;
+        return start;
+    }
+
+    private static bool IsMeshLayer(UiDrawList list)
+    {
+        if (list.Scene3D is not { WriteDepth: true, Viewport: not null, WidgetTransform: null }
+            || list.GetCommandFeatures() != UiDrawCommandFeatures.Mesh) return false;
+        var commands = list.Commands.AsSpan();
+        int start = MeshStart(commands);
+        if (start == commands.Length) return false;
+        ref readonly var first = ref commands[start];
+        return first.UserData is UiMeshBatch mesh && first.ClipRect.Width > 0 && first.ClipRect.Height > 0 &&
+            MeshEnd(commands, start, mesh) == commands.Length;
+    }
+
+    // Consecutive parts of one view (e.g. shadowed, distant and transparent
+    // objects) must test against the same depth samples. A post effect has
+    // private depth. A second shadow pass or light upload would end encoding.
+    private static int CameraEnd(IReadOnlyList<UiDrawList> lists, int start)
+    {
+        var scene = lists[start].Scene3D!.Value;
+        var commands = lists[start].Commands.AsSpan();
+        ref readonly var first = ref commands[MeshStart(commands)];
+        var view = ((UiMeshBatch)first.UserData!).View;
+        int end = start + 1;
+        if (view.PostEffects.Enabled) return end;
+        while (end < lists.Count)
+        {
+            var list = lists[end];
+            if (list.Scene3D is not { } next || next.DepthScopeId != scene.DepthScopeId ||
+                next.Viewport != scene.Viewport || next.LightGrid.Grid is not null || !IsMeshLayer(list)) break;
+            var other = list.Commands.AsSpan();
+            ref readonly var command = ref other[MeshStart(other)];
+            var camera = ((UiMeshBatch)command.UserData!).View;
+            if (command.ClipRect != first.ClipRect || command.Translation != first.Translation ||
+                camera.PostEffects.Enabled || camera.ShadowMap.Enabled || camera.ViewProjection != view.ViewProjection) break;
+            end++;
+        }
+        return end;
+    }
+
+    // One main view and one additional colour image. Keep the ranges for
+    // both encoding and compositing so each layer is inspected only once.
+    internal const int CameraCapacity = 2;
+    internal readonly record struct CameraRange(int Start, int End, UiRect Viewport, UiRect Clip);
+
+    internal static int PlanCameras(IReadOnlyList<UiDrawList> lists, Span<CameraRange> cameras)
+    {
+        int count = 0;
+        for (int i = 0; i < lists.Count; i++)
+        {
+            var list = lists[i];
+            var features = list.GetCommandFeatures();
+            if (features == UiDrawCommandFeatures.None && list.Scene3D is not { WriteDepth: true }) continue;
+            if (count >= Math.Min(cameras.Length, CameraCapacity) || !IsMeshLayer(list)) return 0;
+            var commands = list.Commands.AsSpan();
+            ref readonly var first = ref commands[MeshStart(commands)];
+            int end = CameraEnd(lists, i);
+            cameras[count++] = new(i, end, list.Scene3D!.Value.Viewport!.Value, TranslateClip(first.ClipRect, first.Translation));
+            i = end - 1;
+        }
+        return count;
+    }
+
+    private void PrepareMeshes(IReadOnlyList<UiDrawList> lists, ReadOnlySpan<CameraRange> cameras, UiRect bounds, int width, int height)
+    {
+        float sx = width / bounds.Width, sy = height / bounds.Height;
+        for (int i = 0; i < cameras.Length; i++)
+        {
+            ref readonly var camera = ref cameras[i];
+            DrawCamera(lists, camera.Start, camera.End, default, i + 1, camera.Viewport.Width * sx, camera.Viewport.Height * sy);
+        }
+    }
+
+    private void DrawCamera(IReadOnlyList<UiDrawList> lists, int start, int end, UiRect clip,
+        int slot = 0, float width = 0, float height = 0)
+    {
+        for (int i = start; i < end; i++)
+        {
+            var commands = lists[i].Commands.AsSpan();
+            DrawMeshes(commands[MeshStart(commands)..], clip, lists[i].Scene3D!.Value.LightGrid,
+                slot, width, height, i != start, i == end - 1);
+        }
+    }
+
+    private void DrawMeshes(ReadOnlySpan<UiDrawCommand> commands, UiRect clip, in UiLightGridView light,
+        int slot = 0, float pixelWidth = 0, float pixelHeight = 0, bool continuation = false, bool last = true)
     {
         MeshFunction(0,"MeshVertex");
         MeshFunction(9,"PostVertex");
-        MeshFunction(10,"PostFragment");
         var header = new MeshHeader { View = ((UiMeshBatch)commands[0].UserData!).View, ShadowSlot = 4 };
+        bool copy = slot != 0 && !header.View.PostEffects.Enabled;
+        if (copy) MeshFunction(14,"PostCopy");
+        else MeshFunction(10,"PostFragment");
         int grid = UploadLights(light,ref header);
         int batches = 0, instanceBytes = 0, jointBytes = 0, weightBytes = 0, shadow = 0;
         foreach (ref readonly var cmd in commands)
@@ -155,17 +266,22 @@ internal sealed unsafe partial class MetalRendererBackend
         {
             MeshFunction(11,"ShadowVertex");
             MeshFunction(12,"ShadowFragment");
+            MeshFunction(13,"ShadowSolid");
         }
         else header.View = header.View with { ShadowMap = default };
-        if (sizeof(MeshHeader) != 496 || sizeof(UiMeshInstance) != 96 || sizeof(UiMeshVertex) != 56)
+        if (sizeof(MeshHeader) != 496 || sizeof(MeshRecord) != 80 || sizeof(UiMeshInstance) != 96 || sizeof(UiMeshVertex) != 56)
             throw new InvalidOperationException("Invalid Metal mesh layout.");
-        int bytes = checked(sizeof(MeshHeader)+batches*sizeof(MeshRecord)+instanceBytes+jointBytes+weightBytes);
-        Reserve(bytes);
-        fixed (byte* buffer = _scratch)
+        // Only the CPU reads batch records. Write the actual shader inputs
+        // straight into the frame's shared Metal buffer while we own its page.
+        Reserve(checked(batches * sizeof(MeshRecord)));
+        int bytes = checked(sizeof(MeshHeader) + instanceBytes + jointBytes + weightBytes);
+        Check(dm_reserveMesh(_device, bytes, out var storage));
+        fixed (byte* records = _scratch)
         {
+            var buffer = storage.Data;
             *(MeshHeader*)buffer = header;
-            var batch = (MeshRecord*)(buffer+sizeof(MeshHeader));
-            int instance = sizeof(MeshHeader)+batches*sizeof(MeshRecord);
+            var batch = (MeshRecord*)records;
+            int instance = sizeof(MeshHeader);
             int joint = instance+instanceBytes;
             int weight = joint+jointBytes;
             foreach (ref readonly var cmd in commands)
@@ -174,11 +290,13 @@ internal sealed unsafe partial class MetalRendererBackend
                 var mesh = (UiMeshBatch)cmd.UserData!;
                 var material = mesh.Material;
                 var decoder = material?.Decoder;
+                bool solid = slot != 0 && _solidMeshes && cmd.Opacity == 1 && mesh.IsSolid(
+                    cmd.TextureId == default || cmd.TextureId == _whiteTexture || decoder != null || _opaqueTextures.Contains(cmd.TextureId));
                 *batch++ = new()
                 {
                     Texture = cmd.TextureId.Value, Second = material?.Second.Value ?? 0,
                     Third = material?.Third.Value ?? 0, Fourth = material?.Fourth.Value ?? 0,
-                    Model = Model(mesh.Geometry), Program = Material(mesh,grid != 0),
+                    Model = Model(mesh.Geometry), Program = Material(mesh,grid != 0), Solid = solid ? 1 : 0,
                     CameraCount = mesh.CameraCount, ShadowStart = mesh.ShadowStart, InstanceCount = mesh.Instances.Length,
                     Instances = instance, Joints = joint, Weights = decoder is null ? 0 : weight,
                     Mode = decoder?.Activation ?? (material?.Fourth.Value > 0 ? 1 : 0), Opacity = cmd.Opacity
@@ -197,7 +315,8 @@ internal sealed unsafe partial class MetalRendererBackend
                 _meshInstances += mesh.CameraCount;
                 _meshTriangles += (long)(mesh.Geometry.Indices.Length/3)*mesh.CameraCount;
             }
-            Check(dm_mesh(_device,clip,buffer,bytes,batches,shadow,grid,header.View.PostEffects.RenderScale,out int pixels));
+            Check(dm_mesh(_device,clip,in storage,(MeshRecord*)records,batches,shadow,grid,header.View.PostEffects.RenderScale,
+                slot,pixelWidth,pixelHeight,continuation ? 1 : 0,last ? 1 : 0,copy ? 14 : 10,out int pixels));
             _colorPixels += pixels;
             if (header.View.PostEffects.Enabled) _meshPost++;
         }
@@ -222,7 +341,7 @@ internal static unsafe partial class MetalNative
         internal int Model, Program, CameraCount, ShadowStart, InstanceCount;
         internal int Instances, Joints, Weights, Mode;
         internal float Opacity;
-        internal int Reserved0, Reserved1;
+        internal int Solid, Reserved;
     }
     [LibraryImport(Library, StringMarshalling = StringMarshalling.Utf8)]
     internal static partial int dm_meshProgram(nint device, int key, string source);
@@ -230,7 +349,16 @@ internal static unsafe partial class MetalNative
     [LibraryImport(Library)] internal static partial int dm_grid(nint device, int id, int w, int h, int d, int farW, int farH, int farD);
     [LibraryImport(Library)] internal static partial int dm_lightCells(nint device, int id, int level, int x, int y, int z,
         int w, int h, int d, byte* pixels);
-    [LibraryImport(Library)] internal static partial int dm_mesh(nint device, UiRect clip, byte* data, int length,
-        int count, int shadow, int light, float renderScale, out int pixels);
+    [StructLayout(LayoutKind.Sequential)]
+    internal struct MeshStorage
+    {
+        internal byte* Data;
+        internal nuint Page, Offset;
+    }
+    [LibraryImport(Library)] internal static partial int dm_reserveMesh(nint device, int length, out MeshStorage storage);
+    [LibraryImport(Library)] internal static partial int dm_mesh(nint device, UiRect clip, in MeshStorage storage, MeshRecord* records,
+        int count, int shadow, int light, float renderScale, int slot, float pixelWidth, float pixelHeight,
+        int continuation, int last, int post, out int pixels);
+    [LibraryImport(Library)] internal static partial int dm_compositeMesh(nint device, UiRect viewport, UiRect clip, int slot);
     [LibraryImport(Library)] internal static partial void dm_meshRelease(nint device, int key);
 }

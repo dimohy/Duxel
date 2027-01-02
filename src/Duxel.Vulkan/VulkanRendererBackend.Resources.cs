@@ -40,7 +40,7 @@ public sealed unsafe partial class VulkanRendererBackend
         }
     }
 
-    private void QueueBufferDestroy(VkBuffer buffer, DeviceMemory memory, StaticMemorySlice slice = default)
+    private void QueueBufferDestroy(VkBuffer buffer, DeviceMemory memory, StaticMemorySlice slice = default, bool geometry = false)
     {
         if (buffer.Handle is 0)
         {
@@ -56,7 +56,7 @@ public sealed unsafe partial class VulkanRendererBackend
         var frameCount = _frames.Length;
         var frame = _frameIndex % frameCount;
         var destroyFrame = _frameIndex + frameCount;
-        _frames[frame].PendingBufferDestroys.Add(new PendingBufferDestroy(new BufferResource(buffer, memory), destroyFrame, slice));
+        _frames[frame].PendingBufferDestroys.Add(new PendingBufferDestroy(new BufferResource(buffer, memory), destroyFrame, slice, geometry));
     }
 
     private void DestroyBufferResource(BufferResource resource, StaticMemorySlice slice = default)

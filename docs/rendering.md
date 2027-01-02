@@ -60,7 +60,7 @@ For a pannable scene, use [`UiCamera2D`](../src/Duxel.Core/UiCamera2D.cs) from `
 
 In Gallery, open **Combined examples → Moonlake** to play or pause the scene, read the API notes and switch between the exact C# files used by the build. **Project board · Fluent 2** follows a release checklist from a sortable task table and editor to progress and recent activity. **Document library · Material 3** lets you organize a weekend trip, search and sort documents, edit notes, and prepare the whole travel pack for offline use with undo. The document library uses sample data.
 
-Add [Duxel.Scenes](https://www.nuget.org/packages/Duxel.Scenes/0.7.4) to your app. Keep one `MoonlakeScene` per view and pass the drawing area and time. See [games and the editor](game.md) for the 3D mesh API.
+Add [Duxel.Scenes](https://www.nuget.org/packages/Duxel.Scenes/0.7.5) to your app. Keep one `MoonlakeScene` per view and pass the drawing area and time. See [games and the editor](game.md) for the 3D mesh API.
 
 ```csharp
 private readonly Duxel.Scenes.MoonlakeScene _lake = new();
@@ -80,6 +80,24 @@ For stationary terrain, [`UiCamera2D.TryCreateLayer`](../src/Duxel.Core/UiCamera
 Set `DuxelRendererOptions.CollectFrameMetrics` to collect counters for an app window. Compare mesh, shadow and post-processing work separately. GPU timings require device timestamp support. See [mesh lighting and frame capture](game.md).
 
 When permanently removing a scene from a long-lived view, call `_lake.Remove(ui)` to release its retained layers.
+
+### Water and animated meshes
+
+Use the 0.7.17 packages for both the host and the renderer. The draw layout still uses 96 bytes per instance. For several poses of one mesh, concatenate their joint matrices and set each [`UiMeshInstance.JointOffset`](../src/Duxel.Core/UiMesh.cs) to its first matrix. A vertex still uses local indices from 0 to 255. Keep the whole scene below 2²¹ matrices for the browser. Leave the offset at zero for a single pose. Compare [camera and shadow draws](../tests/Duxel.Graphics.Tests/MeshPoseTests.cs) with separate submissions before enabling this in a game.
+
+Use `UiMeshInstance.Water(world, tint, strength, phase)` for a horizontal surface. Supply XZ in metres as UVs and wrap the origin every 32 metres. Both wave strength and phase in turns range from 0 to 1. The tint supplies opacity. The sun and visible sky control glints, and a nonzero fog color supplies the horizon. Submit transparent surfaces in viewing order, farthest first.
+
+Use `UiMeshInstance.WaterHeight(metres, strength, phase, out normal)` for floating objects. It returns a vertical offset in metres and the upward normal of the same travelling waves. Pass the same metre UVs and phase as the surface. The renderer filters small ripples in the distance. This query always returns the full surface. On a sparse quad, the shader accounts for the height of long waves when finding the reflection, while the edges stay level.
+
+Give `UiMeshView.FogColor` the colour of the sky at the horizon. Close to the eye, `Water`, `ReflectiveWater` and `DisturbedWater` use the wave slope and height to vary the water colour where direct reflections are weak. This contribution fades between 9 and 30 metres. The renderer softens the three shortest wind bands in diffuse daylight while preserving the full wave field for direct sunlight, local displacements and height queries.
+
+Use `UiMeshInstance.DisturbedWater(world, tint, strength, phase)` for a local wake. Start with the same metre UVs as `Water`. Add the signed local displacement to vertex Y and set the normal to `normalize(-dh/dx, 1, -dh/dz)` using only the local displacement. The shader adds the wind slope and shades both sides of the crest. Keep ordinary water on untouched patches. When computing a floating object's tilt, add slopes before normalizing.
+
+For a moving silhouette and a bent view of the bed, use `UiMeshInstance.RefractiveWater(world, tint, strength, phase)` on a subdivided horizontal grid. Use world XZ in metres for height queries. Set each vertex's UV to `(depthInMetres, amplitude)`. Measure depth down from the still surface. Use amplitude 1 on open water and taper it to 0 at fixed banks. Allow 18 cm above and below the mesh for culling. Capture only the submerged scene with the same camera into a separate premultiplied RGBA8 texture. Preserve its channels when uploading. Clear texels keep the background visible. Avoid sampling the current render target. [The water tests](../tests/Duxel.Graphics.Tests/MeshSceneTests.cs) exercise this pass without sunlight.
+
+For one calm lake, [`UiWaterReflection`](../src/Duxel.Core/UiWaterReflection.cs) projects nearby static structures from the mirrored perspective eye. Keep the patch in fixed scene coordinates. Call `Begin(view.Eye)`, then `Draw` the selected meshes, including offscreen casters. Water, projected shadows and skinned geometry are excluded. The plane clips submerged triangles. Take `View.Snapshot()` before reusing the target and upload the RGBA8 image as a color texture. Draw `Geometry` with `UiMeshInstance.ReflectiveWater(tint, strength, phase)` and that texture. This quad uses normalized UVs for lookup and world XZ for the waves. At the same position, strength and phase, a clear reflection texel gives the same result as `Water` with world XZ in its UVs. Use ordinary water on adjoining patches. Only changes to the eye or structures require rebuilding the image. [Compare cached and refreshed reflections](../tests/Duxel.Graphics.Tests/MeshReflectionTests.cs) on the target device.
+
+With frame metrics enabled, call `VulkanRendererBackend.CaptureSceneResources()` on the render thread between frames. Compare live payload, allocated memory, bytes waiting for safe release and last-frame transfers separately. Mesh and light grid reuploads track returning objects. Shared buffer pages can also contain unrelated data. These figures exclude render targets and do not measure total device memory. See [browser counters](browser.md) for WebGL 2 and WebGPU.
 
 ## Scale 3D rendering independently
 
@@ -128,6 +146,8 @@ Duxel leaves out whole refreshes, so the motion stays even. It draws as rarely a
 With V-Sync a target at or above the refresh rate has no effect. Without V-Sync the target always limits the frame rate. `0`, the default, sets no limit. The wait comes before Duxel reads the input, so each frame uses the latest input. The first frame after an idle period starts at once. On Windows, a window is drawn at the full rate while the user resizes it. In a [browser](browser.md), the target leaves out animation frames in the same way, and the app keeps in step with the display even when V-Sync is off. A scene that also uses [UiDynamicResolution](#scale-3d-rendering-independently) needs the same number there, because the longer interval would look like a slow GPU.
 
 To see the effect, open **Windpost 3D** in the Gallery and turn on **Limit to 30 FPS**. The status line shows the frame rate, and the line below the scene shows the GPU time per frame while the blades turn.
+
+On desktop hosts that support window suspension, set `DuxelFrameOptions.SurfaceUnavailable` to handle commands while the window or framebuffer has zero size. The callback runs on the UI thread before it waits. Drain pending work without drawing or blocking. When another thread queues a command, call the session's `RequestFrame()` to wake the UI. If you drive a simulation from a stopwatch, reset its time reference on the next presentation.
 
 ## Frame time and memory
 

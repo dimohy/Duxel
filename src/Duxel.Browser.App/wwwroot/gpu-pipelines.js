@@ -1,5 +1,5 @@
 import { uiShader, uiVertexBuffers } from "./gpu-ui.js";
-import { meshShader, lightMeshShader, meshVertexBuffers, compositeShader, brushShader, depthShader } from "./gpu-mesh.js";
+import { meshShader, lightMeshShader, meshVertexBuffers, rigidVertexBuffers, compositeShader, brushShader, depthShader } from "./gpu-mesh.js";
 import { particleShader } from "./gpu-particles.js";
 import { retainedStreams } from "./retained-streams.js";
 
@@ -82,9 +82,28 @@ export async function pipelines(device, format, vendor) {
     // so the GPU can reject hidden samples before it shades them. With NVIDIA drivers, pixels along the seams
     // of triangles change when blending is off. It stays on there.
     const opaque = vendor==="nvidia" ? color : {format};
+    // Start preparing joint inputs at the first full-size upload. A rigid-only app
+    // never compiles a second set of pipelines, with or without a light grid.
+    let onSkinning = [];
+    function prepareSkinning() {
+        if (!onSkinning) return;
+        for (const prepare of onSkinning) prepare();
+        onSkinning = null;
+    }
+    function surface(label,group,shader,fragment,targets,count) {
+        const args = [label,group,shader,"rigid",fragment,rigidVertexBuffers,true,targets,count];
+        const rigid = shader===mesh ? render(...args) : prepared(group.bind,describe(...args));
+        let skinned;
+        function prepare() {
+            skinned = prepared(group.bind,describe(label,group,shader,"mesh",fragment,meshVertexBuffers,true,targets,count));
+        }
+        if (onSkinning) onSkinning.push(prepare);
+        else prepare();
+        return {layout:group.bind, pipeline:isRigid => (isRigid ? rigid : skinned).pipeline};
+    }
     const scenes = (label,group,name) => [
-        render(label,group,mesh,"mesh",name+"Cutout",meshVertexBuffers,true),
-        render("Solid "+label,group,mesh,"mesh",name+"Solid",meshVertexBuffers,true,[opaque])
+        surface(label,group,mesh,name+"Cutout"),
+        surface("Solid "+label,group,mesh,name+"Solid",[opaque])
     ];
     // The programs for scenes with a light grid. Only apps that have one compile them.
     let lit;
@@ -94,10 +113,10 @@ export async function pipelines(device, format, vendor) {
         const volume = {visibility:fs,texture:{viewDimension:"3d"}};
         const volumeLayout = bindings([sampler,volume,volume,volume,volume,volume,volume]);
         const kind = (label,{bind},name) => {
-            const group = {pipeline:withScene(bind,volumeLayout)};
+            const group = {bind,pipeline:withScene(bind,volumeLayout)};
             return [
-                prepared(bind,describe("Light "+label,group,shader,"mesh",name+"Cutout",meshVertexBuffers,true)),
-                prepared(bind,describe("Solid light "+label,group,shader,"mesh",name+"Solid",meshVertexBuffers,true,[opaque]))
+                surface("Light "+label,group,shader,name+"Cutout"),
+                surface("Solid light "+label,group,shader,name+"Solid",[opaque])
             ];
         };
         return lit = {
@@ -110,7 +129,7 @@ export async function pipelines(device, format, vendor) {
         };
     }
     const result = {
-        lights,
+        lights,prepareSkinning,
         triangles:pair("UI triangles",ui,shape,"triangle","triangleInk",uiVertexBuffers),
         quads:pair("UI quads",ui,shape,"quad","quadInk",[]),
         scene,
@@ -118,8 +137,8 @@ export async function pipelines(device, format, vendor) {
         mapped:scenes("material maps",mapped,"mapped"),
         paired:paired && scenes("material pairs",paired,"paired"),
         neural:neural && scenes("TSNC",neural,"neural"),
-        shadow:[render("Shadow map",plain,mesh,"mesh","caster",meshVertexBuffers,true,[],1),
-            render("Solid shadow map",outline,mesh,"mesh",null,meshVertexBuffers,true,[],1)],
+        shadow:[surface("Shadow map",plain,mesh,"caster",[],1),
+            surface("Solid shadow map",outline,mesh,null,[],1)],
         composite:render("Composite",post,effects,"screen","composite",[],false),
         clearDepth:render("Depth clear",nothing,distance,"far","nothing",[],true,[{format,writeMask:0}],samples,"always"),
         particles:pair("Particles",sprites,bodies,"polygon","tint",[]),

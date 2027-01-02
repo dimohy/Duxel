@@ -27,7 +27,7 @@ static void failed(NSString *message) {
 
 API_AVAILABLE(macos(14.4))
 @interface DXMotion : NSObject <SCStreamOutput, SCStreamDelegate> {
-    FILE *_frames, *_events;
+    FILE *_frames, *_events, *_display;
     NSMutableData *_rows[8];
     CGRect _region, _captionFrame;
     unsigned _windowWidth, _windowHeight;
@@ -73,6 +73,8 @@ API_AVAILABLE(macos(14.4))
         failed(@"invalid screen frame"); return;
     }
     size_t stride = CVPixelBufferGetBytesPerRow(buffer);
+    // Keep the display clock separately. Unchanged controls produce no row record.
+    if (_display && fprintf(_display,"%.9f\n",now)<0) failed(@"display time write failed");
     const uint8_t *top = (const uint8_t *)CVPixelBufferGetBaseAddress(buffer) + (CVPixelBufferGetHeight(buffer)-extent)*stride;
     for (int i=0;i<(region ? 1 : 8);i++) {
         const uint8_t *p = region ? top + skip*stride + left*4 : top + (8+48*i)*_scale*stride;
@@ -123,7 +125,8 @@ API_AVAILABLE(macos(14.4))
                 if (!self->_rows[i] || self->_responses[i]<(i<2 ? 2 : 1)) failed([NSString stringWithFormat:@"missing response in row %d",i]);
             }
             int frames = fclose(self->_frames), events = fclose(self->_events);
-            if (frames || events) failed(@"output close failed");
+            int display = fclose(self->_display);
+            if (frames || events || display) failed(@"output close failed");
             if (!result) result = 1;
         });
     }];
@@ -292,9 +295,11 @@ API_AVAILABLE(macos(14.4))
     _scale = (int)w.backingScaleFactor;
     _frames = fopen([folder stringByAppendingPathComponent:@"frames.bin"].fileSystemRepresentation,"wbx");
     _events = fopen([folder stringByAppendingPathComponent:@"events.tsv"].fileSystemRepresentation,"wx");
-    if (!_frames || !_events) {
+    _display = fopen([folder stringByAppendingPathComponent:@"display.tsv"].fileSystemRepresentation,"wx");
+    if (!_frames || !_events || !_display) {
         if (_frames) fclose(_frames);
         if (_events) fclose(_events);
+        if (_display) fclose(_display);
         failed(@"could not create motion output"); return;
     }
     // Validate the actual view tree before mounting the independent reference.

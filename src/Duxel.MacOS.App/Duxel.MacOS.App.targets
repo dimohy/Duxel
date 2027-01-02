@@ -11,6 +11,7 @@
   <Target Name="BuildDuxelAppKit" BeforeTargets="CoreCompile" DependsOnTargets="DuxelRecordMacToolchain" Condition="'$(_DuxelAppKitOutput)' != ''"
           Inputs="@(_DuxelAppKitSources);@(_DuxelAppKitHeaders);$(MSBuildThisFileFullPath);$(_DuxelMacToolchain)" Outputs="$(_DuxelAppKitOutput)">
     <MakeDir Directories="$([System.IO.Path]::GetDirectoryName('$(_DuxelAppKitOutput)'))" />
-    <Exec Command="/usr/bin/xcrun --sdk macosx clang -dynamiclib -fobjc-arc -O2 -Wall -Werror -framework AppKit -framework QuartzCore -framework Metal -framework CoreText -framework ImageIO @(_DuxelAppKitSources->'&quot;%(FullPath)&quot;', ' ') -o &quot;$(_DuxelAppKitOutput)&quot;" />
+    <!-- Keep the Mach-O install name independent of the consuming project's intermediate directory. -->
+    <Exec Command="/usr/bin/xcrun --sdk macosx clang -dynamiclib -install_name @rpath/libDuxelMac.dylib -fobjc-arc -O2 -Wall -Werror -framework AppKit -framework QuartzCore -framework Metal -framework CoreText -framework ImageIO @(_DuxelAppKitSources->'&quot;%(FullPath)&quot;', ' ') -o &quot;$(_DuxelAppKitOutput)&quot;" />
   </Target>
 </Project>

@@ -14,6 +14,7 @@ internal static class MeshLightGridTests
         {
             using var fixture = CreateFixture(samples);
             Pictures(fixture, samples, output);
+            Doorway(fixture, samples, output);
             if (samples == 1) continue;
             Variants(fixture, output);
             Layers(fixture);
@@ -165,6 +166,86 @@ internal static class MeshLightGridTests
 
         static byte[] Quarter(byte[] pixels, int index) => [.. Enumerable.Range(0, Height / 2)
             .SelectMany(y => pixels.AsSpan(((index / 2 * Height / 2 + y) * Width + index % 2 * Width / 2) * 4, Width / 2 * 4).ToArray())];
+    }
+
+    private static void Doorway(PresentationReuseTests.Fixture fixture, int samples, string output)
+    {
+        // The two floors meet along Z=0. The thin wall at X=0 has an opening two cells wide.
+        var eye = new Vector3(0, 18, 0);
+        var camera = Matrix4x4.CreateLookAt(eye, Vector3.Zero, -Vector3.UnitZ) * Matrix4x4.CreateOrthographic(14, 10, 1, 40);
+        var view = new UiMeshView(camera, eye, 0, Vector3.UnitY, 0, Vector3.One, 0, default, 0);
+        using var grid = new UiLightGrid(new(1, 32, 12, 24));
+        var entered = new UiCellBox3D[3];
+        grid.Follow(0, default, entered);
+        var room = new UiCellBox3D(new(-8, -3, -6), new(16, 6, 12));
+        var air = new UiLightCell(default, 1, default, 0);
+        grid.Fill(0, entered[0], air);
+        var direct = new UiLightCell[16 * 6 * 12];
+        var reflected = new UiLightCell[direct.Length];
+        var white = new UiColor(255, 255, 255);
+        var tile = new UiMeshGeometry([
+            new(new(0, 0, 1), Vector3.UnitY, default, white), new(new(1, 0, 1), Vector3.UnitY, default, white),
+            new(new(1, 0, 0), Vector3.UnitY, default, white), new(new(0, 0, 0), Vector3.UnitY, default, white)
+        ], [0, 1, 2, 0, 2, 3]);
+        static UiMeshInstance Panel(float x, float y, float z, float w, float d, float shade) =>
+            new(Matrix4x4.CreateScale(w, 1, d) * Matrix4x4.CreateTranslation(x, y, z), new(shade, shade, shade, 1));
+        UiMeshInstance[] Panels(bool open) =>
+        [
+            Panel(-8, 0, -6, 16, 6, .85f), Panel(-8, 0, 0, 16, 6, .34f),
+            Panel(.25f, .1f, -6, .5f, open ? 5 : 6, .17f), Panel(.25f, .1f, open ? 1 : 0, .5f, open ? 5 : 6, .17f)
+        ];
+        void Paint(int lamp, bool open, Vector3 wall)
+        {
+            Array.Fill(direct, air);
+            for (int z = -6; z < 6; z++)
+            for (int y = -3; y < 3; y++)
+                if (!open || z is < -1 or >= 1) direct[8 + 16 * (y + 3 + (z + 6) * 6)] = new(default, 1f / 16, default, 0);
+            UiLightGrid.Bounce(room, direct, [new(new(lamp, 0, 0), Vector3.UnitX, new(14), wall)], 9, reflected);
+            grid.Write(0, room, reflected);
+        }
+        byte[] Frame(string name, bool open, float strength = 1)
+        {
+            var light = new UiLightGridView(grid) { IndoorColor = new(.12f), Strength = strength, Shape = 0 };
+            var panels = Panels(open);
+            var actual = fixture.Capture(ui =>
+            {
+                if (!ui.IsPresentationPass) return;
+                var layer = new UiLayer3D(Matrix4x4.Identity) { Viewport = new(0, 0, Width, Height), DepthScopeId = 1, LightGrid = light };
+                if (!ui.BeginLayer("doorway", new(false, 1, default) { Scene3D = layer })) throw new InvalidOperationException();
+                ui.SubmitMesh(tile, view, panels, ui.WhiteTextureId, []);
+                ui.EndLayer();
+            });
+            var cpu = new UiOffscreenSurface(Width, Height) { LightGrid = light };
+            cpu.DrawMesh(tile, view, panels, parallelRows: true);
+            var reference = cpu.RgbaPixels.ToArray();
+            Compare($"doorway {name}, {samples} samples", reference, actual, 3, .0005);
+            fixture.WriteCapturePng(Path.Combine(output, $"{samples}x-doorway-{name}.png"), actual);
+            if (samples == 1) BrowserMeshFixture.Write(output, "doorway-" + name, Width, Height, Background, light, reference, new UiMeshBatch(tile, view, panels));
+            return actual;
+        }
+        static int At(int x, int z, int channel = 0) => ((Height / 2 + z * 60 + 30) * Width + Width / 2 + x * 60 + 30) * 4 + channel;
+        ulong Bytes() => fixture.Renderer.LastFrameMetrics.MeshLightUploadBytes;
+        Paint(-3, false, Vector3.UnitX);
+        var closed = Frame("closed", false);
+        var low = Frame("dim", false, .25f);
+        Check(Bytes() == 0 && low[At(-1, 0)] < closed[At(-1, 0)] && low[At(1, 0)] == closed[At(1, 0)],
+            "Brightness alone changes the lit floor with zero grid bytes");
+        grid.Follow(0, new(1, 0, 0), entered, 0);
+        grid.Fill(0, entered[0], air);
+        var shifted = Frame("shifted", false);
+        Check(Bytes() == 4 * 12 * 24 * 14 && Different(closed, shifted, 1) == 0, $"Window shift, no flash and {Bytes()} bytes");
+        Paint(-3, true, Vector3.UnitX);
+        var opened = Frame("open", true);
+        Check(opened[At(1, 0)] > closed[At(1, 0)] + 5 && opened[At(1, 3)] == closed[At(1, 3)],
+            $"Light crosses the door only ({closed[At(1, 0)]} to {opened[At(1, 0)]}), {Bytes()} bytes");
+        Paint(-2, true, Vector3.UnitZ);
+        var moved = Frame("blue", true);
+        Check(moved[At(-1, 0, 2)] > opened[At(-1, 0, 2)] + 30 && moved[At(-1, 0)] < opened[At(-1, 0)] &&
+              Bytes() > 0 && Bytes() < 32 * 12 * 24 * 14, $"Moving blue source touches only part of the grid ({Bytes()} bytes)");
+        Paint(-2, false, Vector3.Zero);
+        var off = Frame("off", false);
+        Check(off[At(-1, -1)] > off[At(-1, 0)] && off[At(-1, 0, 2)] == off[At(1, 0, 2)] &&
+            off[At(-1, 0)] == off[At(-1, 0, 2)], "Painted floors retain their albedo without a residual glow");
     }
 
     private static void Uploads(PresentationReuseTests.Fixture fixture)

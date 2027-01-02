@@ -29,7 +29,7 @@ export function meshInstances({count,instances,index,vertex,instance,bone,firstB
     const shape = vertices.map(v => v[0]+"/"+v[1]).join(" "), skinned = vertices.some(v => v[10]>0);
     return Array.from({length:instances},(_,i) => {
         const values = instance(i), code = values[23];
-        return {shape,instance:values[16],mode:code&3,bone:skinned ? bone(firstBone+(code>>2))[0] : null};
+        return {shape,instance:values[16],mode:code&7,bone:skinned ? bone(firstBone+(code>>3))[0] : null};
     });
 }
 
@@ -76,7 +76,7 @@ export function simulatedWebGl() {
     const canvas = {picture:[]};
     // compiled is the answer of KHR_parallel_shader_compile for programs that nothing has waited for.
     const state = {calls,draws,turns,live,canvas,fences,textures:new Set(),tables:[],error:0,uploaded:0,compiled:true,gpu:"ANGLE (Intel)"};
-    const defaultArray = {attributes:[]}, volumeUnits = {};
+    const defaultArray = {attributes:[]}, volumeUnits = {}, constantsByIndex = [];
     let array = defaultArray, vertices = null, block = null, unit = "TEXTURE0", framebuffer = null, program = null;
     const bound = type => type === "ELEMENT_ARRAY_BUFFER" ? array.indices : type === "UNIFORM_BUFFER" ? block : vertices;
     const read = buffer => {
@@ -235,7 +235,12 @@ export function simulatedWebGl() {
             bound(type).data.set(copy(data),offset);
             state.uploaded += data.byteLength;
         },
-        vertexAttribPointer(i) { array.attributes[i] = vertices; },
+        vertexAttribPointer(i,_,__,normalized,stride) {
+            array.attributes[i] = vertices;
+            if (i === 0) array.stride = stride;
+        },
+        vertexAttribI4ui(i,...values) { constantsByIndex[i] = ["uint",...values]; },
+        vertexAttrib4f(i,...values) { constantsByIndex[i] = ["float",...values]; },
         vertexAttribIPointer(i,_,__,stride,offset) {
             array.attributes[i] = vertices;
             if (i === 1) array.first = offset/32;
@@ -272,7 +277,13 @@ export function simulatedWebGl() {
             const vertexData = new Float32Array(read(array.attributes[0]).buffer.slice(0)), indexData = new Uint32Array(Uint8Array.from(read(array.indices)).buffer);
             const record = texels("TEXTURE11",6), bone = texels("TEXTURE2",4);
             assert.deepEqual([uniforms.instances,uniforms.bones],[11,2]);
-            const items = meshInstances({count,instances,index:i => indexData[offset/4+i],vertex:i => vertexData.subarray(i*14,i*14+14),
+            const size = array.stride/4;
+            if (size===9) {
+                assert.equal(array.attributes.length,4);
+                assert.deepEqual(constantsByIndex[4],["uint",0,0,0,0]);
+                assert.deepEqual(constantsByIndex[5],["float",0,0,0,0]);
+            } else assert.deepEqual([size,array.attributes.length],[14,6]);
+            const items = meshInstances({count,instances,index:i => indexData[offset/4+i],vertex:i => vertexData.subarray(i*size,(i+1)*size),
                 instance:i => record(uniforms.firstInstance+i),bone,firstBone:uniforms.firstBone});
             // The number of draws that the depth buffer holds.
             const depth = framebuffer ?? canvas;

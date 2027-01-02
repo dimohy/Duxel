@@ -17,6 +17,7 @@ internal static class LightGridTests
         MovementTests();
         PictureTests();
         WallTests();
+        BounceTests();
         CeilingTests();
         ArgumentTests();
     }
@@ -575,6 +576,67 @@ internal static class LightGridTests
             int back = leaves.RgbaPixels[(4 * 8 + 4) * 4];
             Check(leaf.Vertices[0].Normal.X > .9f && back <= 40, $"The back of a leaf at the wall in half {right} has {back}.");
         }
+    }
+
+    private static void BounceTests()
+    {
+        using var grid = new UiLightGrid(new(1, 24, 12, 24));
+        grid.Follow(0, default, new UiCellBox3D[3]);
+        var room = new UiCellBox3D(new(-4, -2, -4), new(12, 6, 8));
+        var air = new UiLightCell(default, 1, default, .35f);
+        var direct = Enumerable.Repeat(air, 12 * 6 * 8).ToArray();
+        var output = new UiLightCell[direct.Length];
+        int At(int x, int y = 0, int z = 0) => x + 4 + 12 * (y + 2 + 6 * (z + 4));
+        var white = new UiDiffusePatch(new(-2, 0, 0), Vector3.UnitX, new(2), Vector3.One);
+        var red = white with { Albedo = new(1, .1f, .1f) };
+        var blue = white with { Albedo = new(.1f, .1f, 1) };
+        var mirror = new Copy(grid);
+        grid.Write(0, room, direct);
+        mirror.Update();
+
+        void Paint(UiDiffusePatch patch)
+        {
+            UiLightGrid.Bounce(room, direct, [patch], 6, output);
+            grid.Write(0, room, output);
+        }
+
+        Paint(white);
+        int cells = mirror.Update();
+        int changed = output.Count(v => v != air);
+        float first = output[At(-1)].Light.X;
+        Check(changed > 0 && cells >= changed && cells < 24 * 12 * 24 &&
+            output[At(-1)].Light == new Vector3(first) && first > output[At(1)].Light.X && output[At(1)].Light.X > 0 &&
+            output[At(4)] == air && output[At(-3)] == air, "Diffuse falloff, range and back face.");
+        Console.WriteLine($"Bounce: {changed} changed cells, {cells} uploaded cells ({cells * 14} bytes), {direct.Length} in room.");
+        var reference = output.ToArray();
+        Paint(white);
+        Check(output.SequenceEqual(reference) && mirror.Update() == 0 && direct.All(v => v == air), "First bounce cannot feed on the last frame.");
+        Paint(red);
+        var r = output[At(-1)];
+        Paint(blue);
+        var b = output[At(-1)];
+        Check(r.Light.X == b.Light.Z && r.Light.X > r.Light.Z * 9 && b.Light.Z > b.Light.X * 9 &&
+            r.Sky == air.Sky && r.Direction == -Vector3.UnitX, "Only the emitter tints the incoming light.");
+        Paint(white with { Albedo = default });
+        Check(output.SequenceEqual(direct), "Black surfaces return no light.");
+        Paint(white with { Irradiance = default });
+        Check(output.SequenceEqual(direct), "A disabled lamp has no residual glow.");
+        direct[At(0)] = new(default, 1f / 16, default, 0);
+        Paint(white);
+        Check(output[At(1)] == air && output[At(-1)].Light.X == first, "Thin walls block a bounce.");
+        direct[At(0)] = air;
+        direct[At(-1)] = default;
+        Paint(white);
+        Check(output[At(-1, 1, 1)] == air && output[At(-1, -1)] == air && output[At(1)] == air, "Closed edges and corners have no pinholes.");
+        direct[At(-1)] = new(new(.25f), .5f, Vector3.UnitY * .5f, .4f);
+        Paint(white with { SteadyFraction = 1 });
+        var mixed = output[At(-1)];
+        Check(Math.Abs(mixed.Steady - .5f * first) < 1e-6f && mixed.Direction.Length() <= .5f &&
+            mixed.Direction.X < 0 && mixed.Direction.Y > 0 && mixed.Sky == .4f, "Premultiplied light mixes direction and the steady component.");
+        try { UiLightGrid.Bounce(room, direct, [white], 5, direct); throw new InvalidOperationException("Allowed in-place feedback."); }
+        catch (ArgumentException) { }
+        try { Paint(white with { Normal = default }); throw new InvalidOperationException("Allowed zero normal."); }
+        catch (ArgumentException) { }
     }
 
     // However many lamps overlap, nothing burns out, and more light of any kind never makes a place darker.

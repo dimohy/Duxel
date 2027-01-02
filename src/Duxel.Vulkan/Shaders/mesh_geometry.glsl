@@ -31,11 +31,12 @@ mat4 meshTransform()
     vec4 weights = vec4(v.weights[0], v.weights[1], v.weights[2], v.weights[3]);
     if (dot(weights, vec4(1)) > 0.0)
     {
+        uint first = pc.instances.data[gl_InstanceIndex].mode >> 3u;
         mat4 skin = mat4(0);
         for (uint i = 0; i < 4; i++)
         {
             if (weights[i] > 0.0)
-                skin += weights[i] * pc.joints.data[(v.joints >> (i * 8u)) & 255u];
+                skin += weights[i] * pc.joints.data[first + ((v.joints >> (i * 8u)) & 255u)];
         }
         world *= skin;
     }

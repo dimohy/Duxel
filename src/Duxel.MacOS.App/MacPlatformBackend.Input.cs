@@ -9,6 +9,10 @@ internal sealed unsafe partial class MacPlatformBackend
     private static readonly UiKeyRepeatSettings Repeat = new(.5, .033) { Source = UiKeyRepeatSource.Platform };
     private UiVector2 _pointer = new(-1,-1);
     private bool _left, _right, _middle;
+    [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+    private delegate int RelativeEnabled();
+    private readonly RelativeEnabled? _relativeEnabled;
+    private readonly UiRelativePointer? _relative;
     private KeyModifiers _modifiers;
     private readonly object _imeLock = new();
     private UiRect _caret;
@@ -40,11 +44,15 @@ internal sealed unsafe partial class MacPlatformBackend
             switch (e.Kind)
             {
                 case 0: case 1: case 2:
-                    _pointer = new(e.X, e.Y);
+                    if (_relative?.Captured != true) _pointer = new(e.X, e.Y);
                     if (IsWheelLocation(events, i)) continue;
                     if (e.Kind == 0) break;
                     if (e.Code == 0) _left = e.Kind == 1;
-                    if (e.Code == 1) _right = e.Kind == 1;
+                    if (e.Code == 1)
+                    {
+                        _right = e.Kind == 1;
+                        if (!_right && _relative?.Captured == true) _relative.End(cancelled: false);
+                    }
                     if (e.Code == 2) _middle = e.Kind == 1;
                     if (e.Code is 3 or 4)
                         keys = [new(e.Code == 3 ? UiKey.BrowserBack : UiKey.BrowserForward, e.Kind == 1, _modifiers)];
@@ -62,6 +70,19 @@ internal sealed unsafe partial class MacPlatformBackend
                     break;
                 case 9:
                     _left = _middle = _right = false;
+                    if (_relative?.Captured == true) _relative.End(cancelled: true);
+                    break;
+                case 10: // The foreground window acquired this right drag.
+                    _pointer = new(e.X, e.Y);
+                    _right = true;
+                    _relative!.Begin();
+                    break;
+                case 11:
+                    _relative!.Move(e.X, e.Y);
+                    break;
+                case 12:
+                    _right = false;
+                    _relative!.End(cancelled: true);
                     break;
             }
             steps[written++] = new(_pointer, _left, _right, !left && _left, left && !_left, !right && _right, right && !_right,

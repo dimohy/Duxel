@@ -14,10 +14,105 @@ internal sealed unsafe partial class MetalRendererBackend
     private long _invalidation;
     private int _plannedSamples;
     private readonly bool _reuse = Environment.GetEnvironmentVariable("DUXEL_METAL_PRESENT_REUSE") != "0";
-    private readonly bool _mailbox = Environment.GetEnvironmentVariable("DUXEL_METAL_MAILBOX") != "0";
+    private readonly string? _mailbox = Environment.GetEnvironmentVariable("DUXEL_METAL_MAILBOX");
     private readonly bool _partial = Environment.GetEnvironmentVariable("DUXEL_METAL_PARTIAL") != "0";
+    private readonly bool _align = Environment.GetEnvironmentVariable("DUXEL_METAL_ALIGN") != "0";
     private bool _retained;
     private MetalControlViews? _controls;
+    private DrawableBudget _latency;
+
+    // Two drawables save a refresh of queueing on light 3D scenes. Leave room
+    // for GPU spikes and revert to three on sustained pressure or a mode change.
+    internal struct DrawableBudget
+    {
+        private PlatformSize _size;
+        private double _refresh;
+        private const int Warmup = 24, Cooldown = 90, MissWindow = 8;
+        private int _good, _watch, _steady;
+        private ulong _presented;
+        private bool _low;
+        internal double AcquireAt { get; private set; }
+
+        internal bool Begin(PlatformSize size, double refresh)
+        {
+            if (size != _size || refresh != _refresh || refresh <= 0)
+            {
+                _size = size;
+                _refresh = refresh;
+                _low = false;
+                _good = _watch = _steady = 0;
+                AcquireAt = 0;
+                _presented = 0;
+            }
+            return _low;
+        }
+
+        internal void Record(in Stats stats)
+        {
+            if (_refresh <= 0) return;
+            double load = stats.GpuUs * 1e-6 / _refresh;
+            PlanAcquisition(in stats, load);
+            if (_low)
+            {
+                if (load is > 0 and < .60)
+                {
+                    // A single late notification can survive across several
+                    // submissions. Count it once, not once per submission.
+                    if (stats.Presented == _presented) return;
+                    _presented = stats.Presented;
+                    if (stats.PresentedInterval < 1.5 * _refresh)
+                    {
+                        if (_watch > 0) _watch--;
+                        return;
+                    }
+                    if (_watch == 0)
+                    {
+                        _watch = MissWindow;
+                        return;
+                    }
+                }
+                _low = false;
+                _good = -Cooldown;
+                _watch = 0;
+            }
+            else if (_good < 0) _good++;
+            else if (load is > 0 and < .45 && stats.QueueInterval / _refresh is >= .65 and <= 1.35
+                && stats.PresentedInterval / _refresh is >= .8 and <= 1.2)
+                _low = ++_good >= Warmup;
+            else _good = 0;
+        }
+
+        // With three drawables the producer can finish almost three refreshes
+        // ahead. Leave headroom for encoding, without delaying a short queue,
+        // a variable-rate display, or a frame that already missed its refresh.
+        private void PlanAcquisition(in Stats stats, double load)
+        {
+            AcquireAt = 0;
+            double cycles = (stats.QueueTime - stats.PresentedTime) / _refresh;
+            if (_low || load is not (> 0 and < .9) || !(stats.PresentedTime > 0) ||
+                cycles is not (>= 0 and < 2) || stats.DisplayLatency / _refresh is not (> 2.05 and < 3.2) ||
+                stats.QueueInterval / _refresh is not (>= .6 and <= 1.4) ||
+                stats.PresentedInterval / _refresh is not (>= .98 and <= 1.02))
+            {
+                _steady = 0;
+                return;
+            }
+            const int settle = 4;
+            const double phase = .6;
+            _steady = Math.Min(settle, _steady + 1);
+            if (_steady == settle)
+                AcquireAt = stats.PresentedTime + (Math.Floor(cycles) + 1 + phase) * _refresh;
+        }
+    }
+
+    // Avoid copying an entire dynamic 3D canvas through the presenter.
+    // UI can still replace pending paints. Keep both choices testable.
+    internal static bool UseMailbox(string? mode, bool mesh) => mode switch
+    {
+        "0" => false,
+        "1" => true,
+        _ => !mesh
+    };
 
     private bool ReadPresentation(in Stats stats)
     {

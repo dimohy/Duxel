@@ -205,7 +205,7 @@ function simulatedDevice() {
         assert.notEqual(input.resource.buffer,output.resource.buffer);
         storage(output)[0] = (preserve ? storage(input)[0] : 0)+1;
     }
-    function meshes({groups:[scene,material,lights],vertices,indices,pipeline:{label,fragment},offset,range},words,read,casting) {
+    function meshes({groups:[scene,material,lights],vertices,indices,pipeline:{label,fragment,vertex},offset,range},words,read,casting) {
         const floats = new Float32Array(words.buffer,offset,words.length);
         const numbers = ({buffer,offset},stride) => {
             alive(buffer);
@@ -215,7 +215,9 @@ function simulatedDevice() {
         alive(indices);
         const indexData = new Uint32Array(indices.data.buffer), [count,instances,first,base,firstInstance] = range;
         const record = numbers(vertices[1],24);
-        const items = meshInstances({count,instances,index:i => indexData[first+i]+base,vertex:numbers(vertices[0],14),
+        const layout = vertex.buffers[0];
+        assert.deepEqual([vertex.entryPoint,layout.attributes.length],layout.arrayStride===36 ? ["rigid",4] : ["mesh",6]);
+        const items = meshInstances({count,instances,index:i => indexData[first+i]+base,vertex:numbers(vertices[0],layout.arrayStride/4),
             instance:i => record(firstInstance+i),bone:numbers({buffer:scene[1].resource.buffer,offset:0},16),firstBone:words[64]});
         const outline = label === "Solid shadow map";
         assert.equal(/shadow map/i.test(label),casting);

@@ -115,14 +115,97 @@ public sealed class UiMeshGeometry
     }
 }
 
-public enum UiMeshShader { Lit, Unlit, Normals, Shadow }
+public enum UiMeshShader
+{
+    Lit, Unlit, Normals, Shadow,
+    /// <summary>Horizontal, translucent water. UVs are surface coordinates in metres (repeat every 32).
+    /// The two material factors hold wave strength and animation phase in turns, both in [0,1].
+    /// The instance tint is the still water colour, including its opacity.</summary>
+    Water,
+    /// <summary>Water with the projected, transparent texture from UiWaterReflection.
+    /// UVs span that patch. World XZ in metres supplies the wave coordinates.</summary>
+    ReflectiveWater,
+    /// <summary>Displace a triangulated XZ sheet and refract a view of the submerged scene.
+    /// UV.X is depth in metres below the still surface. UV.Y is wave amplitude from zero at
+    /// a fixed edge to one in open water. World XZ supplies the wave coordinates.</summary>
+    RefractiveWater,
+    /// <summary>Water with local displacements already in vertex Y and their slopes
+    /// in the upward normals. Keep the same metre UVs as the surrounding Water.</summary>
+    DisturbedWater
+}
 
 /// <summary>Per-instance transform, RGBA multiplier and material. Zero cutoff is opaque.
-/// A positive cutoff discards fragments below it. Surviving samples have full coverage before layer opacity.</summary>
+/// A positive cutoff discards fragments below it. Shadow and water modes blend with the background.</summary>
 [StructLayout(LayoutKind.Sequential)]
 public readonly record struct UiMeshInstance(
     Matrix4x4 World, Vector4 Tint, float Roughness = 0.75f, float Metallic = 0f,
-    float AlphaCutoff = 0.01f, UiMeshShader Shader = UiMeshShader.Lit);
+    float AlphaCutoff = 0.01f, UiMeshShader Shader = UiMeshShader.Lit)
+{
+    // The final word keeps the existing 96-byte instance layout. Both browser backends transport
+    // it as an exact integer in a float, leaving 21 bits for the palette base and three for mode.
+    internal const int MaxJointCount = 1 << 21;
+    private readonly uint _mode = Mode(Shader);
+    private static uint Mode(UiMeshShader shader) => (uint)shader <= (uint)UiMeshShader.DisturbedWater ?
+        (uint)shader : throw new ArgumentOutOfRangeException(nameof(shader));
+
+    public UiMeshShader Shader
+    {
+        get => (UiMeshShader)(_mode & 7);
+        init => _mode = (_mode & ~7u) | Mode(value);
+    }
+
+    /// <summary>First matrix of this instance's pose in the batch. Vertex joint indices remain local bytes.</summary>
+    public int JointOffset
+    {
+        get => (int)(_mode >> 3);
+        init
+        {
+            if ((uint)value >= MaxJointCount) throw new ArgumentOutOfRangeException(nameof(value));
+            _mode = (_mode & 7) | ((uint)value << 3);
+        }
+    }
+
+    internal float BrowserMode(int firstJoint)
+    {
+        if ((uint)firstJoint >= MaxJointCount - JointOffset)
+            throw new ArgumentOutOfRangeException(nameof(firstJoint), "Scene joint offset exceeds float precision.");
+        return _mode + ((uint)firstJoint << 3);
+    }
+
+    internal bool Blended => Shader >= UiMeshShader.Shadow;
+
+    /// <summary>Use the standard instance layout without giving waves a separate uniform buffer.</summary>
+    public static UiMeshInstance Water(Matrix4x4 world, Vector4 tint, float strength, float phase) =>
+        new(world, tint, strength, phase, Shader: UiMeshShader.Water);
+
+    /// <summary>Use with UiWaterReflection.Geometry and its current texture. The texture's alpha
+    /// masks reflected scenery only. Clear texels still show the water.</summary>
+    public static UiMeshInstance ReflectiveWater(Vector4 tint, float strength, float phase) =>
+        new(Matrix4x4.Identity, tint, strength, phase, 0, UiMeshShader.ReflectiveWater);
+
+    /// <summary>Supply a separate premultiplied RGBA texture of the submerged scene, captured
+    /// with this view before drawing water. Transparent texels leave the existing bed visible.</summary>
+    public static UiMeshInstance RefractiveWater(Matrix4x4 world, Vector4 tint, float strength, float phase) =>
+        new(world, tint, strength, phase, 0, UiMeshShader.RefractiveWater);
+
+    /// <summary>Combine wind waves with a local height field. Supply normal = normalize(-dh/dx, 1, -dh/dz).</summary>
+    public static UiMeshInstance DisturbedWater(Matrix4x4 world, Vector4 tint, float strength, float phase) =>
+        new(world, tint, strength, phase, 0, UiMeshShader.DisturbedWater);
+
+    /// <summary>Return the displacement in metres and the upward normal before distance filtering.
+    /// Use Water's metre UV, or the world XZ of ReflectiveWater and RefractiveWater. The wave
+    /// repeats every 32 metres and one phase turn. Strength and phase must be in [0,1].</summary>
+    public static float WaterHeight(Vector2 metres, float strength, float phase, out Vector3 normal)
+    {
+        if (!float.IsFinite(metres.X) || !float.IsFinite(metres.Y)) throw new ArgumentOutOfRangeException(nameof(metres));
+        if (!UiSharedMeshView.Unit(strength)) throw new ArgumentOutOfRangeException(nameof(strength));
+        if (!UiSharedMeshView.Unit(phase)) throw new ArgumentOutOfRangeException(nameof(phase));
+        float scale = UiWaterWave.Scale(strength);
+        var wave = UiWaterWave.Evaluate(metres, phase, new(scale), scale);
+        normal = UiWaterWave.Normal(wave);
+        return wave.Z;
+    }
+}
 
 /// <summary>A point light in world units. The contribution falls smoothly to zero at Range.</summary>
 [StructLayout(LayoutKind.Sequential)]
@@ -236,7 +319,7 @@ public sealed class UiMeshBatch
     /// <summary>The shadow map draws the last instances, starting with this one. Nothing casts a shadow at the instance count.</summary>
     internal int ShadowStart { get; private set; }
 
-    /// <summary>Some instance is a projected shadow, which blends with what lies below it.</summary>
+    /// <summary>Some instance blends with what lies below it.</summary>
     internal bool Blends { get; private set; }
 
     /// <summary>No sample can fall below its cutoff, so a renderer can test depth before shading and skip blending.</summary>
@@ -279,29 +362,37 @@ public sealed class UiMeshBatch
     {
         ArgumentNullException.ThrowIfNull(geometry);
         if (instances.IsEmpty) throw new ArgumentException("At least one instance is required.", nameof(instances));
-        if (joints.Length < geometry.RequiredJoints || joints.Length > 256)
-            throw new ArgumentException("The joint palette does not cover the mesh or exceeds 256 joints.", nameof(joints));
-        bool cutByColor = false, cutByTexture = false;
-        int shadows = 0;
+        if (joints.Length < geometry.RequiredJoints || joints.Length > UiMeshInstance.MaxJointCount)
+            throw new ArgumentException("The joint palette does not cover the mesh or exceeds the batch limit.", nameof(joints));
+        bool cutByColor = false, cutByTexture = false, hasOffsets = false;
+        int blended = 0;
         foreach (ref readonly var instance in instances)
         {
             if (!Finite(instance.World) || !Finite(instance.Tint) || !UiSharedMeshView.Unit(instance.Roughness)
                 || !UiSharedMeshView.Unit(instance.Metallic) || !UiSharedMeshView.Nonnegative(instance.AlphaCutoff)
-                || (uint)instance.Shader > (uint)UiMeshShader.Shadow)
+                || (uint)instance.Shader > (uint)UiMeshShader.DisturbedWater)
                 throw new ArgumentException("Invalid instance transform or material.", nameof(instances));
-            if (instance.Shader == UiMeshShader.Shadow) shadows++;
+            if (instance.JointOffset != 0)
+            {
+                if (geometry.RequiredJoints == 0 || instance.JointOffset > joints.Length - geometry.RequiredJoints)
+                    throw new ArgumentException("Each pose must cover all joints of a skinned mesh.", nameof(joints));
+                hasOffsets = true;
+            }
+            if (instance.Blended) blended++;
             if (instance.AlphaCutoff <= 0) continue;
             cutByTexture = true;
             // Leave some room for the rounding of interpolated colors.
             cutByColor |= !(MathF.Min(1, instance.Tint.W * geometry.SharedAlpha) > instance.AlphaCutoff * 1.0001f);
         }
+        if (!hasOffsets && joints.Length > 256)
+            throw new ArgumentException("A single pose cannot exceed 256 joints.", nameof(joints));
         foreach (ref readonly var joint in joints)
             if (!Finite(joint)) throw new ArgumentException("Invalid joint matrix.", nameof(joints));
-        // Projected shadows blend, so their order counts. They never cast a shadow themselves.
+        // Water and projected shadows blend in submission order and never cast shadows themselves.
         int count = instances.Length;
-        (CameraCount, ShadowStart) = shadows > 0 || source is null ? (count, shadows == count ? count : 0) : source.Arrange();
-        Blends = shadows > 0;
-        (_cutByColor, _cutByTexture) = (cutByColor || shadows > 0, cutByTexture);
+        (CameraCount, ShadowStart) = blended > 0 || source is null ? (count, blended == count ? count : 0) : source.Arrange();
+        Blends = blended > 0;
+        (_cutByColor, _cutByTexture) = (cutByColor || Blends, cutByTexture);
         _geometry = geometry;
         _view = view;
         Texture = texture;

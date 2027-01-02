@@ -1,4 +1,6 @@
+using System.Buffers;
 using System.Numerics;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Runtime.InteropServices.JavaScript;
 using Duxel.Core;
@@ -84,10 +86,10 @@ internal static unsafe partial class BrowserRenderer
             var source = mesh.Instances;
             var copy = new Span<UiMeshInstance>(instances + instance, source.Length);
             source.CopyTo(copy);
-            // Shaders read the mode and the first joint of the palette from one number.
+            // The low three bits encode the mode. WebGL and WebGPU share the palette index above it.
             float* mode = (float*)(instances + instance) + 23;
             for (int i = 0; i < copy.Length; i++, mode += 24)
-                *mode = (int)copy[i].Shader + 4 * joint;
+                *mode = copy[i].BrowserMode(joint);
             mesh.Joints.CopyTo(new(joints + joint, mesh.Joints.Length));
 
             var material = mesh.Material;
@@ -150,8 +152,13 @@ internal static unsafe partial class BrowserRenderer
 
     // Browsers end a tab that takes too much memory, and phones do so early. This is for models that no frame draws.
     private const long IdleModelBudget = 24 * 1024 * 1024;
+    private const int TrimInterval = 500;
     private static readonly List<ResidentModel> Models = [];
     private static long _frameTime, _modelTrimTime;
+
+    // The prefix through Color is identical on both paths. A single weighted vertex
+    // needs the full joint and weight attributes for the entire draw.
+    private const int RigidVertexBytes = 36;
 
     private static int ModelId(UiMeshGeometry geometry)
     {
@@ -159,14 +166,39 @@ internal static unsafe partial class BrowserRenderer
             geometry.BrowserModel = model = new(geometry);
         if (model.Id == 0)
         {
-            model.Bytes = geometry.Vertices.Length * sizeof(UiMeshVertex) + geometry.Indices.Length * sizeof(uint);
-            fixed (UiMeshVertex* vertices = geometry.Vertices)
-            fixed (uint* indices = geometry.Indices)
-                model.Id = Model((int)vertices, geometry.Vertices.Length, (int)indices, geometry.Indices.Length);
+            bool rigid = geometry.RequiredJoints == 0;
+            int vertexBytes = checked(geometry.Vertices.Length * (rigid ? RigidVertexBytes : sizeof(UiMeshVertex)));
+            int bytes = checked(vertexBytes + geometry.Indices.Length * sizeof(uint));
+            model.Id = UploadModel(geometry, rigid, vertexBytes, model.Bytes != 0);
+            // Release clears the id, but this size stays with the geometry for a later upload.
+            model.Bytes = bytes;
             Models.Add(model);
         }
         model.LastUse = _frameTime;
         return model.Id;
+    }
+
+    private static int UploadModel(UiMeshGeometry geometry, bool rigid, int vertexBytes, bool reupload)
+    {
+        // Both renderers consume the buffer synchronously. Only pack on a cache miss.
+        byte[]? packed = rigid ? ArrayPool<byte>.Shared.Rent(vertexBytes) : null;
+        try
+        {
+            fixed (UiMeshVertex* vertices = geometry.Vertices)
+            fixed (uint* indices = geometry.Indices)
+            fixed (byte* target = packed)
+            {
+                if (rigid)
+                    for (int i = 0; i < geometry.Vertices.Length; ++i)
+                        Unsafe.CopyBlockUnaligned(target + i * RigidVertexBytes, vertices + i, RigidVertexBytes);
+                return Model(rigid ? (int)target : (int)vertices, geometry.Vertices.Length,
+                    (int)indices, geometry.Indices.Length, reupload, rigid);
+            }
+        }
+        finally
+        {
+            if (packed is not null) ArrayPool<byte>.Shared.Return(packed);
+        }
     }
 
     // Runs between frames, so nothing that is being recorded still needs a model. A camera that turns back soon needs
@@ -174,7 +206,7 @@ internal static unsafe partial class BrowserRenderer
     // Models that nobody can draw again leave at once.
     private static void TrimModels()
     {
-        if (_frameTime - _modelTrimTime < 500) return;
+        if (_frameTime - _modelTrimTime < TrimInterval) return;
         _modelTrimTime = _frameTime;
         var models = CollectionsMarshal.AsSpan(Models);
         long idleBytes = 0;
@@ -202,9 +234,12 @@ internal static unsafe partial class BrowserRenderer
         Models.RemoveRange(0, freed);
     }
 
-    /// <summary>Milliseconds until a page that draws nothing more should trim its models and light grids, or -1.</summary>
-    internal static double NextTrim()
+    /// <summary>Time until cleanup in milliseconds, or -1 if no extra wake is needed.</summary>
+    internal static double NextTrim(double? untilUi)
     {
+        // Avoid walking the model list on every animation frame. Light grids have no cooldown.
+        long earliest = _modelTrimTime + TrimInterval;
+        if (untilUi <= 0 || (Lights.Count == 0 && untilUi <= earliest - _frameTime)) return -1;
         long due = long.MaxValue, newest = 0, bytes = 0;
         foreach (var model in Models)
         {
@@ -215,7 +250,7 @@ internal static unsafe partial class BrowserRenderer
             bytes += model.Bytes;
         }
         if (bytes > IdleModelBudget) due = Math.Min(due, newest + 1001);
-        due = Math.Max(due, _modelTrimTime + 500);
+        due = Math.Max(due, earliest);
         foreach (var volumes in Lights)
             if (volumes.LastUse != _frameTime) due = Math.Min(due, volumes.LastUse + 30001);
         return due == long.MaxValue ? -1 : Math.Max(1, due - _frameTime);
@@ -247,7 +282,7 @@ internal static unsafe partial class BrowserRenderer
     private static partial void Meshes(float x, float y, float width, float height, int view, int shadowResolution,
         bool effects, float renderScale, int records, int count, int instances, int instanceCount, int joints, int jointCount, int lightGrid);
     [JSImport("gl.model", "duxel")]
-    private static partial int Model(int vertices, int vertexCount, int indices, int indexCount);
+    private static partial int Model(int vertices, int vertexCount, int indices, int indexCount, bool reupload, bool rigid);
     [JSImport("gl.dropModel", "duxel")]
     private static partial void DropModel(int id);
 }

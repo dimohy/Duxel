@@ -21,6 +21,7 @@ internal static unsafe partial class MacNative
         internal float Scale;
         internal int ReduceTransparency, HighContrast;
         internal uint Accent, Invalidation;
+        internal double Refresh;
     }
     [StructLayout(LayoutKind.Sequential)]
     internal struct Text
@@ -34,6 +35,7 @@ internal static unsafe partial class MacNative
     internal static partial nint dx_create(string title, int width, int height, int minWidth, int minHeight, int flags);
     [LibraryImport(Library)] internal static partial nint dx_layer(nint window);
     [LibraryImport(Library)] internal static partial void dx_close(nint window);
+    [LibraryImport(Library)] internal static partial void dx_relative(nint window, nint enabled);
     [LibraryImport(Library)] internal static partial void dx_wake();
     [LibraryImport(Library)] internal static partial int dx_pump(nint window, int waitMs, out State state, out Event* events, nint tracking);
     [LibraryImport(Library)] internal static partial void dx_cursor(int cursor);

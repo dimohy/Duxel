@@ -1,5 +1,5 @@
 import { bindGroups, frameBuffers, sceneBytes, sceneStream } from "./gpu-pipelines.js";
-import { geometryPages, vertexBytes } from "./geometry-pages.js";
+import { geometryPages, rigidVertexBytes } from "./geometry-pages.js";
 import { lightGrids } from "./gpu-light-grids.js";
 
 // A scene is a run of mesh batches that BrowserRenderer.DrawScene packs into one call. Its instances and joints
@@ -8,7 +8,11 @@ export function meshScenes(device,programs,runtime,{textures,white,linear,empty,
     const {VERTEX,INDEX,STORAGE,COPY_DST} = GPUBufferUsage;
     const buffer = (size,usage) => device.createBuffer({size,usage:usage|COPY_DST});
     const geometry = geometryPages({
-        create:(vertices,indices) => ({vertexBuffer:buffer(vertices*vertexBytes,VERTEX),indexBuffer:buffer(indices*4,INDEX)}),
+        stats,write:writeModel,
+        create(vertices,indices,stride) {
+            if (stride!==rigidVertexBytes) programs.prepareSkinning();
+            return {vertexBuffer:buffer(vertices*stride,VERTEX),indexBuffer:buffer(indices*4,INDEX)};
+        },
         destroy(page) {
             page.vertexBuffer.destroy();
             page.indexBuffer.destroy();
@@ -23,14 +27,9 @@ export function meshScenes(device,programs,runtime,{textures,white,linear,empty,
     // The .NET memory of the current scene. It is only read before meshes() returns.
     let view, words, values, instanceBuffer, instanceOffset, bones, firstBone, grid, gridView;
 
-    function model(vertexPtr,vertexCount,indexPtr,indexCount) {
-        const id = geometry.add(vertexCount,indexCount);
-        const {page,base,first} = geometry.models[id];
-        device.queue.writeBuffer(page.vertexBuffer,base*vertexBytes,bytes(vertexPtr,vertexCount*vertexBytes));
-        device.queue.writeBuffer(page.indexBuffer,first*4,bytes(indexPtr,indexCount*4));
-        stats.uploaded += vertexCount*vertexBytes+indexCount*4;
-        stats.modelCreates++;
-        return id;
+    function writeModel({page,base,first,vertices,count},vertexPtr,indexPtr) {
+        device.queue.writeBuffer(page.vertexBuffer,base*page.stride,bytes(vertexPtr,vertices*page.stride));
+        device.queue.writeBuffer(page.indexBuffer,first*4,bytes(indexPtr,count*4));
     }
     function load(viewPtr,recordPtr,count,instancePtr,instanceCount,jointPtr,jointCount,lightGrid) {
         const floats = runtime.localHeapViewF32();
@@ -105,13 +104,14 @@ export function meshScenes(device,programs,runtime,{textures,white,linear,empty,
             const solid = opacity===1 && words[at+3]>(source.opaque || fourth ? 0 : 1);
             const kind = casting ? programs.shadow : !words[at+8] ? colors.plain
                 : !fourth ? colors.mapped : words[at+13] ? colors.neural : colors.paired;
+            const m = geometry.models[words[at]];
             const shader = kind[solid ? 1 : 0];
-            if (pipeline!==shader.pipeline) pass.setPipeline(pipeline = shader.pipeline);
+            const next = shader.pipeline(m.page.stride===rigidVertexBytes);
+            if (pipeline!==next) pass.setPipeline(pipeline = next);
             if (shader.layout) {
                 const group = materialGroup(shader.layout,source,at);
                 if (material!==group) pass.setBindGroup(1,material = group);
             }
-            const m = geometry.models[words[at]];
             if (page!==m.page) {
                 page = m.page;
                 pass.setVertexBuffer(0,page.vertexBuffer);
@@ -133,7 +133,6 @@ export function meshScenes(device,programs,runtime,{textures,white,linear,empty,
         views.flush();
         instances.endFrame();
         joints.endFrame();
-        stats.models = geometry.count;
     }
     // An allocation that failed leaves an invalid buffer behind.
     function forget() {
@@ -146,6 +145,6 @@ export function meshScenes(device,programs,runtime,{textures,white,linear,empty,
         geometry.dispose();
         grids.dispose();
     }
-    return {model,dropModel:geometry.remove,createLightGrid:grids.create,writeLightGrid:grids.write,dropLightGrid:grids.drop,
+    return {model:geometry.upload,dropModel:geometry.remove,createLightGrid:grids.create,writeLightGrid:grids.write,dropLightGrid:grids.drop,
         load,draw,endFrame,forget,dispose};
 }

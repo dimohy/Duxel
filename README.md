@@ -6,6 +6,8 @@
 
 Build a screen in **C# or YAML** and keep its state when you switch between Fluent 2, Material 3 and Liquid Glass. Duxel draws with **Metal on macOS** and **Vulkan on Windows and Linux**. In the browser, the same C# runs as WebAssembly with WebGPU or WebGL 2.
 
+**[New in 0.7.17](docs/version-history.md#0717)** · [Animate water and reflections](docs/rendering.md#water-and-animated-meshes), [bounce light from walls](docs/light-grid.md#reflect-light-once-in-a-small-room) and draw several poses of a mesh in one batch.
+
 [![Moonlake in the Duxel Gallery on macOS. A sailboat crosses the moonlit lake beneath snow-capped peaks. The Liquid Glass sidebar and scene controls surround the preview.](docs/images/gallery-macos.png)](https://duxel.slogs.dev/gallery/?lang=en&page=Moonlake&galleryTheme=Liquid%20Glass&widgetTheme=Liquid%20Glass)
 
 *Moonlake · macOS 27.3.1 · Apple M2 Pro · Metal · 125% text size* &nbsp; [Open the scene](https://duxel.slogs.dev/gallery/?lang=en&page=Moonlake&galleryTheme=Liquid%20Glass&widgetTheme=Liquid%20Glass) and choose **Enlarge scene**. [Explore the C#](docs/game.md).
@@ -32,14 +34,14 @@ An AppKit window opens. Duxel uses Core Text and renders directly with Metal. Yo
 | --- | --- |
 | [![Order desk on Windows with a grid of drinks and pastries alongside the order summary](docs/images/gallery-windows.png)](https://duxel.slogs.dev/gallery/?lang=en&page=Order%20desk&galleryTheme=Material%203&widgetTheme=Material%203) | [![Windmill Hill on Ubuntu with controls for wind speed, time of day and lighting](docs/images/gallery-linux.png)](https://duxel.slogs.dev/gallery/?lang=en&page=Windmill%20Hill&galleryTheme=Fluent%202&widgetTheme=Fluent%202) |
 
-The screenshots and Mac commands use the [0.7.6 source](docs/version-history.md#076). The two launchers below use [NuGet 0.7.11](https://www.nuget.org/packages/Duxel.App/0.7.11). The libraries target .NET 8–11. Run these file-based apps with the .NET 11 SDK on a graphical desktop with Vulkan. Start in an empty directory.
+The screenshots show [0.7.6](docs/version-history.md#076). The Mac commands build the current source. The two launchers below use [NuGet 0.7.17](https://www.nuget.org/packages/Duxel.App/0.7.17). The libraries target .NET 8–11. Run these file-based apps with the .NET 11 SDK on a graphical desktop with Vulkan. Start in an empty directory.
 
 ### Windows · PowerShell
 
 Paste this line into PowerShell to download and launch Gallery.
 
 ~~~powershell
-curl.exe -fsSLO https://raw.githubusercontent.com/dimohy/Duxel/v0.7.11/samples/fba/duxel_gallery.cs; if ($?) { dotnet run --file duxel_gallery.cs }
+curl.exe -fsSLO https://raw.githubusercontent.com/dimohy/Duxel/v0.7.17/samples/fba/duxel_gallery.cs; if ($?) { dotnet run --file duxel_gallery.cs }
 ~~~
 
 ### Linux · Bash
@@ -47,7 +49,7 @@ curl.exe -fsSLO https://raw.githubusercontent.com/dimohy/Duxel/v0.7.11/samples/f
 Use Bash on Linux or WSLg with X11/Xwayland and Vulkan. [Linux setup](docs/linux-platform.md)
 
 ~~~bash
-curl -fsSLO https://raw.githubusercontent.com/dimohy/Duxel/v0.7.11/samples/fba/duxel_gallery_linux.cs && dotnet run --file duxel_gallery_linux.cs
+curl -fsSLO https://raw.githubusercontent.com/dimohy/Duxel/v0.7.17/samples/fba/duxel_gallery_linux.cs && dotnet run --file duxel_gallery_linux.cs
 ~~~
 
 ### Run without installing .NET
@@ -67,15 +69,15 @@ The app uses Duxel’s Fluent 2 Standard and Compact presets, resizable panes an
 
 ## Choose a widget set
 
-Use [common controls](docs/widget-sets.md) such as `Widget.Button` and `Widget.Switch` with layouts such as `Dux.Column` in C#. In [YAML built from the 0.7.6 source](docs/dsl.md#start-with-common-widgets), write `Column`, `Switch` and `Button` without prefixes or imports. Include just the theme you ship, or reference several packages to offer a choice like the Gallery does.
+Use [common controls](docs/widget-sets.md) such as `Widget.Button` and `Widget.Switch` with layouts such as `Dux.Column` in C#. In [YAML with Duxel.Dsl 0.7.17](docs/dsl.md#start-with-common-widgets), write `Column`, `Switch` and `Button` without prefixes or imports. Include just the theme you ship, or reference several packages to offer a choice like the Gallery does.
 
-For theme-specific widgets in **NuGet 0.7.11**, use these YAML imports.
+For theme-specific widgets in **NuGet 0.7.17**, use these YAML imports.
 
 | Widget set | NuGet package | YAML import |
 | --- | --- | --- |
 | Fluent 2 | `Duxel.Fluent2` | `using: [Fluent, Dux]` |
 | Material 3 | `Duxel.Material3` | `using: [Material, Dux]` |
-| [Liquid Glass](docs/liquid-glass.md) | [`Duxel.LiquidGlass`](https://www.nuget.org/packages/Duxel.LiquidGlass/0.7.11) | `using: [Glass, Dux]` |
+| [Liquid Glass](docs/liquid-glass.md) | [`Duxel.LiquidGlass`](https://www.nuget.org/packages/Duxel.LiquidGlass/0.7.17) | `using: [Glass, Dux]` |
 
 The [Material 3 inventory](docs/material3-coverage.md) covers 152 public component names in AndroidX Compose Material 3 1.5.0. Try the [filters example](docs/widget-sets.md#run-material-3-filters).
 
@@ -111,8 +113,8 @@ view:
 
 ~~~csharp
 #!/usr/bin/env dotnet
-#:package Duxel.Dsl@0.7.11
-#:package Duxel.Fluent2@0.7.11
+#:package Duxel.Dsl@0.7.17
+#:package Duxel.Fluent2@0.7.17
 
 using Duxel.App;
 using Duxel.Generated.Views;
@@ -142,7 +144,7 @@ Without a checkout, use one of these commands. It downloads both files from a fi
 ~~~powershell
 & {
     $ErrorActionPreference = 'Stop'
-    $source = "https://raw.githubusercontent.com/dimohy/Duxel/v0.7.11/samples/fba/fluent_dsl_quickstart"
+    $source = "https://raw.githubusercontent.com/dimohy/Duxel/v0.7.17/samples/fba/fluent_dsl_quickstart"
     $folder = Join-Path ([IO.Path]::GetTempPath()) "duxel-quick-note-$([guid]::NewGuid())"
     New-Item -ItemType Directory -Path $folder | Out-Null
     foreach ($file in 'app.cs', 'QuickNote.duxel') {
@@ -160,7 +162,7 @@ Without a checkout, use one of these commands. It downloads both files from a fi
 ~~~bash
 (
     set -e
-    source="https://raw.githubusercontent.com/dimohy/Duxel/v0.7.11/samples/fba/fluent_dsl_quickstart"
+    source="https://raw.githubusercontent.com/dimohy/Duxel/v0.7.17/samples/fba/fluent_dsl_quickstart"
     folder=$(mktemp -d "${TMPDIR:-/tmp}/duxel-quick-note.XXXXXXXX")
     curl -fsSL "$source/app.cs" -o "$folder/app.cs"
     curl -fsSL "$source/QuickNote.duxel" -o "$folder/QuickNote.duxel"
@@ -193,7 +195,7 @@ The heading and spacing change in the same window. The input and its preview kee
 
 Open **Fluent controls** in the Gallery, try a button and copy its C# from CodeView. Give the assistant that snippet, the two [Quick Note files](samples/fba/fluent_dsl_quickstart) and the [raw documentation index](https://raw.githubusercontent.com/dimohy/Duxel/main/llms.txt).
 
-> Keep Quick Note on Duxel 0.7.11. Use the Gallery button as a reference. Add a Clear button below Preview note. Clear both the input and the preview in its C# action. Keep the YAML binding and existing host. Show the two changed files and the commands to test them.
+> Keep Quick Note on Duxel 0.7.17. Use the Gallery button as a reference. Add a Clear button below Preview note. Clear both the input and the preview in its C# action. Keep the YAML binding and existing host. Show the two changed files and the commands to test them.
 
 [Run Quick Note on Windows and Linux](docs/dsl.md#run-quick-note). Enter `test`, preview it, then clear it. Both fields should be empty. Preview another note to check the original action. [API and source map](docs/duxel-agent-reference.md) · [Repository instructions](AGENTS.md)
 

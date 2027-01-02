@@ -156,6 +156,18 @@ if (args is [var lightGridOutput, "light-grid"])
     return;
 }
 
+if (args is [var reflectionOutput, "mesh-reflection"])
+{
+    MeshReflectionTests.Run(reflectionOutput);
+    return;
+}
+
+if (args is [var poseOutput, "mesh-poses"])
+{
+    MeshPoseTests.Run(poseOutput);
+    return;
+}
+
 if (args is [var meshSceneOutput, "mesh-scenes"])
 {
     MeshSceneTests.Run(meshSceneOutput);

@@ -11,6 +11,9 @@ public readonly record struct UiMeshFragment(int X, int Y, float Depth, Vector3 
     public float LightVisibility { get; init; } = 1;
     /// <summary>Caller-defined index for the material on this draw.</summary>
     public int SurfaceIndex { get; init; }
+    /// <summary>Offset in the original index buffer and perspective-correct weights of corners B and C.
+    /// The weight of A is 1 - B - C. Clipping does not change the source triangle.</summary>
+    public (int FirstIndex, Vector2 Coordinates) Triangle { get; init; } = (-1, default);
     /// <summary>Deformed face normal before smooth shading or texture relief. Useful for ray offsets.</summary>
     public Vector3 FaceNormal { get; init; }
 }
@@ -79,7 +82,8 @@ public sealed partial class UiOffscreenSurface
             if (_vertices.Length < geometry.Vertices.Length) _vertices = new Vertex[geometry.Vertices.Length];
             foreach (ref readonly var instance in _batch.Instances)
             {
-                Transform(geometry.Vertices, view.ViewProjection, instance, _batch.Joints);
+                if (depthOnly && instance.Blended) continue;
+                Transform(geometry.Vertices, view.ViewProjection, instance, _batch.Joints[instance.JointOffset..]);
                 var material = new RasterState(seconds, shader, texture, shadow, Vector3.Normalize(view.ToLight), 0, Height, normals, bilinear, depthOnly, surfaceIndex,
                     faces, instance.World.GetDeterminant() < 0, cells);
                 if (parallelRows && !OperatingSystem.IsBrowser() && Height >= 64 && Environment.ProcessorCount > 1)
@@ -94,8 +98,8 @@ public sealed partial class UiOffscreenSurface
                     ref readonly var b = ref _vertices[indices[i + 1]];
                     ref readonly var c = ref _vertices[indices[i + 2]];
                     if ((a.Outside & b.Outside & c.Outside) != 0) continue;
-                    if ((a.Outside | b.Outside | c.Outside) != 0) Clip(a, b, c, instance, view, material);
-                    else Triangle(a, b, c, instance, view, material);
+                    if ((a.Outside | b.Outside | c.Outside) != 0) Clip(a, b, c, instance, view, material, i);
+                    else Triangle(a, b, c, instance, view, material, i);
                 }
             }
         }
@@ -160,8 +164,8 @@ public sealed partial class UiOffscreenSurface
                 ref readonly var a = ref _vertices[span[i]];
                 ref readonly var b = ref _vertices[span[i + 1]];
                 ref readonly var c = ref _vertices[span[i + 2]];
-                if ((a.Outside | b.Outside | c.Outside) != 0) Clip(a, b, c, instance, view, strip);
-                else Triangle(a, b, c, instance, view, strip);
+                if ((a.Outside | b.Outside | c.Outside) != 0) Clip(a, b, c, instance, view, strip, i);
+                else Triangle(a, b, c, instance, view, strip, i);
             }
         }
     }
@@ -188,11 +192,16 @@ public sealed partial class UiOffscreenSurface
                 normal = NormalMatrix(world);
             }
             var position = UiMatrix.Transform(new Vector4(v.Position, 1), world);
+            if (instance.Shader == UiMeshShader.RefractiveWater && instance.Roughness > 0)
+            {
+                float scale = UiWaterWave.Scale(instance.Roughness) * Math.Clamp(v.UV.Y, 0, 1);
+                position.Y += UiWaterWave.Evaluate(new(position.X, position.Z), instance.Metallic, new(scale), scale).Z;
+            }
             var clip = UiMatrix.Transform(position, vp);
             int outside = (clip.X < -clip.W ? 1 : 0) | (clip.X > clip.W ? 2 : 0) |
                           (clip.Y < -clip.W ? 4 : 0) | (clip.Y > clip.W ? 8 : 0) |
                           (clip.Z < 0 ? 16 : 0) | (clip.Z > clip.W ? 32 : 0);
-            var color = instance.Shader == UiMeshShader.Shadow ? instance.Tint : instance.Tint * Unpack(v.Color);
+            var color = instance.Blended ? instance.Tint : instance.Tint * Unpack(v.Color);
             _vertices[i] = new(clip, new(position.X, position.Y, position.Z),
                 UnitNormal(Vector3.TransformNormal(v.Normal, normal)), v.UV, color, outside);
         }
@@ -216,28 +225,40 @@ public sealed partial class UiOffscreenSurface
         0 => p.W + p.X, 1 => p.W - p.X, 2 => p.W + p.Y, 3 => p.W - p.Y, 4 => p.Z, _ => p.W - p.Z
     };
 
+    // Only the clipping scratch space needs extra coordinates. Shared mesh vertices can belong
+    // to many triangles and therefore cannot store a single pair of corner weights.
+    private readonly record struct Clipped(Vertex Vertex, Vector2 Coordinates);
+
     // Clip before perspective division. A clipped triangle has at most 3 + 6 vertices.
     private void Clip(in Vertex a, in Vertex b, in Vertex c, in UiMeshInstance instance,
-        in UiMeshView view, in RasterState state)
+        in UiMeshView view, in RasterState state, int firstIndex)
     {
-        Span<Vertex> input = stackalloc Vertex[10];
-        Span<Vertex> output = stackalloc Vertex[10];
-        input[0] = a;
-        input[1] = b;
-        input[2] = c;
+        Span<Clipped> input = stackalloc Clipped[10];
+        Span<Clipped> output = stackalloc Clipped[10];
+        input[0] = new(a, Vector2.Zero);
+        input[1] = new(b, Vector2.UnitX);
+        input[2] = new(c, Vector2.UnitY);
         int count = 3;
         for (int plane = 0; plane < 6; plane++)
         {
             if (((a.Outside | b.Outside | c.Outside) & (1 << plane)) == 0) continue;
             int n = 0;
             var last = input[count - 1];
-            float d0 = Distance(last.Clip, plane);
+            float d0 = Distance(last.Vertex.Clip, plane);
             for (int i = 0; i < count; ++i)
             {
                 var next = input[i];
-                var d1 = Distance(next.Clip, plane);
+                var d1 = Distance(next.Vertex.Clip, plane);
                 if ((d1 > 0 && d0 < 0) || (d1 < 0 && d0 > 0))
-                    output[n++] = Vertex.Lerp(last, next, d0 / (d0 - d1));
+                {
+                    // Interpolate a shared edge in exactly the same direction on both
+                    // faces. Reversing a floating-point lerp can otherwise leave a seam.
+                    var inside = d0 > 0 ? last : next;
+                    var outside = d0 > 0 ? next : last;
+                    float t = d0 > 0 ? d0 / (d0 - d1) : d1 / (d1 - d0);
+                    output[n++] = new(Vertex.Lerp(inside.Vertex, outside.Vertex, t),
+                        Vector2.Lerp(inside.Coordinates, outside.Coordinates, t));
+                }
                 if (d1 >= 0) output[n++] = next;
                 last = next;
                 d0 = d1;
@@ -248,14 +269,18 @@ public sealed partial class UiOffscreenSurface
             input = output;
             output = temp;
         }
-        for (int i = 1; i + 1 < count; ++i) Triangle(input[0], input[i], input[i + 1], instance, view, state);
+        for (int i = 1; i + 1 < count; ++i)
+            Triangle(input[0].Vertex, input[i].Vertex, input[i + 1].Vertex, instance, view, state, firstIndex,
+                new(input[0].Coordinates, input[i].Coordinates, input[i + 1].Coordinates));
     }
 
     private Vector2 Project(Vector4 p) => new((p.X / p.W + 1) * (.5f * Width) - .5f, (1 - p.Y / p.W) * (.5f * Height) - .5f);
     private static float Cross(Vector2 a, Vector2 b) => a.X * b.Y - a.Y * b.X;
 
+    private readonly record struct Corners(Vector2 A, Vector2 B, Vector2 C);
+
     private void Triangle(in Vertex a, in Vertex b, in Vertex c, in UiMeshInstance instance,
-        in UiMeshView view, in RasterState state)
+        in UiMeshView view, in RasterState state, int firstIndex, Corners? clipped = null)
     {
         if (!(a.Clip.W > 0 && b.Clip.W > 0 && c.Clip.W > 0)) return;
         var p = Project(a.Clip);
@@ -290,12 +315,22 @@ public sealed partial class UiOffscreenSurface
             }
         }
         var colors = Colors;
+        // Adjacent faces of a translucent sheet must not blend a shared sample twice.
+        // Use the top-left fill rule in screen space, independent of mesh winding.
+        static bool TopLeft(Vector2 from, Vector2 to) => from.Y > to.Y || (from.Y == to.Y && from.X < to.X);
+        bool blend = instance.Blended;
+        bool skipA = blend && TopLeft(q, r) != (area > 0);
+        bool skipB = blend && TopLeft(r, p) != (area > 0);
+        bool skipC = blend && TopLeft(p, q) != (area > 0);
+        // A plain unlit cutout (including a reflection silhouette) only needs interpolated color and coverage.
+        bool unlit = instance.Shader == UiMeshShader.Unlit && state.Shader == null && view.FogDensity == 0;
         for (int y = (int)MathF.Ceiling(min.Y); y <= max.Y; ++y)
         for (int x = (int)MathF.Ceiling(min.X); x <= max.X; ++x)
         {
             var pos = new Vector2(x, y);
             var weights = new Vector3(Cross(q - pos, r - pos), Cross(r - pos, p - pos), Cross(p - pos, q - pos)) / area;
             if (weights.X < 0 || weights.Y < 0 || weights.Z < 0) continue;
+            if ((skipA && weights.X == 0) || (skipB && weights.Y == 0) || (skipC && weights.Z == 0)) continue;
             var depth = constantDepth ? z.X : Vector3.Dot(weights, z);
             var index = y * Width + x;
             if (!(depth >= 0 && depth <= _depth[index])) continue;
@@ -308,10 +343,12 @@ public sealed partial class UiOffscreenSurface
             weights /= weights.X + weights.Y + weights.Z;
             var uv = a.UV * weights.X + b.UV * weights.Y + c.UV * weights.Z;
             var tint = a.Color * weights.X + b.Color * weights.Y + c.Color * weights.Z;
-            var texel = state.Texture is {} texture ? texture.SampleClamped(uv, state.Bilinear) : Vector4.One;
+            var texel = state.Texture is {} texture && instance.Shader < UiMeshShader.ReflectiveWater
+                ? texture.SampleClamped(uv, state.Bilinear) : Vector4.One;
             if (tint.W * texel.W < instance.AlphaCutoff) continue;
-            if (state.DepthOnly)
+            if (state.DepthOnly || unlit)
             {
+                if (!state.DepthOnly) colors[index] = Pack((tint * texel) with { W = 1 });
                 _depth[index] = depth;
                 continue;
             }
@@ -332,12 +369,15 @@ public sealed partial class UiOffscreenSurface
                 }
             }
             if (flip) normal = -normal;
-            var color = instance.Shader == UiMeshShader.Shadow ? tint : tint * texel;
-            var result = Shade(world, normal, smooth, color, instance, view, state, out float visibility);
+            var color = instance.Blended ? tint : tint * texel;
+            var result = Shade(world, normal, smooth, uv, color, instance, view, state, out float visibility);
             if (state.Shader != null)
             {
                 var fragment = new UiMeshFragment(x, y, depth, world, normal, uv, color, result, state.Seconds)
                 {
+                    Triangle = (firstIndex, clipped is { } source
+                        ? source.A * weights.X + source.B * weights.Y + source.C * weights.Z
+                        : new(weights.Y, weights.Z)),
                     LightVisibility = visibility, SurfaceIndex = state.SurfaceIndex,
                     FaceNormal = Vector3.Dot(face, normal) >= 0 ? face : -face
                 };

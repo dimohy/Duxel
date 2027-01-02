@@ -4,15 +4,15 @@ Duxel 화면은 YAML로 작성하고 `.duxel` 파일로 저장합니다. 빌드�
 
 ## 공통 위젯으로 시작하기
 
-아래 예제와 [Quick Note](#quick-note-실행)는 Duxel 0.7.11을 사용합니다.
+아래 예제와 [Quick Note](#quick-note-실행)는 Duxel 0.7.17을 사용합니다.
 
-Windows나 macOS에서 아래 세 파일을 한 폴더에 저장하세요. 0.7.11 패키지가 있는 NuGet 소스를 등록한 환경에서 `dotnet run`을 실행합니다. [플랫폼별 테마 선택 방법](widget-sets.ko.md#앱에-넣을-테마-선택하기)을 참고하세요.
+Windows나 macOS에서 아래 세 파일을 한 폴더에 저장하세요. 0.7.17 패키지가 있는 NuGet 소스를 등록한 환경에서 `dotnet run`을 실행합니다. [플랫폼별 테마 선택 방법](widget-sets.ko.md#앱에-넣을-테마-선택하기)을 참고하세요.
 
 **Profile.csproj**
 
 ~~~xml
 <Project Sdk="Microsoft.NET.Sdk">
-  <Sdk Name="Duxel.Dsl" Version="0.7.11" />
+  <Sdk Name="Duxel.Dsl" Version="0.7.17" />
   <PropertyGroup>
     <TargetFramework>net11.0</TargetFramework>
     <OutputType>Exe</OutputType>
@@ -59,7 +59,7 @@ YAML에는 `using`을 적지 않아도 됩니다. `Column`, `Row`, `SizedBox`는
 
 ## Quick Note 실행
 
-[.NET 11 SDK](https://dotnet.microsoft.com/en-us/download/dotnet/11.0)와 Vulkan을 쓸 수 있는 그래픽 환경이 필요합니다. 저장소를 받은 뒤 루트에서 아래 명령을 실행합니다. [YAML 화면](../samples/fba/fluent_dsl_quickstart/QuickNote.duxel)과 [C# 진입 파일](../samples/fba/fluent_dsl_quickstart/app.cs)은 같은 폴더에 둡니다. 이 Fluent 2 예제는 [Duxel.Dsl 0.7.11](https://www.nuget.org/packages/Duxel.Dsl/0.7.11)을 사용합니다. 패키지는 같은 폴더의 `.duxel` 파일을 빌드와 파일 감시에 등록합니다.
+[.NET 11 SDK](https://dotnet.microsoft.com/en-us/download/dotnet/11.0)와 Vulkan을 쓸 수 있는 그래픽 환경이 필요합니다. 저장소를 받은 뒤 루트에서 아래 명령을 실행합니다. [YAML 화면](../samples/fba/fluent_dsl_quickstart/QuickNote.duxel)과 [C# 진입 파일](../samples/fba/fluent_dsl_quickstart/app.cs)은 같은 폴더에 둡니다. 이 Fluent 2 예제는 [Duxel.Dsl 0.7.17](https://www.nuget.org/packages/Duxel.Dsl/0.7.17)을 사용합니다. 패키지는 같은 폴더의 `.duxel` 파일을 빌드와 파일 감시에 등록합니다.
 
 ~~~powershell
 dotnet run --file samples/fba/fluent_dsl_quickstart/app.cs
@@ -119,25 +119,25 @@ view:
 
 ## Duxel.Dsl 사용
 
-아래 파일 기반 앱은 **0.7.11**을 사용합니다. [공통 위젯](#공통-위젯으로-시작하기)은 접두사 없이 쓸 수 있습니다.
+아래 파일 기반 앱은 **0.7.17**을 사용합니다. [공통 위젯](#공통-위젯으로-시작하기)은 접두사 없이 쓸 수 있습니다.
 
 Fluent 2를 쓰려면 아래처럼 참조하고 `.duxel` 화면에 `using: [Fluent, Dux]`를 적습니다.
 
 ~~~csharp
-#:package Duxel.Dsl@0.7.11
-#:package Duxel.Fluent2@0.7.11
+#:package Duxel.Dsl@0.7.17
+#:package Duxel.Fluent2@0.7.17
 ~~~
 
 Material 3를 쓰려면 아래처럼 참조하고 `.duxel` 화면에 `using: [Material, Dux]`를 적습니다.
 
 ~~~csharp
-#:package Duxel.Dsl@0.7.11
-#:package Duxel.Material3@0.7.11
+#:package Duxel.Dsl@0.7.17
+#:package Duxel.Material3@0.7.17
 ~~~
 
 두 경우 모두 `Duxel.Generated.Views`의 `DslHost.Run(options, args)`로 앱을 실행합니다. 기존 앱을 `Duxel.Dsl`이 포함된 릴리스로 올릴 때는 `Duxel.FluentDsl` 참조를 `Duxel.Dsl`로 바꾸고 위젯 패키지도 같은 버전으로 맞춥니다. 기존 `.duxel` 파일과 `using` 선언은 그대로 쓸 수 있습니다. 기존 앱의 `FluentDslHost.Run` 호출도 동작합니다.
 
-Liquid Glass를 쓰려면 `Duxel.Dsl`과 `Duxel.LiquidGlass`를 0.7.11로 맞추고 [YAML 예제](liquid-glass.ko.md#yaml로-화면-만들기)처럼 `using: [Glass]`를 추가하세요.
+Liquid Glass를 쓰려면 `Duxel.Dsl`과 `Duxel.LiquidGlass`를 0.7.17로 맞추고 [YAML 예제](liquid-glass.ko.md#yaml로-화면-만들기)처럼 `using: [Glass]`를 추가하세요.
 
 같은 결과를 재현하려면 위 예제처럼 두 패키지의 버전을 고정하세요. 최신 안정판을 받으려면 두 참조의 버전을 모두 `@*`로 바꾸고, 미리 보기까지 포함하려면 `@*-*`를 쓰세요. [NuGet의 유동 버전](https://learn.microsoft.com/ko-kr/nuget/concepts/dependency-resolution#floating-versions)을 쓰면 패키지마다 다른 버전이 선택될 수 있습니다. 새 버전을 확인할 때는 시작 파일이 있는 폴더에서 아래 명령을 실행하세요. 두 패키지의 버전이 맞는지 확인한 뒤 앱을 다시 시작하세요.
 

@@ -1,4 +1,4 @@
-import { geometryPages, vertexBytes } from "./geometry-pages.js";
+import { geometryPages, rigidVertexBytes } from "./geometry-pages.js";
 import { meshVertex, meshFragment } from "./mesh-shaders.js";
 import { lightGrids } from "./light-grids.js";
 
@@ -44,20 +44,27 @@ export function meshScenes(gl, { link, ready, finished, attrib, newTexture, limi
     // The programs for scenes with a light grid. Only apps that have one compile them.
     let lit;
     const geometry = geometryPages({
-        create(vertices, indices) {
+        stats: statistics, write: writeModel,
+        create(vertices, indices, stride) {
             const page = { vao: gl.createVertexArray(), vertexBuffer: gl.createBuffer(), indexBuffer: gl.createBuffer() };
             allocates();
             gl.bindVertexArray(page.vao);
             gl.bindBuffer(gl.ARRAY_BUFFER, page.vertexBuffer);
-            gl.bufferData(gl.ARRAY_BUFFER, vertices * vertexBytes, gl.STATIC_DRAW);
+            gl.bufferData(gl.ARRAY_BUFFER, vertices * stride, gl.STATIC_DRAW);
             gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, page.indexBuffer);
             gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, indices * 4, gl.STATIC_DRAW);
-            attrib(0, 3, gl.FLOAT, vertexBytes, 0);
-            attrib(1, 3, gl.FLOAT, vertexBytes, 12);
-            attrib(2, 2, gl.FLOAT, vertexBytes, 24);
-            attrib(3, 4, gl.UNSIGNED_BYTE, vertexBytes, 32);
-            attrib(4, 4, gl.UNSIGNED_BYTE, vertexBytes, 36, 0, true);
-            attrib(5, 4, gl.FLOAT, vertexBytes, 40);
+            attrib(0, 3, gl.FLOAT, stride, 0);
+            attrib(1, 3, gl.FLOAT, stride, 12);
+            attrib(2, 2, gl.FLOAT, stride, 24);
+            attrib(3, 4, gl.UNSIGNED_BYTE, stride, 32);
+            if (stride === rigidVertexBytes) {
+                // Disabled attributes use context-wide constants. The default weight.w is one.
+                gl.vertexAttribI4ui(4, 0, 0, 0, 0);
+                gl.vertexAttrib4f(5, 0, 0, 0, 0);
+            } else {
+                attrib(4, 4, gl.UNSIGNED_BYTE, stride, 36, 0, true);
+                attrib(5, 4, gl.FLOAT, stride, 40);
+            }
             return page;
         },
         destroy(page) {
@@ -96,18 +103,13 @@ export function meshScenes(gl, { link, ready, finished, attrib, newTexture, limi
         return p;
     }
     // Uploads leave the vertex array of a page bound.
-    function model(vertexPtr, vertexCount, indexPtr, indexCount) {
-        const id = geometry.add(vertexCount, indexCount);
-        const { page, base, first } = geometry.models[id];
+    function writeModel({ page, base, first, vertices, count }, vertexPtr, indexPtr) {
         gl.bindVertexArray(page.vao);
         gl.bindBuffer(gl.ARRAY_BUFFER, page.vertexBuffer);
-        gl.bufferSubData(gl.ARRAY_BUFFER, base * vertexBytes, bytes(vertexPtr, vertexCount * vertexBytes));
-        const indices = runtime.localHeapViewU32().slice(indexPtr >>> 2, (indexPtr >>> 2) + indexCount);
-        if (base) for (let i = 0; i < indexCount; i++) indices[i] += base;
+        gl.bufferSubData(gl.ARRAY_BUFFER, base * page.stride, bytes(vertexPtr, vertices * page.stride));
+        const indices = runtime.localHeapViewU32().slice(indexPtr >>> 2, (indexPtr >>> 2) + count);
+        if (base) for (let i = 0; i < count; i++) indices[i] += base;
         gl.bufferSubData(gl.ELEMENT_ARRAY_BUFFER, first * 4, indices);
-        statistics.uploaded += vertexCount * vertexBytes + indexCount * 4;
-        statistics.modelCreates++;
-        return id;
     }
     function load(viewPtr, recordPtr, count, instancePtr, instanceCount, jointPtr, jointCount, lightGrid) {
         const floats = runtime.localHeapViewF32();
@@ -221,7 +223,6 @@ export function meshScenes(gl, { link, ready, finished, attrib, newTexture, limi
     function endFrame() {
         instances.endFrame();
         bones.endFrame();
-        statistics.models = geometry.count;
     }
     // An upload that failed can leave a texture without storage.
     function forget() {
@@ -234,6 +235,6 @@ export function meshScenes(gl, { link, ready, finished, attrib, newTexture, limi
         geometry.dispose();
         grids.dispose();
     }
-    return { model, dropModel: geometry.remove, prepareLightGrids, createLightGrid: grids.create, writeLightGrid: grids.write,
+    return { model: geometry.upload, dropModel: geometry.remove, prepareLightGrids, createLightGrid: grids.create, writeLightGrid: grids.write,
         dropLightGrid: grids.drop, load, draw, endFrame, forget, dispose };
 }

@@ -158,13 +158,14 @@ float4x4 meshTransform(constant MeshPush& pc, thread uint& gl_VertexIndex, threa
     float4 weights = float4(v.weights[0], v.weights[1], v.weights[2], v.weights[3]);
     if (dot(weights, float4(1.0)) > 0.0)
     {
+        uint first = pc.instances->data[int(gl_InstanceIndex)].mode >> 3u;
         float4x4 skin = float4x4(float4(0.0), float4(0.0), float4(0.0), float4(0.0));
         for (uint i = 0u; i < 4u; i++)
         {
             if (weights[i] > 0.0)
             {
-                float4x4 _177 = pc.joints->data[(v.joints >> (i * 8u)) & 255u] * weights[i];
-                skin = float4x4(skin[0] + _177[0], skin[1] + _177[1], skin[2] + _177[2], skin[3] + _177[3]);
+                float4x4 _187 = pc.joints->data[first + ((v.joints >> (i * 8u)) & 255u)] * weights[i];
+                skin = float4x4(skin[0] + _187[0], skin[1] + _187[1], skin[2] + _187[2], skin[3] + _187[3]);
             }
         }
         world = world * skin;
@@ -229,16 +230,16 @@ vertex main0_out main0(constant MeshPush& pc [[buffer(0)]], uint gl_VertexIndex 
     out.gl_Position.y = -out.gl_Position.y;
     out.uv = meshUV(pc, gl_VertexIndex);
     out.alpha = pc.instances->data[int(gl_InstanceIndex)].tint.w * meshColor(pc, gl_VertexIndex).w;
-    float _246;
-    if (pc.instances->data[int(gl_InstanceIndex)].mode == 3u)
+    float _257;
+    if ((pc.instances->data[int(gl_InstanceIndex)].mode & 7u) >= 3u)
     {
-        _246 = 2.0;
+        _257 = 2.0;
     }
     else
     {
-        _246 = pc.instances->data[int(gl_InstanceIndex)].surface[2u];
+        _257 = pc.instances->data[int(gl_InstanceIndex)].surface[2u];
     }
-    out.cutoff = _246;
+    out.cutoff = _257;
     out.gl_Position.y = -(out.gl_Position.y);    // Invert Y-axis for Metal
     return out;
 }

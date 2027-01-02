@@ -57,9 +57,10 @@ public sealed unsafe partial class VulkanRendererBackend
             // An app may dispose a grid while a frame that names it still waits.
             if (light.LastUse >= previousFrame || !grid.IsDisposed && _meshTime - light.LastUse <= MeshIdleMilliseconds) continue;
             _lightGrids.Remove(grid);
+            RecordRetirement(grid);
             foreach (var volume in light.Volumes)
                 if (volume.Image.Handle != 0)
-                    _frames[_frameIndex % _frames.Length].PendingTextureDestroys.Add(new(volume, _frameIndex + _frames.Length));
+                    _frames[_frameIndex % _frames.Length].PendingTextureDestroys.Add(new(volume, _frameIndex + _frames.Length, LightVolume: true));
         }
     }
 
@@ -160,6 +161,7 @@ public sealed unsafe partial class VulkanRendererBackend
                     _lightCopies.Add(new(light.Volumes[i].Image, discard, source, first, _lightBoxes.Count - first));
             }
             _lightUploadBytes += (ulong)bytes;
+            if (discard && _retiredAssets?.Remove(grid) == true) _lightReuploadBytes += (ulong)bytes;
         }
     }
 

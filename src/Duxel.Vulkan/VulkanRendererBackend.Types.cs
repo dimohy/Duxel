@@ -73,6 +73,7 @@ public sealed unsafe partial class VulkanRendererBackend
         public readonly bool ReusableText;
         public readonly bool GlyphAlpha;
         public readonly ulong AllocationBytes;
+        public readonly ulong PayloadBytes;
         public readonly StaticMemorySlice TextMemory;
 
         public TextureResource(
@@ -86,7 +87,8 @@ public sealed unsafe partial class VulkanRendererBackend
             ulong allocationBytes,
             bool reusableText = false,
             StaticMemorySlice textMemory = default,
-            bool glyphAlpha = false
+            bool glyphAlpha = false,
+            ulong payloadBytes = 0
         )
         {
             Image = image;
@@ -99,6 +101,7 @@ public sealed unsafe partial class VulkanRendererBackend
             ReusableText = reusableText;
             GlyphAlpha = glyphAlpha;
             AllocationBytes = allocationBytes;
+            PayloadBytes = payloadBytes;
             TextMemory = textMemory;
         }
     }
@@ -145,8 +148,8 @@ public sealed unsafe partial class VulkanRendererBackend
     }
 
     private readonly record struct BufferResource(VkBuffer Buffer, DeviceMemory Memory);
-    private readonly record struct PendingBufferDestroy(BufferResource Resource, int DestroyFrame, StaticMemorySlice StaticMemory);
-    private readonly record struct PendingTextureDestroy(TextureResource Resource, int DestroyFrame);
+    private readonly record struct PendingBufferDestroy(BufferResource Resource, int DestroyFrame, StaticMemorySlice StaticMemory, bool Geometry = false);
+    private readonly record struct PendingTextureDestroy(TextureResource Resource, int DestroyFrame, bool LightVolume = false);
 
     [StructLayout(LayoutKind.Sequential, Pack = 1)]
     private struct UiVertex

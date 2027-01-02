@@ -3,7 +3,7 @@ using Duxel.Core;
 
 namespace Duxel.Metal;
 
-// Test build only. Replay the same immutable 2D commands in full, without
+// Test build only. Replay the same immutable commands in full, without
 // advancing the UI, animation clock, texture updates, or the input queue.
 internal sealed unsafe partial class MetalRendererBackend
 {
@@ -14,12 +14,24 @@ internal sealed unsafe partial class MetalRendererBackend
     private byte[]? _reference, _previous;
     private ulong _repairFrame;
     private bool _consecutive;
+    private readonly string? _meshLog = Environment.GetEnvironmentVariable("DUXEL_METAL_VERIFY_MESHES");
+    private int _cameraCount;
+    private int _meshLayers;
 
     partial void VerifyRepair(UiDrawData data, UiRect bounds, int width, int height, bool partial, ref byte[]? pixels)
     {
         // A full pass, resize or external capture breaks the pair. A reused
         // presentation keeps the previous composited pixels unchanged.
-        if (!partial)
+        _cameraCount = 0;
+        if (!partial && pixels == null && _meshLog is { Length: > 0 } && _prepareMeshes && _controls is null)
+        {
+            Span<CameraRange> cameras = stackalloc CameraRange[CameraCapacity];
+            _cameraCount = PlanCameras(data.DrawLists, cameras);
+            _meshLayers = 0;
+            foreach (var camera in cameras[.._cameraCount])
+                _meshLayers += camera.End - camera.Start;
+        }
+        if (!partial && _cameraCount == 0)
         {
             _consecutive = false;
             return;
@@ -28,7 +40,7 @@ internal sealed unsafe partial class MetalRendererBackend
         int length = checked(width * height * 4);
         if (_reference?.Length != length) _reference = new byte[length];
         Check(dx_test_snapshot_repair(_device, width, height, out _repairedBgra));
-        RenderLists(0, bounds, width, height, _clear, data.DrawLists);
+        RenderLists(0, bounds, width, height, _clear, data.DrawLists, allowPreparation: false);
         pixels = _reference;
     }
 
@@ -68,7 +80,10 @@ internal sealed unsafe partial class MetalRendererBackend
         _consecutive = true;
         var tile = repairs.Bounds;
         var details = $"tile={tile.X},{tile.Y},{tile.Width},{tile.Height} changes={changed} max={maximum} at={at%width},{at/width} regions={repairs.Count} pixels={repairs.Pixels} frame={_repairFrame} deltaPixels={deltaPixels} mismatchedPixels={mismatchedPixels}";
-        Console.WriteLine($"[metal-repair] {details}");
+        if (_cameraCount > 0)
+            File.AppendAllText(_meshLog!, $"[metal-mesh] cameras={_cameraCount} layers={_meshLayers} {details}\n");
+        else
+            Console.WriteLine($"[metal-repair] {details}");
         if (maximum != 0 || deltaPixels > repairs.Pixels) throw new InvalidOperationException($"Metal repair mismatch. {details}");
     }
 }

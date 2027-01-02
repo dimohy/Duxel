@@ -66,6 +66,32 @@ To try live system controls, open **Settings → Liquid Glass controls → AppKi
 
 The AppKit host supports a standalone window with the system title bar. Custom title bars, owned windows, capture exclusion and tray icons are unsupported.
 
+## Game input and depth
+
+Set `Window.RelativePointer` to a `UiRelativePointer` and enable it while the player controls the camera. Hold the right mouse button in the active window to turn without hitting the edge of the display. Call `Read(out bool cancelled)` once per frame. Releasing the button restores the cursor. Switching windows or disabling the pointer also discards pending motion.
+
+Metal shares depth across adjacent mesh layers with the same depth scope, view-projection matrix, viewport, clip and translation. A new shadow map, a new light grid or a post effect starts a separate pass. Use a different `DepthScopeId` for an independent view such as the sky.
+
+For a 3D game on a fixed-rate display, enable `Window.VSync` and `Renderer.CollectFrameMetrics` to let Metal shorten the presentation queue. When the GPU consistently finishes well within one refresh, Metal can use two drawables instead of three. It restores the extra drawable if GPU time rises, the display repeatedly misses a refresh or the window changes size. The default queue stays in use when the refresh period is unknown or variable. Setting `MaxFramesInFlight` to 1 keeps two drawables.
+
+If three drawables keep running more than two refreshes ahead of the display, Duxel can wait briefly before acquiring the next one. It uses the actual presentation times reported by Metal. It skips the wait during idle periods and when GPU time approaches the refresh interval. To compare latency and power use on your hardware, set `DUXEL_METAL_ALIGN=0` before launching the game. This disables the timer and keeps the adaptive drawable count. If the timer fails, Metal continues to pace the renderer.
+
+Run these checks from the repository root. Keep the test window active for pointer input. The two depth runs check the frame timer, foreground occlusion, separate views and post effects with early mesh encoding on and off. The last command checks that Core Text can reuse bitmap storage without changing an earlier line that still owns its pixels.
+
+```bash
+bash run-gallery-macos.sh --verify-relative-pointer
+DUXEL_METAL_PREPARE_MESHES=1 bash run-gallery-macos.sh --verify-mesh-depth
+DUXEL_METAL_PREPARE_MESHES=0 bash run-gallery-macos.sh --verify-mesh-depth
+bash run-gallery-macos.sh --verify-text-raster
+```
+
+Hiding the app or minimizing its window suspends drawing. This includes using the minimize button to move the window into the Stage Manager strip. Moving keyboard focus to another window leaves rendering active. Use `DuxelFrameOptions.SurfaceUnavailable` to process pending requests on the UI thread. Call `DuxelApp.RequestFrame()` when another request arrives. Restoring the window resumes drawing.
+
+Run `bash run-gallery-macos.sh --verify-hidden-window` to hide and restore the test app, wake it while hidden and exit without restoring. Choose the minimization check that matches your desktop. The tests leave system settings unchanged.
+
+- With Stage Manager enabled, use `--verify-stage-manager`. It checks that rendering continues on focus loss, then compares the actual onscreen width of the test window before and after minimizing and restoring it.
+- If windows minimize to the Dock, use `--verify-minimized`. This test requires AppKit to confirm that the window is minimized.
+
 ## Compare controls with AppKit
 
 Use macOS 27 with the macOS 27 SDK from Xcode or Command Line Tools. The build aligns the app host SDK with the native bridge. Check `xcrun --sdk macosx --show-sdk-version` first. Run this command from the repository root and let each window become active.
@@ -94,6 +120,10 @@ For motion, record the two sets of controls side by side on one display. Allow s
 DUXEL_MOTION_DISPLAY=1 DUXEL_MOTION_PAIR=1 bash run-gallery-macos.sh --verify-motion artifacts/mac-motion-dark dark
 dotnet run --file tests/Duxel.MacOS.App.Tests/CompareMotion.cs -- artifacts/mac-motion-dark
 ~~~
+
+Use the build from the launcher for both runs. On macOS the SDK recorded in the executable can change how AppKit lays out a slider. Starting the DLL with `dotnet` can select a different SDK than the app host.
+
+Append `--timeline artifacts/motion.tsv` to the comparison command to write a new file. It records each side's changes during the switch, glass button and slider gestures, with times in milliseconds from the press. `solidCenter` and `solidWidthPt` describe the visible white portion of the switch thumb in points. They stay blank when it becomes transparent. `accentEnd` tracks the end of the exposed slider fill. RGB and rim brightness are samples at fixed positions. These diagnostics leave the comparison score unchanged. The capture folder's `display.tsv` lists presentation timestamps in seconds for complete ScreenCaptureKit samples, including those with unchanged controls.
 
 [CompareMotion.cs](../tests/Duxel.MacOS.App.Tests/CompareMotion.cs) compares ten press, release and drag sequences. It counts pixels that changed on either side and weights each frame by its time on screen. It keeps timing differences and excludes the idle tail. Each row must reach 99.9% independently. Passing still images does not imply a motion pass. To check the repeatability of AppKit, pass two independent capture directories to the comparator. This compares their reference controls only.
 

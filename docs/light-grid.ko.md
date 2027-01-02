@@ -112,6 +112,18 @@ var scene = new UiLayer3D(Matrix4x4.Identity) { Viewport = area, DepthScopeId = 
 - 한 프레임에 보낸 양은 `UiRendererFrameMetrics.MeshLightUploadBytes`에서 확인합니다. 바뀌지 않은 격자는 0입니다.
 - 세계를 떠날 때 `Dispose`를 호출하세요. 렌더러가 사본을 해제합니다.
 
+## 작은 방에서 빛을 한 번 반사하기
+
+Duxel 0.7.17에는 [`UiLightGrid.Bounce`](../src/Duxel.Core/UiLightGrid.Bounce.cs)가 있습니다. 직접 들어오는 빛을 담은 배열과 결과를 담을 별도 배열을 `Write`와 같은 순서로 준비합니다. `UiDiffusePatch`에는 벽이 놓인 칸, 방 안쪽을 향하는 법선, 벽에 도달한 빛, 무광 표면의 색과 면적을 지정합니다. 색은 선형 RGB로 나타내고 한 칸의 면적을 1로 둡니다. 빛이 벽에 닿는 각도와 그림자는 입사광에 반영합니다. 벽 색은 표면의 반사율에만 넣으세요.
+
+```csharp
+UiDiffusePatch wall = new(wallCell, Vector3.UnitX, incoming, new(1, .2f, .1f));
+UiLightGrid.Bounce(room, direct, [wall], 6, output);
+grid.Write(0, room, output);
+```
+
+예제의 반경은 6칸입니다. `Open <= 1f / 16`인 칸은 모서리에서 만나는 빛도 차단합니다. 등불을 옮기거나 문을 닫으면 직접 들어오는 빛부터 다시 계산하세요. 직전 결과를 다음 입력으로 쓰면 빛이 누적됩니다. 구역별로 계산할 때는 반경 안에서 빛을 반사하거나 가리는 주변 칸도 포함하세요. 밝기만 바뀌면 `UiLightGridView`를 조절할 수 있습니다. 기존 격자 형식은 여러 빛의 기여분을 색 하나와 일정하게 유지할 빛의 비율 하나로 합칩니다. [문을 여닫는 검사](../tests/Duxel.Graphics.Tests/MeshLightGridTests.cs)에서 동작을 확인할 수 있습니다.
+
 ## 비용과 한계
 
 칸 하나는 14바이트이며 주 메모리와 GPU에 각각 한 번씩 저장합니다. 기본 격자는 두 단계를 합쳐 8.3MB입니다. 바뀐 칸은 4 × 4 × 4개 묶음으로 보냅니다. 그래서 가까운 단계가 옆으로 한 칸 움직이면 172KB, 위나 아래로 한 칸 움직이면 516KB를 보냅니다. 제자리에서 뛸 때마다 보내지 않으려면 `slack`을 늘리세요. 계단처럼 계속 오를 때는 `slack`을 넘은 뒤부터 한 칸마다 보냅니다.

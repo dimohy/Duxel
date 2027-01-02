@@ -12,6 +12,6 @@ void main()
     gl_Position.y = -gl_Position.y;
     uv = meshUV();
     alpha = pc.instances.data[gl_InstanceIndex].tint.w * meshColor().a;
-    // A legacy projected shadow is a receiver decal, never a caster.
-    cutoff = pc.instances.data[gl_InstanceIndex].mode == 3u ? 2.0 : pc.instances.data[gl_InstanceIndex].surface.z;
+    // Projected shadows and water only receive light.
+    cutoff = (pc.instances.data[gl_InstanceIndex].mode & 7u) >= 3u ? 2.0 : pc.instances.data[gl_InstanceIndex].surface.z;
 }

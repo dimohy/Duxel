@@ -18,12 +18,16 @@
   </ItemGroup>
   <Import Project="../Duxel.Gallery/Gallery.DesktopItems.targets" />
   <Import Project="../../src/Duxel.MacOS.App/Native/AppHost.xml" />
+  <ItemGroup Condition="'$(DuxelGalleryVerification)' == 'true'">
+    <Compile Include="../../tests/Duxel.MacOS.App.Tests/MeshDepth.cs;../../tests/Duxel.MacOS.App.Tests/RelativePointer.cs;../../tests/Duxel.MacOS.App.Tests/TextRaster.cs" />
+    <Compile Include="../../tests/Duxel.MacOS.App.Tests/SurfaceSuspension.cs" />
+  </ItemGroup>
   <PropertyGroup Condition="('$(DuxelMacInputTests)' == 'true' or '$(DuxelMetalValidation)' == 'true') and '$(DuxelGalleryVerification)' == 'true' and $([MSBuild]::IsOSPlatform('OSX'))">
     <_DuxelInputOutput>$(BaseIntermediateOutputPath)duxel-input/$(Configuration)/$(TargetFramework)/$(RuntimeIdentifier)/libDuxelMacTests.dylib</_DuxelInputOutput>
   </PropertyGroup>
   <ItemGroup Condition="'$(_DuxelInputOutput)' != ''">
     <_InputSource Include="../../tests/Duxel.MacOS.App.Tests/Input.m;../../tests/Duxel.MacOS.App.Tests/Motion.m;../../tests/Duxel.MacOS.App.Tests/StyleWindow.m;../../tests/Duxel.MacOS.App.Tests/VerifyRepairs.m" />
-    <_InputHeader Include="../../src/Duxel.Metal/Native/Metal.h" />
+    <_InputHeader Include="../../src/Duxel.Metal/Native/Metal.h;../../src/Duxel.Metal/Native/FrameTimer.h" />
     <None Include="$(_DuxelInputOutput)" Link="libDuxelMacTests.dylib"
           CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="Never" />
   </ItemGroup>

@@ -44,14 +44,16 @@ async function meshScreen(api,vendor = "intel") {
         renderer.draw(1,0,first,1,1);
         expected.push({first,source:textures.get(texture).picture});
     }
-    function model(vertices,indices,skinned) {
-        const tag = ++nextModel, numbers = heap.localHeapViewF32().subarray(block/4,block/4+vertices*14).fill(0);
-        const at = block+vertices*56, order = heap.localHeapViewU32().subarray(at/4,at/4+indices);
-        for (let i=0;i<vertices;i++) numbers.set([tag,i],i*14);
+    function model(vertices,indices,skinned,reupload = false,rigid = !skinned) {
+        const size = rigid ? 9 : 14;
+        const tag = ++nextModel, numbers = heap.localHeapViewF32().subarray(block/4,block/4+vertices*size).fill(0);
+        const at = block+vertices*size*4, order = heap.localHeapViewU32().subarray(at/4,at/4+indices);
+        for (let i=0;i<vertices;i++) numbers.set([tag,i],i*size);
         if (skinned) for (let i=0;i<vertices;i++) numbers[i*14+10] = 1;
         for (let i=0;i<indices;i++) order[i] = (i*7+tag)%vertices;
         const item = {tag,skinned,shape:[...order].map(i => tag+"/"+i).join(" "),triangles:indices/3};
-        item.id = renderer.model(block,vertices,at,indices);
+        item.id = rigid ? renderer.model(block,vertices,at,indices,reupload,true)
+            : renderer.model(block,vertices,at,indices,reupload);
         models.set(tag,item);
         return item;
     }
@@ -112,7 +114,7 @@ async function meshScreen(api,vendor = "intel") {
                 const start = (instances+(instance+n)*96)/4;
                 floats.fill(0,start,start+24);
                 floats[start+16] = tag;
-                floats[start+23] = mode+4*joint;
+                floats[start+23] = mode+8*joint;
             });
             b.joints.forEach((tag,n) => floats[(joints+(joint+n)*64)/4] = tag);
             instance += b.instances.length;
@@ -178,7 +180,7 @@ async function meshScreen(api,vendor = "intel") {
         compare(webGl ? device.canvas.picture : s.picture,expected);
         assert.deepEqual([result[3],result[4],result[6]],[counts.meshes,counts.triangles,counts.shadowDraws]);
     }
-    return {renderer,device,model,drop,models,texture,rectangle,scene,lightGrid,light,particles,group,frame};
+    return {renderer,device,heap,model,drop,models,texture,rectangle,scene,lightGrid,light,particles,group,frame};
 }
 const both = (name,run) => {
     for (const api of ["webgpu","webgl2"]) test(name+" ("+api+")",async t => {
@@ -199,6 +201,17 @@ both("the light and the camera draw their own ranges of the same instances",asyn
         batch(box,500,5,{shadow:5,solid:2})
     ]};
     for (let i=0;i<3;i++) s.frame(null,() => s.scene(scene));
+});
+
+both("water mode survives odd joint offsets without moving later skeletons",async s => {
+    const skin=s.model(28,54,true), sheet=s.model(4,6);
+    const scene={view:2,light:3,strength:.5,resolution:0,batches:[
+        batch(skin,40,1,{joints:[52]}),
+        batch(sheet,41,2,{solid:0,opacity:Math.fround(.54),instances:instances(41,2,4)}),
+        batch(skin,43,1,{joints:[64,65]}),
+        batch(sheet,44,1,{solid:0,opacity:Math.fround(.27),instances:instances(44,1,3)})
+    ]};
+    s.frame(null,()=>s.scene(scene));
 });
 
 both("scenes, isolated surfaces, paint groups and 2D content keep their order",async s => {
@@ -362,6 +375,7 @@ const programCount = (s,api) => api==="webgpu" ? s.device.pipelines.length : s.d
 
 both("the camera reads the light grid of its scene",async (s,api) => {
     const box = s.model(8,36), figure = s.model(30,60,true), before = programCount(s,api), next = random(5);
+    await new Promise(setImmediate); // Finish preparing the joint inputs started by the first skinned model.
     for (const id of [21,22,23]) s.frame(() => s.texture(id,id,false),() => {});
     const scene = (view,grid,more) => ({view,light:view+100,strength:.5,resolution:1024,grid,batches:[
         batch(box,view*100,4,{camera:3,shadow:1}),
@@ -376,7 +390,7 @@ both("the camera reads the light grid of its scene",async (s,api) => {
     const links = programCount(s,api);
     s.renderer.prepareLightGrids();
     const prepared = programCount(s,api);
-    assert.equal(prepared-links,api==="webgpu" ? 8 : 2);
+    assert.equal(prepared-links,api==="webgpu" ? 16 : 2,"Both vertex layouts use the light grid");
     await new Promise(setImmediate); // WebGPU has compiled its pipelines.
     const wide = s.lightGrid([12,8,6],[8,4,8]), single = s.lightGrid([5,7,4]);
     for (let i=0;i<20;i++) {
@@ -416,7 +430,9 @@ test("a scene with a light grid never appears without it while programs are bein
     const gpu = await meshScreen("webgpu"), box = gpu.model(8,36);
     let finish;
     gpu.device.compiling = new Promise(resolve => finish = resolve);
+    const before = gpu.device.pipelines.length;
     gpu.renderer.prepareLightGrids();
+    assert.equal(gpu.device.pipelines.length-before,8,"A rigid-only scene prepares one set of pipelines");
     const grid = gpu.lightGrid([4,4,4]), started = gpu.device.pipelines.length;
     for (let i=0;i<2;i++) gpu.frame(null,() => gpu.scene(world(box,grid)));
     assert.deepEqual(gpu.device.pipelines.slice(started),["Now Solid light scene","Now Light scene"],"Only the first draw waits for a pipeline");
@@ -505,6 +521,163 @@ both("an error creates the tables, models and light grids of a scene again",asyn
         s.renderer.dropLightGrid(grid.id);
     }
     assert.equal([...s.device.textures].filter(texture => texture.volume).length,0);
+});
+
+both("ten scene visits distinguish shared, uploaded, pending and released resources",async (s,api) => {
+    const r = s.renderer, stats = r.statistics;
+    const shared = s.model(8,36), base = stats.geometry;
+    const pixels = s.heap.put(new Uint8Array(16*16*4).fill(255));
+    const material = (id,kind,w,h) => r.texture(id,kind,0,16,16,0,0,w,h,pixels,w*h*4,false,false,true);
+    const picture = (model,grid) => s.frame(null,() => s.scene({
+        view:1,light:2,strength:.5,resolution:0,grid,
+        batches:[batch(shared,1,2),batch(model,4,1),batch(model,5,2)]
+    }));
+    for (let i=0;i<10;i++) {
+        const outside = s.model(30,60,false,i>0), home = s.model(18,30,false,i>0);
+        const garden = s.lightGrid([8,8,8],[4,4,4]), room = s.lightGrid([8,8,8]);
+        s.light(garden,0,[0,0,0],[8,8,8],()=>1);
+        s.light(garden,1,[0,0,0],[4,4,4],()=>2);
+        s.light(room,0,[0,0,0],[8,8,8],()=>3);
+        material(72,0,16,16);
+        material(73,0,16,16);
+        material(72,1,3,4);
+        const before = stats.geometry, images = stats.textureUsage, grids = stats.lightGridUsage;
+        assert.equal(before.usedBytes,base.usedBytes+48*36+90*4);
+        assert.equal(before.reuploadedBytes,i*(48*36+90*4));
+        assert.deepEqual(images,{count:2,usedBytes:2048,uploadedBytes:(i+1)*(2048+48),pendingReleaseBytes:0});
+        assert.deepEqual(grids,{count:2,usedBytes:1088*14,uploadedBytes:(i+1)*1088*14,pendingReleaseBytes:0});
+        picture(outside,garden);
+        picture(home,room);
+        picture(outside,garden);
+        assert.deepEqual(stats.geometry,before);
+        assert.deepEqual(stats.textureUsage,images);
+        assert.deepEqual(stats.lightGridUsage,grids);
+        s.drop(home);
+        s.drop(outside);
+        r.dropLightGrid(garden.id);
+        r.dropLightGrid(room.id);
+        material(72,2,0,0);
+        material(73,2,0,0);
+        assert.equal(stats.textureUsage.pendingReleaseBytes,api==="webgpu" ? 2048 : 0);
+        picture(shared,null);
+        assert.equal(stats.textureUsage.pendingReleaseBytes,0);
+        assert.equal(stats.textureUsage.usedBytes+stats.lightGridUsage.usedBytes,0);
+        assert.equal(stats.geometry.usedBytes,base.usedBytes);
+        assert.equal(stats.geometry.reservedBytes,base.reservedBytes);
+        assert.equal(images.usedBytes,2048);
+        assert.equal(grids.count,2);
+    }
+});
+
+both("mesh bytes follow the geometry owner, not a recycled model id",async s => {
+    const stats = s.renderer.statistics, bytes = 1024*36+1536*4;
+    const first = s.model(1024,1536), second = s.model(1024,1536);
+    const before = stats.geometry;
+    assert.equal(before.usedBytes,2*bytes);
+    assert.equal(before.reservedBytes,180224);
+    s.drop(first);
+    const third = s.model(1024,1536);
+    assert.equal(third.id,first.id);
+    assert.equal(stats.geometry.reuploadedBytes,0);
+    s.drop(second);
+    s.drop(third);
+    assert.equal(stats.models,0);
+    assert.equal(stats.geometry.reservedBytes,0);
+    const repeat = s.model(1024,1536,false,true);
+    const current = stats.geometry;
+    assert.equal(current.pages.length,1);
+    assert.notEqual(current.pages[0].id,before.pages[0].id);
+    assert.equal(current.pages[0].uploadedBytes,bytes);
+    assert.equal(current.pages[0].reuploadedBytes,bytes);
+    assert.equal(current.uploadedBytes,4*bytes);
+    assert.equal(current.reuploadedBytes,bytes);
+    assert.equal(before.pages[0].models,2);
+    current.pages[0].usedBytes = 0;
+    assert.equal(stats.geometry.pages[0].usedBytes,bytes);
+    s.drop(repeat);
+    assert.deepEqual(stats.geometry,{reservedBytes:0,usedBytes:0,uploadedBytes:4*bytes,reuploadedBytes:bytes,pages:[]});
+});
+
+both("rigid and full vertices have separate pages, even after id reuse",async (s,api) => {
+    const stats = s.renderer.statistics, grid = s.lightGrid([4,4,4]);
+    const before = programCount(s,api);
+    const a = s.model(8,36), b = s.model(8,36);
+    assert.equal(programCount(s,api),before);
+    const full = s.model(8,36,false,false,false); // Old callers upload all attributes without a format flag.
+    const actor = s.model(8,36,true);
+    const compact = 8*36+36*4, original = 8*56+36*4;
+    const view = stats.geometry;
+    const indexBytes = 36/8*4; // This shape reserves 4.5 indices per vertex.
+    assert.deepEqual(view.pages.map(p => [p.stride,p.models,p.reservedBytes,p.usedBytes]),
+        [[36,2,4096*(36+indexBytes),2*compact],[56,2,4096*(56+indexBytes),2*original]]);
+    const draw = model => s.frame(null,() => s.scene({view:7,light:9,strength:.5,resolution:512,grid,batches:[
+        batch(b,11,1),batch(actor,12,2,{joints:[3],solid:0}),batch(model,14,1),batch(full,15,1),batch(b,16,1)
+    ]}));
+    draw(a);
+    s.drop(a);
+    const other = s.model(8,36,true);
+    assert.equal(other.id,a.id);
+    assert.equal(stats.geometry.reuploadedBytes,0);
+    assert.equal(stats.geometry.usedBytes,compact+3*original);
+    s.drop(other);
+    const again = s.model(8,36,false,true);
+    assert.equal(again.id,a.id);
+    const prepared = programCount(s,api);
+    draw(again);
+    assert.equal(programCount(s,api),prepared);
+    for (const model of [b,full,actor,again]) s.drop(model);
+    assert.deepEqual(stats.geometry,{reservedBytes:0,usedBytes:0,uploadedBytes:3*(original+compact),
+        reuploadedBytes:compact,pages:[]});
+});
+
+test("geometry page usage under sparse retention and continuous turnover",() => {
+    const stats = {uploaded:0,modelCreates:0};
+    let allocated = 0, destroyed = 0, fail = false;
+    const pool = geometryPages({stats,
+        create(v,i) { allocated += v*56+i*4; return {}; },
+        destroy(p) { destroyed += p.reservedBytes; },
+        write() { if (fail) throw Error("upload failed"); }
+    });
+    const add = q => pool.upload(0,q*4,0,q*6,false);
+    const check = (pages,reserved,used) => {
+        const view = stats.geometry;
+        assert.equal(view.pages.length,pages);
+        assert.equal(view.reservedBytes,reserved);
+        assert.equal(view.reservedBytes,allocated-destroyed);
+        assert.equal(view.usedBytes,used);
+        assert.equal(view.reuploadedBytes,0);
+        assert.equal(view.pages.reduce((sum,page) => sum+page.models,0),pool.count);
+        assert(view.pages.every(p => p.usedBytes>0 && p.usedBytes<=p.reservedBytes));
+    };
+    const ids = Array.from({length:150},() => add(256));
+    check(11,10223616,9523200);
+    const kept = new Map();
+    for (const id of ids) {
+        const page = pool.models[id].page;
+        if (kept.has(page)) pool.remove(id);
+        else kept.set(page,id);
+    }
+    check(11,10223616,698368);
+    for (const id of kept.values()) pool.remove(id);
+    check(0,0,0);
+    let state = 101;
+    const insert = () => add(64+(((state = (Math.imul(state,1664525)+1013904223)>>>0)>>>8)%896));
+    const active = Array.from({length:150},insert);
+    for (let step=0;step<120;step++) {
+        active.push(...Array.from({length:6},insert));
+        active.splice(0,6).forEach(pool.remove);
+    }
+    check(24,23855104,21059168);
+    fail = true;
+    const before = stats.geometry;
+    assert.throws(() => add(1024),/upload failed/);
+    assert.throws(() => add(8),/upload failed/);
+    assert.deepEqual(stats.geometry,before);
+    assert.equal(stats.modelCreates,1020);
+    assert.equal(stats.uploaded,before.uploadedBytes);
+    pool.dispose();
+    check(0,0,0);
+    assert.equal(stats.models,0);
 });
 
 test("models share pages without overlapping",() => {

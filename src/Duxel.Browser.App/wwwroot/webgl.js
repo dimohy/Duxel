@@ -5,6 +5,7 @@ import { rasterizeScene } from "./vector.js";
 import { retainedStreams } from "./retained-streams.js";
 import { vertex, fragment, shapes, shapePaint } from "./ui-shaders.js";
 import { meshScenes } from "./scenes.js";
+import { resourceUsage } from "./resource-usage.js";
 
 export function createRenderer(canvas, runtime, onError) {
     const gl = canvas.getContext("webgl2", { alpha: false, depth: true, antialias: true, premultipliedAlpha: true, preserveDrawingBuffer: true });
@@ -103,6 +104,7 @@ export function createRenderer(canvas, runtime, onError) {
         byteLimit: 64 * 1024 * 1024
     });
     const statistics = { backend: "webgl2", textureFeatures: textureFeatures(), blockBytes: 0, draws: 0, triangles: 0, meshes: 0, meshDraws: 0, meshTriangles: 0, uploaded: 0, streamHits: 0, textures: 0, models: 0, missing: 0, variants: {} };
+    const images = resourceUsage(statistics,"textureUsage",textures);
     const data = (p, length) => runtime.localHeapViewU8().subarray(p >>> 0, (p >>> 0) + length);
     const floats = (p, count) => runtime.localHeapViewF32().subarray(p >>> 2, (p >>> 2) + count);
     const matrix = new Float32Array(16);
@@ -371,6 +373,7 @@ export function createRenderer(canvas, runtime, onError) {
                 gl.compressedTexImage2D(gl.TEXTURE_2D, 0, block, width, height, 0, pixels);
                 statistics.blockBytes += length;
             }
+            images.texture(item,red,length);
             statistics.uploaded += length;
             return;
         }
@@ -396,6 +399,8 @@ export function createRenderer(canvas, runtime, onError) {
             if (region && pixels)
                 gl.texSubImage2D(gl.TEXTURE_2D, 0, x, y, w, h, channels, gl.UNSIGNED_BYTE, pixels);
         }
+        if (length) images.texture(item,red,length);
+        else if (kind === 0) item.payloadBytes = 0;
         statistics.uploaded += length;
     }
 
@@ -749,6 +754,7 @@ export function createRenderer(canvas, runtime, onError) {
         effects.dispose();
         particles.dispose();
         for (const item of textures.values()) releaseTexture(item);
+        textures.clear();
         if (heldImage) gl.deleteTexture(heldImage.id);
         if (scratchImage) gl.deleteTexture(scratchImage.id);
         retained.clear();

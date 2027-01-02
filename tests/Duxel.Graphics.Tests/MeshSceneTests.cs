@@ -53,6 +53,242 @@ internal static class MeshSceneTests
             Same("translucent layers agree", scene with { Opacity = .6f }, scene with { Opacity = .6f, Cut = true, Split = true });
             Same("retained drawing agrees", scene, scene with { Version = 1, Split = true });
             Same("replayed drawing agrees", scene, scene with { Version = 1, Split = true });
+            Water(fixture, samples, output, Width, Height);
+            using var small = new PresentationReuseTests.Fixture(3, false,
+                PresentationTestPlatform.CreatePixelSized(Width / 2, Height / 2), samples, metrics: true);
+            Water(small, samples, output, Width / 2, Height / 2);
+        }
+    }
+
+    // Exercise the compiled shader, including the alpha blend over a coloured bed. The
+    // deliberately black vertices would suppress the tint if Water went through Lit.
+    private static void Water(PresentationReuseTests.Fixture fixture, int samples, string output, int width, int height)
+    {
+        string prefix = width == Width ? "water-" : "water-small-";
+        var bed = new UiColor(115, 78, 42);
+        var eye = new Vector3(0, 3, 3);
+        var camera = Matrix4x4.CreateLookAt(eye, default, Vector3.UnitY) *
+            Matrix4x4.CreatePerspectiveFieldOfView(.65f, (float)width / height, .1f, 30);
+        var view = new UiMeshView(camera, eye, .3f, new(0, 1, -1), .35f, new(1, .95f, .8f), 0, default, 0);
+        UiMeshVertex Corner(float x, float z) => new(new(x, 0, z), Vector3.UnitY, new(x, z), new(0, 0, 0));
+        var sheet = new UiMeshGeometry([Corner(-6, -6), Corner(-6, 6), Corner(6, 6), Corner(6, -6)], [0, 1, 2, 0, 2, 3]);
+        var water = UiMeshInstance.Water(Matrix4x4.Identity, new(.05f, .32f, .5f, .55f), .72f, 0);
+        var reference = new UiOffscreenSurface(width, height);
+        byte[] Picture(string name, UiMeshView light, UiMeshInstance instance, UiLightGridView grid = default)
+        {
+            var pixels = fixture.Capture(ui =>
+            {
+                if (!ui.IsPresentationPass) return;
+                var area = new UiRect(0, 0, width, height);
+                ui.GetWindowDrawList().AddRectFilled(area, bed, ui.WhiteTextureId);
+                var layer = new UiLayer3D(Matrix4x4.Identity) { Viewport = area, DepthScopeId = 1, LightGrid = grid };
+                if (!ui.BeginLayer("water", new(false, 1, default) { Scene3D = layer }))
+                    throw new InvalidOperationException("Expected a visible water layer.");
+                try { ui.SubmitMesh(sheet, light, [instance], ui.WhiteTextureId, []); }
+                finally { ui.EndLayer(); }
+            });
+            reference.Clear(bed);
+            reference.LightGrid = grid;
+            reference.DrawMesh(sheet, light, [instance]);
+            if (samples == 1) BrowserMeshFixture.Write(output, prefix + name, width, height, bed, grid,
+                reference.RgbaPixels.ToArray(), new UiMeshBatch(sheet, light, [instance]));
+            int wrong = Differences(pixels, reference.RgbaPixels, 3);
+            if (wrong > width * height / 200)
+            {
+                fixture.WriteCapturePng(Path.Combine(output, $"{samples}x-{prefix}{name}-cpu.png"), reference.RgbaPixels.ToArray());
+                fixture.WriteCapturePng(Path.Combine(output, $"{samples}x-{prefix}{name}-gpu.png"), pixels);
+                throw new InvalidOperationException($"{name}: {wrong} water pixels differ from the CPU reference.");
+            }
+            Console.WriteLine($"PASS {name}, {width}x{height}, {samples} samples: {wrong} water pixels outside tolerance");
+            return pixels;
+        }
+
+        var light = Picture("sun", view, water);
+        var dark = Picture("no-sun", view with { Intensity = 0 }, water);
+        var turned = Picture("away", view with { ToLight = new(0, 1, 1) }, water);
+        var moved = Picture("phase", view, water with { Metallic = .25f });
+        if (Differences(light, dark, 12) < 100 || Differences(moved, light, 12) < 100 || Differences(turned, dark, 1) != 0)
+            throw new InvalidOperationException("Water must glint towards the sun, move with phase and stay dark facing away.");
+        fixture.WriteCapturePng(Path.Combine(output, $"{samples}x-{prefix.TrimEnd('-')}.png"), light);
+        using var cells = new UiLightGrid(new(1, 32, 12, 32));
+        cells.Follow(0, default, new UiCellBox3D[3]);
+        var window = cells.Window(0);
+        cells.Fill(0, window, new(default, 1, default, 1f / 16));
+        var roof = Picture("roof", view, water, new(cells));
+        cells.Fill(0, window, new(default, 1, default, .15f));
+        var shade = Picture("opening", view, water, new(cells));
+        cells.Fill(0, window, new(default, 1, default, 1));
+        var open = Picture("open", view, water, new(cells));
+        var ripple = Picture("breeze", view, water with { Roughness = .18f });
+        if (Differences(roof, dark, 1) != 0 || Differences(open, light, 1) != 0 ||
+            Differences(shade, roof, 5) < 100 || Differences(shade, open, 5) < 100 || Differences(ripple, open, 8) < 100)
+            throw new InvalidOperationException("Water must respond to shelter, exposure and wave strength.");
+
+        // A 30 m view still resolves waves across the lake. Their positions
+        // change without turning the whole reflection on or off.
+        UiMeshView At(float factor, float fov) => view with
+        {
+            Eye = eye * factor,
+            ViewProjection = Matrix4x4.CreateLookAt(eye * factor, default, Vector3.UnitY) *
+                Matrix4x4.CreatePerspectiveFieldOfView(fov, (float)width / height, .1f, 200)
+        };
+        var shore = At(7, .1f);
+        var across = Picture("across", shore, water);
+        var shifted = Picture("across-phase", shore, water with { Metallic = .5f });
+        long balance = 0;
+        for (int i = 0; i < across.Length; i += 4) balance += across[i] - shifted[i];
+        if (Differences(across, shifted, 12) < width * height / 20 || Math.Abs(balance) > 5L * width * height)
+            throw new InvalidOperationException("Resolved waves must move without flashing the whole lake.");
+
+        // At 170 m even the swell is filtered. Keep the same angular coverage of the sheet.
+        var far = At(40, .0175f);
+        var distant = Picture("distant", far, water);
+        var distantMoved = Picture("distant-phase", far, water with { Metallic = .5f });
+        var horizon = Picture("horizon", view with { Eye = new(0, .2f, 8), Intensity = 0, FogColor = new(.35f, .5f, .75f) }, water);
+        if (Differences(distant, distantMoved, 1) != 0 || Differences(horizon, dark, 15) < 100)
+            throw new InvalidOperationException("Distant reflections must be stable and the horizon visible at a grazing angle.");
+
+        if (width != Width)
+        {
+            // With no direct light, the visible sky still reveals the moving surface.
+            // Its contribution is local and scales down with the available light at night.
+            var overcast = view with { Intensity = 0, FogColor = new(.61f, .69f, .75f) };
+            var moonless = overcast with { FogColor = new(.035f, .06f, .10f) };
+            var nightTint = water with { Tint = new(.02f, .085f, .13f, water.Tint.W) };
+            var cloud = Picture("overcast", overcast, water);
+            var cloudLater = Picture("overcast-phase", overcast, water with { Metallic = .025f });
+            var night = Picture("night", moonless, nightTint);
+            var nightLater = Picture("night-phase", moonless, nightTint with { Metallic = .025f });
+            var asleep = Picture("windless", overcast, water with { Roughness = 0 });
+            var asleepLater = Picture("windless-phase", overcast, water with { Roughness = 0, Metallic = .5f });
+            if (Differences(cloud, cloudLater, 4) < width * height / 10 ||
+                Differences(night, nightLater, 0) < width * height / 10 ||
+                Differences(night, nightLater, 12) != 0 || Differences(asleep, asleepLater, 0) != 0)
+                throw new InvalidOperationException("Near water must move in shade without brightening the night or stirring a flat sheet.");
+        }
+
+        if (width != Width) Refraction();
+
+        void Refraction()
+        {
+            // The source is the view below the sheet, never the render target being written.
+            // Asymmetric colour ramps reveal a reversed Y axis or an incorrect camera.
+            var id = new UiTextureId(178);
+            const int size = 96, side = 64;
+            var data = new byte[size * size * 4];
+            for (int y = 0; y < size; ++y)
+                for (int x = 0; x < size; ++x)
+                {
+                    int i = (y * size + x) * 4;
+                    data[i] = (byte)(25 + 2 * x);
+                    data[i + 1] = (byte)(30 + 2 * y);
+                    data[i + 2] = (byte)(105 + 75 * Math.Sin(.4 * x) * Math.Cos(.6 * y));
+                    data[i + 3] = 255;
+                }
+            var image = new UiImageData(size, size, data);
+            fixture.Context.QueueTextureUpdate(new(UiTextureUpdateKind.Create, id, UiTextureFormat.Rgba8Unorm, size, size, data)
+                { IsColorImage = true, PreserveColorChannels = true });
+
+            var points = new UiMeshVertex[(side + 1) * (side + 1)];
+            var indices = new List<uint>(side * side * 6);
+            for (int y = 0; y <= side; y++)
+                for (int x = 0; x <= side; x++)
+                {
+                    uint i = (uint)(y * (side + 1) + x);
+                    points[i] = Corner((x - side / 2) * .18f, (y - side / 2) * .18f) with { UV = new(1.25f, 1) };
+                    if (x < side && y < side) indices.AddRange([i, i + side + 1, i + side + 2, i, i + side + 2, i + 1]);
+                }
+            var grid = new UiMeshGeometry(points, indices.ToArray());
+            var submerged = view with { Intensity = 0 };
+            byte[] Render(string suffix, UiMeshInstance instance)
+            {
+                var pixels = fixture.Capture(ui =>
+                {
+                    if (!ui.IsPresentationPass) return;
+                    var rect = new UiRect(0, 0, width, height);
+                    ui.GetWindowDrawList().AddRectFilled(rect, bed, ui.WhiteTextureId);
+                    var layer = new UiLayer3D(Matrix4x4.Identity) { Viewport = rect, DepthScopeId = 1 };
+                    if (!ui.BeginLayer("refraction", new(false, 1, default) { Scene3D = layer }))
+                        throw new InvalidOperationException("Missing refractive surface.");
+                    try { ui.SubmitMesh(grid, submerged, [instance], id); }
+                    finally { ui.EndLayer(); }
+                });
+                reference.Clear(bed);
+                reference.LightGrid = default;
+                reference.DrawMesh(grid, submerged, [instance], texture: image);
+                int wrong = Differences(pixels, reference.RgbaPixels, 3);
+                Console.WriteLine($"REFRACT {suffix} msaa={samples} vsSingleSample={wrong}");
+                if (samples == 1 && wrong > width * height / 200)
+                    throw new InvalidOperationException($"{suffix}: {wrong} refracted pixels outside tolerance.");
+                if (samples == 4)
+                {
+                    string name = $"bed-{suffix}";
+                    fixture.WriteCapturePng(Path.Combine(output, name + ".png"), pixels);
+                    BrowserMeshFixture.Write(output, name, width, height, bed, default, pixels, null, id, image,
+                        new UiMeshBatch(grid, submerged, [instance], id));
+                }
+                return pixels;
+            }
+            var material = UiMeshInstance.RefractiveWater(Matrix4x4.Identity, new(.05f, .32f, .5f, .25f), .7f, .125f);
+            var flat = Render("still", material with { Roughness = 0 });
+            var first = Render("waves", material);
+            var second = Render("phase", material with { Metallic = .1375f });
+            if (Differences(dark, flat, 15) < width * height / 2 ||
+                Differences(flat, first, 4) < width * height / 10 || Differences(first, second, 4) < width * height / 10)
+                throw new InvalidOperationException("Refraction must bend the bed as waves travel even without sunlight.");
+
+            // A sloping local crest changes reflection and refraction at the same position.
+            // Reuse exactly the same triangles for the level and sloping normal controls.
+            var slope = new Vector3[points.Length];
+            for (int i = 0; i < points.Length; i++)
+            {
+                var p = points[i].Position;
+                float rise = .12f * MathF.Exp(-2 * (p.X * p.X + p.Z * p.Z));
+                slope[i] = Vector3.Normalize(new(4 * p.X * rise, 1, 4 * p.Z * rise));
+                points[i] = points[i] with { Position = p with { Y = rise }, UV = new(1.25f + rise, 1) };
+            }
+            grid = new(points, grid.Indices);
+            var unbent = Render("raised", material with { Roughness = 0 });
+            for (int i = 0; i < points.Length; i++) points[i] = points[i] with { Normal = slope[i] };
+            grid = new(points, grid.Indices);
+            var bent = Render("disturbed", material with { Roughness = 0 });
+            if (Differences(unbent, bent, 4) < width * height / 30)
+                throw new InvalidOperationException("The local slope must bend the bed even in calm water.");
+
+            for (int i = 0; i < points.Length; i++)
+                points[i] = points[i] with { UV = new(points[i].Position.X, points[i].Position.Z) };
+            var original = sheet;
+            sheet = new(points, grid.Indices);
+            var disturbed = UiMeshInstance.DisturbedWater(Matrix4x4.Identity, water.Tint, 0, 0);
+            var crest = Picture("crest", view, disturbed);
+            var wind = Picture("crest-wind", view, disturbed with { Roughness = water.Roughness });
+            var still = Picture("crest-flat", view, water with { Roughness = 0 });
+            var sidelight = view with { ToLight = new(.85f, 1, .6f), Intensity = .7f };
+            var across = Picture("crest-side", sidelight, disturbed);
+            var opposite = Picture("crest-opposite", sidelight with { ToLight = new(-.85f, 1, .6f) }, disturbed);
+            var unlit = Picture("crest-unlit", sidelight with { Intensity = 0 }, disturbed);
+            int bright = 0, shaded = 0;
+            for (int i = 1; i < across.Length; i += 4)
+            {
+                if (across[i] > still[i] + 5) bright++;
+                if (across[i] < still[i] - 5) shaded++;
+            }
+            if (bright < 100 || shaded < 100 || Differences(across, opposite, 5) < 100 ||
+                Differences(unlit, still, 0) != 0)
+                throw new InvalidOperationException($"Local light must turn with the sun and vanish in darkness ({bright}, {shaded}).");
+            sheet = original;
+            if (Differences(crest, still, 5) < 100 || Differences(crest, wind, 5) < 100 ||
+                Differences(still, dark, 1) != 0)
+                throw new InvalidOperationException("A local slope must catch sunlight with or without wind.");
+        }
+
+        static int Differences(ReadOnlySpan<byte> a, ReadOnlySpan<byte> b, int threshold)
+        {
+            int count = 0;
+            for (int i = 0; i < a.Length; i += 4)
+                if (Math.Abs(a[i] - b[i]) > threshold || Math.Abs(a[i + 1] - b[i + 1]) > threshold ||
+                    Math.Abs(a[i + 2] - b[i + 2]) > threshold) count++;
+            return count;
         }
     }
 

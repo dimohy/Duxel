@@ -1,5 +1,7 @@
 using System.Numerics;
 using Duxel.Core;
+using Duxel.Vulkan;
+using System.Diagnostics;
 using static MeshSceneTests;
 
 /// <summary>Checks how long meshes stay in GPU memory after they leave the picture.</summary>
@@ -7,6 +9,7 @@ internal static class MeshMemoryTests
 {
     internal static void Run()
     {
+        SceneChanges();
         var everything = new Settings(Parts.All);
         var blocks = new Settings(Parts.Blocks);
         byte[] expected;
@@ -109,6 +112,88 @@ internal static class MeshMemoryTests
             Check(renderer.ValidationRefusedAllocations > 0, "allocations in the video memory were refused");
             Check(picture.AsSpan().SequenceEqual(expected), "the picture is the same when the video memory is full");
         }
+    }
+
+    private static void SceneChanges()
+    {
+        using var fixture = new PresentationReuseTests.Fixture(3, false, PresentationTestPlatform.CreatePixelSized(640, 480), 1, metrics: true);
+        var renderer = fixture.Renderer;
+        using var outdoor = new UiLightGrid(new(1, 8, 8, 8), new(2, 4, 4, 4));
+        using var house = new UiLightGrid(new(1, 8, 8, 8));
+        UiLightGrid?[] grids = [null, outdoor, house];
+        UiMeshGeometry[] models = [Cube, CreateBall(18, 12), Card];
+        var pixels = Enumerable.Repeat((byte)255, 16 * 16 * 4).ToArray();
+        var view = new UiMeshView(Matrix4x4.CreateOrthographic(8, 6, -10, 10), new(0, 0, 5), .5f, Vector3.UnitZ, .5f, Vector3.One, 0, default, 0);
+        int current = 0;
+        void Scene(UiImmediateContext ui)
+        {
+            if (!ui.IsPresentationPass) return;
+            var light = grids[current] is { } grid ? new UiLightGridView(grid) : default;
+            var layer = new UiLayer3D(Matrix4x4.Identity) { Viewport = new(0, 0, 640, 480), DepthScopeId = 1, LightGrid = light };
+            if (!ui.BeginLayer("switch", new(false, 1, default) { Scene3D = layer })) throw new InvalidOperationException();
+            ui.SubmitMesh(Cube, view, [new(Matrix4x4.CreateTranslation(-2, 0, 0), Vector4.One)], ui.WhiteTextureId);
+            var texture = current == 0 ? ui.WhiteTextureId : new UiTextureId((nuint)(410 + current));
+            ui.SubmitMesh(models[current], view, [new(Matrix4x4.Identity, Vector4.One)], texture);
+            ui.SubmitMesh(models[current], view, [new(Matrix4x4.CreateTranslation(2, 0, 0), Vector4.One)], texture);
+            ui.EndLayer();
+        }
+        var times = new List<double>();
+        VulkanSceneResources Frame(int slot, int elapsed = 16, bool measure = false)
+        {
+            current = slot;
+            renderer.ValidationAgeMeshes(elapsed);
+            long start = Stopwatch.GetTimestamp();
+            if (!fixture.Submit(Scene)) throw new InvalidOperationException("Expected a scene submission.");
+            if (measure) times.Add(Stopwatch.GetElapsedTime(start).TotalMicroseconds);
+            return renderer.CaptureSceneResources();
+        }
+        void Texture(int slot, bool load)
+        {
+            var id = new UiTextureId((nuint)(410 + slot));
+            fixture.Context.QueueTextureUpdate(load
+                ? new(UiTextureUpdateKind.Create, id, UiTextureFormat.Rgba8Unorm, 16, 16, pixels)
+                : new(UiTextureUpdateKind.Destroy, id, UiTextureFormat.Rgba8Unorm, 0, 0, ReadOnlyMemory<byte>.Empty));
+        }
+        Frame(0);
+        var start = Frame(0);
+        Check(start.Meshes.Count == 1 && start.Meshes.LastUploadBytes == 0, "three draws share a single resident mesh");
+        ulong peakPages = 0;
+        for (int round = 0; round <= 10; round++)
+        {
+            Texture(1, true);
+            var enter = Frame(1);
+            Texture(2, true);
+            var home = Frame(2);
+            var again = Frame(1, measure: round != 0);
+            if (enter.Meshes.Count != 2 || enter.LightGrids.Count != 1 || enter.LightGrids.PayloadBytes != (512 + 64) * 14 ||
+                enter.Textures.PayloadBytes != start.Textures.PayloadBytes + (ulong)pixels.Length ||
+                home.Meshes.Count != 3 || home.LightGrids.Count != 2 || home.Textures.Count != start.Textures.Count + 2 ||
+                home.Meshes.AllocatedBytes < home.Meshes.PayloadBytes || home.LightGrids.AllocatedBytes < home.LightGrids.PayloadBytes ||
+                again.Meshes.LastUploadBytes + again.LightGrids.LastUploadBytes + again.Textures.LastUploadBytes != 0)
+                throw new InvalidOperationException($"Resource reuse at round {round}: {enter}, {home}, {again}");
+            if (enter.Textures.LastUploadBytes != (ulong)pixels.Length || home.Textures.LastUploadBytes != (ulong)pixels.Length ||
+                enter.Meshes.LastUploadBytes == 0 || enter.LightGrids.LastUploadBytes == 0 ||
+                enter.MeshReuploadBytes != (round == 0 ? 0 : enter.Meshes.LastUploadBytes) ||
+                enter.LightReuploadBytes != (round == 0 ? 0 : enter.LightGrids.LastUploadBytes))
+                throw new InvalidOperationException($"Unexpected upload at round {round}: {enter}");
+            Texture(1, false);
+            Texture(2, false);
+            var exit = Frame(0);
+            var retired = Frame(0, 31_000);
+            if (exit.Textures.PendingReleaseBytes == 0 || exit.Meshes.Count != 3 ||
+                retired.Meshes.PendingReleaseBytes == 0 || retired.LightGrids.PendingReleaseBytes == 0)
+                throw new InvalidOperationException($"Missing deferred release: {exit}, {retired}");
+            for (int i = 0; i < 3; i++) Frame(0);
+            var clean = Frame(0);
+            if (clean.Meshes != start.Meshes || clean.Textures != start.Textures || clean.LightGrids != start.LightGrids)
+                throw new InvalidOperationException($"Scene resources grew at round {round}: {start} -> {clean}");
+            if (round == 0) peakPages = clean.SharedBufferPageBytes;
+            if (clean.SharedBufferPageBytes > peakPages) throw new InvalidOperationException("Shared backing pages grew.");
+            if (round > 0) Console.WriteLine(FormattableString.Invariant(
+                $"SCENE {round} afterExpiry={clean.Meshes.PayloadBytes}/{clean.Textures.PayloadBytes}/{clean.LightGrids.PayloadBytes} pages={clean.SharedBufferPageBytes} reupload={enter.MeshReuploadBytes}/{enter.LightReuploadBytes} pending={retired.Meshes.PendingReleaseBytes}/{exit.Textures.PendingReleaseBytes}/{retired.LightGrids.PendingReleaseBytes} reentryUs={times[^1]:F2}"));
+        }
+        times.Sort();
+        Console.WriteLine(FormattableString.Invariant($"PASS 10 scene cycles, no retained growth, warm re-entry P95={times[9]:F2} us, no re-entry uploads"));
     }
 
     private static void DrawMeshes(UiImmediateContext ui, UiMeshGeometry[] meshes)

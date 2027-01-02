@@ -1,4 +1,5 @@
 using System.Buffers;
+using System.Numerics;
 using Duxel.Core;
 using Duxel.Metal;
 
@@ -18,6 +19,8 @@ internal static class MetalControlPlanTests
 
     internal static void Run(Action<bool,string> check)
     {
+        DrawablePressure(check);
+        CameraPasses(check);
         // A title is sampled at its final pixel coordinates. White pixels
         // surrounding this atlas entry must not bleed into its edges.
         var mask = new UiSvgRaster(5,1,new byte[] { 0,0,0,255, 0,0,0,0, 0,0,0,200, 0,0,0,40, 0,0,0,255 });
@@ -233,5 +236,161 @@ internal static class MetalControlPlanTests
                 UiPooledList<UiTextureUpdate>.RentAndCopy(Array.Empty<UiTextureUpdate>()));
             controls.Plan(data,surface,new(96,64),capture,default);
         }
+    }
+
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Interoperability", "CA1416",
+        Justification = "Exercises only managed planning and value types nested in the macOS backend. No device is created.")]
+    private static void DrawablePressure(Action<bool,string> check)
+    {
+        check(MetalRendererBackend.UseMailbox(null, false) && !MetalRendererBackend.UseMailbox(null, true),
+            "Metal resolves live 3D frames directly and keeps the 2D presenter");
+        check(MetalRendererBackend.UseMailbox("1", true) && !MetalRendererBackend.UseMailbox("0", false),
+            "Both Metal presentation strategies can be selected for comparison");
+        var budget = new MetalRendererBackend.DrawableBudget();
+        var small = new PlatformSize(1280,720);
+        var wide = new PlatformSize(3440,1440);
+        const double tick = .01;
+        MetalNative.Stats sample = new() { QueueInterval = tick, PresentedInterval = tick, GpuUs = 3300 };
+
+        void Feed(int count)
+        {
+            for (int i = 0; i < count; i++)
+            {
+                sample.Presented++;
+                budget.Record(in sample);
+            }
+        }
+
+        check(!budget.Begin(small, tick), "Metal starts with room for three drawables");
+        Feed(23);
+        check(!budget.Begin(small, tick), "Brief bursts do not shorten the drawable queue");
+        Feed(1);
+        check(budget.Begin(small, tick), "A steady, light camera can present one refresh earlier");
+        sample.PresentedInterval = 2 * tick;
+        Feed(1);
+        budget.Record(in sample);
+        check(budget.Begin(small, tick), "Reading one late display notification twice does not count as two misses");
+        Feed(1);
+        check(!budget.Begin(small, tick), "Repeated misses restore a third drawable");
+        sample.PresentedInterval = tick;
+        Feed(32);
+        check(!budget.Begin(small, tick), "The queue stays stable while recovering from misses");
+        Feed(96);
+        check(budget.Begin(small, tick) && !budget.Begin(wide, tick), "Resizing discards earlier timing evidence");
+        sample.GpuUs = 6600;
+        Feed(90);
+        check(!budget.Begin(wide, tick), "Heavy GPU work keeps triple buffering even at the display rate");
+        sample.GpuUs = 3400;
+        sample.QueueInterval = 1d / 30;
+        Feed(60);
+        check(!budget.Begin(wide, tick), "Idle 30 Hz simulation is not evidence of full-rate rendering");
+        sample.QueueInterval = tick;
+        Feed(30);
+        check(budget.Begin(wide, tick), "Queue length follows observed work and not a fixed pixel limit");
+        sample.GpuUs = 6300;
+        Feed(1);
+        check(!budget.Begin(wide, tick), "A heavier scene restores the queue before waiting for misses");
+        sample.GpuUs = 3400;
+        Feed(120);
+        check(budget.Begin(wide, tick) && !budget.Begin(wide, tick / 2), "A new display invalidates the old cadence");
+        budget.Begin(small, tick);
+        Feed(30);
+        check(budget.Begin(small, tick) && !budget.Begin(small, 0), "Unsynced or unmeasured output returns to normal");
+        Feed(60);
+        check(!budget.Begin(small, 0), "An unknown refresh period cannot qualify a camera");
+
+        // At a steady 100 Hz, the last display was at 7.0 and the most
+        // recent queue operation came 3 ms later. Only long queues need a delay.
+        budget.Begin(wide, tick);
+        sample = new() { QueueTime = 7.003, QueueInterval = tick, GpuUs = 5700,
+            PresentedTime = 7, PresentedInterval = tick, DisplayLatency = .027 };
+        Feed(1);
+        check(budget.AcquireAt == 0, "One display sample cannot set a deadline");
+        Feed(6);
+        check(Math.Abs(budget.AcquireAt - 7.016) < 1e-9, "Submit later in a fixed refresh cycle with three queued images");
+        sample.QueueTime = 7.013;
+        Feed(1);
+        check(Math.Abs(budget.AcquireAt - 7.026) < 1e-9, "A delayed presentation callback retains the display phase");
+        sample.GpuUs = 9600;
+        Feed(1);
+        check(budget.AcquireAt == 0, "Do not hold back a saturated GPU");
+        sample.GpuUs = 5700;
+        sample.DisplayLatency = .017;
+        Feed(6);
+        check(budget.AcquireAt == 0, "A short queue does not need another timer");
+        sample.DisplayLatency = .027;
+        sample.QueueInterval = .033;
+        Feed(6);
+        check(budget.AcquireAt == 0, "Do not delay an idle frame");
+        sample.QueueInterval = tick;
+        Feed(6);
+        check(budget.AcquireAt > 0, "Resume pacing after idle");
+        budget.Begin(small, tick);
+        check(budget.AcquireAt == 0, "Resizing clears the pending timer");
+        Feed(6);
+        budget.Begin(small, 0);
+        check(budget.AcquireAt == 0, "Never wait on the previous display after a mode change");
+    }
+
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Interoperability", "CA1416",
+        Justification = "Exercises only managed planning and value types nested in the macOS backend. No device is created.")]
+    private static void CameraPasses(Action<bool,string> check)
+    {
+        var viewport = new UiRect(0,0,96,64);
+        UiMeshVertex Corner(float x, float y) => new(new(x,y,0), Vector3.UnitZ, new(x,y), new(255,255,255));
+        var triangle = new UiMeshGeometry([Corner(0,0),Corner(1,0),Corner(0,1)], [0u,1,2]);
+        var view = new UiMeshView(Matrix4x4.Identity, default,.5f,Vector3.UnitY,1,Vector3.One,0,default,0);
+        var model = new UiMeshBatch(triangle,view,[new(Matrix4x4.Identity, Vector4.One)]);
+        byte[] rgba = new byte[67 * 4];
+        Array.Fill(rgba, (byte)255);
+        var texture = new UiTextureUpdate(UiTextureUpdateKind.Create, new(201), UiTextureFormat.Rgba8Unorm, 67, 1, rgba);
+        check(UiTextureLayout.IsOpaqueRgba8(texture) && model.IsSolid(true) && !model.IsSolid(false),
+            "Complete opaque RGBA data can eliminate the cutout shader");
+        foreach (int offset in new[] { 3, rgba.Length-1 })
+        {
+            rgba[offset] = 254;
+            check(!UiTextureLayout.IsOpaqueRgba8(texture), "Even one translucent texel requires the cutout shader");
+            rgba[offset] = 255;
+        }
+        check(!UiTextureLayout.IsOpaqueRgba8(texture with { RegionWidth = 40 }) &&
+            !UiTextureLayout.IsOpaqueRgba8(texture with { RgbaPixels = default }),
+            "Neither an atlas region nor an empty allocation proves opacity");
+        var projected = new UiMeshBatch(triangle,view,[new(Matrix4x4.Identity, Vector4.One, Shader: UiMeshShader.Shadow)]);
+        check(!projected.IsSolid(true), "Projected shadows still blend over opaque textures");
+        bool Prepare(int count, Action<UiDrawListBuilder>? before = null, Action<UiDrawListBuilder>? after = null,
+            bool shared = false)
+        {
+            var builder = new UiDrawListBuilder(viewport);
+            builder.AddRectFilled(viewport, new(40,60,80), new(1));
+            builder.FlushCurrentDrawList();
+            for (int i = 0; i < count; i++)
+            {
+                builder.SetLayerScene3D(new UiLayer3D(Matrix4x4.Identity) { Viewport = viewport, DepthScopeId = shared && i > 0 ? 2 : i+1 });
+                builder.AddDrawCmd(); // AppKit players may start the layer with an empty clip command.
+                before?.Invoke(builder);
+                builder.AddMesh(model);
+                builder.AddMesh(model);
+                after?.Invoke(builder);
+                builder.FlushCurrentDrawList();
+            }
+            using var data = new UiDrawData(new(96,64),default,new(1,1),0,0,builder.Build(),
+                UiPooledList<UiTextureUpdate>.RentAndCopy(Array.Empty<UiTextureUpdate>()));
+            Span<MetalRendererBackend.CameraRange> cameras = stackalloc MetalRendererBackend.CameraRange[MetalRendererBackend.CameraCapacity];
+            int views = MetalRendererBackend.PlanCameras(data.DrawLists, cameras);
+            if (views == 0) return false;
+            check(views == (shared ? 2 : count) && cameras[0].Start == 1 && cameras[views - 1].End == data.DrawLists.Count &&
+                cameras[0].Viewport == viewport && (views == 1 || cameras[0].End == cameras[1].Start),
+                "Metal composites each prepared view once in its original order");
+            return true;
+        }
+
+        check(Prepare(1) && Prepare(2), "Metal keeps one UI pass for independent sky and world layers");
+        check(Prepare(4, shared: true), "Metal shares depth for nearby, distant and transparent geometry after the sky");
+        check(!Prepare(0) && !Prepare(3), "Metal bounds temporary cameras and leaves ordinary UI alone");
+        check(!Prepare(1, b => b.AddCallback((_,_) => { })), "An empty callback still orders the Metal layers");
+        check(!Prepare(1, after: b => b.AddRectFilled(viewport, new(1,2,3), new(1))),
+            "A depth layer mixing mesh and 2D draws stays sequential");
+        check(!Prepare(1, after: b => b.AddMesh(new UiMeshBatch(triangle,view with { Eye = Vector3.UnitZ },
+            [new(Matrix4x4.Identity, Vector4.One)]))), "Distinct camera views in one layer stay sequential");
     }
 }

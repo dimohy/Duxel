@@ -66,6 +66,34 @@ Mac 갤러리의 **설정 → Liquid Glass 위젯 그리기**에서 **AppKit**�
 
 현재 AppKit 호스트는 시스템 제목 표시줄이 있는 독립 창을 지원합니다. 사용자 지정 제목 표시줄, 소유 창에 종속된 창, 화면 캡처 제외, 트레이 아이콘은 지원하지 않습니다.
 
+## 게임에서 시점 조작과 깊이 검사하기
+
+`Window.RelativePointer`에 `UiRelativePointer`를 연결하고, 플레이어가 시점을 조작하는 동안 `Enabled`를 켜세요. 활성 창 안에서 마우스 오른쪽 버튼을 누르면 화면 가장자리에 걸리지 않고 시점을 돌릴 수 있습니다. 매 프레임 `Read(out bool cancelled)`를 한 번 호출해 이동량을 읽습니다. 버튼을 놓으면 커서가 다시 나타납니다. 다른 창으로 전환하거나 `Enabled`를 끄면 아직 읽지 않은 이동량도 사라집니다.
+
+Metal은 연속된 메시 레이어의 깊이 범위, 뷰·투영 행렬, 뷰포트, 클리핑 영역과 이동량이 같으면 깊이 값을 공유합니다. 새 그림자 맵이나 조명 격자가 필요하거나 후처리 효과를 적용할 때는 별도로 그립니다. 하늘처럼 깊이를 따로 처리할 때는 `DepthScopeId`를 다르게 지정하세요.
+
+주사율이 고정된 모니터에서 3D 게임을 실행할 때 `Window.VSync`와 `Renderer.CollectFrameMetrics`를 켜면 Metal이 화면 표시 지연을 줄이도록 대기열을 조절합니다. GPU가 매번 다음 화면 갱신 전에 충분히 일찍 작업을 마치면 화면 표시용 버퍼를 3개에서 2개로 줄입니다. GPU 처리 시간이 늘거나 화면 갱신을 여러 차례 놓치거나 창 크기가 바뀌면 다시 3개를 씁니다. 주사율이 일정하지 않거나 확인할 수 없으면 기본 설정을 유지합니다. `MaxFramesInFlight`를 1로 지정하면 버퍼 2개를 계속 씁니다.
+
+버퍼 3개를 쓰면 화면이 두 번 갱신되고 나서야 앞서 제출한 프레임이 보일 때가 있습니다. 이런 지연이 계속되면 Duxel은 Metal이 보고한 표시 시각을 기준으로 다음 버퍼를 받기 전에 잠시 기다립니다. 게임이 화면을 드물게 갱신하거나 GPU 처리 시간이 한 주기에 가까워지면 추가로 기다리지 않습니다.
+
+사용하는 Mac에서 표시 지연과 전력 사용량을 비교하려면 게임을 실행하기 전에 `DUXEL_METAL_ALIGN=0`을 설정하세요. 버퍼 수는 계속 조절하되 타이머로 기다리는 기능만 끕니다. 타이머에 오류가 생겨도 Metal이 버퍼를 제공하는 대로 화면을 계속 그립니다.
+
+저장소 루트에서 다음 명령을 실행하세요. 마우스 입력을 검사하는 동안에는 검사 창을 활성 상태로 유지하세요. 두 번째와 세 번째 명령은 프레임 타이머를 검사합니다. 또 메시 그리기를 미리 준비하는 기능을 켜고 끈 상태에서 가까운 물체가 먼 물체를 가리는지, 깊이를 분리한 화면과 후처리 효과가 제대로 표시되는지 검사합니다. 마지막 명령은 Core Text가 비트맵 메모리를 재사용할 때 앞서 그린 글자의 픽셀이 그대로 유지되는지 확인합니다.
+
+```bash
+bash run-gallery-macos.sh --verify-relative-pointer
+DUXEL_METAL_PREPARE_MESHES=1 bash run-gallery-macos.sh --verify-mesh-depth
+DUXEL_METAL_PREPARE_MESHES=0 bash run-gallery-macos.sh --verify-mesh-depth
+bash run-gallery-macos.sh --verify-text-raster
+```
+
+앱을 숨기거나 창을 최소화하면 Duxel은 화면 그리기를 멈춥니다. 스테이지 매니저에서 최소화 버튼을 눌러 창이 작은 미리 보기로 바뀔 때도 마찬가지입니다. 키보드 포커스만 다른 창으로 옮기면 그리기를 계속합니다. 화면을 그릴 수 없을 때도 UI 스레드에서 처리해야 하는 요청은 `DuxelFrameOptions.SurfaceUnavailable`에서 처리하세요. 새 요청이 오면 `DuxelApp.RequestFrame()`을 호출합니다. 창을 복원하면 다시 화면을 그립니다.
+
+`bash run-gallery-macos.sh --verify-hidden-window`는 앱을 숨긴 뒤 요청에 응답하고 화면을 복원하는지, 다시 숨긴 상태에서 종료할 수 있는지 검사합니다. 최소화 방식에 따라 다음 옵션을 사용하세요. 검사 도구는 시스템 설정을 바꾸지 않습니다.
+
+- 스테이지 매니저가 켜져 있으면 `--verify-stage-manager`를 사용하세요. 이 검사는 다른 창으로 포커스를 옮긴 뒤에도 화면을 계속 그리는지 확인하고, 최소화와 복원 전후에 테스트 창이 실제로 차지하는 화면 너비를 비교합니다.
+- 창이 Dock으로 내려가는 환경에서는 `--verify-minimized`를 사용하세요. AppKit이 창의 최소화 상태를 확인해야 통과합니다.
+
 ## AppKit과 화면 비교하기
 
 macOS 27에서 Xcode 또는 Command Line Tools의 27 SDK를 선택합니다. 앱을 빌드할 때 네이티브 라이브러리와 앱 실행 파일이 참조하는 SDK를 맞춥니다. 먼저 `xcrun --sdk macosx --show-sdk-version`으로 확인하세요. 실제 창이 활성 상태를 유지하도록 두고 저장소 루트에서 아래 명령을 실행하세요.
@@ -94,6 +122,10 @@ bash scripts/Test-MacControls.sh artifacts/mac-typography --typography
 DUXEL_MOTION_DISPLAY=1 DUXEL_MOTION_PAIR=1 bash run-gallery-macos.sh --verify-motion artifacts/mac-motion-dark dark
 dotnet run --file tests/Duxel.MacOS.App.Tests/CompareMotion.cs -- artifacts/mac-motion-dark
 ~~~
+
+두 번 모두 실행 스크립트로 빌드한 앱을 사용하세요. macOS에서는 실행 파일에 기록된 SDK 버전에 따라 AppKit 슬라이더의 배치가 달라질 수 있습니다. DLL을 `dotnet`으로 바로 실행하면 앱 실행 파일과 다른 SDK가 적용될 수 있습니다.
+
+비교 명령 끝에 `--timeline artifacts/motion.tsv`를 붙이면 스위치, 유리 버튼, 슬라이더가 바뀌는 시점을 양쪽에서 각각 기록합니다. 새 파일 경로를 지정하세요. 시간은 누른 순간부터 밀리초 단위로 잽니다. `solidCenter`와 `solidWidthPt`는 스위치 손잡이에서 흰 부분의 중심과 너비를 포인트 단위로 나타냅니다. 손잡이가 투명해지면 값을 비워 둡니다. `accentEnd`는 슬라이더에서 강조색이 보이는 끝점입니다. RGB 값과 가장자리 밝기는 정해진 위치에서 측정합니다. 이 기록은 비교 점수에 영향을 주지 않습니다. 녹화 폴더의 `display.tsv`에는 ScreenCaptureKit이 온전한 프레임을 전달할 때마다 해당 프레임이 표시된 시각을 초 단위로 기록합니다. 위젯이 그대로인 프레임도 포함합니다.
 
 [CompareMotion.cs](../tests/Duxel.MacOS.App.Tests/CompareMotion.cs)는 누르기, 놓기, 끌기 등 열 가지 동작을 비교합니다. 양쪽 중 한 곳이라도 바뀐 픽셀을 대상으로 각 프레임이 실제로 표시된 시간만큼 가중치를 줍니다. 두 위젯 사이의 시간 차이를 유지하고 동작이 끝난 뒤의 대기 시간은 뺍니다. 정지 화면과 별개로 각 동작이 99.9% 이상이어야 통과합니다. 별도로 녹화한 두 폴더를 비교 도구에 전달하면 두 녹화의 AppKit 기준 화면끼리 비교해 반복 측정 편차를 확인할 수 있습니다.
 

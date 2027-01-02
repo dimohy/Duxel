@@ -1,4 +1,5 @@
 #import "Metal.h"
+#include "FrameTimer.h"
 
 @implementation DXImage
 @end
@@ -131,6 +132,7 @@ void *dm_create(void *layer, const char *source, int frames, uintptr_t white, ui
                 int profile, int *features, char *message, int capacity) {
     @autoreleasepool {
         DXMetal *r = [DXMetal new];
+        r->frameTimer = DXTimerNew;
         r.layer = (__bridge CAMetalLayer *)layer;
         r.gpu = MTLCreateSystemDefaultDevice();
         if (!r.gpu) { describe(@"No Metal device.",message,capacity); return NULL; }
@@ -196,6 +198,7 @@ void dm_dispose(void *ptr) {
         // libdispatch requires the initial permit count when disposing a semaphore.
         for (int i=0;i<r.ring.count;i++) dispatch_semaphore_signal(r.available);
         dispatch_sync(r.presenter, ^{});
+        if (r->frameTimer >= 0) close(r->frameTimer);
         r.layer.device = nil;
     }
 }
@@ -212,11 +215,18 @@ int dm_current(void *ptr, int width, int height, DXStats *stats) {
     }
 }
 
-int dm_begin(void *ptr, int vsync, int samples, int mode, int *width, int *height) {
+int dm_begin(void *ptr, int vsync, int samples, int mode, double acquireAt, int *width, int *height) {
     @autoreleasepool {
         DXMetal *r = metal(ptr);
         if (r.failure) return -1;
         dispatch_semaphore_wait(r.available,DISPATCH_TIME_FOREVER);
+        if (acquireAt > 0 && vsync && mode == DXDirect && r.ring.count > 1 && r->frameTimer != DXTimerDisabled) {
+            double now = CACurrentMediaTime();
+            int error = dx_waitForFrame(&r->frameTimer, acquireAt - now);
+            if (error) NSLog(@"Duxel: frame timer disabled (%d). Continuing with Metal drawable pacing.", error);
+            if (r.trace) fprintf(stderr, "[metal-alignment] %lu %.4f %d\n",
+                                 (unsigned long)r.frame, (CACurrentMediaTime()-now)*1000, error);
+        }
         int acquired = acquireSurface(r,mode,vsync,width,height);
         if (acquired<=0) { dispatch_semaphore_signal(r.available); return acquired; }
         r.command = [r.queue commandBuffer];
@@ -269,6 +279,7 @@ int dm_end(void *ptr, uint8_t *rgba, int length, DXStats *stats) {
         }
         if (r.canvas && r.drawable && copyCanvas(r,cmd,r.canvas,r.drawable.texture,&r->outlines)<0) return -1;
         NSUInteger frame = ++r.frame;
+        if (r.trace) fprintf(stderr,"[metal-upload] %lu %lu\n",(unsigned long)frame,(unsigned long)r.pages.uploaded);
         [cmd addCompletedHandler:^(id<MTLCommandBuffer> buffer) {
             if (buffer.status == MTLCommandBufferStatusError) r.failure = buffer.error.localizedDescription;
             if (r.profile || r.trace) {

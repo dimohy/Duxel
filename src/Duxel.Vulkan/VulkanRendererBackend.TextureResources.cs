@@ -1,5 +1,4 @@
 using System.Collections.Generic;
-using System.Numerics;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using Duxel.Core;
@@ -239,7 +238,10 @@ public sealed unsafe partial class VulkanRendererBackend
             var resource = AcquireTextureResource(update, preferHostTransfer, out var layout, out var hostTransfer);
             _textures.Add(update.TextureId, resource);
             if (hostTransfer)
+            {
                 UploadNewTextureFromHost(resource.Image, update);
+                if (_profilingEnabled) _textureUploadBytes += (ulong)StagingBytes(update);
+            }
             else
                 UploadTextureData(resource.Image, update, layout);
             RecordOpaqueMaterialTexture(in update);
@@ -262,36 +264,8 @@ public sealed unsafe partial class VulkanRendererBackend
 
     private void RecordOpaqueMaterialTexture(in UiTextureUpdate update)
     {
-        if (update.Format != UiTextureFormat.Rgba8Unorm || !update.CoversEntireTexture
-            || IsFontTextureId(update.TextureId))
-        {
-            return;
-        }
-
-        if (HasOpaqueAlpha(update.RgbaPixels.Span))
+        if (!IsFontTextureId(update.TextureId) && UiTextureLayout.IsOpaqueRgba8(update))
             _knownOpaqueMaterialTextures.Add(update.TextureId);
-    }
-
-    private static bool HasOpaqueAlpha(ReadOnlySpan<byte> pixels)
-    {
-        var index = 0;
-        if (Vector.IsHardwareAccelerated)
-        {
-            var rgba = MemoryMarshal.Cast<byte, uint>(pixels);
-            var opaque = new Vector<uint>(BitConverter.IsLittleEndian ? 0xff000000u : 0x000000ffu);
-            var width = Vector<uint>.Count;
-            for (; index <= rgba.Length - width; index += width)
-            {
-                var values = new Vector<uint>(rgba[index..]);
-                if (!Vector.EqualsAll(values & opaque, opaque))
-                    return false;
-            }
-        }
-
-        for (var alpha = index * 4 + 3; alpha < pixels.Length; alpha += 4)
-            if (pixels[alpha] != byte.MaxValue)
-                return false;
-        return true;
     }
 
     private static void ValidateTextureUpdateRegion(UiTextureUpdate update)
@@ -362,7 +336,8 @@ public sealed unsafe partial class VulkanRendererBackend
             view = CreateImageView(image, format, components);
             var slotIndex = AllocateBindlessTextureSlot(view, isFontTexture);
             return new TextureResource(image, memory, view, slotIndex, update.Width, update.Height,
-                format, allocationBytes, reusableText, textMemory, glyphAlpha);
+                format, allocationBytes, reusableText, textMemory, glyphAlpha,
+                (ulong)GetExpectedTextureDataSize(update.Format, update.Width, update.Height) * (NeedsGlyphMask(update) ? 2u : 1u));
         }
         catch
         {
@@ -732,6 +707,7 @@ public sealed unsafe partial class VulkanRendererBackend
 
     private void CopyTexturePixels(in UiTextureUpdate update, Span<byte> destination)
     {
+        if (_profilingEnabled) _textureUploadBytes += (ulong)destination.Length;
         if (NeedsGlyphMask(update))
         {
             var coverage = update.RgbaPixels.Span;

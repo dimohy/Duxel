@@ -4,9 +4,9 @@
 
 ## 앱에 넣을 테마 선택하기
 
-[0.7.11 패키지](#0711-패키지)로 프로젝트 SDK와 공통 위젯을 사용할 수 있습니다.
+[0.7.17 패키지](#0717-패키지)로 프로젝트 SDK와 공통 위젯을 사용할 수 있습니다.
 
-앱의 `Microsoft.NET.Sdk` 프로젝트에서 `<Project>` 바로 아래에 한 줄을 추가하세요. C#만 쓴다면 `<Sdk Name="Duxel.App" Version="0.7.11" />`를, [YAML도 쓴다면](dsl.ko.md#공통-위젯으로-시작하기) `<Sdk Name="Duxel.Dsl" Version="0.7.11" />`를 추가합니다. 둘 중 하나만 사용합니다.
+앱의 `Microsoft.NET.Sdk` 프로젝트에서 `<Project>` 바로 아래에 한 줄을 추가하세요. C#만 쓴다면 `<Sdk Name="Duxel.App" Version="0.7.17" />`를, [YAML도 쓴다면](dsl.ko.md#공통-위젯으로-시작하기) `<Sdk Name="Duxel.Dsl" Version="0.7.17" />`를 추가합니다. 둘 중 하나만 사용합니다.
 
 | 대상 | 기본 테마와 패키지 | 실행 환경 |
 | --- | --- | --- |
@@ -40,8 +40,8 @@ YAML에서는 `using`과 접두사를 생략하고 `Column`, `Text`, `Switch`처
 갤러리처럼 여러 테마를 지원하려면 기본 테마에 더해 사용할 패키지만 같은 버전으로 참조하세요. 예를 들어 Windows 앱의 `<ItemGroup>`에 아래 두 줄을 넣으면 세 테마를 선택할 수 있습니다.
 
 ~~~xml
-<PackageReference Include="Duxel.Material3" Version="0.7.11" />
-<PackageReference Include="Duxel.LiquidGlass" Version="0.7.11" />
+<PackageReference Include="Duxel.Material3" Version="0.7.17" />
+<PackageReference Include="Duxel.LiquidGlass" Version="0.7.17" />
 ~~~
 
 빌드할 때 소스 생성기가 앱이 참조한 테마를 등록합니다. 선택 목록은 `Widget.Themes`에서 가져오고 초기값은 `Widget.DefaultTheme`으로 정하세요. 다음 예제에서는 `view`를 한 번만 만들고 사용자가 선택한 이름을 `Choose`에 전달합니다. 기존 입력값과 콜백을 유지합니다.
@@ -161,15 +161,16 @@ var status = Dux.InlineText([
 
 [서식 있는 라벨을 적용한 API 레퍼런스](images/gallery-codeeditor-reference.ko.png) · [라벨 구현](../src/Duxel.Core/UiInlineText.cs)
 
-## 0.7.11 패키지
+## 0.7.17 패키지
 
 | 용도 | 패키지 ID |
 | --- | --- |
-| 공통 런타임 | [`Duxel.App`](https://www.nuget.org/packages/Duxel.App/0.7.11) |
-| 플랫폼 호스트 | [`Duxel.Windows.App`](https://www.nuget.org/packages/Duxel.Windows.App/0.7.11), [`Duxel.Linux.App`](https://www.nuget.org/packages/Duxel.Linux.App/0.7.11), [`Duxel.Browser.App`](https://www.nuget.org/packages/Duxel.Browser.App/0.7.11) (.NET 11) |
-| 선택형 위젯 세트 | [`Duxel.Fluent2`](https://www.nuget.org/packages/Duxel.Fluent2/0.7.11), [`Duxel.Material3`](https://www.nuget.org/packages/Duxel.Material3/0.7.11), [`Duxel.LiquidGlass`](https://www.nuget.org/packages/Duxel.LiquidGlass/0.7.11) |
-| 갤러리 | [`Duxel.Gallery`](https://www.nuget.org/packages/Duxel.Gallery/0.7.11), [`Duxel.Gallery.Linux`](https://www.nuget.org/packages/Duxel.Gallery.Linux/0.7.11) |
-| YAML 컴파일러 | [`Duxel.Dsl`](https://www.nuget.org/packages/Duxel.Dsl/0.7.11) |
+| 공통 런타임 | [`Duxel.App`](https://www.nuget.org/packages/Duxel.App/0.7.17) |
+| 플랫폼 호스트 | [`Duxel.Windows.App`](https://www.nuget.org/packages/Duxel.Windows.App/0.7.17), [`Duxel.Linux.App`](https://www.nuget.org/packages/Duxel.Linux.App/0.7.17), [`Duxel.MacOS.App`](https://www.nuget.org/packages/Duxel.MacOS.App/0.7.17), [`Duxel.Browser.App`](https://www.nuget.org/packages/Duxel.Browser.App/0.7.17) (.NET 11) |
+| 음성 인식 | [`Duxel.Speech`](https://www.nuget.org/packages/Duxel.Speech/0.7.17) |
+| 선택형 위젯 세트 | [`Duxel.Fluent2`](https://www.nuget.org/packages/Duxel.Fluent2/0.7.17), [`Duxel.Material3`](https://www.nuget.org/packages/Duxel.Material3/0.7.17), [`Duxel.LiquidGlass`](https://www.nuget.org/packages/Duxel.LiquidGlass/0.7.17) |
+| 갤러리 | [`Duxel.Gallery`](https://www.nuget.org/packages/Duxel.Gallery/0.7.17), [`Duxel.Gallery.Linux`](https://www.nuget.org/packages/Duxel.Gallery.Linux/0.7.17) |
+| YAML 컴파일러 | [`Duxel.Dsl`](https://www.nuget.org/packages/Duxel.Dsl/0.7.17) |
 
 앱의 `Design`에 `Material3Theme.Light` 또는 `Material3Theme.Dark`를 지정합니다. 색 구성표를 바꾸려면 `Material3Theme.Create`, 일부 위젯에만 테마를 적용하려면 `Material3Theme.Scope`를 쓰세요. [Material 3 구성요소와 동작](material3-coverage.ko.md)
 

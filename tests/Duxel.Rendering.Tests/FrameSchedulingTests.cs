@@ -7,6 +7,21 @@ internal static class FrameSchedulingTests
         var state = new UiState();
         state.BeginFrame();
         check(state.GetScheduledFrameWaitMilliseconds(0) == Timeout.Infinite, "no scheduled work waits for external events");
+        check(state.GetFrameDelayMilliseconds(10, -1) == -1 && state.GetFrameDelayMilliseconds(10, 400) == 400,
+            "without UI work the renderer may sleep indefinitely or wake for cleanup");
+        state.ScheduleFrameAt(70);
+        check(state.GetFrameDelayMilliseconds(10, 400) == 400 && state.GetFrameDelayMilliseconds(10, -1) == 60000,
+            "a distant UI deadline never postpones mesh cleanup");
+        state.ScheduleFrameAt(10.1);
+        check(Math.Abs(state.GetFrameDelayMilliseconds(10, 400) - 100) < 1e-9,
+            "an earlier UI deadline wins over cleanup");
+        state.ScheduleFrameAt(10.00025);
+        check(Math.Abs(state.GetFrameDelayMilliseconds(10, 400) - .25) < 1e-9 && state.GetScheduledFrameWaitMilliseconds(10) == 1,
+            "submillisecond animation survives until the host requires integer milliseconds");
+        state.ScheduleFrameAt(10);
+        check(state.GetFrameDelayMilliseconds(10, 400) == 0 && state.GetFrameDelayMilliseconds(10, -1) == 0,
+            "an immediate frame is distinct from an absent deadline");
+        state.BeginFrame();
         state.ScheduleFrameAt(3);
         state.ScheduleFrameAt(2);
         state.ScheduleFrameAt(4);

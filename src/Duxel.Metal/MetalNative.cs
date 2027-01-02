@@ -8,7 +8,7 @@ namespace Duxel.Metal;
 [SupportedOSPlatform("macos")]
 internal static unsafe partial class MetalNative
 {
-    internal enum SurfaceMode { Direct, Mailbox, Retained }
+    internal enum SurfaceMode { Direct, Mailbox, Retained, DirectLowLatency }
     internal const string Library = "libDuxelMac.dylib";
     [StructLayout(LayoutKind.Sequential)]
     internal struct Stats
@@ -17,7 +17,7 @@ internal static unsafe partial class MetalNative
         internal ulong Uploaded, Presented;
         internal int Draws, Samples;
         internal ulong Queued;
-        internal double QueueTime, QueueInterval;
+        internal double QueueTime, QueueInterval, PresentedTime, DisplayLatency;
     }
 
     [StructLayout(LayoutKind.Sequential)]
@@ -40,7 +40,7 @@ internal static unsafe partial class MetalNative
     [LibraryImport(Library)] internal static partial void dm_error(nint device, byte* message, int capacity);
     [LibraryImport(Library)] internal static partial int dm_current(nint device, int width, int height, out Stats stats);
     [LibraryImport(Library)] internal static partial int dm_highlight(nint device, UiRect* areas, int count);
-    [LibraryImport(Library)] internal static partial int dm_begin(nint device, int vsync, int samples, SurfaceMode mode, out int width, out int height);
+    [LibraryImport(Library)] internal static partial int dm_begin(nint device, int vsync, int samples, SurfaceMode mode, double acquireAt, out int width, out int height);
     [LibraryImport(Library)] internal static partial void dm_abort(nint device);
     [LibraryImport(Library)] internal static partial int dm_texture(nint device, nuint id, int kind, int format, int width,
         int height, int x, int y, int w, int h, byte* pixels, int bytes, int flags);

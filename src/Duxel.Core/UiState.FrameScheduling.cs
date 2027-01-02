@@ -15,22 +15,27 @@ public sealed partial class UiState
         if (NextScheduledFrameTimeSeconds is not { } previous || timeSeconds < previous)
             NextScheduledFrameTimeSeconds = timeSeconds;
     }
-    /// <summary>Returns0 when due, a rounded-up timeout, or-1 when no deadline is scheduled.</summary>
+    /// <summary>Returns 0 when due, a rounded-up timeout, or -1 when no deadline is scheduled.</summary>
     public int GetScheduledFrameWaitMilliseconds(double nowSeconds)
+        => (int)Math.Ceiling(GetFrameDelayMilliseconds(nowSeconds));
+
+    // The browser schedules fractional animation intervals and wakes for renderer maintenance too.
+    // Round only at the boundary of a host that requires an integer timeout.
+    internal double GetFrameDelayMilliseconds(double nowSeconds, double maintenance = Timeout.Infinite)
     {
         if (!double.IsFinite(nowSeconds) || nowSeconds < 0)
             throw new ArgumentOutOfRangeException(nameof(nowSeconds));
+        double wait = maintenance;
         var diagnostics = RendererFrameMetrics;
-        var diagnosticWait = diagnostics.RepaintHighlightActive
-            ? (int)Math.Clamp(Math.Ceiling((diagnostics.RepaintHighlightDeadlineTicks - System.Diagnostics.Stopwatch.GetTimestamp()) * 1000d
-                / System.Diagnostics.Stopwatch.Frequency), 0, int.MaxValue) : Timeout.Infinite;
-        if (NextScheduledFrameTimeSeconds is not { } deadline)
-            return diagnosticWait;
-        var remaining = deadline - nowSeconds;
-        if (remaining <= 0)
-            return 0;
-        var scheduled = (int)Math.Min(int.MaxValue, Math.Ceiling(remaining * 1000));
-        return diagnosticWait == Timeout.Infinite ? scheduled : Math.Min(scheduled, diagnosticWait);
+        if (diagnostics.RepaintHighlightActive)
+        {
+            var highlight = Math.Clamp(Math.Ceiling((diagnostics.RepaintHighlightDeadlineTicks - System.Diagnostics.Stopwatch.GetTimestamp()) * 1000d
+                / System.Diagnostics.Stopwatch.Frequency), 0, int.MaxValue);
+            wait = wait < 0 ? highlight : Math.Min(wait, highlight);
+        }
+        if (NextScheduledFrameTimeSeconds is not { } deadline) return wait;
+        var scheduled = Math.Clamp((deadline - nowSeconds) * 1000, 0, int.MaxValue);
+        return wait < 0 ? scheduled : Math.Min(wait, scheduled);
     }
     internal void ClearScheduledFrame() => NextScheduledFrameTimeSeconds = null;
 }

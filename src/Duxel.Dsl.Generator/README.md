@@ -8,7 +8,7 @@ For Windows and macOS, select the SDK from a feed with matching Duxel packages. 
 
 ```xml
 <Project Sdk="Microsoft.NET.Sdk">
-  <Sdk Name="Duxel.Dsl" Version="0.7.4" />
+  <Sdk Name="Duxel.Dsl" Version="0.7.17" />
   <PropertyGroup>
     <TargetFramework>net11.0</TargetFramework>
     <OutputType>Exe</OutputType>
@@ -53,7 +53,7 @@ The default is Fluent 2 on Windows and Liquid Glass on macOS. An Android target 
 
 Add `Duxel.Dsl` and the chosen widget packages at the same release version. Import `Duxel.Generated.Views` and call `DslHost.Run(options, args)` with the generated view. To upgrade an existing app, replace its `Duxel.FluentDsl` package reference with `Duxel.Dsl`. The app can keep its `.duxel` views, widget imports, and existing `FluentDslHost.Run` call.
 
-Quick Note uses Duxel.Dsl and Duxel.Fluent2 0.7.11. The YAML guide covers both package names, Linux fonts, and Hot Reload. [English](https://github.com/dimohy/Duxel/blob/main/docs/dsl.md) · [한국어](https://github.com/dimohy/Duxel/blob/main/docs/dsl.ko.md)
+Quick Note uses Duxel.Dsl and Duxel.Fluent2 0.7.17. The YAML guide covers both package names, Linux fonts, and Hot Reload. [English](https://github.com/dimohy/Duxel/blob/main/docs/dsl.md) · [한국어](https://github.com/dimohy/Duxel/blob/main/docs/dsl.ko.md)
 
 ## License
 

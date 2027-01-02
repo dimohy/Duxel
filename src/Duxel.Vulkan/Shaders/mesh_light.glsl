@@ -46,6 +46,13 @@ void readLightGrid(vec3 position, vec3 face, out vec4 light, out vec4 side)
     side.a += rest;
 }
 
+float sunExposure(float sky)
+{
+    // A thin wall's 1/16 rounds up to 8/127 in the SNORM sky channel.
+    const float closed = 8.0 / 127.0;
+    return clamp((sky - closed) / (0.25 - closed), 0.0, 1.0);
+}
+
 float brightest(vec3 level)
 {
     return max(level.r, max(level.g, level.b));

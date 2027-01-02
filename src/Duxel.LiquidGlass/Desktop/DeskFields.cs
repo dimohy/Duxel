@@ -11,12 +11,13 @@ public static partial class Glass
         private UiSpringMotion _stretch, _offset;
         private float _lastOffset;
         private double? _pickup, _lastMove;
+        private double _landing;
         internal override bool AllowsVisualOverflow => true;
 
         // Keep the bound value and hit testing synchronous. Only the displayed
         // position trails a drag. Animate in rail coordinates so moving the
         // window or scrolling a panel cannot stretch the thumb.
-        internal (float Lift, float Highlight, float Stretch, float Position, float Pull) Sample(
+        internal (float Lift, float SizeLift, float Highlight, float Stretch, float Position, float Pull) Sample(
             UiControlContext c, UiRect knob, bool held, float offset)
         {
             var motion = new GlassMotion(c,SliderLens,knob);
@@ -24,6 +25,7 @@ public static partial class Glass
             // oscillation must not restore the glass pass over a resting knob.
             if (held && !motion.Reduced) _pickup ??= motion.Now;
             double contact = _pickup is { } since ? motion.Now - since : 0;
+            if (!held && _pickup.HasValue) _landing = motion.Now + .11;
             if (!held || motion.Reduced) _pickup = null;
             double delay = held ? .012 : contact >= .375 ? .027 : .007;
             var lift = _lift.Spring(motion,held ? 1 : 0,delay,held ? 27 : 26,.78,duration:.17);
@@ -58,7 +60,11 @@ public static partial class Glass
             // Only the displacement, not the scale, changes sign on a left drag.
             float stretch = motion.Spring(ref _stretch,Math.Abs(pull),14.6f,.57f,precision:.001f);
             float displacement = motion.Spring(ref _offset,pull,14.6f,.57f,precision:.001f);
-            return (Math.Clamp(lift,0,1),Math.Clamp(highlight,0,1.05f),stretch,position,displacement);
+            // The raised lens returns to its resting footprint before its tint has
+            // finished fading. The horizontal drag spring can still be settling.
+            lift = Math.Clamp(lift,0,1);
+            float sizeLift = held ? lift : lift * GlassMotion.Smooth((float)(_landing - motion.Now) / .02f);
+            return (lift,sizeLift,Math.Clamp(highlight,0,1.05f),stretch,position,displacement);
         }
     }
 
@@ -84,11 +90,11 @@ public static partial class Glass
             float y = rail.Y+rail.Height/2;
             var knob = new UiRect(x-10,y-8,20,16);
             bool held = hit.Control.Held && c.IsEnabled && !p.Inactive && !p.Opaque && !p.Contrast;
-            var (lift,highlight,stretch,position,pull) = ((DesktopSlider)c.PaintOwner!).Sample(c,knob,held,x-rail.X);
+            var (lift,sizeLift,highlight,stretch,position,pull) = ((DesktopSlider)c.PaintOwner!).Sample(c,knob,held,x-rail.X);
             x = rail.X+position;
-            float wide = (20+5*lift)*(1+stretch);
-            float high = (16+4*lift)*(1-stretch);
-            var lens = new UiRect(x-wide/2 + .5f*lift - 10*pull,y-high/2,wide,high);
+            float wide = (20+5*sizeLift)*(1+stretch);
+            float high = (16+4*sizeLift)*(1-stretch);
+            var lens = new UiRect(x-wide/2 + .5f*sizeLift - 10*pull,y-high/2,wide,high);
             using var control = !reversed && bounds.Height == 16 && !hit.Control.FocusVisible
                 ? SystemView(c,p,UiSystemControl.Slider,bounds,pressed:held,value:t) : default;
             if (!reversed && bounds.Height == 16 && lift == 0 &&

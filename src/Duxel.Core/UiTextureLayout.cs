@@ -1,8 +1,38 @@
+using System.Numerics;
+using System.Runtime.InteropServices;
+
 namespace Duxel.Core;
 
 /// <summary>Tightly packed, single-level texture payloads. Dimensions and region offsets are in texels.</summary>
 public static class UiTextureLayout
 {
+    // A partial upload cannot prove opacity for the rest of the image.
+    internal static bool IsOpaqueRgba8(in UiTextureUpdate update)
+    {
+        if (update.Format != UiTextureFormat.Rgba8Unorm || !update.CoversEntireTexture ||
+            update.RgbaPixels.IsEmpty || update.RgbaPixels.Length != (long)update.Width * update.Height * 4)
+            return false;
+        var pixels = update.RgbaPixels.Span;
+        var index = 0;
+        if (Vector.IsHardwareAccelerated)
+        {
+            var rgba = MemoryMarshal.Cast<byte, uint>(pixels);
+            var opaque = new Vector<uint>(BitConverter.IsLittleEndian ? 0xff000000u : 0x000000ffu);
+            var width = Vector<uint>.Count;
+            for (; index <= rgba.Length - width; index += width)
+            {
+                var values = new Vector<uint>(rgba[index..]);
+                if (!Vector.EqualsAll(values & opaque, opaque))
+                    return false;
+            }
+        }
+
+        for (var alpha = index * 4 + 3; alpha < pixels.Length; alpha += 4)
+            if (pixels[alpha] != byte.MaxValue)
+                return false;
+        return true;
+    }
+
     public static bool IsBlockCompressed(this UiTextureFormat format) =>
         format is >= UiTextureFormat.Bc1RgbUnorm and <= UiTextureFormat.Bc7Srgb
             or >= UiTextureFormat.Astc4x4Unorm and <= UiTextureFormat.EacRg11Unorm;

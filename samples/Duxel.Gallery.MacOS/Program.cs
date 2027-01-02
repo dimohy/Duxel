@@ -21,6 +21,23 @@ var capture = default(DuxelFrameCapture);
 UiScreen screen;
 Func<bool> animate;
 #if DUXEL_GALLERY_VERIFICATION
+if (args is ["--verify-mesh-depth" or "--verify-relative-pointer" or "--verify-text-raster" or
+    "--verify-minimized" or "--verify-hidden-window" or "--verify-stage-manager"])
+{
+    try
+    {
+        return args[0] switch
+        {
+            "--verify-mesh-depth" => DepthProbe.Run(),
+            "--verify-text-raster" => TextRasterProbe.Run(),
+            "--verify-minimized" => SurfaceSuspensionProbe.Run(SurfaceSuspensionProbe.Event.Minimize),
+            "--verify-hidden-window" => SurfaceSuspensionProbe.Run(SurfaceSuspensionProbe.Event.Hide),
+            "--verify-stage-manager" => SurfaceSuspensionProbe.Run(SurfaceSuspensionProbe.Event.Stage),
+            _ => RelativePointerProbe.Run()
+        };
+    }
+    catch (Exception error) { Console.Error.WriteLine(error); return 1; }
+}
 if (args is ["--verify-motion", var folder, var mode])
 {
     try { MacMotionProbe.Run(folder, mode); return 0; }

@@ -1,5 +1,19 @@
 # Duxel version history
 
+## 0.7.17
+
+- [Water shaders and height queries](rendering.md#water-and-animated-meshes) use the same waves, so floating objects can follow a crest. Transparent areas of a planar reflection preserve the nearby waves in shade and at night. A separate refractive pass samples the submerged scene.
+- [Indirect light](light-grid.md#reflect-light-once-in-a-small-room) can pick up a nearby wall’s color. Recompute a room or tile from the direct light when a door closes.
+- Mesh instances can select separate poses from a shared joint buffer. The [browser renderer](browser.md) stores vertices without joints in 36 bytes instead of 56 and reports texture and grid memory. Vulkan reports allocations, transfers and pending releases separately.
+- On .NET 11, the desktop galleries use [Duxel.Game and Duxel.Scenes 0.7.5](game.md). The .NET 8–10 galleries keep their existing game dependencies.
+- On macOS, [right-button camera input](macos.md#game-input-and-depth) supports relative motion. Metal preserves occlusion across compatible mesh layers and skips alpha checks for opaque meshes.
+- On macOS, rapidly changing text such as a frame counter reuses bitmap memory after upload.
+- On fixed-rate displays, Metal uses presentation timing to adjust the number of drawables and when to acquire the next one for synchronized 3D games.
+- WebGPU and WebGL 2 can release idle mesh buffers while the next UI refresh is still pending. The renderer now wakes at the earlier deadline.
+- Offscreen mesh shaders receive the original triangle positions when a face is clipped. Anisotropic highlights can follow the surface grain across the clip edge.
+- A Liquid Glass slider thumb returns to its resting size while the track highlight fades. In light mode the lifted thumb lets less of the accent color through. A raised switch now shows the upper edge of the neutral track a little sooner.
+- Windows apps can handle control requests while minimized through `DuxelFrameOptions.SurfaceUnavailable`. On macOS, the same callback runs when you hide the app or minimize its window. Minimizing to the Stage Manager strip suspends drawing until you restore the window.
+
 ## 0.7.16
 
 - WebGPU and WebGL 2 reuse unchanged background pixels around Liquid Glass controls. Pressing a switch redraws a smaller area while preserving the full blur and refraction of the moving thumb.

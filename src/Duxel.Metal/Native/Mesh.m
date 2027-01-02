@@ -1,13 +1,13 @@
 #import "Metal.h"
 
-// One scene upload consists of the shared 496 byte view, batch records,
-// instance matrices, skin joint palettes and optional TSNC coefficients.
+// A batch refers to offsets within the shared scene. Only the header,
+// instances, skin joint palettes and TSNC coefficients go to the GPU.
 typedef struct {
     uintptr_t textures[4];
     int32_t model,program,cameraCount,shadowStart,instanceCount;
     int32_t instances,joints,weights,mode;
     float opacity;
-    int32_t reserved[2];
+    int32_t solid,reserved;
 } DXBatch;
 
 typedef struct {
@@ -28,6 +28,9 @@ _Static_assert(sizeof(DXBatch)==80 && offsetof(DXMeshPush,view)==80 && sizeof(DX
 
 @interface DXSceneSurface : NSObject
 @property(nonatomic,strong) id<MTLTexture> color,depth,msaa;
+@property(nonatomic,strong) id<MTLBuffer> scene;
+@property(nonatomic) uint64_t view;
+@property(nonatomic) int post;
 @end
 @implementation DXSceneSurface
 @end
@@ -38,10 +41,14 @@ _Static_assert(sizeof(DXBatch)==80 && offsetof(DXMeshPush,view)==80 && sizeof(DX
 @property(nonatomic,strong) NSMutableDictionary<NSNumber *,DXModel *> *models;
 @property(nonatomic,strong) NSMutableDictionary<NSNumber *,NSArray<id<MTLTexture>> *> *grids;
 @property(nonatomic,strong) id<MTLSamplerState> linear,repeating;
-@property(nonatomic,strong) DXSceneSurface *shadow,*camera;
+@property(nonatomic,strong) DXSceneSurface *shadow,*camera,*secondCamera;
 @end
 @implementation DXMeshes
 @end
+
+// Keys 1..8 are the material fragments shared with Vulkan. Their function
+// constant 0 selects whether an alpha test may discard the fragment.
+enum { DXSolid = 16, DXShadowCutout = 12, DXShadowSolid = 13, DXPost = 10, DXCopy = 14 };
 
 int dm_meshProgram(void *ptr,int key,const char *source) {
     @autoreleasepool {
@@ -69,6 +76,14 @@ int dm_meshProgram(void *ptr,int key,const char *source) {
         id<MTLFunction> function = [library newFunctionWithName:@"main0" constantValues:[MTLFunctionConstantValues new] error:&error];
         if (!function) return fail(r,error.localizedDescription);
         r.meshes.functions[@(key)] = function;
+        if (key>=1 && key<=8) {
+            MTLFunctionConstantValues *constants = [MTLFunctionConstantValues new];
+            bool cutout = false;
+            [constants setConstantValue:&cutout type:MTLDataTypeBool atIndex:0];
+            id<MTLFunction> solid = [library newFunctionWithName:@"main0" constantValues:constants error:&error];
+            if (!solid) return fail(r,error.localizedDescription);
+            r.meshes.functions[@(key+DXSolid)] = solid;
+        }
         return 1;
     }
 }
@@ -139,7 +154,7 @@ int dm_lightCells(void *ptr,int key,int level,int x,int y,int z,int w,int h,int 
 
 static id<MTLRenderPipelineState> meshPipeline(DXMetal *r,int program) {
     DXMeshes *m = r.meshes;
-    BOOL shadow = program==12, post = program==10;
+    BOOL shadow = program==DXShadowCutout || program==DXShadowSolid, post = program==DXPost || program==DXCopy;
     int samples = shadow ? 1 : (int)r.samples;
     BOOL depth = !post || r.useDepth;
     NSNumber *key = @(program*32 + samples*2 + depth);
@@ -152,7 +167,7 @@ static id<MTLRenderPipelineState> meshPipeline(DXMetal *r,int program) {
     if (depth) d.depthAttachmentPixelFormat = MTLPixelFormatDepth32Float;
     MTLRenderPipelineColorAttachmentDescriptor *a = d.colorAttachments[0];
     a.pixelFormat = shadow ? MTLPixelFormatR32Float : MTLPixelFormatBGRA8Unorm;
-    if (!shadow) {
+    if (!shadow && program<DXSolid) {
         a.blendingEnabled = YES;
         a.sourceRGBBlendFactor = a.sourceAlphaBlendFactor = MTLBlendFactorOne;
         a.destinationRGBBlendFactor = a.destinationAlphaBlendFactor = MTLBlendFactorOneMinusSourceAlpha;
@@ -204,11 +219,14 @@ static int drawCamera(DXMetal *r, const DXBatch *batches, int count, uint64_t ba
     }
     [e setFragmentTexture:shadowMap ?: r.white.texture atIndex:4];
     int current = 0;
+    uintptr_t last[4] = {};
+    BOOL bound = NO;
+    uint32_t textureFlags = 0;
     for (int i=0;i<count;i++) {
         const DXBatch *b = batches+i;
         NSUInteger instances = shadow ? b->instanceCount-b->shadowStart : b->cameraCount;
         if (!instances) continue;
-        int program = shadow ? 12 : b->program;
+        int program = shadow ? (b->solid ? DXShadowSolid : DXShadowCutout) : b->program+(b->solid ? DXSolid : 0);
         if (program!=current) {
             id<MTLRenderPipelineState> pipeline = meshPipeline(r,program);
             if (!pipeline) return -1;
@@ -220,71 +238,128 @@ static int drawCamera(DXMetal *r, const DXBatch *batches, int count, uint64_t ba
         DXMeshPush p = {.view=base, .opacity=b->opacity, .vertices=model.vertices.gpuAddress,
             .instances=base+b->instances+(shadow ? (uint64_t)b->shadowStart*96 : 0), .joints=base+b->joints,
             .model=b->weights ? base+b->weights : 0, .maps={1,2,3,b->mode}};
-        for (int t=0;t<4;t++) {
+        for (int t=0;program!=DXShadowSolid && t<4;t++) {
             uintptr_t key = b->textures[t];
+            if (bound && key==last[t]) continue;
             DXImage *image = !key || key==r.whiteId ? r.white : r.images[@(key)];
             if (!image) return fail(r,[NSString stringWithFormat:@"Missing mesh texture %lu.",key]);
-            if (!t && (image.flags & 4)) p.texture |= 0x40000000u;
+            if (!t) textureFlags = (image.flags & 4) ? 0x40000000u : 0;
             [e setFragmentTexture:image.texture atIndex:t];
+            last[t] = key;
         }
+        if (program!=DXShadowSolid) bound = YES;
+        p.texture = textureFlags;
         [e useResource:model.vertices usage:MTLResourceUsageRead stages:MTLRenderStageVertex];
         [e setVertexBytes:&p length:sizeof(p) atIndex:0];
-        [e setFragmentBytes:&p length:sizeof(p) atIndex:0];
+        if (program!=DXShadowSolid) [e setFragmentBytes:&p length:sizeof(p) atIndex:0];
         [e drawIndexedPrimitives:MTLPrimitiveTypeTriangle indexCount:model.indices.length/4 indexType:MTLIndexTypeUInt32
               indexBuffer:model.indices indexBufferOffset:0 instanceCount:instances];
         r.draws++;
     }
-    [r finishEncoding];
     return 1;
 }
 
-int dm_mesh(void *ptr, DXRect clip, const uint8_t *data, int length, int count, int shadow, int light,
-            float scale, int *pixels) {
+// Slots 1 and 2 belong to independent depth layers, usually the sky and
+// the world. Their post effects and alpha still run at the original draw
+// positions. Slot 0 interleaves the passes for mixed or dependent layers.
+static int composite(DXMetal *r, DXSceneSurface *camera, DXRect clip) {
+    id<MTLBuffer> scene = camera.scene;
+    camera.scene = nil;
+    if (!scene) return fail(r,@"Missing prepared Metal camera.");
+    if (!scissor(r,clip)) return 1;
+    vector_float4 v = r->constants.viewport;
+    float x = roundf((v.x-r->surface.x)*r->scale.x), y = roundf((v.y-r->surface.y)*r->scale.y);
+    float w = roundf(v.z*r->scale.x), h = roundf(v.w*r->scale.y);
+    id<MTLRenderPipelineState> post = meshPipeline(r,camera.post);
+    if (!post) return -1;
+    DXMeshPush pc = {.view=camera.view};
+    [r.encoder setRenderPipelineState:post];
+    [r.encoder setViewport:(MTLViewport){x,y,w,h,0,1}];
+    [r.encoder useResource:scene usage:MTLResourceUsageRead stages:MTLRenderStageVertex];
+    [r.encoder setVertexBytes:&pc length:sizeof(pc) atIndex:0];
+    for (int t=0;t<(camera.post==DXCopy ? 1 : 5);t++) {
+        [r.encoder setFragmentTexture:camera.color atIndex:t];
+        [r.encoder setFragmentSamplerState:r.meshes.linear atIndex:t];
+    }
+    [r.encoder drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:0 vertexCount:3];
+    [r.encoder setViewport:(MTLViewport){0,0,r.target.width,r.target.height,0,1}];
+    r.draws++;
+    return 1;
+}
+
+int dm_compositeMesh(void *ptr, DXRect viewport, DXRect clip, int slot) {
+    @autoreleasepool {
+        DXMetal *r = metal(ptr);
+        if (slot!=1 && slot!=2) return fail(r,@"Invalid Metal camera slot.");
+        setLayerViewport(r,viewport);
+        return composite(r,slot==1 ? r.meshes.camera : r.meshes.secondCamera,clip);
+    }
+}
+
+typedef struct {
+    uint8_t *data;
+    NSUInteger page, offset;
+} DXMeshStorage;
+
+// The frame ring keeps the page alive until the command buffer completes.
+int dm_reserveMesh(void *ptr, int length, DXMeshStorage *storage) {
+    @autoreleasepool {
+        DXMetal *r = metal(ptr);
+        if (!r.command || length<496) return fail(r,@"Invalid Metal mesh upload.");
+        id<MTLBuffer> scene = [r upload:NULL length:length offset:&storage->offset];
+        if (!scene) return fail(r,@"Could not allocate a Metal mesh scene.");
+        storage->page = r.pages.page;
+        storage->data = (uint8_t *)scene.contents + storage->offset;
+        return 1;
+    }
+}
+
+int dm_mesh(void *ptr, DXRect clip, const DXMeshStorage *storage, const DXBatch *batches, int count, int shadow, int light,
+            float scale, int slot, float pixelWidth, float pixelHeight, int continuation, int last, int post, int *pixels) {
     @autoreleasepool {
         DXMetal *r = metal(ptr);
         DXMeshes *m = r.meshes;
-        if (!count || length<496+count*sizeof(DXBatch)) return fail(r,@"Invalid mesh scene data.");
+        if (count<=0 || storage->page>=r.pages.buffers.count) return fail(r,@"Invalid mesh scene data.");
         *pixels = 0;
-        [r finishEncoding];
+        if (!continuation) [r finishEncoding];
+        else if (!r.encoder || shadow || light) return fail(r,@"Interrupted Metal depth layer.");
         // The command clip can be unbounded. Only the layer viewport defines
         // the camera projection. Apply the clip when compositing the result.
         vector_float4 v = r->constants.viewport;
-        float x = roundf((v.x-r->surface.x)*r->scale.x), y = roundf((v.y-r->surface.y)*r->scale.y);
-        float w = roundf(v.z*r->scale.x), h = roundf(v.w*r->scale.y);
+        float w = roundf(slot ? pixelWidth : v.z*r->scale.x), h = roundf(slot ? pixelHeight : v.w*r->scale.y);
+        if (slot<0 || slot>2) return fail(r,@"Invalid Metal camera slot.");
+        if (slot==2 && !m.secondCamera) m.secondCamera = [DXSceneSurface new];
+        DXSceneSurface *camera = slot==2 ? m.secondCamera : m.camera;
         if (w>16384 || h>16384 || w<1 || h<1) return fail(r,@"Invalid Metal mesh viewport.");
         int width = MAX(1,roundf(w*scale)), height = MAX(1,roundf(h*scale));
-        NSUInteger offset;
-        id<MTLBuffer> scene = [r upload:data length:length offset:&offset];
-        if (!scene) return fail(r,@"Could not upload a mesh scene.");
-        uint64_t base = scene.gpuAddress+offset;
-        const DXBatch *batches = (const DXBatch *)(data+496);
+        if (r.trace) fprintf(stderr,"[metal-camera] slot=%d size=%dx%d batches=%d shadow=%d continuation=%d last=%d\n",
+                             slot,width,height,count,shadow,continuation,last);
+        id<MTLBuffer> scene = r.pages.buffers[storage->page];
+        uint64_t base = scene.gpuAddress + storage->offset;
+        if (r.trace) {
+            int solid=0;
+            for (int i=0;i<count;i++) solid+=batches[i].solid;
+            fprintf(stderr,"[metal-solid] %d/%d\n",solid,count);
+        }
         if (shadow) {
             if (scenePass(r,m.shadow,shadow,shadow,YES)<0) return -1;
             [r.encoder useResource:scene usage:MTLResourceUsageRead stages:MTLRenderStageVertex|MTLRenderStageFragment];
             if (drawCamera(r,batches,count,base,light,YES,nil)<0) return -1;
+            [r finishEncoding];
         }
-        if (scenePass(r,m.camera,width,height,NO)<0) return -1;
+        if (!continuation && scenePass(r,camera,width,height,NO)<0) return -1;
         [r.encoder useResource:scene usage:MTLResourceUsageRead stages:MTLRenderStageVertex|MTLRenderStageFragment];
         if (drawCamera(r,batches,count,base,light,NO,shadow ? m.shadow.color : nil)<0) return -1;
+        if (!last) return 1;
+        [r finishEncoding];
         *pixels = width*height;
+        camera.scene = scene;
+        camera.view = base;
+        camera.post = post;
+        if (slot) return 1;
         if (beginPass(r,YES,0)<0) return -1;
         bindStreams(r);
         if (r.useDepth) [r.encoder setDepthStencilState:r.noDepth];
-        if (!scissor(r,clip)) return 1;
-        id<MTLRenderPipelineState> post = meshPipeline(r,10);
-        if (!post) return -1;
-        DXMeshPush pc = {.view=base};
-        [r.encoder setRenderPipelineState:post];
-        [r.encoder setViewport:(MTLViewport){x,y,w,h,0,1}];
-        [r.encoder useResource:scene usage:MTLResourceUsageRead stages:MTLRenderStageVertex];
-        [r.encoder setVertexBytes:&pc length:sizeof(pc) atIndex:0];
-        for (int t=0;t<5;t++) {
-            [r.encoder setFragmentTexture:m.camera.color atIndex:t];
-            [r.encoder setFragmentSamplerState:m.linear atIndex:t];
-        }
-        [r.encoder drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:0 vertexCount:3];
-        [r.encoder setViewport:(MTLViewport){0,0,r.target.width,r.target.height,0,1}];
-        r.draws++;
-        return 1;
+        return composite(r,camera,clip);
     }
 }

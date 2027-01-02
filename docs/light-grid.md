@@ -112,6 +112,18 @@ Colored evening light belongs in `SkyColor` and in the light color of the view. 
 - Read `UiRendererFrameMetrics.MeshLightUploadBytes` to see what a frame uploaded. An unchanged grid uploads nothing.
 - Call `Dispose` when you leave a world. The renderers then free their copies.
 
+## Reflect light once in a small room
+
+Duxel 0.7.17 includes [`UiLightGrid.Bounce`](../src/Duxel.Core/UiLightGrid.Bounce.cs). Supply a box of direct cells and a separate output buffer in the same order as `Write`. Each `UiDiffusePatch` describes a wall cell, its inward normal, the direct light reaching it, its matte color in linear RGB and its area in square cells. Include incidence and any shadowing in the incoming light. Apply the wall color only through the patch's albedo.
+
+```csharp
+UiDiffusePatch wall = new(wallCell, Vector3.UnitX, incoming, new(1, .2f, .1f));
+UiLightGrid.Bounce(room, direct, [wall], 6, output);
+grid.Write(0, room, output);
+```
+
+The radius is in cells. A cell with `Open <= 1f / 16` blocks a ray, including at a shared edge. Rebuild from direct light after moving the lamp or closing a door. Feeding the previous output back in would accumulate light. Include blockers and sources within the radius when calculating a tile. A brightness change alone can use `UiLightGridView`. The existing cell format combines the contributions into one color and one steady fraction. See the [doorway checks](../tests/Duxel.Graphics.Tests/MeshLightGridTests.cs).
+
 ## Cost and limits
 
 A cell takes 14 bytes, once in main memory and once on the GPU. Both default levels together need 8.3 MB. When the near level moves by one cell, it uploads 172 KB for a step to the side and 516 KB for a step up or down, because changes travel in blocks of 4 × 4 × 4 cells. A larger `slack` avoids these uploads for small jumps. On stairs it only delays them, because the window then follows every further cell.

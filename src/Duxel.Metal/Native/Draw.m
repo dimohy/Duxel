@@ -194,19 +194,23 @@ int dm_layer(void *ptr, DXRect viewport, const float *matrix, const void *vertic
             if (!r->streams[i]) return fail(r,@"Could not allocate Metal geometry.");
         }
         bindStreams(r);
-        DXRect s = r->surface;
-        float x = roundf((viewport.x-s.x)*r->scale.x), y = roundf((viewport.y-s.y)*r->scale.y);
-        float w = roundf(viewport.w*r->scale.x), h = roundf(viewport.h*r->scale.y);
-        float tw = r.target.width, th = r.target.height;
         memcpy(&r->constants.transform,matrix,sizeof(matrix_float4x4));
-        r->constants.viewport = (vector_float4){viewport.x, viewport.y, viewport.w, viewport.h};
-        r->constants.mapping = (vector_float4){w/tw,h/th,(x*2+w)/tw-1,1-(y*2+h)/th};
-        // Preserve sample positions exactly. Re-projecting or translating the
-        // viewport for a small attachment can change MSAA edge coverage.
-        int left = MAX(0,x), top = MAX(0,y);
-        r->region = (MTLScissorRect){left,top,MAX(0,MIN(x+w,tw)-left),MAX(0,MIN(y+h,th)-top)};
+        setLayerViewport(r,viewport);
         return 1;
     }
+}
+
+void setLayerViewport(DXMetal *r, DXRect viewport) {
+    DXRect s = r->surface;
+    float x = roundf((viewport.x-s.x)*r->scale.x), y = roundf((viewport.y-s.y)*r->scale.y);
+    float w = roundf(viewport.w*r->scale.x), h = roundf(viewport.h*r->scale.y);
+    float tw = r.target.width, th = r.target.height;
+    r->constants.viewport = (vector_float4){viewport.x, viewport.y, viewport.w, viewport.h};
+    r->constants.mapping = (vector_float4){w/tw,h/th,(x*2+w)/tw-1,1-(y*2+h)/th};
+    // Preserve sample positions exactly. Re-projecting or translating the
+    // viewport for a small attachment can change MSAA edge coverage.
+    int left = MAX(0,x), top = MAX(0,y);
+    r->region = (MTLScissorRect){left,top,MAX(0,MIN(x+w,tw)-left),MAX(0,MIN(y+h,th)-top)};
 }
 
 // Keep geometry uploads and the render pass shared by all disjoint repairs.

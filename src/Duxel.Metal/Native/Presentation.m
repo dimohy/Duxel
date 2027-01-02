@@ -13,6 +13,7 @@ static void present(DXMetal *r, id<MTLCommandBuffer> cmd, id<CAMetalDrawable> dr
         // Do not acquire the submission monitor or touch the renderer here.
         DXDisplayTiming *timing = r.displayTiming;
         BOOL trace = r.trace;
+        double requested = CACurrentMediaTime();
         [drawable addPresentedHandler:^(id<MTLDrawable> d) {
             double t = d.presentedTime;
             if (t<=0) return;
@@ -22,6 +23,7 @@ static void present(DXMetal *r, id<MTLCommandBuffer> cmd, id<CAMetalDrawable> dr
                 interval = timing.lastPresented>0 ? t-timing.lastPresented : 0;
                 timing.interval = interval;
                 timing.lastPresented = t;
+                timing.latency = t-requested;
                 timing.presented++;
             }
             if (trace) fprintf(stderr,"[metal-display] %lu %.6f %.3f\n",(unsigned long)frame,t,interval*1000);
@@ -80,6 +82,13 @@ int acquireSurface(DXMetal *r, int mode, BOOL vsync, int *width, int *height) {
     r.mailbox = mode==DXMailbox;
     r->outlines.count = 0;
     if (r.layer.displaySyncEnabled != vsync) r.layer.displaySyncEnabled = vsync;
+    BOOL lowLatency = mode==DXDirectLowLatency;
+    if (lowLatency!=r.lowLatency && r.ring.count>1) {
+        r.lowLatency = lowLatency;
+        NSUInteger drawables = lowLatency ? 2 : 3;
+        r.layer.maximumDrawableCount = drawables;
+        if (r.trace) fprintf(stderr,"[metal-drawables] %lu %lu\n", (unsigned long)r.frame, (unsigned long)drawables);
+    }
     CGSize size = r.layer.drawableSize;
     if (size.width<1 || size.height<1) return 0;
     if (!r.mailbox) {
@@ -88,7 +97,7 @@ int acquireSurface(DXMetal *r, int mode, BOOL vsync, int *width, int *height) {
         if (!r.drawable) return 0;
         size = CGSizeMake(r.drawable.texture.width,r.drawable.texture.height);
     }
-    if (mode==DXDirect) r.canvas = nil;
+    if (mode==DXDirect || mode==DXDirectLowLatency) r.canvas = nil;
     else if (r.canvas.width!=size.width || r.canvas.height!=size.height) {
         r.canvas = makeTarget(r,size.width,size.height,1,MTLPixelFormatBGRA8Unorm);
         if (!r.canvas) {
@@ -129,5 +138,7 @@ void readPresentation(DXMetal *r, DXStats *stats) {
     @synchronized (timing) {
         stats->presented = timing.presented;
         stats->presentedInterval = timing.interval;
+        stats->presentedTime = timing.lastPresented;
+        stats->displayLatency = timing.latency;
     }
 }

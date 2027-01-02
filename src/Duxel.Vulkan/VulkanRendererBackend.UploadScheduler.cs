@@ -67,6 +67,7 @@ public sealed unsafe partial class VulkanRendererBackend
         _profileUploadTextureCopyRegionCount = 0;
         _profileUploadBufferCopyCount = 0;
         _profileUploadStagingBytes = 0;
+        _textureUploadBytes = 0;
         _profileUploadSubmitTicks = 0L;
         _profileUploadPrepareSubmitTicks = 0L;
         _profileUploadWaitTicks = 0L;

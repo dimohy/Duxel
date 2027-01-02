@@ -1,5 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <Sdk Name="Duxel.Dsl" Version="0.7.4" />
+  <Sdk Name="Duxel.Dsl" Version="0.7.17" />
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <TargetFramework>net11.0</TargetFramework>

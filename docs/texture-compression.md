@@ -6,7 +6,7 @@ Duxel reads precompressed DDS images, ordinary RGBA maps and a subset of [Intel 
 
 ## Compare formats in the Gallery
 
-[Run Gallery 0.7.11](../README.md#run-the-gallery). Open **Rendering experiments → Texture compression**. [Make-GalleryMaterial.cs](../scripts/Make-GalleryMaterial.cs) produces the 512 × 256 celadon glaze in TSNC and BC7 DDS. Only the asset build needs a BC7 encoder.
+[Run Gallery 0.7.17](../README.md#run-the-gallery). Open **Rendering experiments → Texture compression**. [Make-GalleryMaterial.cs](../scripts/Make-GalleryMaterial.cs) produces the 512 × 256 celadon glaze in TSNC and BC7 DDS. Only the asset build needs a BC7 encoder.
 
 1. Choose **RGBA8**. Rotate the sphere and check **Color only** or **Show normals** to isolate surface details.
 2. Choose **Measure GPU** and then **Set baseline** when the rotation stops. Switch to **BC1**, **BC7** or **TSNC** and measure again. Keep the same window size, view and shading settings. The median covers the entire Gallery frame, including the controls. Renderers without timestamps report that the measurement is unavailable.

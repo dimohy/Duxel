@@ -12,14 +12,14 @@ A regular control such as a push button uses the content surface. For a prominen
 
 See Apple's [components](https://developer.apple.com/design/human-interface-guidelines/components), [materials](https://developer.apple.com/design/human-interface-guidelines/materials) and [motion](https://developer.apple.com/design/human-interface-guidelines/motion) guidance. The [macOS verification guide](macos.md#compare-controls-with-appkit) explains how to compare sizes and rendered states with AppKit. The controls below also work with the 0.7.3 package where indicated.
 
-[Open ActionButton in the web Gallery](https://duxel.slogs.dev/gallery/?lang=en&page=Liquid%20Glass%20%2F%20ActionButton) or [launch Gallery 0.7.11 on Windows or Linux](../README.md#run-the-gallery).
+[Open ActionButton in the web Gallery](https://duxel.slogs.dev/gallery/?lang=en&page=Liquid%20Glass%20%2F%20ActionButton) or [launch Gallery 0.7.17 on Windows or Linux](../README.md#run-the-gallery).
 
 ## Add a control
 
-Reference [Duxel.LiquidGlass](https://www.nuget.org/packages/Duxel.LiquidGlass/0.7.11) and the platform host at the same version. The package supports .NET 8 through 11 and works independently of Fluent 2 and Material 3.
+Reference [Duxel.LiquidGlass](https://www.nuget.org/packages/Duxel.LiquidGlass/0.7.17) and the platform host at the same version. The package supports .NET 8 through 11 and works independently of Fluent 2 and Material 3.
 
 ```sh
-dotnet add package Duxel.LiquidGlass --version 0.7.11
+dotnet add package Duxel.LiquidGlass --version 0.7.17
 ```
 
 ```csharp

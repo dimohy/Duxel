@@ -5,7 +5,7 @@ Use macOS 27 controls, desktop settings and translucent surfaces in one theme. C
 Use the same version of the Windows, Linux or macOS host and the optional widget package. You can mix design systems within one screen. Liquid Glass has no dependency on Fluent 2 or Material 3.
 
 ```sh
-dotnet add package Duxel.LiquidGlass --version 0.7.6
+dotnet add package Duxel.LiquidGlass --version 0.7.17
 ```
 
 ```csharp

@@ -12,14 +12,14 @@
 
 디자인 기준은 Apple의 [구성요소](https://developer.apple.com/design/human-interface-guidelines/components), [재질](https://developer.apple.com/design/human-interface-guidelines/materials), [움직임](https://developer.apple.com/design/human-interface-guidelines/motion) 안내를 참고하세요. 실제 AppKit 위젯을 기준으로 크기와 상태별 모양을 비교하는 방법은 [macOS 검증 안내](macos.ko.md#appkit과-화면-비교하기)에 있습니다. 아래 예제 중 버전이 0.7.3으로 표시된 항목은 공개 패키지로 실행할 수 있습니다.
 
-[웹 갤러리에서 ActionButton을 열거나](https://duxel.slogs.dev/gallery/?lang=ko&page=Liquid%20Glass%20%2F%20ActionButton) [Windows나 Linux에서 갤러리 0.7.11을 실행하세요](../README.ko.md#갤러리-실행하기).
+[웹 갤러리에서 ActionButton을 열거나](https://duxel.slogs.dev/gallery/?lang=ko&page=Liquid%20Glass%20%2F%20ActionButton) [Windows나 Linux에서 갤러리 0.7.17을 실행하세요](../README.ko.md#갤러리-실행하기).
 
 ## 버튼 만들기
 
-[Duxel.LiquidGlass](https://www.nuget.org/packages/Duxel.LiquidGlass/0.7.11)과 운영체제에 맞는 호스트를 같은 버전으로 설치하세요. .NET 8부터 11까지 지원하며 Fluent 2와 Material 3 없이도 사용할 수 있습니다.
+[Duxel.LiquidGlass](https://www.nuget.org/packages/Duxel.LiquidGlass/0.7.17)과 운영체제에 맞는 호스트를 같은 버전으로 설치하세요. .NET 8부터 11까지 지원하며 Fluent 2와 Material 3 없이도 사용할 수 있습니다.
 
 ```sh
-dotnet add package Duxel.LiquidGlass --version 0.7.11
+dotnet add package Duxel.LiquidGlass --version 0.7.17
 ```
 
 ```csharp

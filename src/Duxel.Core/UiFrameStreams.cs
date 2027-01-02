@@ -16,8 +16,8 @@ public sealed class UiMeshInstanceBuffer
     public ReadOnlySpan<UiMeshInstance> AsSpan() => Storage.AsSpan();
     public void Add(UiMeshInstance instance) => Add(instance, UiMeshPasses.All);
 
-    /// <summary>Name the passes that can show the instance, so that the others skip it. A shadow drawn with
-    /// <see cref="UiMeshShader.Shadow"/> keeps all instances of its group in order and in every pass.</summary>
+    /// <summary>Name the passes that can show the instance, so that the others skip it.
+    /// Blended instances keep their entire group in submission order.</summary>
     public void Add(in UiMeshInstance instance, UiMeshPasses passes)
     {
         passes &= UiMeshPasses.All;

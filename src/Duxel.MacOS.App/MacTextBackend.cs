@@ -1,3 +1,5 @@
+using System.Buffers;
+using System.Runtime.InteropServices;
 using Duxel.Core;
 using static Duxel.MacOS.App.MacNative;
 
@@ -91,21 +93,46 @@ internal sealed unsafe partial class MacTextBackend : IPlatformTextBackend, IPla
     {
         var t = Layout(new(request.FontPath, request.SecondaryFontPath, request.Text, request.FontSize)
             { LetterSpacing = request.LetterSpacing, RightToLeft = request.RightToLeft }, true, tone: tone);
+        IMemoryOwner<byte>? owner = null;
         try
         {
-            int count = checked(t.Width * t.Height);
-            var pixels = new byte[checked(count * 4)];
-            for (int i = 0; i < count; i++)
+            // Live counters frequently miss the text cache. Keep the storage
+            // leased until the atlas copy or the texture upload has finished.
+            var alpha = new ReadOnlySpan<byte>(t.Pixels, checked(t.Width * t.Height));
+            var bytes = checked(alpha.Length * 4);
+            var pixels = Memory<byte>.Empty;
+            if (bytes != 0)
             {
-                pixels[4*i] = pixels[4*i+1] = pixels[4*i+2] = 255;
-                // An 8-bit glyph mask rounds fractional ink coverage upward
-                // before the material behind the caption is composited.
-                pixels[4*i+3] = (byte)Math.Min(255, (t.Pixels[i] * coverage + (coverage > 255 ? 127 : 254)) / 255);
+                owner = MemoryPool<byte>.Shared.Rent(bytes);
+                pixels = owner.Memory[..bytes];
+                WriteMask(alpha, MemoryMarshal.Cast<byte, uint>(pixels.Span), coverage);
             }
-            result = new(t.Width, t.Height, pixels, t.Baseline, t.Ascent, t.Advance) { OriginX = t.OriginX };
+            result = new(t.Width, t.Height, pixels, t.Baseline, t.Ascent, t.Advance)
+                { OriginX = t.OriginX, PixelOwner = owner };
+            owner = null;
             return true;
         }
-        finally { dx_free(t.Pixels); }
+        finally
+        {
+            owner?.Dispose();
+            dx_free(t.Pixels);
+        }
+    }
+
+    private static void WriteMask(ReadOnlySpan<byte> alpha, Span<uint> rgba, ushort coverage)
+    {
+        // On both macOS architectures a little-endian RGBA word has alpha in its high byte.
+        const uint white = 0x00ff_ffff;
+        if (coverage == 255)
+        {
+            for (int i = 0; i < alpha.Length; i++)
+                rgba[i] = white | ((uint)alpha[i] << 24);
+            return;
+        }
+        // Round fractional control ink up before compositing the background.
+        int bias = coverage > 255 ? 127 : 254;
+        for (int i = 0; i < alpha.Length; i++)
+            rgba[i] = white | ((uint)Math.Min(255, (alpha[i] * coverage + bias) / 255) << 24);
     }
 
     public bool TryRasterize(string fontPath, int codepoint, int glyphIndex, int fontSize, int oversample,

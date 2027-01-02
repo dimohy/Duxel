@@ -22,7 +22,10 @@ public sealed class UiRelativePointer
         }
     }
 
-    internal void Move(int x, int y)
+    internal void Move(int x, int y) => Move((double)x, y);
+
+    // High-resolution pointing devices can report fractions of a unit.
+    internal void Move(double x, double y)
     {
         lock (_gate)
         {
@@ -42,7 +45,8 @@ public sealed class UiRelativePointer
         }
     }
 
-    /// <summary>Returns unaccelerated motion since the previous read. Cancellation discards pending motion.</summary>
+    /// <summary>Returns motion since the previous read, unaccelerated when provided by the device.
+    /// Cancellation discards pending motion.</summary>
     public UiVector2 Read(out bool cancelled)
     {
         lock (_gate)

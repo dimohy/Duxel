@@ -559,6 +559,9 @@ public sealed partial class DuxelAppSession
                         if (readyRenderer is null)
                             FinishRendererStartup();
                         uiContext.ProcessHiddenHostVisibility(hostVisibility);
+                        frameOptions.SurfaceUnavailable?.Invoke();
+                        if (IsExitRequested || platform.ShouldClose || Volatile.Read(ref stopRequested))
+                            return false;
                         Volatile.Write(ref renderThreadWaiting, 1);
                         WaitForRenderWork();
                         Volatile.Write(ref renderThreadWaiting, 0);

@@ -43,7 +43,7 @@ In 0.7.3, the browser handles the mouse back and forward buttons, history shortc
 
 ## Host a C# screen
 
-NuGet imports the [build targets](../src/Duxel.Browser.App/buildTransitive/Duxel.Browser.App.targets) with the [browser package](https://www.nuget.org/packages/Duxel.Browser.App/0.7.11). For a project reference, import the same file explicitly as shown in the [Gallery project](../samples/Duxel.Gallery.Browser/Duxel.Gallery.Browser.csproj). Leave `RuntimeIdentifier` and `PublishReadyToRun` unset.
+NuGet imports the [build targets](../src/Duxel.Browser.App/buildTransitive/Duxel.Browser.App.targets) with the [browser package](https://www.nuget.org/packages/Duxel.Browser.App/0.7.17). For a project reference, import the same file explicitly as shown in the [Gallery project](../samples/Duxel.Gallery.Browser/Duxel.Gallery.Browser.csproj). Leave `RuntimeIdentifier` and `PublishReadyToRun` unset.
 
 ```xml
 <Project Sdk="Microsoft.NET.Sdk">
@@ -59,7 +59,7 @@ NuGet imports the [build targets](../src/Duxel.Browser.App/buildTransitive/Duxel
   </PropertyGroup>
   <ItemGroup>
     <SupportedPlatform Include="browser" />
-    <PackageReference Include="Duxel.Browser.App" Version="0.7.11" />
+    <PackageReference Include="Duxel.Browser.App" Version="0.7.17" />
     <Content Include="wwwroot/index.html" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>
@@ -97,6 +97,21 @@ To compare frame submissions with the browser’s [animation callbacks](https://
 ```
 
 Both renderers receive 2D draw commands in batches. WebGPU can reuse an unchanged layer's geometry while the camera moves. Inspect `window.duxel.stats.renderer.streamHits` and `uploaded` to see reused buffers and the number of bytes uploaded for assets and geometry in the latest frame. The host disables the pinned runtime's automatic per-call timing records. Applications can still use the browser's Performance API.
+
+After drawing a 3D mesh, inspect `window.duxel.stats.renderer.geometry` in the browser console. Each read takes a snapshot. A page holds a vertex buffer and an index buffer. The counters cover the requested buffer sizes and exclude instances, textures and driver overhead.
+
+```js
+const mesh = window.duxel.stats.renderer.geometry;
+console.table(mesh.pages);
+console.log(mesh.usedBytes, mesh.reservedBytes, mesh.uploadedBytes, mesh.reuploadedBytes);
+```
+
+- `reservedBytes` is the current capacity. `usedBytes` counts resident meshes, including those retained for a return visit. An empty page releases both buffers.
+- In 0.7.17, each page reports `stride` in bytes per vertex. WebGL 2 and WebGPU store position, normal, UV and color in 36 bytes when `UiMeshGeometry.RequiredJoints` is zero. If any vertex uses a joint, all vertices of that mesh keep the full 56 bytes. Both layouts use 4 bytes per index.
+- `uploadedBytes` accumulates vertex and index transfers. It includes `reuploadedBytes`, which counts the same geometry returning after eviction or recovery. Replacing a mesh with a new `UiMeshGeometry` counts as a first upload.
+- Renderer totals include transfers to retired pages. Each row in `pages` covers one live page and has its own `id`, `shared` flag, model count (`models`) and byte counters. Compare two snapshots to measure transfers during a camera turn or a change in lighting.
+
+In 0.7.17, inspect `textureUsage` and `lightGridUsage` on `window.duxel.stats.renderer`. Read `count` and `usedBytes` for live resources, `uploadedBytes` for cumulative transfers and `pendingReleaseBytes` for data the renderer still holds for deletion. WebGPU can retain a replaced texture until submission. Two samplers sharing the same light volume count once. The figures exclude driver memory.
 
 Font shaping, SVG filters, text outlines and subpixel antialiasing can differ from the native backends. Provide WGSL in `UiShaderBrushProgram.WebGpuShaderBody` and GLSL ES in `WebGlShaderBody` for custom brushes. Desktop native APIs and arbitrary filesystem access are unavailable.
 
@@ -157,7 +172,7 @@ The [recovery test](../scripts/Test-BrowserRecovery.cjs) injects frame exception
 node scripts/Test-BrowserRecovery.cjs artifacts/gallery-browser/wwwroot artifacts/browser-recovery
 ```
 
-The [start test](../scripts/Test-BrowserStart.cjs) checks that a first visit requests every file once and that a reload after an update takes no file from the old version. The [memory test](../tests/Duxel.Browser.Memory.Tests/Test-BrowserMemory.cjs) replaces and hides meshes for a minute and compares the mesh buffers with the picture. It needs its own small app.
+The [start test](../scripts/Test-BrowserStart.cjs) checks that a first visit requests every file once and that a reload after an update takes no file from the old version. The [memory test](../tests/Duxel.Browser.Memory.Tests/Test-BrowserMemory.cjs) compares the counters with actual buffer calls in WebGL 2 and WebGPU. It needs its own small app. Append `--deadline` to check just the idle cleanup timer. With `--occupancy` it also checks sparsely occupied pages and repeat visits to three places. The default run includes these checks and the longer mesh replacement and camera tests.
 
 ```sh
 node scripts/Test-BrowserStart.cjs artifacts/gallery-browser/wwwroot
@@ -170,6 +185,17 @@ The tests of the page's JavaScript need only Node.js 21 or later. With simulated
 ```sh
 node --test "tests/Duxel.Browser.Tests/*.Tests.mjs"
 ```
+
+### Run the rendering checks together
+
+From the repository root on Windows, use PowerShell 7.4 or later, Node.js 21 or later and the browser test setup above. The following example uses the memory test you just published, a Vulkan device and an empty results folder.
+
+```powershell
+dotnet build tests/Duxel.Graphics.Tests -c Release -p:DuxelBenchmarkFramework=net11.0-windows --artifacts-path ./artifacts/graphics
+./scripts/Test-Rendering.ps1 -OutputDirectory ./artifacts/render-check -GraphicsBinary ./artifacts/graphics/bin/Duxel.Graphics.Tests/release/Duxel.Graphics.Tests.dll -BrowserRoot ./artifacts/browser-memory/wwwroot -RequireAll
+```
+
+[The script](../scripts/Test-Rendering.ps1) runs all six JavaScript suites, checks frame scheduling, compares 64 frames at each of 1× and 4× MSAA for widgets updating every 16 and 3 frames, and checks the mesh cleanup deadline on WebGL 2 and WebGPU. See `results.json` and the individual logs. With just `-OutputDirectory`, it runs the JavaScript suites. Omit `-BrowserRoot` to skip the live browser or use `-SkipVulkan` to skip the pixel test. Failures stop the command with an error. With `-RequireAll`, skipped checks also make it fail.
 
 ## Check the loading screen
 

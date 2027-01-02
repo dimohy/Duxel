@@ -80,6 +80,7 @@ public sealed unsafe partial class VulkanRendererBackend
                 vertices.CopyTo(new Span<byte>(resident.Vertices.Data, vertices.Length));
                 indices.CopyTo(new Span<byte>(resident.Indices.Data, indices.Length));
                 _meshCache.Add(geometry, resident);
+                if (_retiredAssets?.Remove(geometry) == true) _meshReuploadBytes += (ulong)vertices.Length + (ulong)indices.Length;
                 _meshGeometryBytes += (ulong)vertices.Length + (ulong)indices.Length;
                 _meshResidentBytes += (long)vertices.Length + indices.Length;
             }
@@ -121,8 +122,9 @@ public sealed unsafe partial class VulkanRendererBackend
     private void DropMesh(UiMeshGeometry geometry, ResidentMesh mesh)
     {
         _meshResidentBytes -= (long)mesh.Vertices.Capacity + mesh.Indices.Capacity;
-        ReleaseMeshBuffer(mesh.Vertices, true);
-        ReleaseMeshBuffer(mesh.Indices, true);
+        RecordRetirement(geometry);
+        ReleaseMeshBuffer(mesh.Vertices, true, geometry: true);
+        ReleaseMeshBuffer(mesh.Indices, true, geometry: true);
         _meshCache.Remove(geometry);
     }
 
@@ -143,6 +145,7 @@ public sealed unsafe partial class VulkanRendererBackend
         _meshCalls = _meshInstances = 0;
         _meshTriangles = 0;
         _meshGeometryBytes = _meshFrameBytes = 0;
+        _meshReuploadBytes = _lightReuploadBytes = 0;
         _meshDraws.Clear();
         _meshViews.Clear();
         ResetMeshPasses();
@@ -223,10 +226,10 @@ public sealed unsafe partial class VulkanRendererBackend
         _meshFrameBytes = (ulong)size;
     }
 
-    private void ReleaseMeshBuffer(in MeshBuffer buffer, bool deferred)
+    private void ReleaseMeshBuffer(in MeshBuffer buffer, bool deferred, bool geometry = false)
     {
         if (buffer.Buffer.Handle == 0) return;
-        if (deferred) QueueBufferDestroy(buffer.Buffer, default, buffer.Memory);
+        if (deferred) QueueBufferDestroy(buffer.Buffer, default, buffer.Memory, geometry);
         else DestroyBufferResource(new(buffer.Buffer, default), buffer.Memory);
     }
 

@@ -1,6 +1,64 @@
+// Matches mesh_water.glsl. Both stages sample the same wave field.
+const water = `// Five bands of travelling waves. The horizontal components of the
+// unnormalised normal are -d(height)/d(x,z). Each band wraps at 32 m.
+vec3 waterWave(vec2 metres, float phase, vec4 weight, float micro, out vec2 swell)
+{
+    vec2 p = fract(metres / 32.0);
+    phase = fract(phase);
+    vec3 ax = vec3(5, -8, 3), az = vec3(2, 3, 9);
+    vec3 bx = vec3(15, 21, 12), bz = vec3(-4, 6, 16);
+    vec3 cx = vec3(33, -39, 23), cz = vec3(3, 13, -22);
+    vec3 dx = vec3(53, 60, 85), dz = vec3(-7, 20, -26);
+    vec3 ex = vec3(153, 205, -243), ez = vec3(49, -86, 33);
+    vec3 a = 6.2831853 * (p.x*ax + p.y*az + phase*vec3(-15, 19, -20));
+    vec3 b = 6.2831853 * (p.x*bx + p.y*bz + phase*vec3(-27, -31, -30));
+    vec3 c = 6.2831853 * (p.x*cx + p.y*cz + phase*vec3(-38, 43, -38));
+    vec3 d = 6.2831853 * (p.x*dx + p.y*dz + phase*vec3(-50, -55, -65));
+    vec3 e = 6.2831853 * (p.x*ex + p.y*ez + phase*vec3(-86, -103, 110));
+    // Modulate short crests with longer waves and differentiate through the modulation.
+    b += 1.1*sin(a.zxy);
+    c += 1.5*sin(a.yzx);
+    d += 1.3*sin(b.yzx);
+    e += 1.8*sin(c.zxy) + 1.4*sin(b.yzx);
+    vec3 aa = vec3(.040, -.025, -.015) * weight.x;
+    vec3 ab = vec3(.022, -.0135, .009) * weight.y;
+    vec3 ac = vec3(.007, .006, -.005) * weight.z;
+    vec3 ad = vec3(.0037, -.0029, .0018) * weight.w;
+    vec3 ae = vec3(.00105, -.00082, .00056) * micro;
+    float height = dot(cos(a),aa) + dot(cos(b),ab) + dot(cos(c),ac) + dot(cos(d),ad) + dot(cos(e),ae);
+    vec3 sa = sin(a)*aa, sb = sin(b)*ab, sc = sin(c)*ac, sd = sin(d)*ad;
+    vec3 se = sin(e)*ae;
+    // Differentiate the two longest bands before the shorter crests feed back into them.
+    vec3 broad = sa + cos(a)*(1.1*sb.yzx);
+    swell = vec2(dot(broad,ax)+dot(sb,bx),dot(broad,az)+dot(sb,bz)) * (6.2831853/32.0);
+    sc += 1.8*cos(c)*se.yzx;
+    sb += cos(b)*(1.3*sd.zxy + 1.4*se.zxy);
+    sa += cos(a)*(1.1*sb.yzx + 1.5*sc.zxy);
+    return vec3(vec2(dot(sa,ax)+dot(sb,bx)+dot(sc,cx)+dot(sd,dx)+dot(se,ex),
+                     dot(sa,az)+dot(sb,bz)+dot(sc,cz)+dot(sd,dz)+dot(se,ez)) * (6.2831853/32.0), height);
+}
+
+vec3 waterWave(vec2 metres, float phase, vec4 weight, float micro)
+{
+    vec2 swell;
+    return waterWave(metres, phase, weight, micro, swell);
+}
+
+// Intersect a flat patch with the swell once. Steep, short waves only
+// perturb the normal, so looking along the surface cannot fold the image.
+vec2 waterHit(vec2 metres, float phase, float scale, vec3 v)
+{
+    vec2 p = fract(metres / 32.0);
+    vec3 a = 6.2831853 * (p.x*vec3(5,-8,3) + p.y*vec3(2,3,9) + fract(phase)*vec3(-15,19,-20));
+    float height = dot(cos(a),vec3(.040,-.025,-.015))*scale;
+    return metres + v.xz * (height/max(v.y,0.32));
+}
+`;
+
 // System.Numerics stores row-vector matrices. Reading their memory as column matrices
 // transposes them once, including world, camera and joint transforms.
-export const meshVertex = `layout(location=0) in vec3 vertex;
+export const meshVertex = `${water}
+layout(location=0) in vec3 vertex;
 layout(location=1) in vec3 face;
 layout(location=2) in vec2 uv;
 layout(location=3) in vec4 vertexColor;
@@ -32,24 +90,28 @@ void main() {
     mat4 world = mat4(texelFetch(instances,at,0), texelFetch(instances,at+ivec2(1,0),0),
                       texelFetch(instances,at+ivec2(2,0),0), texelFetch(instances,at+ivec2(3,0),0));
     vec4 tint = texelFetch(instances,at+ivec2(4,0),0);
-    // The last number holds the mode and four times the first joint of the batch.
+    // The last number holds the mode and eight times the first joint of the batch.
     vec4 material = texelFetch(instances,at+ivec2(5,0),0);
     int code = int(material.w);
-    uint shader = uint(code & 3);
+    uint shader = uint(code & 7);
     mat4 model = world;
     if (dot(weights,vec4(1.0)) > 0.0) {
-        int first = firstBone + (code >> 2);
+        int first = firstBone + (code >> 3);
         mat4 skin = mat4(0.0);
         for (int i=0;i<4;i++) if (weights[i] > 0.0) skin += weights[i] * bone(first + int(joints[i]));
         model = world * skin;
     }
     vec4 p = model * vec4(vertex, 1.0);
+    if (shader == 6u) {
+        float scale = 1.14*sqrt(material.x)*clamp(uv.y,0.0,1.0);
+        p.y += waterWave(p.xz,material.y,vec4(scale),scale).z;
+    }
     gl_Position = camera * p;
     gl_Position.xy = gl_Position.xy * projectionMap.xy + projectionMap.zw * gl_Position.w;
     gl_Position.z = gl_Position.z * 2.0 - gl_Position.w;
     position = p.xyz;
     normal = vec3(0.0,1.0,0.0);
-    if (shader == 0u || shader == 2u) {
+    if (shader == 0u || shader == 2u || shader >= 6u) {
         mat3 m = mat3(model);
         mat3 cofactors = mat3(cross(m[1],m[2]),cross(m[2],m[0]),cross(m[0],m[1]));
         vec3 n = cofactors * face;
@@ -58,11 +120,13 @@ void main() {
     surface = material.xyz;
     mode = shader;
     texcoord = uv;
-    color = shader == 3u ? tint : tint * vertexColor;
+    color = shader >= 3u ? tint : tint * vertexColor;
 }
 `;
 
-export const meshFragment = `in vec2 texcoord;
+export const meshFragment = `${water}
+uniform mat4 camera;
+in vec2 texcoord;
 in vec3 position;
 in vec3 normal;
 in vec4 color;
@@ -124,6 +188,13 @@ void readLevel(int row, float fade, vec3 face, highp sampler3D lights, highp sam
     if (grid[8].w != grid[9].w) light.a += share * textureLod(steadies, at, 0.0).r;
     rest -= weight;
 }
+float sunExposure(float sky)
+{
+    // A thin wall's 1/16 rounds up to 8/127 in the SNORM sky channel.
+    const float closed = 8.0 / 127.0;
+    return clamp((sky - closed) / (0.25 - closed), 0.0, 1.0);
+}
+
 void readLightGrid(vec3 face, out vec4 light, out vec4 side)
 {
     light = side = vec4(0.0);
@@ -265,16 +336,16 @@ void main() {
         }
     }
 #endif
-    float alpha = opacity * (mode == 3u ? color.a : 1.0);
+    float alpha = opacity * (mode >= 3u ? color.a : 1.0);
 #ifndef SOLID
-    if (alpha <= 0.0 || sampleColor.a * color.a < surface.z) discard;
+    if (alpha <= 0.0 || (mode >= 5u ? 1.0 : sampleColor.a) * color.a < surface.z) discard;
     if (casting) {
-        if (mode == 3u) discard;
+        if (mode >= 3u) discard;
         pixel = vec4(1.0);
         return;
     }
 #endif
-    vec3 base = mode == 3u ? color.rgb : color.rgb * sampleColor.rgb;
+    vec3 base = mode >= 3u ? color.rgb : color.rgb * sampleColor.rgb;
     vec3 ray = eyeAmbient.xyz - position;
     float dist = length(ray);
     vec2 factors = surface.xy * arm.gb;
@@ -287,7 +358,7 @@ void main() {
         // The back of a leaf reads above itself, because a wall may stand behind it.
         readLightGrid(dot(face, ray) < 0.0 ? vec3(0,1,0) : face, stored, side);
         // Without a view of the sky there is no sun, whatever the shadow map says. Thin walls let a sixteenth pass.
-        float power = sunlight.w * clamp((side.a - 0.0625) * (16.0 / 3.0), 0.0, 1.0);
+        float power = sunlight.w * sunExposure(side.a);
         vec3 bare = vec3(0.0);
 #else
         float power = sunlight.w;
@@ -318,6 +389,127 @@ void main() {
         }
         base = lit;
     } else if (mode == 2u) base = n * .5 + .5;
+    else if (mode >= 4u && ray.y > 0.0)
+    {
+        vec3 v = ray / max(dist, 1e-5);
+        vec3 light = normalize(sunlight.xyz);
+        float flash = 0.0;
+        vec2 offset = vec2(0.0);
+        float rim = 1.0 - min(v.y, 1.0);
+        vec3 wave = vec3(0.0);
+        vec2 ripples = vec2(0.0);
+        vec3 normalWave = vec3(0,1,0);
+        float amplitude = mode == 6u ? clamp(texcoord.y,0.0,1.0) : 1.0;
+        float energy = surface.x * amplitude;
+        if (energy > 0.0 || mode >= 6u)
+        {
+            // Fade only unresolved wavelengths. Keep their slope variance in the sun lobe.
+            float footprint = dist / max(v.y, 0.08);
+            vec4 bands = (1.0 - smoothstep(vec4(510,260,150,50),vec4(1200,820,510,205),vec4(footprint)))
+                * (1.0 - smoothstep(82.0,150.0,dist));
+            float scale = 1.14*sqrt(surface.x)*amplitude;
+            vec2 metres = mode == 4u || mode == 7u ? texcoord : position.xz;
+            float micro = 1.0 - smoothstep(9.0,56.0,footprint);
+            if (bands.x > 0.0 && scale > 0.0)
+            {
+                if (mode != 6u) metres = waterHit(metres, surface.y, bands.x*scale, v);
+                vec2 swell;
+                wave = waterWave(metres, surface.y, bands*scale, micro*scale, swell);
+                ripples = wave.xy - swell;
+            }
+            if (mode >= 6u && abs(n.y) > .0001)
+            {
+                wave.xy += n.xz / n.y;
+                energy = max(energy,min(1.0,64.0*dot(n.xz,n.xz)));
+            }
+            normalWave = normalize(vec3(wave.x,1.0,wave.y));
+            rim = mix(rim,1.0 - clamp(dot(v,normalWave),0.0,1.0),0.81);
+            if (mode == 5u) offset = wave.xy*0.052 + v.xz * (wave.z*0.015);
+            vec3 h = v + light;
+            vec2 aim = h.xz / max(h.y, 1e-4);
+            if (light.y > 0.0 && sunlight.w > 0.0 && dot(aim,aim) < 0.36)
+            {
+                vec2 delta = aim - wave.xy;
+                float error2 = dot(delta,delta) + 2.1*delta.y*delta.y;
+                float variance = surface.x * dot(vec4(1.0)-bands*bands,vec4(.0028,.0058,.0041,.0031));
+                variance += surface.x * .0015 * (1.0 - micro*micro);
+                float width = 1.0 / (.00028 + variance);
+                float glow = 1.0 / (.014 + variance);
+                flash = (16.0*.00028*width)*exp2(-width*error2) + (0.65*.014*glow)*exp2(-glow*error2);
+                flash *= energy * (0.78 + 3.6*rim*rim) * min(sunlight.w,1.4);
+            }
+        }
+        float sky = any(notEqual(haze.rgb, vec3(0.0))) ? 0.62*rim*rim*rim*rim*rim : 0.0;
+        float exposure = 1.0;
+        float nearby = mode != 6u && any(notEqual(haze.rgb,vec3(0.0)))
+            ? 1.0 - smoothstep(9.0,30.0,dist) : 0.0;
+        float relief = 0.0;
+        if (mode == 7u && light.y > 0.0 && sunlight.w > 0.0)
+        {
+            vec3 tilt = (n.y < 0.0 ? -n : n) - vec3(0,1,0);
+            float incidence = dot(tilt,light - 0.5*v);
+            float steep = dot(n.xz,n.xz);
+            relief = (.34*incidence*inversesqrt(.04 + incidence*incidence)
+                + .14*steep/(.06+steep)) * min(1.0,sunlight.w*2.0);
+        }
+#ifdef LIGHT_GRID
+        if (flash > 0.001 || sky > 0.001 || nearby > 0.0 || relief != 0.0)
+        {
+            vec4 stored, side;
+            readLightGrid(vec3(0, 1, 0), stored, side);
+            exposure = sunExposure(side.a);
+            sky *= clamp(side.a, 0.0, 1.0);
+            nearby *= smoothstep(.03,.4,side.a);
+        }
+#endif
+        if (sky > 0.001) base = mix(base, haze.rgb, sky);
+        if (mode == 5u)
+        {
+            vec4 reflection = textureLod(image, clamp(texcoord + offset, 0.0, 1.0), 0.0);
+            base += (reflection.rgb - base*reflection.a) * (0.42 + 0.48*rim);
+        }
+        if (exposure > 0.0 && (flash > 0.001 || nearby > 0.0 || relief != 0.0))
+            exposure *= visibility(vec3(0, 1, 0));
+        if (nearby > 0.0)
+        {
+            float facing = 2.0*v.y*light.y - dot(v,light);
+            float direct = smoothstep(.12,.38,sunlight.w) * smoothstep(.36,.74,facing) * exposure;
+            // Soften only the daytime sky response. Keep the sun, swell and wake intact.
+            float day = smoothstep(.20,.48,dot(haze.rgb,vec3(.2126,.7152,.0722)));
+            vec2 slope = wave.xy - (.20*day)*ripples;
+            vec3 skyNormal = normalize(vec3(slope.x,1.0,slope.y));
+            float shape = v.y - dot(v,skyNormal) + .58*wave.z;
+            float change = .25*nearby*(1.0-direct)*shape*inversesqrt(.0169 + shape*shape);
+            base = max(vec3(0),base + mix(base,haze.rgb,.42)*change);
+        }
+        if (relief != 0.0 && exposure > 0.0)
+        {
+            vec3 scatter = lightFog.xyz * vec3(.55,.88,.93);
+            base += (scatter * max(0.0,relief) + base * (1.7*min(0.0,relief))) * exposure;
+        }
+        if (flash > 0.001 && exposure > 0.0)
+        {
+            float highlight = 2.0*(1.0 - exp2(-0.82*flash));
+            base += lightFog.xyz * (highlight * exposure);
+        }
+        if (mode == 6u && texcoord.x > 0.0 && color.a < 1.0)
+        {
+            // Snell's law for air to water. The source sees the same submerged
+            // scene from this camera. Never feed back the current attachment.
+            vec3 through = refract(-v,normalWave,0.75);
+            float travel = max(texcoord.x + wave.z,0.0) / max(-through.y,0.1);
+            vec4 hit = camera * vec4(position + through*travel,1.0);
+            if (hit.w > 0.0 && all(lessThanEqual(abs(hit.xy),vec2(hit.w))))
+            {
+                vec2 sampleUV = hit.xy / hit.w * vec2(0.5,-0.5) + 0.5;
+                vec4 bed = textureLod(image, sampleUV, 0.0);
+                bed *= smoothstep(0.0,0.125,1.0 - max(abs(hit.x),abs(hit.y)) / hit.w);
+                float cover = mix(bed.a,1.0,color.a);
+                base = mix(bed.rgb,base,color.a) / max(cover,1e-5);
+                alpha = opacity * cover;
+            }
+        }
+    }
     float fog = max(dist - haze.w, 0.0) * lightFog.w;
     base = mix(haze.rgb,base,exp2(-fog*fog));
     pixel = vec4(base * alpha, alpha);

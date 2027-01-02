@@ -9,7 +9,7 @@ namespace Duxel.MacOS.App;
 
 internal sealed unsafe partial class MacPlatformBackend : IPlatformBackend, IInputBackend, IPlatformEventWakeBackend,
     IPlatformThemeProvider, IPlatformAccessibilityBackend, IDesktopRendererSource, IUiClipboard, IUiImeHandler,
-    IPlatformPresentationInvalidationBackend, IPlatformFileDialogs
+    IPlatformPresentationInvalidationBackend, IPlatformFileDialogs, IPlatformRefreshIntervalProvider
 {
     private readonly Func<bool>? _canClose;
     private readonly Action _invalidate;
@@ -20,6 +20,9 @@ internal sealed unsafe partial class MacPlatformBackend : IPlatformBackend, IInp
     private volatile int _appearance;
     private volatile uint _accent;
     private volatile uint _invalidation;
+    private double _refresh;
+    double? IPlatformRefreshIntervalProvider.RefreshIntervalSeconds =>
+        Volatile.Read(ref _refresh) is > 0 and var interval ? interval : null;
     public long PresentationInvalidationSequence => _invalidation;
     private volatile bool _resizing;
     private long _size;
@@ -37,7 +40,16 @@ internal sealed unsafe partial class MacPlatformBackend : IPlatformBackend, IInp
             | (options.CenterOnScreen ? 8 : 0));
         if (_window == 0) throw new InvalidOperationException("Create the AppKit window on the process main thread.");
         UiFontAtlasBuilder.ConfigurePlatformGlyphRasterizerFactory(static () => MacTextBackend.Shared);
-        try { PollEvents(); }
+        try
+        {
+            if (options.RelativePointer is { } pointer)
+            {
+                _relative = pointer;
+                _relativeEnabled = () => pointer.Enabled ? 1 : 0;
+                dx_relative(_window, Marshal.GetFunctionPointerForDelegate(_relativeEnabled));
+            }
+            PollEvents();
+        }
         catch { Dispose(); throw; }
     }
 
@@ -96,9 +108,12 @@ internal sealed unsafe partial class MacPlatformBackend : IPlatformBackend, IInp
             else _invalidate();
         }
         _resizing = state.Resizing != 0;
+        Volatile.Write(ref _refresh, state.Refresh);
         bool hidden = state.Hidden != 0;
         if (_visibility.IsHidden != hidden) _visibility = new(hidden, _visibility.HideSequence + (hidden ? 1 : 0));
-        Volatile.Write(ref _size, ((long)state.Width << 32) | (uint)state.Height);
+        // AppKit retains the view bounds when the window is hidden or minimized.
+        // Report an unavailable surface until it can present again, just as on Windows.
+        Volatile.Write(ref _size, hidden ? 0 : ((long)state.Width << 32) | (uint)state.Height);
         int flags = state.Dark | (state.ReduceMotion << 1) | (state.ReduceTransparency << 2) | (state.HighContrast << 3);
         bool changed = flags != _appearance || _accent != state.Accent || _scale != state.Scale || _invalidation != state.Invalidation;
         _invalidation = state.Invalidation;
@@ -128,6 +143,8 @@ internal sealed unsafe partial class MacPlatformBackend : IPlatformBackend, IInp
         _closed = true;
         var window = Interlocked.Exchange(ref _window, 0);
         if (window != 0) dx_close(window);
+        if (_relative?.Captured == true) _relative.End(cancelled: true);
+        GC.KeepAlive(_relativeEnabled);
         AccessibilityTree.Dispose();
     }
 }

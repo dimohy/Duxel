@@ -181,6 +181,131 @@ void dx_test_resize(int width, int height) {
 - (CGFloat)scrollingDeltaX { return _delta.x; }
 @end
 
+@interface DuxelTestDrag : DuxelTestMouseEvent
+@property(nonatomic) CGEventRef motion;
+@end
+@implementation DuxelTestDrag
+- (CGEventRef)CGEvent { return _motion; }
+- (CGFloat)deltaX { return self.delta.x; }
+- (CGFloat)deltaY { return self.delta.y; }
+@end
+
+// Exercise the game's view and its key-window transitions inside this process.
+// Never send keyboard or mouse events to the global event stream.
+static NSWindow *otherWindow;
+static atomic_int gameEvent;
+// Only this test window's bounds. Stage Manager leaves isVisible true and
+// isMiniaturized false while scaling its window into a thumbnail.
+static void observeStrip(NSWindow *window, BOOL restore, int attempts) {
+    NSArray *windows = CFBridgingRelease(CGWindowListCopyWindowInfo(
+        kCGWindowListOptionIncludingWindow,(CGWindowID)window.windowNumber));
+    NSDictionary *bounds = windows.firstObject[(__bridge id)kCGWindowBounds];
+    CGRect rect = CGRectZero;
+    if (bounds) CGRectMakeWithDictionaryRepresentation((__bridge CFDictionaryRef)bounds, &rect);
+    if (window.visible && !window.miniaturized && rect.size.width>0) {
+        CGFloat ratio = rect.size.width/window.frame.size.width;
+        if (restore ? (window.keyWindow && ratio>.95) : ratio<.5) {
+            fprintf(stderr,"Stage Manager %s %.0f/%.0f key=%d\n",restore ? "restore" : "minimize",
+                rect.size.width,window.frame.size.width,window.keyWindow);
+            gameEvent = restore ? 1 : 3;
+            return;
+        }
+    }
+    if (!attempts) {
+        fprintf(stderr,"Stage Manager timeout %.0f/%.0f visible=%d key=%d dock=%d active=%d\n",
+            rect.size.width,window.frame.size.width,window.visible,window.keyWindow,window.miniaturized,NSApp.active);
+        gameEvent = -4;
+        return;
+    }
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 100 * NSEC_PER_MSEC),
+        dispatch_get_main_queue(), ^{ observeStrip(window,restore,attempts-1); });
+}
+// Wait for AppKit to confirm the requested transition, independently of Duxel.
+static void observeVisibility(NSWindow *window, int action, int attempts) {
+    BOOL unavailable = action <= 14 ? window.isMiniaturized : !window.isVisible;
+    if (unavailable == (action == 13 || action == 15) || attempts == 0) {
+        gameEvent = unavailable ? 3 : 1;
+        // Do not wake the renderer here. Restoring the window must do that itself.
+        return;
+    }
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 25 * NSEC_PER_MSEC),
+        dispatch_get_main_queue(), ^{ observeVisibility(window, action, attempts - 1); });
+}
+int dx_test_game_input(int action, double dx, double dy) {
+    if (action==0) return gameEvent;
+    gameEvent = 0;
+    dispatch_async(dispatch_get_main_queue(), ^{
+        NSWindow *window = testWindow();
+        if (!window) { gameEvent = -1; return; }
+        NSView *view = window.contentView;
+        if (action==1) {
+            if (!otherWindow) {
+                otherWindow = [[NSWindow alloc] initWithContentRect:NSMakeRect(40,40,100,50)
+                    styleMask:NSWindowStyleMaskTitled backing:NSBackingStoreBuffered defer:NO];
+                otherWindow.releasedWhenClosed = NO;
+            }
+            [otherWindow makeKeyAndOrderFront:nil];
+        } else if (action==2) {
+            [window makeKeyAndOrderFront:nil];
+            [otherWindow close];
+            otherWindow = nil;
+        } else if (action==17 || action==18) {
+            if (action==17) [[window standardWindowButton:NSWindowMiniaturizeButton] performClick:nil];
+            else {
+                [window makeKeyAndOrderFront:nil];
+                if (@available(macOS 14.0, *)) [NSApp activate];
+            }
+            observeStrip(window,action==18,20);
+            return;
+        } else if (action>=13 && action<=16) {
+            if (action==13) [window miniaturize:nil];
+            else if (action==15) [NSApp hide:nil];
+            else {
+                if (action==14) [window deminiaturize:nil];
+                else [NSApp unhide:nil];
+                [window makeKeyAndOrderFront:nil];
+                if (@available(macOS 14.0, *)) [NSApp activate];
+            }
+            observeVisibility(window, action, 80);
+            return;
+        } else if (!window.isKeyWindow || !NSApp.active) {
+            gameEvent = -2;
+            return;
+        } else if (action>=3 && action<=6) {
+            DuxelTestDrag *e = [DuxelTestDrag new];
+            e.point = [view convertPoint:NSMakePoint(NSMidX(view.bounds),NSMidY(view.bounds)) toView:nil];
+            e.button = 1;
+            e.eventType = action==3 ? NSEventTypeRightMouseDown : action==4 ? NSEventTypeRightMouseUp : NSEventTypeRightMouseDragged;
+            if (action==3) [view rightMouseDown:e];
+            else if (action==4) [view rightMouseUp:e];
+            else if (action==5) {
+                e.delta = NSMakePoint(dx,dy);
+                [view rightMouseDragged:e];
+            } else {
+                CGEventRef raw = CGEventCreateMouseEvent(NULL,kCGEventRightMouseDragged,CGPointZero,kCGMouseButtonRight);
+                if (!raw) { gameEvent = -3; return; }
+                CGEventSetIntegerValueField(raw,kCGEventUnacceleratedPointerMovementX,(int64_t)dx);
+                CGEventSetIntegerValueField(raw,kCGEventUnacceleratedPointerMovementY,(int64_t)dy);
+                e.motion = raw;
+                [view rightMouseDragged:e];
+                CFRelease(raw);
+            }
+        } else if (action>=7 && action<=12) {
+            BOOL down = action==7 || action==9 || action==11;
+            unichar c = action<=8 ? NSUpArrowFunctionKey : action<=10 ? NSF11FunctionKey : NSDownArrowFunctionKey;
+            NSString *s = [NSString stringWithCharacters:&c length:1];
+            NSEvent *e = [NSEvent keyEventWithType:down ? NSEventTypeKeyDown : NSEventTypeKeyUp
+                location:NSZeroPoint modifierFlags:NSEventModifierFlagFunction timestamp:NSProcessInfo.processInfo.systemUptime
+                windowNumber:window.windowNumber context:nil characters:s charactersIgnoringModifiers:s isARepeat:NO
+                keyCode:action<=8 ? 126 : action<=10 ? 103 : 125];
+            if (down) [view keyDown:e]; else [view keyUp:e];
+        } else { gameEvent = -4; return; }
+        gameEvent = window.isKeyWindow ? 1 : 2;
+        wake();
+    });
+    return 0;
+}
+
 void dx_test_history(int button) {
     dispatch_async(dispatch_get_main_queue(), ^{
         NSView *view = testWindow().contentView;

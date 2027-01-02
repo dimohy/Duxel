@@ -1,4 +1,4 @@
-// dotnet run --file tests/Duxel.MacOS.App.Tests/CompareMotion.cs -- <capture> [<second capture>]
+// dotnet run --file tests/Duxel.MacOS.App.Tests/CompareMotion.cs -- <capture> [<second capture>] [--timeline <new.tsv>]
 // With a second independent capture, measure AppKit vs AppKit as a repeatability control.
 // Never warp time, seek a better alignment, or treat an idle background as a matching animation.
 using System.Globalization;
@@ -6,7 +6,8 @@ using System.Buffers.Binary;
 
 CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
 const double target = 99.9;
-var paths = args;
+string? timeline = args is [.., "--timeline", var output] ? output : null;
+var paths = timeline == null ? args : args[..^2];
 if (paths.Length is < 1 or > 2) throw new ArgumentException("Expected one paired run or two independent AppKit runs.");
 var left = new Recording(paths[0]);
 var right = paths.Length == 2 ? new Recording(paths[1]) : left;
@@ -15,6 +16,8 @@ if (left.Scale != right.Scale || left.Scheme != right.Scheme || left.Capture != 
 if (paths.Length == 2 && left.Start == right.Start) throw new InvalidDataException("Expected independent AppKit runs.");
 string[] actions = ["switchOn","switchOff","checkOn","checkOff","radio","plain","primary","glass","segments","slider"];
 bool passed = true;
+using var trace = timeline == null ? null : new StreamWriter(File.Open(timeline, FileMode.CreateNew, FileAccess.Write));
+trace?.WriteLine("action\tside\tphase\tchangeMs\tchangeIntervalMs\tupMs\tposition\txPt\tsolidWidthPt\tred\tgreen\tblue\trimLuma");
 Console.WriteLine("action\tsource\tfirstMs\trefFirstMs\tupMs\trefUpMs\tlastMs\trefLastMs\tchanges\trefChanges\tpixelMs\tmotionRGB\texactRGB\tpeakError\tpeakMs\tmotionIoU\tatLeast99_9");
 for (int k = 0; k < actions.Length; ++k)
 {
@@ -27,6 +30,11 @@ for (int k = 0; k < actions.Length; ++k)
     var lb = b.VisibleChanges(minimum);
     if (la.Count < 2 || lb.Count < 2 || la.First >= a.Up || lb.First >= b.Up || la.Settled <= a.Up || lb.Settled <= b.Up)
         throw new InvalidDataException($"No complete press/release in {actions[k]}.");
+    if (trace != null)
+    {
+        a.Trace(trace, actions[k], paths.Length == 2 ? "AppKit1" : left.Renderer, left.Scale);
+        b.Trace(trace, actions[k], paths.Length == 2 ? "AppKit2" : "Reference", left.Scale);
+    }
 
     // Evaluate every interval between display changes on either side. Include
     // the last presented state for one 10 ms sample, excluding the idle tail.
@@ -78,8 +86,69 @@ for (int k = 0; k < actions.Length; ++k)
 return passed ? 0 : 1;
 
 readonly record struct Sample(double Time, byte[] Bytes);
-sealed record Trial(double Up, List<Sample> Samples)
+sealed record Trial(double Up, double? FirstDrag, List<Sample> Samples)
 {
+    // Point coordinates in MacMotionProbe's 320 x 48 half-row. These samples explain
+    // differences without changing the comparison mask or the input time origin.
+    internal void Trace(TextWriter writer, string action, string side, int scale)
+    {
+        if (action is not ("switchOn" or "switchOff" or "slider" or "glass")) return;
+        double last = 0;
+        foreach (var (time, rgb) in Samples)
+        {
+            int Pixel(int x, int y) => 3 * (320 * scale * y + x);
+            double Channel(int x, int y, int channel)
+            {
+                int sum = 0;
+                for (int j = (y - 1) * scale; j < (y + 1) * scale; j++)
+                    for (int i = (x - 2) * scale; i < (x + 2) * scale; i++)
+                        sum += rgb[Pixel(i,j) + channel];
+                return sum / (8.0 * scale * scale);
+            }
+            string phase = time == 0 ? "before" : time >= Up ? "release" : time >= FirstDrag ? "drag" : "press";
+            var (x, y, rimY) = action switch
+            {
+                "slider" => (60, 20, 16),
+                "glass" => (55, 16, 13),
+                _ => (51, 24, 14)
+            };
+            string kind = "";
+            double? position = null, solidWidth = null;
+            if (action == "slider")
+            {
+                // The filled part ends at the exposed edge of the opaque knob and
+                // continues underneath the transparent lens. This is not its center.
+                kind = "accentEnd";
+                for (int col = 288 * scale - 1; col >= 24 * scale; --col)
+                {
+                    int n = Pixel(col, y * scale);
+                    if (rgb[n+2] - rgb[n] <= 60) continue;
+                    position = (col + 1.0) / scale;
+                    break;
+                }
+            }
+            else if (action != "glass")
+            {
+                kind = "solidCenter";
+                // Only count a contiguous white center. A fully lifted lens has
+                // no solid center, so leave its coordinate blank.
+                int run = 0, longest = 0;
+                for (int col = 24 * scale; col < 78 * scale; ++col)
+                {
+                    int n = Pixel(col, y * scale);
+                    run = rgb[n] > 246 && rgb[n+1] > 246 && rgb[n+2] > 246 ? run + 1 : 0;
+                    if (run <= longest || run < 12 * scale) continue;
+                    longest = run;
+                    position = (col + 1 - run * .5) / scale;
+                    solidWidth = (double)run / scale;
+                }
+            }
+            double rim = .2126*Channel(x,rimY,0) + .7152*Channel(x,rimY,1) + .0722*Channel(x,rimY,2);
+            writer.WriteLine($"{action}\t{side}\t{phase}\t{time:F6}\t{time-last:F6}\t{Up:F6}\t{kind}\t{position:F3}\t{solidWidth:F3}\t{Channel(x,y,0):F3}\t{Channel(x,y,1):F3}\t{Channel(x,y,2):F3}\t{rim:F3}");
+            last = time;
+        }
+    }
+
     // Ignore sub-4-level compositing noise. Keep a pixel if either side
     // differs from its own pre-press image in any of the three channels.
     internal static bool Changed(byte[] a, byte[] b, int n) => Math.Abs(a[n]-b[n]) > 3 ||
@@ -258,6 +327,6 @@ sealed class Recording
             if (samples.Count == 0 || !pixels.AsSpan().SequenceEqual(samples[^1].Bytes))
                 samples.Add(new(Math.Max(0,(image.Time-down)*1000),pixels));
         }
-        return new((up-down)*1000, samples);
+        return new((up-down)*1000, events.Count > 3 ? (events[2]-down)*1000 : null, samples);
     }
 }

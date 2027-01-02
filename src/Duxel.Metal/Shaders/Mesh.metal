@@ -58,42 +58,42 @@ float sunlightVisibility(constant MeshPush& pc, thread float4& shadowClip, threa
 {
     float2 strengthBias = pc.view->shadow.xy;
     uint shadowSlot = pc.view->shadowSlot;
-    bool _45 = strengthBias.x <= 0.0;
-    bool _56;
-    if (!_45)
+    bool _63 = strengthBias.x <= 0.0;
+    bool _74;
+    if (!_63)
     {
-        _56 = shadowClip.w <= 0.0;
+        _74 = shadowClip.w <= 0.0;
     }
     else
     {
-        _56 = _45;
+        _74 = _63;
     }
-    if (_56)
+    if (_74)
     {
         return 1.0;
     }
     float3 ndc = shadowClip.xyz / float3(shadowClip.w);
     float edge = fast::max(abs(ndc.x), abs(ndc.y));
-    bool _80 = edge >= 1.0;
-    bool _88;
-    if (!_80)
+    bool _96 = edge >= 1.0;
+    bool _104;
+    if (!_96)
     {
-        _88 = ndc.z < 0.0;
+        _104 = ndc.z < 0.0;
     }
     else
     {
-        _88 = _80;
+        _104 = _96;
     }
-    bool _95;
-    if (!_88)
+    bool _111;
+    if (!_104)
     {
-        _95 = ndc.z > 1.0;
+        _111 = ndc.z > 1.0;
     }
     else
     {
-        _95 = _88;
+        _111 = _104;
     }
-    if (_95)
+    if (_111)
     {
         return 1.0;
     }
@@ -118,86 +118,147 @@ float sunlightVisibility(constant MeshPush& pc, thread float4& shadowClip, threa
     return 1.0 - ((occluded * (strengthBias.x / weight)) * (1.0 - smoothstep(0.89999997615814208984375, 1.0, edge)));
 }
 
+static inline __attribute__((always_inline))
+float2 waterHit(thread const float2& metres, thread const float& phase, thread const float& scale, thread const float3& v)
+{
+    float2 p = fract(metres / float2(32.0));
+    float3 a = (((float3(5.0, -8.0, 3.0) * p.x) + (float3(2.0, 3.0, 9.0) * p.y)) + (float3(-15.0, 19.0, -20.0) * fract(phase))) * 6.283185482025146484375;
+    float height = dot(cos(a), float3(0.039999999105930328369140625, -0.02500000037252902984619140625, -0.014999999664723873138427734375)) * scale;
+    return metres + (v.xz * (height / fast::max(v.y, 0.319999992847442626953125)));
+}
+
+static inline __attribute__((always_inline))
+float3 waterWave(thread const float2& metres, thread float& phase, thread const float4& weight, thread const float& micro, thread float2& swell)
+{
+    float2 p = fract(metres / float2(32.0));
+    phase = fract(phase);
+    float3 ax = float3(5.0, -8.0, 3.0);
+    float3 az = float3(2.0, 3.0, 9.0);
+    float3 bx = float3(15.0, 21.0, 12.0);
+    float3 bz = float3(-4.0, 6.0, 16.0);
+    float3 cx = float3(33.0, -39.0, 23.0);
+    float3 cz = float3(3.0, 13.0, -22.0);
+    float3 dx = float3(53.0, 60.0, 85.0);
+    float3 dz = float3(-7.0, 20.0, -26.0);
+    float3 ex = float3(153.0, 205.0, -243.0);
+    float3 ez = float3(49.0, -86.0, 33.0);
+    float3 a = (((ax * p.x) + (az * p.y)) + (float3(-15.0, 19.0, -20.0) * phase)) * 6.283185482025146484375;
+    float3 b = (((bx * p.x) + (bz * p.y)) + (float3(-27.0, -31.0, -30.0) * phase)) * 6.283185482025146484375;
+    float3 c = (((cx * p.x) + (cz * p.y)) + (float3(-38.0, 43.0, -38.0) * phase)) * 6.283185482025146484375;
+    float3 d = (((dx * p.x) + (dz * p.y)) + (float3(-50.0, -55.0, -65.0) * phase)) * 6.283185482025146484375;
+    float3 e = (((ex * p.x) + (ez * p.y)) + (float3(-86.0, -103.0, 110.0) * phase)) * 6.283185482025146484375;
+    b += (sin(a.zxy) * 1.10000002384185791015625);
+    c += (sin(a.yzx) * 1.5);
+    d += (sin(b.yzx) * 1.2999999523162841796875);
+    e += ((sin(c.zxy) * 1.7999999523162841796875) + (sin(b.yzx) * 1.39999997615814208984375));
+    float3 aa = float3(0.039999999105930328369140625, -0.02500000037252902984619140625, -0.014999999664723873138427734375) * weight.x;
+    float3 ab = float3(0.02199999988079071044921875, -0.013500000350177288055419921875, 0.0089999996125698089599609375) * weight.y;
+    float3 ac = float3(0.007000000216066837310791015625, 0.006000000052154064178466796875, -0.004999999888241291046142578125) * weight.z;
+    float3 ad = float3(0.00370000000111758708953857421875, -0.00289999996311962604522705078125, 0.00179999996908009052276611328125) * weight.w;
+    float3 ae = float3(0.001049999962560832500457763671875, -0.0008200000156648457050323486328125, 0.0005600000149570405483245849609375) * micro;
+    float height = (((dot(cos(a), aa) + dot(cos(b), ab)) + dot(cos(c), ac)) + dot(cos(d), ad)) + dot(cos(e), ae);
+    float3 sa = sin(a) * aa;
+    float3 sb = sin(b) * ab;
+    float3 sc = sin(c) * ac;
+    float3 sd = sin(d) * ad;
+    float3 se = sin(e) * ae;
+    float3 broad = sa + (cos(a) * (sb.yzx * 1.10000002384185791015625));
+    swell = float2(dot(broad, ax) + dot(sb, bx), dot(broad, az) + dot(sb, bz)) * 0.19634954631328582763671875;
+    sc += ((cos(c) * 1.7999999523162841796875) * se.yzx);
+    sb += (cos(b) * ((sd.zxy * 1.2999999523162841796875) + (se.zxy * 1.39999997615814208984375)));
+    sa += (cos(a) * ((sb.yzx * 1.10000002384185791015625) + (sc.zxy * 1.5)));
+    return float3(float2((((dot(sa, ax) + dot(sb, bx)) + dot(sc, cx)) + dot(sd, dx)) + dot(se, ex), (((dot(sa, az) + dot(sb, bz)) + dot(sc, cz)) + dot(sd, dz)) + dot(se, ez)) * 0.19634954631328582763671875, height);
+}
+
 fragment main0_out main0(main0_in in [[stage_in]], constant MeshPush& pc [[buffer(0)]], array<texture2d<float>, 5> textures [[texture(0)]], array<sampler, 5> texturesSmplr [[sampler(0)]])
 {
     main0_out out = {};
-    uint _229 = pc.textureIndex & 536870911u;
-    float4 texel = textures[_229].sample(texturesSmplr[_229], in.uv);
-    bool _240 = (pc.textureIndex & 1073741824u) != 0u;
-    bool _246;
-    if (_240)
+    uint _651 = pc.textureIndex & 536870911u;
+    float4 texel = textures[_651].sample(texturesSmplr[_651], in.uv);
+    bool _662 = (pc.textureIndex & 1073741824u) != 0u;
+    bool _668;
+    if (_662)
     {
-        _246 = texel.w > 0.0;
+        _668 = texel.w > 0.0;
     }
     else
     {
-        _246 = _240;
+        _668 = _662;
     }
-    if (_246)
+    if (_668)
     {
-        float _250 = texel.w;
-        float4 _251 = texel;
-        float3 _254 = _251.xyz / float3(_250);
-        texel.x = _254.x;
-        texel.y = _254.y;
-        texel.z = _254.z;
+        float _672 = texel.w;
+        float4 _673 = texel;
+        float3 _676 = _673.xyz / float3(_672);
+        texel.x = _676.x;
+        texel.y = _676.y;
+        texel.z = _676.z;
     }
-    float coverage = fast::clamp(in.color.w * texel.w, 0.0, 1.0);
-    float _277;
-    if (in.mode == 3u)
+    float _691;
+    if (in.mode >= 5u)
     {
-        _277 = fast::clamp(in.color.w, 0.0, 1.0);
+        _691 = 1.0;
     }
     else
     {
-        _277 = 1.0;
+        _691 = texel.w;
     }
-    float alpha = in.surface.w * _277;
-    bool _299;
+    float coverage = fast::clamp(in.color.w * _691, 0.0, 1.0);
+    float _706;
+    if (in.mode >= 3u)
+    {
+        _706 = fast::clamp(in.color.w, 0.0, 1.0);
+    }
+    else
+    {
+        _706 = 1.0;
+    }
+    float alpha = in.surface.w * _706;
+    bool _728;
     if (cutout)
     {
-        bool _290 = alpha <= 0.0;
-        bool _298;
-        if (!_290)
+        bool _719 = alpha <= 0.0;
+        bool _727;
+        if (!_719)
         {
-            _298 = coverage < in.surface.z;
+            _727 = coverage < in.surface.z;
         }
         else
         {
-            _298 = _290;
+            _727 = _719;
         }
-        _299 = _298;
+        _728 = _727;
     }
     else
     {
-        _299 = cutout;
+        _728 = cutout;
     }
-    if (_299)
+    if (_728)
     {
         discard_fragment();
     }
-    float3 _306;
-    if (in.mode == 3u)
+    float3 _735;
+    if (in.mode >= 3u)
     {
-        _306 = in.color.xyz;
+        _735 = in.color.xyz;
     }
     else
     {
-        _306 = in.color.xyz * texel.xyz;
+        _735 = in.color.xyz * texel.xyz;
     }
-    float3 base = _306;
+    float3 base = _735;
     float3 ray = pc.view->eyeAmbient.xyz - in.position;
     float distanceToEye = length(ray);
-    float3 _338;
+    float3 _767;
     if (dot(in.normal, in.normal) < 9.9999999600419720025001879548654e-13)
     {
-        _338 = float3(0.0, 1.0, 0.0);
+        _767 = float3(0.0, 1.0, 0.0);
     }
     else
     {
-        _338 = fast::normalize(in.normal);
+        _767 = fast::normalize(in.normal);
     }
-    float3 n = _338;
+    float3 n = _767;
     if (in.mode == 0u)
     {
         float4 sunlight = pc.view->sunlight;
@@ -231,6 +292,311 @@ fragment main0_out main0(main0_in in [[stage_in]], constant MeshPush& pc [[buffe
         if (in.mode == 2u)
         {
             base = (n * 0.5) + float3(0.5);
+        }
+        else
+        {
+            bool _958 = in.mode >= 4u;
+            bool _964;
+            if (_958)
+            {
+                _964 = ray.y > 0.0;
+            }
+            else
+            {
+                _964 = _958;
+            }
+            if (_964)
+            {
+                float3 v = ray / float3(fast::max(distanceToEye, 9.9999997473787516355514526367188e-06));
+                float3 light = fast::normalize(pc.view->sunlight.xyz);
+                float flash = 0.0;
+                float2 offset = float2(0.0);
+                float rim = 1.0 - fast::min(v.y, 1.0);
+                float3 wave = float3(0.0);
+                float2 ripples = float2(0.0);
+                float3 normalWave = float3(0.0, 1.0, 0.0);
+                float _995;
+                if (in.mode == 6u)
+                {
+                    _995 = fast::clamp(in.uv.y, 0.0, 1.0);
+                }
+                else
+                {
+                    _995 = 1.0;
+                }
+                float amplitude = _995;
+                float energy = in.surface.x * amplitude;
+                bool _1009 = energy > 0.0;
+                bool _1015;
+                if (!_1009)
+                {
+                    _1015 = in.mode >= 6u;
+                }
+                else
+                {
+                    _1015 = _1009;
+                }
+                if (_1015)
+                {
+                    float footprint = distanceToEye / fast::max(v.y, 0.07999999821186065673828125);
+                    float4 bands = (float4(1.0) - smoothstep(float4(510.0, 260.0, 150.0, 50.0), float4(1200.0, 820.0, 510.0, 205.0), float4(footprint))) * (1.0 - smoothstep(82.0, 150.0, distanceToEye));
+                    float scale = (1.13999998569488525390625 * sqrt(in.surface.x)) * amplitude;
+                    bool _1054 = in.mode == 4u;
+                    bool _1061;
+                    if (!_1054)
+                    {
+                        _1061 = in.mode == 7u;
+                    }
+                    else
+                    {
+                        _1061 = _1054;
+                    }
+                    float2 _1062;
+                    if (_1061)
+                    {
+                        _1062 = in.uv;
+                    }
+                    else
+                    {
+                        _1062 = in.position.xz;
+                    }
+                    float2 metres = _1062;
+                    float micro = 1.0 - smoothstep(9.0, 56.0, footprint);
+                    if ((bands.x > 0.0) && (scale > 0.0))
+                    {
+                        if (in.mode != 6u)
+                        {
+                            float2 param = metres;
+                            float param_1 = in.surface.y;
+                            float param_2 = bands.x * scale;
+                            float3 param_3 = v;
+                            metres = waterHit(param, param_1, param_2, param_3);
+                        }
+                        float2 param_4 = metres;
+                        float param_5 = in.surface.y;
+                        float4 param_6 = bands * scale;
+                        float param_7 = micro * scale;
+                        float2 param_8;
+                        float3 _1115 = waterWave(param_4, param_5, param_6, param_7, param_8);
+                        float2 swell = param_8;
+                        wave = _1115;
+                        ripples = wave.xy - swell;
+                    }
+                    bool _1122 = in.mode >= 6u;
+                    bool _1130;
+                    if (_1122)
+                    {
+                        _1130 = abs(n.y) > 9.9999997473787516355514526367188e-05;
+                    }
+                    else
+                    {
+                        _1130 = _1122;
+                    }
+                    if (_1130)
+                    {
+                        float3 _1139 = wave;
+                        float2 _1141 = _1139.xy + (n.xz / float2(n.y));
+                        wave.x = _1141.x;
+                        wave.y = _1141.y;
+                        energy = fast::max(energy, fast::min(1.0, 64.0 * dot(n.xz, n.xz)));
+                    }
+                    normalWave = fast::normalize(float3(wave.x, 1.0, wave.y));
+                    rim = mix(rim, 1.0 - fast::clamp(dot(v, normalWave), 0.0, 1.0), 0.810000002384185791015625);
+                    if (in.mode == 5u)
+                    {
+                        offset = (wave.xy * 0.05200000107288360595703125) + (v.xz * (wave.z * 0.014999999664723873138427734375));
+                    }
+                    float3 h_1 = v + light;
+                    float2 aim = h_1.xz / float2(fast::max(h_1.y, 9.9999997473787516355514526367188e-05));
+                    bool _1200 = light.y > 0.0;
+                    bool _1208;
+                    if (_1200)
+                    {
+                        _1208 = pc.view->sunlight.w > 0.0;
+                    }
+                    else
+                    {
+                        _1208 = _1200;
+                    }
+                    bool _1216;
+                    if (_1208)
+                    {
+                        _1216 = dot(aim, aim) < 0.36000001430511474609375;
+                    }
+                    else
+                    {
+                        _1216 = _1208;
+                    }
+                    if (_1216)
+                    {
+                        float2 delta = aim - wave.xy;
+                        float error2 = dot(delta, delta) + ((2.099999904632568359375 * delta.y) * delta.y);
+                        float variance = in.surface.x * dot(float4(1.0) - (bands * bands), float4(0.002799999900162220001220703125, 0.0057999999262392520904541015625, 0.0041000000201165676116943359375, 0.00310000008903443813323974609375));
+                        variance += ((in.surface.x * 0.00150000001303851604461669921875) * (1.0 - (micro * micro)));
+                        float width = 1.0 / (0.00028000000747852027416229248046875 + variance);
+                        float glow = 1.0 / (0.01400000043213367462158203125 + variance);
+                        flash = ((0.0044800001196563243865966796875 * width) * exp2((-width) * error2)) + ((0.009100000374019145965576171875 * glow) * exp2((-glow) * error2));
+                        flash *= ((energy * (0.7799999713897705078125 + ((3.599999904632568359375 * rim) * rim))) * fast::min(pc.view->sunlight.w, 1.39999997615814208984375));
+                    }
+                }
+                float _1318;
+                if (any(pc.view->haze.xyz != float3(0.0)))
+                {
+                    _1318 = ((((0.62000000476837158203125 * rim) * rim) * rim) * rim) * rim;
+                }
+                else
+                {
+                    _1318 = 0.0;
+                }
+                float sky = _1318;
+                float exposure = 1.0;
+                bool _1337 = in.mode != 6u;
+                bool _1347;
+                if (_1337)
+                {
+                    _1347 = any(pc.view->haze.xyz != float3(0.0));
+                }
+                else
+                {
+                    _1347 = _1337;
+                }
+                float _1348;
+                if (_1347)
+                {
+                    _1348 = 1.0 - smoothstep(9.0, 30.0, distanceToEye);
+                }
+                else
+                {
+                    _1348 = 0.0;
+                }
+                float nearby = _1348;
+                float relief = 0.0;
+                bool _1359 = in.mode == 7u;
+                bool _1365;
+                if (_1359)
+                {
+                    _1365 = light.y > 0.0;
+                }
+                else
+                {
+                    _1365 = _1359;
+                }
+                bool _1373;
+                if (_1365)
+                {
+                    _1373 = pc.view->sunlight.w > 0.0;
+                }
+                else
+                {
+                    _1373 = _1365;
+                }
+                if (_1373)
+                {
+                    float3 _1380;
+                    if (n.y < 0.0)
+                    {
+                        _1380 = -n;
+                    }
+                    else
+                    {
+                        _1380 = n;
+                    }
+                    float3 tilt = _1380 - float3(0.0, 1.0, 0.0);
+                    float incidence_1 = dot(tilt, light - (v * 0.5));
+                    float steep = dot(n.xz, n.xz);
+                    relief = (((0.3400000035762786865234375 * incidence_1) * rsqrt(0.039999999105930328369140625 + (incidence_1 * incidence_1))) + ((0.14000000059604644775390625 * steep) / (0.0599999986588954925537109375 + steep))) * fast::min(1.0, pc.view->sunlight.w * 2.0);
+                }
+                if (sky > 0.001000000047497451305389404296875)
+                {
+                    base = mix(base, pc.view->haze.xyz, float3(sky));
+                }
+                if (in.mode == 5u)
+                {
+                    uint _1447 = pc.textureIndex & 536870911u;
+                    float4 reflection = textures[_1447].sample(texturesSmplr[_1447], fast::clamp(in.uv + offset, float2(0.0), float2(1.0)), level(0.0));
+                    base += ((reflection.xyz - (base * reflection.w)) * (0.4199999868869781494140625 + (0.4799999892711639404296875 * rim)));
+                }
+                bool _1473 = exposure > 0.0;
+                bool _1484;
+                if (_1473)
+                {
+                    _1484 = ((flash > 0.001000000047497451305389404296875) || (nearby > 0.0)) || (relief != 0.0);
+                }
+                else
+                {
+                    _1484 = _1473;
+                }
+                if (_1484)
+                {
+                    exposure *= sunlightVisibility(pc, in.shadowClip, textures, texturesSmplr);
+                }
+                if (nearby > 0.0)
+                {
+                    float facing = ((2.0 * v.y) * light.y) - dot(v, light);
+                    float direct_1 = (smoothstep(0.119999997317790985107421875, 0.37999999523162841796875, pc.view->sunlight.w) * smoothstep(0.36000001430511474609375, 0.7400000095367431640625, facing)) * exposure;
+                    float day = smoothstep(0.20000000298023223876953125, 0.4799999892711639404296875, dot(pc.view->haze.xyz, float3(0.2125999927520751953125, 0.715200006961822509765625, 0.072200000286102294921875)));
+                    float2 slope = wave.xy - (ripples * (0.20000000298023223876953125 * day));
+                    float3 skyNormal = fast::normalize(float3(slope.x, 1.0, slope.y));
+                    float shape = (v.y - dot(v, skyNormal)) + (0.579999983310699462890625 * wave.z);
+                    float change = (((0.25 * nearby) * (1.0 - direct_1)) * shape) * rsqrt(0.0168999992311000823974609375 + (shape * shape));
+                    base = fast::max(float3(0.0), base + (mix(base, pc.view->haze.xyz, float3(0.4199999868869781494140625)) * change));
+                }
+                if ((relief != 0.0) && (exposure > 0.0))
+                {
+                    float3 scatter = pc.view->lightFog.xyz * float3(0.550000011920928955078125, 0.87999999523162841796875, 0.930000007152557373046875);
+                    base += (((scatter * fast::max(0.0, relief)) + (base * (1.7000000476837158203125 * fast::min(0.0, relief)))) * exposure);
+                }
+                if ((flash > 0.001000000047497451305389404296875) && (exposure > 0.0))
+                {
+                    float highlight = 2.0 * (1.0 - exp2((-0.819999992847442626953125) * flash));
+                    base += (pc.view->lightFog.xyz * (highlight * exposure));
+                }
+                bool _1647 = in.mode == 6u;
+                bool _1653;
+                if (_1647)
+                {
+                    _1653 = in.uv.x > 0.0;
+                }
+                else
+                {
+                    _1653 = _1647;
+                }
+                bool _1659;
+                if (_1653)
+                {
+                    _1659 = in.color.w < 1.0;
+                }
+                else
+                {
+                    _1659 = _1653;
+                }
+                if (_1659)
+                {
+                    float3 through = refract(-v, normalWave, 0.75);
+                    float travel = fast::max(in.uv.x + wave.z, 0.0) / fast::max(-through.y, 0.100000001490116119384765625);
+                    float4 hit = pc.view->camera * float4(in.position + (through * travel), 1.0);
+                    bool _1698 = hit.w > 0.0;
+                    bool _1710;
+                    if (_1698)
+                    {
+                        _1710 = all(abs(hit.xy) <= float2(hit.w));
+                    }
+                    else
+                    {
+                        _1710 = _1698;
+                    }
+                    if (_1710)
+                    {
+                        float2 sampleUV = ((hit.xy / float2(hit.w)) * float2(0.5, -0.5)) + float2(0.5);
+                        uint _1728 = pc.textureIndex & 536870911u;
+                        float4 bed = textures[_1728].sample(texturesSmplr[_1728], sampleUV, level(0.0));
+                        bed *= smoothstep(0.0, 0.125, 1.0 - (fast::max(abs(hit.x), abs(hit.y)) / hit.w));
+                        float cover = mix(bed.w, 1.0, in.color.w);
+                        base = mix(bed.xyz, base, float3(in.color.w)) / float3(fast::max(cover, 9.9999997473787516355514526367188e-06));
+                        alpha = in.surface.w * cover;
+                    }
+                }
+            }
         }
     }
     float4 haze = pc.view->haze;

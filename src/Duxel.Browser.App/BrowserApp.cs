@@ -143,11 +143,8 @@ public static partial class BrowserApp
             BrowserRenderer.PrepareFilters(pending);
         SetCursor((int)state.MouseCursor, Input.Editing && state.HasActiveTextInput(), state.VSync, state.TargetFrameRate);
         if (_continuous || _animate?.Invoke() == true) return 0;
-        int wait = state.GetScheduledFrameWaitMilliseconds(state.TimeSeconds);
-        // The rounding of the wait would add up over the frames of an animation.
-        if (wait > 0 && state.NextScheduledFrameTimeSeconds is { } next) return Math.Min(wait, (next - state.TimeSeconds) * 1000);
-        // Meshes that have left the picture must not stay on the GPU because nothing else happens.
-        return wait < 0 ? BrowserRenderer.NextTrim() : wait;
+        var untilUi = (state.NextScheduledFrameTimeSeconds - state.TimeSeconds) * 1000;
+        return state.GetFrameDelayMilliseconds(state.TimeSeconds, BrowserRenderer.NextTrim(untilUi));
     }
 
     internal static void Pointer(double x, double y, int buttons, double wheelX, double wheelY, int modifiers, bool touch)

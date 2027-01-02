@@ -23,6 +23,7 @@ Try a widget in the [web Gallery](https://duxel.slogs.dev/gallery/?lang=en), [ru
 | [Publish with NativeAOT](native-aot.md) | Publish commands and measured x64 executable sizes |
 | [Compress textures and load TSNC](texture-compression.md) | KTX 2 mip selection, BC, ASTC, ETC2/EAC, material maps and font atlases |
 | [Draw a scene](rendering.md) | Vulkan requirements, cameras, sprites and the Moonlake sample |
+| [Water and animated meshes](rendering.md#water-and-animated-meshes) | Match wave height, planar reflections and wakes to the same scene. Batch skeletal poses. |
 | [Light a 3D world with a grid of cells](light-grid.md) | Lamps, rooms and the visible sky for block worlds, without repainting meshes |
 | [Draw without a window](offscreen.md) | Render meshes and transitions to color and depth buffers, then save a PNG |
 | [Share startup caches across apps](rendering.md#share-startup-caches-across-apps) | Reuse font atlases, individual glyphs and Vulkan pipelines, or isolate the cache |

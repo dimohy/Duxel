@@ -9,7 +9,7 @@ args=(-c Release -f "${DUXEL_FRAMEWORK:-net11.0}")
 if (( $# )); then
     args+=(-p:DuxelGalleryVerification=true)
     case "$1" in
-        --verify-style|--verify-live-style|--verify-motion|--verify-input|--verify-panels|--exercise-pages|--exercise-variants|--inspect-controls|--record-preview)
+        --verify-style|--verify-live-style|--verify-motion|--verify-input|--verify-relative-pointer|--verify-minimized|--verify-hidden-window|--verify-stage-manager|--verify-panels|--exercise-pages|--exercise-variants|--inspect-controls|--record-preview)
             args+=(-p:DuxelMacInputTests=true)
             ;;
     esac

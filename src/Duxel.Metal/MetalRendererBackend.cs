@@ -13,6 +13,8 @@ internal sealed unsafe partial class MetalRendererBackend : IDesktopRendererBack
 {
     private nint _device;
     private readonly bool _profile;
+    private readonly UiTextureId _whiteTexture, _fontTexture;
+    private readonly HashSet<UiTextureId> _opaqueTextures = [];
     private bool _vsync;
     private int _samples;
     private ulong _sequence;
@@ -31,6 +33,8 @@ internal sealed unsafe partial class MetalRendererBackend : IDesktopRendererBack
         if (layer == 0) throw new ArgumentException("A CAMetalLayer must be supplied.", nameof(layer));
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(frames);
         _profile = profile;
+        _whiteTexture = white;
+        _fontTexture = font;
         _platform = platform;
         _vsync = vsync;
         SetMsaaSamples(samples);
@@ -83,10 +87,21 @@ internal sealed unsafe partial class MetalRendererBackend : IDesktopRendererBack
             _controls?.Present(_device);
             return true;
         }
-        bool mailbox = _mailbox && !_vsync && !capture && !FramePaced && !_platform.IsInteractingResize && _sequence > 0;
-        bool retain = _partial && _reuse && !capture && !_platform.IsInteractingResize;
+        bool mesh = (data.GetCommandFeatures() & UiDrawCommandFeatures.Mesh) != 0;
+        bool mailbox = !_vsync && !capture && !FramePaced && !_platform.IsInteractingResize && _sequence > 0 &&
+            UseMailbox(_mailbox, mesh);
+        // A dynamic scene invalidates the retained 2D image every frame.
+        // Without a mailbox or diagnostics, resolve straight to the drawable.
+        bool retain = _partial && _reuse && !capture && !_platform.IsInteractingResize &&
+            (_damage.HasHistory || !mesh ||
+                data.RepaintHighlights || _damage.Outlines.Count != 0 ||
+                data.ThemeSnapshotCapture.HasValue || data.ThemeSnapshotReveal.HasValue);
         var mode = mailbox ? SurfaceMode.Mailbox : retain ? SurfaceMode.Retained : SurfaceMode.Direct;
-        int acquired = dm_begin(_device, _vsync ? 1 : 0, _samples, mode, out int width, out int height);
+        double refresh = _profile && mode == SurfaceMode.Direct && _vsync && mesh && !capture && !_platform.IsInteractingResize
+            ? (_platform as IPlatformRefreshIntervalProvider)?.RefreshIntervalSeconds ?? 0 : 0;
+        if (_latency.Begin(_plannedSize, refresh)) mode = SurfaceMode.DirectLowLatency;
+        double acquireAt = _align && !FramePaced && mode == SurfaceMode.Direct ? _latency.AcquireAt : 0;
+        int acquired = dm_begin(_device, _vsync ? 1 : 0, _samples, mode, acquireAt, out int width, out int height);
         if (acquired <= 0) _damage.Repaint();
         Check(acquired);
         if (acquired == 0) return false;
@@ -139,6 +154,7 @@ internal sealed unsafe partial class MetalRendererBackend : IDesktopRendererBack
         }
         _controls?.Present(_device);
         bool queued = ReadPresentation(in stats);
+        _latency.Record(in stats);
         if (_plannedSize != new PlatformSize(width, height)) _damage.Repaint();
         _retained = retain;
         LastFrameMetrics = new(_profile, stats.Uploaded, 0, stats.Draws, 0, 0, 0, 0, stats.GpuUs)
@@ -164,6 +180,7 @@ internal sealed unsafe partial class MetalRendererBackend : IDesktopRendererBack
     private void Update(in UiTextureUpdate update)
     {
         var id = update.TextureId.Value;
+        _opaqueTextures.Remove(update.TextureId);
         if (update.PaintGroup is { Content: var group })
         {
             RenderLists(id, group.Bounds, group.PixelWidth, group.PixelHeight, default, group.DrawLists);
@@ -189,6 +206,8 @@ internal sealed unsafe partial class MetalRendererBackend : IDesktopRendererBack
             Check(dm_texture(_device, id, (int)update.Kind, (int)update.Format, update.Width, update.Height, update.X,
                 update.Y, update.EffectiveRegionWidth, update.EffectiveRegionHeight, pixels, update.RgbaPixels.Length,
                 update.IsColorImage || update.PreserveColorChannels ? 0 : 2));
+        if (update.Kind != UiTextureUpdateKind.Destroy && update.TextureId != _fontTexture && UiTextureLayout.IsOpaqueRgba8(update))
+            _opaqueTextures.Add(update.TextureId);
     }
 
     private readonly HashSet<int> _vectorStacks = [];
@@ -240,18 +259,36 @@ internal sealed unsafe partial class MetalRendererBackend : IDesktopRendererBack
     partial void VerifyRepair(UiDrawData data, UiRect bounds, int width, int height, bool partial, ref byte[]? pixels);
     partial void CompareRepair(byte[] reference, in UiRepaintRegions repairs, int width);
 
+    private static UiRect TranslateClip(UiRect clip, UiVector2 offset) =>
+        clip with { X = clip.X + offset.X, Y = clip.Y + offset.Y };
+
     private UiRepaintRegions RenderLists(nuint target, UiRect bounds, int width, int height, UiColor color,
-        IReadOnlyList<UiDrawList> lists, UiRepaintRegions repairs = default)
+        IReadOnlyList<UiDrawList> lists, UiRepaintRegions repairs = default, bool allowPreparation = true)
     {
         var plan = PlanTarget(target, lists, bounds, width, height, repairs);
+        Span<CameraRange> cameras = stackalloc CameraRange[CameraCapacity];
+        int cameraCount = allowPreparation && _prepareMeshes && target == 0 && plan.PreserveSamples &&
+            _controls is null ? PlanCameras(lists, cameras) : 0;
+        if (cameraCount > 0) PrepareMeshes(lists, cameras[..cameraCount], bounds, width, height);
+        int camera = 0;
         UiRect* areas = stackalloc UiRect[UiRepaintRegions.Capacity];
         for (int i = 0; i < plan.Areas.Count; i++) areas[i] = plan.Areas[i];
         Check(dm_target_regions(_device, target, bounds, width, height, color.Rgba,
-            plan.PreserveSamples ? 1 : 0, areas, plan.Areas.Count));
+            plan.PreserveSamples && cameraCount == 0 ? 1 : 0, areas, plan.Areas.Count));
         const int capacity = 256;
         Draw* batch = stackalloc Draw[capacity];
         for (int i = 0; i < lists.Count; i++)
         {
+            if (camera < cameraCount && cameras[camera].Start == i)
+            {
+                // The marker triangles keep mesh commands alive on the CPU.
+                // No UI vertex or index stream is consumed by the composite.
+                ref readonly var range = ref cameras[camera];
+                Check(dm_compositeMesh(_device, range.Viewport, range.Clip, camera + 1));
+                camera++;
+                i = range.End - 1;
+                continue;
+            }
             var list = lists[i];
             var scene = list.Scene3D;
             var viewport = scene?.Viewport ?? bounds;
@@ -283,7 +320,7 @@ internal sealed unsafe partial class MetalRendererBackend : IDesktopRendererBack
                 }
                 if (cmd.Callback is { } callback) { callback(list, cmd); continue; }
                 if (cmd.ElementCount == 0 || cmd.Opacity <= 0) continue;
-                var clip = localClip with { X = localClip.X + cmd.Translation.X, Y = localClip.Y + cmd.Translation.Y };
+                var clip = TranslateClip(localClip, cmd.Translation);
                 if (scene?.WidgetTransform is { SourceScene: null } widget)
                     clip = UiImmediateContext.IntersectRect(UiWidgetAffineLayout.MapBounds(clip, widget.ToParent), widget.ParentClip);
                 if (clip.Width <= 0 || clip.Height <= 0) continue;
@@ -299,11 +336,14 @@ internal sealed unsafe partial class MetalRendererBackend : IDesktopRendererBack
                 }
                 if (cmd.UserData is UiMeshBatch mesh)
                 {
-                    int end = j + 1;
-                    while (end < commands.Length && commands[end].UserData is UiMeshBatch next
-                        && commands[end].ClipRect == cmd.ClipRect && commands[end].Translation == cmd.Translation
-                        && (ReferenceEquals(mesh.SharedView, next.SharedView) || mesh.SharedView.Holds(next.SharedView.Value)))
-                        end++;
+                    if (_controls is null && IsMeshLayer(list))
+                    {
+                        int cameraEnd = CameraEnd(lists, i);
+                        DrawCamera(lists, i, cameraEnd, clip);
+                        i = cameraEnd - 1;
+                        break;
+                    }
+                    int end = MeshEnd(commands, j, mesh);
                     DrawMeshes(commands[j..end], clip, scene?.LightGrid ?? default);
                     j = end - 1;
                     continue;
