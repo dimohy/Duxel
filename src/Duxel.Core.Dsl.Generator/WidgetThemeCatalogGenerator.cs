@@ -15,28 +15,39 @@ public sealed class WidgetThemeCatalogGenerator : IIncrementalGenerator
     public void Initialize(IncrementalGeneratorInitializationContext context)
     {
         // Android applications can be compiled as managed libraries with a native entry point.
-        var application = context.AnalyzerConfigOptionsProvider.Select(static (options, _) =>
+        var androidApplication = context.AnalyzerConfigOptionsProvider.Select(static (options, _) =>
             options.GlobalOptions.TryGetValue("build_property.AndroidApplication", out var value) &&
                 string.Equals(value, "true", StringComparison.OrdinalIgnoreCase));
-        var catalog = context.CompilationProvider.Combine(application)
-            .Select(static (input, token) => Collect(input.Left, input.Right, token));
-        context.RegisterSourceOutput(catalog, static (spc, result) =>
+        var catalog = context.CompilationProvider.Combine(androidApplication)
+            .Select(static (input, token) => (Collect(input.Left, input.Right, token), input.Right));
+        context.RegisterSourceOutput(catalog, static (spc, input) =>
         {
+            var (result, android) = input;
             if (result.Error is not null)
             {
                 spc.ReportDiagnostic(Diagnostic.Create(InvalidExport, Location.None, result.Error));
                 return;
             }
             if (result.Properties is not { } properties) return;
+            // An executable such as the Gallery can also be loaded by another app.
+            // Only the entry application owns the catalog. Native hosts may have no managed entry.
+            var entryCheck = android ? "" : """
+                if (global::System.Reflection.Assembly.GetEntryAssembly() is { } entry &&
+                    entry != typeof(GeneratedWidgetThemes).Assembly)
+                    return;
+                """;
             var source = $$"""
                 namespace Duxel.Core;
 
                 internal static class GeneratedWidgetThemes
                 {
                     [global::System.Runtime.CompilerServices.ModuleInitializer]
-                    internal static void Register() =>
+                    internal static void Register()
+                    {
+                        {{entryCheck}}
                         global::Duxel.Core.Widget.RegisterThemes(
                             {{properties}});
+                    }
                 }
                 """;
             spc.AddSource("GeneratedWidgetThemes.g.cs", SourceText.From(source, Encoding.UTF8));

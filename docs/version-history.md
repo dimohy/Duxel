@@ -6,6 +6,7 @@
 - [Indirect light](light-grid.md#reflect-light-once-in-a-small-room) can pick up a nearby wall’s color. Recompute a room or tile from the direct light when a door closes.
 - Mesh instances can select separate poses from a shared joint buffer. The [browser renderer](browser.md) stores vertices without joints in 36 bytes instead of 56 and reports texture and grid memory. Vulkan reports allocations, transfers and pending releases separately.
 - On .NET 11, the desktop galleries use [Duxel.Game and Duxel.Scenes 0.7.5](game.md). The .NET 8–10 galleries keep their existing game dependencies.
+- The [Windows and Linux launchers](../README.md) register widget themes once. Loading the Gallery as a dependency now preserves the launching application's theme selection.
 - On macOS, [right-button camera input](macos.md#game-input-and-depth) supports relative motion. Metal preserves occlusion across compatible mesh layers and skips alpha checks for opaque meshes.
 - On macOS, rapidly changing text such as a frame counter reuses bitmap memory after upload.
 - On fixed-rate displays, Metal uses presentation timing to adjust the number of drawables and when to acquire the next one for synchronized 3D games.

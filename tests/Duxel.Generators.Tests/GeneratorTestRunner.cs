@@ -9,6 +9,34 @@ using Microsoft.CodeAnalysis.CSharp;
 
 internal static class GeneratorTestRunner
 {
+    private static void CheckReferencedExecutable(MetadataReference[] references, CSharpParseOptions options,
+        Action<bool, string> check)
+    {
+        // The Gallery is an executable when run from source, but a dependency of its file-based launcher.
+        const string source = """
+            using Duxel.Core;
+            [assembly: UiWidgetThemeExport(typeof(ReferencedApp), nameof(ReferencedApp.Design))]
+            public static class ReferencedApp
+            {
+                public static UiWidgetThemeInfo Design => throw new System.InvalidOperationException("Unexpected theme registration");
+                public static void Main() { }
+            }
+            """;
+        var compilation = CSharpCompilation.Create("ReferencedApp", [CSharpSyntaxTree.ParseText(source, options)],
+            references, new CSharpCompilationOptions(OutputKind.ConsoleApplication));
+        GeneratorDriver driver = CSharpGeneratorDriver.Create([new WidgetThemeCatalogGenerator().AsSourceGenerator()], parseOptions: options);
+        driver = driver.RunGeneratorsAndUpdateCompilation(compilation, out var app, out _);
+        check(driver.GetRunResult().GeneratedTrees.Length == 1, "an executable with a theme gets a bootstrap");
+        using var image = new MemoryStream();
+        var result = app.Emit(image);
+        if (!result.Success) throw new InvalidOperationException(string.Join("\n", result.Diagnostics));
+        var themes = Widget.Themes;
+        image.Position = 0;
+        var dependency = AssemblyLoadContext.Default.LoadFromStream(image);
+        System.Runtime.CompilerServices.RuntimeHelpers.RunModuleConstructor(dependency.ManifestModule.ModuleHandle);
+        check(ReferenceEquals(themes, Widget.Themes), "loading another executable preserves the entry application's themes");
+    }
+
     [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
     internal static void Run(string[] args)
     {
@@ -26,6 +54,7 @@ internal static class GeneratorTestRunner
             .Append(typeof(UiWidgetThemeAttribute).Assembly.Location).Distinct().Select(p => MetadataReference.CreateFromFile(p)).ToArray();
         var parseOptions = new CSharpParseOptions(LanguageVersion.Preview);
         PlatformRunnerTests.Run(references, parseOptions, Check);
+        CheckReferencedExecutable(references, parseOptions, Check);
         (Compilation Compilation, GeneratorDriverRunResult Result) Generate(string source)
         {
             var compilation = CSharpCompilation.Create("WidgetThemeConsumer" + Guid.NewGuid().ToString("N"),
